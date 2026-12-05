@@ -87,13 +87,32 @@ or a simpler coupled aggregate solver before restoring it in production.
 ## Tests and build status
 
 See `Tests/CoupledPressure/README.md`. Independent NumPy reference checks
-(3 cases), checker self-tests and checker on the Commit 07 export are run in the
-patch preparation environment. C# test project links native source files but
-uses explicit test doubles for the rest of AO. It has not been compiled/run in
-that environment (no .NET SDK). The developer has built and deployed the
-RimWorld 1.7 native path through Commit 07; runtime logs above demonstrate it
-executed. No new C# production change is made here. RimWorld 1.6 game build and
-runtime, and the final linked test project, require local verification.
+(3/3), checker self-tests (8/8), and the checker on the Commit 07 in-game export
+passed in the patch preparation environment.
+
+On 2026-12-05, the developer ran the linked native C# verification harness locally:
+
+```powershell
+dotnet run --project Tests/CoupledPressure/CoupledPressure.Tests.csproj -c Release
+```
+
+All five test groups passed: `SingleAndMultiple`, `SelectionAndDisconnected`,
+`DenseAndLimit`, `BacktrackingAndRollback`, and `RhsAndFinalFlow`.
+The build emitted four CS0649 warnings for fields left at their defaults in
+this standalone harness (`DiagnosticRun.Sampled`, `ExperimentalDuctMode`,
+`coupledDiagnosticSession`, and `DiagnosticSession.Enabled`), with no errors.
+The harness links native solver source and uses explicit test doubles for the
+rest of AO; this result is not a full game integration test. The patch preparation
+environment itself still has no .NET SDK.
+
+The developer has built and deployed the RimWorld 1.7 native path through
+Commit 07; runtime logs above demonstrate it executed. Commits 08 (verification
+harness) and 09 (roadmap documentation) are confirmed on the remote feature
+branch at `5cbb3bf862dacf0360c3fd25c2811749ecedda4c`. Neither adds production C#
+changes. The Phase 2 implementation and verification gate is complete; the
+controlled Phase 3 regression matrix, RimWorld 1.6 integration build and runtime,
+and controlled legacy performance comparison remain outstanding. No merge into
+`develop` or production default change is claimed.
 
 Use sibling AO_DevTools; do not commit build outputs or change the workshop mod.
 Keep only one AO with the original package ID active. Disable Harmony diagnostics
