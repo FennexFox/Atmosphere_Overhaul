@@ -1,5 +1,6 @@
 using AtmosphereOverhaul.RimWorld;
 using AtmosphereOverhaul.RimWorld.Global;
+using AtmosphereOverhaul.Simulation;
 using LudeonTK;
 using RimWorld;
 using System.Collections.Generic;
@@ -27,6 +28,50 @@ namespace AtmosphereOverhaul.Debugging
             if (component == null || component.Engine == null) return;
             component.Engine.ResetStoredPressure();
             Log.Message("[AtmosphereOverhaul] Compressible stored pressure cleared (all cells back to ambient).");
+        }
+
+        [DebugAction(Category, "Local: profiler off", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ProfilerOff()
+        {
+            SetProfilerMode(LocalAtmosphereProfileMode.Off);
+        }
+
+        [DebugAction(Category, "Local: profiler summary", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ProfilerSummary()
+        {
+            SetProfilerMode(LocalAtmosphereProfileMode.Summary);
+        }
+
+        [DebugAction(Category, "Local: profiler detailed", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ProfilerDetailed()
+        {
+            SetProfilerMode(LocalAtmosphereProfileMode.Detailed);
+        }
+
+        [DebugAction(Category, "Local: profiler reset counters after warm-up", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ProfilerReset()
+        {
+            AtmosphereMapComponent component = CurrentComponent();
+            LocalAtmosphereProfileContext context = component != null
+                ? component.CaptureProfileContext() : default(LocalAtmosphereProfileContext);
+            LocalAtmosphereProfiler.Reset(context);
+            Log.Message("[AtmosphereOverhaul] Profiler counters reset in " + LocalAtmosphereProfiler.Mode + " mode.");
+        }
+
+        [DebugAction(Category, "Local: profiler export JSON to Player.log", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ProfilerExport()
+        {
+            int gameTick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            Log.Message("[AtmosphereOverhaul PROFILE] " + LocalAtmosphereProfiler.ExportJson(gameTick));
+        }
+
+        private static void SetProfilerMode(LocalAtmosphereProfileMode mode)
+        {
+            AtmosphereMapComponent component = CurrentComponent();
+            LocalAtmosphereProfileContext context = component != null
+                ? component.CaptureProfileContext() : default(LocalAtmosphereProfileContext);
+            LocalAtmosphereProfiler.SetMode(mode, context);
+            Log.Message("[AtmosphereOverhaul] Native profiler mode set to " + mode + ".");
         }
 
         [DebugAction(Category, "Local: seed sealed rooms from vanilla vacuum", allowedGameStates = AllowedGameStates.PlayingOnMap)]

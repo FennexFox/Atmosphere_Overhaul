@@ -25,6 +25,23 @@ namespace AtmosphereOverhaul.RimWorld
 
         internal DuctNetwork DuctNetworkForReadout { get { return ductNetwork; } }
 
+        internal LocalAtmosphereProfileContext CaptureProfileContext()
+        {
+            lock (engineLock)
+            {
+                int gameTick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+                int elapsedGameTicks = lastSimulationLaunchTick >= 0 && lastSynchronizedSimulationTick >= 0
+                    ? Math.Max(0, lastSimulationLaunchTick - lastSynchronizedSimulationTick) : 0;
+                return engine != null
+                    ? engine.CaptureProfileContext(settings, ductNetwork, gameTick,
+                        AtmosphereOverhaulSettings.SimulationIntervalTicks, elapsedGameTicks,
+                        map != null ? map.uniqueID : -1,
+                        temporalPatchManager != null && temporalPatchManager.Active,
+                        temporalPatchManager != null && temporalPatchManager.UseGlobalSubcycling)
+                    : default(LocalAtmosphereProfileContext);
+            }
+        }
+
         private readonly Dictionary<int, byte> ductOverlayNodes = new Dictionary<int, byte>();
         private Func<int, bool, int> ductOverlayLookup;
 

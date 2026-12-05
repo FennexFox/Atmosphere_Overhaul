@@ -2325,6 +2325,8 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 try
                 {
+                    using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.LocalSimulationStep))
+                    {
                     lock (engineLock)
                     {
 
@@ -2378,6 +2380,7 @@ namespace AtmosphereOverhaul.RimWorld
                         temporalPatchManager.RebaseAfterGlobalProjection(engine, synchronizationTick);
                         engine.PublishSnapshot();
                         temporalPatchManager.AfterGlobalSnapshotPublished();
+                    }
                     }
                 }
                 catch (Exception ex)
