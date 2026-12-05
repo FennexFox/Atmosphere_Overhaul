@@ -36,6 +36,8 @@ namespace AtmosphereOverhaul.Simulation
 
         private void PrepareCoupledDuctRhs(DuctNetwork net, float[] rhs)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledDuctRhsPrepare))
+            {
             int n = net.Grilles.Length;
             if (net.Fs.Length != n || rhs.Length != Size)
                 throw new InvalidOperationException("Unexpected coupled duct RHS dimensions.");
@@ -67,10 +69,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 coupledDuctGrilleSlots[g] = slot;
             }
+            }
         }
 
         private void RefreshCoupledDuctRhs(DuctNetwork net, float[] rhs)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledDuctRhsRefresh))
+            {
             Array.Clear(coupledDuctSums, 0, coupledDuctCellCount);
             for (int g = 0; g < net.Grilles.Length; g++)
             {
@@ -89,10 +94,13 @@ namespace AtmosphereOverhaul.Simulation
                     throw new InvalidOperationException("Nonfinite effective duct RHS.");
                 coupledDuctRhs[c] = value;
             }
+            }
         }
 
         private void RefreshCoupledDuctFlows(DuctNetwork net, float[] p, double relaxation)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledDuctFlowRefresh))
+            {
             EnsureDuctScratch(net.Grilles.Length);
             net.EvaluateFlows(p, ductEval, null);
             int n = net.Grilles.Length;
@@ -111,6 +119,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             Array.Copy(ductEval, net.Fs, n);
             ductLastWasCoarse = false;
+            }
         }
 
         private LocalAtmosphereSolverPath SolveCoupledCompressibleIterations(int iterations,
@@ -162,15 +171,18 @@ namespace AtmosphereOverhaul.Simulation
 
             // Do not ship intermediate relaxed flows to transport. This matches
             // v4 final recording, not the v3 RHS-only control's relaxed recording.
-            float[] finalPressure = Pressure.Read;
-            for (int g = 0; g < net.Grilles.Length; g++)
+            using (LocalAtmosphereProfiler.Scope finalFlowProfile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledDuctFinalFlow))
             {
-                float p = finalPressure[net.Grilles[g].Port];
-                if (float.IsNaN(p) || float.IsInfinity(p))
-                    throw new InvalidOperationException("Nonfinite final duct port pressure.");
+                float[] finalPressure = Pressure.Read;
+                for (int g = 0; g < net.Grilles.Length; g++)
+                {
+                    float p = finalPressure[net.Grilles[g].Port];
+                    if (float.IsNaN(p) || float.IsInfinity(p))
+                        throw new InvalidOperationException("Nonfinite final duct port pressure.");
+                }
+                RefreshCoupledDuctFlows(net, finalPressure, 1.0);
+                DuctsEndSolve(finalPressure);
             }
-            RefreshCoupledDuctFlows(net, finalPressure, 1.0);
-            DuctsEndSolve(finalPressure);
             if (mode == ExperimentalDuctSolverMode.CoupledCoarse)
                 return sor ? LocalAtmosphereSolverPath.CoupledCoarseSor : LocalAtmosphereSolverPath.CoupledCoarseJacobi;
             return sor ? LocalAtmosphereSolverPath.CoupledRhsSor : LocalAtmosphereSolverPath.CoupledRhsJacobi;

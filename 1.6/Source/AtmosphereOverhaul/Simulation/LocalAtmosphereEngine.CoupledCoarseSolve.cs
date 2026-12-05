@@ -30,6 +30,8 @@ namespace AtmosphereOverhaul.Simulation
         // Match v4's global relative pivot test; do not regularize the diagonal.
         private static bool TrySolveCoupledCoarseDense(double[,] matrix, double[] rhs, out double[] x)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseDenseSolve))
+            {
             x = null;
             int n = rhs.Length;
             if (n == 0 || matrix.GetLength(0) != n || matrix.GetLength(1) != n) return false;
@@ -82,6 +84,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             x = solution;
             return true;
+            }
         }
 
         private static double CoupledCoarseNorm(double[] residual)
@@ -136,6 +139,8 @@ namespace AtmosphereOverhaul.Simulation
         // fixed for assembly, residual evaluation, and all backtracking trials.
         private CoupledCoarseResult ApplyCoupledCoarseCorrection(DuctNetwork net, float[] p)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseCorrection))
+            {
             var result = new CoupledCoarseResult
             {
                 Status = CoupledCoarseStatus.Skipped,
@@ -185,33 +190,36 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 double relaxation = Math.Min(CoupledCoarseRelaxation,
                     max > 0d ? CoupledCoarseMaxShiftPa / max : 1d);
-                original = SnapshotCoupledCoarsePressure(s);
-                for (int trial = 0; trial < CoupledCoarseMaxTrials; trial++, relaxation *= 0.5d)
+                using (LocalAtmosphereProfiler.Scope backtrackingProfile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseBacktracking))
                 {
-                    result.Trials = trial + 1;
-                    RestoreCoupledCoarsePressure(s, original);
-                    if (!TryApplyCoupledCoarseShift(s, original, delta, relaxation)) continue;
-                    double[] after = EvaluateCoupledCoarseResidual(net, s);
-                    double nextNorm = CoupledCoarseNorm(after);
-                    if (!CoupledCoarseFinite(nextNorm) || nextNorm >= norm) continue;
+                    original = SnapshotCoupledCoarsePressure(s);
+                    for (int trial = 0; trial < CoupledCoarseMaxTrials; trial++, relaxation *= 0.5d)
+                    {
+                        result.Trials = trial + 1;
+                        RestoreCoupledCoarsePressure(s, original);
+                        if (!TryApplyCoupledCoarseShift(s, original, delta, relaxation)) continue;
+                        double[] after = EvaluateCoupledCoarseResidual(net, s);
+                        double nextNorm = CoupledCoarseNorm(after);
+                        if (!CoupledCoarseFinite(nextNorm) || nextNorm >= norm) continue;
 
-                    // EvaluateFlows only writes s.Flow. Commit lagged Fs only
-                    // after acceptance; rejected trials never touch transport
-                    // recording or committed flow state.
-                    if (net.Fs.Length != s.Flow.Length)
-                        throw new InvalidOperationException("Invalid coarse flow commit dimensions.");
-                    Array.Copy(s.Flow, net.Fs, net.Fs.Length);
-                    ductLastWasCoarse = false;
-                    accepted = true;
-                    result.Status = CoupledCoarseStatus.Accepted;
-                    result.ResidualAfter = nextNorm;
-                    result.Relaxation = relaxation;
-                    result.MaxShiftPa = max * relaxation;
+                        // EvaluateFlows only writes s.Flow. Commit lagged Fs only
+                        // after acceptance; rejected trials never touch transport
+                        // recording or committed flow state.
+                        if (net.Fs.Length != s.Flow.Length)
+                            throw new InvalidOperationException("Invalid coarse flow commit dimensions.");
+                        Array.Copy(s.Flow, net.Fs, net.Fs.Length);
+                        ductLastWasCoarse = false;
+                        accepted = true;
+                        result.Status = CoupledCoarseStatus.Accepted;
+                        result.ResidualAfter = nextNorm;
+                        result.Relaxation = relaxation;
+                        result.MaxShiftPa = max * relaxation;
+                        return result;
+                    }
+                    result.Status = CoupledCoarseStatus.Rejected;
+                    result.Reason = "no_projected_residual_decrease";
                     return result;
                 }
-                result.Status = CoupledCoarseStatus.Rejected;
-                result.Reason = "no_projected_residual_decrease";
-                return result;
             }
             catch (InvalidOperationException ex)
             {
@@ -225,7 +233,12 @@ namespace AtmosphereOverhaul.Simulation
             {
                 // Also restore after partially applied shifts or exceptions.
                 // Unexpected programming errors propagate after rollback.
-                if (!accepted && original != null) RestoreCoupledCoarsePressure(s, original);
+                if (!accepted && original != null)
+                {
+                    using (LocalAtmosphereProfiler.Scope rollbackProfile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseRollback))
+                        RestoreCoupledCoarsePressure(s, original);
+                }
+            }
             }
         }
     }

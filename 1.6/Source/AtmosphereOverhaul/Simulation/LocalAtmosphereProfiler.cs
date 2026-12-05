@@ -46,6 +46,17 @@ namespace AtmosphereOverhaul.Simulation
         VelocityAdvection,
         ScalarAdvection,
         OxygenAdvection,
+        // Experimental coupled solver stages: Detailed mode only.
+        CoupledDuctRhsPrepare,
+        CoupledDuctRhsRefresh,
+        CoupledDuctFlowRefresh,
+        CoupledCoarseCorrection,
+        CoupledCoarseAssembly,
+        CoupledCoarseResidual,
+        CoupledCoarseDenseSolve,
+        CoupledCoarseBacktracking,
+        CoupledCoarseRollback,
+        CoupledDuctFinalFlow,
         Count
     }
 
@@ -625,6 +636,16 @@ namespace AtmosphereOverhaul.Simulation
                 case LocalAtmosphereProfileEvent.VelocityAdvection: return "velocityAdvection";
                 case LocalAtmosphereProfileEvent.ScalarAdvection: return "scalarAdvection";
                 case LocalAtmosphereProfileEvent.OxygenAdvection: return "oxygenAdvection";
+                case LocalAtmosphereProfileEvent.CoupledDuctRhsPrepare: return "coupledDuctRhsPrepare";
+                case LocalAtmosphereProfileEvent.CoupledDuctRhsRefresh: return "coupledDuctRhsRefresh";
+                case LocalAtmosphereProfileEvent.CoupledDuctFlowRefresh: return "coupledDuctFlowRefresh";
+                case LocalAtmosphereProfileEvent.CoupledCoarseCorrection: return "coupledCoarseCorrection";
+                case LocalAtmosphereProfileEvent.CoupledCoarseAssembly: return "coupledCoarseAssembly";
+                case LocalAtmosphereProfileEvent.CoupledCoarseResidual: return "coupledCoarseResidual";
+                case LocalAtmosphereProfileEvent.CoupledCoarseDenseSolve: return "coupledCoarseDenseSolve";
+                case LocalAtmosphereProfileEvent.CoupledCoarseBacktracking: return "coupledCoarseBacktracking";
+                case LocalAtmosphereProfileEvent.CoupledCoarseRollback: return "coupledCoarseRollback";
+                case LocalAtmosphereProfileEvent.CoupledDuctFinalFlow: return "coupledDuctFinalFlow";
                 default: return "unknown";
             }
         }

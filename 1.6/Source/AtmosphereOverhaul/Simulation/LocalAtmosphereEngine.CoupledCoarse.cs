@@ -48,6 +48,8 @@ namespace AtmosphereOverhaul.Simulation
         // Closed/inactive grilles can still identify a candidate component, as in v4.
         private CoupledCoarseSystem BuildCoupledCoarseSystem(DuctNetwork net, float[] p, out string skip)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseAssembly))
+            {
             skip = null;
             if (net == null || !net.Prepared || net.Grilles.Length == 0)
             {
@@ -188,6 +190,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
             }
             return s;
+            }
         }
 
         private static void AddCoupledCoarseFace(CoupledCoarseSystem s, int g, int neighbor, float weight)
@@ -212,6 +215,8 @@ namespace AtmosphereOverhaul.Simulation
         // EvaluateFlows writes only the private scratch vector, not committed Fs.
         private static double[] EvaluateCoupledCoarseResidual(DuctNetwork net, CoupledCoarseSystem s)
         {
+            using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseResidual))
+            {
             net.EvaluateFlows(s.P, s.Flow, null);
             var r = new double[s.Groups.Length];
             int w = s.Width;
@@ -235,6 +240,7 @@ namespace AtmosphereOverhaul.Simulation
             foreach (double value in r)
                 if (!CoupledCoarseFinite(value)) throw new InvalidOperationException("Nonfinite projected residual.");
             return r;
+            }
         }
     }
 }
