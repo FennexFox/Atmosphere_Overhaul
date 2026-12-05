@@ -202,8 +202,14 @@ namespace AtmosphereOverhaul.Simulation
             for (int z = 0; z < Height; z++) { Pressure.Read[z * Width] = 0f; Pressure.Read[z * Width + Width - 1] = 0f; }
             DuctsBeginSolve(Pressure.Read);
 
-            solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
-                toSolver, chokeK, alpha, beta, pn, rhs);
+            // Sample the development switch once at the solve boundary. Never change
+            // the upstream deflation/packed/adaptive flags to select the coupled path.
+            if (ExperimentalDuctRhsEnabled && HasActiveDuctCoupling())
+                solverPath = SolveCoupledCompressibleIterations(iterations, settings, sky,
+                    alpha, beta, pn, rhs);
+            else
+                solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
+                    toSolver, chokeK, alpha, beta, pn, rhs);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
             UpdateVentConductance(h);
             RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);

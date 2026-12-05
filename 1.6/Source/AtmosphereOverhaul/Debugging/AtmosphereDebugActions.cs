@@ -30,6 +30,20 @@ namespace AtmosphereOverhaul.Debugging
             Log.Message("[AtmosphereOverhaul] Compressible stored pressure cleared (all cells back to ambient).");
         }
 
+        [DebugAction(Category, "Local: experimental duct RHS only (no coarse correction)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ExperimentalDuctRhsOn()
+        {
+            LocalAtmosphereEngine.ExperimentalDuctRhsEnabled = true;
+            Log.Message("[AtmosphereOverhaul] Experimental duct RHS-only path requested for prepared active duct engines. Applied at the next pressure solve; fixed sweeps, no native deflation or iterative choke updates. Use a disposable save.");
+        }
+
+        [DebugAction(Category, "Local: legacy duct pressure solver", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ExperimentalDuctRhsOff()
+        {
+            LocalAtmosphereEngine.ExperimentalDuctRhsEnabled = false;
+            Log.Message("[AtmosphereOverhaul] Legacy duct pressure path requested for the next pressure solve.");
+        }
+
         [DebugAction(Category, "Local: profiler off", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void ProfilerOff()
         {

@@ -55,7 +55,9 @@ namespace AtmosphereOverhaul.Simulation
         Sor = 1,
         PackedSor = 2,
         AdaptiveSor = 3,
-        Jacobi = 4
+        Jacobi = 4,
+        CoupledRhsSor = 5,
+        CoupledRhsJacobi = 6
     }
 
     internal struct LocalAtmosphereProfileContext
@@ -317,7 +319,9 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"pathCounts\":{\"sor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Sor))
                 .Append(",\"packedSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.PackedSor))
                 .Append(",\"adaptiveSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.AdaptiveSor))
-                .Append(",\"jacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Jacobi)).Append('}')
+                .Append(",\"jacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Jacobi))
+                .Append(",\"coupledRhsSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsSor))
+                .Append(",\"coupledRhsJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsJacobi)).Append('}')
                 .Append(",\"lastSweeps\":").Append(Volatile.Read(ref lastSweeps))
                 .Append(",\"meanSweeps\":");
             AppendNullableNumber(json, count > 0 ? (double)Interlocked.Read(ref totalSweeps) / count : double.NaN);
@@ -410,7 +414,7 @@ namespace AtmosphereOverhaul.Simulation
             if (eventStatistics != null) return;
             eventStatistics = new EventStatistics[(int)LocalAtmosphereProfileEvent.Count];
             for (int i = 0; i < eventStatistics.Length; i++) eventStatistics[i] = new EventStatistics();
-            solverPathCounts = new int[5];
+            solverPathCounts = new int[(int)LocalAtmosphereSolverPath.CoupledRhsJacobi + 1];
             sweepSamples = new int[SampleCapacity];
         }
 
@@ -545,6 +549,8 @@ namespace AtmosphereOverhaul.Simulation
                 case LocalAtmosphereSolverPath.PackedSor: return "PackedSor";
                 case LocalAtmosphereSolverPath.AdaptiveSor: return "AdaptiveSor";
                 case LocalAtmosphereSolverPath.Jacobi: return "Jacobi";
+                case LocalAtmosphereSolverPath.CoupledRhsSor: return "CoupledRhsSor";
+                case LocalAtmosphereSolverPath.CoupledRhsJacobi: return "CoupledRhsJacobi";
                 default: return "None";
             }
         }
