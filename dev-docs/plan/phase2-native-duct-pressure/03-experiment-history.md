@@ -42,7 +42,7 @@ is not a proof of conserved mass or energy.
 | 05 | `bfdf8d42723a31828ef4a5118563b90f235b42e0` | Integrate every eighth and final sweep, outcome counters; Summary smoke passed |
 | 06 | `6ccd8aeff2d3594823d4cf729ba346e86d71c8bd` | Detailed timings and allocations; Detailed smoke passed |
 | 07 | `f8da24e3d02c2449dbda2905a82c40ab0fc2ab4f` | Opt-in numerical diagnostics; runtime JSON validated |
-| 08 | Pending confirmation | Standalone linked-source C# harness, NumPy reference, JSON checker and docs; prepared patch, not yet confirmed pushed or C# executed |
+| 08 | `f64ae8bbdf1abe6b53ea85a11fbf0e237f7d5b6f` | Standalone linked-source C# harness, NumPy reference, JSON checker and docs; pushed, local C# harness 5/5 groups passed |
 
 The experimental fixed-sweep solver deliberately bypasses legacy deflation,
 packed/adaptive sweeps and iterative choke updates when an active duct is
@@ -109,10 +109,12 @@ No controlled temperature/velocity trace or mass/energy budget is available here
 
 The Commit 08 patch's Python checker passes the actual Commit 07 JSON with
 `--sweeps 24`, its eight self-tests pass, and the three NumPy synthetic cases pass
-(re-run at this documentation update). Linked-source C# test execution remains
-unconfirmed. Local 1.7 runtime through step 07 is demonstrated by user exports;
-full 1.6 compilation/runtime and an actual loaded-DLL identity for each export
-are not documented in these logs. Phase 2 is near completion but should not be
-marked fully closed until the C# harness and commit 08 status are confirmed.
+(re-run at this documentation update). The developer subsequently ran the linked-source C# harness in Release: all
+five groups passed, with four CS0649 warnings and no compilation errors.
+Commit 08 and roadmap/status updates 09–10 are present on the remote branch.
+Local 1.7 runtime through step 07 is demonstrated by user exports; full 1.6
+compilation/runtime and an actual loaded-DLL identity for each export are not
+documented in these logs. The Phase 2 reference implementation gate is complete;
+this is not a production stability or full-engine test claim.
 The broader runtime matrix belongs to Phase 3; restoring mixed-map coarse
 acceleration belongs to Phase 3.5; optimization belongs to Phase 4.

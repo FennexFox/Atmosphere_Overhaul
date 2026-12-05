@@ -38,6 +38,25 @@ class DiagnosticTests(unittest.TestCase):
         d = fixture(); d['samples'][0]['recordedFlowGapSolverUnits'] = .2
         self.assertTrue(validate(d, fixed_sweeps=8)[0])
 
+    def test_truncated_ports_still_validate_each_gap(self):
+        d = fixture(); s = d['samples'][0]; s['portCount'] = 33
+        s['ports'] = [dict(s['ports'][0]) for _ in range(32)]
+        self.assertEqual(validate(d, fixed_sweeps=8)[0], [])
+        s['ports'][0].update(recordedFlowSolverUnits=.1, recordedFlowM3PerSec=1)
+        self.assertTrue(any('per-port recorded flow gap' in e for e in validate(d)[0]))
+
+    def test_required_rhs_only_mode(self):
+        d = fixture()
+        self.assertTrue(validate(d, expected_mode='RhsOnly')[0])
+        s = d['samples'][0]; s.update(mode='RhsOnly', corrections=[], finalGroupResiduals=[])
+        d['summary']['coarseOutcomes']['Accepted'] = 0
+        self.assertEqual(validate(d, expected_mode='RhsOnly', fixed_sweeps=8)[0], [])
+        self.assertTrue(validate(d, expected_mode='CoupledCoarse', require_accepted=False)[0])
+
+    def test_failed_attempt_is_explicit_error(self):
+        d = fixture(); d['summary']['failedCoupledSolves'] = 1
+        self.assertIn('failed coupled solves', validate(d)[0])
+
     def test_non_decreasing_residual(self):
         d = fixture(); d['samples'][0]['corrections'][0]['projectedResidualBefore'] = 1e-9
         self.assertTrue(validate(d, fixed_sweeps=8)[0])

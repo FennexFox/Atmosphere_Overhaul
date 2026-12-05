@@ -61,13 +61,23 @@ namespace AtmosphereOverhaul.Simulation
             private readonly Queue<string> samples = new Queue<string>(CoupledDiagnosticCapacity);
             private readonly long[] outcomes = new long[5];
             private readonly Dictionary<string, long> reasons = new Dictionary<string, long>();
-            private long started, completed, sampled, invalidSamples, recordedSamples;
+            private long completed, failed, sampled, invalidSamples, recordedSamples;
             private double maxBefore = double.NaN, maxAcceptedAfter = double.NaN;
             private double maxShift = double.NaN, minRelaxation = double.NaN;
             private double maxRecordedGap = double.NaN, maxLaggedGap = double.NaN, maxPortPressureGap = double.NaN;
 
             internal CoupledDiagnosticSession(int tick) { startTick = tick; }
-            internal CoupledDiagnosticRun Begin() { return new CoupledDiagnosticRun(Interlocked.Increment(ref started)); }
+            // Each engine executes solves serially. An aborted attempt must not
+            // consume the next completed-solve ordinal or its sampling slot.
+            internal CoupledDiagnosticRun Begin()
+            {
+                lock (gate) return new CoupledDiagnosticRun(completed + 1);
+            }
+
+            internal void Fail()
+            {
+                lock (gate) failed++;
+            }
 
             internal void Complete(CoupledDiagnosticRun run)
             {
@@ -120,6 +130,7 @@ namespace AtmosphereOverhaul.Simulation
                         .Append(",\"portDetailLimit\":").Append(CoupledDiagnosticPortLimit)
                         .Append(",\"residualScope\":\"base atmospheric equation plus exact duct terms; nozzle terms excluded; pre-storage pressure field\"")
                         .Append(",\"summary\":{\"completedCoupledSolves\":").Append(completed)
+                        .Append(",\"failedCoupledSolves\":").Append(failed)
                         .Append(",\"sampledSolves\":").Append(sampled).Append(",\"invalidSamples\":").Append(invalidSamples)
                         .Append(",\"recordedSamples\":").Append(recordedSamples)
                         .Append(",\"retainedSamples\":").Append(samples.Count).Append(",\"coarseOutcomes\":{");
@@ -230,7 +241,7 @@ namespace AtmosphereOverhaul.Simulation
                 DiagnosticNumber(b, "maxAbsResidual", Cells > 0 ? MaxAbs : double.NaN);
                 DiagnosticNumber(b, "minAbsolutePressurePa", Cells > 0 ? MinPa : double.NaN);
                 DiagnosticNumber(b, "maxAbsolutePressurePa", Cells > 0 ? MaxPa : double.NaN);
-                DiagnosticNumber(b, "meanAbsolutePressurePa", Cells > 0 ? PressureSum / Cells : double.NaN);
+                DiagnosticNumber(b, "meanAbsolutePressurePa", Cells > 0 ? Math.Max(MinPa, Math.Min(MaxPa, PressureSum / Cells)) : double.NaN);
             }
         }
 

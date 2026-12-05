@@ -11,14 +11,18 @@ for native tests, and do not enable both AO copies. Use a fresh reload of the sa
 starting save for each comparison. Record actions and approximate solve/tick
 boundaries; prevent uncontrolled door opening where a sealed room is required.
 
-For numerical runs: select `Local: experimental duct RHS + coupled coarse (v4)`;
-profiler off; `Local: coupled diagnostics start/reset`; run the scenario;
+For coupled-coarse numerical runs, select `Local: experimental duct RHS + coupled coarse (v4)`.
+For RHS-only controls, select `Local: experimental duct RHS only (no coarse correction)`.
+For either mode: profiler off; `Local: coupled diagnostics start/reset`; run the scenario;
 `Local: coupled diagnostics stop`, then `Local: coupled diagnostics export JSON file`.
 Export directory: `%LOCALAPPDATA%\AO-DuctDiagnostics\native\`. Export separate
 sessions for each scenario or every ~500 solves to avoid losing early samples
 in the 64-sample ring. A sample is a completed solve, not a game tick.
-Use `check_diagnostics.py <file> --sweeps 24` for fixed 24-sweep reference cases;
-use `--allow-no-coarse` for RHS-only or no-eligible-region cases. Do not infer
+Use `check_diagnostics.py <file> --sweeps 24 --mode CoupledCoarse` for fixed
+24-sweep reference cases; add `--allow-no-coarse` for no-eligible-region cases.
+For RHS-only controls use `--sweeps 24 --mode RhsOnly`; require no coarse
+outcomes and verify the profiler path separately (samples are not exhaustive).
+Do not change solver mode within a diagnostic session. Do not infer
 that a missing diagnostic session is a pass for legacy/no-duct controls; use
 profiler path counts and baseline observations there.
 
@@ -47,14 +51,29 @@ and use a stable control for steady-state timing, noting the limitation.
 | R11 | Open duct-connected region and roof/sky coupling | Verify finite residual and plausible pressures, correct basis exclusion; do not require accepted corrections when none eligible. |
 | R12 | Nozzle inlet/outlet/footprint overlaps closed duct rooms; include zero rate | Touched components excluded; exercise pressure response, compare baseline. Cell residual excludes nozzle terms: not a full equation metric. |
 | R13 | Temporal patches enabled, with and without active duct coupling | Verify path dispatch and boundary conditions on all relevant engines; diagnostics only cover selected primary engine; additional instrumentation may be needed. |
-| R14 | Repeat R02/R03 with Jacobi and iteration count not divisible by 8 | Verify final sweep correction once, actual settings/path, numerical stability; no claim of performance parity with SOR. |
+| R14 | Repeat R02/R03 with Jacobi and iteration count not divisible by 8; include a controlled stiff-port case (see below) | Verify final sweep correction once, actual settings/path, numerical stability; no claim of performance parity with SOR. |
+
+### Stiff duct response (PR #1 review follow-up)
+
+Fixed 0.2 flow relaxation is not unconditionally stable. For a scalar Jacobi
+port with fixed neighbors and atmospheric diagonal `d > 0`, duct derivative
+`Y >= 0`, the lagged-flow error multiplier is `0.8 - 0.2 Y/d`; it exceeds
+unit magnitude for `Y/d > 9`. This is a counterexample, not a full-map stability
+criterion. Coarse correction every eight sweeps cannot guarantee stability in
+between corrections or for excluded components; SOR also needs investigation.
+Use disposable isolated cases, record response/diagonal ratios and stop on
+unbounded/nonfinite flow. Keep the experimental path opt-in; do not promote it
+or claim unconditional stability until a bounded/implicit coupling or a
+justified admissibility guard has been designed and validated in Phase 3/3.5.
+Do not silently switch solver paths in reference runs.
 
 ## Evaluation gates
 
 - No gameplay-breaking wind/pressure/temperature runaway in the test interval;
   retain observed pressure, flow and temperature trajectories. Check direction of
   response, not just outcome counters. Large transients may be missed by sampling.
-- All valid sampled final recordings; zero nonfinite cells and coarse errors.
+- All valid sampled final recordings; zero failed coupled solves, nonfinite cells
+  and coarse errors.
   Default checker gates: projected residual after accepted correction <=1e-6
   (empirical from v4, not a universal mathematical tolerance), strictly reduced
   from its own before value, recorded flow gap <=1e-12 solver units, recorded

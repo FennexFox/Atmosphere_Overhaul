@@ -1,21 +1,18 @@
-// Test-only stand-ins. The three linked native partials are compiled unchanged.
-// Connectivity, duct affine evaluation, local sweeps, recording, diagnostics and
-// profiler are synthetic; this is NOT an execution of the full AO engine.
+// Test-only stand-ins. Five native source files are linked unchanged.
+// Connectivity, duct affine evaluation, local sweeps and recording are synthetic;
+// diagnostics and profiler are native. This is NOT execution of the full engine.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 namespace UnityEngine { internal static class Mathf { internal static float Max(float a, float b) => Math.Max(a,b); } }
 namespace AtmosphereOverhaul.Simulation
 {
-    internal enum LocalAtmosphereProfileEvent { CoupledCoarseAssembly, CoupledCoarseResidual, CoupledCoarseDenseSolve, CoupledCoarseCorrection, CoupledCoarseBacktracking, CoupledCoarseRollback, CoupledDuctRhsPrepare, CoupledDuctRhsRefresh, CoupledDuctFlowRefresh, CoupledDuctFinalFlow }
-    internal enum LocalAtmosphereSolverPath { CoupledCoarseSor, CoupledCoarseJacobi, CoupledRhsSor, CoupledRhsJacobi }
-    internal static class LocalAtmosphereProfiler
+    internal sealed class LocalAtmosphereSettings
     {
-        internal struct Scope : IDisposable { public void Dispose() {} }
-        internal static Scope Begin(LocalAtmosphereProfileEvent e) => default;
-        internal static void RecordCoupledCoarseOutcome(int g, LocalAtmosphereEngine.CoupledCoarseStatus status) {}
+        internal float CompressibleSolver = 1, CompressibleSorOmega = 1, CompressibleSorOmegaScale = 1;
+        internal float TimeStep = .2f, PressureAccelerationScale = 2, CompressibleAdaptive, CompressibleSolveTolerance = .1f;
+        internal int PressureIterations = 24, CompressibleMinSweeps = 3, CompressibleMaxSweeps = 120;
     }
-    internal sealed class LocalAtmosphereSettings { internal float CompressibleSolver = 1, CompressibleSorOmega = 1, CompressibleSorOmegaScale = 1; }
     internal sealed class DuctNetwork
     {
         internal struct Grille { internal int Port; }
@@ -25,7 +22,11 @@ namespace AtmosphereOverhaul.Simulation
         internal int[] GrilleComponent, ComponentGrilleStart, ComponentGrilleCount, ComponentGrilles, ComponentYOffset;
         internal int ComponentCount => ComponentGrilleCount.Length;
         internal double[] Ys, Fs, F0, FRecorded;
-        internal double PaPerUnit = 12;
+        internal double PaPerUnit = 12, FPerQ = .101325;
+        internal int NodeCount => Grilles.Length;
+        internal bool Recorded;
+        internal double[] PortEvalUnits, GrilleOpening;
+        internal double[] FanSpeed = Array.Empty<double>();
         internal bool[] Open;
         internal Func<float[], double[]> OverrideFlow; // deliberate inconsistent-model fault injection only
         internal bool GrilleIsOpen(int g) => Open[g];
@@ -46,6 +47,7 @@ namespace AtmosphereOverhaul.Simulation
             int n = ports.Length, start = 0, off = 0;
             var d = new DuctNetwork { Width=w, Height=h, Grilles=ports.Select(c=>new Grille{Port=c}).ToArray(),
                 Fs=new double[n], F0=new double[n], FRecorded=new double[n], Ys=ys,
+                PortEvalUnits=new double[n], GrilleOpening=Enumerable.Repeat(1d,n).ToArray(),
                 Open=Enumerable.Repeat(true,n).ToArray(), GrilleComponent=Enumerable.Repeat(-1,n).ToArray(),
                 ComponentGrilles=blocks.SelectMany(b=>b).ToArray(), ComponentGrilleStart=new int[blocks.Length],
                 ComponentGrilleCount=blocks.Select(b=>b.Length).ToArray(), ComponentYOffset=new int[blocks.Length] };
@@ -70,11 +72,11 @@ namespace AtmosphereOverhaul.Simulation
         private DuctNetwork Ducts;
         private double[] ductEval;
         private void EnsureDuctScratch(int n) { if (ductEval == null || ductEval.Length<n) ductEval=new double[n]; }
-        private struct CoupledDiagnosticGroup { internal int Component, Cells; internal double Before, After, ShiftPa; }
-        private sealed class DiagnosticRun { internal bool Sampled; internal List<CoupledCoarseResult> Corrections = new List<CoupledCoarseResult>(); }
-        private sealed class DiagnosticSession { internal bool Enabled; internal DiagnosticRun Begin()=>new DiagnosticRun(); internal void Complete(DiagnosticRun r) {} }
-        private DiagnosticSession coupledDiagnosticSession;
-        private void TryCaptureCoupledDiagnosticSample(DiagnosticRun r, DuctNetwork n, float[] p, double[] f, bool sor, ExperimentalDuctSolverMode m) {}
+        private readonly List<int> enclosureStart = new List<int>{0};
+        private void EnsureEnclosures() {}
+        private const int DeflationEvery = 8, ChokeEvery = 4;
+        private bool CompressibleActive = true, DiagnoseCompressibleSolve;
+        private double AmbientSurfacePressurePa = 101325;
         private sealed class Buffers { internal float[] Read, Write; internal void SwapReadWrite() { (Read,Write)=(Write,Read); } }
         private Buffers Pressure;
         private int LastSolveSweeps;
@@ -86,6 +88,14 @@ namespace AtmosphereOverhaul.Simulation
         private void CompressibleSweepPass(float[] read,float[] write,float[] a,float[] b,float[] pn,float[] rhs) { sweepInputs.Add((float[])rhs.Clone()); Array.Copy(read,write,Size); write[7]+=1; }
         private void SolveNozzlePressureEdges(float[] p,float[] om) {}
         private int records;
-        private void DuctsEndSolve(float[] p) { if(!ductLastWasCoarse){ records++; Array.Copy(Ducts.Fs,Ducts.FRecorded,Ducts.Fs.Length); } }
+        private void DuctsEndSolve(float[] p)
+        {
+            if (!ductLastWasCoarse)
+            {
+                records++; Array.Copy(Ducts.Fs,Ducts.FRecorded,Ducts.Fs.Length);
+                for (int g=0;g<Ducts.Grilles.Length;g++) Ducts.PortEvalUnits[g]=p[Ducts.Grilles[g].Port];
+                Ducts.Recorded=true;
+            }
+        }
     }
 }

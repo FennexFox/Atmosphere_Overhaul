@@ -88,13 +88,18 @@ namespace AtmosphereOverhaul.Simulation
                 e.PrepareCoupledDuctRhs(d,e.compRhs);e.RefreshCoupledDuctRhs(d,e.compRhs);Near(e.coupledDuctRhs[7],5);Near(e.coupledDuctRhs[8],3);e.RefreshCoupledDuctRhs(d,e.compRhs);Near(e.coupledDuctRhs[7],5);Check(original.SequenceEqual(e.compRhs),"base RHS preserved");
                 e.ductLastWasCoarse=true;var path=e.SolveCoupledCompressibleIterations(2,new LocalAtmosphereSettings{CompressibleSolver=sor?1:0},0,e.compAlpha,e.compBeta,e.compPn,e.compRhs,ExperimentalDuctSolverMode.RhsOnly,-1);
                 Check(path==(sor?LocalAtmosphereSolverPath.CoupledRhsSor:LocalAtmosphereSolverPath.CoupledRhsJacobi),"path");Check(e.sweepInputs.Count==(sor?4:2),"passes");if(sor) Check(e.sweepInputs[0].SequenceEqual(e.sweepInputs[1])&&e.sweepInputs[2].SequenceEqual(e.sweepInputs[3]),"same RHS red/black");
+                // Initial lagged sum is 5. After the first sweep p[7]=1,
+                // the two port flows sum to .4*(.2+.3)/.9 = 2/9.
+                // With 0.2 flow relaxation the second sweep uses 10-(.8*5+.2*2/9).
+                Near(e.sweepInputs[0][7],5);
+                Near(e.sweepInputs[sor?2:1][7],10-(.8*5+.2*2/9),1e-6);
                 Near(e.Pressure.Read[7],2); Check(original.SequenceEqual(e.compRhs),"base unchanged across solve");
                 var exact=new double[3];d.EvaluateFlows(e.Pressure.Read,exact,null);Check(exact.SequenceEqual(d.Fs)&&exact.SequenceEqual(d.FRecorded)&&e.records==1,"final exact recording seam");
             }
         }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

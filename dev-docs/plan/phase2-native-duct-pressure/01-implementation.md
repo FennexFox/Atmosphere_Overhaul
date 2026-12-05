@@ -48,6 +48,16 @@ recorded/lagged/exact flows. The base+duct residual is pre-storage and excludes
 nozzle response. The legacy cell-equation residual is a separate metric.
 Neither residual constitutes physical mass or energy conservation evidence.
 
+PR #1 review follow-up: profiler writers, reset and snapshot capture share a
+short statistics gate; sorting/JSON formatting use detached copies. Off-mode
+scopes remain lock-free. The added synchronization cost must be measured in
+Phase 3 before comparing with the earlier profiles. The map context records
+the last successfully synchronized step interval at session capture (zero
+before a completed step). Diagnostic sample ordinals follow completed solves;
+`failedCoupledSolves` separately records exceptions before completion and the
+validator rejects a session with failures. This does not roll back failed
+pressure solves.
+
 ## Existing deflation and deferred work
 
 The legacy enclosure/aggregate method includes duct response in aggregate
@@ -118,6 +128,15 @@ Use sibling AO_DevTools; do not commit build outputs or change the workshop mod.
 Keep only one AO with the original package ID active. Disable Harmony diagnostics
 when testing native behavior; use disposable saves and record source SHA, actual
 loaded assembly path/hash, mod list, settings, and scenario for each run.
+
+## PR #1 review: stiff-port stability limitation
+
+For a scalar fixed-neighbor Jacobi port, the fixed 0.2 flow relaxation gives
+an error multiplier `0.8 - 0.2 Y/d`; `Y/d > 9` is unstable. This does not
+establish the full coupled iteration's stability range. Preserve the v4
+reference algorithm for controlled regression; investigate stiff SOR/Jacobi
+cases in Phase 3, and address stability (implicit coupling or a justified
+admissibility guard) before production activation in Phase 3.5. See R14.
 
 ## Performance backlog
 

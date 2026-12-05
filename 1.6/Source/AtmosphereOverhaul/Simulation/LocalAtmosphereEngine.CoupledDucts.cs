@@ -129,6 +129,23 @@ namespace AtmosphereOverhaul.Simulation
             DuctNetwork net = Ducts;
             var diagnosticSession = System.Threading.Volatile.Read(ref coupledDiagnosticSession);
             var diagnosticRun = diagnosticSession != null && diagnosticSession.Enabled ? diagnosticSession.Begin() : null;
+            try
+            {
+                return RunCoupledCompressibleIterations(iterations, settings, sky, alpha, beta, pn, rhs,
+                    mode, profileGeneration, net, diagnosticSession, diagnosticRun);
+            }
+            catch
+            {
+                if (diagnosticRun != null) diagnosticSession.Fail();
+                throw;
+            }
+        }
+
+        private LocalAtmosphereSolverPath RunCoupledCompressibleIterations(int iterations,
+            LocalAtmosphereSettings settings, float sky, float[] alpha, float[] beta, float[] pn, float[] rhs,
+            ExperimentalDuctSolverMode mode, int profileGeneration, DuctNetwork net,
+            CoupledDiagnosticSession diagnosticSession, CoupledDiagnosticRun diagnosticRun)
+        {
             bool sor = settings.CompressibleSolver >= 0.5f;
             float[] omegaMap = sor ? EnsureSorOmegaMap(sky, settings.CompressibleSorOmega,
                 Mathf.Max(0f, settings.CompressibleSorOmegaScale), iterations) : null;

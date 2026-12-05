@@ -111,7 +111,8 @@ namespace AtmosphereOverhaul.Simulation
 
         private static int mode;
         private static int generation;
-        private static int activeWriters;
+        // Record/reset/snapshot share this gate. Off-mode scopes never enter it.
+        private static readonly object statisticsGate = new object();
         private static EventStatistics[] eventStatistics;
         private static int[] solverPathCounts;
         private static long[] coupledCoarseOutcomeCounts;
@@ -164,21 +165,23 @@ namespace AtmosphereOverhaul.Simulation
                 || (int)nextMode > (int)LocalAtmosphereProfileMode.Detailed)
                 nextMode = LocalAtmosphereProfileMode.Off;
 
-            Volatile.Write(ref mode, (int)LocalAtmosphereProfileMode.Off);
-            Interlocked.Increment(ref generation);
-            while (Volatile.Read(ref activeWriters) != 0) Thread.Yield();
-            if (nextMode != LocalAtmosphereProfileMode.Off) EnsureStatistics();
-            ClearStatistics();
-            context = nextContext;
-            sessionStartTimestamp = Stopwatch.GetTimestamp();
-            processManagedHeapBytesAtStart = GC.GetTotalMemory(false);
-            gc0AtStart = GC.CollectionCount(0);
-            gc1AtStart = GC.CollectionCount(1);
-            gc2AtStart = GC.CollectionCount(2);
+            lock (statisticsGate)
+            {
+                Volatile.Write(ref mode, (int)LocalAtmosphereProfileMode.Off);
+                Interlocked.Increment(ref generation);
+                if (nextMode != LocalAtmosphereProfileMode.Off) EnsureStatistics();
+                ClearStatistics();
+                context = nextContext;
+                sessionStartTimestamp = Stopwatch.GetTimestamp();
+                processManagedHeapBytesAtStart = GC.GetTotalMemory(false);
+                gc0AtStart = GC.CollectionCount(0);
+                gc1AtStart = GC.CollectionCount(1);
+                gc2AtStart = GC.CollectionCount(2);
 #if RW17
-            processAllocatedBytesAtStart = GC.GetTotalAllocatedBytes(false);
+                processAllocatedBytesAtStart = GC.GetTotalAllocatedBytes(false);
 #endif
-            Volatile.Write(ref mode, (int)nextMode);
+                Volatile.Write(ref mode, (int)nextMode);
+            }
         }
 
         internal static Scope Begin(LocalAtmosphereProfileEvent profileEvent)
@@ -216,22 +219,22 @@ namespace AtmosphereOverhaul.Simulation
             if (!TryEnterWriter(expectedGeneration)) return;
             try
             {
-                Interlocked.Increment(ref solveCount);
-                Interlocked.Add(ref totalSweeps, Math.Max(0, sweeps));
-                Volatile.Write(ref lastSweeps, sweeps);
-                UpdateMaximum(ref maximumSweeps, sweeps);
-                Volatile.Write(ref lastSolverPath, (int)solverPath);
+                solveCount++;
+                totalSweeps += Math.Max(0, sweeps);
+                lastSweeps = sweeps;
+                maximumSweeps = Math.Max(maximumSweeps, sweeps);
+                lastSolverPath = (int)solverPath;
                 if (solverPathCounts != null && (int)solverPath >= 0 && (int)solverPath < solverPathCounts.Length)
-                    Interlocked.Increment(ref solverPathCounts[(int)solverPath]);
+                    solverPathCounts[(int)solverPath]++;
                 if (sweepSamples != null)
                 {
-                    long sequence = Interlocked.Increment(ref sweepSampleSequence);
-                    Volatile.Write(ref sweepSamples[(int)((sequence - 1) % SampleCapacity)], Math.Max(0, sweeps));
+                    sweepSamples[(int)(sweepSampleSequence % SampleCapacity)] = Math.Max(0, sweeps);
+                    sweepSampleSequence++;
                 }
                 if (residualDiagnosticEnabled && IsFinite(residual))
-                    Interlocked.Exchange(ref lastResidualBits, BitConverter.DoubleToInt64Bits(residual));
+                    lastResidualBits = BitConverter.DoubleToInt64Bits(residual);
             }
-            finally { Interlocked.Decrement(ref activeWriters); }
+            finally { Monitor.Exit(statisticsGate); }
         }
 
         // Count every scheduled coarse invocation (including skips and already
@@ -244,67 +247,112 @@ namespace AtmosphereOverhaul.Simulation
             {
                 int index = (int)outcome;
                 if (coupledCoarseOutcomeCounts != null && (uint)index < (uint)coupledCoarseOutcomeCounts.Length)
-                    Interlocked.Increment(ref coupledCoarseOutcomeCounts[index]);
+                    coupledCoarseOutcomeCounts[index]++;
             }
-            finally { Interlocked.Decrement(ref activeWriters); }
+            finally { Monitor.Exit(statisticsGate); }
         }
 
-        private static long ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus outcome)
+        private sealed class ExportSnapshot
         {
-            return coupledCoarseOutcomeCounts == null ? 0L
-                : Interlocked.Read(ref coupledCoarseOutcomeCounts[(int)outcome]);
+            internal LocalAtmosphereProfileMode Mode;
+            internal LocalAtmosphereProfileContext Context;
+            internal EventStatistics[] Events;
+            internal int[] Paths, SweepSamples;
+            internal long[] Outcomes;
+            internal long SweepSequence, SolveCount, TotalSweeps, ResidualBits;
+            internal int LastSweeps, MaximumSweeps, LastPath;
+            internal long SessionTicks, HeapStart, HeapEnd;
+            internal int Gc0, Gc1, Gc2;
+#if RW17
+            internal long ProcessAllocatedBytes;
+#endif
+        }
+
+        private static ExportSnapshot CaptureExportSnapshot()
+        {
+            lock (statisticsGate)
+            {
+                bool hasSession = sessionStartTimestamp != 0L;
+                long exportTimestamp = Stopwatch.GetTimestamp();
+                long processHeapBytesAtEnd = GC.GetTotalMemory(false);
+                long processHeapBytesAtReset = hasSession ? processManagedHeapBytesAtStart : processHeapBytesAtEnd;
+                int gc0Delta = hasSession ? GC.CollectionCount(0) - gc0AtStart : 0;
+                int gc1Delta = hasSession ? GC.CollectionCount(1) - gc1AtStart : 0;
+                int gc2Delta = hasSession ? GC.CollectionCount(2) - gc2AtStart : 0;
+#if RW17
+                long processAllocatedBytes = hasSession
+                    ? Math.Max(0L, GC.GetTotalAllocatedBytes(false) - processAllocatedBytesAtStart) : 0L;
+#endif
+                long sessionTicks = hasSession ? Math.Max(0L, exportTimestamp - sessionStartTimestamp) : 0L;
+                var snapshot = new ExportSnapshot
+                {
+                    Mode = Mode, Context = context,
+                    Paths = solverPathCounts == null ? null : (int[])solverPathCounts.Clone(),
+                    Outcomes = coupledCoarseOutcomeCounts == null ? null : (long[])coupledCoarseOutcomeCounts.Clone(),
+                    SweepSamples = sweepSamples == null ? null : (int[])sweepSamples.Clone(),
+                    SweepSequence = sweepSampleSequence, SolveCount = solveCount, TotalSweeps = totalSweeps,
+                    LastSweeps = lastSweeps, MaximumSweeps = maximumSweeps, LastPath = lastSolverPath,
+                    ResidualBits = lastResidualBits, SessionTicks = sessionTicks,
+                    HeapStart = processHeapBytesAtReset, HeapEnd = processHeapBytesAtEnd,
+                    Gc0 = gc0Delta, Gc1 = gc1Delta, Gc2 = gc2Delta,
+#if RW17
+                    ProcessAllocatedBytes = processAllocatedBytes,
+#endif
+                };
+                if (eventStatistics != null && snapshot.Mode != LocalAtmosphereProfileMode.Off)
+                {
+                    snapshot.Events = new EventStatistics[eventStatistics.Length];
+                    for (int i = 0; i < eventStatistics.Length; i++)
+                        snapshot.Events[i] = eventStatistics[i].Snapshot();
+                }
+                return snapshot;
+            }
+        }
+
+        private static long ReadCoarseOutcomeCount(ExportSnapshot snapshot, LocalAtmosphereEngine.CoupledCoarseStatus outcome)
+        {
+            return snapshot.Outcomes == null ? 0L : snapshot.Outcomes[(int)outcome];
         }
 
         internal static string ExportJson(int exportGameTick)
         {
-            bool hasSession = sessionStartTimestamp != 0L;
-            long exportTimestamp = Stopwatch.GetTimestamp();
-            long processHeapBytesAtEnd = GC.GetTotalMemory(false);
-            long processHeapBytesAtReset = hasSession ? processManagedHeapBytesAtStart : processHeapBytesAtEnd;
-            int gc0Delta = hasSession ? GC.CollectionCount(0) - gc0AtStart : 0;
-            int gc1Delta = hasSession ? GC.CollectionCount(1) - gc1AtStart : 0;
-            int gc2Delta = hasSession ? GC.CollectionCount(2) - gc2AtStart : 0;
-#if RW17
-            long processAllocatedBytes = hasSession
-                ? Math.Max(0L, GC.GetTotalAllocatedBytes(false) - processAllocatedBytesAtStart) : 0L;
-#endif
-            long sessionTicks = hasSession ? Math.Max(0L, exportTimestamp - sessionStartTimestamp) : 0L;
+            ExportSnapshot snapshot = CaptureExportSnapshot();
             StringBuilder json = new StringBuilder(8192);
             json.Append("{\"schema\":\"ao.native-profile.v1\",\"mode\":\"")
-                .Append(ModeName(Mode)).Append("\",\"sampleWindowPerEvent\":").Append(SampleCapacity)
+                .Append(ModeName(snapshot.Mode)).Append("\",\"sampleWindowPerEvent\":").Append(SampleCapacity)
                 .Append(",\"timingSemantics\":\"inclusive durations overlap; exclusive durations subtract timed child scopes on the same managed thread\"")
                 .Append(",\"allocationSemantics\":\"per-event current-thread allocations exclude parallel worker threads; process-wide allocation is session-wide and includes concurrent process activity\"")
                 .Append(",\"context\":");
-            AppendContext(json, context, exportGameTick);
-            json.Append(",\"session\":{\"elapsedMs\":"); AppendMilliseconds(json, sessionTicks);
-            json.Append(",\"processManagedHeapBytesAtReset\":").Append(processHeapBytesAtReset)
-                .Append(",\"processManagedHeapBytesAtExport\":").Append(processHeapBytesAtEnd)
-                .Append(",\"processManagedHeapBytesDelta\":").Append(processHeapBytesAtEnd - processHeapBytesAtReset)
+            AppendContext(json, snapshot.Context, exportGameTick);
+            json.Append(",\"session\":{\"elapsedMs\":"); AppendMilliseconds(json, snapshot.SessionTicks);
+            json.Append(",\"processManagedHeapBytesAtReset\":").Append(snapshot.HeapStart)
+                .Append(",\"processManagedHeapBytesAtExport\":").Append(snapshot.HeapEnd)
+                .Append(",\"processManagedHeapBytesDelta\":").Append(snapshot.HeapEnd - snapshot.HeapStart)
 #if RW17
-                .Append(",\"processWideManagedAllocatedBytes\":").Append(processAllocatedBytes)
+                .Append(",\"processWideManagedAllocatedBytes\":").Append(snapshot.ProcessAllocatedBytes)
 #else
                 .Append(",\"processWideManagedAllocatedBytes\":null")
 #endif
-                .Append(",\"gcCollectionDeltas\":[").Append(Math.Max(0, gc0Delta)).Append(',')
-                .Append(Math.Max(0, gc1Delta)).Append(',').Append(Math.Max(0, gc2Delta)).Append("]}")
+                .Append(",\"gcCollectionDeltas\":[").Append(Math.Max(0, snapshot.Gc0)).Append(',')
+                .Append(Math.Max(0, snapshot.Gc1)).Append(',').Append(Math.Max(0, snapshot.Gc2)).Append("]}")
                 .Append(",\"solver\":");
-            AppendSolver(json);
+            AppendSolver(json, snapshot);
             json.Append(",\"residualDiagnostic\":{\"enabledAtReset\":")
-                .Append(context.DiagnoseCompressibleSolve ? "true" : "false")
+                .Append(snapshot.Context.DiagnoseCompressibleSolve ? "true" : "false")
                 .Append(",\"lastCompressibleCellEquationResidual\":");
-            double residual = BitConverter.Int64BitsToDouble(Interlocked.Read(ref lastResidualBits));
-            AppendNullableNumber(json, context.DiagnoseCompressibleSolve && IsFinite(residual) ? residual : double.NaN);
+            double residual = BitConverter.Int64BitsToDouble(snapshot.ResidualBits);
+            AppendNullableNumber(json, snapshot.Context.DiagnoseCompressibleSolve && IsFinite(residual) ? residual : double.NaN);
             json.Append(",\"scope\":\"compressible cell equation only; duct and nozzle coupling residuals are excluded\"}")
                 .Append(",\"events\":[");
 
             bool first = true;
-            EventStatistics[] statistics = eventStatistics;
-            if (statistics != null && Mode != LocalAtmosphereProfileMode.Off)
+            EventStatistics[] statistics = snapshot.Events;
+            if (statistics != null && snapshot.Mode != LocalAtmosphereProfileMode.Off)
             {
                 for (int i = 0; i < statistics.Length; i++)
                 {
                     EventStatistics item = statistics[i];
-                    if (Mode == LocalAtmosphereProfileMode.Summary && Interlocked.Read(ref item.Invocations) == 0) continue;
+                    if (snapshot.Mode == LocalAtmosphereProfileMode.Summary && Interlocked.Read(ref item.Invocations) == 0) continue;
                     if (!first) json.Append(',');
                     first = false;
                     AppendEvent(json, (LocalAtmosphereProfileEvent)i, item);
@@ -346,45 +394,45 @@ namespace AtmosphereOverhaul.Simulation
                 .Append('}');
         }
 
-        private static void AppendSolver(StringBuilder json)
+        private static void AppendSolver(StringBuilder json, ExportSnapshot snapshot)
         {
-            long count = Interlocked.Read(ref solveCount);
+            long count = snapshot.SolveCount;
             json.Append("{\"compressibleSolveCount\":").Append(count)
-                .Append(",\"lastPath\":\"").Append(PathName((LocalAtmosphereSolverPath)Volatile.Read(ref lastSolverPath))).Append('"')
-                .Append(",\"pathCounts\":{\"sor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Sor))
-                .Append(",\"packedSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.PackedSor))
-                .Append(",\"adaptiveSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.AdaptiveSor))
-                .Append(",\"jacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Jacobi))
-                .Append(",\"coupledRhsSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsSor))
-                .Append(",\"coupledRhsJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsJacobi))
-                .Append(",\"coupledCoarseSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledCoarseSor))
-                .Append(",\"coupledCoarseJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledCoarseJacobi)).Append('}')
-                .Append(",\"coupledCoarseOutcomes\":{\"skipped\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Skipped))
-                .Append(",\"alreadyConverged\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.AlreadyConverged))
-                .Append(",\"rejected\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Rejected))
-                .Append(",\"accepted\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Accepted))
-                .Append(",\"error\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Error)).Append('}')
-                .Append(",\"lastSweeps\":").Append(Volatile.Read(ref lastSweeps))
+                .Append(",\"lastPath\":\"").Append(PathName((LocalAtmosphereSolverPath)snapshot.LastPath)).Append('"')
+                .Append(",\"pathCounts\":{\"sor\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.Sor))
+                .Append(",\"packedSor\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.PackedSor))
+                .Append(",\"adaptiveSor\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.AdaptiveSor))
+                .Append(",\"jacobi\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.Jacobi))
+                .Append(",\"coupledRhsSor\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.CoupledRhsSor))
+                .Append(",\"coupledRhsJacobi\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.CoupledRhsJacobi))
+                .Append(",\"coupledCoarseSor\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.CoupledCoarseSor))
+                .Append(",\"coupledCoarseJacobi\":").Append(ReadPathCount(snapshot, (int)LocalAtmosphereSolverPath.CoupledCoarseJacobi)).Append('}')
+                .Append(",\"coupledCoarseOutcomes\":{\"skipped\":").Append(ReadCoarseOutcomeCount(snapshot, LocalAtmosphereEngine.CoupledCoarseStatus.Skipped))
+                .Append(",\"alreadyConverged\":").Append(ReadCoarseOutcomeCount(snapshot, LocalAtmosphereEngine.CoupledCoarseStatus.AlreadyConverged))
+                .Append(",\"rejected\":").Append(ReadCoarseOutcomeCount(snapshot, LocalAtmosphereEngine.CoupledCoarseStatus.Rejected))
+                .Append(",\"accepted\":").Append(ReadCoarseOutcomeCount(snapshot, LocalAtmosphereEngine.CoupledCoarseStatus.Accepted))
+                .Append(",\"error\":").Append(ReadCoarseOutcomeCount(snapshot, LocalAtmosphereEngine.CoupledCoarseStatus.Error)).Append('}')
+                .Append(",\"lastSweeps\":").Append(snapshot.LastSweeps)
                 .Append(",\"meanSweeps\":");
-            AppendNullableNumber(json, count > 0 ? (double)Interlocked.Read(ref totalSweeps) / count : double.NaN);
-            json.Append(",\"maximumSweeps\":").Append(Volatile.Read(ref maximumSweeps))
+            AppendNullableNumber(json, count > 0 ? (double)snapshot.TotalSweeps / count : double.NaN);
+            json.Append(",\"maximumSweeps\":").Append(snapshot.MaximumSweeps)
                 .Append(",\"sweepSampleCount\":");
-            long sequence = Interlocked.Read(ref sweepSampleSequence);
+            long sequence = snapshot.SweepSequence;
             int sampleCount = (int)Math.Min(sequence, SampleCapacity);
             json.Append(sampleCount).Append(",\"sweepMedian\":");
-            AppendSweepPercentile(json, sequence, sampleCount, 0.50d);
-            json.Append(",\"sweepP95\":"); AppendSweepPercentile(json, sequence, sampleCount, 0.95d);
-            json.Append(",\"sweepP99\":"); AppendSweepPercentile(json, sequence, sampleCount, 0.99d);
+            AppendSweepPercentile(json, snapshot, sequence, sampleCount, 0.50d);
+            json.Append(",\"sweepP95\":"); AppendSweepPercentile(json, snapshot, sequence, sampleCount, 0.95d);
+            json.Append(",\"sweepP99\":"); AppendSweepPercentile(json, snapshot, sequence, sampleCount, 0.99d);
             json.Append('}');
         }
 
-        private static void AppendSweepPercentile(StringBuilder json, long sequence, int sampleCount, double percentile)
+        private static void AppendSweepPercentile(StringBuilder json, ExportSnapshot snapshot, long sequence, int sampleCount, double percentile)
         {
-            if (sampleCount == 0 || sweepSamples == null) { json.Append("null"); return; }
+            if (sampleCount == 0 || snapshot.SweepSamples == null) { json.Append("null"); return; }
             int[] copy = new int[sampleCount];
             long first = sequence - sampleCount + 1;
             for (int i = 0; i < sampleCount; i++)
-                copy[i] = Volatile.Read(ref sweepSamples[(int)((first + i - 1) % SampleCapacity)]);
+                copy[i] = snapshot.SweepSamples[(int)((first + i - 1) % SampleCapacity)];
             Array.Sort(copy);
             int index = Math.Max(0, (int)Math.Ceiling(percentile * sampleCount) - 1);
             json.Append(copy[index]);
@@ -527,7 +575,7 @@ namespace AtmosphereOverhaul.Simulation
                 statistics[eventId].Record(elapsedTicks, Math.Max(0L, elapsedTicks - childTicks),
                     allocatedBytes, Math.Max(0L, allocatedBytes - childBytes));
             }
-            finally { Interlocked.Decrement(ref activeWriters); }
+            finally { Monitor.Exit(statisticsGate); }
         }
 
         private static bool TryEnterWriter(int expectedGeneration)
@@ -535,11 +583,11 @@ namespace AtmosphereOverhaul.Simulation
             if (expectedGeneration < 0 || expectedGeneration != Volatile.Read(ref generation)
                 || Volatile.Read(ref mode) == (int)LocalAtmosphereProfileMode.Off)
                 return false;
-            Interlocked.Increment(ref activeWriters);
+            Monitor.Enter(statisticsGate);
             if (expectedGeneration == Volatile.Read(ref generation)
                 && Volatile.Read(ref mode) != (int)LocalAtmosphereProfileMode.Off)
                 return true;
-            Interlocked.Decrement(ref activeWriters);
+            Monitor.Exit(statisticsGate);
             return false;
         }
 
@@ -548,21 +596,10 @@ namespace AtmosphereOverhaul.Simulation
             if (frame >= 0 && frameDepth == frame + 1) frameDepth = frame;
         }
 
-        private static void UpdateMaximum(ref int target, int value)
+        private static int ReadPathCount(ExportSnapshot snapshot, int index)
         {
-            int current = Volatile.Read(ref target);
-            while (value > current)
-            {
-                int observed = Interlocked.CompareExchange(ref target, value, current);
-                if (observed == current) return;
-                current = observed;
-            }
-        }
-
-        private static int ReadPathCount(int index)
-        {
-            return solverPathCounts == null || (uint)index >= (uint)solverPathCounts.Length
-                ? 0 : Volatile.Read(ref solverPathCounts[index]);
+            return snapshot.Paths == null || (uint)index >= (uint)snapshot.Paths.Length
+                ? 0 : snapshot.Paths[index];
         }
 
         private static bool IsFinite(double value)
@@ -686,7 +723,7 @@ namespace AtmosphereOverhaul.Simulation
 
         private sealed class EventStatistics
         {
-            internal readonly long[] Samples = new long[SampleCapacity];
+            internal long[] Samples = new long[SampleCapacity];
             internal long Invocations;
             internal long InclusiveTicks;
             internal long ExclusiveTicks;
@@ -697,20 +734,23 @@ namespace AtmosphereOverhaul.Simulation
 
             internal void Record(long inclusiveTicks, long exclusiveTicks, long inclusiveBytes, long exclusiveBytes)
             {
-                Interlocked.Increment(ref Invocations);
-                Interlocked.Add(ref InclusiveTicks, inclusiveTicks);
-                Interlocked.Add(ref ExclusiveTicks, exclusiveTicks);
-                Interlocked.Add(ref ThreadInclusiveBytes, inclusiveBytes);
-                Interlocked.Add(ref ThreadExclusiveBytes, exclusiveBytes);
-                long current = Interlocked.Read(ref MaximumTicks);
-                while (inclusiveTicks > current)
-                {
-                    long observed = Interlocked.CompareExchange(ref MaximumTicks, inclusiveTicks, current);
-                    if (observed == current) break;
-                    current = observed;
-                }
-                long sequence = Interlocked.Increment(ref SampleSequence);
-                Volatile.Write(ref Samples[(int)((sequence - 1) % SampleCapacity)], inclusiveTicks);
+                // Caller holds statisticsGate. Publish the ring slot before its sequence.
+                Invocations++;
+                InclusiveTicks += inclusiveTicks;
+                ExclusiveTicks += exclusiveTicks;
+                ThreadInclusiveBytes += inclusiveBytes;
+                ThreadExclusiveBytes += exclusiveBytes;
+                MaximumTicks = Math.Max(MaximumTicks, inclusiveTicks);
+                Samples[(int)(SampleSequence % SampleCapacity)] = inclusiveTicks;
+                SampleSequence++;
+            }
+
+            // Only called under statisticsGate; the detached ring is immutable to writers.
+            internal EventStatistics Snapshot()
+            {
+                var copy = (EventStatistics)MemberwiseClone();
+                copy.Samples = (long[])Samples.Clone();
+                return copy;
             }
 
             internal void Clear()

@@ -30,11 +30,9 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 int gameTick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
-                int elapsedGameTicks = lastSimulationLaunchTick >= 0 && lastSynchronizedSimulationTick >= 0
-                    ? Math.Max(0, lastSimulationLaunchTick - lastSynchronizedSimulationTick) : 0;
                 return engine != null
                     ? engine.CaptureProfileContext(settings, ductNetwork, gameTick,
-                        AtmosphereOverhaulSettings.SimulationIntervalTicks, elapsedGameTicks,
+                        AtmosphereOverhaulSettings.SimulationIntervalTicks, lastCompletedSimulationElapsedGameTicks,
                         map != null ? map.uniqueID : -1,
                         temporalPatchManager != null && temporalPatchManager.Active,
                         temporalPatchManager != null && temporalPatchManager.UseGlobalSubcycling)

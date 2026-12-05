@@ -11,7 +11,7 @@ STATUSES = ('Skipped', 'AlreadyConverged', 'Rejected', 'Accepted', 'Error')
 
 
 def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
-             pressure_limit=1e-6, require_accepted=True, fixed_sweeps=None):
+             pressure_limit=1e-6, require_accepted=True, fixed_sweeps=None, expected_mode=None):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -39,12 +39,16 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
     check(s['sampledSolves'] == len(expected), 'unexpected sampled count')
     check(s['retainedSamples'] == len(samples) == min(cap, len(expected)), 'retention count mismatch')
     check([v['solve'] for v in samples] == expected[-cap:], 'missing/duplicate/out-of-order sample')
+    check(s.get('failedCoupledSolves', 0) == 0, 'failed coupled solves')
     check(s['invalidSamples'] == 0, 'invalid final samples')
     check(s['recordedSamples'] == s['sampledSolves'], 'missing final recording')
     totals = s['coarseOutcomes']
     for k in STATUSES:
         check(type(totals[k]) is int and totals[k] >= 0, f'invalid {k} count')
     check(totals['Error'] == 0, 'coarse errors')
+    if expected_mode == 'RhsOnly':
+        require_accepted = False
+        check(sum(totals.values()) == 0, 'RHS-only session has coarse outcomes')
     if require_accepted:
         check(totals['Accepted'] > 0, 'no accepted coarse correction')
     if totals['Accepted']:
@@ -67,6 +71,8 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
         sweeps = sample['sweeps']
         mode = sample['mode']
         check(mode in ('CoupledCoarse', 'RhsOnly'), tag + ': unexpected mode')
+        if expected_mode is not None:
+            check(mode == expected_mode, tag + ': wrong solver mode')
         check(sample['localSolver'] in ('SOR', 'Jacobi'), tag + ': unexpected local solver')
         if fixed_sweeps is not None:
             check(sweeps == fixed_sweeps, tag + ': wrong sweep count')
@@ -103,9 +109,13 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
         for p in ports:
             exact, recorded, lag = (p[k] for k in ('exactFlowSolverUnits', 'recordedFlowSolverUnits', 'preFinalLaggedFlowSolverUnits'))
             check(all(number(x) for x in (exact, recorded, lag, p['absolutePressurePa'])), tag + ': nonfinite port')
-            gaps.append(abs(exact - recorded)); lagged.append(abs(exact - lag))
+            gap = abs(exact - recorded)
+            at_most(gap, flow_limit, tag + ': per-port recorded flow gap')
+            gaps.append(gap); lagged.append(abs(exact - lag))
             close(exact / scale, p['exactFlowM3PerSec'], tag + ': exact flow scaling')
             close(recorded / scale, p['recordedFlowM3PerSec'], tag + ': recorded flow scaling')
+        # Even a truncated detail list supplies a lower bound on the aggregate.
+        check(max(gaps, default=0) <= sample['recordedFlowGapSolverUnits'] + 1e-15, tag + ': understated recorded gap')
         if len(ports) == sample['portCount']:
             close(max(gaps, default=0), sample['recordedFlowGapSolverUnits'], tag + ': recorded gap')
             close(max(lagged, default=0), sample['preFinalLaggedFlowGapSolverUnits'], tag + ': lagged gap')
@@ -139,10 +149,11 @@ def main():
     p.add_argument('--sweeps', type=int, default=None)
     p.add_argument('--projected-limit', type=float, default=1e-6, help='empirical reference gate, not universal tolerance')
     p.add_argument('--allow-no-coarse', action='store_true', help='allow RHS-only or sessions with no accepted correction')
+    p.add_argument('--mode', choices=('RhsOnly', 'CoupledCoarse'), help='require the specified mode in every retained sample')
     a = p.parse_args()
     try:
         data = json.loads(a.json_file.read_text(encoding='utf-8-sig'))
-        errors, warnings = validate(data, fixed_sweeps=a.sweeps, projected_limit=a.projected_limit, require_accepted=not a.allow_no_coarse)
+        errors, warnings = validate(data, fixed_sweeps=a.sweeps, projected_limit=a.projected_limit, require_accepted=not a.allow_no_coarse, expected_mode=a.mode)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError) as ex:
         print('FAIL: invalid input:', ex)
         return 1
