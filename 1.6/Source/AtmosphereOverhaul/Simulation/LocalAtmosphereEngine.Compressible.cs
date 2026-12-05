@@ -202,8 +202,24 @@ namespace AtmosphereOverhaul.Simulation
             for (int z = 0; z < Height; z++) { Pressure.Read[z * Width] = 0f; Pressure.Read[z * Width + Width - 1] = 0f; }
             DuctsBeginSolve(Pressure.Read);
 
+            solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
+                toSolver, chokeK, alpha, beta, pn, rhs);
+            if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
+            UpdateVentConductance(h);
+            RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);
+            }
+            LocalAtmosphereProfiler.RecordSolve(profileGeneration, solverPath, LastSolveSweeps,
+                DiagnoseCompressibleSolve ? LastSolveResidual : float.NaN, DiagnoseCompressibleSolve);
+        }
+
+        // Keep the upstream iteration and recording sequence separate from the future
+        // experimental coupled path. Both paths will share the pressure setup and finalization.
+        private LocalAtmosphereSolverPath SolveLegacyCompressibleIterations(int iterations,
+            LocalAtmosphereSettings settings, float sky, float h, float dt, float toSolver,
+            float chokeK, float[] alpha, float[] beta, float[] pn, float[] rhs)
+        {
             bool sor = settings.CompressibleSolver >= 0.5f;
-            solverPath = sor ? LocalAtmosphereSolverPath.Sor : LocalAtmosphereSolverPath.Jacobi;
+            LocalAtmosphereSolverPath solverPath = sor ? LocalAtmosphereSolverPath.Sor : LocalAtmosphereSolverPath.Jacobi;
             float[] omegaMap = sor ? EnsureSorOmegaMap(sky, settings.CompressibleSorOmega, Mathf.Max(0f, settings.CompressibleSorOmegaScale), iterations) : null;
             if (sor && UseEnclosureDeflation && settings.CompressibleAdaptive >= 0.5f)
             {
@@ -261,12 +277,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             }
             DuctsEndSolve(Pressure.Read);
-            if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
-            UpdateVentConductance(h);
-            RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);
-            }
-            LocalAtmosphereProfiler.RecordSolve(profileGeneration, solverPath, LastSolveSweeps,
-                DiagnoseCompressibleSolve ? LastSolveResidual : float.NaN, DiagnoseCompressibleSolve);
+            return solverPath;
         }
 
                 private void DeflateRegionMeans()
