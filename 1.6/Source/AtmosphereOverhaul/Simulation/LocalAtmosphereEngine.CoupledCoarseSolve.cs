@@ -10,7 +10,7 @@ namespace AtmosphereOverhaul.Simulation
         private const double CoupledCoarseMaxShiftPa = 20000.0;
         private const int CoupledCoarseMaxTrials = 8;
 
-        private enum CoupledCoarseStatus
+        internal enum CoupledCoarseStatus
         {
             Skipped, AlreadyConverged, Rejected, Accepted, Error
         }
@@ -134,7 +134,6 @@ namespace AtmosphereOverhaul.Simulation
         // Call only at a completed sweep boundary, with no pressure workers active.
         // The base atmospheric operator and native duct linearization must remain
         // fixed for assembly, residual evaluation, and all backtracking trials.
-        // Not wired into the solver loop until the integration commit.
         private CoupledCoarseResult ApplyCoupledCoarseCorrection(DuctNetwork net, float[] p)
         {
             var result = new CoupledCoarseResult

@@ -57,7 +57,9 @@ namespace AtmosphereOverhaul.Simulation
         AdaptiveSor = 3,
         Jacobi = 4,
         CoupledRhsSor = 5,
-        CoupledRhsJacobi = 6
+        CoupledRhsJacobi = 6,
+        CoupledCoarseSor = 7,
+        CoupledCoarseJacobi = 8
     }
 
     internal struct LocalAtmosphereProfileContext
@@ -101,6 +103,7 @@ namespace AtmosphereOverhaul.Simulation
         private static int activeWriters;
         private static EventStatistics[] eventStatistics;
         private static int[] solverPathCounts;
+        private static long[] coupledCoarseOutcomeCounts;
         private static int[] sweepSamples;
         private static long sweepSampleSequence;
         private static long solveCount;
@@ -220,6 +223,27 @@ namespace AtmosphereOverhaul.Simulation
             finally { Interlocked.Decrement(ref activeWriters); }
         }
 
+        // Count every scheduled coarse invocation (including skips and already
+        // converged results) in the same generation as the enclosing solve.
+        internal static void RecordCoupledCoarseOutcome(int expectedGeneration,
+            LocalAtmosphereEngine.CoupledCoarseStatus outcome)
+        {
+            if (!TryEnterWriter(expectedGeneration)) return;
+            try
+            {
+                int index = (int)outcome;
+                if (coupledCoarseOutcomeCounts != null && (uint)index < (uint)coupledCoarseOutcomeCounts.Length)
+                    Interlocked.Increment(ref coupledCoarseOutcomeCounts[index]);
+            }
+            finally { Interlocked.Decrement(ref activeWriters); }
+        }
+
+        private static long ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus outcome)
+        {
+            return coupledCoarseOutcomeCounts == null ? 0L
+                : Interlocked.Read(ref coupledCoarseOutcomeCounts[(int)outcome]);
+        }
+
         internal static string ExportJson(int exportGameTick)
         {
             bool hasSession = sessionStartTimestamp != 0L;
@@ -321,7 +345,14 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"adaptiveSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.AdaptiveSor))
                 .Append(",\"jacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.Jacobi))
                 .Append(",\"coupledRhsSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsSor))
-                .Append(",\"coupledRhsJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsJacobi)).Append('}')
+                .Append(",\"coupledRhsJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledRhsJacobi))
+                .Append(",\"coupledCoarseSor\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledCoarseSor))
+                .Append(",\"coupledCoarseJacobi\":").Append(ReadPathCount((int)LocalAtmosphereSolverPath.CoupledCoarseJacobi)).Append('}')
+                .Append(",\"coupledCoarseOutcomes\":{\"skipped\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Skipped))
+                .Append(",\"alreadyConverged\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.AlreadyConverged))
+                .Append(",\"rejected\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Rejected))
+                .Append(",\"accepted\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Accepted))
+                .Append(",\"error\":").Append(ReadCoarseOutcomeCount(LocalAtmosphereEngine.CoupledCoarseStatus.Error)).Append('}')
                 .Append(",\"lastSweeps\":").Append(Volatile.Read(ref lastSweeps))
                 .Append(",\"meanSweeps\":");
             AppendNullableNumber(json, count > 0 ? (double)Interlocked.Read(ref totalSweeps) / count : double.NaN);
@@ -414,7 +445,8 @@ namespace AtmosphereOverhaul.Simulation
             if (eventStatistics != null) return;
             eventStatistics = new EventStatistics[(int)LocalAtmosphereProfileEvent.Count];
             for (int i = 0; i < eventStatistics.Length; i++) eventStatistics[i] = new EventStatistics();
-            solverPathCounts = new int[(int)LocalAtmosphereSolverPath.CoupledRhsJacobi + 1];
+            solverPathCounts = new int[(int)LocalAtmosphereSolverPath.CoupledCoarseJacobi + 1];
+            coupledCoarseOutcomeCounts = new long[(int)LocalAtmosphereEngine.CoupledCoarseStatus.Error + 1];
             sweepSamples = new int[SampleCapacity];
         }
 
@@ -423,6 +455,7 @@ namespace AtmosphereOverhaul.Simulation
             if (eventStatistics != null)
                 for (int i = 0; i < eventStatistics.Length; i++) eventStatistics[i].Clear();
             if (solverPathCounts != null) Array.Clear(solverPathCounts, 0, solverPathCounts.Length);
+            if (coupledCoarseOutcomeCounts != null) Array.Clear(coupledCoarseOutcomeCounts, 0, coupledCoarseOutcomeCounts.Length);
             if (sweepSamples != null) Array.Clear(sweepSamples, 0, sweepSamples.Length);
             Interlocked.Exchange(ref sweepSampleSequence, 0L);
             Interlocked.Exchange(ref solveCount, 0L);
@@ -551,6 +584,8 @@ namespace AtmosphereOverhaul.Simulation
                 case LocalAtmosphereSolverPath.Jacobi: return "Jacobi";
                 case LocalAtmosphereSolverPath.CoupledRhsSor: return "CoupledRhsSor";
                 case LocalAtmosphereSolverPath.CoupledRhsJacobi: return "CoupledRhsJacobi";
+                case LocalAtmosphereSolverPath.CoupledCoarseSor: return "CoupledCoarseSor";
+                case LocalAtmosphereSolverPath.CoupledCoarseJacobi: return "CoupledCoarseJacobi";
                 default: return "None";
             }
         }

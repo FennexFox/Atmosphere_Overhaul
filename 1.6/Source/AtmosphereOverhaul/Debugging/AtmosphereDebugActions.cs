@@ -33,14 +33,21 @@ namespace AtmosphereOverhaul.Debugging
         [DebugAction(Category, "Local: experimental duct RHS only (no coarse correction)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void ExperimentalDuctRhsOn()
         {
-            LocalAtmosphereEngine.ExperimentalDuctRhsEnabled = true;
+            LocalAtmosphereEngine.ExperimentalDuctMode = ExperimentalDuctSolverMode.RhsOnly;
             Log.Message("[AtmosphereOverhaul] Experimental duct RHS-only path requested for prepared active duct engines. Applied at the next pressure solve; fixed sweeps, no native deflation or iterative choke updates. Use a disposable save.");
+        }
+
+        [DebugAction(Category, "Local: experimental duct RHS + coupled coarse (v4)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ExperimentalDuctCoarseOn()
+        {
+            LocalAtmosphereEngine.ExperimentalDuctMode = ExperimentalDuctSolverMode.CoupledCoarse;
+            Log.Message("[AtmosphereOverhaul] Experimental v4-equivalent duct path requested for prepared active duct engines. Applied at the next pressure solve; fixed sweeps, coupled coarse every eight sweeps and at the end, no native deflation or iterative choke updates. Use a disposable save.");
         }
 
         [DebugAction(Category, "Local: legacy duct pressure solver", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void ExperimentalDuctRhsOff()
         {
-            LocalAtmosphereEngine.ExperimentalDuctRhsEnabled = false;
+            LocalAtmosphereEngine.ExperimentalDuctMode = ExperimentalDuctSolverMode.Legacy;
             Log.Message("[AtmosphereOverhaul] Legacy duct pressure path requested for the next pressure solve.");
         }
 

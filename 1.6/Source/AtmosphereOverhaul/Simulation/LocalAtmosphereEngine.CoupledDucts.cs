@@ -4,12 +4,18 @@ using UnityEngine;
 
 namespace AtmosphereOverhaul.Simulation
 {
+    internal enum ExperimentalDuctSolverMode
+    {
+        Legacy = 0, RhsOnly = 1, CoupledCoarse = 2
+    }
+
     public sealed partial class LocalAtmosphereEngine
     {
         // Process-local development switch, deliberately independent of profiling and
         // the existing solver flags. Not persisted; legacy is the default on startup.
-        internal static volatile bool ExperimentalDuctRhsEnabled;
+        internal static volatile ExperimentalDuctSolverMode ExperimentalDuctMode;
         private const double CoupledDuctRhsRelaxation = 0.2;
+        private const int CoupledCoarseEvery = 8;
 
         // Allocate only for the opt-in path. Rebuild the port mapping at each solve;
         // do not cache topology across solves until invalidation rules are established.
@@ -108,7 +114,8 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private LocalAtmosphereSolverPath SolveCoupledCompressibleIterations(int iterations,
-            LocalAtmosphereSettings settings, float sky, float[] alpha, float[] beta, float[] pn, float[] rhs)
+            LocalAtmosphereSettings settings, float sky, float[] alpha, float[] beta, float[] pn, float[] rhs,
+            ExperimentalDuctSolverMode mode, int profileGeneration)
         {
             DuctNetwork net = Ducts;
             bool sor = settings.CompressibleSolver >= 0.5f;
@@ -119,7 +126,7 @@ namespace AtmosphereOverhaul.Simulation
             if (sor && (sorRowDelta == null || sorRowDelta.Length != Height))
                 sorRowDelta = new float[Height];
 
-            // RHS-only experimental control. Match the v4 local sweep schedule:
+            // Experimental fixed-sweep paths. Match the v4 local sweep schedule:
             // fixed unpacked sweeps, legacy nozzle edges, no iterative choke update
             // or legacy deflation. Initial setup/choke and finalization stay shared.
             for (int iteration = 0; iteration < iterations; iteration++)
@@ -142,7 +149,15 @@ namespace AtmosphereOverhaul.Simulation
                     Pressure.SwapReadWrite();
                 }
                 LastSolveSweeps = iteration + 1;
-                // Coupled regional coarse correction will be integrated here.
+                // Coarse evaluation sees the base RHS and the completed pressure
+                // field, not the lagged effective RHS or Jacobi's previous buffer.
+                // A successful correction refreshes Fs for the next sweep.
+                if (mode == ExperimentalDuctSolverMode.CoupledCoarse
+                    && (LastSolveSweeps % CoupledCoarseEvery == 0 || LastSolveSweeps == iterations))
+                {
+                    CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read);
+                    LocalAtmosphereProfiler.RecordCoupledCoarseOutcome(profileGeneration, outcome.Status);
+                }
             }
 
             // Do not ship intermediate relaxed flows to transport. This matches
@@ -156,6 +171,8 @@ namespace AtmosphereOverhaul.Simulation
             }
             RefreshCoupledDuctFlows(net, finalPressure, 1.0);
             DuctsEndSolve(finalPressure);
+            if (mode == ExperimentalDuctSolverMode.CoupledCoarse)
+                return sor ? LocalAtmosphereSolverPath.CoupledCoarseSor : LocalAtmosphereSolverPath.CoupledCoarseJacobi;
             return sor ? LocalAtmosphereSolverPath.CoupledRhsSor : LocalAtmosphereSolverPath.CoupledRhsJacobi;
         }
     }

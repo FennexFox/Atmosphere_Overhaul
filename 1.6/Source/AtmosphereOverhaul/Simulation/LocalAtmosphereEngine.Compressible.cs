@@ -204,9 +204,10 @@ namespace AtmosphereOverhaul.Simulation
 
             // Sample the development switch once at the solve boundary. Never change
             // the upstream deflation/packed/adaptive flags to select the coupled path.
-            if (ExperimentalDuctRhsEnabled && HasActiveDuctCoupling())
+            ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
+            if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())
                 solverPath = SolveCoupledCompressibleIterations(iterations, settings, sky,
-                    alpha, beta, pn, rhs);
+                    alpha, beta, pn, rhs, ductMode, profileGeneration);
             else
                 solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);
