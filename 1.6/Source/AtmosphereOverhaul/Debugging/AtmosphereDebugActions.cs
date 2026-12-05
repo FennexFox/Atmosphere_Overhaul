@@ -51,6 +51,46 @@ namespace AtmosphereOverhaul.Debugging
             Log.Message("[AtmosphereOverhaul] Legacy duct pressure path requested for the next pressure solve.");
         }
 
+        [DebugAction(Category, "Local: coupled diagnostics start/reset", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void CoupledDiagnosticsStart()
+        {
+            AtmosphereMapComponent c = CurrentComponent();
+            if (c == null || c.Engine == null) return;
+            c.Engine.StartCoupledDiagnostics(Find.TickManager != null ? Find.TickManager.TicksGame : -1);
+            Log.Message("[AtmosphereOverhaul] Coupled diagnostics started/reset for this map's main engine. Use a disposable save; disable diagnostics for performance benchmarks.");
+        }
+
+        [DebugAction(Category, "Local: coupled diagnostics stop", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void CoupledDiagnosticsStop()
+        {
+            AtmosphereMapComponent c = CurrentComponent();
+            if (c == null || c.Engine == null) return;
+            c.Engine.StopCoupledDiagnostics();
+            Log.Message("[AtmosphereOverhaul] Coupled diagnostics stopped; completed samples remain available for export.");
+        }
+
+        [DebugAction(Category, "Local: coupled diagnostics export JSON file", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void CoupledDiagnosticsExport()
+        {
+            AtmosphereMapComponent c = CurrentComponent();
+            if (c == null || c.Engine == null) return;
+            int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            int mapId = Find.CurrentMap.uniqueID;
+            string json = c.Engine.ExportCoupledDiagnostics(mapId, tick);
+            if (json == null) { Log.Message("[AtmosphereOverhaul] No coupled diagnostics session for this map."); return; }
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "AO-DuctDiagnostics", "native");
+                System.IO.Directory.CreateDirectory(dir);
+                string file = System.IO.Path.Combine(dir, "coupled_" + mapId + "_" + tick + "_"
+                    + System.DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", System.Globalization.CultureInfo.InvariantCulture) + ".json");
+                System.IO.File.WriteAllText(file, json, System.Text.Encoding.UTF8);
+                Log.Message("[AtmosphereOverhaul] Coupled diagnostics exported: " + file);
+            }
+            catch (System.Exception ex) { Log.Warning("[AtmosphereOverhaul] Coupled diagnostics export failed: " + ex.Message); }
+        }
+
         [DebugAction(Category, "Local: profiler off", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void ProfilerOff()
         {

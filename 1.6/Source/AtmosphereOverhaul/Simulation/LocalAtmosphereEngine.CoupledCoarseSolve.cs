@@ -23,6 +23,8 @@ namespace AtmosphereOverhaul.Simulation
             internal string Reason;
             internal int Groups, Trials;
             internal double ResidualBefore, ResidualAfter, Relaxation, MaxShiftPa;
+            internal int DiagnosticSweep;
+            internal CoupledDiagnosticGroup[] DiagnosticGroups;
         }
 
         // Partial-pivot Gaussian elimination (LU solve with the RHS eliminated
@@ -137,7 +139,7 @@ namespace AtmosphereOverhaul.Simulation
         // Call only at a completed sweep boundary, with no pressure workers active.
         // The base atmospheric operator and native duct linearization must remain
         // fixed for assembly, residual evaluation, and all backtracking trials.
-        private CoupledCoarseResult ApplyCoupledCoarseCorrection(DuctNetwork net, float[] p)
+        private CoupledCoarseResult ApplyCoupledCoarseCorrection(DuctNetwork net, float[] p, bool captureGroups)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseCorrection))
             {
@@ -156,6 +158,16 @@ namespace AtmosphereOverhaul.Simulation
                 if (s == null) { result.Reason = skip; return result; }
                 result.Groups = s.Groups.Length;
                 double[] before = EvaluateCoupledCoarseResidual(net, s);
+                if (captureGroups)
+                {
+                    result.DiagnosticGroups = new CoupledDiagnosticGroup[s.Groups.Length];
+                    for (int i = 0; i < s.Groups.Length; i++)
+                        result.DiagnosticGroups[i] = new CoupledDiagnosticGroup
+                        {
+                            Component = s.Groups[i].Component, Cells = s.Groups[i].Cells.Length,
+                            Before = before[i], After = before[i]
+                        };
+                }
                 double norm = CoupledCoarseNorm(before);
                 result.ResidualBefore = norm;
                 if (!CoupledCoarseFinite(norm))
@@ -214,6 +226,12 @@ namespace AtmosphereOverhaul.Simulation
                         result.ResidualAfter = nextNorm;
                         result.Relaxation = relaxation;
                         result.MaxShiftPa = max * relaxation;
+                        if (result.DiagnosticGroups != null)
+                            for (int i = 0; i < result.DiagnosticGroups.Length; i++)
+                            {
+                                result.DiagnosticGroups[i].After = after[i];
+                                result.DiagnosticGroups[i].ShiftPa = delta[i] * relaxation * pa;
+                            }
                         return result;
                     }
                     result.Status = CoupledCoarseStatus.Rejected;

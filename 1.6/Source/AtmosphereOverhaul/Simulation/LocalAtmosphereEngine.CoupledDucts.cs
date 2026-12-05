@@ -127,6 +127,8 @@ namespace AtmosphereOverhaul.Simulation
             ExperimentalDuctSolverMode mode, int profileGeneration)
         {
             DuctNetwork net = Ducts;
+            var diagnosticSession = System.Threading.Volatile.Read(ref coupledDiagnosticSession);
+            var diagnosticRun = diagnosticSession != null && diagnosticSession.Enabled ? diagnosticSession.Begin() : null;
             bool sor = settings.CompressibleSolver >= 0.5f;
             float[] omegaMap = sor ? EnsureSorOmegaMap(sky, settings.CompressibleSorOmega,
                 Mathf.Max(0f, settings.CompressibleSorOmegaScale), iterations) : null;
@@ -164,13 +166,20 @@ namespace AtmosphereOverhaul.Simulation
                 if (mode == ExperimentalDuctSolverMode.CoupledCoarse
                     && (LastSolveSweeps % CoupledCoarseEvery == 0 || LastSolveSweeps == iterations))
                 {
-                    CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read);
+                    CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read,
+                        diagnosticRun != null && diagnosticRun.Sampled);
+                    if (diagnosticRun != null)
+                    {
+                        outcome.DiagnosticSweep = LastSolveSweeps;
+                        diagnosticRun.Corrections.Add(outcome);
+                    }
                     LocalAtmosphereProfiler.RecordCoupledCoarseOutcome(profileGeneration, outcome.Status);
                 }
             }
 
             // Do not ship intermediate relaxed flows to transport. This matches
             // v4 final recording, not the v3 RHS-only control's relaxed recording.
+            double[] preFinalLagged = diagnosticRun != null && diagnosticRun.Sampled ? (double[])net.Fs.Clone() : null;
             using (LocalAtmosphereProfiler.Scope finalFlowProfile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledDuctFinalFlow))
             {
                 float[] finalPressure = Pressure.Read;
@@ -182,6 +191,12 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 RefreshCoupledDuctFlows(net, finalPressure, 1.0);
                 DuctsEndSolve(finalPressure);
+            }
+            if (diagnosticRun != null)
+            {
+                if (diagnosticRun.Sampled)
+                    TryCaptureCoupledDiagnosticSample(diagnosticRun, net, Pressure.Read, preFinalLagged, sor, mode);
+                diagnosticSession.Complete(diagnosticRun);
             }
             if (mode == ExperimentalDuctSolverMode.CoupledCoarse)
                 return sor ? LocalAtmosphereSolverPath.CoupledCoarseSor : LocalAtmosphereSolverPath.CoupledCoarseJacobi;
