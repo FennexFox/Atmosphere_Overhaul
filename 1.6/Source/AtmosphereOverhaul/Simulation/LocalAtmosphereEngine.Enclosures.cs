@@ -103,6 +103,23 @@ namespace AtmosphereOverhaul.Simulation
             BuildAggregates();
         }
 
+        // Harness-only assertion using the actual solver partition, rather than
+        // inferring aggregate membership from the building geometry.
+        internal bool RegressionPartitionMatches(int port, int bath, int vent, bool open,
+            IEnumerable<int> portCells, IEnumerable<int> bathCells)
+        {
+            EnsureEnclosures();
+            int a = aggregateOf[port], b = aggregateOf[bath], ea = enclosureOf[port], eb = enclosureOf[bath];
+            if (a <= 0 || b <= 0 || a == b || ea <= 0 || eb <= 0 || aggregateCount[a] != 15 || aggregateCount[b] != 15)
+                return false;
+            foreach (int i in portCells) if (aggregateOf[i] != a || enclosureOf[i] != ea) return false;
+            foreach (int i in bathCells) if (aggregateOf[i] != b || enclosureOf[i] != eb) return false;
+            if (!open) return ea != eb && enclosureCount[ea] == 15 && enclosureCount[eb] == 15 && ObstacleMask[vent] <= 0f;
+            int v = aggregateOf[vent];
+            return ea == eb && enclosureOf[vent] == ea && enclosureCount[ea] == 31
+                && v > 0 && v != a && v != b && aggregateCount[v] == 1 && IsPassageCell(vent);
+        }
+
         private int[] aggregateOf;
         private int[] aggregateCells = new int[0];
         private readonly List<int> aggregateStart = new List<int>(), aggregateCount = new List<int>();
@@ -232,7 +249,7 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-                private float DeflateEnclosures()
+                private float DeflateEnclosures(int traceSweep = -1)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DeflateEnclosures))
             {
@@ -240,6 +257,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] p = Pressure.Read, alpha = compAlpha, beta = compBeta, pn = compPn, rhs = compRhs;
             int count = aggregateStart.Count, enclosures = enclosureStart.Count;
             if (count <= 1 || aggregateOf == null) return 0f;
+            var matrixTraceCorrection = MatrixTraceBefore("legacy_enclosure", traceSweep);
             coarseP = p; coarseAlpha = alpha; coarseBeta = beta; coarsePn = pn; coarseRhs = rhs;
             if (coarseSumBody == null) { coarseSumBody = CoarseSumAggregate; coarseApplyBody = CoarseApplyAggregate; }
             bool parallel = aggregateCellTotal >= CoarseParallelCells && count > 8;
@@ -327,9 +345,11 @@ namespace AtmosphereOverhaul.Simulation
                 float m = shift < 0f ? -shift : shift;
                 if (m > maxShift) maxShift = m;
             }
+            MatrixTraceLegacyStage(matrixTraceCorrection);
             if (parallel) Parallel.For(1, count, coarseApplyBody);
             else for (int a = 1; a < count; a++) CoarseApplyAggregate(a);
             DuctsCoarseEnd(p);
+            MatrixTraceAfter(matrixTraceCorrection);
             return maxShift;
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AtmosphereOverhaul.Debugging;
 using Transition = AtmosphereOverhaul.Debugging.RegressionWindow.Transition;
 
@@ -145,9 +146,103 @@ internal static class WindowTests
         foreach (var c in cells) Check(c.X >= 0 && c.Z >= 0 && c.X < f.Width && c.Z < f.Height);
     }
 
+    private static HashSet<RegressionFixture.Cell> Reachable(HashSet<RegressionFixture.Cell> cells, RegressionFixture.Cell start)
+    {
+        var seen = new HashSet<RegressionFixture.Cell> { start };
+        var queue = new Queue<RegressionFixture.Cell>(); queue.Enqueue(start);
+        while (queue.Count != 0)
+        {
+            var c = queue.Dequeue();
+            foreach (var n in new[] { new RegressionFixture.Cell(c.X+1,c.Z), new RegressionFixture.Cell(c.X-1,c.Z),
+                new RegressionFixture.Cell(c.X,c.Z+1), new RegressionFixture.Cell(c.X,c.Z-1) })
+                if (cells.Contains(n) && seen.Add(n)) queue.Enqueue(n);
+        }
+        return seen;
+    }
+
+    private static void MultiRoomGeometry()
+    {
+        foreach (string name in new[] { "B2", "B" })
+        {
+            var f = new RegressionFixture(name);
+            int rooms = name == "B" ? 3 : 2;
+            Check(f.MultiDuctRoom && f.Air.Count == 35 * rooms - (rooms == 3 ? 4 : 0) && f.Corridor.Count == 0);
+            Check(f.DuctRoom.Count == 35 && f.A.Count == 35 && f.B.Count == (rooms == 3 ? 15 : 0));
+            Check(Reachable(f.Air, f.Inside).SetEquals(f.DuctRoom));
+            Check(Reachable(f.Air, f.InsideA).SetEquals(f.A));
+            if (rooms == 3)
+            {
+                Check(f.Partitioned && f.Bathroom.Count == 15 && f.Air.Contains(f.InteriorVent));
+                var joined = new HashSet<RegressionFixture.Cell>(f.B);
+                joined.UnionWith(f.Bathroom); joined.Add(f.InteriorVent);
+                Check(Reachable(f.Air, f.InsideB).SetEquals(joined));
+                var closed = new HashSet<RegressionFixture.Cell>(f.Air); closed.Remove(f.InteriorVent);
+                Check(Reachable(closed, f.InsideB).SetEquals(f.B));
+                Check(Reachable(closed, new RegressionFixture.Cell(5,25)).SetEquals(f.Bathroom));
+                for (int z = 23; z <= 27; z++) if (z != 25) Check(f.Walls.Contains(new RegressionFixture.Cell(6,z)));
+                Check(f.InitialGaugePa(f.InteriorVent) == -100 && f.InitialGaugePa(new RegressionFixture.Cell(5,25)) == -100);
+            }
+            Check(!f.Air.Overlaps(f.Walls) && !f.Air.Contains(f.Outside) && !f.Walls.Contains(f.Outside));
+            var ports = f.Ports().Select(p => p.Value).ToArray();
+            var network = new HashSet<RegressionFixture.Cell>(f.Ducts);
+            Check(network.Count == f.Ducts.Count && ports.Length == rooms + 1 && !network.Overlaps(ports));
+            network.UnionWith(ports);
+            Check(!network.Contains(f.Fan) && f.Outside.X == 16 && f.Fan.X == 15);
+            Check(network.Add(f.Fan));
+            Check(Reachable(network, f.Outside).SetEquals(network));
+            network.Remove(f.Fan);
+            Check(Reachable(network, f.Outside).Count == 1);
+            Check(f.Ducts.Contains(new RegressionFixture.Cell(10,15)) && f.Walls.Contains(new RegressionFixture.Cell(10,15)));
+            foreach (var c in f.Footprint()) Check(c.X >= 0 && c.Z >= 0 && c.X < f.Width && c.Z < f.Height);
+            Check(f.InitialGaugePa(f.Inside) == 200 && f.InitialGaugePa(f.InsideA) == 100 && f.InitialGaugePa(f.Outside) == 0);
+            if (rooms == 3) Check(f.InitialGaugePa(f.InsideB) == -100);
+            var identity = new RegressionFixtureBase(f, 10, 20, 1, 0, 250, 250, new string('A', 64));
+            Check(RegressionFixtureBase.Parse(identity.ToString(), f).ToString() == identity.ToString());
+            RejectBase(identity.ToString(), new RegressionFixture(name == "B" ? "B2" : "B"));
+            Check(identity.Version == (rooms == 3 ? "ao.fixture-base.v4" : "ao.fixture-base.v2"));
+            RejectBase(identity.ToString().Replace(identity.Version, "ao.fixture-base.v1"), f);
+            if (rooms == 3)
+            {
+                RejectBase(identity.ToString().Replace(identity.Version, "ao.fixture-base.v2"), f);
+                RejectBase(identity.ToString().Replace(identity.Version, "ao.fixture-base.v3"), f);
+                Check(f.Walls.Contains(f.ExteriorDoor));
+                var split = new HashSet<RegressionFixture.Cell>(network); split.Add(f.Fan); Check(split.Remove(f.SplitDuct));
+                Check(Reachable(split, f.Inside).Contains(f.Outside));
+                Check(!Reachable(split, f.Inside).Contains(f.InsideA));
+                Check(Reachable(split, f.InsideA).Contains(f.InsideB));
+            }
+        }
+    }
+
+    private static void FanSchedule()
+    {
+        var schedule = RegressionFanSchedule.Parse("0:0,50:10,100:50,150:100,250:0", 350);
+        Check(schedule.PercentAt(0) == 0 && schedule.PercentAt(49) == 0 && schedule.PercentAt(50) == 10);
+        Check(schedule.PercentAt(100) == 50 && schedule.PercentAt(249) == 100 && schedule.PercentAt(250) == 0);
+        foreach (string bad in new[] { "", "1:0", "0:101", "0:0,0:1", "0:0,350:0", "0:0,2:10,1:1", "0:-1" })
+        {
+            bool rejected = false;
+            try { RegressionFanSchedule.Parse(bad, 350); } catch (ArgumentException) { rejected = true; }
+            Check(rejected);
+        }
+    }
+
+    private static void VentSchedule()
+    {
+        var schedule = RegressionVentSchedule.Parse("0:0,10:1,30:0", 40);
+        Check(!schedule.OpenAt(0) && !schedule.OpenAt(9) && schedule.OpenAt(10) && schedule.OpenAt(29) && !schedule.OpenAt(30));
+        Check(RegressionVentSchedule.Parse("0:1", 1).OpenAt(0));
+        foreach (string bad in new[] { "", "1:0", "0:2", "0:01", "0:0,0:1", "0:0,40:1", "0:1,3:0,2:1" })
+        {
+            bool rejected = false;
+            try { RegressionVentSchedule.Parse(bad, 40); } catch (ArgumentException) { rejected = true; }
+            Check(rejected);
+        }
+    }
+
     private static int Main()
     {
-        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint };
+        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, FanSchedule, VentSchedule };
         foreach (var test in cases) { test(); Console.WriteLine("PASS " + test.Method.Name); }
         Console.WriteLine(cases.Length + "/" + cases.Length + " regression window groups passed");
         return 0;

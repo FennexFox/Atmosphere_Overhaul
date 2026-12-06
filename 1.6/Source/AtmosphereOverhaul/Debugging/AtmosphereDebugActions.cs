@@ -91,6 +91,34 @@ namespace AtmosphereOverhaul.Debugging
             catch (System.Exception ex) { Log.Warning("[AtmosphereOverhaul] Coupled diagnostics export failed: " + ex.Message); }
         }
 
+        [DebugAction(Category, "Local: coarse matrix trace start/reset (paused)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void StartCoarseMatrixTrace()
+        {
+            var c = CurrentComponent();
+            if (c != null && c.StartManualMatrixTrace())
+                Log.Message("[AtmosphereOverhaul] Matrix trace armed for the next 40 main-engine solves (up to 120 corrections). Disposable save only. Unpause briefly, pause and export. Capture limit does not pause the game.");
+            else Log.Warning("[AtmosphereOverhaul] Matrix trace requires a paused developer map, idle solver, profiler Off, no regression window, and no temporal patches/subcycling.");
+        }
+
+        [DebugAction(Category, "Local: coarse matrix trace stop/export (paused)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void ExportCoarseMatrixTrace()
+        {
+            var c = CurrentComponent();
+            if (c == null) return;
+            string json = c.StopExportManualMatrixTrace();
+            if (json == null) { Log.Warning("[AtmosphereOverhaul] Pause the map, wait for any in-flight solve, and arm a matrix trace first; no regression window may be active."); return; }
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "AO-DuctDiagnostics", "native");
+                System.IO.Directory.CreateDirectory(dir);
+                string file = System.IO.Path.Combine(dir, "matrix_" + Find.CurrentMap.uniqueID + "_" + Find.TickManager.TicksGame + "_"
+                    + System.DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", System.Globalization.CultureInfo.InvariantCulture) + ".json");
+                System.IO.File.WriteAllText(file, json, System.Text.Encoding.UTF8);
+                Log.Message("[AtmosphereOverhaul] Matrix trace exported: " + file);
+            }
+            catch (System.Exception ex) { Log.Warning("[AtmosphereOverhaul] Matrix trace export failed: " + ex.Message); }
+        }
+
         [DebugAction(Category, "Regression: numerical 100 cycles (no warm-up)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void RegressionNumericalShort()
         {

@@ -6,6 +6,7 @@ using System.Text;
 using System.Linq;
 using System.Security.Cryptography;
 using AtmosphereOverhaul.Debugging;
+using AtmosphereOverhaul.Buildings;
 using AtmosphereOverhaul.Simulation;
 using RimWorld;
 using Verse;
@@ -21,6 +22,17 @@ namespace AtmosphereOverhaul.RimWorld
         private IntVec3 fixtureOrigin;
         private readonly List<string> fixtureRows = new List<string>();
         private readonly List<string> fixtureFlowRows = new List<string>();
+        private readonly List<string> fixtureFanRows = new List<string>();
+        private RegressionFanSchedule fixtureFanSchedule;
+        private DuctNetwork fixtureFanNetwork;
+        private int fixtureFanCommand;
+        private RegressionVentSchedule fixtureVentSchedule;
+        private bool fixtureVentOpen;
+        private RegressionVentSchedule fixtureDoorSchedule, fixtureGrilleSchedule, fixtureDuctSchedule;
+        private bool fixtureDoorOpen, fixtureGrilleOpen = true, fixtureDuctConnected = true;
+        private string fixtureGrillePort;
+        private readonly List<string> fixtureTopologyRows = new List<string>();
+        private readonly List<string> fixtureVentRows = new List<string>();
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         private void TryAutoRegression()
@@ -58,6 +70,9 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Unexpected active mod list: " + string.Join(",", mods));
                 File.WriteAllLines(Path.Combine(result, "mods.txt"), mods, Encoding.UTF8);
                 Prefs.DevMode = true;
+                UnityEngine.Application.runInBackground = true;
+                File.WriteAllText(Path.Combine(root, "background-confirmed.txt"),
+                    UnityEngine.Application.runInBackground ? "true" : "false", Encoding.UTF8);
                 CompleteFinishedPatchSimulation(); CompleteFinishedSimulation();
                 gasManager.CompleteScheduledBatchIfReady();
                 gasManager.ApplyPendingDuctGasIfIdle();
@@ -70,8 +85,7 @@ namespace AtmosphereOverhaul.RimWorld
                 ExperimentalDuctSolverMode solver;
                 LocalAtmosphereProfileMode profile;
                 if (!Enum.TryParse(Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER"), out solver) || !Enum.IsDefined(typeof(ExperimentalDuctSolverMode), solver)
-                    || !Enum.TryParse(Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE"), out profile) || !Enum.IsDefined(typeof(LocalAtmosphereProfileMode), profile)
-                    || (solver == ExperimentalDuctSolverMode.Legacy && profile == LocalAtmosphereProfileMode.Off))
+                    || !Enum.TryParse(Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE"), out profile) || !Enum.IsDefined(typeof(LocalAtmosphereProfileMode), profile))
                     throw new InvalidOperationException("Invalid regression solver/profile.");
                 int warmup = ReadRegressionInt("AO_REGRESSION_WARMUP", 0, 5000);
                 int measure = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, profile == LocalAtmosphereProfileMode.Off ? 600 : 5000);
@@ -83,6 +97,25 @@ namespace AtmosphereOverhaul.RimWorld
                 string operation = Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION");
                 bool preparing = operation == "prepare";
                 bool preparedReplay = operation == "run";
+                if (autoFixture.MultiDuctRoom && preparedReplay)
+                {
+                    if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
+                    fixtureFanSchedule = RegressionFanSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_FAN_SCHEDULE"), measure);
+                    if (autoFixture.Partitioned)
+                    {
+                        fixtureVentSchedule = RegressionVentSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_SCHEDULE"), measure);
+                        fixtureDoorSchedule = RegressionVentSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_DOOR_SCHEDULE"), measure);
+                        fixtureGrilleSchedule = RegressionVentSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_SCHEDULE"), measure);
+                        fixtureDuctSchedule = RegressionVentSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_DUCT_SCHEDULE"), measure);
+                        fixtureGrillePort = Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_PORT");
+                        if (fixtureGrillePort != "insideA" && fixtureGrillePort != "outside") throw new InvalidOperationException("Invalid grille target.");
+                        if (fixtureDoorSchedule.OpenAt(0) || !fixtureGrilleSchedule.OpenAt(0) || !fixtureDuctSchedule.OpenAt(0))
+                            throw new InvalidOperationException("Start with door closed, grilles open, duct connected.");
+                        if (Enumerable.Range(0, measure).Any(i => !fixtureDuctSchedule.OpenAt(i)) &&
+                            Enumerable.Range(0, measure).Any(i => fixtureFanSchedule.PercentAt(i) != 0))
+                            throw new InvalidOperationException("Duct rebuild control requires fan stopped throughout.");
+                    }
+                }
                 if (!preparing && !preparedReplay) throw new InvalidOperationException("Expected prepare or run operation.");
                 if (preparedReplay && !replay) throw new InvalidOperationException("Run requires a prepared fixture replay.");
                 string baseline = Find.TickManager.TicksGame.ToString(Inv) + "," + map.uniqueID.ToString(Inv) + "," + map.Size.x.ToString(Inv) + "," + map.Size.z.ToString(Inv);
@@ -134,7 +167,16 @@ namespace AtmosphereOverhaul.RimWorld
                 WriteFixtureDescription(autoFixture);
                 File.WriteAllText(Path.Combine(root, "fixture-replay-confirmed.txt"), saved.ToString(), Encoding.UTF8);
                 LocalAtmosphereEngine.ExperimentalDuctMode = solver;
-                fixtureRows.Clear(); fixtureFlowRows.Clear();
+                fixtureRows.Clear(); fixtureFlowRows.Clear(); fixtureFanRows.Clear(); fixtureVentRows.Clear(); fixtureTopologyRows.Clear();
+                if (autoFixture.Partitioned) fixtureTopologyRows.Add("cycle,gameTick,doorOpen,roomSealed,roomCells,grillePort,grilleOpen,ductConnected,ductNodes,ductComponents,insideComponent,outsideComponent,insideAComponent,insideBComponent");
+                if (autoFixture.Partitioned)
+                    fixtureVentRows.Add("cycle,gameTick,commandOpen,actualOpen,portCells,bathroomCells,aggregateCount,speedLimitMps,ventGaugePa,ventWindMps");
+                if (autoFixture.MultiDuctRoom)
+                {
+                    fixtureFanNetwork = ductNetwork;
+                    fixtureFanCommand = 0;
+                    fixtureFanRows.Add("cycle,gameTick,commandPercent,sampledSpeed,spinFraction,fanHeadPa,fanFlowM3s,chainStandardFlow,fanWatts");
+                }
                 fixtureFlowRows.Add("cycle,gameTick,port,x,z,standardVolumeFlow");
                 fixtureRows.Add("cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps");
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
@@ -148,7 +190,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
-                autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear();
+                autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8);
             }
         }
@@ -201,6 +243,9 @@ namespace AtmosphereOverhaul.RimWorld
             var steel = DefDatabase<ThingDef>.GetNamed("Steel");
             var duct = DefDatabase<ThingDef>.GetNamed("AO_VentDuct");
             var grille = DefDatabase<ThingDef>.GetNamed("AO_FloorVentGrille");
+            var fanDef = f.MultiDuctRoom ? DefDatabase<ThingDef>.GetNamed("AO_DuctFan") : null;
+            var ventDef = f.Partitioned ? DefDatabase<ThingDef>.GetNamed("Vent") : null;
+            if (ventDef != null && !ventDef.HasComp(typeof(CompAirVent))) throw new InvalidOperationException("Vanilla Vent lacks AO airflow comp.");
             var terrain = DefDatabase<TerrainDef>.GetNamed("Concrete");
             var roof = DefDatabase<RoofDef>.GetNamed("RoofConstructed");
             foreach (var c in f.Footprint().OrderBy(c => c.Z).ThenBy(c => c.X))
@@ -215,9 +260,31 @@ namespace AtmosphereOverhaul.RimWorld
                 map.terrainGrid.SetTerrain(p, terrain);
             }
             // Ducts can run under walls; place walls first, then non-edifice ducts.
-            foreach (var c in f.Walls.OrderBy(c => c.Z).ThenBy(c => c.X)) SpawnFixtureThing(wall, FixturePosition(c), steel);
+            foreach (var c in f.Walls.OrderBy(c => c.Z).ThenBy(c => c.X))
+            {
+                if (f.Partitioned && c.Equals(f.ExteriorDoor))
+                {
+                    var doorDef = DefDatabase<ThingDef>.GetNamed("Door");
+                    var door = ThingMaker.MakeThing(doorDef, doorDef.MadeFromStuff ? steel : null);
+                    GenSpawn.Spawn(door, FixturePosition(c), map, Rot4.East, WipeMode.Vanish);
+                    if (door is Building building && building.Faction != Faction.OfPlayer) building.SetFaction(Faction.OfPlayer);
+                }
+                else SpawnFixtureThing(wall, FixturePosition(c), steel);
+            }
+            if (ventDef != null)
+            {
+                var vent = ThingMaker.MakeThing(ventDef, ventDef.MadeFromStuff ? steel : null);
+                GenSpawn.Spawn(vent, FixturePosition(f.InteriorVent), map, Rot4.East, WipeMode.Vanish);
+                if (vent is Building building && building.Faction != Faction.OfPlayer) building.SetFaction(Faction.OfPlayer);
+            }
             foreach (var c in f.Ducts) SpawnFixtureThing(duct, FixturePosition(c));
-            SpawnFixtureThing(grille, FixturePosition(f.Inside)); SpawnFixtureThing(grille, FixturePosition(f.Outside));
+            foreach (var port in f.Ports()) SpawnFixtureThing(grille, FixturePosition(port.Value));
+            if (fanDef != null)
+            {
+                var fan = ThingMaker.MakeThing(fanDef);
+                GenSpawn.Spawn(fan, FixturePosition(f.Fan), map, Rot4.East, WipeMode.Vanish);
+                fan.TryGetComp<CompDuctFan>().SetRegressionSpeed(0f);
+            }
             foreach (var c in f.Air.OrderBy(c => c.Z).ThenBy(c => c.X)) map.roofGrid.SetRoof(FixturePosition(c), roof);
             foreach (var c in f.Walls.OrderBy(c => c.Z).ThenBy(c => c.X)) map.roofGrid.SetRoof(FixturePosition(c), roof);
         }
@@ -226,9 +293,12 @@ namespace AtmosphereOverhaul.RimWorld
             ValidateFixtureBuildings(f);
             lock (engineLock)
             {
+                if (f.Partitioned)
+                    SetFixtureVent(neutral ? false : fixtureVentSchedule.OpenAt(0));
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
                 engine.InvalidateAirMoverConnectivity(); engine.EnsureAirMoverConnectivity();
                 ValidateFixtureTopology();
+                if (f.MultiDuctRoom) ductFanComps[0].SetRegressionSpeed(0f);
                 // A fresh/early raw save may not have executed AdvanceProvisional
                 // yet. Activate the configured pressure mode before writing the
                 // initial field, including an all-zero neutral fixture. The
@@ -238,18 +308,18 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Fixture requires active compressible pressure before seeding.");
                 // Restore a known gauge-pressure perturbation only for the fixture.
                 float ambient = engine.AmbientSurfacePressurePa;
-                if (float.IsNaN(ambient) || float.IsInfinity(ambient) || ambient <= 0f || (!neutral && f.Name == "C" && ambient + f.BGaugePa <= 0f))
+                if (float.IsNaN(ambient) || float.IsInfinity(ambient) || ambient <= 0f || (!neutral && f.B.Count != 0 && ambient + f.BGaugePa <= 0f))
                     throw new InvalidOperationException("Fixture requires positive absolute initial pressures.");
                 // Exterior grille is explicitly seeded at ambient; no claim that
                 // the whole exterior field is uniform or held fixed during a run.
-                foreach (var c in f.Air.Concat(new[] { f.Outside }))
+                foreach (var c in f.Air.Concat(new[] { f.Outside }).Where(c => !f.Partitioned || fixtureVentOpen || !c.Equals(f.InteriorVent)))
                 {
                     int i = FixtureIndex(c);
                     engine.SeedCellAir(i, ambient + (neutral ? 0f : f.InitialGaugePa(c)), 21f, engine.Moisture.Read[i], 21);
                 }
                 engine.InvalidateAirMoverConnectivity(); engine.EnsureAirMoverConnectivity();
                 // Check actual stored initial pressure even in timing-only mode.
-                foreach (var c in f.Air.Concat(new[] { f.Outside }))
+                foreach (var c in f.Air.Concat(new[] { f.Outside }).Where(c => !f.Partitioned || fixtureVentOpen || !c.Equals(f.InteriorVent)))
                 {
                     int i = FixtureIndex(c);
                     float expected = neutral ? 0f : f.InitialGaugePa(c);
@@ -267,9 +337,11 @@ namespace AtmosphereOverhaul.RimWorld
         }
         private void ValidateFixtureBuildings(RegressionFixture f)
         {
-            foreach (var c in f.Walls) RequireFixtureThing(c, "Wall");
+            foreach (var c in f.Walls) RequireFixtureThing(c, f.Partitioned && c.Equals(f.ExteriorDoor) ? "Door" : "Wall");
             foreach (var c in f.Ducts) RequireFixtureThing(c, "AO_VentDuct");
-            RequireFixtureThing(f.Inside, "AO_FloorVentGrille"); RequireFixtureThing(f.Outside, "AO_FloorVentGrille");
+            foreach (var port in f.Ports()) RequireFixtureThing(port.Value, "AO_FloorVentGrille");
+            if (f.MultiDuctRoom) RequireFixtureThing(f.Fan, "AO_DuctFan");
+            if (f.Partitioned) { GetFixtureVent(f); if (GetFixtureDoor().Open) throw new InvalidOperationException("Prepared door must be closed."); }
             var roof = DefDatabase<RoofDef>.GetNamed("RoofConstructed");
             foreach (var c in f.Air.Concat(f.Walls))
                 if (map.roofGrid.RoofAt(FixtureIndex(c)) != roof) throw new InvalidOperationException("Prepared fixture roof differs.");
@@ -306,20 +378,62 @@ namespace AtmosphereOverhaul.RimWorld
                 + ",\"aCells\":" + f.A.Count + ",\"bCells\":" + f.B.Count + ",\"corridorCells\":" + f.Corridor.Count
                 + ",\"roomGaugePa\":" + f.DuctPressurePa.ToString(Inv) + ",\"lobePressureDifferencePa\":" + f.LobePressureDifferencePa.ToString(Inv)
                 + ",\"aGaugePa\":" + f.AGaugePa.ToString(Inv) + ",\"bGaugePa\":" + f.BGaugePa.ToString(Inv)
-                + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21}", Encoding.UTF8);
+                + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21"
+                + (f.MultiDuctRoom ? ",\"geometryVersion\":" + (f.Partitioned ? 4 : 2) + ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
+                    + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"" : "")
+                + (f.Partitioned ? ",\"bathroomCells\":15,\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
+                    + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "") + "}", Encoding.UTF8);
         }
         private void ValidateFixtureTopology()
         {
             var f = autoFixture;
             int inside = FixtureIndex(f.Inside), outside = FixtureIndex(f.Outside);
             int room = engine.AirMoverComponentOf(inside);
-            if (!engine.IsSealedComponent(room) || engine.ComponentCellCount(room) != f.DuctRoom.Count
-                || engine.IsSealedComponent(engine.AirMoverComponentOf(outside))) throw new InvalidOperationException("Fixture duct room/exterior topology invalid.");
+            int exterior = engine.AirMoverComponentOf(outside);
+            if (engine.IsSealedComponent(exterior) || exterior <= 0 ||
+                (f.Partitioned && fixtureDoorOpen ? (room != exterior || engine.IsSealedComponent(room)) :
+                    (!engine.IsSealedComponent(room) || engine.ComponentCellCount(room) != f.DuctRoom.Count)))
+                throw new InvalidOperationException("Fixture duct room/exterior topology invalid.");
+            if (f.Partitioned && (GetFixtureDoor().Open != fixtureDoorOpen ||
+                engine.AirMoverComponentOf(FixtureIndex(f.DoorOutside)) != exterior ||
+                (fixtureDoorOpen && engine.AirMoverComponentOf(FixtureIndex(f.ExteriorDoor)) != exterior)))
+                throw new InvalidOperationException("Door state/connectivity differs.");
             foreach (var c in f.DuctRoom) if (engine.AirMoverComponentOf(FixtureIndex(c)) != room) throw new InvalidOperationException("Duct room is split.");
             var net = ductNetwork;
-            if (net == null || net.Grilles.Length != 2 || net.GrilleKey[0] < 0 || net.GrilleKey[1] < 0 || net.GrilleComponent[0] != net.GrilleComponent[1]
-                || !((net.Grilles[0].Port == inside && net.Grilles[1].Port == outside) || (net.Grilles[1].Port == inside && net.Grilles[0].Port == outside)))
-                throw new InvalidOperationException("Fixture grille registration or duct connectivity invalid.");
+            var expectedPorts = new HashSet<int>(f.Ports().Select(p => FixtureIndex(p.Value)));
+            if (net == null || net.Grilles.Length != expectedPorts.Count)
+                throw new InvalidOperationException("Fixture grille count invalid.");
+            int ductComponent = PortComponent(f.Inside, net);
+            int lowerComponent = f.MultiDuctRoom ? PortComponent(f.InsideA, net) : ductComponent;
+            for (int g = 0; g < net.Grilles.Length; g++)
+                if (!expectedPorts.Remove(net.Grilles[g].Port) || net.GrilleKey[g] < 0 || ductComponent < 0
+                    || net.GrilleComponent[g] != (f.Partitioned && !fixtureDuctConnected &&
+                        (net.Grilles[g].Port == FixtureIndex(f.InsideA) || net.Grilles[g].Port == FixtureIndex(f.InsideB)) ? lowerComponent : ductComponent))
+                    throw new InvalidOperationException("Fixture grille registration or duct connectivity invalid.");
+            if (f.MultiDuctRoom)
+            {
+                // R02/R03/R04 control: one exterior-branch fan, no sky ports or
+                // unintended network nodes. Validate each sealed atmospheric
+                // component independently, without relying on component IDs.
+                if (net.Fans.Length != 1 || net.Skies.Length != 0 || net.ComponentCount != (fixtureDuctConnected ? 1 : 2)
+                    || (fixtureDuctConnected ? lowerComponent != ductComponent : lowerComponent == ductComponent)
+                    || net.NodeCount != f.Ducts.Count + net.Grilles.Length + 1 - (fixtureDuctConnected ? 0 : 1)
+                    || ductFanComps.Length != 1 || net.FanChain[0] < 0
+                    || net.Fans[0].Cell != FixtureIndex(f.Fan) || net.Fans[0].DirX != 1 || net.Fans[0].DirZ != 0
+                    || ductFanComps[0].parent.Rotation != Rot4.East
+                    || ductGrilleComps.Length != net.Grilles.Length
+                    || ductGrilleComps.Any(g => g.EffectiveOpening != ExpectedGrilleOpening(g)))
+                    throw new InvalidOperationException("Static multi-room duct topology/openings invalid.");
+                var expectedNodes = new HashSet<int>(f.Ducts.Select(FixtureIndex));
+                expectedNodes.UnionWith(f.Ports().Select(p => FixtureIndex(p.Value)));
+                expectedNodes.Add(FixtureIndex(f.Fan));
+                if (!fixtureDuctConnected) expectedNodes.Remove(FixtureIndex(f.SplitDuct));
+                if (!expectedNodes.SetEquals(net.NodeCell) || net.NodeLayer.Any(DuctNetwork.IsHiddenLayer))
+                    throw new InvalidOperationException("Static fixture duct node positions/layers invalid.");
+                var components = new HashSet<int> { room };
+                ValidateSeparateFixtureRoom(f.A, f.InsideA, components);
+                if (f.Partitioned) ValidatePartition(f, components);
+            }
             if (f.Name == "C")
             {
                 int comp = -1;
@@ -333,6 +447,150 @@ namespace AtmosphereOverhaul.RimWorld
                 if (engine.ComponentCellCount(comp) != f.A.Count + f.B.Count + f.Corridor.Count) throw new InvalidOperationException("Unexpected non-duct region extent.");
             }
         }
+        private void ValidateSeparateFixtureRoom(HashSet<RegressionFixture.Cell> cells, RegressionFixture.Cell port, HashSet<int> components)
+        {
+            int component = engine.AirMoverComponentOf(FixtureIndex(port));
+            if (!components.Add(component) || !engine.IsSealedComponent(component)
+                || engine.ComponentCellCount(component) != cells.Count
+                || cells.Any(c => engine.AirMoverComponentOf(FixtureIndex(c)) != component))
+                throw new InvalidOperationException("Fixture rooms must be distinct sealed atmospheric components.");
+        }
+        private Building_Door GetFixtureDoor()
+        {
+            var p = FixturePosition(autoFixture.ExteriorDoor);
+            return p.GetThingList(map).OfType<Building_Door>().Single(t => t.Spawned && t.def.defName == "Door");
+        }
+        private int PortComponent(RegressionFixture.Cell cell, DuctNetwork net)
+        {
+            int index = Array.FindIndex(net.Grilles, g => g.Port == FixtureIndex(cell));
+            if (index < 0) throw new InvalidOperationException("Missing fixture port.");
+            return net.GrilleComponent[index];
+        }
+        private float ExpectedGrilleOpening(CompVentGrille comp)
+        {
+            if (autoFixture.Partitioned && !fixtureGrilleOpen && comp.parent.Position == FixturePosition(
+                fixtureGrillePort == "insideA" ? autoFixture.InsideA : autoFixture.Outside)) return 0f;
+            return 1f;
+        }
+        private bool FixtureTopologyReady(int completed)
+        {
+            if (autoFixture == null || !autoFixture.Partitioned || fixtureDuctSchedule.OpenAt(completed) == fixtureDuctConnected) return true;
+            // Do not replace a network while the previous gas task owns it.
+            // Defer the launch without advancing the measurement window.
+            if (gasManager.HasRunningTask) return false;
+            gasManager.ApplyPendingDuctGasIfIdle();
+            return !gasManager.HasPendingDuctGas;
+        }
+        private void ApplyFixtureTopologyCommands(int completed)
+        {
+            if (autoFixture == null || !autoFixture.Partitioned) return;
+            bool door = fixtureDoorSchedule.OpenAt(completed), grille = fixtureGrilleSchedule.OpenAt(completed), connected = fixtureDuctSchedule.OpenAt(completed);
+            lock (engineLock)
+            {
+                if (door != fixtureDoorOpen)
+                {
+                    // Use the actual vanilla door transitions, not a fabricated air mask.
+                    // Resolve the exact API at runtime; fail closed if this game changes it.
+                    var b = GetFixtureDoor();
+                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                    var method = typeof(Building_Door).GetMethod(door ? "DoorOpen" : "DoorTryClose", flags, null, door ? new[] { typeof(int) } : Type.EmptyTypes, null);
+                    if (method == null) throw new InvalidOperationException("Vanilla door transition API unavailable.");
+                    method.Invoke(b, door ? new object[] { 100000 } : null);
+                    if (b.Open != door) throw new InvalidOperationException("Vanilla door transition did not apply.");
+                    fixtureDoorOpen = door;
+                    RefreshCachedMapDataUnsafe(); engine.EnsureAirMoverConnectivity();
+                }
+                if (connected != fixtureDuctConnected)
+                {
+                    if (gasManager.HasRunningTask || gasManager.HasPendingDuctGas) throw new InvalidOperationException("Cannot change duct with pending gas batch.");
+                    var pos = FixturePosition(autoFixture.SplitDuct);
+                    if (connected) SpawnFixtureThing(DefDatabase<ThingDef>.GetNamed("AO_VentDuct"), pos);
+                    else pos.GetThingList(map).Single(t => t.Spawned && t.def.defName == "AO_VentDuct").Destroy(DestroyMode.Vanish);
+                    if (!ductTopologyDirty) throw new InvalidOperationException("Duct edit did not invalidate topology.");
+                    fixtureDuctConnected = connected;
+                    RefreshCachedMapDataUnsafe(); RebuildDuctNetwork(); engine.EnsureAirMoverConnectivity();
+                    fixtureFanNetwork = ductNetwork;
+                }
+                fixtureGrilleOpen = grille;
+                foreach (var comp in ductGrilleComps) comp.SetRegressionOpening(ExpectedGrilleOpening(comp) != 0);
+                ValidateFixtureTopology();
+            }
+        }
+        private void CaptureFixtureTopology(int cycle)
+        {
+            var f = autoFixture; var net = ductNetwork;
+            int room = engine.AirMoverComponentOf(FixtureIndex(f.Inside));
+            int target = FixtureIndex(fixtureGrillePort == "insideA" ? f.InsideA : f.Outside);
+            for (int g = 0; g < net.Grilles.Length; g++)
+            {
+                bool expected = net.Grilles[g].Port != target || fixtureGrilleOpen;
+                if (cycle > 0 && (net.GrilleIsOpen(g) != expected || net.GrilleOpening[g] != (expected ? 1f : 0f)
+                    || (!expected && Math.Abs(net.GrilleQ[g]) > 1e-9)))
+                    throw new InvalidOperationException("Grille sampled opening/closed flow differs.");
+            }
+            fixtureTopologyRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}",
+                cycle, Find.TickManager.TicksGame, GetFixtureDoor().Open ? 1 : 0, engine.IsSealedComponent(room) ? 1 : 0,
+                engine.ComponentCellCount(room), fixtureGrillePort, fixtureGrilleOpen ? 1 : 0, fixtureDuctConnected ? 1 : 0,
+                net.NodeCount, net.ComponentCount, PortComponent(f.Inside, net), PortComponent(f.Outside, net), PortComponent(f.InsideA, net), PortComponent(f.InsideB, net)));
+        }
+        private CompAirVent GetFixtureVent(RegressionFixture f)
+        {
+            RequireFixtureThing(f.InteriorVent, "Vent");
+            var vent = FixturePosition(f.InteriorVent).GetThingList(map).Single(t => t.Spawned && t.def.defName == "Vent");
+            var comp = vent.TryGetComp<CompAirVent>();
+            if (comp == null || vent.Rotation != Rot4.East || comp.MaxSpeedLimit < 10f)
+                throw new InvalidOperationException("Fixture interior vent comp/orientation invalid.");
+            return comp;
+        }
+        private void SetFixtureVent(bool open)
+        {
+            var comp = GetFixtureVent(autoFixture);
+            // Use the AO speed-limit control (0 closes the cell), not a queued
+            // vanilla flick job. No special solver or connectivity override.
+            comp.ApplySpeedLimit(open ? 10f : 0f);
+            if (comp.IsOpen != open) throw new InvalidOperationException("Fixture interior vent command not applied.");
+            fixtureVentOpen = open;
+        }
+        private void ApplyFixtureVentCommand(int completed)
+        {
+            if (autoFixture == null || !autoFixture.Partitioned) return;
+            if (fixtureVentSchedule == null) throw new InvalidOperationException("Missing vent schedule.");
+            bool open = fixtureVentSchedule.OpenAt(completed);
+            lock (engineLock)
+            {
+                if (open != fixtureVentOpen)
+                {
+                    // Scheduler has synchronized the preceding task. Rebuild
+                    // before launching this solve, not on the next game tick.
+                    SetFixtureVent(open);
+                    RefreshCachedMapDataUnsafe();
+                    engine.EnsureAirMoverConnectivity();
+                }
+                ValidateFixtureTopology();
+            }
+        }
+        private void ValidatePartition(RegressionFixture f, HashSet<int> components)
+        {
+            int vent = FixtureIndex(f.InteriorVent), port = FixtureIndex(f.InsideB);
+            int bath = FixtureIndex(new RegressionFixture.Cell(5, 25));
+            var comp = GetFixtureVent(f);
+            if (comp.IsOpen != fixtureVentOpen || comp.SpeedLimit != (fixtureVentOpen ? 10f : 0f))
+                throw new InvalidOperationException("Interior vent state differs.");
+            if (fixtureVentOpen)
+            {
+                var joined = new HashSet<RegressionFixture.Cell>(f.B);
+                joined.UnionWith(f.Bathroom); joined.Add(f.InteriorVent);
+                ValidateSeparateFixtureRoom(joined, f.InsideB, components);
+            }
+            else
+            {
+                ValidateSeparateFixtureRoom(f.B, f.InsideB, components);
+                ValidateSeparateFixtureRoom(f.Bathroom, new RegressionFixture.Cell(5, 25), components);
+            }
+            if (!engine.RegressionPartitionMatches(port, bath, vent, fixtureVentOpen,
+                f.B.Select(FixtureIndex), f.Bathroom.Select(FixtureIndex)))
+                throw new InvalidOperationException("Interior vent enclosure/aggregate partition differs.");
+        }
         private void CaptureFixtureRows(int cycle)
         {
             if (autoFixture == null) return;
@@ -340,15 +598,74 @@ namespace AtmosphereOverhaul.RimWorld
             ValidateFixtureTopology();
             var f = autoFixture;
             CaptureFixtureRegion(cycle, "ductRoom", f.DuctRoom);
-            if (f.Name == "C") { CaptureFixtureRegion(cycle, "A", f.A); CaptureFixtureRegion(cycle, "B", f.B); CaptureFixtureRegion(cycle, "corridor", f.Corridor); }
+            if (f.A.Count != 0) CaptureFixtureRegion(cycle, "A", f.A);
+            if (f.B.Count != 0) CaptureFixtureRegion(cycle, "B", f.B);
+            if (f.Partitioned)
+            {
+                CaptureFixtureRegion(cycle, "bathroom", f.Bathroom);
+                CaptureFixtureTopology(cycle);
+                var vent = GetFixtureVent(f);
+                int port = FixtureIndex(f.InsideB), bath = FixtureIndex(new RegressionFixture.Cell(5, 25));
+                int vi = FixtureIndex(f.InteriorVent);
+                // Closed is a blocked cell; zeroes are sentinels, not air samples.
+                double p = fixtureVentOpen ? engine.StoredPressureAt(vi) : 0;
+                double u = engine.VelocityX.Read[vi], v = engine.VelocityZ.Read[vi];
+                double wind = fixtureVentOpen ? Math.Sqrt(u*u+v*v) : 0;
+                if (double.IsNaN(p + wind) || double.IsInfinity(p + wind)) throw new InvalidOperationException("Nonfinite interior vent air state.");
+                fixtureVentRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4},{5},{6},{7:R},{8:R},{9:R}", cycle, Find.TickManager.TicksGame,
+                    fixtureVentOpen ? 1 : 0, vent.IsOpen ? 1 : 0,
+                    engine.ComponentCellCount(engine.AirMoverComponentOf(port)), engine.ComponentCellCount(engine.AirMoverComponentOf(bath)),
+                    fixtureVentOpen ? 3 : 2, vent.SpeedLimit, p, wind)); // aggregate count checked above by RegressionPartitionMatches
+                if (Math.Abs(p) > 20000 || wind > 50) throw new InvalidOperationException("Interior vent exceeded provisional pressure/wind abort guard.");
+            }
+            if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);
+            if (f.MultiDuctRoom) CaptureFixtureFan(cycle);
+            var labels = f.Ports().ToDictionary(p => FixtureIndex(p.Value), p => p.Key);
             for (int g = 0; g < ductNetwork.Grilles.Length; g++)
             {
                 int port = ductNetwork.Grilles[g].Port;
                 double q = ductNetwork.GrilleQ[g];
                 if (double.IsNaN(q) || double.IsInfinity(q)) throw new InvalidOperationException("Nonfinite grille flow.");
+                if (f.Partitioned && Math.Abs(q) > 1000) throw new InvalidOperationException("Fixture exceeded provisional grille flow abort guard (1000 standard m3/s).");
                 fixtureFlowRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4},{5:R}", cycle, Find.TickManager.TicksGame,
-                    port == FixtureIndex(f.Inside) ? "inside" : "outside", port % engine.Width, port / engine.Width, q));
+                    labels[port], port % engine.Width, port / engine.Width, q));
             }
+        }
+        private void ApplyFixtureFanCommand(int completed)
+        {
+            if (autoFixture == null || !autoFixture.MultiDuctRoom) return;
+            if (fixtureFanSchedule == null || ductNetwork != fixtureFanNetwork || ductTopologyDirty)
+                throw new InvalidOperationException("Regression fan network changed before launch.");
+            fixtureFanCommand = fixtureFanSchedule.PercentAt(completed);
+            ductFanComps[0].SetRegressionSpeed(fixtureFanCommand / 100f);
+        }
+        private void CaptureFixtureFan(int cycle)
+        {
+            var net = ductNetwork;
+            if (net != fixtureFanNetwork || ductTopologyDirty)
+                throw new InvalidOperationException("Regression fan network changed during cycle.");
+            double speed = net.FanSpeed[0], spin = net.RegressionFanSpin(0);
+            if (Math.Abs(speed - fixtureFanCommand / 100.0) > 1e-6 || spin < 0 || spin > 1)
+                throw new InvalidOperationException("Regression fan command/spin mismatch.");
+            var readout = net.Readout;
+            if (cycle > 0 && (readout == null || !readout.FanConnected[0] || readout.FanId[0] != net.Fans[0].Id))
+                throw new InvalidOperationException("Missing synchronized fan readout.");
+            // Cycle zero is the unadvanced seed; readouts are not solve results.
+            double head = cycle == 0 ? 0 : readout.FanPressure[0];
+            double flow = cycle == 0 ? 0 : readout.FanFlow[0];
+            double chain = cycle == 0 ? 0 : net.FanSign[0] * net.ChainQ[net.FanChain[0]];
+            double watts = cycle == 0 ? 0 : readout.FanWatts[0];
+            if (new[] { speed, spin, head, flow, chain, watts }.Any(v => double.IsNaN(v) || double.IsInfinity(v)))
+                throw new InvalidOperationException("Nonfinite fixture fan state.");
+            fixtureFanRows.Add(string.Format(Inv, "{0},{1},{2},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R}", cycle,
+                Find.TickManager.TicksGame, fixtureFanCommand, speed, spin, head, flow, chain, watts));
+        }
+        private void ClearFixtureFan()
+        {
+            fixtureFanRows.Clear(); fixtureFanSchedule = null; fixtureFanNetwork = null; fixtureFanCommand = 0;
+            fixtureVentRows.Clear(); fixtureVentSchedule = null; fixtureVentOpen = false;
+            fixtureTopologyRows.Clear(); fixtureDoorSchedule = fixtureGrilleSchedule = fixtureDuctSchedule = null;
+            fixtureDoorOpen = false; fixtureGrilleOpen = fixtureDuctConnected = true; fixtureGrillePort = null;
         }
         private void CaptureFixtureRegion(int cycle, string label, HashSet<RegressionFixture.Cell> cells)
         {

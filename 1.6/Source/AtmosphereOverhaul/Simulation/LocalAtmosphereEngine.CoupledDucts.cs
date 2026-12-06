@@ -183,8 +183,10 @@ namespace AtmosphereOverhaul.Simulation
                 if (mode == ExperimentalDuctSolverMode.CoupledCoarse
                     && (LastSolveSweeps % CoupledCoarseEvery == 0 || LastSolveSweeps == iterations))
                 {
+                    var matrixTraceCorrection = MatrixTraceBefore("coupled_coarse", LastSolveSweeps);
                     CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read,
                         diagnosticRun != null && diagnosticRun.Sampled);
+                    MatrixTraceAfter(matrixTraceCorrection);
                     if (diagnosticRun != null)
                     {
                         outcome.DiagnosticSweep = LastSolveSweeps;

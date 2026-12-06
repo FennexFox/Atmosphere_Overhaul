@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        // Developer-only bounded trace of the *same* prepared linearization used
+        // by the solver. No pressure/flow writes; no diagnostic I/O on the worker.
+        // Start/stop/export on the map thread under engineLock (or at regression
+        // synchronization boundaries). IDs are local to each snapshot.
+        private const int MatrixTraceMaxSolves = 40, MatrixTraceMaxCorrections = 120, MatrixTraceMaxPorts = 64;
+        private MatrixTraceSession matrixTrace;
+        private MatrixTraceSession matrixTraceSolve;
+
+        private sealed class MatrixTraceSession
+        {
+            internal int StartTick, SolvesStarted, Errors;
+            internal bool Enabled = true;
+            internal string LastError;
+            internal readonly List<string> Corrections = new List<string>();
+            internal readonly List<string> Solves = new List<string>();
+        }
+
+        private sealed class MatrixTraceCorrection
+        {
+            internal MatrixTraceSession Session;
+            internal CoupledCoarseSystem System;
+            internal DuctNetwork Net;
+            internal StringBuilder Json;
+        }
+
+        internal void StartMatrixTrace(int tick)
+        {
+            matrixTrace = new MatrixTraceSession { StartTick = tick };
+        }
+
+        internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }
+
+        internal string ExportMatrixTrace(int mapId, int tick)
+        {
+            var s = matrixTrace;
+            if (s == null) return null;
+            var b = new StringBuilder();
+            b.Append("{\"schema\":\"ao.coarse-matrix-trace.v1\",\"assemblyMvid\":\"")
+                .Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"))
+                .Append("\",\"mapId\":").Append(mapId).Append(",\"width\":").Append(Width)
+                .Append(",\"height\":").Append(Height).Append(",\"startTick\":").Append(s.StartTick)
+                .Append(",\"exportTick\":").Append(tick).Append(",\"solvesStarted\":").Append(s.SolvesStarted)
+                .Append(",\"maxSolves\":").Append(MatrixTraceMaxSolves).Append(",\"maxCorrections\":").Append(MatrixTraceMaxCorrections)
+                .Append(",\"errors\":").Append(s.Errors).Append(",\"lastError\":");
+            MatrixTraceString(b, s.LastError);
+            b.Append(",\"corrections\":[").Append(string.Join(",", s.Corrections)).Append("],\"solveEnds\":[")
+                .Append(string.Join(",", s.Solves)).Append("]}");
+            return b.ToString();
+        }
+
+        private static void MatrixTraceString(StringBuilder b, string value)
+        {
+            if (value == null) { b.Append("null"); return; }
+            b.Append('"');
+            foreach (char c in value)
+            {
+                if (c == '"' || c == '\\') b.Append('\\').Append(c);
+                else if (c < 32) b.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else b.Append(c);
+            }
+            b.Append('"');
+        }
+
+        private static void MatrixTraceNumber(StringBuilder b, double v)
+        {
+            b.Append(CoupledCoarseFinite(v) ? v.ToString("R", CultureInfo.InvariantCulture) : "null");
+        }
+
+        private static void MatrixTraceArray(StringBuilder b, int n, Func<int, double> value)
+        {
+            b.Append('[');
+            for (int i = 0; i < n; i++) { if (i > 0) b.Append(','); MatrixTraceNumber(b, value(i)); }
+            b.Append(']');
+        }
+
+        private static void MatrixTraceMatrix(StringBuilder b, double[,] a)
+        {
+            b.Append('[');
+            for (int i = 0; i < a.GetLength(0); i++)
+            {
+                if (i > 0) b.Append(',');
+                int row = i;
+                MatrixTraceArray(b, a.GetLength(1), j => a[row, j]);
+            }
+            b.Append(']');
+        }
+
+        private static void MatrixTraceError(MatrixTraceSession s, Exception ex)
+        {
+            if (s == null) return;
+            s.Errors++;
+            s.LastError = ex.GetType().Name + ": " + ex.Message;
+            s.Enabled = false; // Never turn a diagnostic failure into a solver failure.
+        }
+
+        private void MatrixTraceBeginSolve()
+        {
+            var s = matrixTrace;
+            matrixTraceSolve = s != null && s.Enabled && s.SolvesStarted < MatrixTraceMaxSolves ? s : null;
+            if (matrixTraceSolve != null) s.SolvesStarted++;
+        }
+
+        private static double[,] MatrixTracePortMatrix(DuctNetwork net)
+        {
+            int n = net.Grilles.Length;
+            var y = new double[n, n];
+            for (int k = 0; k < net.ComponentCount; k++)
+            {
+                int count = net.ComponentGrilleCount[k], start = net.ComponentGrilleStart[k], off = net.ComponentYOffset[k];
+                for (int i = 0; i < count; i++)
+                    for (int j = 0; j < count; j++)
+                        y[net.ComponentGrilles[start + i], net.ComponentGrilles[start + j]] = net.Ys[off + i * count + j];
+            }
+            return y;
+        }
+
+        private MatrixTraceCorrection MatrixTraceBefore(string kind, int sweep)
+        {
+            var session = matrixTraceSolve;
+            DuctNetwork net = Ducts;
+            if (session == null || !session.Enabled || session.Corrections.Count >= MatrixTraceMaxCorrections
+                || net == null || !net.Prepared || net.Grilles.Length == 0) return null;
+            try
+            {
+                int n = net.Grilles.Length;
+                if (n > MatrixTraceMaxPorts) throw new InvalidOperationException("Matrix trace port limit exceeded.");
+                var p = Pressure.Read;
+                string skip;
+                var s = BuildCoupledCoarseSystem(net, p, out skip);
+                var y = MatrixTracePortMatrix(net);
+                var b = new StringBuilder();
+                b.Append("{\"solve\":").Append(session.SolvesStarted).Append(",\"sweep\":").Append(sweep)
+                    .Append(",\"kind\":"); MatrixTraceString(b, kind);
+                b.Append(",\"paPerUnit\":"); MatrixTraceNumber(b, net.PaPerUnit);
+                b.Append(",\"fPerQ\":"); MatrixTraceNumber(b, net.FPerQ);
+                b.Append(",\"ambientPa\":"); MatrixTraceNumber(b, AmbientSurfacePressurePa);
+                b.Append(",\"dt\":"); MatrixTraceNumber(b, net.LastDt);
+                b.Append(",\"nozzleCount\":").Append(nozzlePumps.Count).Append(",\"ductComponents\":").Append(net.ComponentCount)
+                    .Append(",\"ductNodes\":").Append(net.NodeCount).Append(",\"basisSkip\":"); MatrixTraceString(b, skip);
+                b.Append(",\"skyPorts\":").Append(net.Skies.Length).Append(",\"chains\":[");
+                for (int k = 0; k < net.ChainCount; k++)
+                {
+                    if (k > 0) b.Append(',');
+                    int a = net.ChainStart[k], z = net.ChainEnd[k];
+                    b.Append("{\"startKey\":").Append(a).Append(",\"endKey\":").Append(z)
+                        .Append(",\"startCell\":").Append(net.NodeCell[net.KeyNode[a]])
+                        .Append(",\"endCell\":").Append(net.NodeCell[net.KeyNode[z]])
+                        .Append(",\"component\":").Append(net.KeyComponent[a])
+                        .Append(",\"length\":"); MatrixTraceNumber(b, net.ChainLength[k]);
+                    b.Append(",\"turns\":").Append(net.ChainTurns[k]).Append(",\"fanCount\":").Append(net.ChainFanCount[k]).Append('}');
+                }
+                b.Append("],\"fans\":[");
+                for (int f = 0; f < net.Fans.Length; f++)
+                {
+                    if (f > 0) b.Append(',');
+                    var fan = net.Fans[f];
+                    b.Append("{\"cell\":").Append(fan.Cell).Append(",\"dirX\":").Append(fan.DirX)
+                        .Append(",\"dirZ\":").Append(fan.DirZ).Append(",\"chain\":").Append(net.FanChain[f])
+                        .Append(",\"command\":"); MatrixTraceNumber(b, net.FanSpeed[f]);
+                    b.Append(",\"spin\":"); MatrixTraceNumber(b, net.RegressionFanSpin(f)); b.Append('}');
+                }
+                b.Append("],\"ports\":[");
+                for (int g = 0; g < n; g++)
+                {
+                    if (g > 0) b.Append(',');
+                    int c = net.Grilles[g].Port;
+                    int comp = (uint)c < (uint)Size ? AirMoverComponentOf(c) : 0;
+                    int e = enclosureOf == null || (uint)c >= (uint)Size ? 0 : enclosureOf[c];
+                    int a = aggregateOf == null || (uint)c >= (uint)Size ? 0 : aggregateOf[c];
+                    b.Append("{\"x\":").Append(c % Width).Append(",\"z\":").Append(c / Width)
+                        .Append(",\"ductCell\":").Append(net.Grilles[g].Duct).Append(",\"ductKey\":").Append(net.GrilleKey[g]).Append(",\"ductComponent\":").Append(net.GrilleComponent[g])
+                        .Append(",\"floor\":").Append(net.Grilles[g].Floor ? "true" : "false")
+                        .Append(",\"hidden\":").Append(net.Grilles[g].Hidden ? "true" : "false")
+                        .Append(",\"airComponent\":").Append(comp).Append(",\"airCells\":")
+                        .Append(comp > 0 && comp < airMoverComponentCount.Count ? airMoverComponentCount[comp] : 0)
+                        .Append(",\"airOpen\":").Append(comp > 0 && comp < airMoverOpenComponents.Count && airMoverOpenComponents[comp] ? "true" : "false")
+                        .Append(",\"enclosure\":").Append(e).Append(",\"enclosureCells\":").Append(e > 0 && e < enclosureCount.Count ? enclosureCount[e] : 0)
+                        .Append(",\"aggregate\":").Append(a).Append(",\"group\":").Append(s == null ? -1 : s.PortGroup[g])
+                        .Append(",\"roomResistance\":"); MatrixTraceNumber(b, net.GrilleRoomResistance == null ? double.NaN : net.GrilleRoomResistance[g]);
+                    b.Append(",\"open\":").Append(net.GrilleIsOpen(g) ? "true" : "false");
+                    b.Append(",\"opening\":"); MatrixTraceNumber(b, net.GrilleOpening[g]);
+                    b.Append(",\"portDiagonal\":"); MatrixTraceNumber(b, CoupledCoarseInterior(c) ? DuctPortDiagonal(c) : double.NaN);
+                    b.Append('}');
+                }
+                b.Append("],\"Y\":"); MatrixTraceMatrix(b, y);
+                b.Append(",\"F0\":"); MatrixTraceArray(b, n, g => net.F0s[g]);
+                b.Append(",\"groups\":[");
+                if (s != null)
+                {
+                    int m = s.Groups.Length;
+                    for (int i = 0; i < m; i++)
+                    {
+                        if (i > 0) b.Append(',');
+                        var group = s.Groups[i];
+                        b.Append("{\"component\":").Append(group.Component).Append(",\"cells\":").Append(group.Cells.Length)
+                            .Append(",\"anchorCell\":").Append(group.Cells[0]).Append('}');
+                    }
+                    var yd = new double[m, m];
+                    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+                        if (s.PortGroup[i] >= 0 && s.PortGroup[j] >= 0) yd[s.PortGroup[i], s.PortGroup[j]] += y[i, j];
+                    var a = new double[m, m];
+                    for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) a[i, j] = s.Matrix[i, j] - yd[i, j];
+                    b.Append("],\"ZtAZ\":"); MatrixTraceMatrix(b, a);
+                    b.Append(",\"ZtSYSZ\":"); MatrixTraceMatrix(b, yd);
+                    b.Append(",\"C\":"); MatrixTraceMatrix(b, s.Matrix);
+                }
+                else b.Append(']');
+                b.Append(",\"before\":"); MatrixTraceState(b, net, s);
+                return new MatrixTraceCorrection { Session = session, System = s, Net = net, Json = b };
+            }
+            catch (Exception ex) { MatrixTraceError(session, ex); return null; }
+        }
+
+        // Immediately after the original enclosure residual/weight division,
+        // before the combined aggregate+enclosure shifts are applied to p.
+        private void MatrixTraceLegacyStage(MatrixTraceCorrection trace)
+        {
+            if (trace == null) return;
+            try
+            {
+                var net = trace.Net; var b = trace.Json;
+                var ids = new SortedSet<int>();
+                foreach (var g in net.Grilles) if (enclosureOf[g.Port] > 0) ids.Add(enclosureOf[g.Port]);
+                b.Append(",\"legacyEnclosures\":["); bool first = true;
+                foreach (int e in ids)
+                {
+                    if (!first) b.Append(','); first = false;
+                    b.Append("{\"id\":").Append(e).Append(",\"cells\":").Append(enclosureCount[e]).Append(",\"weight\":");
+                    MatrixTraceNumber(b, enclosureWeight[e]); b.Append(",\"residual\":"); MatrixTraceNumber(b, enclosureResidual[e]);
+                    b.Append(",\"shiftUnits\":"); MatrixTraceNumber(b, coarseEnclosureShift[e]); b.Append('}');
+                }
+                b.Append("],\"portAggregateShiftUnits\":"); MatrixTraceArray(b, net.Grilles.Length, g => {
+                    int a = aggregateOf[net.Grilles[g].Port]; return a > 0 ? aggregateShift[a] : 0d;
+                });
+                b.Append(",\"stageRecordedFlow\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.FRecorded[g]);
+            }
+            catch (Exception ex) { MatrixTraceError(trace.Session, ex); }
+        }
+
+        private void MatrixTraceState(StringBuilder b, DuctNetwork net, CoupledCoarseSystem s)
+        {
+            int n = net.Grilles.Length; float[] p = Pressure.Read;
+            var exact = new double[n]; net.EvaluateFlows(p, exact, null);
+            b.Append("{\"portPressureUnits\":"); MatrixTraceArray(b, n, g => p[net.Grilles[g].Port]);
+            b.Append(",\"exactFlow\":"); MatrixTraceArray(b, n, g => exact[g]);
+            b.Append(",\"workingFlow\":"); MatrixTraceArray(b, n, g => net.Fs[g]);
+            b.Append(",\"recorded\":").Append(net.Recorded ? "true" : "false");
+            b.Append(",\"recordedFlow\":"); MatrixTraceArray(b, n, g => net.FRecorded[g]);
+            b.Append(",\"recordedPressureUnits\":"); MatrixTraceArray(b, n, g => net.PortEvalUnits[g]);
+            if (s != null)
+            {
+                var r = EvaluateCoupledCoarseResidual(net, s);
+                b.Append(",\"projectedResidual\":"); MatrixTraceArray(b, r.Length, i => r[i]);
+                b.Append(",\"groupMeanPressureUnits\":"); MatrixTraceArray(b, s.Groups.Length, i => {
+                    double sum = 0; foreach (int c in s.Groups[i].Cells) sum += p[c]; return sum / s.Groups[i].Cells.Length;
+                });
+            }
+            b.Append('}');
+        }
+
+        private void MatrixTraceAfter(MatrixTraceCorrection trace)
+        {
+            if (trace == null || !trace.Session.Enabled) return;
+            try
+            {
+                trace.Json.Append(",\"after\":"); MatrixTraceState(trace.Json, trace.Net, trace.System);
+                trace.Session.Corrections.Add(trace.Json.Append('}').ToString());
+            }
+            catch (Exception ex) { MatrixTraceError(trace.Session, ex); }
+        }
+
+        private void MatrixTraceEndSolve(LocalAtmosphereSolverPath path)
+        {
+            var s = matrixTraceSolve; matrixTraceSolve = null;
+            if (s == null || !s.Enabled) return;
+            try
+            {
+                var b = new StringBuilder();
+                b.Append("{\"solve\":").Append(s.SolvesStarted).Append(",\"sweeps\":").Append(LastSolveSweeps).Append(",\"path\":");
+                MatrixTraceString(b, path.ToString());
+                if (Ducts != null && Ducts.Prepared && Ducts.Grilles.Length <= MatrixTraceMaxPorts)
+                { b.Append(",\"final\":"); MatrixTraceState(b, Ducts, null); }
+                s.Solves.Add(b.Append('}').ToString());
+            }
+            catch (Exception ex) { MatrixTraceError(s, ex); }
+        }
+    }
+}

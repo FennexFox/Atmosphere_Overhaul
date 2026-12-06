@@ -1,7 +1,9 @@
 # Phase 3 — Controlled runtime regression
 
-Status: entry harness implemented and exercised on RimWorld 1.7.5028 rev893;
-final launcher/checker hardening and commit checks pending. Prepared A/C,
+Status: entry harness committed at `b44c45e62aa9dffe8655b42ac39c7861b0aa9ff8`
+and exercised on RimWorld 1.7.5028 rev893. Phase 3 onward targets 1.7 only;
+1.6 compatibility verification is out of scope (retain the shared source tree).
+Commit 02 starts with Legacy trajectory support and matched basic duct controls. Prepared A/C,
 repeat replay, warm-up/measurement, progress and 4 kPa smoke evidence are recorded
 in [01-validation](01-validation.md). See [01-runtime-harness](01-runtime-harness.md)
 and [usage](../../../Tests/RuntimeRegression/README.md). Phase 2 merged into
@@ -53,9 +55,13 @@ C has two large sealed lobes joined by a parametrized narrow open corridor,
 with an independent duct room on the same engine. The default duct/exterior
 port pressure difference and A/B difference are each 200 Pa; both are
 configurable, with a separate opt-in 4000 Pa duct stress case for R01.
-The initial A/C harness functionality has been exercised; complete the final
-commit checks before expanding. The rest of the sequence is B/multiple duct
-rooms and scripted actions; no-duct/open and mixed-region diagnostics;
+The initial A/C harness functionality has been exercised and committed. A matched
+three-way A control at 200 and 4000 Pa completed; neither condition reproduced
+Legacy runaway. Passive B2/B two/three-room controls have been exercised.
+The next follow-up extends those fixture names to v2 with an exhaust fan and
+cycle-boundary commands; retain v1 evidence, prepare new B2/B bases. See
+[02-basic-duct-controls](02-basic-duct-controls.md). Fan implementation requires
+1.7 build and runtime validation. The rest of the sequence is dynamic grille/door/duct actions; no-duct/open and mixed-region diagnostics;
 nozzle/temporal/Jacobi and stiffness; controlled performance; consolidated
 scenario report and Phase 3.5 requirements. Keep measurement instrumentation
 separate from numerical algorithms and do not mark scenarios complete solely

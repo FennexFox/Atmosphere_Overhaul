@@ -70,6 +70,9 @@ namespace AtmosphereOverhaul.Buildings
 
         public float EffectiveOpening { get { return open ? 1f : 0f; } }
 
+        // Isolated regression uses the same state as the normal toggle.
+        internal void SetRegressionOpening(bool value) { open = value; }
+
                 internal bool UsesHiddenGrid { get { return DuctGridChoice.UsesHidden(parent, grid, DuctCell, Props.floor); } }
 
         public override void PostSpawnSetup(bool respawningAfterLoad)
@@ -193,6 +196,19 @@ namespace AtmosphereOverhaul.Buildings
         private GizmoFanRotation rotationGizmo;
 
         internal bool UsesHiddenGrid { get { return DuctGridChoice.UsesHidden(parent, grid, parent.Position, true); } }
+
+        // Regression harness calls only for its isolated fixture, immediately
+        // before the normal launch samples EffectiveSpeed. The electrical grid
+        // is not under test: impose an ideal powered state at that boundary.
+        internal void SetRegressionSpeed(float target)
+        {
+            if (!parent.Spawned || power == null || flick == null || !flick.SwitchIsOn)
+                throw new System.InvalidOperationException("Regression fan requires spawned, switched-on powered device.");
+            speed = Mathf.Clamp01(target);
+            power.PowerOn = true;
+            if (Mathf.Abs(EffectiveSpeed - speed) > 1e-6f)
+                throw new System.InvalidOperationException("Regression fan effective speed differs from command.");
+        }
 
         public float EffectiveSpeed
         {

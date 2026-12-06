@@ -5,7 +5,8 @@ scribe new fields. The two initial generated fixtures are candidates for R01
 and R10, not completed scenario tests. All other scenario gates remain open.
 The Windows/RimWorld 1.7 path has been exercised on the developer machine.
 See the [validation record](../../dev-docs/plan/phase3-runtime-regression/01-validation.md)
-for build-specific evidence, outstanding checks and limits. RimWorld 1.6 is unverified.
+for build-specific evidence, outstanding checks and limits. Phase 3 onward targets RimWorld 1.7 only; 1.6 validation is out of scope.
+The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
 ## Local verification / first run (Windows, RimWorld 1.7)
 
@@ -97,14 +98,20 @@ root as `-FixtureBase`: use the original preparation root.
 
 A: roofed 7x5 interior (35 cells), +200 Pa gauge by default, passive floor grilles inside
 and outside joined through an actual under-wall duct. It is not the historical
-31-cell reproducer. C adds two separate 12x12 interior lobes joined by a
+31-cell reproducer. B2 and B extend A with respectively one and two additional
+independent 7x5 sealed rooms. Each has one floor grille; the shared exterior
+trunk connects all three or four ports. B2 v2 and B v3 include an east-facing
+exhaust fan between the trunk and exterior grille. B v3 splits the third room
+with four wall tiles and one ordinary vanilla Vent (not a duct grille), into
+15 + 1 + 15 cells. Old B v1/v2 and B2 v1 results remain interpretable; their
+prepared bases cannot be replayed by this version. C adds two separate 12x12 interior lobes joined by a
 **one-cell-wide, nine-cell-long open corridor**, with no door; the three pieces
 must be a single sealed atmospheric component, separate from the duct room.
 A/B receive +100/-100 Pa by default (200 Pa total difference), corridor 0 Pa.
 `-DuctPressurePa` sets the duct room gauge relative to ambient; the exterior
 port cell is explicitly seeded at 0 Pa gauge, not held there throughout a run.
-`-LobePressureDifferencePa` sets the total A-minus-B difference for C (each
-lobe receives half with opposite sign). Both parameters are integer Pa in
+`-LobePressureDifferencePa` sets the total A-minus-B difference for C and B (each
+receives half with opposite sign). B2 has only the positive A room. Both parameters are integer Pa in
 1..4000, default 200. The launcher records both inputs, the fixture records
 resolved pressures, and the checker verifies the requested values. The runtime
 checks seeded cell pressures even in profiling mode. All seeded cells start
@@ -125,13 +132,91 @@ Change
 rooms may require roof support (not implemented in this increment). Actual
 RimWorld and AO topology is validated independently of pure layout geometry.
 
-This increment does not implement B/D, automatically actuated fan/grille/door
-sequences, separate nozzle/temporal engines, full Legacy numerical diagnostics,
+### Fan-equipped multi-room controls (B2/B)
+
+```powershell
+.\Tests\RuntimeRegression\RunRegression.ps1 -PrepareFixture -Fixture B2 -BaseRun $raw -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -PrepareFixture -Fixture B -BaseRun $raw -CloseOnCompletion
+# Assign the printed preparation roots to $fixtureB2 and $fixtureB respectively.
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB2 -Solver CoupledCoarse -DuctPressurePa 200 -Measure 20 -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -DuctPressurePa 200 -Measure 20 -CloseOnCompletion
+```
+
+If the old raw map has no clear footprint, prepare without `-BaseRun` on a fresh
+Quicktest. B2 rooms and the first two B rooms are 35 cells; B v3 has a
+partitioned third room. Width/height/corridor options are only meaningful for C.
+B2 uses `ao.fixture-base.v2`, B uses `ao.fixture-base.v3`; A/C retain v1.
+Only B must be prepared again if upgrading from the fan-equipped v2 revision.
+Never overwrite old results.
+Default seeded pressures for `ductRoom`, `A`, `B` are +200, +100, -100 Pa
+respectively (B2 omits B); B v3 seeds both halves and its open vent at -100 Pa
+by default. Exterior port is seeded at 0 Pa. At preparation,
+all fixture air is neutral. Each replay and each numerical completion validates
+sealed atmospheric component membership, exact network node positions, one
+common visible duct component, all ports open, exactly one connected fan
+facing east and no cowls. The existing
+trajectory and flow schemas identify rooms `ductRoom`, `A`, `B`, and B v3
+`bathroom` (fixed 15-cell geometric regions independent of open state), and ports
+`inside`, `insideA`, `insideB`, `outside` as applicable. Port coordinates
+relative to origin are (7,5), (7,15), (7,25), (16,5); fan at (15,5). Checker independently
+requires correct region sizes, port coordinates and complete per-cycle rows.
+The default `-FanSchedule '0:0'` keeps the installed fan commanded off. Its
+body resistance differs from a passive duct. For numerical runs only, pass
+ordered `completedCycle:percent` entries, starting at 0; each boundary is
+strictly before the target count and takes effect on the NEXT launched cycle.
+Example: `0:0,50:10,100:50,150:100,250:0` with `-Measure 350` applies 0% for
+cycles 1–50, 10% for 51–100, 50% for 101–150, 100% for 151–250 and 0% for
+251–350. No mid-run pressure reset or topology rebuild is allowed. Cycle 0
+is an unsolved seed (zero fan readouts). The actual native rotor spin fraction
+has a two-second time constant and is not identical to commanded speed.
+`fan.csv` records command, sampled effective speed, actual spin, fan head,
+fan local volumetric flow, signed chain standard flow and computed fan watts.
+Fan readout flow is zero at zero spin in native AO; the chain can still carry
+passive flow. The checker validates cycle alignment, commands, finite state and
+spin response direction, not physical accuracy or a full fan energy balance.
+
+The isolated harness imposes `CompPowerTrader.PowerOn = true` at the launch
+boundary (ideal electrical supply); it does not construct or validate a RimWorld
+power grid. Real fan geometry, body resistance, effective-speed sampling and
+native spin/head/flow remain in use. The reported watts are model readouts, not
+metered electrical energy. No production save receives this control. Fan B2/B
+currently require Profile Off, zero warmup. Use A/C for timing-only windows
+until a dedicated fan profiling control is added.
+
+```powershell
+# Short smoke, including spin-up and spin-down:
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:0,10:100,40:0' -Measure 70 -CloseOnCompletion
+# Full staircase (after short smoke succeeds):
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:0,50:10,100:50,150:100,250:0' -Measure 350 -CloseOnCompletion
+```
+
+Isolated launcher writes windowed `Prefs.xml` with background execution on and
+runtime explicitly confirms `Application.runInBackground` at bootstrap. The
+launcher requires `background-confirmed.txt`; focus/minimization behavior and
+actual timing noise must still be checked on Windows. For timing comparisons
+keep focus, window size and competing CPU load matched.
+
+This increment does not implement D, automatically actuated grille/door/duct topology
+sequences, separate nozzle/temporal engines, comparable Legacy equation residuals,
 nonselected-region full equation residuals, or fixed-tuning override. Actual
 pressure iterations/settings from the installed tuning are recorded; do not
-assume the historical 24-sweep budget. Legacy is available for Summary/Detailed
-controls, but may be unstable, so do not automate long Legacy runs until a safe
-control has been checked. No automatic physical PASS threshold has been set.
+assume the historical 24-sweep budget. Legacy is available for isolated numerical controls (`-Profile Off`) and
+Summary/Detailed timing controls. Start with a supervised short 200 Pa run;
+only extend after reviewing the trajectory. Off mode leaves both the native
+profiler and coupled diagnostics disabled for Legacy, but traces the actual
+completed pressure dispatch and sweeps once per solve. The synchronized sample
+count, paths, sweep counts and ticks must match the requested window. The same
+fixture trajectory and flow CSVs and abort guards apply to all three solvers.
+Adaptive Legacy may use a different number of sweeps; report that explicitly.
+Do not compare Legacy with coupled-only residual or exact final flow-gap gates.
+Failed/aborted controls are not passes and remain open for inspection.
+
+```powershell
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase '<prepared A root>' -Solver Legacy -DuctPressurePa 200 -Measure 20
+# Extend to 100 only after reviewing the short run. A high-pressure Legacy
+# control is a separate supervised stress run, not a timing benchmark.
+```
+ No automatic physical PASS threshold has been set.
 The numerical capture has conservative abort guards (absolute gauge pressure
 >20 kPa, wind >50 m/s or nonfinite values, invalid topology), not stability
 proofs or general engineering limits. Profiling windows exclude per-cycle
@@ -149,6 +234,7 @@ warm-up)` / `400 cycles`, `Regression: Summary 100 warm-up + 400 cycles`, or
 counts successful synchronized global cycles launched after arm, excluding any
 pre-arm task, resets instruments at the measurement boundary, pauses at the
 last measured completion before launching another task, and exports.
+Legacy Off is supported only for the isolated generated fixture, not manual mode.
 Cancel with `Regression: cancel and export partial evidence`. Partial data is
 never a PASS. No map generation is enabled in the normal client. Manual mode
 stores files under `%LOCALAPPDATA%\AO-DuctDiagnostics\regression\<unique-id>`.
@@ -175,7 +261,9 @@ stores files under `%LOCALAPPDATA%\AO-DuctDiagnostics\regression\<unique-id>`.
   skip milestones; the launcher prints final validated counts separately.
 - `result/run.json`: completion/abort, cycle targets/counts and boundaries.
   Written last through a temporary file. Missing file means incomplete.
-- `result/evidence.json`: existing native diagnostic or profile schema.
+- `result/evidence.json`: existing native coupled diagnostic or profile schema;
+  Legacy Off uses `ao.legacy-regression.v1` with synchronized per-cycle actual
+  solver path, sweep count and game tick. This is not a residual diagnostic.
 - `result/trajectory.csv`, `flows.csv`: numerical windows only, initial and
   every completed measured cycle. Region pressure is stored gauge Pa, not
   pre-storage solver residual; `standardVolumeFlow` is native `GrilleQ`
@@ -267,3 +355,160 @@ fields and obstacle mask. No change to ordinary pressure-mode transition or
 save encoding. Existing Int16 save quantization remains; fixture pressures are
 reseeded after load. Subsequent C preparation and replay passed; no direct failing-cell evidence
 exists for the original exception.
+
+## Bounded coarse matrix trace (investigation, not benchmarking)
+
+`-MatrixTrace` is an optional, separately validated numerical measurement for
+Legacy and CoupledCoarse, not RhsOnly or a timing window. It records at most the
+first 40 main-engine pressure solves and 120 coarse corrections (64-port limit).
+Use a short measurement and start the fan immediately if its ramp is of interest:
+
+```powershell
+foreach ($solver in @('CoupledCoarse','Legacy')) {
+    .\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver $solver -Profile Off -FanSchedule '0:100' -VentSchedule '0:1' -MatrixTrace -Measure 40 -CloseOnCompletion
+}
+```
+
+For the original disposable AO_Test save, retain the ordinary mod list and
+settings; pause before selecting the solver using the existing debug action.
+With the profiler Off and temporal patches/global subcycling inactive, choose
+`Local: coarse matrix trace start/reset (paused)`, briefly unpause and pause
+again, then `Local: coarse matrix trace stop/export (paused)`. If a solve is
+still in flight, wait while paused and retry. The cap stops collection, **not
+simulation**. Do not save over the original or reset pressures for this test.
+Repeat from a fresh copy with the other solver. If the first 40 solves miss the
+instability, rearm closer to onset or start from a preserved pre-onset copy.
+Export path: `%LOCALAPPDATA%\AO-DuctDiagnostics\native\matrix_*.json`. Automatic
+runs write `result/matrix-trace.json`. Keep the save identity, actual tuning and
+mod list; manual mode does not enforce matched conditions or pause automatically.
+
+```powershell
+python Tests/RuntimeRegression/inspect_matrix_trace.py '<matrix trace.json>' --expect-mode Legacy
+python Tests/RuntimeRegression/test_inspect_matrix_trace.py
+```
+
+Each correction contains the frozen port response Y/F0, actual component and
+chain keys, room/aggregate membership, port opening, fan state and scaling;
+reference ZtAZ, ZtSYSZ, C on the **coupled air-mover basis**; and before/after
+exact and working flows, recorded flow/pressure and projected residual. Legacy
+also records the actual enclosure denominator, residual and shift, aggregate
+port shift and the flow recorded at the intermediate aggregate stage. End of
+solve records the actual dispatch and sweeps, and exact vs recorded flow at the
+final pressure. A `recorded=false` intermediate vector is not a valid final
+record. JSON null denotes a nonfinite value, not zero; retain failed/partial
+exports for investigation. The trace is bounded and does not stop the game on
+an anomaly. It adds allocations and CPU work when enabled; never use it to
+measure performance. No solver changes or new saved state are intended.
+
+The checker independently verifies Y/F0 flow reconstruction, coarse matrix
+projection/split, actual Legacy division, session order and path. It reports
+Y_ii / local port diagonal, and if NumPy is installed, the spectral radius of
+D_e^-1 Y_e on the port-touched Legacy enclosure basis, with D_e the actual
+legacy enclosure denominator and Y_e the projected duct response. The latter
+is an **idealized enclosure-only**, fixed-outside-pressure, fixed-linearization
+indicator, not the full aggregate+enclosure+SOR iteration eigenvalue or a
+proof of instability. Zero/absent basis groups and nozzle exclusions limit
+comparison. The Legacy and coupled choke update schedules also differ, so
+compare captured coefficients rather than assuming the same matrix. No
+physical PASS follows from a consistency PASS.
+
+
+### Partitioned B v3: ordinary vent schedule / reproducer (historical geometry)
+
+Current B v4 retains this ordinary vent and its schedules; prepare v4 using the section below. Archived v3 evidence is still readable.
+
+Prepare one new B v3 baseline; keep B v2 and its evidence archived. The
+prepared vent is closed (AO speed limit zero). The initial command is applied
+before reseeding on each replay; subsequent commands are applied after the
+specified number of successful completed cycles and before the next pressure
+solve. `0:1` means open from the seed, `0:0` closed. The vent uses the existing
+`CompAirVent.ApplySpeedLimit` path at 10 m/s (open) or zero (closed), without
+flick jobs or pressure resets during the run. The existing room/duct topology
+is rebuilt using normal cached-map invalidation on each change. The fan
+network must remain the same; the grille room resistance is recalculated by
+the normal pressure setup. Actual solver enclosure/aggregate membership is
+asserted, not inferred from the geometric room layout.
+
+```powershell
+# First verify both stationary topologies, with identical pressure seeds.
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:0' -VentSchedule '0:0' -Measure 20 -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:0' -VentSchedule '0:1' -Measure 20 -CloseOnCompletion
+# Then verify an actual close/open/close transition within the bounded trace.
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:100' -VentSchedule '0:0,10:1,30:0' -Measure 40 -MatrixTrace -CloseOnCompletion
+```
+
+Compare Legacy under the same schedule separately. A guard abort is preserved
+as an aborted run, not converted to PASS; the launcher leaves that client
+open, so export/archive its directory and close it before starting another.
+For `-MatrixTrace`, every requested vent event must be before completed cycle
+40; the trace is bounded to 40 solves and 120 corrections. Longer trajectory
+windows should omit `-MatrixTrace`. Use a fresh replay for each comparison.
+
+B v3 additionally exports `vent.csv` with commanded and observed state,
+actual component cell counts on both sides, validated aggregate count (2
+across the two separate closed enclosures, 3 in the joined enclosure),
+actual speed limit, vent-cell gauge pressure and wind. Closed vent pressure
+and wind fields are zero sentinels for a blocked cell. Cycle zero is seeded
+in the first commanded vent state; cycle 11 is the first result of `10:1`.
+The inspector cross-checks every traced correction's port topology with the
+launcher schedule. The trace inspector reports whole-correction and Legacy
+enclosure-stage residual amplification above an explicit noise floor (post
+L2 greater than max(1e-6, 1.001 times pre L2)); no reproduction is assumed.
+The provisional 20 kPa / 50 m/s region guard also covers the open vent cell;
+B v3 additionally aborts at recorded grille flow above 1000 standard m3/s.
+These are experiment guards, not physical acceptance thresholds or measures
+of all within-solve excursions. RhsOnly may run trajectories without a
+matrix trace. No solver algorithm changes, general door events, or duct
+graph split/rejoin automation are included in this increment.
+
+
+### B v4: dynamic door, duct grille and duct graph (R05–R08)
+
+Prepare a new B v4 (`ao.fixture-base.v4`) from a raw map. The original B v3
+vent reproducer is preserved in geometry except for one external wall now
+being a vanilla steel door at relative (2,5), west of `ductRoom`. Its
+outside neighbour (1,5) must be clear, unroofed and connected to the exterior
+port's air component. B2/A/C remain unchanged. Archived v3 output can still
+be inspected, but v3 prepared saves cannot be used to launch v4 runs.
+
+All schedules apply after the indicated number of completed cycles. Start
+with `DoorSchedule '0:0'`, `GrilleSchedule '0:1'`, `DuctSchedule '0:1'`;
+1 means open/connected. `GrillePort` selects `insideA` or `outside`.
+The ordinary `VentSchedule` remains independent (default closed). These
+are isolated-only operations. The door uses the vanilla DoorOpen(int) and
+DoorTryClose() methods resolved at runtime; absent API, obstructed door or
+unexpected air connectivity aborts instead of editing the solver mask.
+Grille opening uses the same boolean state as the normal toggle. R08
+removes and restores one common duct cell (13,10) via actual destroy/spawn
+and the production network rebuild/state transfer, not a solver override.
+The next launch is deferred until the old gas work is idle and drained.
+Fan command must remain zero throughout a duct-split run, since production
+rebuild does not transfer fan spin state. This does not establish R08
+under a running fan or conservation of gas inventory across duct edits.
+
+Smoke the fresh B v4 for 20 cycles before the following **separate** windows:
+
+```powershell
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -Measure 20 -CloseOnCompletion
+# First run CoupledCoarse, then repeat with Legacy or RhsOnly after closing any aborted client.
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:100' -DoorSchedule '0:0,10:1,30:0' -MatrixTrace -Measure 40 -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:100' -GrillePort insideA -GrilleSchedule '0:1,10:0,30:1' -MatrixTrace -Measure 40 -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:100' -GrillePort outside -GrilleSchedule '0:1,10:0,30:1' -MatrixTrace -Measure 40 -CloseOnCompletion
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixtureB -Solver CoupledCoarse -FanSchedule '0:0' -DuctSchedule '0:1,10:0,30:1' -MatrixTrace -Measure 40 -CloseOnCompletion
+```
+
+RhsOnly does not support MatrixTrace; omit it for that path. For longer
+recovery runs also omit MatrixTrace, e.g. transitions after 50 and 150
+completed cycles, with 250 total. Do not infer physical PASS solely from
+successful launch/export. `topology.csv` records every cycle, observed door
+and sealed-room state, room cells, target grille state, actual graph size
+and each named port's actual component ID. The C# guard validates graph
+node positions/layers, port partitions, actual sampled grille opening and
+closed-port flow. Python uses launcher commands independently, validates
+ticks and component equality (never absolute IDs), checks zero closed-port
+flow, and with MatrixTrace additionally checks eligible door-group
+membership, graph partitions, grille opening and zero closed response row,
+column and F0. Retain `topology.csv`, `flows.csv`, `trajectory.csv`, `fan.csv`,
+`vent.csv`, `matrix-trace.json`, `evidence.json`, `run.json`, launcher and
+failure files; include Player.log on abort. Build and runtime validation
+are still required before R05–R08 can be marked PASS.

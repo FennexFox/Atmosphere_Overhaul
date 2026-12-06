@@ -68,8 +68,8 @@ selected settings and actual cycle ticks, but async completion jitter remains.
 The base hash covers saved bytes, not every in-memory cache; atmosphere save
 quantization and reseeding are expected. Profile mode validates initial/final
 topology but does not sample physical response each cycle. Numerical mode uses
-abort guards, not physical acceptance thresholds. Nozzle/temporal, full Legacy
-numerical evidence, mixed-region residual attribution, B/D, scripted fan/door/
+abort guards, not physical acceptance thresholds. Nozzle/temporal, comparable Legacy
+equation residual evidence, mixed-region residual attribution, B/D, scripted fan/door/
 grille actions and full tuning fingerprints remain later work. Use matched
 repeat runs with the same instrumentation; do not compare short warmups with
 longer steady windows as a causal performance result. Preserve known physical

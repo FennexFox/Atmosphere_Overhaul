@@ -765,6 +765,7 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private readonly double[] fanDp, fanQv, fanWatts, fanSigma;
+        internal double RegressionFanSpin(int index) { return fanSigma[index]; }
 
                 internal void FinishStep(float ambient)
         {

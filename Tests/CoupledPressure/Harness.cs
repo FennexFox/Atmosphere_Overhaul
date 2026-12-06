@@ -87,6 +87,11 @@ namespace AtmosphereOverhaul.Simulation
         private void CompressibleSorPass(float[] p,float[] a,float[] b,float[] pn,float[] rhs,float[] om,float[] delta,int color) { sweepInputs.Add((float[])rhs.Clone()); if(color==1) p[7]+=1; }
         private void CompressibleSweepPass(float[] read,float[] write,float[] a,float[] b,float[] pn,float[] rhs) { sweepInputs.Add((float[])rhs.Clone()); Array.Copy(read,write,Size); write[7]+=1; }
         private void SolveNozzlePressureEdges(float[] p,float[] om) {}
+        // Matrix trace needs real enclosure/duct topology. These existing linked
+        // numerical tests keep the optional observer disabled; the new Python
+        // checker has separate synthetic tests and the real trace needs runtime verification.
+        private object MatrixTraceBefore(string kind, int sweep) => null;
+        private void MatrixTraceAfter(object trace) {}
         private int records;
         private void DuctsEndSolve(float[] p)
         {
