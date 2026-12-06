@@ -450,13 +450,18 @@ def main():
         if launch is not None:
             errors.extend(inspect_request(run, launch))
             if run.get('atmosphericCorrection', False) or launch.get('atmosphericCorrection', False):
-                from inspect_atmospheric_correction import inspect_root as inspect_atmospheric_root
                 try:
                     if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
                         raise ValueError('Atmospheric correction requires original run-root launcher')
+                    if run.get('frozenCoupled', False) or launch.get('frozenCoupled', False):
+                        from inspect_atmospheric_correction import inspect_root as inspect_atmospheric_root
+                    else:
+                        from inspect_runtime_atmospheric import inspect_root as inspect_atmospheric_root
                     print('Atmospheric correction:', json.dumps(inspect_atmospheric_root(a.directory.parent), allow_nan=False))
                 except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
                     errors.append('Atmospheric correction: ' + str(ex))
+            elif (a.directory / 'runtime-atmospheric.json').exists():
+                errors.append('Unexpected runtime atmospheric evidence without request')
             if launch.get('matrixTrace'):
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),

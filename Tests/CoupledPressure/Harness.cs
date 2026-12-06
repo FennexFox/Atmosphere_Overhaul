@@ -93,6 +93,7 @@ namespace AtmosphereOverhaul.Simulation
         private object MatrixTraceBefore(string kind, int sweep) => null;
         private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
         private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}
+        private void ApplyRuntimeAtmosphericCorrection(DuctNetwork net, float[] p, CoupledCoarseSystem system, string skip) {}
         private void FrozenCoupledBefore(CoupledCoarseSystem system, double[] residual) {}
         private void FrozenCoupledAfter(CoupledCoarseResult outcome) {}
         private int records;

@@ -205,6 +205,7 @@ namespace AtmosphereOverhaul.Simulation
             float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            RuntimeAtmosphericBeforeVent();
             FrozenPressureBeforeVent();
             ApplyVentConductance();
             BeginChoke();
@@ -230,6 +231,7 @@ namespace AtmosphereOverhaul.Simulation
                     toSolver, chokeK, alpha, beta, pn, rhs);
             MatrixTraceEndSolve(solverPath);
             FrozenPressureEnd(solverPath);
+            RuntimeAtmosphericEnd(solverPath);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
             UpdateVentConductance(h);
             RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);

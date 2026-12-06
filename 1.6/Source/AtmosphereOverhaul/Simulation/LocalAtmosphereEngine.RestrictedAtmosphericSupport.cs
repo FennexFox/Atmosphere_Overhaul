@@ -9,8 +9,15 @@ namespace AtmosphereOverhaul.Simulation
         // Read actual native arrays; never rebuild a second coupled basis.
         private RestrictedAtmosphericSupport.Decision[] ClassifyAtmosphericSupports(FrozenPressureSession s, CoupledCoarseSystem system)
         {
+            if (system == null) throw new InvalidOperationException("Missing frozen coupled operator.");
+            return ClassifyAtmosphericSupports(s.SupportPhysicalX, s.SupportPhysicalZ, system);
+        }
+
+        private RestrictedAtmosphericSupport.Decision[] ClassifyAtmosphericSupports(
+            float[] physicalX, float[] physicalZ, CoupledCoarseSystem system)
+        {
             var net = Ducts;
-            if (net == null || !net.Prepared || system == null)
+            if (net == null || !net.Prepared)
                 throw new InvalidOperationException("Missing prepared coupled operator.");
             var ports = new List<int>();
             foreach (var grille in net.Grilles) ports.Add(grille.Port); // Includes closed grilles.
@@ -23,21 +30,26 @@ namespace AtmosphereOverhaul.Simulation
             // Check that the native basis map really describes its actual groups.
             var basis = new int[Size];
             for (int i = 0; i < Size; i++) basis[i] = -1;
-            for (int g = 0; g < system.Groups.Length; g++)
-                foreach (int c in system.Groups[g].Cells)
-                {
-                    if ((uint)c >= (uint)Size || basis[c] >= 0)
-                        throw new InvalidOperationException("Invalid native coupled group.");
-                    basis[c] = g;
-                }
-            if (system.GroupOf == null || system.GroupOf.Length != Size)
-                throw new InvalidOperationException("Missing native coupled group map.");
-            for (int i = 0; i < Size; i++)
-                if (basis[i] != system.GroupOf[i])
-                    throw new InvalidOperationException("Native coupled group map mismatch.");
+            // A null system is permitted only at the actual coarse dispatch's
+            // explicit skip; no coupled basis will be applied at this boundary.
+            if (system != null)
+            {
+                for (int g = 0; g < system.Groups.Length; g++)
+                    foreach (int c in system.Groups[g].Cells)
+                    {
+                        if ((uint)c >= (uint)Size || basis[c] >= 0)
+                            throw new InvalidOperationException("Invalid native coupled group.");
+                        basis[c] = g;
+                    }
+                if (system.GroupOf == null || system.GroupOf.Length != Size)
+                    throw new InvalidOperationException("Missing native coupled group map.");
+                for (int i = 0; i < Size; i++)
+                    if (basis[i] != system.GroupOf[i])
+                        throw new InvalidOperationException("Native coupled group map mismatch.");
+            }
             return RestrictedAtmosphericSupport.Classify(Width, Height,
                 ObstacleMask, RoofMask, compAlpha, compBeta, compPn, compRhs, Pressure.Read,
-                FaceOpenX, FaceOpenZ, s.SupportPhysicalX, s.SupportPhysicalZ, chokeBaseX, chokeBaseZ,
+                FaceOpenX, FaceOpenZ, physicalX, physicalZ, chokeBaseX, chokeBaseZ,
                 enclosureOf, enclosureCells, enclosureStart, enclosureCount,
                 aggregateOf, aggregateCells, aggregateStart, aggregateCount, ports, nozzles, basis);
         }

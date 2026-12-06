@@ -158,8 +158,14 @@ namespace AtmosphereOverhaul.RimWorld
                         || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1))
                     throw new InvalidOperationException("FrozenCoupled requires the default C geometry and CoupledCoarse.");
                 if (Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1"
-                    && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") != "1")
-                    throw new InvalidOperationException("AtmosphericCorrection requires FrozenCoupled.");
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") != "1"
+                    && (!preparedReplay || !replay || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure < 1 || measure > 500
+                        || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
+                    throw new InvalidOperationException("Unsupported runtime atmospheric correction request.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");

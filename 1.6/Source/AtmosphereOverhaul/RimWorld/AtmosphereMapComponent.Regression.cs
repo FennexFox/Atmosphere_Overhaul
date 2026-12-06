@@ -33,7 +33,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool MatrixTrace, FrozenPressure, FrozenCoupled;
+            internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
@@ -227,6 +227,12 @@ namespace AtmosphereOverhaul.RimWorld
                     r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray(), ductCells,
                         r.FrozenCoupled && Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1");
                 }
+                if (autoFixture != null && !r.FrozenPressure
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1")
+                {
+                    r.Engine.StartRuntimeAtmosphericCorrection();
+                    r.RuntimeAtmospheric = true;
+                }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
                     r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
@@ -372,6 +378,7 @@ namespace AtmosphereOverhaul.RimWorld
                     r.Engine.StopCoupledDiagnostics();
                     if (r.MatrixTrace) r.Engine.StopMatrixTrace();
                     if (r.FrozenPressure) r.Engine.StopFrozenPressure();
+                    if (r.RuntimeAtmospheric) r.Engine.StopRuntimeAtmosphericCorrection();
                     if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
                 }
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
@@ -421,6 +428,15 @@ namespace AtmosphereOverhaul.RimWorld
                                 r.Engine.ExportFrozenCoupled(runId, map.uniqueID, tick), Encoding.UTF8);
                     }
                 }
+                if (r.RuntimeAtmospheric)
+                {
+                    lock (engineLock)
+                    {
+                        string runId = System.IO.Directory.GetParent(r.Directory).Name;
+                        File.WriteAllText(Path.Combine(r.Directory, "runtime-atmospheric.json"),
+                            r.Engine.ExportRuntimeAtmosphericCorrection(runId, map.uniqueID), Encoding.UTF8);
+                    }
+                }
                 if (r.StartTick >= 0)
                 {
                     string data = r.LegacyTrace != null ? ExportLegacyTrace(r, tick)
@@ -457,7 +473,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
                 if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
-                if (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested)
+                if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))
                     b.Append(",\"atmosphericCorrection\":true");
                 b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");

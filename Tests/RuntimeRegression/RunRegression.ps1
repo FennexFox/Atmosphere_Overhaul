@@ -113,7 +113,9 @@ if ($FrozenPressure -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne
 if ($FrozenCoupled -and (-not $FrozenPressure -or $Solver -ne 'CoupledCoarse' -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1)) {
     throw 'FrozenCoupled requires FrozenPressure, CoupledCoarse and default C geometry.'
 }
-if ($AtmosphericCorrection -and -not $FrozenCoupled) { throw 'AtmosphericCorrection requires FrozenCoupled.' }
+if ($AtmosphericCorrection -and -not $FrozenCoupled -and ($PrepareFixture -or -not $FixtureBase -or $Solver -ne 'CoupledCoarse' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $FrozenPressure -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) {
+    throw 'Runtime AtmosphericCorrection requires a prepared numerical CoupledCoarse replay, 1-500 cycles, no warmup or conflicting probes.'
+}
 $failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
 if ($NativeProbe -ne 'None') {
     if ($PrepareFixture -or -not $FixtureBase -or $Repeat -ne 1 -or $Profile -ne 'Off' -or $Solver -ne 'CoupledCoarse' -or $Warmup -ne 0 -or -not $MatrixTrace -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) {

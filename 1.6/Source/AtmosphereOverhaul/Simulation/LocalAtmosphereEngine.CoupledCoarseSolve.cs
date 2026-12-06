@@ -155,6 +155,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 string skip;
                 s = BuildCoupledCoarseSystem(net, p, out skip);
+                ApplyRuntimeAtmosphericCorrection(net, p, s, skip);
                 if (s == null) { result.Reason = skip; return result; }
                 result.Groups = s.Groups.Length;
                 ApplyRestrictedAtmosphericCorrection(s);
