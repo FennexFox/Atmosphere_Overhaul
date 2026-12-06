@@ -6,9 +6,8 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class LocalAtmosphereEngine
     {
-        // E1b observation only in this increment. Do not call EnsureEnclosures
-        // or rebuild a second basis for the audit: read the actual native arrays.
-        private void FrozenWriteAtmosphericSupport(StringBuilder b, FrozenPressureSession s, CoupledCoarseSystem system)
+        // Read actual native arrays; never rebuild a second coupled basis.
+        private RestrictedAtmosphericSupport.Decision[] ClassifyAtmosphericSupports(FrozenPressureSession s, CoupledCoarseSystem system)
         {
             var net = Ducts;
             if (net == null || !net.Prepared || system == null)
@@ -36,11 +35,16 @@ namespace AtmosphereOverhaul.Simulation
             for (int i = 0; i < Size; i++)
                 if (basis[i] != system.GroupOf[i])
                     throw new InvalidOperationException("Native coupled group map mismatch.");
-            var decisions = RestrictedAtmosphericSupport.Classify(Width, Height,
+            return RestrictedAtmosphericSupport.Classify(Width, Height,
                 ObstacleMask, RoofMask, compAlpha, compBeta, compPn, compRhs, Pressure.Read,
                 FaceOpenX, FaceOpenZ, s.SupportPhysicalX, s.SupportPhysicalZ, chokeBaseX, chokeBaseZ,
                 enclosureOf, enclosureCells, enclosureStart, enclosureCount,
                 aggregateOf, aggregateCells, aggregateStart, aggregateCount, ports, nozzles, basis);
+        }
+
+        private void FrozenWriteAtmosphericSupport(StringBuilder b, FrozenPressureSession s, CoupledCoarseSystem system)
+        {
+            var decisions = ClassifyAtmosphericSupports(s, system);
             // Report all decisions; keep full cell/aggregate lists only for the
             // two declared fixture enclosures. No unsupported region becomes PASS.
             int isolated = enclosureOf[s.Cells[0]], duct = enclosureOf[s.DuctCells[0]];

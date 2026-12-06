@@ -224,7 +224,8 @@ namespace AtmosphereOverhaul.RimWorld
                         duct.Sort();
                         ductCells = duct.ToArray();
                     }
-                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray(), ductCells);
+                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray(), ductCells,
+                        r.FrozenCoupled && Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1");
                 }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
@@ -456,6 +457,8 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
                 if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
+                if (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested)
+                    b.Append(",\"atmosphericCorrection\":true");
                 b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);

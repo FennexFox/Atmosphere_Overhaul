@@ -22,6 +22,7 @@ param(
     [switch]$MatrixTrace,
     [switch]$FrozenPressure,
     [switch]$FrozenCoupled,
+    [switch]$AtmosphericCorrection,
     [switch]$TemporalProbe,
     [ValidateSet('None','Arm','FineFault','Export','WallLeak')][string]$NativeProbe = 'None',
     [ValidateRange(1,64)][int]$JacobiSweeps,
@@ -112,6 +113,7 @@ if ($FrozenPressure -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne
 if ($FrozenCoupled -and (-not $FrozenPressure -or $Solver -ne 'CoupledCoarse' -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1)) {
     throw 'FrozenCoupled requires FrozenPressure, CoupledCoarse and default C geometry.'
 }
+if ($AtmosphericCorrection -and -not $FrozenCoupled) { throw 'AtmosphericCorrection requires FrozenCoupled.' }
 $failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
 if ($NativeProbe -ne 'None') {
     if ($PrepareFixture -or -not $FixtureBase -or $Repeat -ne 1 -or $Profile -ne 'Off' -or $Solver -ne 'CoupledCoarse' -or $Warmup -ne 0 -or -not $MatrixTrace -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) {
@@ -176,7 +178,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','ATMOSPHERIC_CORRECTION')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -215,6 +217,7 @@ try {
         if ($NativeProbe -ne 'None') { $launch['nativeProbe'] = $NativeProbe }
         if ($FrozenPressure) { $launch['frozenPressure'] = $true }
         if ($FrozenCoupled) { $launch['frozenCoupled'] = $true }
+        if ($AtmosphericCorrection) { $launch['atmosphericCorrection'] = $true }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
@@ -225,6 +228,7 @@ try {
         $vals['NATIVE_PROBE'] = $NativeProbe
         $vals['FROZEN_PRESSURE'] = $(if ($FrozenPressure) { '1' } else { '0' })
         $vals['FROZEN_COUPLED'] = $(if ($FrozenCoupled) { '1' } else { '0' })
+        $vals['ATMOSPHERIC_CORRECTION'] = $(if ($AtmosphericCorrection) { '1' } else { '0' })
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')

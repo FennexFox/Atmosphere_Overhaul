@@ -11,6 +11,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int StartTick, Solves, Sweeps;
             internal bool Enabled = true;
+            internal bool AtmosphericCorrection;
+            internal string AtmosphericReport;
             internal int[] Cells, Ports, DuctCells;
             internal double[][] DuctPhysicalFaces;
             internal float[] SupportPhysicalX, SupportPhysicalZ;
@@ -20,11 +22,12 @@ namespace AtmosphereOverhaul.Simulation
             internal double Dt, Acceleration, H, ToSolver, Ambient, Reference;
         }
         private FrozenPressureSession frozenPressure;
-        internal void StartFrozenPressure(int tick, int[] cells, int[] ductCells = null)
+        internal void StartFrozenPressure(int tick, int[] cells, int[] ductCells = null, bool atmosphericCorrection = false)
         {
             frozenPressure = new FrozenPressureSession { StartTick = tick, Cells = (int[])cells.Clone(),
-                DuctCells = ductCells == null ? null : (int[])ductCells.Clone() };
+                DuctCells = ductCells == null ? null : (int[])ductCells.Clone(), AtmosphericCorrection = atmosphericCorrection };
         }
+        internal bool FrozenAtmosphericCorrectionRequested => frozenPressure != null && frozenPressure.AtmosphericCorrection;
         internal void StopFrozenPressure() { if (frozenPressure != null) frozenPressure.Enabled = false; }
 
         private static void FrozenFail(FrozenPressureSession s, Exception ex)

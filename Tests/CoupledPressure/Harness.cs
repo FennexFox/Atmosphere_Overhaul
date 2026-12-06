@@ -92,6 +92,7 @@ namespace AtmosphereOverhaul.Simulation
         // checker has separate synthetic tests and the real trace needs runtime verification.
         private object MatrixTraceBefore(string kind, int sweep) => null;
         private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
+        private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}
         private void FrozenCoupledBefore(CoupledCoarseSystem system, double[] residual) {}
         private void FrozenCoupledAfter(CoupledCoarseResult outcome) {}
         private int records;

@@ -107,6 +107,13 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append("],\"coarseMatrix\":"); MatrixTraceMatrix(b, system.Matrix);
                 b.Append(",\"projectedResidual\":"); MatrixTraceArray(b, residual.Length, i => residual[i]);
                 FrozenWriteAtmosphericSupport(b, s, system);
+                if (s.AtmosphericCorrection)
+                {
+                    if (s.AtmosphericReport == null)
+                        throw new InvalidOperationException("Missing atmospheric correction report.");
+                    b.Append(",\"atmosphericCorrection\":").Append(s.AtmosphericReport);
+                    s.AtmosphericReport = null;
+                }
             }
             if (result.HasValue)
             {

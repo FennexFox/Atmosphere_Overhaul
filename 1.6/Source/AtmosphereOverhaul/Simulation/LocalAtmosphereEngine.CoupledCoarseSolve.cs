@@ -157,6 +157,7 @@ namespace AtmosphereOverhaul.Simulation
                 s = BuildCoupledCoarseSystem(net, p, out skip);
                 if (s == null) { result.Reason = skip; return result; }
                 result.Groups = s.Groups.Length;
+                ApplyRestrictedAtmosphericCorrection(s);
                 double[] before = EvaluateCoupledCoarseResidual(net, s);
                 FrozenCoupledBefore(s, before);
                 if (captureGroups)

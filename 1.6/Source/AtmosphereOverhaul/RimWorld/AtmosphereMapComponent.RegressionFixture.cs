@@ -157,6 +157,9 @@ namespace AtmosphereOverhaul.RimWorld
                         || autoFixture.RoomWidth != 12 || autoFixture.RoomHeight != 12
                         || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1))
                     throw new InvalidOperationException("FrozenCoupled requires the default C geometry and CoupledCoarse.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1"
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") != "1")
+                    throw new InvalidOperationException("AtmosphericCorrection requires FrozenCoupled.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");

@@ -449,6 +449,14 @@ def main():
                     errors.append('Frozen coupled reference: ' + str(ex))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
+            if run.get('atmosphericCorrection', False) or launch.get('atmosphericCorrection', False):
+                from inspect_atmospheric_correction import inspect_root as inspect_atmospheric_root
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Atmospheric correction requires original run-root launcher')
+                    print('Atmospheric correction:', json.dumps(inspect_atmospheric_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Atmospheric correction: ' + str(ex))
             if launch.get('matrixTrace'):
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
