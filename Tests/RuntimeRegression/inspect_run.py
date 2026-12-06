@@ -425,6 +425,17 @@ def main():
                 from inspect_temporal import inspect_temporal
                 errors.extend(inspect_temporal(run, launch, read_json(a.directory / 'simulation-observation.json'),
                                                read_json(a.directory / 'fixture.json')))
+        if run.get('frozenPressure', False) or (launch is not None and launch.get('frozenPressure', False)):
+            if launch is None or not launch.get('frozenPressure') or not run.get('frozenPressure'):
+                errors.append('Frozen pressure requires matching independent launcher request')
+            else:
+                from inspect_frozen_pressure import inspect_root
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Frozen capture requires original run-root launcher')
+                    print('Frozen pressure reference:', json.dumps(inspect_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Frozen pressure reference: ' + str(ex))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
             if launch.get('matrixTrace'):

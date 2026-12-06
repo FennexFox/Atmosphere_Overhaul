@@ -33,7 +33,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool MatrixTrace;
+            internal bool MatrixTrace, FrozenPressure;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
@@ -207,6 +207,16 @@ namespace AtmosphereOverhaul.RimWorld
             StartRegressionTemporalObservation();
             if (r.Profile == LocalAtmosphereProfileMode.Off)
             {
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1")
+                {
+                    var cells = new List<int>();
+                    foreach (var c in autoFixture.A) cells.Add(FixtureIndex(c));
+                    foreach (var c in autoFixture.B) cells.Add(FixtureIndex(c));
+                    foreach (var c in autoFixture.Corridor) cells.Add(FixtureIndex(c));
+                    cells.Sort();
+                    r.FrozenPressure = true;
+                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray());
+                }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
                     r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
@@ -351,6 +361,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     r.Engine.StopCoupledDiagnostics();
                     if (r.MatrixTrace) r.Engine.StopMatrixTrace();
+                    if (r.FrozenPressure) r.Engine.StopFrozenPressure();
                     if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
                 }
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
@@ -388,6 +399,15 @@ namespace AtmosphereOverhaul.RimWorld
                         File.WriteAllText(Path.Combine(r.Directory, "matrix-trace.json"), r.Engine.ExportMatrixTrace(map.uniqueID, tick), Encoding.UTF8);
                     }
                 }
+                if (r.FrozenPressure)
+                {
+                    lock (engineLock)
+                    {
+                        string runId = System.IO.Directory.GetParent(r.Directory).Name;
+                        File.WriteAllText(Path.Combine(r.Directory, "frozen-pressure.json"),
+                            r.Engine.ExportFrozenPressure(runId, map.uniqueID, tick), Encoding.UTF8);
+                    }
+                }
                 if (r.StartTick >= 0)
                 {
                     string data = r.LegacyTrace != null ? ExportLegacyTrace(r, tick)
@@ -421,7 +441,9 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"jacobiConfigured\":").Append(r.StartContext.CompressibleSolver < 0.5f ? "true" : "false")
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
-                    .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks).Append('}');
+                    .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
+                if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
+                b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
                 File.Move(tmp, Path.Combine(r.Directory, "run.json"));

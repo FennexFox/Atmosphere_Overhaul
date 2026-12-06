@@ -143,6 +143,14 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("R10–R12 require Profile Off, MatrixTrace and at most 40 cycles.");
                 if (FixtureInactive && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                     throw new InvalidOperationException("R09 uses dispatch evidence, not matrix trace.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                    && (!preparedReplay || !replay || autoFixture.Name != "C" || fixtureScenario != "Default"
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 1
+                        || regressionJacobiSweeps != 0 || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
+                    throw new InvalidOperationException("Unsupported isolated frozen pressure request.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
