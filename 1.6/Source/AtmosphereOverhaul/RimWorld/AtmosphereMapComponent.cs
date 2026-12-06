@@ -305,6 +305,7 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.TickWorkers(engine);
             CompleteFinishedPatchSimulation();
             CompleteFinishedSimulation();
+            if (regressionOwner != null && RegressionAfterSynchronization()) return;
 
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
@@ -328,14 +329,25 @@ namespace AtmosphereOverhaul.RimWorld
             windTransport.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             TickLocalForcings();
 
-            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning)
+            // A task may finish after the synchronization at the top of this
+            // tick. During a regression window it must be consumed (and its
+            // completion counted) before another launch can replace its handle.
+            // Keep the normal scheduler unchanged outside the test harness.
+            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning
+                && (regressionOwner == null || (simulationTask == null && patchSimulationTask == null)))
             {
                 RefreshRuntimeSettings();
                 if (masksDirty)
                 {
                     RebuildObstacleMask();
                 }
+                if (regressionOwner != null && !RegressionBeforeLaunch()) return;
                 PrepareTemperatureSources();
+                if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
+                {
+                    FinishRegression(false, "temporal_global_fallback", true);
+                    return;
+                }
                 explosionSimulationRequested = false;
                 coarseSimulationPending = false;
                 lastSimulationLaunchTick = currentTick;
@@ -360,6 +372,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        public override void MapComponentUpdate()
+        {
+            TryAutoRegression();
+        }
+
         public override void MapComponentDraw()
         {
             EnsureEngine();
@@ -368,6 +385,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapRemoved()
         {
+            if (regressionOwner == this) FinishRegression(false, "map_removed", false);
             GasRenderBudgetManager.ClearMap(map);
 
             AtmosphereOverhaul.Patches.AtmosphereComponentCache.Invalidate(map);
@@ -911,6 +929,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
                 AtmosphereTuningManager.ApplyScaledSettings(settings, AtmosphereOverhaulSettings.SimulationIntervalTicks, currentTick);
+                // An isolated, opted-in replay only; do not edit global tuning or saved settings.
+                if (regressionJacobiSweeps > 0)
+                {
+                    settings.CompressibleSolver = 0f;
+                    settings.CompressibleAdaptive = 0f;
+                    settings.PressureIterations = regressionJacobiSweeps;
+                }
+                ApplyRegressionTemporalSettings();
                 Vector2 currentAmbientWind = GetAmbientWind();
                 settings.AmbientWindSpeed = currentAmbientWind.x;
                 settings.AmbientWindNorthSpeed = currentAmbientWind.y;
@@ -1078,9 +1104,11 @@ namespace AtmosphereOverhaul.RimWorld
 
                 int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
                 ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
+                SeedRegressionTemporalDetection(coarseInterval);
                 temporalPatchManager.CommitDetection(engine, settings, coarseInterval,
                     currentTick, lastSimulationLaunchTick, pendingGroundSunPower,
                     pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
+                temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
 
                 ApplyContinuousSourcesUnsafe();
                 temporalPatchManager.AdvanceTo(engine, settings, currentTick, pendingGroundSunPower, ApplyPatchTargetWindAfterSolverUnsafe);
@@ -1402,6 +1430,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (!temporalPatchManager.Active || SimulationRunning || coarseSimulationTick
                 || settings.EnableTemporalPatches <= 0f) return;
             if (!temporalPatchManager.IsFineStepDue(currentTick)) return;
+            // A task may have completed since the tick-start synchronization.
+            // Do not replace an unconsumed handle or clear its exception.
+            bool injected = InjectNativeFineFault(currentTick);
+            CompleteFinishedPatchSimulation();
+            if (injected) ObserveNativeFineFaultCollection();
+            if (patchSimulationTask != null || (regressionOwner != null && simulationTask != null)
+                || regressionTemporalFault) return;
             float sunPower = ComputeCurrentSunPower();
             lock (engineLock)
             {
@@ -1430,6 +1465,13 @@ namespace AtmosphereOverhaul.RimWorld
         private void CompleteFinishedPatchSimulation()
         {
             if (patchSimulationTask == null || !patchSimulationTask.IsCompleted) return;
+            if (regressionTemporalProbe && (patchSimulationException != null || patchSimulationTask.IsFaulted || patchSimulationTask.IsCanceled))
+            {
+                regressionTemporalFault = true;
+                lock (engineLock)
+                    temporalPatchManager.ObserveRegression("fine_task_failed", "temporal",
+                        temporalPatchManager.PublishedSnapshot == null ? -1 : temporalPatchManager.PublishedSnapshot.SimulationTick);
+            }
             if (patchSimulationException != null)
                 Log.Error("[AtmosphereOverhaul] Temporal atmosphere patch simulation failed: " + patchSimulationException);
             else
@@ -2356,6 +2398,8 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyJetTransportUnsafe(settings, 1f);
                                 PrepareDuctStepUnsafe(settings);
                                 engine.ProjectAndFinalize(settings);
+                                temporalPatchManager.ObserveRegression("projection_completed", "global", synchronizationTick,
+                                    elapsedTicks: elapsedTicksForCycle);
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
                                 CompleteJetTransportUnsafe(settings);
                                 CompleteDuctStepUnsafe(settings);
@@ -2366,6 +2410,7 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyAirMoversUnsafe(settings, 1f);
                                 LocalForcing.ShaftVolumeSources(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle, 1f);
                                 ApplyJetTransportUnsafe(settings, 1f);
+                                ApplyFixtureNozzleUnsafe();
                                 PrepareDuctStepUnsafe(settings);
                                 engine.ProjectAndFinalize(settings);
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
@@ -2487,7 +2532,8 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
             completedSteps++;
-            if (simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled)
+            regressionLastCycleSucceeded = simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled;
+            if (regressionLastCycleSucceeded)
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;

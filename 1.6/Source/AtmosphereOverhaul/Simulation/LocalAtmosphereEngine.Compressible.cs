@@ -81,7 +81,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool settled = sweeps >= min && delta < tolerance && coarse < tolerance && chokeChange < ChokeSettledChange;
                 if (sweeps == nextCoarse || settled || last)
                 {
-                    coarse = DeflateEnclosures();
+                    coarse = DeflateEnclosures(sweeps);
                     nextCoarse = coarse < tolerance ? int.MaxValue : sweeps * 2;
                     if (coarse >= tolerance) settled = false;
                 }
@@ -130,7 +130,9 @@ namespace AtmosphereOverhaul.Simulation
             return SealedPressurePa != null ? SealedPressurePa[i] + PressureOddityPa[i] : 0f;
         }
 
-                private void UpdatePressureMode(LocalAtmosphereSettings settings)
+        // The isolated regression fixture also needs this transition before
+        // seeding a neutral field, without advancing a simulation cycle.
+        internal void UpdatePressureMode(LocalAtmosphereSettings settings)
         {
             bool want = settings.CompressiblePressure > 0f;
             if (StoredPressurePa == null) StoredPressurePa = new float[Size];
@@ -173,8 +175,20 @@ namespace AtmosphereOverhaul.Simulation
                 if (StoredPressurePa[i] != 0f) { compressibleActive = true; return; }
         }
 
+        // Optional developer-only trace. The worker captures the session at
+        // solve entry; the map thread reads it only after task synchronization.
+        // No allocation or recording when no regression trace is attached.
+        internal sealed class RegressionSolveTrace
+        {
+            internal int Completed;
+            internal LocalAtmosphereSolverPath Path;
+            internal int Sweeps;
+        }
+        internal volatile RegressionSolveTrace ActiveRegressionSolveTrace;
+
                 private void SolveCompressible(int iterations, float acceleration, LocalAtmosphereSettings settings)
         {
+            var regressionTrace = ActiveRegressionSolveTrace;
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CompressibleSolve))
@@ -201,6 +215,7 @@ namespace AtmosphereOverhaul.Simulation
             for (int x = 0; x < Width; x++) { Pressure.Read[x] = 0f; Pressure.Read[Size - Width + x] = 0f; }
             for (int z = 0; z < Height; z++) { Pressure.Read[z * Width] = 0f; Pressure.Read[z * Width + Width - 1] = 0f; }
             DuctsBeginSolve(Pressure.Read);
+            MatrixTraceBeginSolve();
 
             // Sample the development switch once at the solve boundary. Never change
             // the upstream deflation/packed/adaptive flags to select the coupled path.
@@ -211,12 +226,19 @@ namespace AtmosphereOverhaul.Simulation
             else
                 solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);
+            MatrixTraceEndSolve(solverPath);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
             UpdateVentConductance(h);
             RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);
             }
             LocalAtmosphereProfiler.RecordSolve(profileGeneration, solverPath, LastSolveSweeps,
                 DiagnoseCompressibleSolve ? LastSolveResidual : float.NaN, DiagnoseCompressibleSolve);
+            if (regressionTrace != null)
+            {
+                regressionTrace.Path = solverPath;
+                regressionTrace.Sweeps = LastSolveSweeps;
+                regressionTrace.Completed++;
+            }
         }
 
         // Keep the upstream iteration and recording sequence separate from the future
@@ -252,7 +274,7 @@ namespace AtmosphereOverhaul.Simulation
                         if (UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
                     }
                     LastSolveSweeps = iteration + 1;
-                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked) DeflateEnclosures();
+                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked) DeflateEnclosures(LastSolveSweeps);
                     continue;
                 }
                 if (sor)
@@ -279,7 +301,7 @@ namespace AtmosphereOverhaul.Simulation
                 LastSolveSweeps = iteration + 1;
                 if ((iteration + 1) % DeflationEvery == 0 || lastSweep)
                 {
-                    if (UseEnclosureDeflation) DeflateEnclosures(); else DeflateRegionMeans();
+                    if (UseEnclosureDeflation) DeflateEnclosures(LastSolveSweeps); else DeflateRegionMeans();
                 }
             }
             }
@@ -292,6 +314,7 @@ namespace AtmosphereOverhaul.Simulation
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DeflateRegionMeans))
             {
             EnsureAirMoverConnectivity();
+            var matrixTraceCorrection = MatrixTraceBefore("legacy_region_means", LastSolveSweeps);
             float[] p = Pressure.Read, alpha = compAlpha, beta = compBeta, pn = compPn, rhs = compRhs;
             int components = airMoverComponentStart.Count;
             if (deflationResidual == null || deflationResidual.Length < components)
@@ -331,6 +354,7 @@ namespace AtmosphereOverhaul.Simulation
                 int start = airMoverComponentStart[comp], count = airMoverComponentCount[comp];
                 for (int n = 0; n < count; n++) p[airMoverComponentCells[start + n]] += shift;
             }
+            MatrixTraceAfter(matrixTraceCorrection);
             }
         }
         private double[] deflationResidual, deflationWeight;

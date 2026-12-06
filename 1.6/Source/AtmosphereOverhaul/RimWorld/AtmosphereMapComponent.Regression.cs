@@ -1,0 +1,450 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using AtmosphereOverhaul.Debugging;
+using AtmosphereOverhaul.Simulation;
+using Verse;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        // Debug-only, main-thread, process-local. The native profiler is global,
+        // so this harness accepts only one active map. Temporal domains are
+        // allowed only in the explicit isolated numerical probe; no subcycling.
+        // No state is scribed.
+        private static AtmosphereMapComponent regressionOwner;
+        private RegressionRun regressionRun;
+        private bool regressionLastCycleSucceeded;
+
+        private sealed class RegressionRun
+        {
+            internal RegressionWindow Window;
+            internal LocalAtmosphereEngine Engine;
+            internal ExperimentalDuctSolverMode Solver;
+            internal LocalAtmosphereProfileMode Profile;
+            internal int ObservedSteps, ArmTick, StartTick = -1;
+            internal int ProfileGeneration = -1;
+            internal object DiagnosticIdentity;
+            internal LocalAtmosphereEngine.RegressionSolveTrace LegacyTrace;
+            internal List<string> LegacySamples;
+            internal LocalAtmosphereProfileContext StartContext;
+            internal string Directory;
+            internal bool ProgressWriteWarning;
+            internal bool MatrixTrace;
+        }
+
+        internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
+        {
+            if (!Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
+                || Find.CurrentMap != map || Find.Maps == null || Find.Maps.Count != 1 || engine == null)
+            {
+                Log.Warning("[AtmosphereOverhaul] Regression requires developer mode, a paused disposable save, and exactly one loaded map.");
+                return false;
+            }
+            if (regressionOwner != null && regressionOwner != this && !Find.Maps.Contains(regressionOwner.map))
+                regressionOwner.FinishRegression(false, "map_changed", false);
+            if (regressionOwner != null)
+            {
+                Log.Warning("[AtmosphereOverhaul] A regression window is already armed; cancel it first.");
+                return false;
+            }
+            var ctx = CaptureProfileContext();
+            if (!ctx.CompressibleActive || ctx.TemporalPatchesActive || ctx.GlobalSubcyclingActive
+                || ctx.DiagnoseCompressibleSolve)
+            {
+                Log.Warning("[AtmosphereOverhaul] Regression window v1 requires compressible pressure, no temporal patches/subcycling, and legacy residual diagnostics off.");
+                return false;
+            }
+            var solver = LocalAtmosphereEngine.ExperimentalDuctMode;
+            if (profile == LocalAtmosphereProfileMode.Off && solver == ExperimentalDuctSolverMode.Legacy
+                && (autoFixture == null || warmup != 0))
+            {
+                Log.Warning("[AtmosphereOverhaul] Legacy numerical controls require an isolated fixture and zero warm-up.");
+                return false;
+            }
+            try
+            {
+                string dir = outputDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AO-DuctDiagnostics", "regression", DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture)
+                    + "_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                engine.StopCoupledDiagnostics();
+                LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
+                var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
+                    Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
+                    Directory = dir };
+                WriteRegressionProgress(run, "armed", required: true);
+                regressionRun = run;
+                regressionOwner = this;
+                Log.Message("[AtmosphereOverhaul] Regression armed: " + solver + ", " + profile + ", warmup " + warmup
+                    + ", measurement " + measure + " completed cycles. "
+                    + (autoFixture != null ? "Automatic run; supervise physical conditions. " : "Unpause manually; supervise physical conditions. ")
+                    + "Output: " + dir);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (regressionOwner == this) { regressionOwner = null; regressionRun = null; }
+                Log.Warning("[AtmosphereOverhaul] Regression arm failed: " + ex);
+                return false;
+            }
+        }
+
+        // Called only from the map tick after native task synchronization. A save
+        // can synchronize a task too: the completedSteps delta is still observed
+        // here, outside Scribe, before a new task is launched.
+        private bool RegressionAfterSynchronization()
+        {
+            var owner = regressionOwner;
+            if (owner == null) return false;
+            if (owner != this)
+            {
+                owner.FinishRegression(false, "map_changed", false);
+                return false;
+            }
+            var r = regressionRun;
+            try
+            {
+                if (!RegressionConditions(r)) { FinishRegression(false, "conditions_changed", true); return true; }
+                int delta = completedSteps - r.ObservedSteps;
+                if (delta == 0) return false;
+                r.ObservedSteps = completedSteps;
+                if (delta != 1) { FinishRegression(false, "completion_count_changed", true); return true; }
+                int previousMeasured = r.Window.MeasuredCompleted;
+                var transition = r.Window.AfterCompletion(regressionLastCycleSucceeded);
+                if (autoFixture != null && r.Profile == LocalAtmosphereProfileMode.Off && r.Window.MeasuredCompleted > previousMeasured)
+                {
+                    if (regressionTemporalProbe)
+                        lock (engineLock)
+                            temporalPatchManager.ObserveRegression("synchronized", "global", lastSynchronizedSimulationTick,
+                                elapsedTicks: lastCompletedSimulationElapsedGameTicks, cycle: r.Window.MeasuredCompleted, snapshot: true);
+                    if (r.LegacyTrace != null) CaptureLegacySolve(r);
+                    CaptureFixtureRows(r.Window.MeasuredCompleted);
+                }
+                if (transition == RegressionWindow.Transition.Failed)
+                { FinishRegression(false, "simulation_failed", true); return true; }
+                if (transition == RegressionWindow.Transition.Complete)
+                {
+                    if (autoFixture != null && r.Profile != LocalAtmosphereProfileMode.Off)
+                    { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); if (FixtureInactive) CaptureAdvancedScenario(r.Window.MeasuredCompleted); }
+                    FinishRegression(true, "target_reached", true); return true;
+                }
+                if (transition == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
+                else if (r.Window.Started)
+                {
+                    int count = r.Window.Measuring ? r.Window.MeasuredCompleted : r.Window.WarmupCompleted;
+                    if (count > 0 && count % 10 == 0)
+                        WriteRegressionProgress(r, r.Window.Measuring ? "measurement" : "warmup");
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("[AtmosphereOverhaul] Regression synchronization failed: " + ex);
+                FinishRegression(false, "harness_exception", true, ex, "after_synchronization");
+                return true;
+            }
+        }
+
+        private bool RegressionBeforeLaunch()
+        {
+            if (regressionOwner != this) return true;
+            try
+            {
+                var r = regressionRun;
+                if (!RegressionConditions(r)) { FinishRegression(false, "conditions_changed", true); return false; }
+                if (!FixtureTopologyReady(r.Window.MeasuredCompleted)) return false;
+                ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted);
+                ApplyFixtureVentCommand(r.Window.MeasuredCompleted);
+                ApplyFixtureFanCommand(r.Window.MeasuredCompleted);
+                bool first = !r.Window.Started;
+                if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
+                else if (first) WriteRegressionProgress(r, "warmup");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("[AtmosphereOverhaul] Regression launch failed: " + ex);
+                FinishRegression(false, "harness_exception", true, ex, "before_launch");
+                return false;
+            }
+        }
+
+        private bool RegressionConditions(RegressionRun r)
+        {
+            return r != null && Prefs.DevMode && r.Engine == engine && Find.CurrentMap == map
+                && Find.Maps != null && Find.Maps.Count == 1 && settings.CompressiblePressure > 0f
+                && !temporalPatchManager.UseGlobalSubcycling && !regressionTemporalFault
+                && (!temporalPatchManager.Active || regressionTemporalProbe)
+                && (!regressionTemporalProbe || (settings.EnableTemporalPatches > 0f
+                    && settings.PatchSubstepTicks == 3 && settings.PatchActivationIntervalTicks == 6))
+                && !LocalAtmosphereEngine.DiagnoseCompressibleSolve
+                && r.Engine.ActiveCoupledDiagnosticsIdentity == r.DiagnosticIdentity
+                && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
+                && LocalAtmosphereEngine.ExperimentalDuctMode == r.Solver
+                && (r.StartTick < 0 || (settings.PressureIterations == r.StartContext.PressureIterations
+                    && settings.CompressibleSolver == r.StartContext.CompressibleSolver
+                    && settings.CompressibleAdaptive == r.StartContext.CompressibleAdaptive
+                    && settings.TimeStep == r.StartContext.TimeStep
+                    && AtmosphereOverhaulSettings.SimulationIntervalTicks == r.StartContext.SimulationIntervalGameTicks))
+                && LocalAtmosphereProfiler.Mode == (r.StartTick < 0 ? LocalAtmosphereProfileMode.Off : r.Profile)
+                && (r.StartTick < 0 || r.Profile == LocalAtmosphereProfileMode.Off
+                    || LocalAtmosphereProfiler.ActiveGeneration == r.ProfileGeneration);
+        }
+
+        private void BeginRegressionMeasurement(RegressionRun r)
+        {
+            // Progress I/O precedes activation of the measurement instruments.
+            WriteRegressionProgress(r, "measurement");
+            r.StartContext = CaptureProfileContext();
+            if (regressionJacobiSweeps > 0 && (r.StartContext.PressureIterations != regressionJacobiSweeps
+                || r.StartContext.CompressibleSolver >= 0.5f || r.StartContext.CompressibleAdaptive >= 0.5f))
+                throw new InvalidOperationException("Jacobi replay settings differ from request.");
+            r.StartTick = r.StartContext.GameTick;
+            StartRegressionTemporalObservation();
+            if (r.Profile == LocalAtmosphereProfileMode.Off)
+            {
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
+                {
+                    r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
+                    r.MatrixTrace = true;
+                }
+                if (r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
+                {
+                    r.LegacySamples = new List<string>();
+                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace();
+                    r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;
+                }
+                else
+                {
+                    r.Engine.StartCoupledDiagnostics(r.StartTick);
+                    r.DiagnosticIdentity = r.Engine.ActiveCoupledDiagnosticsIdentity;
+                }
+            }
+            else
+            {
+                r.Engine.StopCoupledDiagnostics();
+                LocalAtmosphereProfiler.SetMode(r.Profile, r.StartContext);
+                r.ProfileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
+            }
+        }
+
+        private void CaptureLegacySolve(RegressionRun r)
+        {
+            var trace = r.LegacyTrace;
+            int cycle = r.Window.MeasuredCompleted;
+            if (trace.Completed != cycle || r.LegacySamples.Count != cycle - 1)
+                throw new InvalidOperationException("Legacy solve count differs from synchronized cycle count.");
+            var path = trace.Path;
+            if (path != LocalAtmosphereSolverPath.Sor && path != LocalAtmosphereSolverPath.PackedSor
+                && path != LocalAtmosphereSolverPath.AdaptiveSor && path != LocalAtmosphereSolverPath.Jacobi)
+                throw new InvalidOperationException("Unexpected Legacy pressure solver dispatch: " + path);
+            int minSweeps = Math.Max(1, r.StartContext.CompressibleMinSweeps);
+            int maxSweeps = Math.Max(minSweeps, r.StartContext.CompressibleMaxSweeps);
+            if (path == LocalAtmosphereSolverPath.AdaptiveSor
+                ? trace.Sweeps < minSweeps || trace.Sweeps > maxSweeps
+                : trace.Sweeps <= 0 || trace.Sweeps != r.StartContext.PressureIterations)
+                throw new InvalidOperationException("Unexpected Legacy sweep count: " + trace.Sweeps);
+            r.LegacySamples.Add(string.Format(CultureInfo.InvariantCulture,
+                "{{\"cycle\":{0},\"gameTick\":{1},\"path\":\"{2}\",\"sweeps\":{3}}}",
+                cycle, Find.TickManager.TicksGame, path, trace.Sweeps));
+        }
+
+        private string ExportLegacyTrace(RegressionRun r, int tick)
+        {
+            // Only synchronized samples are exported, even on an abort with
+            // an in-flight worker. Never label these as coupled residuals.
+            return string.Format(CultureInfo.InvariantCulture,
+                "{{\"schema\":\"ao.legacy-regression.v1\",\"mapId\":{0},\"startGameTick\":{1},\"exportGameTick\":{2},"
+                + "\"completedSolves\":{3},\"minAdaptiveSweeps\":{4},\"maxAdaptiveSweeps\":{5},\"samples\":[{6}]}}",
+                map.uniqueID, r.StartTick, tick, r.LegacySamples.Count,
+                r.StartContext.CompressibleMinSweeps, r.StartContext.CompressibleMaxSweeps,
+                string.Join(",", r.LegacySamples));
+        }
+
+        // Append-only milestone log, outside solver/profiler scopes. Retain the
+        // last completed milestone even if the client is closed before export.
+        // The initial arm milestone is required for an automatic replay;
+        // subsequent progress is best effort and must not abort a numerical window.
+        private void WriteRegressionProgress(RegressionRun r, string phase, bool required = false)
+        {
+            if (autoFixture == null) return;
+            try
+            {
+                var tickManager = Find.TickManager;
+                string line = string.Format(CultureInfo.InvariantCulture,
+                    "{0}\t{1}/{2}\t{3}/{4}\t{5}\t{6}\t{7:O}\n", phase,
+                    r.Window.WarmupCompleted, r.Window.WarmupTarget,
+                    r.Window.MeasuredCompleted, r.Window.MeasureTarget,
+                    tickManager == null ? -1 : tickManager.TicksGame,
+                    tickManager == null ? "unknown" : tickManager.CurTimeSpeed.ToString(), DateTime.UtcNow);
+                File.AppendAllText(Path.Combine(r.Directory, "progress.tsv"), line, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                if (required)
+                {
+                    RecordNativeArmWriteError(ex);
+                    throw;
+                }
+                if (!r.ProgressWriteWarning)
+                {
+                    r.ProgressWriteWarning = true;
+                    Log.Warning("[AtmosphereOverhaul] Regression progress write failed (continuing): " + ex);
+                }
+            }
+        }
+
+        internal bool StartManualMatrixTrace()
+        {
+            if (!Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
+                || regressionOwner != null || engine == null) return false;
+            lock (engineLock)
+            {
+                if ((simulationTask != null && !simulationTask.IsCompleted)
+                    || temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling
+                    || LocalAtmosphereProfiler.Mode != LocalAtmosphereProfileMode.Off) return false;
+                engine.StartMatrixTrace(Find.TickManager.TicksGame);
+                return true;
+            }
+        }
+
+        internal string StopExportManualMatrixTrace()
+        {
+            if (Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
+                || regressionOwner != null || engine == null) return null;
+            lock (engineLock)
+            {
+                if (simulationTask != null && !simulationTask.IsCompleted) return null;
+                engine.StopMatrixTrace();
+                return engine.ExportMatrixTrace(map.uniqueID, Find.TickManager.TicksGame);
+            }
+        }
+
+        internal static void CancelRegressionWindow()
+        {
+            var owner = regressionOwner;
+            if (owner != null) owner.FinishRegression(false, "manual_cancel", true);
+            else Log.Message("[AtmosphereOverhaul] No regression window armed.");
+        }
+
+        private void FinishRegression(bool completed, string reason, bool pause, Exception failure = null, string stage = null)
+        {
+            var r = regressionRun;
+            if (r == null) return;
+            // Clear ownership before logging/export, even if output fails.
+            regressionRun = null;
+            regressionOwner = null;
+            if (r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace)
+                r.Engine.ActiveRegressionSolveTrace = null;
+            ObserveNativeFinishEntry(r);
+            try
+            {
+                if (pause && Find.TickManager != null) Find.TickManager.Pause();
+                int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+                // Stop run-owned capture before any fallible file write. Stopped
+                // sessions retain their evidence for export.
+                lock (engineLock)
+                {
+                    r.Engine.StopCoupledDiagnostics();
+                    if (r.MatrixTrace) r.Engine.StopMatrixTrace();
+                    if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
+                }
+                WriteRegressionProgress(r, completed ? "exporting" : "aborting");
+                if (failure != null)
+                {
+                    // Preserve the cause even if a game log is outside the isolated
+                    // save-data directory. Do not suppress it if export later fails.
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(r.Directory, "failure.txt"),
+                            "stage=" + stage + "\nmapId=" + map.uniqueID + "\ngameTick=" + tick
+                            + "\ncompletedSteps=" + completedSteps + "\nobservedSteps=" + r.ObservedSteps
+                            + "\nmeasurementCompleted=" + r.Window.MeasuredCompleted
+                            + "\nsimulationTask=" + (simulationTask == null ? "null" : simulationTask.Status.ToString())
+                            + "\n" + failure, Encoding.UTF8);
+                    }
+                    catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Regression failure detail export failed: " + ex); }
+                }
+                if (regressionObservation != null)
+                {
+                    lock (engineLock)
+                    {
+                        temporalPatchManager.RegressionObservation = null;
+                        string observationJson = regressionObservation.Export(map.uniqueID, map.Size.x, map.Size.z,
+                            typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
+                        PrepareNativeExportProbe(r.Directory);
+                        File.WriteAllText(Path.Combine(r.Directory, "simulation-observation.json"), observationJson, Encoding.UTF8);
+                        nativeProbeExportAttempt = false;
+                    }
+                }
+                if (r.MatrixTrace)
+                {
+                    lock (engineLock)
+                    {
+                        File.WriteAllText(Path.Combine(r.Directory, "matrix-trace.json"), r.Engine.ExportMatrixTrace(map.uniqueID, tick), Encoding.UTF8);
+                    }
+                }
+                if (r.StartTick >= 0)
+                {
+                    string data = r.LegacyTrace != null ? ExportLegacyTrace(r, tick)
+                        : r.Profile == LocalAtmosphereProfileMode.Off
+                            ? r.Engine.ExportCoupledDiagnostics(map.uniqueID, tick)
+                            : LocalAtmosphereProfiler.ExportJson(tick);
+                    if (data != null) File.WriteAllText(Path.Combine(r.Directory, "evidence.json"), data, Encoding.UTF8);
+                }
+                if (autoFixture != null && fixtureRows.Count > 1)
+                {
+                    File.WriteAllLines(Path.Combine(r.Directory, "trajectory.csv"), fixtureRows, Encoding.UTF8);
+                    File.WriteAllLines(Path.Combine(r.Directory, "flows.csv"), fixtureFlowRows, Encoding.UTF8);
+                }
+                if (fixtureFanRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "fan.csv"), fixtureFanRows, Encoding.UTF8);
+                if (fixtureVentRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "vent.csv"), fixtureVentRows, Encoding.UTF8);
+                if (fixtureTopologyRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "topology.csv"), fixtureTopologyRows, Encoding.UTF8);
+                if (fixtureScenarioRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "scenario.csv"), fixtureScenarioRows, Encoding.UTF8);
+                if (fixtureThermoRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "thermo.csv"), fixtureThermoRows, Encoding.UTF8);
+                // Written last; absence means incomplete export, never a pass.
+                var b = new StringBuilder();
+                b.Append("{\"schema\":\"ao.regression-window.v1\",\"status\":\"").Append(completed ? "completed" : "aborted")
+                    .Append("\",\"reason\":\"").Append(reason).Append("\",\"solver\":\"").Append(r.Solver)
+                    .Append("\",\"scenario\":\"").Append(fixtureScenario)
+                    .Append("\",\"profile\":\"").Append(r.Profile).Append("\",\"assemblyMvid\":\"")
+                    .Append(typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D"))
+                    .Append("\",\"mapId\":").Append(map.uniqueID).Append(",\"armTick\":").Append(r.ArmTick)
+                    .Append(",\"startTick\":").Append(r.StartTick).Append(",\"endTick\":").Append(tick)
+                    .Append(",\"warmupTarget\":").Append(r.Window.WarmupTarget).Append(",\"warmupCompleted\":").Append(r.Window.WarmupCompleted)
+                    .Append(",\"measurementTarget\":").Append(r.Window.MeasureTarget).Append(",\"measurementCompleted\":").Append(r.Window.MeasuredCompleted)
+                    .Append(",\"pressureIterations\":").Append(r.StartContext.PressureIterations)
+                    .Append(",\"jacobiConfigured\":").Append(r.StartContext.CompressibleSolver < 0.5f ? "true" : "false")
+                    .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
+                    .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
+                    .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks).Append('}');
+                string tmp = Path.Combine(r.Directory, "run.json.tmp");
+                File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
+                File.Move(tmp, Path.Combine(r.Directory, "run.json"));
+                Log.Message("[AtmosphereOverhaul] Regression " + (completed ? "completed" : "aborted") + ": " + reason + "; " + r.Directory);
+            }
+            catch (Exception ex)
+            {
+                if (nativeProbeExportAttempt) nativeProbeError = ex.GetType().Name;
+                Log.Warning("[AtmosphereOverhaul] Regression export failed: " + ex);
+            }
+            finally
+            {
+                autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
+                regressionJacobiSweeps = 0;
+                regressionTemporalProbe = false;
+                regressionTemporalFault = false;
+                regressionObservation = null;
+                if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
+                LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, default(LocalAtmosphereProfileContext));
+                if (nativeProbe == "FineFault" || nativeProbe == "Export")
+                    WriteNativeProbeResult(reason, completed, r.Window.MeasuredCompleted);
+                else if (nativeProbe == "WallLeak") nativeProbe = null;
+            }
+        }
+    }
+}

@@ -1,6 +1,14 @@
 # Phase 3 — Controlled runtime regression
 
-Status: planned. No new runtime tests or solver changes are claimed here.
+Status: entry harness committed at `b44c45e62aa9dffe8655b42ac39c7861b0aa9ff8`
+and exercised on RimWorld 1.7.5028 rev893. Phase 3 onward targets 1.7 only;
+1.6 compatibility verification is out of scope (retain the shared source tree).
+Commit 02 starts with Legacy trajectory support and matched basic duct controls. Prepared A/C,
+repeat replay, warm-up/measurement, progress and 4 kPa smoke evidence are recorded
+in [01-validation](01-validation.md). See [01-runtime-harness](01-runtime-harness.md)
+and [usage](../../../Tests/RuntimeRegression/README.md). Phase 2 merged into
+`develop` at `f46bc2013edd7182094cce39f3a6e3184e088c13`. No R01–R14 scenario
+PASS or solver change is claimed by this increment.
 
 ## Goal and dependencies
 
@@ -35,6 +43,31 @@ Use the frozen native reference revision as a comparison path for later phases.
 5. Run matched warm-up and fixed-window Summary/Detailed performance sessions
    with numerical diagnostics disabled; report separately by mode and workload.
    Use median/mean/tails, allocation and path counts; repeat to quantify noise.
+
+## Automation increment and follow-up sequence
+
+The first increment combines a single-map completed-cycle state machine,
+isolated Quicktest/explicit replay launcher, and initial A/C generated fixtures.
+Prepare the fixture once, save neutral geometry and a hash-bound sidecar, then
+reload that exact fixture in each measurement process; never reconstruct on
+measurement replay. The neutral initialization is not a steady-state proof.
+C has two large sealed lobes joined by a parametrized narrow open corridor,
+with an independent duct room on the same engine. The default duct/exterior
+port pressure difference and A/B difference are each 200 Pa; both are
+configurable, with a separate opt-in 4000 Pa duct stress case for R01.
+The initial A/C harness functionality has been exercised and committed. A matched
+three-way A control at 200 and 4000 Pa completed; neither condition reproduced
+Legacy runaway. Passive B2/B two/three-room controls have been exercised.
+The next follow-up extends those fixture names to v2 with an exhaust fan and
+cycle-boundary commands; retain v1 evidence, prepare new B2/B bases. See
+[02-basic-duct-controls](02-basic-duct-controls.md). Fan implementation requires
+1.7 build and runtime validation. The rest of the sequence is dynamic grille/door/duct actions; no-duct/open and mixed-region diagnostics;
+nozzle/temporal/Jacobi and stiffness; controlled performance; consolidated
+scenario report and Phase 3.5 requirements. Keep measurement instrumentation
+separate from numerical algorithms and do not mark scenarios complete solely
+from a successfully exported window. The new launcher does not yet support
+all scenarios or freeze external world/pawn behavior. The next increment should add matched basic duct controls and scripted events;
+retain separate numerical and timing windows.
 
 ## Gates and deliverables
 

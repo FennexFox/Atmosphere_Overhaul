@@ -1,0 +1,300 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('A','B2','B','C')][string]$Fixture = 'A',
+    [ValidateSet('Legacy','RhsOnly','CoupledCoarse')][string]$Solver = 'CoupledCoarse',
+    [ValidateSet('Off','Summary','Detailed')][string]$Profile = 'Off',
+    [ValidateRange(0,5000)][int]$Warmup = 0,
+    [ValidateRange(1,5000)][int]$Measure = 100,
+    [ValidateRange(1,10)][int]$Repeat = 1,
+    [ValidateRange(3,30)][int]$RoomWidth = 12,
+    [ValidateRange(3,30)][int]$RoomHeight = 12,
+    [ValidateRange(1,30)][int]$CorridorLength = 9,
+    [ValidateRange(1,28)][int]$CorridorWidth = 1,
+    [ValidateRange(1,4000)][int]$DuctPressurePa = 200,
+    [ValidateRange(1,4000)][int]$LobePressureDifferencePa = 200,
+    [string]$FanSchedule = '0:0',
+    [string]$VentSchedule = '0:0',
+    [string]$DoorSchedule = '0:0',
+    [ValidateSet('insideA','outside')][string]$GrillePort = 'insideA',
+    [string]$GrilleSchedule = '0:1',
+    [string]$DuctSchedule = '0:1',
+    [ValidateSet('Default','R09','R10','R11Sky','R11Open','R12Inlet','R12Outlet','R12Zero')][string]$Scenario = 'Default',
+    [switch]$MatrixTrace,
+    [switch]$TemporalProbe,
+    [ValidateSet('None','Arm','FineFault','Export','WallLeak')][string]$NativeProbe = 'None',
+    [ValidateRange(1,64)][int]$JacobiSweeps,
+    [ValidateRange(1,1024)][int]$StiffnessDivisor,
+    [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld',
+    [string]$GameExe,
+    [string]$BuildManifest,
+    [switch]$PrepareFixture,
+    [string]$FixtureBase,
+    [string]$BaseRun,
+    [ValidateRange(60,7200)][int]$TimeoutSeconds = 900,
+    [switch]$CloseOnCompletion
+)
+$ErrorActionPreference = 'Stop'
+if ($MatrixTrace -and ($PrepareFixture -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly')) { throw 'MatrixTrace requires a measurement run, Profile Off, and Legacy or CoupledCoarse.' }
+if ($PSBoundParameters.ContainsKey('JacobiSweeps')) {
+    if ($PrepareFixture -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or -not $MatrixTrace -or $Solver -eq 'RhsOnly' -or $JacobiSweeps % 8 -eq 0) {
+        throw 'JacobiSweeps requires a Default replay, Profile Off, MatrixTrace, Legacy or CoupledCoarse, and a nonmultiple of eight.'
+    }
+    if ($Measure -gt 40 -or $Measure * [Math]::Ceiling($JacobiSweeps / 8.0) -gt 120) { throw 'Jacobi measurement exceeds matrix trace capacity.' }
+}
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$game = (Resolve-Path -LiteralPath $GameDir).Path
+if ($PrepareFixture -and ($FixtureBase -or $Repeat -ne 1)) { throw 'Prepare one fixture at a time; do not specify FixtureBase or Repeat.' }
+if ($PrepareFixture) {
+    foreach ($option in @('Solver','Profile','Warmup','Measure','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','Scenario')) {
+        if ($PSBoundParameters.ContainsKey($option)) { throw "$option is a measurement option. Specify it with FixtureBase, not PrepareFixture." }
+    }
+}
+if (-not $PrepareFixture -and (-not $FixtureBase -or $BaseRun)) { throw 'Specify -PrepareFixture (optionally -BaseRun for a raw map), or -FixtureBase for measurement.' }
+if (-not $PrepareFixture -and $Profile -eq 'Off' -and ($Warmup -ne 0 -or $Measure -gt 600)) {
+    throw 'Numerical windows require zero warmup and <= 600 cycles.'
+}
+if ($Repeat -gt 1 -and -not $CloseOnCompletion) { throw 'For repeated runs explicitly use -CloseOnCompletion.' }
+if (-not $GameExe) {
+    $GameExe = @('RimWorld.exe','RimWorldWin64.exe','RimWorldWin.exe') | ForEach-Object { Join-Path $game $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $GameExe) { throw 'Game executable not found. Supply -GameExe with the actual RimWorld 1.7 executable.' }
+}
+$exe = (Resolve-Path -LiteralPath $GameExe).Path
+if (-not $exe.StartsWith($game.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'GameExe must be inside GameDir.' }
+if (-not $BuildManifest) { $BuildManifest = Join-Path (Split-Path $repo -Parent) 'AO_DevTools\artifacts\build\1.7\build-success.json' }
+$build = Get-Content -LiteralPath $BuildManifest -Raw | ConvertFrom-Json
+if ($build.BuildExitCode -ne 0 -or $build.RimWorldVersion -notmatch '^1\.7\.') { throw 'Successful 1.7 build manifest required.' }
+$version = (Get-Content -LiteralPath (Join-Path $game 'Version.txt') -Raw).Trim()
+if ($version -ne $build.RimWorldVersion) { throw 'Game version differs from build manifest.' }
+$assembly = @($build.Assemblies | Where-Object Name -eq 'AtmosphereOverhaul.dll')[0]
+if (-not $assembly.MVID) { throw 'Build manifest lacks the AO MVID.' }
+$deployed = Join-Path $game 'Mods\Atmosphere_Overhaul_Dev\1.7\Assemblies\AtmosphereOverhaul.dll'
+if ((Get-FileHash -LiteralPath $deployed -Algorithm SHA256).Hash -ne $assembly.SHA256) { throw 'Deployed AO does not match manifest; rebuild/deploy.' }
+$head = (& git -C $repo rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $head -ne $build.SourceCommit) { throw 'Repository HEAD differs from build manifest.' }
+$dirty = (& git -C $repo status --porcelain | Out-String).Trim()
+$parent = Join-Path $env:LOCALAPPDATA 'AO-DuctDiagnostics\isolated-regression'
+New-Item -ItemType Directory -Path $parent -Force | Out-Null
+$seed = $null; $descriptor = $null; $seedIdentity = $null
+$operation = if ($PrepareFixture) { 'prepare' } else { 'run' }
+if ($BaseRun -or $FixtureBase) {
+    $base = (Resolve-Path -LiteralPath $(if ($PrepareFixture) { $BaseRun } else { $FixtureBase })).Path
+    if (-not $base.StartsWith($parent.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Join-Path $base 'ao-regression.marker'))) { throw 'Base must be a previously created isolated regression directory.' }
+    if ($PrepareFixture) {
+        if (Test-Path -LiteralPath (Join-Path $base 'fixture-base.txt')) { throw 'BaseRun is for an old raw map only. For a prepared fixture use FixtureBase; for new geometry prepare a fresh Quicktest.' }
+        $seed = Join-Path $base 'Saves\ao-regression-base.rws'
+        $seedIdentity = (Get-Content -LiteralPath (Join-Path $base 'baseline.txt') -Raw).Trim()
+    } else {
+        $creator = Get-Content -LiteralPath (Join-Path $base 'launcher.json') -Raw | ConvertFrom-Json
+        if ($creator.operation -ne 'prepare' -or $creator.gameVersion -ne $version) { throw 'FixtureBase must be a preparation root for this game version.' }
+        $seed = Join-Path $base 'Saves\ao-regression-fixture.rws'
+        $descriptor = (Get-Content -LiteralPath (Join-Path $base 'fixture-base.txt') -Raw).Trim()
+        $fields = $descriptor.Split(',')
+        if ($fields.Count -ne 13 -or $fields[0] -cnotin @('ao.fixture-base.v1','ao.fixture-base.v2','ao.fixture-base.v3','ao.fixture-base.v4') -or $fields[1] -cnotin @('A','B2','B','C') -or $fields[12] -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid prepared fixture manifest.' }
+        $expectedSchema = if ($fields[1] -eq 'B') { 'ao.fixture-base.v4' } elseif ($fields[1] -eq 'B2') { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
+        if ($fields[0] -cne $expectedSchema) { throw 'Fixture geometry version differs. Prepare again for the current geometry (B v4 dynamic topology, B2 v2 fan).' }
+        foreach ($field in $fields[2..11]) { if ($field -notmatch '^\d+$') { throw 'Invalid prepared fixture integer field.' } }
+        $geometry = @{Fixture=$fields[1];RoomWidth=[int]$fields[2];RoomHeight=[int]$fields[3];CorridorLength=[int]$fields[4];CorridorWidth=[int]$fields[5]}
+        foreach ($k in $geometry.Keys) {
+            if ($PSBoundParameters.ContainsKey($k) -and (Get-Variable -Name $k -ValueOnly) -ne $geometry[$k]) { throw "Specified $k differs from the prepared fixture. Prepare a new fixture for changed geometry." }
+            Set-Variable -Name $k -Value $geometry[$k]
+        }
+        $seedIdentity = $fields[8..11] -join ','
+        if ((Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash -ne $fields[12]) { throw 'Prepared fixture save differs from recorded SHA256.' }
+    }
+    if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
+}
+if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+$failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
+if ($NativeProbe -ne 'None') {
+    if ($PrepareFixture -or -not $FixtureBase -or $Repeat -ne 1 -or $Profile -ne 'Off' -or $Solver -ne 'CoupledCoarse' -or $Warmup -ne 0 -or -not $MatrixTrace -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) {
+        throw 'NativeProbe requires one isolated prepared numerical CoupledCoarse replay with MatrixTrace, default seeds, no overrides.'
+    }
+    if ($failureProbe -and ($Fixture -ne 'C' -or $Scenario -ne 'R10' -or $Measure -ne 10 -or ([bool]$TemporalProbe -ne ($NativeProbe -ne 'Arm')))) { throw 'Failure probes require C R10, Measure 10; TemporalProbe only for FineFault and Export.' }
+    if ($NativeProbe -eq 'WallLeak' -and ($Fixture -ne 'B' -or $Scenario -ne 'Default' -or $TemporalProbe -or $Measure -ne 5 -or $FanSchedule -ne '0:0' -or $DoorSchedule -ne '0:0,1:1,2:0' -or $VentSchedule -ne '0:0,3:1,4:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) { throw 'WallLeak requires B v4, Measure 5, stopped fan, door 0:0,1:1,2:0, vent 0:0,3:1,4:0, stationary duct/grilles.' }
+}
+if ($TemporalProbe -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'C' -or $Scenario -notin @('R09','R10') -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly' -or $Warmup -ne 0 -or $Measure -lt 2 -or $Measure -gt 40 -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0)) {
+    throw 'TemporalProbe requires prepared C R09/R10, Legacy or CoupledCoarse, numerical zero-warmup replay, 2-40 cycles, no Jacobi/stiffness override.'
+}
+if ($PSBoundParameters.ContainsKey('StiffnessDivisor')) {
+    if ($PrepareFixture -or $Fixture -notin @('B','B2') -or $Scenario -ne 'Default' -or $JacobiSweeps -ne 23 -or $Measure -ne 1 -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1') {
+        throw 'StiffnessDivisor requires a prepared B/B2, JacobiSweeps 23, Measure 1, both pressure seeds 1 Pa, stopped fan, and stationary default topology.'
+    }
+}
+if ($Scenario -ne 'Default') {
+    if ($PrepareFixture -or $Fixture -ne 'C' -or $Solver -eq 'RhsOnly') { throw 'Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.' }
+    if ($Scenario -eq 'R09') {
+        if ($MatrixTrace) { throw 'R09 uses dispatch evidence, not MatrixTrace.' }
+    } elseif ($Profile -ne 'Off' -or -not $MatrixTrace -or $Measure -gt 40) { throw 'R10-R12 require Profile Off, MatrixTrace, and <=40 cycles.' }
+}
+$fanFixture = $Fixture -in @('B2','B')
+$partitioned = $Fixture -eq 'B'
+$fixtureSchema = if ($partitioned) { 'ao.fixture-base.v4' } elseif ($fanFixture) { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
+if (-not $PrepareFixture) {
+    if ($fanFixture) {
+        if ($Profile -ne 'Off') { throw 'Fan-equipped B2/B currently require Profile Off.' }
+        $previous = -1
+        foreach ($entry in $FanSchedule.Split(',')) {
+            if ($entry -notmatch '^([0-9]{1,3}):([0-9]{1,3})$') { throw 'Invalid FanSchedule entry.' }
+            $at = [int]$Matches[1]; $percent = [int]$Matches[2]
+            if (($previous -eq -1 -and $at -ne 0) -or $at -le $previous -or $at -ge $Measure -or $percent -gt 100) { throw 'Invalid fan schedule boundaries or percent.' }
+            $previous = $at
+        }
+    } elseif ($PSBoundParameters.ContainsKey('FanSchedule')) { throw 'FanSchedule requires B2 or B.' }
+    if ($partitioned) {
+        $previous = -1
+        foreach ($entry in $VentSchedule.Split(',')) {
+            if ($entry -notmatch '^([0-9]{1,3}):([01])$') { throw 'Invalid VentSchedule entry: use completedCycle:0 or :1.' }
+            $at = [int]$Matches[1]
+            if (($previous -eq -1 -and $at -ne 0) -or $at -le $previous -or $at -ge $Measure) { throw 'Invalid VentSchedule boundaries.' }
+            if ($MatrixTrace -and $at -ge 40) { throw 'MatrixTrace captures only the first 40 solves; place vent events before cycle 40 or omit MatrixTrace.' }
+            $previous = $at
+        }
+        foreach ($spec in @(@{Name='DoorSchedule'; Value=$DoorSchedule; Initial=0}, @{Name='GrilleSchedule'; Value=$GrilleSchedule; Initial=1}, @{Name='DuctSchedule'; Value=$DuctSchedule; Initial=1})) {
+            $previous = -1
+            foreach ($entry in $spec.Value.Split(',')) {
+                if ($entry -notmatch '^([0-9]{1,3}):([01])$') { throw "Invalid $($spec.Name) entry." }
+                $at = [int]$Matches[1]; $state = [int]$Matches[2]
+                if (($previous -eq -1 -and ($at -ne 0 -or $state -ne $spec.Initial)) -or $at -le $previous -or $at -ge $Measure) { throw "Invalid $($spec.Name) boundaries/initial state." }
+                if ($MatrixTrace -and $at -ge 40) { throw 'MatrixTrace captures only the first 40 solves.' }
+                $previous = $at
+            }
+        }
+        if (($DuctSchedule.Split(',') | Where-Object { $_ -match ':0$' }) -and ($FanSchedule.Split(',') | Where-Object { [int]($_.Split(':')[1]) -ne 0 })) { throw 'Duct rebuild control requires fan stopped throughout.' }
+    } else {
+        foreach ($option in @('VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule')) {
+            if ($PSBoundParameters.ContainsKey($option)) { throw "$option requires B v4." }
+        }
+    }
+}
+# Preserve all existing environment variables even if launch fails.
+$keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE')
+$old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
+try {
+    for ($i = 1; $i -le $Repeat; $i++) {
+        if (Get-Process -Name 'RimWorld*' -ErrorAction SilentlyContinue) { throw 'Close all RimWorld clients before launching an isolated regression.' }
+        $root = Join-Path $parent ((Get-Date -Format 'yyyyMMdd_HHmmss_fff') + '_' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $root | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $root 'Config'),(Join-Path $root 'Saves') | Out-Null
+        Set-Content -LiteralPath (Join-Path $root 'ao-regression.marker') -Value 'ao-regression-v1' -Encoding ascii
+        $known = @()
+        foreach ($d in Get-ChildItem -LiteralPath (Join-Path $game 'Data') -Directory) {
+            $about = Join-Path $d.FullName 'About\About.xml'
+            if (Test-Path -LiteralPath $about) {
+                [xml]$meta = Get-Content -LiteralPath $about -Raw
+                $id = [string]$meta.ModMetaData.packageId
+                if ($id -like 'ludeon.rimworld.*') { $known += '<li>' + [Security.SecurityElement]::Escape($id.ToLowerInvariant()) + '</li>' }
+            }
+        }
+        $xml = '<?xml version="1.0" encoding="utf-8"?><ModsConfigData><version>' + [Security.SecurityElement]::Escape($version) + '</version><activeMods><li>brrainz.harmony</li><li>ludeon.rimworld</li><li>acutus.atmosphereoverhaul.release</li></activeMods><knownExpansions>' + ($known -join '') + '</knownExpansions></ModsConfigData>'
+        Set-Content -LiteralPath (Join-Path $root 'Config\ModsConfig.xml') -Value $xml -Encoding UTF8
+        # Isolated clients may progress without focus. Verify Unity's actual
+        # state during bootstrap; foreground timing remains a separate policy.
+        $prefs = '<?xml version="1.0" encoding="utf-8"?><PrefsData><runInBackground>True</runInBackground><fullscreen>False</fullscreen></PrefsData>'
+        Set-Content -LiteralPath (Join-Path $root 'Config\Prefs.xml') -Value $prefs -Encoding UTF8
+        $seedHash = $null
+        if ($seed) {
+            $seedHash = (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash
+            if ($descriptor -and $seedHash -ne $fields[12]) { throw 'Prepared source save changed since validation.' }
+            Copy-Item -LiteralPath $seed -Destination (Join-Path $root 'Saves\ao-regression-base.rws')
+            Set-Content -LiteralPath (Join-Path $root 'baseline.txt') -Value $seedIdentity -Encoding UTF8
+            if ($descriptor) { Set-Content -LiteralPath (Join-Path $root 'fixture-base.txt') -Value $descriptor -Encoding UTF8 }
+        }
+        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; ductPressurePa=$DuctPressurePa; lobePressureDifferencePa=$LobePressureDifferencePa; geometryVersion=$(if ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
+        if ($JacobiSweeps -gt 0) { $launch['jacobiSweeps'] = $JacobiSweeps }
+        if ($StiffnessDivisor -gt 0) { $launch['stiffnessDivisor'] = $StiffnessDivisor }
+        if ($TemporalProbe) { $launch['temporalProbe'] = $true }
+        if ($NativeProbe -ne 'None') { $launch['nativeProbe'] = $NativeProbe }
+        $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
+        # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
+        if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
+        $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SCENARIO=$Scenario;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$Measure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
+        $vals['JACOBI_SWEEPS'] = $JacobiSweeps
+        $vals['STIFFNESS_DIVISOR'] = $StiffnessDivisor
+        $vals['TEMPORAL_PROBE'] = $(if ($TemporalProbe) { '1' } else { '0' })
+        $vals['NATIVE_PROBE'] = $NativeProbe
+        # Explicitly load the copied baseline for repeats; no implicit autostart file.
+        foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
+        $args = @('-savedatafolder="' + $root + '"')
+        if (-not $seed) { $args += '-quicktest' }
+        Write-Host "Isolated run $i/$Repeat : $root"
+        $proc = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $game -PassThru
+        $result = if ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $progressPath = Join-Path $root 'result\progress.tsv'
+        $lastProgress = ''; $lastChangeSeconds = 0.0; $nextNoticeSeconds = 15.0
+        while (-not (Test-Path -LiteralPath $result) -and ($NativeProbe -eq 'Arm' -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+            $elapsed = $watch.Elapsed.TotalSeconds
+            $line = $null
+            if (Test-Path -LiteralPath $progressPath) {
+                # Concurrent append/read can transiently fail or expose a partial
+                # line. Only consume a complete milestone; retry on next poll.
+                try { $line = Get-Content -LiteralPath $progressPath -Tail 1 -ErrorAction Stop } catch { }
+            }
+            if ($line -match '^(armed|warmup|measurement|exporting|aborting)\t(\d+/\d+)\t(\d+/\d+)\t(-?\d+)\t([^\t]+)\t(\S+)$' -and $line -ne $lastProgress) {
+                $lastProgress = $line; $lastChangeSeconds = $elapsed; $nextNoticeSeconds = $elapsed + 15
+                Write-Host ("{0}: warmup {1}, measured {2}, tick {3}, speed {4}" -f $Matches[1],$Matches[2],$Matches[3],$Matches[4],$Matches[5])
+            } elseif ($elapsed -ge $nextNoticeSeconds) {
+                if ($lastProgress) {
+                    Write-Warning ("No new milestone for {0:N0}s; last: {1}. Client remains open." -f ($elapsed - $lastChangeSeconds),$lastProgress)
+                } else {
+                    $stage = if (Test-Path -LiteralPath (Join-Path $root 'fixture-replay-confirmed.txt')) { 'fixture restored; waiting for first milestone' } elseif (Test-Path -LiteralPath (Join-Path $root 'autoload-identity-confirmed.txt')) { 'map identity confirmed; preparing fixture' } elseif (Test-Path -LiteralPath (Join-Path $root 'autoload-dispatched.txt')) { 'save loading / climate initialization' } else { 'client startup / Quicktest' }
+                    Write-Host ("{0:N0}s: {1}" -f $elapsed,$stage)
+                }
+                $nextNoticeSeconds = $elapsed + 15
+            }
+            Start-Sleep -Milliseconds 500; $proc.Refresh()
+        }
+        if ((Test-Path -LiteralPath $err) -and ($NativeProbe -ne 'Arm' -or -not (Test-Path -LiteralPath $result))) { throw "Bootstrap failed. Read $err (client left open)." }
+        if (-not (Test-Path -LiteralPath $result)) {
+            $stage = if (Test-Path -LiteralPath (Join-Path $root 'autoload-dispatched.txt')) { 'explicit load dispatched' } elseif (Test-Path -LiteralPath (Join-Path $root 'autoload-requested.txt')) { 'explicit load requested' } elseif ($seed) { 'explicit load not reached' } else { 'Quicktest' }
+            $why = if ($proc.HasExited) { "client exited (code $($proc.ExitCode))" } else { 'timeout; client left open' }
+            throw "Run incomplete ($why; $stage). Last milestone: $lastProgress. Inspect $root (no automatic kill)."
+        }
+        $ready = Join-Path $root 'isolated-ready.txt'
+        if (-not (Test-Path -LiteralPath $ready) -or (Get-Content -LiteralPath $ready -Raw).Trim() -ne $assembly.MVID) { throw 'Isolation handshake missing; client left open.' }
+        if (-not (Test-Path -LiteralPath (Join-Path $root 'background-confirmed.txt')) -or (Get-Content -LiteralPath (Join-Path $root 'background-confirmed.txt') -Raw).Trim() -cne 'true') { throw 'Background execution not confirmed; client left open.' }
+        if ($seed) {
+            $dispatched = Join-Path $root 'autoload-dispatched.txt'
+            $confirmed = Join-Path $root 'autoload-identity-confirmed.txt'
+            if (-not (Test-Path -LiteralPath $dispatched) -or (Get-Content -LiteralPath $dispatched -Raw).Trim() -ne $assembly.MVID -or -not (Test-Path -LiteralPath $confirmed) -or (Get-Content -LiteralPath $confirmed -Raw).Trim() -ne (Get-Content -LiteralPath (Join-Path $root 'baseline.txt') -Raw).Trim()) {
+                throw 'Explicit replay dispatch/loaded identity handshake missing; client left open.'
+            }
+        }
+        if ($failureProbe) {
+            & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
+            if ($LASTEXITCODE -ne 0) { throw "Native failure-path evidence invalid. See $root (client left open)." }
+        } elseif ($PrepareFixture) {
+            $prepared = (Get-Content -LiteralPath $result -Raw).Trim().Split(',')
+            $preparedSave = Join-Path $root 'Saves\ao-regression-fixture.rws'
+            if ($prepared.Count -ne 13 -or $prepared[0] -cne $fixtureSchema -or ($prepared[1..5] -join ',') -cne "$Fixture,$RoomWidth,$RoomHeight,$CorridorLength,$CorridorWidth" -or
+                -not (Test-Path -LiteralPath $preparedSave -PathType Leaf) -or (Get-FileHash -LiteralPath $preparedSave -Algorithm SHA256).Hash -ne $prepared[12]) {
+                throw 'Prepared save/manifest verification failed; client left open.'
+            }
+            Write-Host "Prepared Fixture $Fixture : $root"
+            Write-Host "Use -FixtureBase '$root' for all measurement runs."
+        } else {
+            $run = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            if ($run.assemblyMvid -ne $assembly.MVID) { throw 'Unexpected loaded MVID; client left open.' }
+            $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
+            if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
+            & python (Join-Path $PSScriptRoot 'inspect_run.py') (Join-Path $root 'result') --expect-launcher (Join-Path $root 'launcher.json') --expect-mvid $assembly.MVID --expect-fixture $Fixture --expect-duct-pressure-pa $DuctPressurePa --expect-lobe-pressure-difference-pa $LobePressureDifferencePa
+            if ($LASTEXITCODE -ne 0) { throw "Evidence validation failed. See $root (client left open)." }
+            if ($MatrixTrace) {
+                & python (Join-Path $PSScriptRoot 'inspect_matrix_trace.py') (Join-Path $root 'result\matrix-trace.json') --expect-mvid $assembly.MVID --expect-mode $Solver --expect-solves $Measure
+                if ($LASTEXITCODE -ne 0) { throw "Matrix trace incomplete or invalid. See $root (client left open)." }
+            }
+            if ($NativeProbe -eq 'WallLeak') {
+                & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
+                if ($LASTEXITCODE -ne 0) { throw "Wall-leak evidence invalid. See $root (client left open)." }
+            }
+            Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
+        }
+        if ($CloseOnCompletion -and -not $proc.HasExited) {
+            # Only the process we launched and whose isolation/MVID were confirmed.
+            if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) { Stop-Process -Id $proc.Id -ErrorAction Stop; $proc.WaitForExit() }
+        }
+        if (-not $PrepareFixture) { Write-Host "Evidence: $root\result (physical verdict still requires review)" }
+    }
+}
+finally { foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,$old[$k],'Process') } }

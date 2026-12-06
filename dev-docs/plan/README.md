@@ -1,13 +1,14 @@
 # Duct pressure coupling — development roadmap
 
-Status snapshot: 2026-12-05. Repository `FennexFox/Atmosphere_Overhaul`, branch
-`fix/duct-pressure-coupling`; original upstream baseline
-`ecb798d3f7ac27d50995355416da2c1593107e8f`. Last verified remote revision at
-this snapshot: `5cbb3bf862dacf0360c3fd25c2811749ecedda4c` (roadmap commit 09).
-Phase 2 commits 01–08 and roadmap commit 09 are present on the remote feature
-branch. The developer's local Release C# verification passed all five test
-groups (see Phase 2 implementation). Phase 2 implementation and its verification
-gate are complete; integration into `develop` is proposed, not confirmed.
+Status snapshot: 2026-12-06, Phase 3 entry harness review. Phase 2 PR #1 merged into `develop` at
+`f46bc2013edd7182094cce39f3a6e3184e088c13`; review follow-up `a592cbe0987fd58bcde69673d6852c8119452deb`
+passed seven native-linked C# groups, 1.7 Release build/deployment and opt-in
+smoke test on the developer machine. Profiling comparison included seven
+sessions; one large tail-latency anomaly did not reproduce on the extra run.
+No isolated lock-cost or performance equivalence claim. Stiff coupling remains
+an explicit Phase 3/3.5 limitation; all PR review threads were closed (one
+administratively deferred). Legacy remains default. Original upstream baseline
+`ecb798d3f7ac27d50995355416da2c1593107e8f`.
 
 ## Goal and sequence
 
@@ -18,10 +19,10 @@ compatibility precede production optimization.
 
 | Phase | Scope | Status / exit gate |
 |---|---|---|
-| [0 — Development environment](phase0-development-environment/00-master-plan.md) | Reproducible isolated build/deploy | Established on 1.7; 1.6 unverified |
+| [0 — Development environment](phase0-development-environment/00-master-plan.md) | Reproducible isolated build/deploy | Established on 1.7; 1.6 validation out of scope |
 | [1 — Native performance instrumentation](phase1-native-performance/00-master-plan.md) | Original solver instrumentation and benchmark protocol | Implemented; controlled legacy comparison remains to be run |
-| [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | 01–08 pushed; native C# harness 5/5 passed; Phase 2 gate complete |
-| [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Planned; controlled scenario matrix not completed |
+| [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | Merged; native C# harness 7/7 passed; Phase 2 gate complete |
+| [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Phase 3 evidence collection complete on 1.7 (bounded results, FAIL/NOT RUN retained); [closure](phase3-runtime-regression/06-validation-closure.md); Phase 3.5 open, not release-ready |
 | [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | Planned; architecture decision pending Phase 3 |
 | [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Planned; profile-driven |
 | [5 — Final verification and upstream review](phase5-upstream-review/00-master-plan.md) | Candidate validation, documentation, proposed PR | Planned; explicit review required |
@@ -33,7 +34,7 @@ compatibility precede production optimization.
   distinguishes instrumentation smoke evidence from a controlled baseline.
 - Phase 2 master/implementation and [experiment record](phase2-native-duct-pressure/03-experiment-history.md)
   describe completed work and limits. The Phase 2 documents and regression matrix
-  from commit 08 are now present in the remote feature branch.
+  from commit 08 are present in the merged development history.
 - The detailed R01–R14 matrix is retained at
   [phase2-native-duct-pressure/02-regression.md](phase2-native-duct-pressure/02-regression.md)
   as the canonical procedure for Phase 3 and later repeated regressions.
