@@ -8,6 +8,8 @@ See the [validation record](../../dev-docs/plan/phase3-runtime-regression/01-val
 for build-specific evidence, outstanding checks and limits. Phase 3 onward targets RimWorld 1.7 only; 1.6 validation is out of scope.
 The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
+For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
+
 ## Local verification / first run (Windows, RimWorld 1.7)
 
 From the Atmosphere_Overhaul repository root, with the game closed:
