@@ -39,6 +39,8 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }
+        // Read-only test observation of the actual capture session.
+        internal bool RegressionMatrixTraceEnabled => matrixTrace != null && matrixTrace.Enabled;
 
         internal string ExportMatrixTrace(int mapId, int tick)
         {

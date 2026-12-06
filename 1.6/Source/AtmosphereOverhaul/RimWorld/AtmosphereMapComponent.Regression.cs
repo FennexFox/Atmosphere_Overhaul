@@ -285,7 +285,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
             catch (Exception ex)
             {
-                if (required) throw;
+                if (required)
+                {
+                    RecordNativeArmWriteError(ex);
+                    throw;
+                }
                 if (!r.ProgressWriteWarning)
                 {
                     r.ProgressWriteWarning = true;
@@ -336,6 +340,7 @@ namespace AtmosphereOverhaul.RimWorld
             regressionOwner = null;
             if (r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace)
                 r.Engine.ActiveRegressionSolveTrace = null;
+            ObserveNativeFinishEntry(r);
             try
             {
                 if (pause && Find.TickManager != null) Find.TickManager.Pause();
@@ -369,9 +374,11 @@ namespace AtmosphereOverhaul.RimWorld
                     lock (engineLock)
                     {
                         temporalPatchManager.RegressionObservation = null;
-                        File.WriteAllText(Path.Combine(r.Directory, "simulation-observation.json"),
-                            regressionObservation.Export(map.uniqueID, map.Size.x, map.Size.z,
-                                typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D")), Encoding.UTF8);
+                        string observationJson = regressionObservation.Export(map.uniqueID, map.Size.x, map.Size.z,
+                            typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
+                        PrepareNativeExportProbe(r.Directory);
+                        File.WriteAllText(Path.Combine(r.Directory, "simulation-observation.json"), observationJson, Encoding.UTF8);
+                        nativeProbeExportAttempt = false;
                     }
                 }
                 if (r.MatrixTrace)
@@ -420,7 +427,11 @@ namespace AtmosphereOverhaul.RimWorld
                 File.Move(tmp, Path.Combine(r.Directory, "run.json"));
                 Log.Message("[AtmosphereOverhaul] Regression " + (completed ? "completed" : "aborted") + ": " + reason + "; " + r.Directory);
             }
-            catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Regression export failed: " + ex); }
+            catch (Exception ex)
+            {
+                if (nativeProbeExportAttempt) nativeProbeError = ex.GetType().Name;
+                Log.Warning("[AtmosphereOverhaul] Regression export failed: " + ex);
+            }
             finally
             {
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
@@ -430,6 +441,9 @@ namespace AtmosphereOverhaul.RimWorld
                 regressionObservation = null;
                 if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, default(LocalAtmosphereProfileContext));
+                if (nativeProbe == "FineFault" || nativeProbe == "Export")
+                    WriteNativeProbeResult(reason, completed, r.Window.MeasuredCompleted);
+                else if (nativeProbe == "WallLeak") nativeProbe = null;
             }
         }
     }

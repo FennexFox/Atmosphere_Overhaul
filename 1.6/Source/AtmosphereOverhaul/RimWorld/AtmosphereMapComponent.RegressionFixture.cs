@@ -209,6 +209,7 @@ namespace AtmosphereOverhaul.RimWorld
                     Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Prepared fixture identity/hash mismatch.");
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
+                ConfigureNativeProbe(result, solver, profile, warmup, measure);
                 EnableRegressionTemporalProbe();
                 InitializeFixtureAir(autoFixture, false);
                 WriteFixtureDescription(autoFixture);
@@ -236,8 +237,13 @@ namespace AtmosphereOverhaul.RimWorld
                 fixtureRows.Add("cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps");
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
+                PrepareNativeArmProbe(result);
                 if (!ArmRegressionWindow(profile, warmup, measure, result))
+                {
+                    if (nativeProbe == "Arm") nativeProbeArmRejected = true;
                     throw new InvalidOperationException("Regression window refused to arm.");
+                }
+                if (nativeProbe == "Arm") throw new InvalidOperationException("Arm probe unexpectedly armed.");
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
             }
@@ -252,6 +258,8 @@ namespace AtmosphereOverhaul.RimWorld
                 regressionTemporalProbe = false;
                 try { File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8); }
                 catch (Exception io) { Log.Error("[AtmosphereOverhaul] Regression bootstrap error export failed: " + io); }
+                if (nativeProbe == "Arm") WriteNativeProbeResult("bootstrap_failed", false, 0);
+                else nativeProbe = null;
             }
         }
 
@@ -379,6 +387,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
                 RefreshWallLeak();
+                ObserveNativeWallLeak("initial", 0);
                 if (!neutral && (FixtureInactive || FixtureSky))
                     foreach (var grille in ductGrilleComps)
                         grille.SetRegressionOpening(!FixtureInactive && grille.parent.Position != FixturePosition(f.Outside));
@@ -595,6 +604,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (b.Open != door) throw new InvalidOperationException("Vanilla door transition did not apply.");
                     fixtureDoorOpen = door;
                     RefreshCachedMapDataUnsafe(); RefreshWallLeak(); engine.EnsureAirMoverConnectivity();
+                    ObserveNativeWallLeak("door", completed);
                 }
                 if (connected != fixtureDuctConnected)
                 {
@@ -662,6 +672,7 @@ namespace AtmosphereOverhaul.RimWorld
                     RefreshCachedMapDataUnsafe();
                     RefreshWallLeak();
                     engine.EnsureAirMoverConnectivity();
+                    ObserveNativeWallLeak("vent", completed);
                 }
                 ValidateFixtureTopology();
             }

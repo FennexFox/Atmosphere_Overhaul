@@ -1432,7 +1432,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (!temporalPatchManager.IsFineStepDue(currentTick)) return;
             // A task may have completed since the tick-start synchronization.
             // Do not replace an unconsumed handle or clear its exception.
+            bool injected = InjectNativeFineFault(currentTick);
             CompleteFinishedPatchSimulation();
+            if (injected) ObserveNativeFineFaultCollection();
             if (patchSimulationTask != null || (regressionOwner != null && simulationTask != null)
                 || regressionTemporalFault) return;
             float sunPower = ComputeCurrentSunPower();

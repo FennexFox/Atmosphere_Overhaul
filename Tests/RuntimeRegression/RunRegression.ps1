@@ -21,6 +21,7 @@ param(
     [ValidateSet('Default','R09','R10','R11Sky','R11Open','R12Inlet','R12Outlet','R12Zero')][string]$Scenario = 'Default',
     [switch]$MatrixTrace,
     [switch]$TemporalProbe,
+    [ValidateSet('None','Arm','FineFault','Export','WallLeak')][string]$NativeProbe = 'None',
     [ValidateRange(1,64)][int]$JacobiSweeps,
     [ValidateRange(1,1024)][int]$StiffnessDivisor,
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld',
@@ -103,6 +104,14 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+$failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
+if ($NativeProbe -ne 'None') {
+    if ($PrepareFixture -or -not $FixtureBase -or $Repeat -ne 1 -or $Profile -ne 'Off' -or $Solver -ne 'CoupledCoarse' -or $Warmup -ne 0 -or -not $MatrixTrace -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) {
+        throw 'NativeProbe requires one isolated prepared numerical CoupledCoarse replay with MatrixTrace, default seeds, no overrides.'
+    }
+    if ($failureProbe -and ($Fixture -ne 'C' -or $Scenario -ne 'R10' -or $Measure -ne 10 -or ([bool]$TemporalProbe -ne ($NativeProbe -ne 'Arm')))) { throw 'Failure probes require C R10, Measure 10; TemporalProbe only for FineFault and Export.' }
+    if ($NativeProbe -eq 'WallLeak' -and ($Fixture -ne 'B' -or $Scenario -ne 'Default' -or $TemporalProbe -or $Measure -ne 5 -or $FanSchedule -ne '0:0' -or $DoorSchedule -ne '0:0,1:1,2:0' -or $VentSchedule -ne '0:0,3:1,4:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) { throw 'WallLeak requires B v4, Measure 5, stopped fan, door 0:0,1:1,2:0, vent 0:0,3:1,4:0, stationary duct/grilles.' }
+}
 if ($TemporalProbe -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'C' -or $Scenario -notin @('R09','R10') -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly' -or $Warmup -ne 0 -or $Measure -lt 2 -or $Measure -gt 40 -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0)) {
     throw 'TemporalProbe requires prepared C R09/R10, Legacy or CoupledCoarse, numerical zero-warmup replay, 2-40 cycles, no Jacobi/stiffness override.'
 }
@@ -159,7 +168,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -195,6 +204,7 @@ try {
         if ($JacobiSweeps -gt 0) { $launch['jacobiSweeps'] = $JacobiSweeps }
         if ($StiffnessDivisor -gt 0) { $launch['stiffnessDivisor'] = $StiffnessDivisor }
         if ($TemporalProbe) { $launch['temporalProbe'] = $true }
+        if ($NativeProbe -ne 'None') { $launch['nativeProbe'] = $NativeProbe }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
@@ -202,17 +212,18 @@ try {
         $vals['JACOBI_SWEEPS'] = $JacobiSweeps
         $vals['STIFFNESS_DIVISOR'] = $StiffnessDivisor
         $vals['TEMPORAL_PROBE'] = $(if ($TemporalProbe) { '1' } else { '0' })
+        $vals['NATIVE_PROBE'] = $NativeProbe
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')
         if (-not $seed) { $args += '-quicktest' }
         Write-Host "Isolated run $i/$Repeat : $root"
         $proc = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $game -PassThru
-        $result = if ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
+        $result = if ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $progressPath = Join-Path $root 'result\progress.tsv'
         $lastProgress = ''; $lastChangeSeconds = 0.0; $nextNoticeSeconds = 15.0
-        while (-not (Test-Path -LiteralPath $result) -and -not (Test-Path -LiteralPath $err) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        while (-not (Test-Path -LiteralPath $result) -and ($NativeProbe -eq 'Arm' -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
             $elapsed = $watch.Elapsed.TotalSeconds
             $line = $null
             if (Test-Path -LiteralPath $progressPath) {
@@ -234,7 +245,7 @@ try {
             }
             Start-Sleep -Milliseconds 500; $proc.Refresh()
         }
-        if (Test-Path -LiteralPath $err) { throw "Bootstrap failed. Read $err (client left open)." }
+        if ((Test-Path -LiteralPath $err) -and ($NativeProbe -ne 'Arm' -or -not (Test-Path -LiteralPath $result))) { throw "Bootstrap failed. Read $err (client left open)." }
         if (-not (Test-Path -LiteralPath $result)) {
             $stage = if (Test-Path -LiteralPath (Join-Path $root 'autoload-dispatched.txt')) { 'explicit load dispatched' } elseif (Test-Path -LiteralPath (Join-Path $root 'autoload-requested.txt')) { 'explicit load requested' } elseif ($seed) { 'explicit load not reached' } else { 'Quicktest' }
             $why = if ($proc.HasExited) { "client exited (code $($proc.ExitCode))" } else { 'timeout; client left open' }
@@ -250,7 +261,10 @@ try {
                 throw 'Explicit replay dispatch/loaded identity handshake missing; client left open.'
             }
         }
-        if ($PrepareFixture) {
+        if ($failureProbe) {
+            & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
+            if ($LASTEXITCODE -ne 0) { throw "Native failure-path evidence invalid. See $root (client left open)." }
+        } elseif ($PrepareFixture) {
             $prepared = (Get-Content -LiteralPath $result -Raw).Trim().Split(',')
             $preparedSave = Join-Path $root 'Saves\ao-regression-fixture.rws'
             if ($prepared.Count -ne 13 -or $prepared[0] -cne $fixtureSchema -or ($prepared[1..5] -join ',') -cne "$Fixture,$RoomWidth,$RoomHeight,$CorridorLength,$CorridorWidth" -or
@@ -269,6 +283,10 @@ try {
             if ($MatrixTrace) {
                 & python (Join-Path $PSScriptRoot 'inspect_matrix_trace.py') (Join-Path $root 'result\matrix-trace.json') --expect-mvid $assembly.MVID --expect-mode $Solver --expect-solves $Measure
                 if ($LASTEXITCODE -ne 0) { throw "Matrix trace incomplete or invalid. See $root (client left open)." }
+            }
+            if ($NativeProbe -eq 'WallLeak') {
+                & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
+                if ($LASTEXITCODE -ne 0) { throw "Wall-leak evidence invalid. See $root (client left open)." }
             }
             Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
         }
