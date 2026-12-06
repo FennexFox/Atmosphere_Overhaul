@@ -55,7 +55,9 @@ archives (053226, 054908, 055544). The current and historical compact ZIPs
 case-folded name uniqueness, size and SHA256 checks in this review.
 Deduplicating by run ID across compact and raw archives yields 99 completed
 measurement runs and four deliberately non-completed native probes.
-This is an inventory, not 99 full CLI PASS results.
+This is the earlier compact/raw archive inventory, not 99 full CLI PASS results.
+The subsequent developer-side CLI sweep covers a larger retained local inventory;
+see section 2.1. The two inventories must not be added together.
 
 The exact current Git blobs of the standalone matrix inspector
 (`73a69cedf014237923d62c6cdb06fa5c60bc0c44`), temporal inspector
@@ -75,13 +77,98 @@ WallLeak run counted above and four expected failure runs). Its 17 synthetic
 unit tests were rerun, 17/17 PASS. Local Python and C# test/build success was
 reported by the developer; the native build and execution are corroborated by
 the manifests and probe outputs. Do not infer that the separate 51 manufactured
-model checks were rerun on this build. The full historical inspect_run CLI and
-official summarize_performance CLI were not independently rerun in this review:
-the complete checkout was not available to the analysis runtime. Historical
-Gate 2 remains **partial**; fresh Windows launches used their ordinary or
-dedicated validation paths, and performance batch attempts explicitly record
-launcher_pass. An exporter validatorStatus=not_recorded is not itself a PASS.
-No claims about physical correctness follow from evidence integrity.
+model checks were rerun on this build. The initial analysis did not have a
+complete checkout for the full historical CLI replay. That gap has now been
+addressed by the developer-side official CLI sweep documented below. Fresh
+Windows launches used their ordinary or dedicated validation paths, and
+performance batch attempts explicitly record launcher_pass. An exporter
+validatorStatus=not_recorded is not itself a PASS. No claims about physical
+correctness follow from evidence integrity.
+
+### 2.1. Final official CLI revalidation — Gate 2
+
+Retained result archive: `ao-revalidation-20261206-215750-810517.zip`.
+SHA256: `28d95f568771ee087ee5b061afc216115ffea356c7479d867f4c303724481331`.
+The archive CRC check passed. The developer executed the official validators
+from clean revision `651018a25e0b82ae243bc15c1829dafc991a9489`, using Python
+3.14.3 on Windows and the original launcher's expected MVID and fixture
+parameters for each run. The returned metadata, results.csv, per-check logs,
+and both official performance reports were reviewed. This is a recorded
+developer-side CLI execution, not a claim that every CLI was rerun again
+inside the analysis environment.
+
+| Check | PASS | FAIL | UNAVAILABLE | SKIP_PREPARE |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary inspect_run (includes requested temporal/advanced checks) | 149 | 6 | 1 | 0 |
+| Standalone matrix inspector | 65 | 0 | 0 | 0 |
+| Dedicated native probe inspector | 5 | 0 | 0 | 0 |
+| Performance summarizer (old and new separately) | 2 | 0 | 0 | 0 |
+| Inventory | 0 | 0 | 6 | 9 |
+| Total | 221 | 6 | 7 | 9 |
+
+175 distinct retained run/prepare roots, 243 check records. Checks overlap;
+221 is not a count of distinct passing runs. Ordinary executions: 149/155
+PASS, plus one unavailable. The five dedicated native probe PASS records
+preserve their expected failure classifications. No separate additional
+temporal PASS count is inferred from this table.
+
+All six ordinary FAIL logs have exit code 1, revision
+`f7a85a452f8ff70a1a8c7b93448a6b5c471651a1`, MVID
+`ecbdbe70-6efb-419a-86e6-cfaf4716e903`, and the identical error pattern:
+120 missing/invalid traced coarse outcomes, 15 traced outcome/sample
+mismatches, one traced outcome/summary mismatch. The affected run IDs are:
+
+| Failed run ID |
+| --- |
+| 20261206_142827_242_ef88d7c2c0394b2ca873937d156e76f2 |
+| 20261206_142913_659_8058e98d557b4b469c6769533dabe716 |
+| 20261206_143559_625_3e2c2ae270414813a8ba9a5d15c50b5c |
+| 20261206_143649_081_d94c85307ae64c41bbac47809bc6566e |
+| 20261206_143738_958_e727a371e63d4341a0f9659bb693a5aa |
+| 20261206_143826_616_b9cdfc0a9d584e3584abb6d96c4f24d5 |
+
+The first two original traces (R10/R11Sky, in the 053226 raw archive)
+directly confirm the missing coarseOutcome field in all 120 corrections.
+The remaining four are attributed to the same historical evidence-format
+deficiency based on their matching revision/MVID and identical CLI errors;
+their original traces were not independently inspected. This is a valid
+rejection of incomplete evidence, not an established new solver defect.
+Do not waive the field or change these FAIL records to PASS.
+
+The later CoupledCoarse R09–R12 replay set in the 054908 raw archive,
+MVID `50bb3461-d051-4358-a521-e67efaec853a`, has official ordinary PASS
+records for all seven scenarios. The six active-scenario traces were
+directly inspected and contain 120 explicit outcomes each:
+
+| Scenario | Accepted | Rejected | Skipped | Official ordinary CLI |
+| --- | ---: | ---: | ---: | --- |
+| R10 | 120 | 0 | 0 | PASS |
+| R11Sky | 118 | 2 | 0 | PASS |
+| R11Open | 0 | 0 | 120 | PASS |
+| R12Inlet | 0 | 0 | 120 | PASS |
+| R12Outlet | 0 | 0 | 120 | PASS |
+| R12Zero | 0 | 0 | 120 | PASS |
+
+The seven matching Legacy replays in the 055544 raw archive also have
+ordinary PASS records. Rejected/skipped coarse corrections are native
+outcomes, not necessarily validator failures. Use the later complete
+evidence for these scenario checks, retaining the earlier failed records.
+
+All seven UNAVAILABLE records are from revision
+`f46bc2013edd7182094cce39f3a6e3184e088c13`: six unknown legacy launcher
+operations and one missing run.json. The nine preparation roots were
+excluded intentionally. Do not invent terminal evidence or convert any
+of these records to PASS. The official performance reports both mark
+completePlan=true, with 21 runs each. The old report warns of a dirty
+checkout and varying activeCells; the new report has no warnings.
+
+**Gate 2 disposition: execution and assessment complete, with documented
+historical evidence limitations.** The six failed records are not accepted
+as evidence of their original outcomes, but the corresponding scenario
+coverage is supplied by the later passing replays. The seven unavailable
+records remain unavailable. No additional merge-blocking finding was
+identified in this scoped review. This is not an all-runs PASS or a physical
+validation verdict.
 
 ## 3. Review finding disposition
 
@@ -166,7 +253,8 @@ failure. R14-C stiff-port escalation remains prohibited.
 Pilot: 3/3 completed, 1,500 measured cycles with Profile Off; numerical
 preflight only. All: 21/21 completed, 8,400 measured and 2,100 warmup cycles;
 batch identity/plan, dispatch, profile event counts and statistics checked
-independently for both old and new 21-run batches. Median of per-run mean
+independently for both old and new 21-run batches, then confirmed with both
+complete official summarize_performance CLI reports (section 2.1). Median of per-run mean
 inclusive milliseconds per completed cycle; Summary n=3, Detailed n=2 per
 condition. Percentiles below are medians of per-run percentile values, not
 pooled samples. Preserve separate profile modes.
@@ -221,17 +309,18 @@ performance acceptance threshold or a claim of parity.
 
 - Gate 1: developer-reported local tests/build; native evidence and manifests
   confirm deployed execution. Separate 51-check model suite rerun not confirmed.
-- Gate 2: partial, as specified in section 2. Retain original reports and
-  evidence; run the remaining full historical CLI checks on the local checkout.
+- Gate 2: official CLI sweep and assessment complete (section 2.1), with
+  six historical evidence FAIL and seven UNAVAILABLE records retained.
+  Both complete official performance summaries pass.
 - Gate 3: targeted replay, four native probe types and refreshed performance
   collection complete within their stated scope.
-- Resolve the eleven addressed inline review discussions. No outstanding
-  inline finding identified in the reviewed set requires a new pressure
-  operator change. Do not dismiss a submitted review or merge merely because
-  inline discussions are resolved.
+- All eleven addressed inline review discussions have been resolved with
+  individual evidence replies. No outstanding inline finding identified in
+  the reviewed set requires a new pressure operator change.
 
-Remaining offline verification, using the original run roots (or extracted
-ZIP run roots), the hardened checkout and each historical launcher/MVID:
+Offline reproduction commands (already executed in the developer-side sweep),
+using the original run roots (or extracted ZIP run roots), the hardened
+checkout and each historical launcher/MVID:
 
 ```powershell
 # $runRoot is a retained completed ordinary measurement directory.
@@ -249,8 +338,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Refreshed performance summary failed' }
 Use distinct new report paths and never overwrite historical results. Preserve
 original failures, unavailable captures and diagnostics; do not convert incomplete
 evidence to a PASS. Consult the associated batch JSON plans, as in section 6.
-The inline resolutions are scoped to their specific fixes, not a substitute
-for these broader gate checks. Review the remaining gate evidence before merge.
+The inline resolutions and the completed CLI assessment support merging PR #2
+into develop with the recorded limitations; no additional runtime replay is
+required for these review findings. Keep the Summary timing shift unresolved
+rather than asserting performance parity. This recommendation is limited to
+the scoped Phase 3 review/validation work; it does not approve the open physical
+or numerical issues. The merge itself is a separate maintainer action.
 Phase 3.5-A must still start with native frozen-system capture/reference (E1),
 then strictly disjoint atmospheric correction and physical/energy acceptance
 checks. Phase 3.5-B dynamic topology/forcing, C stiffness guards and D physical
