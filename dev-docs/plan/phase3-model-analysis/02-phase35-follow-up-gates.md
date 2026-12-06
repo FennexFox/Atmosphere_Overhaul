@@ -1,0 +1,110 @@
+# Phase 3.5-C, B and D — implementation and verification boundaries
+
+Status: proposed staged plan. The algorithm choices below require
+source-linked evidence before implementation. No blanket authorization
+to modify inherited physics.
+
+## C — robust base coupling independent of coarse eligibility
+
+1. Freeze actual A, S, Y, F0 and the native sweep. Construct M,N from
+   real Jacobi or red-black SOR (including omegaMap), and build the
+   block iteration matrix in chapter 08b. Compare one-step map against
+   source-linked outputs. Compute rho(T) and finite-power norm/transient
+   gain on small systems; assess scaling in Pa and flow units explicitly.
+2. Compare at least adaptive relaxation and implicit port-cell blocks.
+   For frozen SPD B, an exact sequential block update
+   `B_PP delta_P = r_P` decreases quadratic energy; group by **cell**,
+   not grille. Include duplicate ports, off-diagonal Y and atmospheric
+   edges. A block may be singular or expensive in unsupported cases;
+   declare the guard and safe behavior before applying writes.
+3. Verify no dependence on an eligible coarse basis. Sweep tests:
+   one/multiple ports, common-mode null, sky, stiff diagonals and
+   cross-port modes, both iteration methods, nonmultiple-of-eight
+   budgets; include no-coarse and exact coupled reference. Assess
+   spectral radius only for the corresponding frozen stationary map;
+   coarse scheduling and changing coefficients require composed maps.
+4. Pre-register safe bounded intermediate-state limits and rollback
+   semantics (copy/restore pressure and working flow; include any mutated
+   coefficients or pump state if in scope). Nonfinite or rejected severe
+   iterations cannot be committed to transport. A rollback is not PASS.
+   Use manufactured matrix tests first; repeat R14-C divisor 128 only
+   after guards and recovery are validated, with a stop condition.
+   No higher stiffness live escalation by default.
+5. Gate: nominal references and Phase 3 original reproducer pass, known
+   R14-C fails no longer under approved bounded protocol, no new runaway
+   in coarse-excluded cases. Report intermediate vs actual transported
+   flow separately. Choose production algorithm after correctness/cost
+   comparison; do not select universal omega from scalar kappa=9.
+
+## B — dynamic and excluded conditions
+
+- Start from stable C candidate. Inspect iterative choke update and all
+  row/RHS changes. Refresh operator version and reassemble/invalidate
+  coarse matrices, lagged or implicit response and support when required.
+- Separate open edge, sky beta, nozzle endpoints/spread, zero-request
+  nozzle and topology changes. Do not enable a group simply because its
+  current requested nozzle rate is zero. Verify derivative/footprint
+  conventions and actual step ordering. Compare pressure-side accepted
+  rate to transport-side accepted volume; document momentum mismatch
+  or explicit legacy approximation rather than silently correcting it.
+- R05, R06–R08, R11Open/R11Sky, R12Inlet/Outlet/Zero: record before/open/
+  after transition and reconvergence; finite intermediates, exact affine
+  consistency on correct operator version, scoped reference error and
+  accepted transport. Repeat R01–R04 including historical-reproducer
+  gap if feasible. No assumption that Legacy is physical truth.
+- Gate: no unexplained large transients, source/flow accounting complete
+  for selected fixtures; thresholds set from matched pre-change baselines
+  and reference scale before candidate trials. Preserve A support gates.
+
+## D — staged physical accounting and consolidated regression
+
+Use the [verification contract](../../simulation-model/13-verification-contract.md)
+and [producer inventory](../../simulation-model/12-local-source-and-ledger-contract.md).
+Measure pressure equation independently from the post-store and transport
+states. Freeze/log weather and topology, actual dt, elapsed ticks, all
+enabled source families, pending and completed transfer amounts. Compare
+the actual AO convention, not an invented common mass/energy variable.
+
+- D01 closed no-source control; D02 known signed heat/vapor source;
+  D03 paired duct standard-volume exchange; D04 wall leak delay;
+  D05 open/sky reservoir; D06 nozzle/jet accepted transport;
+  D07 varying acceleration setting (a=2 control and separately approved
+  alternatives); D08 ambient-frame transition isolated reference shift;
+  D09 registered gas transfer/quantization; D10 temporal compatibility
+  where forced by R13 only, and normal production exclusion.
+- Report stage-local proxy and residual budgets, signed discrepancies,
+  clamps/overwrites, membership changes and queues. Verify actual scalar
+  conservation only in the operation whose assumptions establish it.
+  Distinguish physically motivated pressure/temperature proxy from
+  measured physical mass. If exact full energy in joules is undefined in
+  the existing model, mark that property NOT APPLICABLE or BLOCKED with
+  reason, rather than passing an invented quantity.
+- Runtime compare Legacy, prior experimental paths and final candidate on
+  equivalent starts, matching time/source conditions; separate native
+  correctness, physical proxy changes, and inherited limitations.
+- R01–R14 full disposition, preserving every Phase 3 failure and not-run
+  item until new evidence resolves it. Repeat nominal compatibility and
+  longer controlled trajectories. R13 does not authorize normal
+  compressible temporal mode or certify a fine compressible equation.
+- Gate: no material regression within stated model and scope, open
+  physical questions documented, reference evidence independently
+  reproducible. Do not promise exact conservative CFD without separately
+  approved model redesign.
+
+## Phase 4 entry
+
+Only optimize a numerically accepted operator. Prioritize compatible
+packed SOR/port execution and reduced-operator assembly allocation.
+Retain Phase 3 raw benchmark data; match settings, iterations and
+actual workload, and separate Summary from Detailed instrumentation.
+Any optimization changing iteration semantics returns to numerical gates.
+
+## Deferred inherited-model investigations
+
+Pressure gradient/divergence mismatch; density/mass and energy conventions;
+ordinary scalar and gas diffusion; ambient reference rebase; duct scaling
+outside tested a=2; wall leakage and reservoir accounting; roof solar
+term; nozzle/shaft forcing approximations; temporal core/ledger scopes;
+full planetary GPU physics and backend parity. Prioritize a deferred
+item only if required to resolve a new defect or explicitly extend scope.
+These are not accepted as intentional merely because inherited.
