@@ -512,3 +512,46 @@ column and F0. Retain `topology.csv`, `flows.csv`, `trajectory.csv`, `fan.csv`,
 `vent.csv`, `matrix-trace.json`, `evidence.json`, `run.json`, launcher and
 failure files; include Player.log on abort. Build and runtime validation
 are still required before R05–R08 can be marked PASS.
+
+## Advanced C replay scenarios (R09–R12; pending in-game validation)
+
+Reuse the prepared **C v1** root. A new preparation is not required. `-Scenario`
+selects an isolated replay perturbation after normal save and geometry validation.
+No edits are made to the prepared save. Run both Legacy and CoupledCoarse.
+R09 uses actual Legacy dispatch evidence with the experimental switch enabled;
+all other advanced cases use Profile Off and MatrixTrace (up to 40 solves).
+
+```powershell
+# $fixture is the previously prepared C root, not a measurement run root.
+$solver = 'CoupledCoarse'
+.\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixture -Solver $solver -Scenario R09 -Measure 40 -CloseOnCompletion
+foreach ($scenario in @('R10','R11Sky','R11Open','R12Inlet','R12Outlet','R12Zero')) {
+    .\Tests\RuntimeRegression\RunRegression.ps1 -FixtureBase $fixture -Solver $solver -Scenario $scenario -MatrixTrace -Measure 40 -CloseOnCompletion
+}
+```
+
+| Scenario | Required observation |
+|---|---|
+| R09 | Both floor grilles closed, no sky path, zero grille flow, all solves use Legacy dispatch despite the experimental switch. |
+| R10 | One ducted sealed room eligible; the connected unducted A/B lobes and corridor are excluded. Record the same frozen-stencil residual by region for both solvers. |
+| R11Sky | Replace the exterior floor grille with a constructed-roof cowl; close its room grille but keep its sky terminal active. Interior grille remains open and eligible. |
+| R11Open | Same sky terminal; remove one exterior wall segment to open the duct room to the map-edge-connected component. No eligible closed duct group. |
+| R12Inlet | Native manufactured pressure nozzle from a spread inlet footprint overlapping the duct port to exterior; exclude the touched component. |
+| R12Outlet | Native manufactured pressure nozzle from exterior to duct port; exclude the touched component. |
+| R12Zero | Same spread inlet as R12Inlet with requested rate zero; exclusion still required. |
+
+R12 injects a native pressure-only nozzle after ordinary jet preparation. It
+exercises actual pressure-edge iteration and footprint exclusion, not real jet
+building registration, power, transport, pinned-room logic or mass balance.
+R10–R12 log final region residuals on the frozen stencil, excluding nozzle
+pressure terms; R12 residuals are therefore **partial**, not convergence gates.
+`thermo.csv` reports mean temperature and a dry ideal-gas mass proxy
+(sum of cell volume times absolute pressure divided by 287.05 and Kelvin).
+This is not an actual inventory of gas species or conservation accounting.
+`scenario.csv` records synchronized prepared topology and final sky standard
+flow (the solve-end trace records prepared sky activity, not stale SkyQ).
+The independent verifier checks scenario identity, row coverage, expected
+openings, basis/skip reason, nozzle footprints/rate, final coupled recording
+and finite region diagnostics. No physical or performance pass is implied.
+R11Open/R12 deliberately expect skipped coarse corrections; a skipped outcome
+is not a numerical error in these cases. Do not compare timings from traced runs.

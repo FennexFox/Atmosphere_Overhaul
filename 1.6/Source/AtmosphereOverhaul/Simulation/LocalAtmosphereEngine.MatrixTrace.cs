@@ -20,6 +20,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int StartTick, SolvesStarted, Errors;
             internal bool Enabled = true;
             internal string LastError;
+            internal Dictionary<string, int[]> Regions;
             internal readonly List<string> Corrections = new List<string>();
             internal readonly List<string> Solves = new List<string>();
         }
@@ -32,9 +33,9 @@ namespace AtmosphereOverhaul.Simulation
             internal StringBuilder Json;
         }
 
-        internal void StartMatrixTrace(int tick)
+        internal void StartMatrixTrace(int tick, Dictionary<string, int[]> regions = null)
         {
-            matrixTrace = new MatrixTraceSession { StartTick = tick };
+            matrixTrace = new MatrixTraceSession { StartTick = tick, Regions = regions };
         }
 
         internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }
@@ -146,7 +147,9 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append(",\"dt\":"); MatrixTraceNumber(b, net.LastDt);
                 b.Append(",\"nozzleCount\":").Append(nozzlePumps.Count).Append(",\"ductComponents\":").Append(net.ComponentCount)
                     .Append(",\"ductNodes\":").Append(net.NodeCount).Append(",\"basisSkip\":"); MatrixTraceString(b, skip);
-                b.Append(",\"skyPorts\":").Append(net.Skies.Length).Append(",\"chains\":[");
+                b.Append(",\"skyPorts\":").Append(net.Skies.Length);
+                if (session.Regions != null) { b.Append(",\"nozzles\":"); MatrixTraceNozzles(b); }
+                b.Append(",\"chains\":[");
                 for (int k = 0; k < net.ChainCount; k++)
                 {
                     if (k > 0) b.Append(',');
@@ -267,17 +270,67 @@ namespace AtmosphereOverhaul.Simulation
             b.Append('}');
         }
 
-        private void MatrixTraceAfter(MatrixTraceCorrection trace)
+        private void MatrixTraceAfter(MatrixTraceCorrection trace, CoupledCoarseResult? outcome = null)
         {
             if (trace == null || !trace.Session.Enabled) return;
             try
             {
                 trace.Json.Append(",\"after\":"); MatrixTraceState(trace.Json, trace.Net, trace.System);
+                if (outcome.HasValue)
+                {
+                    var value = outcome.Value;
+                    trace.Json.Append(",\"coarseOutcome\":{\"status\":"); MatrixTraceString(trace.Json, value.Status.ToString());
+                    trace.Json.Append(",\"reason\":"); MatrixTraceString(trace.Json, value.Reason);
+                    trace.Json.Append('}');
+                }
                 trace.Session.Corrections.Add(trace.Json.Append('}').ToString());
             }
             catch (Exception ex) { MatrixTraceError(trace.Session, ex); }
         }
 
+        private void MatrixTraceNozzles(StringBuilder b)
+        {
+            b.Append('[');
+            for (int k = 0; k < nozzlePumps.Count; k++)
+            {
+                if (k > 0) b.Append(','); var p = nozzlePumps[k];
+                b.Append("{\"inlet\":").Append(p.Inlet).Append(",\"outlet\":").Append(p.Outlet)
+                    .Append(",\"inletComponent\":").Append(AirMoverComponentOf(p.Inlet))
+                    .Append(",\"outletComponent\":").Append(AirMoverComponentOf(p.Outlet)).Append(",\"requested\":");
+                MatrixTraceNumber(b, p.Requested); b.Append(",\"rate\":"); MatrixTraceNumber(b, p.Rate);
+                b.Append(",\"footprint\":"); MatrixTraceArray(b, p.InletCells == null ? 0 : p.InletCells.Length, i => p.InletCells[i]);
+                b.Append(",\"footprintComponents\":"); MatrixTraceArray(b, p.InletCells == null ? 0 : p.InletCells.Length, i => AirMoverComponentOf(p.InletCells[i])); b.Append('}');
+            }
+            b.Append(']');
+        }
+        // Same frozen final stencil, same exact duct response, for both paths.
+        // Explicitly excludes nozzle pressure-edge terms (not a full residual on R12).
+        private void MatrixTraceRegions(StringBuilder b, MatrixTraceSession s, DuctNetwork net)
+        {
+            float[] p = Pressure.Read;
+            var exact = new double[net.Grilles.Length]; net.EvaluateFlows(p, exact, null);
+            var byCell = new Dictionary<int, double>();
+            for (int g = 0; g < exact.Length; g++)
+            { int c = net.Grilles[g].Port; double old; byCell.TryGetValue(c, out old); byCell[c] = old + exact[g]; }
+            b.Append(",\"regionResiduals\":{"); bool first = true;
+            foreach (var region in s.Regions)
+            {
+                var r = new CoupledDiagnosticResidual();
+                foreach (int c in region.Value)
+                {
+                    if (!CoupledCoarseInterior(c) || ObstacleMask[c] <= 0f) { r.Invalid++; continue; }
+                    double fl = FaceOpenX[c-1], fr = FaceOpenX[c], fd = FaceOpenZ[c-Width], fu = FaceOpenZ[c];
+                    double f; byCell.TryGetValue(c, out f);
+                    double rhs = (double)compRhs[c] + (double)compAlpha[c] * compPn[c];
+                    double v = (double)compRhs[c] + (double)compAlpha[c] * ((double)compPn[c] - p[c]) - (double)compBeta[c] * p[c]
+                        + fl * ((double)p[c-1] - p[c]) + fr * ((double)p[c+1] - p[c])
+                        + fd * ((double)p[c-Width] - p[c]) + fu * ((double)p[c+Width] - p[c]) - f;
+                    r.Add(v, rhs, AmbientSurfacePressurePa + p[c] * net.PaPerUnit);
+                }
+                if (!first) b.Append(','); first = false; MatrixTraceString(b, region.Key); b.Append(":{"); r.AppendJson(b); b.Append('}');
+            }
+            b.Append('}');
+        }
         private void MatrixTraceEndSolve(LocalAtmosphereSolverPath path)
         {
             var s = matrixTraceSolve; matrixTraceSolve = null;
@@ -288,7 +341,18 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append("{\"solve\":").Append(s.SolvesStarted).Append(",\"sweeps\":").Append(LastSolveSweeps).Append(",\"path\":");
                 MatrixTraceString(b, path.ToString());
                 if (Ducts != null && Ducts.Prepared && Ducts.Grilles.Length <= MatrixTraceMaxPorts)
-                { b.Append(",\"final\":"); MatrixTraceState(b, Ducts, null); }
+                {
+                    b.Append(",\"final\":"); MatrixTraceState(b, Ducts, null);
+                    if (s.Regions != null)
+                    {
+                        MatrixTraceRegions(b, s, Ducts);
+                        b.Append(",\"nozzles\":"); MatrixTraceNozzles(b);
+                        // SkyQ is finalized later in FinishStep; record prepared activity here.
+                        b.Append(",\"activeSkyPorts\":"); int active = 0;
+                        for (int k = 0; k < Ducts.Skies.Length; k++) if (Ducts.SkyActive(k)) active++;
+                        b.Append(active);
+                    }
+                }
                 s.Solves.Add(b.Append('}').ToString());
             }
             catch (Exception ex) { MatrixTraceError(s, ex); }

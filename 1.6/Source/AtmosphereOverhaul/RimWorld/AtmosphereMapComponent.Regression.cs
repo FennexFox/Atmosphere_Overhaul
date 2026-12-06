@@ -117,7 +117,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (transition == RegressionWindow.Transition.Complete)
                 {
                     if (autoFixture != null && r.Profile != LocalAtmosphereProfileMode.Off)
-                    { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); }
+                    { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); if (FixtureInactive) CaptureAdvancedScenario(r.Window.MeasuredCompleted); }
                     FinishRegression(true, "target_reached", true); return true;
                 }
                 if (transition == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
@@ -190,10 +190,10 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
-                    r.Engine.StartMatrixTrace(r.StartTick);
+                    r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
                     r.MatrixTrace = true;
                 }
-                if (r.Solver == ExperimentalDuctSolverMode.Legacy)
+                if (r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
                 {
                     r.LegacySamples = new List<string>();
                     r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace();
@@ -360,10 +360,13 @@ namespace AtmosphereOverhaul.RimWorld
                 if (fixtureFanRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "fan.csv"), fixtureFanRows, Encoding.UTF8);
                 if (fixtureVentRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "vent.csv"), fixtureVentRows, Encoding.UTF8);
                 if (fixtureTopologyRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "topology.csv"), fixtureTopologyRows, Encoding.UTF8);
+                if (fixtureScenarioRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "scenario.csv"), fixtureScenarioRows, Encoding.UTF8);
+                if (fixtureThermoRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "thermo.csv"), fixtureThermoRows, Encoding.UTF8);
                 // Written last; absence means incomplete export, never a pass.
                 var b = new StringBuilder();
                 b.Append("{\"schema\":\"ao.regression-window.v1\",\"status\":\"").Append(completed ? "completed" : "aborted")
                     .Append("\",\"reason\":\"").Append(reason).Append("\",\"solver\":\"").Append(r.Solver)
+                    .Append("\",\"scenario\":\"").Append(fixtureScenario)
                     .Append("\",\"profile\":\"").Append(r.Profile).Append("\",\"assemblyMvid\":\"")
                     .Append(typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D"))
                     .Append("\",\"mapId\":").Append(map.uniqueID).Append(",\"armTick\":").Append(r.ArmTick)

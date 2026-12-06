@@ -2379,6 +2379,7 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyAirMoversUnsafe(settings, 1f);
                                 LocalForcing.ShaftVolumeSources(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle, 1f);
                                 ApplyJetTransportUnsafe(settings, 1f);
+                                ApplyFixtureNozzleUnsafe();
                                 PrepareDuctStepUnsafe(settings);
                                 engine.ProjectAndFinalize(settings);
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);

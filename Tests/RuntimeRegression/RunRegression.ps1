@@ -18,6 +18,7 @@ param(
     [ValidateSet('insideA','outside')][string]$GrillePort = 'insideA',
     [string]$GrilleSchedule = '0:1',
     [string]$DuctSchedule = '0:1',
+    [ValidateSet('Default','R09','R10','R11Sky','R11Open','R12Inlet','R12Outlet','R12Zero')][string]$Scenario = 'Default',
     [switch]$MatrixTrace,
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld',
     [string]$GameExe,
@@ -34,7 +35,7 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 if ($PrepareFixture -and ($FixtureBase -or $Repeat -ne 1)) { throw 'Prepare one fixture at a time; do not specify FixtureBase or Repeat.' }
 if ($PrepareFixture) {
-    foreach ($option in @('Solver','Profile','Warmup','Measure','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule')) {
+    foreach ($option in @('Solver','Profile','Warmup','Measure','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','Scenario')) {
         if ($PSBoundParameters.ContainsKey($option)) { throw "$option is a measurement option. Specify it with FixtureBase, not PrepareFixture." }
     }
 }
@@ -93,6 +94,12 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+if ($Scenario -ne 'Default') {
+    if ($PrepareFixture -or $Fixture -ne 'C' -or $Solver -eq 'RhsOnly') { throw 'Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.' }
+    if ($Scenario -eq 'R09') {
+        if ($MatrixTrace) { throw 'R09 uses dispatch evidence, not MatrixTrace.' }
+    } elseif ($Profile -ne 'Off' -or -not $MatrixTrace -or $Measure -gt 40) { throw 'R10-R12 require Profile Off, MatrixTrace, and <=40 cycles.' }
+}
 $fanFixture = $Fixture -in @('B2','B')
 $partitioned = $Fixture -eq 'B'
 $fixtureSchema = if ($partitioned) { 'ao.fixture-base.v4' } elseif ($fanFixture) { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
@@ -134,7 +141,7 @@ if (-not $PrepareFixture) {
     }
 }
 # Preserve all existing environment variables even if launch fails.
-$keys = @('OPERATION','ROOT','MVID','FIXTURE','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
+$keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -166,11 +173,11 @@ try {
             Set-Content -LiteralPath (Join-Path $root 'baseline.txt') -Value $seedIdentity -Encoding UTF8
             if ($descriptor) { Set-Content -LiteralPath (Join-Path $root 'fixture-base.txt') -Value $descriptor -Encoding UTF8 }
         }
-        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; ductPressurePa=$DuctPressurePa; lobePressureDifferencePa=$LobePressureDifferencePa; geometryVersion=$(if ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
+        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; ductPressurePa=$DuctPressurePa; lobePressureDifferencePa=$LobePressureDifferencePa; geometryVersion=$(if ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
-        $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$Measure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
+        $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SCENARIO=$Scenario;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$Measure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')

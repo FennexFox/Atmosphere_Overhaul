@@ -34,7 +34,7 @@ def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False):
     check(run['intervalTicks'] > 0 and run['pressureIterations'] > 0, 'invalid settings')
     mode, profile = run['solver'], run['profile']
     check(mode in PATHS, 'unknown requested solver')
-    if profile == 'Off' and mode == 'Legacy':
+    if profile == 'Off' and (mode == 'Legacy' or allow_inactive):
         check(evidence['schema'] == 'ao.legacy-regression.v1', 'legacy evidence schema mismatch')
         check(run['warmupTarget'] == 0, 'legacy numerical warm-up must be zero')
         check(evidence['mapId'] == run['mapId'], 'map mismatch')
@@ -110,6 +110,8 @@ def inspect_request(run, launch):
                                     ('warmupTarget', 'warmup'), ('measurementTarget', 'measure')):
         if type(run[result_key]) is not type(launch[request_key]) or run[result_key] != launch[request_key]:
             errors.append('launcher request mismatch: ' + request_key)
+    if run.get('scenario', 'Default') != launch.get('scenario', 'Default'):
+        errors.append('launcher scenario mismatch')
     if run['assemblyMvid'].lower() != launch['assemblyMvid'].lower():
         errors.append('launcher MVID mismatch')
     return errors
@@ -120,6 +122,11 @@ def inspect_fixture(directory, run, expected, *, duct_pressure=None, lobe_differ
     errors = []
     if fixture['schema'] != 'ao.regression-fixture.v1' or fixture['fixture'] != expected:
         errors.append('fixture identity mismatch')
+    scenario = fixture.get('scenario', 'Default')
+    if scenario != run.get('scenario', 'Default') or (launch is not None and scenario != launch.get('scenario', 'Default')):
+        errors.append('fixture scenario mismatch')
+    if scenario != 'Default' and expected != 'C':
+        errors.append('advanced scenario requires C')
     version = fixture.get('geometryVersion', 1)
     partitioned = version in (3, 4) and expected == 'B'
     dynamic = version == 4 and expected == 'B'
@@ -182,6 +189,11 @@ def inspect_fixture(directory, run, expected, *, duct_pressure=None, lobe_differ
         errors.append('fixture initial pressure metadata mismatch')
     if run['profile'] != 'Off':
         if fan: errors.append('fan fixture requires numerical window')
+        if scenario != 'Default':
+            if scenario != 'R09': errors.append('advanced numerical scenario requires Profile Off')
+            else:
+                from inspect_advanced import verify_scenario_rows
+                errors.extend(verify_scenario_rows(directory, scenario, {0:run['armTick'], run['measurementTarget']:run['endTick']}))
         return errors
     n = run['measurementTarget']
     ticks = {}
@@ -228,7 +240,10 @@ def inspect_fixture(directory, run, expected, *, duct_pressure=None, lobe_differ
             errors.extend(verify_vent_records(read_json(directory / 'matrix-trace.json'), fixture, vent_commands(launch['ventSchedule'], n)))
     if dynamic:
         errors.extend(inspect_topology(directory, n, ticks, launch, fixture, ports))
-    if run['solver'] == 'Legacy':
+    if scenario != 'Default':
+        from inspect_advanced import verify_advanced
+        errors.extend(verify_advanced(directory, run, fixture, regions, ticks, evidence))
+    if run['solver'] == 'Legacy' or scenario == 'R09':
         if evidence is None:
             evidence = read_json(directory / 'evidence.json')
         if any(ticks.get(s['cycle']) != s['gameTick'] for s in evidence['samples']):
@@ -388,7 +403,7 @@ def main():
     p.add_argument('--expect-lobe-pressure-difference-pa', type=int, help='require the launcher A-B pressure difference')
     p.add_argument('--expect-launcher', type=Path, help='independent measurement launcher manifest')
     p.add_argument('--expect-mvid', help='require MVID from the local build/deployment manifest')
-    p.add_argument('--allow-inactive', action='store_true', help='R09 profile only: require legacy dispatch despite experimental switch')
+    p.add_argument('--allow-inactive', action='store_true', help='R09: require legacy dispatch despite experimental switch')
     p.add_argument('--allow-no-coarse', action='store_true', help='documented no-eligible-region case')
     a = p.parse_args()
     if (a.expect_duct_pressure_pa is not None or a.expect_lobe_pressure_difference_pa is not None) and not (a.expect_fixture or a.expect_launcher):
@@ -396,8 +411,10 @@ def main():
     try:
         run = read_json(a.directory / 'run.json')
         evidence = read_json(a.directory / 'evidence.json')
-        errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive, allow_no_coarse=a.allow_no_coarse)
         launch = read_json(a.expect_launcher) if a.expect_launcher else None
+        scenario = launch.get('scenario', 'Default') if launch is not None else run.get('scenario', 'Default')
+        errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive or scenario == 'R09',
+                                  allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
         else:

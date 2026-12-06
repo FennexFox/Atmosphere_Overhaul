@@ -186,7 +186,7 @@ namespace AtmosphereOverhaul.Simulation
                     var matrixTraceCorrection = MatrixTraceBefore("coupled_coarse", LastSolveSweeps);
                     CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read,
                         diagnosticRun != null && diagnosticRun.Sampled);
-                    MatrixTraceAfter(matrixTraceCorrection);
+                    MatrixTraceAfter(matrixTraceCorrection, outcome);
                     if (diagnosticRun != null)
                     {
                         outcome.DiagnosticSweep = LastSolveSweeps;
