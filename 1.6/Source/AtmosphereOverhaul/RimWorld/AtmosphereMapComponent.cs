@@ -1430,6 +1430,11 @@ namespace AtmosphereOverhaul.RimWorld
             if (!temporalPatchManager.Active || SimulationRunning || coarseSimulationTick
                 || settings.EnableTemporalPatches <= 0f) return;
             if (!temporalPatchManager.IsFineStepDue(currentTick)) return;
+            // A task may have completed since the tick-start synchronization.
+            // Do not replace an unconsumed handle or clear its exception.
+            CompleteFinishedPatchSimulation();
+            if (patchSimulationTask != null || (regressionOwner != null && simulationTask != null)
+                || regressionTemporalFault) return;
             float sunPower = ComputeCurrentSunPower();
             lock (engineLock)
             {

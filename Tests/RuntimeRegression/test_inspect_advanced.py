@@ -18,7 +18,7 @@ def example(scenario):
     r=dict(solve=1,sweep=8,ports=[dict(x=7,z=5,open=True,airOpen=opened,airCells=100 if opened else 35,group=-1 if excluded else 0,airComponent=1 if opened else 2),dict(x=14,z=5,open=not sky,airOpen=True,group=-1)],skyPorts=int(sky),ductNodes=8,ductComponents=1,groups=[] if excluded else [{}],basisSkip='no_eligible_closed_duct_component' if excluded else None,Y=[[1,0],[0,0]],F0=[0,0],nozzleCount=int(nozzle),nozzles=pump,after=dict(projectedResidual=[0]))
     r['coarseOutcome']=dict(status='Skipped' if excluded else 'Accepted', reason='no_eligible_closed_duct_component' if excluded else None)
     final=dict(recorded=True,exactFlow=[0,0],recordedFlow=[0,0])
-    end=dict(regionResiduals={'A':dict(cells=35,nonfiniteCells=0,rms=.1,signedSum=0,maxAbsResidual=.2,meanAbsolutePressurePa=100000,relativeL2=.1)},nozzles=copy.deepcopy(pump),activeSkyPorts=int(sky),final=final)
+    end=dict(sweeps=8,regionResiduals={'A':dict(cells=35,nonfiniteCells=0,rms=.1,signedSum=0,maxAbsResidual=.2,meanAbsolutePressurePa=100000,relativeL2=.1)},nozzles=copy.deepcopy(pump),activeSkyPorts=int(sky),final=final)
     data=dict(width=100,corrections=[r],solveEnds=[end]); fixture=dict(originX=0,originZ=0); run=dict(measurementTarget=1,solver='CoupledCoarse',pressureIterations=8)
     evidence=dict(summary=dict(coarseOutcomes={'Accepted':int(not excluded),'AlreadyConverged':0,'Skipped':int(excluded),'Rejected':0,'Error':0}),samples=[dict(solve=1,corrections=[dict(sweep=8,**r['coarseOutcome'])])])
     return data,scenario,fixture,run,{'A':35},evidence

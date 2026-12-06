@@ -231,6 +231,9 @@ def inspect_fixture(directory, run, expected, *, duct_pressure=None, lobe_differ
                 or ticks[1] < run['startTick']
                 or any(ticks[i] <= ticks[i - 1] for i in range(1, n + 1))):
             errors.append('invalid trajectory tick boundaries/order')
+    if launch is not None and launch.get('matrixTrace'):
+        from inspect_matrix_trace import validate_envelope
+        validate_envelope(read_json(directory / 'matrix-trace.json'), run=run)
     if fan:
         errors.extend(inspect_fan(directory, n, ticks, launch))
     if partitioned:
@@ -424,6 +427,10 @@ def main():
                                                read_json(a.directory / 'fixture.json')))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
+            if launch.get('matrixTrace'):
+                from inspect_matrix_trace import inspect as inspect_matrix
+                inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
+                               launch['solver'], launch['assemblyMvid'], launch['measure'], run=run)
             if launch.get('jacobiSweeps') is not None:
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
@@ -438,7 +445,7 @@ def main():
         else:
             warnings.append('No independent launcher request supplied.')
         expected_fixture = a.expect_fixture or (launch['fixture'] if launch is not None else None)
-        if run['solver'] == 'Legacy' and run['profile'] == 'Off' and not expected_fixture:
+        if (run['solver'] == 'Legacy' or scenario == 'R09') and run['profile'] == 'Off' and not expected_fixture:
             errors.append('legacy numerical run requires fixture validation')
         if expected_fixture:
             errors.extend(inspect_fixture(a.directory, run, expected_fixture,
@@ -462,7 +469,7 @@ def main():
         for message in errors: print('FAIL:', message)
         print('FAIL' if errors else 'PASS: evidence consistency only')
         return int(bool(errors))
-    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError) as ex:
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError, IndexError) as ex:
         print('FAIL: incomplete or malformed run:', ex)
         return 1
 

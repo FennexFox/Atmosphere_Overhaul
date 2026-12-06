@@ -2,9 +2,10 @@
 
 Status: R14-A/B runtime dispatch and schedule PASS; R14-C controlled probe
 reproduced a numerical stability FAIL at divisor 128. See [04-stiff-port](04-stiff-port.md).
-Stop escalation; the scalar kappa > 9 regime remains NOT RUN. R13 is a separate
-increment; see [05-temporal-compatibility](05-temporal-compatibility.md) for
-implementation and pending runtime verification.
+Stop escalation; the scalar kappa > 9 regime remains NOT RUN. R13 has a bounded
+runtime compatibility PASS; see [05-temporal-compatibility](05-temporal-compatibility.md)
+and [05-temporal-validation](05-temporal-validation.md). Natural activation,
+retirement and global subcycling remain unverified.
 No changes to pressure equations, coarse eligibility or relaxation.
 
 ## R14: nonmultiple-of-eight Jacobi budget
@@ -39,12 +40,13 @@ through native network preparation. Do not claim unconditional stability from
 ordinary Jacobi or a successful correction. If a guard or validator aborts,
 retain evidence and close the client before the next run.
 
-## R13: temporal patches (not implemented by this increment)
+## R13: temporal patches (separate bounded compatibility increment)
 
-Current regression ArmRegressionWindow and RegressionContextValid reject
-active temporal patches/global subcycling; bootstrap also rejects them. The
-primary-engine trace cannot establish temporal-domain correctness. Do not remove
-these guards to simulate a pass. First map the patch manager lifecycle,
+Normal regression arming rejects active temporal patches and global subcycling.
+The subsequent explicit R13 temporal probe permits active patches in the runtime
+context guard; global subcycling remains prohibited. The primary-engine trace
+cannot establish temporal-domain correctness. Do not remove these guards to
+simulate a pass. First map the patch manager lifecycle,
 domain creation/ownership, boundary transfer and synchronization. The domain
 uses its own Jacobi projection, not another LocalAtmosphereEngine. Instrument
 primary dispatch, domain projection/substep count, duct overlap, sweep budget

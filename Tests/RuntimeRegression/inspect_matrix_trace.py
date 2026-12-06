@@ -121,11 +121,20 @@ def metrics(record):
     return result
 
 
-def inspect(data, expected_mode=None, expected_mvid=None, expected_solves=None):
+def validate_envelope(data, expected_mvid=None, run=None):
     if data['schema'] != 'ao.coarse-matrix-trace.v1' or data['errors'] != 0:
         raise ValueError('trace schema/error: ' + str(data.get('lastError')))
     if expected_mvid and data['assemblyMvid'].lower() != expected_mvid.lower():
         raise ValueError('MVID mismatch')
+    if run is not None:
+        if data['assemblyMvid'].lower() != run['assemblyMvid'].lower():
+            raise ValueError('trace/run MVID mismatch')
+        if any(data[k] != run[v] for k, v in (('mapId', 'mapId'), ('startTick', 'startTick'), ('exportTick', 'endTick'))):
+            raise ValueError('trace measurement window mismatch')
+
+
+def inspect(data, expected_mode=None, expected_mvid=None, expected_solves=None, *, run=None):
+    validate_envelope(data, expected_mvid, run)
     solves, records = data['solveEnds'], data['corrections']
     if not 0 < len(solves) == data['solvesStarted'] <= data['maxSolves'] or not 0 < len(records) <= data['maxCorrections']:
         raise ValueError('empty, incomplete or out-of-range trace')
@@ -137,6 +146,15 @@ def inspect(data, expected_mode=None, expected_mvid=None, expected_solves=None):
         raise ValueError('unexpected solver dispatch')
     if [s['solve'] for s in solves] != list(range(1,len(solves)+1)):
         raise ValueError('invalid solve order')
+    # Fixed coupled paths attempt a correction after every eight sweeps and
+    # the final partial group. Only the declared global capture cap may truncate.
+    if all(s['path'] in allowed['CoupledCoarse'] for s in solves):
+        expected = [(s['solve'], i) for s in solves for i in range(1, s['sweeps'] + 1)
+                    if i % 8 == 0 or i == s['sweeps']]
+        if [(r['solve'], r['sweep']) for r in records] != expected[:data['maxCorrections']]:
+            raise ValueError('incomplete coupled correction schedule')
+        if any(r['kind'] != 'coupled_coarse' for r in records):
+            raise ValueError('unexpected coupled correction kind')
     last = (0,0)
     results = []
     for r in records:

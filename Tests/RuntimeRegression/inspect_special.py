@@ -1,5 +1,6 @@
 """Independent R14 dispatch, fixed-budget and full trace schedule checks."""
 from collections import defaultdict
+from inspect_matrix_trace import validate_envelope
 
 
 def inspect_jacobi(run, launch, trace, evidence):
@@ -17,7 +18,11 @@ def inspect_jacobi(run, launch, trace, evidence):
     check(mode in ('Legacy', 'CoupledCoarse') and launch['profile'] == 'Off'
           and launch.get('scenario', 'Default') == 'Default' and launch.get('matrixTrace') is True, 'Jacobi request context')
     check(run['pressureIterations'] == sweeps and run.get('jacobiConfigured') is True, 'Jacobi runtime settings')
-    check(trace['assemblyMvid'].lower() == launch['assemblyMvid'].lower(), 'Jacobi trace MVID')
+    try:
+        validate_envelope(trace, launch['assemblyMvid'])
+    except (ValueError, KeyError, TypeError, AttributeError) as ex:
+        errors.append('Jacobi trace envelope: ' + str(ex))
+        return errors
     path = 'Jacobi' if mode == 'Legacy' else 'CoupledCoarseJacobi'
     solves = trace['solveEnds']
     check([s['solve'] for s in solves] == list(range(1, n + 1)), 'Jacobi trace solve coverage')

@@ -40,6 +40,10 @@ def inspect_stiffness(launch, trace):
         ports, matrix = r['ports'], r['Y']
         if not ports or len(matrix) != len(ports) or any(len(row) != len(ports) for row in matrix):
             errors.append('stiffness matrix shape'); continue
+        components = [p['ductComponent'] for p in ports]
+        if (r['ductComponents'] != 1 or any(type(c) is not int or c < 0 for c in components)
+                or len(set(components)) != 1):
+            errors.append('stiffness requires connected duct network')
         local = []
         for i, p in enumerate(ports):
             if p['open'] is not True or p['floor'] is not True:

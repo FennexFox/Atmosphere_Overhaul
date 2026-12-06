@@ -62,6 +62,12 @@ this `validatorStatus: not_recorded` instead of guessing, and does not rerun
 validators. Failed validation evidence can still be packaged. Continue to use
 `inspect_run.py` and `inspect_matrix_trace.py` for validation.
 
+The exporter publishes a fully closed temporary sibling ZIP with an atomic,
+no-replace hard link. Use a destination filesystem supporting hard links
+(e.g. NTFS); unsupported filesystems fail rather than expose a partial ZIP.
+An existing destination, including one created concurrently, is never replaced.
+Case-insensitive archive member collisions are rejected.
+
 Unit tests (no game needed):
 
 ```powershell

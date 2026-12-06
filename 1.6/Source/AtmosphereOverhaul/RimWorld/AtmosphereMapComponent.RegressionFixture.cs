@@ -236,20 +236,22 @@ namespace AtmosphereOverhaul.RimWorld
                 fixtureRows.Add("cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps");
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
-                ArmRegressionWindow(profile, warmup, measure, result);
-                if (regressionOwner != this) throw new InvalidOperationException("Regression window refused to arm.");
+                if (!ArmRegressionWindow(profile, warmup, measure, result))
+                    throw new InvalidOperationException("Regression window refused to arm.");
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
             }
             catch (Exception ex)
             {
+                if (Find.TickManager != null) Find.TickManager.Pause();
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 regressionJacobiSweeps = 0;
                 regressionTemporalProbe = false;
-                File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8);
+                try { File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8); }
+                catch (Exception io) { Log.Error("[AtmosphereOverhaul] Regression bootstrap error export failed: " + io); }
             }
         }
 
@@ -376,6 +378,7 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 }
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
+                RefreshWallLeak();
                 if (!neutral && (FixtureInactive || FixtureSky))
                     foreach (var grille in ductGrilleComps)
                         grille.SetRegressionOpening(!FixtureInactive && grille.parent.Position != FixturePosition(f.Outside));
@@ -591,7 +594,7 @@ namespace AtmosphereOverhaul.RimWorld
                     method.Invoke(b, door ? new object[] { 100000 } : null);
                     if (b.Open != door) throw new InvalidOperationException("Vanilla door transition did not apply.");
                     fixtureDoorOpen = door;
-                    RefreshCachedMapDataUnsafe(); engine.EnsureAirMoverConnectivity();
+                    RefreshCachedMapDataUnsafe(); RefreshWallLeak(); engine.EnsureAirMoverConnectivity();
                 }
                 if (connected != fixtureDuctConnected)
                 {
@@ -657,6 +660,7 @@ namespace AtmosphereOverhaul.RimWorld
                     // before launching this solve, not on the next game tick.
                     SetFixtureVent(open);
                     RefreshCachedMapDataUnsafe();
+                    RefreshWallLeak();
                     engine.EnsureAirMoverConnectivity();
                 }
                 ValidateFixtureTopology();

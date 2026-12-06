@@ -1,10 +1,13 @@
 # Runtime regression harness — Phase 3 entry increment
 
 **Development-only, not a game release.** Does not change default solver or
-scribe new fields. The two initial generated fixtures are candidates for R01
-and R10, not completed scenario tests. All other scenario gates remain open.
-The Windows/RimWorld 1.7 path has been exercised on the developer machine.
-See the [validation record](../../dev-docs/plan/phase3-runtime-regression/01-validation.md)
+scribe new fields. The initial generated R01/R10 fixture candidates were not
+completed scenario tests. Subsequent Phase 3 runs collected bounded R02–R09
+passes, R10 failure, R11/R12 observations and R13/R14 results. See the
+[consolidated closure](../../dev-docs/plan/phase3-runtime-regression/06-validation-closure.md)
+for tested, failed and untested conditions; this is not a physical or release
+readiness verdict. The Windows/RimWorld 1.7 path has been exercised. See the
+[initial validation record](../../dev-docs/plan/phase3-runtime-regression/01-validation.md)
 for build-specific evidence, outstanding checks and limits. Phase 3 onward targets RimWorld 1.7 only; 1.6 validation is out of scope.
 The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
@@ -145,10 +148,10 @@ RimWorld and AO topology is validated independently of pure layout geometry.
 ```
 
 If the old raw map has no clear footprint, prepare without `-BaseRun` on a fresh
-Quicktest. B2 rooms and the first two B rooms are 35 cells; B v3 has a
-partitioned third room. Width/height/corridor options are only meaningful for C.
-B2 uses `ao.fixture-base.v2`, B uses `ao.fixture-base.v3`; A/C retain v1.
-Only B must be prepared again if upgrading from the fan-equipped v2 revision.
+Quicktest. B2 rooms and the first two B rooms are 35 cells; current B v4
+retains the partitioned third room. Width/height/corridor options are only meaningful for C.
+B2 uses `ao.fixture-base.v2`, B uses `ao.fixture-base.v4`; A/C retain v1.
+Prepare B v4 for new B replays; archived older B roots are historical.
 Never overwrite old results.
 Default seeded pressures for `ductRoom`, `A`, `B` are +200, +100, -100 Pa
 respectively (B2 omits B); B v3 seeds both halves and its open vent at -100 Pa
@@ -419,7 +422,7 @@ physical PASS follows from a consistency PASS.
 
 Current B v4 retains this ordinary vent and its schedules; prepare v4 using the section below. Archived v3 evidence is still readable.
 
-Prepare one new B v3 baseline; keep B v2 and its evidence archived. The
+Use a prepared B v4 baseline; keep older B roots and their evidence archived. The
 prepared vent is closed (AO speed limit zero). The initial command is applied
 before reseeding on each replay; subsequent commands are applied after the
 specified number of successful completed cycles and before the next pressure
@@ -515,7 +518,7 @@ column and F0. Retain `topology.csv`, `flows.csv`, `trajectory.csv`, `fan.csv`,
 failure files; include Player.log on abort. Build and runtime validation
 are still required before R05–R08 can be marked PASS.
 
-## Advanced C replay scenarios (R09–R12; pending in-game validation)
+## Advanced C replay scenarios (R09–R12; bounded runtime evidence recorded)
 
 Reuse the prepared **C v1** root. A new preparation is not required. `-Scenario`
 selects an isolated replay perturbation after normal save and geometry validation.

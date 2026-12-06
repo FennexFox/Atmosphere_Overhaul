@@ -121,6 +121,10 @@ class ExportTests(unittest.TestCase):
             self.assertFalse(any('Saves/' in n or 'ShaderCache/' in n or 'Player.log' in n
                                  or 'tracked-diff.txt' in n for n in names))
             self.assertEqual(json.loads(z.read('manifest.json')), manifest)
+            paths = {f['path'] for f in manifest['runs'][0]['files']}
+            for required in ('result/trajectory.csv', 'result/run.json'):
+                self.assertIn(required, paths)
+                self.assertIn(source.name + '/' + required, names)
             for f in manifest['runs'][0]['files']:
                 data = z.read(source.name + '/' + f['path'])
                 self.assertEqual(data, (source / f['path']).read_bytes())

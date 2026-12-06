@@ -7,7 +7,7 @@ class JacobiTests(unittest.TestCase):
     def setUp(self):
         self.launch = dict(jacobiSweeps=23, measure=2, solver='CoupledCoarse', profile='Off', matrixTrace=True, assemblyMvid='a')
         self.run = dict(pressureIterations=23, jacobiConfigured=True)
-        self.trace = dict(assemblyMvid='a', solveEnds=[dict(solve=i, sweeps=23, path='CoupledCoarseJacobi') for i in (1, 2)],
+        self.trace = dict(schema='ao.coarse-matrix-trace.v1', errors=0, assemblyMvid='a', solveEnds=[dict(solve=i, sweeps=23, path='CoupledCoarseJacobi') for i in (1, 2)],
                           corrections=[dict(solve=i, sweep=j, kind='coupled_coarse') for i in (1, 2) for j in (8, 16, 23)])
         self.evidence = dict(samples=[dict(localSolver='Jacobi', sweeps=23)])
 

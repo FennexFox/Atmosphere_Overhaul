@@ -13,7 +13,7 @@ class StiffnessTests(unittest.TestCase):
         self.trace = dict(errors=0, assemblyMvid='a', solveEnds=[dict(solve=1, path='CoupledCoarseJacobi', sweeps=23)],
                           corrections=[dict(solve=1, sweep=s, stiffnessDivisor=512,
                                             skyPorts=0, nozzleCount=0, fans=[dict(command=0, spin=0)],
-                                            ports=[dict(open=True, floor=True, portDiagonal=2)], Y=[[20]])
+                                            ductComponents=1, ports=[dict(open=True, floor=True, portDiagonal=2, ductComponent=0)], Y=[[20]])
                                        for s in (8, 16, 23)])
 
     def check(self):

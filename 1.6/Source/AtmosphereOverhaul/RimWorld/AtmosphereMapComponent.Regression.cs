@@ -36,34 +36,34 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool MatrixTrace;
         }
 
-        internal void ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
+        internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
         {
             if (!Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
                 || Find.CurrentMap != map || Find.Maps == null || Find.Maps.Count != 1 || engine == null)
             {
                 Log.Warning("[AtmosphereOverhaul] Regression requires developer mode, a paused disposable save, and exactly one loaded map.");
-                return;
+                return false;
             }
             if (regressionOwner != null && regressionOwner != this && !Find.Maps.Contains(regressionOwner.map))
                 regressionOwner.FinishRegression(false, "map_changed", false);
             if (regressionOwner != null)
             {
                 Log.Warning("[AtmosphereOverhaul] A regression window is already armed; cancel it first.");
-                return;
+                return false;
             }
             var ctx = CaptureProfileContext();
             if (!ctx.CompressibleActive || ctx.TemporalPatchesActive || ctx.GlobalSubcyclingActive
                 || ctx.DiagnoseCompressibleSolve)
             {
                 Log.Warning("[AtmosphereOverhaul] Regression window v1 requires compressible pressure, no temporal patches/subcycling, and legacy residual diagnostics off.");
-                return;
+                return false;
             }
             var solver = LocalAtmosphereEngine.ExperimentalDuctMode;
             if (profile == LocalAtmosphereProfileMode.Off && solver == ExperimentalDuctSolverMode.Legacy
                 && (autoFixture == null || warmup != 0))
             {
                 Log.Warning("[AtmosphereOverhaul] Legacy numerical controls require an isolated fixture and zero warm-up.");
-                return;
+                return false;
             }
             try
             {
@@ -73,17 +73,24 @@ namespace AtmosphereOverhaul.RimWorld
                 Directory.CreateDirectory(dir);
                 engine.StopCoupledDiagnostics();
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
-                regressionRun = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
+                var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
                     Directory = dir };
+                WriteRegressionProgress(run, "armed", required: true);
+                regressionRun = run;
                 regressionOwner = this;
-                WriteRegressionProgress(regressionRun, "armed");
                 Log.Message("[AtmosphereOverhaul] Regression armed: " + solver + ", " + profile + ", warmup " + warmup
                     + ", measurement " + measure + " completed cycles. "
                     + (autoFixture != null ? "Automatic run; supervise physical conditions. " : "Unpause manually; supervise physical conditions. ")
                     + "Output: " + dir);
+                return true;
             }
-            catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Regression arm failed: " + ex); }
+            catch (Exception ex)
+            {
+                if (regressionOwner == this) { regressionOwner = null; regressionRun = null; }
+                Log.Warning("[AtmosphereOverhaul] Regression arm failed: " + ex);
+                return false;
+            }
         }
 
         // Called only from the map tick after native task synchronization. A save
@@ -260,8 +267,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Append-only milestone log, outside solver/profiler scopes. Retain the
         // last completed milestone even if the client is closed before export.
-        // Observability is best effort and must not abort a numerical window.
-        private void WriteRegressionProgress(RegressionRun r, string phase)
+        // The initial arm milestone is required for an automatic replay;
+        // subsequent progress is best effort and must not abort a numerical window.
+        private void WriteRegressionProgress(RegressionRun r, string phase, bool required = false)
         {
             if (autoFixture == null) return;
             try
@@ -277,6 +285,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
             catch (Exception ex)
             {
+                if (required) throw;
                 if (!r.ProgressWriteWarning)
                 {
                     r.ProgressWriteWarning = true;
@@ -331,6 +340,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (pause && Find.TickManager != null) Find.TickManager.Pause();
                 int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+                // Stop run-owned capture before any fallible file write. Stopped
+                // sessions retain their evidence for export.
+                lock (engineLock)
+                {
+                    r.Engine.StopCoupledDiagnostics();
+                    if (r.MatrixTrace) r.Engine.StopMatrixTrace();
+                    if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
+                }
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
                 if (failure != null)
                 {
@@ -357,12 +374,10 @@ namespace AtmosphereOverhaul.RimWorld
                                 typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D")), Encoding.UTF8);
                     }
                 }
-                r.Engine.StopCoupledDiagnostics();
                 if (r.MatrixTrace)
                 {
                     lock (engineLock)
                     {
-                        r.Engine.StopMatrixTrace();
                         File.WriteAllText(Path.Combine(r.Directory, "matrix-trace.json"), r.Engine.ExportMatrixTrace(map.uniqueID, tick), Encoding.UTF8);
                     }
                 }

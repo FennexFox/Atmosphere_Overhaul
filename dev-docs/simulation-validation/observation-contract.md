@@ -24,7 +24,7 @@ operations, not requests or predicted results.
 | --- | --- |
 | sequence | Append order within a run; not wall-clock time |
 | stage, path | Semantic stage and owner (`temporal` or `global`) |
-| physicalTick | Simulation-time target/end tick relevant to this stage; -1 only for unknown failure time |
+| physicalTick | Simulation-time target/end tick for ordinary stages; for `fine_task_failed`, the last published snapshot tick, or -1 when none exists (not the failure time) |
 | elapsedTicks | Actual fine interval or observed global interval, 0 for non-stepping stages |
 | cycle | One-based synchronized global measured cycle; 0 otherwise |
 | sweeps | Actual configured fine projection iteration budget; 0 if not observed |
@@ -33,13 +33,15 @@ operations, not requests or predicted results.
 | activeCells | Number of domain cells |
 | targetRegion | 0 outside, 1 halo, 2 coupling, 3 core |
 | geometry | 16 hex digits: stable FNV-style fingerprint of ordered active indices and region values; empty for absent domain |
-| nonfinite | Count of sampled cells with nonfinite pressure, temperature or velocity |
+| nonfinite | Count of sampled cells with nonfinite pressure, temperature or velocity; v1 writes 0 as a sentinel on unsampled events |
 | maxAbsPressureRaw | Maximum absolute **raw** published domain pressure; not Pa |
 | maxWindMps | Maximum published domain speed (m/s) |
 | minTempC, maxTempC | Published domain temperature extrema (Celsius) |
 
-Metrics are null when a current published snapshot is not captured; zero is
-not a substitute for unknown. Geometry fingerprint is only a membership
+The pressure/wind/temperature snapshot metrics are null when no snapshot is
+captured. The v1 `nonfinite: 0` sentinel on unsampled stages (including
+`fine_step_completed`) is not evidence of finite sampled cells; require a
+captured snapshot before interpreting the count. Geometry fingerprint is only a membership
 fingerprint within map dimensions, not a proof of exact topology or weights.
 The current producer's ActiveCells order is row-major; changes to canonical
 ordering need documented schema/adapter handling. Never use a regenerated

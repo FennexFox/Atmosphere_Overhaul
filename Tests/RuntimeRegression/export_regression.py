@@ -165,9 +165,9 @@ def evidence_files(item, include_player_log, include_tracked_diff):
         for name in ('Player.log', 'Player-prev.log'):
             if safe_file(directory / name):
                 yield directory / name
-        for folder in ('Logs', 'logs'):
-            sub = directory / folder
-            if safe_dir(sub):
+        # Enumerate actual directory entries once; Windows aliases Logs/logs.
+        for sub in sorted(directory.iterdir()):
+            if sub.name.casefold() == 'logs' and safe_dir(sub):
                 for path in sorted(sub.iterdir()):
                     if path.suffix.lower() == '.log' and safe_file(path):
                         yield path
@@ -188,6 +188,7 @@ def export(selected, output, warnings, *, include_player_log=False, include_trac
     os.close(fd)
     try:
         with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            archive_names = {'manifest.json'}
             for item in selected:
                 directory, launch, run = item['directory'], item['launch'], item['run']
                 entry = dict(runId=directory.name, solver=launch['solver'],
@@ -203,23 +204,22 @@ def export(selected, output, warnings, *, include_player_log=False, include_trac
                 for path in evidence_files(item, include_player_log, include_tracked_diff):
                     rel = path.relative_to(directory).as_posix()
                     data = path.read_bytes()
-                    z.writestr(directory.name + '/' + rel, data)
+                    name = directory.name + '/' + rel
+                    folded = name.casefold()
+                    if folded in archive_names:
+                        raise ValueError(f'Case-insensitive archive path collision: {name}')
+                    archive_names.add(folded)
+                    z.writestr(name, data)
                     entry['files'].append(dict(path=rel, bytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
                 if (include_player_log or item['status'] != 'completed') and not any(
                         x['path'].lower().endswith('.log') for x in entry['files']):
                     manifest['warnings'].append(f'{directory.name}: no isolated Player.log found; global log not used.')
                 manifest['runs'].append(entry)
             z.writestr('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
-        # Exclusive creation prevents overwriting an existing package even on a race.
-        with output.open('xb') as dest:
-            try:
-                with open(tmp, 'rb') as source:
-                    import shutil
-                    shutil.copyfileobj(source, dest)
-            except BaseException:
-                dest.close()
-                output.unlink(missing_ok=True)
-                raise
+        # Atomic no-replace publication of a completed sibling file. Hard links
+        # work on NTFS and common POSIX filesystems. Fail closed on unsupported
+        # filesystems; do not expose a partial copy or overwrite a racing writer.
+        os.link(tmp, output)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return manifest

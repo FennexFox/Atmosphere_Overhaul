@@ -34,8 +34,18 @@ def inspect_temporal(run, launch, observation, fixture):
         'synchronized': 'global', 'fine_task_failed': 'temporal',
     }
     by_stage = {s: [] for s in known}
+    pending_publish = None
     for e in events:
         stage = e['stage']
+        if stage == 'fine_step_completed':
+            pending_publish = e['physicalTick']
+        elif stage == 'fine_publish':
+            check(pending_publish is not None and e['physicalTick'] == pending_publish
+                  and e['domainTick'] == pending_publish, 'fine batch publication tick mismatch')
+            pending_publish = None
+        elif pending_publish is not None:
+            check(False, 'missing fine batch publication')
+            pending_publish = None
         check(stage in known and known.get(stage) == e['path'], 'observation stage/path')
         if stage not in known:
             continue
@@ -54,6 +64,7 @@ def inspect_temporal(run, launch, observation, fixture):
                   and e['domainTick'] == e['physicalTick'], 'fine step timing/budget')
         elif stage in ('merge_completed', 'projection_completed', 'rebase_completed', 'synchronized'):
             check(e['domainTick'] == e['physicalTick'], 'domain/global synchronization tick')
+    check(pending_publish is None, 'missing fine batch publication')
     n = run['measurementTarget']
     check(type(n) is int and 2 <= n <= 40, 'temporal measurement budget')
     syncs = by_stage['synchronized']
@@ -84,6 +95,8 @@ def inspect_temporal(run, launch, observation, fixture):
                 if e['stage'] == 'fine_step_completed':
                     check(e['physicalTick'] - e['elapsedTicks'] == cursor, 'fine interval gap/overlap')
                     cursor = e['physicalTick']
+                elif e['stage'] == 'merge_completed':
+                    check(e['domainTick'] == cursor, 'merge precedes completed fine intervals')
             check(cursor == sync['physicalTick'] and sync['physicalTick'] > previous_tick,
                   'fine intervals do not reach next global synchronization')
         previous_tick = sync['physicalTick']

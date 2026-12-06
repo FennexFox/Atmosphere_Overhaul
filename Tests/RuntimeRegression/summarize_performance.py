@@ -102,6 +102,9 @@ def summarize_event(event, capacity):
             "inconsistent percentiles")
     require(math.isclose(vals["inclusiveMean"], total / count, rel_tol=1e-7, abs_tol=1e-8),
             "mean does not match total/invocations")
+    require(vals["inclusiveMean"] <= vals["maximum"] or
+            math.isclose(vals["inclusiveMean"], vals["maximum"], rel_tol=1e-7, abs_tol=1e-8),
+            "mean exceeds maximum")
     return dict(invocations=count, **vals, inclusiveTotal=total, exclusiveTotal=exclusive,
                 percentileSamples=samples, threadInclusiveBytes=ai, threadExclusiveBytes=ae)
 

@@ -107,6 +107,8 @@ def verify_trace(data, scenario, fixture, run, regions, evidence):
                 and (room_comp is None or p['inletComponent'] == room_comp))
     if mode == 'CoupledCoarse':
         sweeps = run['pressureIterations']
+        if len(ends) != n or any(s['sweeps'] != sweeps for s in ends):
+            errors.append('advanced fixed sweep budget mismatch')
         schedule = list(range(8,sweeps+1,8)) + ([sweeps] if sweeps%8 else [])
         expected = [(i,s) for i in range(1,n+1) for s in schedule]
         if [(r['solve'],r['sweep']) for r in records] != expected: errors.append('advanced correction coverage mismatch')
@@ -135,7 +137,8 @@ def verify_trace(data, scenario, fixture, run, regions, evidence):
     for s in ends:
         if mode == 'CoupledCoarse':
             f=s['final']
-            if not f['recorded'] or any(abs(a-b)>1e-12 for a,b in zip(f['exactFlow'],f['recordedFlow'])):
+            if (not f['recorded'] or len(f['exactFlow']) != 2 or len(f['recordedFlow']) != 2
+                    or any(abs(a-b)>1e-12 for a,b in zip(f['exactFlow'],f['recordedFlow']))):
                 errors.append('advanced final flow recording mismatch')
         rr=s['regionResiduals']
         if set(rr)!=set(regions): errors.append('region residual coverage mismatch')
@@ -172,6 +175,6 @@ def verify_advanced(directory,run,fixture,regions,ticks,evidence):
         if any(abs(float(r['standardVolumeFlow']))>1e-9 for r in rows(directory/'flows.csv')): errors.append('inactive grille flow is nonzero')
     else:
         data=json.loads((directory/'matrix-trace.json').read_text(encoding='utf-8-sig'))
-        inspect_matrix(data,run['solver'],run['assemblyMvid'],n)
+        inspect_matrix(data,run['solver'],run['assemblyMvid'],n,run=run)
         errors.extend(verify_trace(data,scenario,fixture,run,regions,evidence))
     return errors
