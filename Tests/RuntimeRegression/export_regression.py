@@ -20,7 +20,7 @@ ROOT_FILES = ('launcher.json', 'ao-regression.marker', 'baseline.txt', 'fixture-
 SETTINGS = ('fixture', 'profile', 'warmup', 'measure', 'roomWidth', 'roomHeight',
             'corridorLength', 'corridorWidth', 'ductPressurePa', 'lobePressureDifferencePa',
             'geometryVersion', 'ventSchedule', 'doorSchedule', 'grillePort', 'grilleSchedule',
-            'ductSchedule', 'fanSchedule', 'matrixTrace')
+            'ductSchedule', 'fanSchedule', 'matrixTrace', 'jacobiSweeps', 'stiffnessDivisor')
 
 
 def read_json(path):

@@ -58,6 +58,14 @@ class ExportTests(unittest.TestCase):
         selected, _ = select(discover(self.root)[0])
         self.assertEqual(len(selected), 2)
 
+    def test_stiffness_levels_not_collapsed(self):
+        self.run_root(1, scenario='Default', jacobiSweeps=23, stiffnessDivisor=1)
+        self.run_root(2, scenario='Default', jacobiSweeps=23, stiffnessDivisor=64)
+        latest = self.run_root(3, scenario='Default', jacobiSweeps=23, stiffnessDivisor=64)
+        selected, _ = select(discover(self.root)[0])
+        self.assertEqual(len(selected), 2)
+        self.assertEqual(selected[-1]['directory'], latest)
+
     def test_all_runs_preserves_old_failures(self):
         self.run_root(1, status='aborted')
         self.run_root(2)

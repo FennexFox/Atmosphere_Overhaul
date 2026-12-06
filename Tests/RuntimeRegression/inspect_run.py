@@ -417,6 +417,17 @@ def main():
                                   allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
+            if launch.get('jacobiSweeps') is not None:
+                from inspect_special import inspect_jacobi
+                errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
+            if launch.get('stiffnessDivisor') is not None:
+                from inspect_stiffness import inspect_stiffness
+                extra, peak = inspect_stiffness(launch, read_json(a.directory / 'matrix-trace.json'))
+                errors.extend(extra)
+                if peak is not None:
+                    print(f'Stiffness probe: max Y_ii/d = {peak:.9g}; scalar boundary = 9')
+                    if peak <= 9:
+                        warnings.append('Calibration only: stiffness boundary not exceeded.')
         else:
             warnings.append('No independent launcher request supplied.')
         expected_fixture = a.expect_fixture or (launch['fixture'] if launch is not None else None)

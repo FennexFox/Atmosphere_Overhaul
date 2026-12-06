@@ -110,6 +110,9 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly double[] Ys;
         internal readonly double[] F0s, Fs, FRecorded, PortEvalUnits;
         internal double PaPerUnit = 1, FPerQ = 1;
+        // Isolated R14-C only. Scale passive impedance before factorisation;
+        // do not modify the exported affine matrix independently of the network.
+        internal int RegressionImpedanceDivisor = 1;
         internal bool Prepared, Recorded;
         internal double LastDt = 1;
 
@@ -438,6 +441,18 @@ namespace AtmosphereOverhaul.Simulation
             LastDt = dt = Math.Max(1e-4, dt);
             PaPerUnit = paPerUnit; FPerQ = fPerQ;
             int size = Width * Height;
+            int impedanceDivisor = RegressionImpedanceDivisor;
+            if (impedanceDivisor != 1)
+            {
+                if (impedanceDivisor < 1 || impedanceDivisor > 1024 || Skies.Length != 0)
+                    throw new InvalidOperationException("Invalid isolated passive duct impedance experiment.");
+                for (int f = 0; f < Fans.Length; f++)
+                    if (FanSpeed[f] != 0 || fanSigma[f] != 0)
+                        throw new InvalidOperationException("Stiffness experiment requires a stopped fan.");
+                for (int g = 0; g < Grilles.Length; g++)
+                    if (!Grilles[g].Floor)
+                        throw new InvalidOperationException("Stiffness experiment requires floor grilles.");
+            }
 
             for (int g = 0; g < Grilles.Length; g++)
             {
@@ -455,6 +470,7 @@ namespace AtmosphereOverhaul.Simulation
                 double d = GrilleOpening[g];
                 double k = GrilleLoss / (d * d) * RhoStd * RhoStd / (2 * rho * Area * Area);
                 double inertia = RhoStd * GrilleLength / Area / dt;
+                if (impedanceDivisor != 1) { k /= impedanceDivisor; inertia /= impedanceDivisor; }
                 double q0 = GrilleQ[g];
                 double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(grilleQPrev[g])), MinSpeed * Area * rho / RhoStd);
                 double z = inertia + k * a0;
@@ -508,6 +524,7 @@ namespace AtmosphereOverhaul.Simulation
                 double kSum = FanBodyLoss * ChainFanCount[c];
                 double k = kSum * RhoStd * RhoStd / (2 * rho * Area * Area);
                 double inertia = RhoStd * ChainLength[c] / Area / dt;
+                if (impedanceDivisor != 1) { k /= impedanceDivisor; inertia /= impedanceDivisor; }
                 double q0 = ChainQ[c];
                 double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(chainQPrev[c])), MinSpeed * Area * rho / RhoStd);
                 double z = inertia + k * a0;

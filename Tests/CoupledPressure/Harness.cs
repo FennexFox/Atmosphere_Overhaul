@@ -91,7 +91,7 @@ namespace AtmosphereOverhaul.Simulation
         // numerical tests keep the optional observer disabled; the new Python
         // checker has separate synthetic tests and the real trace needs runtime verification.
         private object MatrixTraceBefore(string kind, int sweep) => null;
-        private void MatrixTraceAfter(object trace) {}
+        private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
         private int records;
         private void DuctsEndSolve(float[] p)
         {

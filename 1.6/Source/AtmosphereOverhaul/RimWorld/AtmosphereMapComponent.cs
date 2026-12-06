@@ -924,6 +924,13 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
                 AtmosphereTuningManager.ApplyScaledSettings(settings, AtmosphereOverhaulSettings.SimulationIntervalTicks, currentTick);
+                // An isolated, opted-in replay only; do not edit global tuning or saved settings.
+                if (regressionJacobiSweeps > 0)
+                {
+                    settings.CompressibleSolver = 0f;
+                    settings.CompressibleAdaptive = 0f;
+                    settings.PressureIterations = regressionJacobiSweeps;
+                }
                 Vector2 currentAmbientWind = GetAmbientWind();
                 settings.AmbientWindSpeed = currentAmbientWind.x;
                 settings.AmbientWindNorthSpeed = currentAmbientWind.y;

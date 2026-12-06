@@ -144,6 +144,7 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append(",\"paPerUnit\":"); MatrixTraceNumber(b, net.PaPerUnit);
                 b.Append(",\"fPerQ\":"); MatrixTraceNumber(b, net.FPerQ);
                 b.Append(",\"ambientPa\":"); MatrixTraceNumber(b, AmbientSurfacePressurePa);
+                b.Append(",\"stiffnessDivisor\":").Append(net.RegressionImpedanceDivisor);
                 b.Append(",\"dt\":"); MatrixTraceNumber(b, net.LastDt);
                 b.Append(",\"nozzleCount\":").Append(nozzlePumps.Count).Append(",\"ductComponents\":").Append(net.ComponentCount)
                     .Append(",\"ductNodes\":").Append(net.NodeCount).Append(",\"basisSkip\":"); MatrixTraceString(b, skip);

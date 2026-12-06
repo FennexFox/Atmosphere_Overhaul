@@ -185,6 +185,9 @@ namespace AtmosphereOverhaul.RimWorld
             // Progress I/O precedes activation of the measurement instruments.
             WriteRegressionProgress(r, "measurement");
             r.StartContext = CaptureProfileContext();
+            if (regressionJacobiSweeps > 0 && (r.StartContext.PressureIterations != regressionJacobiSweeps
+                || r.StartContext.CompressibleSolver >= 0.5f || r.StartContext.CompressibleAdaptive >= 0.5f))
+                throw new InvalidOperationException("Jacobi replay settings differ from request.");
             r.StartTick = r.StartContext.GameTick;
             if (r.Profile == LocalAtmosphereProfileMode.Off)
             {
@@ -374,6 +377,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"warmupTarget\":").Append(r.Window.WarmupTarget).Append(",\"warmupCompleted\":").Append(r.Window.WarmupCompleted)
                     .Append(",\"measurementTarget\":").Append(r.Window.MeasureTarget).Append(",\"measurementCompleted\":").Append(r.Window.MeasuredCompleted)
                     .Append(",\"pressureIterations\":").Append(r.StartContext.PressureIterations)
+                    .Append(",\"jacobiConfigured\":").Append(r.StartContext.CompressibleSolver < 0.5f ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks).Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
@@ -385,6 +389,7 @@ namespace AtmosphereOverhaul.RimWorld
             finally
             {
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
+                regressionJacobiSweeps = 0;
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, default(LocalAtmosphereProfileContext));
             }
         }

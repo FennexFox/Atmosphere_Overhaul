@@ -19,6 +19,8 @@ namespace AtmosphereOverhaul.RimWorld
         private static readonly string autoRegressionRoot = Environment.GetEnvironmentVariable("AO_REGRESSION_ROOT");
         private static bool autoRegressionAttempted;
         private RegressionFixture autoFixture;
+        // Instance-local, assigned only after isolated replay startup checks.
+        private int regressionJacobiSweeps;
         private string fixtureScenario = "Default";
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
@@ -84,6 +86,20 @@ namespace AtmosphereOverhaul.RimWorld
                 gasManager.ApplyPendingDuctGasIfIdle();
                 if (gasManager.HasPendingDuctGas) throw new InvalidOperationException("Duct gas batch is still pending.");
                 if (simulationTask != null || patchSimulationTask != null) throw new InvalidOperationException("Simulation task remains pending.");
+                string jacobiRequest = Environment.GetEnvironmentVariable("AO_REGRESSION_JACOBI_SWEEPS");
+                if (!string.IsNullOrEmpty(jacobiRequest) && jacobiRequest != "0")
+                {
+                    int sweeps = ReadRegressionInt("AO_REGRESSION_JACOBI_SWEEPS", 1, 64);
+                    int cycles = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, 40);
+                    if (!replay || Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION") != "run"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") != "Default"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly"
+                        || sweeps % 8 == 0 || cycles * ((sweeps + 7) / 8) > 120)
+                        throw new InvalidOperationException("Unsupported Jacobi regression request.");
+                    regressionJacobiSweeps = sweeps;
+                }
                 EnsureEngine(); RefreshRuntimeSettings();
                 if (settings.CompressiblePressure <= 0f || temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling
                     || LocalAtmosphereEngine.DiagnoseCompressibleSolve)
@@ -103,6 +119,22 @@ namespace AtmosphereOverhaul.RimWorld
                 string operation = Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION");
                 bool preparing = operation == "prepare";
                 bool preparedReplay = operation == "run";
+                int stiffnessDivisor = 1;
+                string stiffnessRequest = Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR");
+                if (!string.IsNullOrEmpty(stiffnessRequest) && stiffnessRequest != "0")
+                {
+                    stiffnessDivisor = ReadRegressionInt("AO_REGRESSION_STIFFNESS_DIVISOR", 1, 1024);
+                    if (!preparedReplay || !replay || !autoFixture.MultiDuctRoom || regressionJacobiSweeps != 23
+                        || measure != 1 || warmup != 0
+                        || ReadRegressionInt("AO_REGRESSION_DUCT_PRESSURE_PA", 1, 4000) != 1
+                        || ReadRegressionInt("AO_REGRESSION_LOBE_PRESSURE_DIFFERENCE_PA", 1, 4000) != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FAN_SCHEDULE") != "0:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_SCHEDULE") != "0:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DOOR_SCHEDULE") != "0:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_SCHEDULE") != "0:1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DUCT_SCHEDULE") != "0:1")
+                        throw new InvalidOperationException("Unsupported isolated stiffness experiment.");
+                }
                 fixtureScenario = Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") ?? "Default";
                 if (!new[] { "Default", "R09", "R10", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero" }.Contains(fixtureScenario)
                     || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || solver == ExperimentalDuctSolverMode.RhsOnly)))
@@ -188,6 +220,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if (autoFixture.MultiDuctRoom)
                 {
                     fixtureFanNetwork = ductNetwork;
+                    if (fixtureFanNetwork == null) throw new InvalidOperationException("Missing fixture duct network.");
+                    fixtureFanNetwork.RegressionImpedanceDivisor = stiffnessDivisor;
                     fixtureFanCommand = 0;
                     fixtureFanRows.Add("cycle,gameTick,commandPercent,sampledSpeed,spinFraction,fanHeadPa,fanFlowM3s,chainStandardFlow,fanWatts");
                 }
@@ -212,6 +246,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
+                regressionJacobiSweeps = 0;
                 File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8);
             }
         }
@@ -719,6 +754,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
         private void ClearFixtureFan()
         {
+            if (fixtureFanNetwork != null) fixtureFanNetwork.RegressionImpedanceDivisor = 1;
             fixtureFanRows.Clear(); fixtureFanSchedule = null; fixtureFanNetwork = null; fixtureFanCommand = 0;
             fixtureVentRows.Clear(); fixtureVentSchedule = null; fixtureVentOpen = false;
             fixtureScenarioRows.Clear(); fixtureThermoRows.Clear(); fixtureScenario = "Default";
