@@ -436,6 +436,17 @@ def main():
                     print('Frozen pressure reference:', json.dumps(inspect_root(a.directory.parent), allow_nan=False))
                 except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
                     errors.append('Frozen pressure reference: ' + str(ex))
+        if run.get('frozenCoupled', False) or (launch is not None and launch.get('frozenCoupled', False)):
+            if launch is None or launch.get('frozenCoupled') is not True or run.get('frozenCoupled') is not True:
+                errors.append('Frozen coupled requires matching independent launcher request')
+            else:
+                from inspect_frozen_coupled import inspect_root as inspect_coupled_root
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Frozen coupled requires original run-root launcher')
+                    print('Frozen coupled reference:', json.dumps(inspect_coupled_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Frozen coupled reference: ' + str(ex))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
             if launch.get('matrixTrace'):

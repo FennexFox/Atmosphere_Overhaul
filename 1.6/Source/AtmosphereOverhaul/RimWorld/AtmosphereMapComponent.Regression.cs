@@ -33,7 +33,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool MatrixTrace, FrozenPressure;
+            internal bool MatrixTrace, FrozenPressure, FrozenCoupled;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
@@ -215,7 +215,16 @@ namespace AtmosphereOverhaul.RimWorld
                     foreach (var c in autoFixture.Corridor) cells.Add(FixtureIndex(c));
                     cells.Sort();
                     r.FrozenPressure = true;
-                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray());
+                    r.FrozenCoupled = Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1";
+                    int[] ductCells = null;
+                    if (r.FrozenCoupled)
+                    {
+                        var duct = new List<int>();
+                        foreach (var c in autoFixture.DuctRoom) duct.Add(FixtureIndex(c));
+                        duct.Sort();
+                        ductCells = duct.ToArray();
+                    }
+                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray(), ductCells);
                 }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
@@ -406,6 +415,9 @@ namespace AtmosphereOverhaul.RimWorld
                         string runId = System.IO.Directory.GetParent(r.Directory).Name;
                         File.WriteAllText(Path.Combine(r.Directory, "frozen-pressure.json"),
                             r.Engine.ExportFrozenPressure(runId, map.uniqueID, tick), Encoding.UTF8);
+                        if (r.FrozenCoupled)
+                            File.WriteAllText(Path.Combine(r.Directory, "frozen-coupled.json"),
+                                r.Engine.ExportFrozenCoupled(runId, map.uniqueID, tick), Encoding.UTF8);
                     }
                 }
                 if (r.StartTick >= 0)
@@ -443,6 +455,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
+                if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
                 b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);

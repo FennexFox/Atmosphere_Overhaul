@@ -158,6 +158,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (s == null) { result.Reason = skip; return result; }
                 result.Groups = s.Groups.Length;
                 double[] before = EvaluateCoupledCoarseResidual(net, s);
+                FrozenCoupledBefore(s, before);
                 if (captureGroups)
                 {
                     result.DiagnosticGroups = new CoupledDiagnosticGroup[s.Groups.Length];

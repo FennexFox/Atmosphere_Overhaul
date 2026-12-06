@@ -11,15 +11,18 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int StartTick, Solves, Sweeps;
             internal bool Enabled = true;
-            internal int[] Cells, Ports;
+            internal int[] Cells, Ports, DuctCells;
+            internal double[][] DuctPhysicalFaces;
+            internal readonly System.Collections.Generic.List<string> CoupledSnapshots = new System.Collections.Generic.List<string>();
             internal string Error, Path;
             internal double[][] PhysicalFaces, Before, After;
             internal double Dt, Acceleration, H, ToSolver, Ambient, Reference;
         }
         private FrozenPressureSession frozenPressure;
-        internal void StartFrozenPressure(int tick, int[] cells)
+        internal void StartFrozenPressure(int tick, int[] cells, int[] ductCells = null)
         {
-            frozenPressure = new FrozenPressureSession { StartTick = tick, Cells = (int[])cells.Clone() };
+            frozenPressure = new FrozenPressureSession { StartTick = tick, Cells = (int[])cells.Clone(),
+                DuctCells = ductCells == null ? null : (int[])ductCells.Clone() };
         }
         internal void StopFrozenPressure() { if (frozenPressure != null) frozenPressure.Enabled = false; }
 
@@ -54,6 +57,7 @@ namespace AtmosphereOverhaul.Simulation
                     int i = s.Cells[k];
                     s.PhysicalFaces[k] = new double[] { FaceOpenX[i - 1], FaceOpenX[i], FaceOpenZ[i - Width], FaceOpenZ[i] };
                 }
+                FrozenCoupledPhysical(s);
             }
             catch (Exception ex) { FrozenFail(s, ex); }
         }
@@ -78,6 +82,7 @@ namespace AtmosphereOverhaul.Simulation
                 s.Dt = dt; s.Acceleration = acceleration; s.H = h; s.ToSolver = toSolver;
                 s.Ambient = AmbientSurfacePressurePa; s.Reference = standard;
                 s.Before = FrozenReadRows(s);
+                FrozenCoupledSnapshot(s, "initial", 0, null, null, null);
             }
             catch (Exception ex) { FrozenFail(s, ex); }
         }
@@ -91,6 +96,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (AmbientSurfacePressurePa != s.Ambient) throw new InvalidOperationException("Ambient changed inside solve.");
                 s.Path = path.ToString(); s.Sweeps = LastSolveSweeps;
                 s.After = FrozenReadRows(s);
+                FrozenCoupledSnapshot(s, "final", LastSolveSweeps, null, null, null);
             }
             catch (Exception ex) { FrozenFail(s, ex); }
         }

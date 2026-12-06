@@ -151,6 +151,12 @@ namespace AtmosphereOverhaul.RimWorld
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
                     throw new InvalidOperationException("Unsupported isolated frozen pressure request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1"
+                    && (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") != "1"
+                        || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || autoFixture.RoomWidth != 12 || autoFixture.RoomHeight != 12
+                        || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1))
+                    throw new InvalidOperationException("FrozenCoupled requires the default C geometry and CoupledCoarse.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
