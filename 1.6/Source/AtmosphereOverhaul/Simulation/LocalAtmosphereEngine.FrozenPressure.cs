@@ -13,6 +13,7 @@ namespace AtmosphereOverhaul.Simulation
             internal bool Enabled = true;
             internal int[] Cells, Ports, DuctCells;
             internal double[][] DuctPhysicalFaces;
+            internal float[] SupportPhysicalX, SupportPhysicalZ;
             internal readonly System.Collections.Generic.List<string> CoupledSnapshots = new System.Collections.Generic.List<string>();
             internal string Error, Path;
             internal double[][] PhysicalFaces, Before, After;

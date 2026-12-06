@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        // E1b observation only in this increment. Do not call EnsureEnclosures
+        // or rebuild a second basis for the audit: read the actual native arrays.
+        private void FrozenWriteAtmosphericSupport(StringBuilder b, FrozenPressureSession s, CoupledCoarseSystem system)
+        {
+            var net = Ducts;
+            if (net == null || !net.Prepared || system == null)
+                throw new InvalidOperationException("Missing prepared coupled operator.");
+            var ports = new List<int>();
+            foreach (var grille in net.Grilles) ports.Add(grille.Port); // Includes closed grilles.
+            var nozzles = new List<int>();
+            foreach (var pump in nozzlePumps)
+            {
+                nozzles.Add(pump.Inlet); nozzles.Add(pump.Outlet);
+                if (pump.InletCells != null) nozzles.AddRange(pump.InletCells);
+            }
+            // Check that the native basis map really describes its actual groups.
+            var basis = new int[Size];
+            for (int i = 0; i < Size; i++) basis[i] = -1;
+            for (int g = 0; g < system.Groups.Length; g++)
+                foreach (int c in system.Groups[g].Cells)
+                {
+                    if ((uint)c >= (uint)Size || basis[c] >= 0)
+                        throw new InvalidOperationException("Invalid native coupled group.");
+                    basis[c] = g;
+                }
+            if (system.GroupOf == null || system.GroupOf.Length != Size)
+                throw new InvalidOperationException("Missing native coupled group map.");
+            for (int i = 0; i < Size; i++)
+                if (basis[i] != system.GroupOf[i])
+                    throw new InvalidOperationException("Native coupled group map mismatch.");
+            var decisions = RestrictedAtmosphericSupport.Classify(Width, Height,
+                ObstacleMask, RoofMask, compAlpha, compBeta, compPn, compRhs, Pressure.Read,
+                FaceOpenX, FaceOpenZ, s.SupportPhysicalX, s.SupportPhysicalZ, chokeBaseX, chokeBaseZ,
+                enclosureOf, enclosureCells, enclosureStart, enclosureCount,
+                aggregateOf, aggregateCells, aggregateStart, aggregateCount, ports, nozzles, basis);
+            // Report all decisions; keep full cell/aggregate lists only for the
+            // two declared fixture enclosures. No unsupported region becomes PASS.
+            int isolated = enclosureOf[s.Cells[0]], duct = enclosureOf[s.DuctCells[0]];
+            if (isolated <= 0 || duct <= 0 || isolated == duct ||
+                !decisions[isolated-1].Eligible || decisions[duct-1].Eligible)
+                throw new InvalidOperationException("Unexpected fixture support classification.");
+            var selected = decisions[isolated-1].Cells;
+            if (selected.Length != s.Cells.Length)
+                throw new InvalidOperationException("Isolated support count mismatch.");
+            for (int i = 0; i < selected.Length; i++)
+                if (selected[i] != s.Cells[i]) throw new InvalidOperationException("Isolated support membership mismatch.");
+            b.Append(",\"supportAudit\":{\"isolatedEnclosure\":").Append(isolated)
+                .Append(",\"ductEnclosure\":").Append(duct).Append(",\"decisions\":[");
+            for (int j = 0; j < decisions.Length; j++)
+            {
+                if (j > 0) b.Append(',');
+                var d = decisions[j];
+                b.Append("{\"enclosure\":").Append(d.Enclosure).Append(",\"reason\":");
+                MatrixTraceString(b, d.Reason);
+                if (d.Enclosure == isolated)
+                {
+                    b.Append(",\"cells\":"); MatrixTraceArray(b, d.Cells.Length, k => d.Cells[k]);
+                    b.Append(",\"aggregates\":[");
+                    for (int g = 0; g < d.Aggregates.Length; g++)
+                    {
+                        if (g > 0) b.Append(',');
+                        var cells = d.Aggregates[g];
+                        MatrixTraceArray(b, cells.Length, k => cells[k]);
+                    }
+                    b.Append(']');
+                }
+                b.Append('}');
+            }
+            b.Append("]}");
+        }
+    }
+}

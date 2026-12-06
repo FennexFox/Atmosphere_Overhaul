@@ -13,6 +13,8 @@ namespace AtmosphereOverhaul.Simulation
         private void FrozenCoupledPhysical(FrozenPressureSession s)
         {
             if (s.DuctCells == null) return;
+            s.SupportPhysicalX = (float[])FaceOpenX.Clone();
+            s.SupportPhysicalZ = (float[])FaceOpenZ.Clone();
             if (s.Cells.Length + s.DuctCells.Length > FrozenCoupledMaxCells ||
                 s.DuctCells.Length != 35 || s.Ports.Length != 2 || Ducts.Skies.Length != 0)
                 throw new InvalidOperationException("Unsupported frozen coupled geometry.");
@@ -104,6 +106,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 b.Append("],\"coarseMatrix\":"); MatrixTraceMatrix(b, system.Matrix);
                 b.Append(",\"projectedResidual\":"); MatrixTraceArray(b, residual.Length, i => residual[i]);
+                FrozenWriteAtmosphericSupport(b, s, system);
             }
             if (result.HasValue)
             {
