@@ -415,6 +415,13 @@ def main():
         scenario = launch.get('scenario', 'Default') if launch is not None else run.get('scenario', 'Default')
         errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive or scenario == 'R09',
                                   allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'))
+        if run.get('temporalProbe', False) or (launch is not None and launch.get('temporalProbe', False)):
+            if launch is None:
+                errors.append('Temporal probe requires independent launcher request')
+            else:
+                from inspect_temporal import inspect_temporal
+                errors.extend(inspect_temporal(run, launch, read_json(a.directory / 'simulation-observation.json'),
+                                               read_json(a.directory / 'fixture.json')))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
             if launch.get('jacobiSweeps') is not None:

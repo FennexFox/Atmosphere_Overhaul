@@ -6,7 +6,7 @@ using Verse;
 
 namespace AtmosphereOverhaul.Simulation.Patches
 {
-        public sealed class TemporalPatchManager
+        public sealed partial class TemporalPatchManager
     {
         private readonly int width, height, size;
         private BitArray detectionSeeds;
@@ -240,11 +240,14 @@ namespace AtmosphereOverhaul.Simulation.Patches
                 step.AmbientRelativeHumidity = coarseSettings.AmbientRelativeHumidity;
                 domain.Advance(step, global, ticks, sunPower, meanOutdoorTemperature);
                 afterFineStep?.Invoke(ticks);
+                ObserveRegression("fine_step_completed", "temporal", domain.SimulationTick,
+                    elapsedTicks: ticks, sweeps: step.PressureIterations);
                 if (domain.CollectWarningBandExpansionSeeds(queuedExpansionSeeds,
                     step.TimeStep, step.PatchCflLimitCells))
                 { queuedExpansionHasAny = true; queuedExpansionChangesTopology = true; }
             }
             Publish();
+            ObserveRegression("fine_publish", "temporal", domain.SimulationTick, snapshot: true);
             }
         }
 
@@ -293,6 +296,7 @@ namespace AtmosphereOverhaul.Simulation.Patches
         {
             if (domain == null) return;
             domain.MergeIntoGlobal(global);
+            ObserveRegression("merge_completed", "temporal", domain.SimulationTick);
         }
 
         public void RebaseAfterGlobalProjection(LocalAtmosphereEngine global, int synchronizationTick)
@@ -304,6 +308,7 @@ namespace AtmosphereOverhaul.Simulation.Patches
             lastSynchronizedTick = synchronizationTick;
             configuredSubstepTicks = pendingSubstepTicks;
             Publish(completedCadence);
+            ObserveRegression("rebase_completed", "temporal", synchronizationTick, snapshot: true);
         }
 
         public void AfterGlobalSnapshotPublished()

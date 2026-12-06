@@ -12,8 +12,9 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         // Debug-only, main-thread, process-local. The native profiler is global,
-        // so this first harness deliberately accepts only one active map and
-        // excludes temporal/subcycled workloads. No state is scribed.
+        // so this harness accepts only one active map. Temporal domains are
+        // allowed only in the explicit isolated numerical probe; no subcycling.
+        // No state is scribed.
         private static AtmosphereMapComponent regressionOwner;
         private RegressionRun regressionRun;
         private bool regressionLastCycleSucceeded;
@@ -109,6 +110,10 @@ namespace AtmosphereOverhaul.RimWorld
                 var transition = r.Window.AfterCompletion(regressionLastCycleSucceeded);
                 if (autoFixture != null && r.Profile == LocalAtmosphereProfileMode.Off && r.Window.MeasuredCompleted > previousMeasured)
                 {
+                    if (regressionTemporalProbe)
+                        lock (engineLock)
+                            temporalPatchManager.ObserveRegression("synchronized", "global", lastSynchronizedSimulationTick,
+                                elapsedTicks: lastCompletedSimulationElapsedGameTicks, cycle: r.Window.MeasuredCompleted, snapshot: true);
                     if (r.LegacyTrace != null) CaptureLegacySolve(r);
                     CaptureFixtureRows(r.Window.MeasuredCompleted);
                 }
@@ -165,7 +170,10 @@ namespace AtmosphereOverhaul.RimWorld
         {
             return r != null && Prefs.DevMode && r.Engine == engine && Find.CurrentMap == map
                 && Find.Maps != null && Find.Maps.Count == 1 && settings.CompressiblePressure > 0f
-                && !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling
+                && !temporalPatchManager.UseGlobalSubcycling && !regressionTemporalFault
+                && (!temporalPatchManager.Active || regressionTemporalProbe)
+                && (!regressionTemporalProbe || (settings.EnableTemporalPatches > 0f
+                    && settings.PatchSubstepTicks == 3 && settings.PatchActivationIntervalTicks == 6))
                 && !LocalAtmosphereEngine.DiagnoseCompressibleSolve
                 && r.Engine.ActiveCoupledDiagnosticsIdentity == r.DiagnosticIdentity
                 && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
@@ -189,6 +197,7 @@ namespace AtmosphereOverhaul.RimWorld
                 || r.StartContext.CompressibleSolver >= 0.5f || r.StartContext.CompressibleAdaptive >= 0.5f))
                 throw new InvalidOperationException("Jacobi replay settings differ from request.");
             r.StartTick = r.StartContext.GameTick;
+            StartRegressionTemporalObservation();
             if (r.Profile == LocalAtmosphereProfileMode.Off)
             {
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
@@ -338,6 +347,16 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Regression failure detail export failed: " + ex); }
                 }
+                if (regressionObservation != null)
+                {
+                    lock (engineLock)
+                    {
+                        temporalPatchManager.RegressionObservation = null;
+                        File.WriteAllText(Path.Combine(r.Directory, "simulation-observation.json"),
+                            regressionObservation.Export(map.uniqueID, map.Size.x, map.Size.z,
+                                typeof(AtmosphereMapComponent).Assembly.ManifestModule.ModuleVersionId.ToString("D")), Encoding.UTF8);
+                    }
+                }
                 r.Engine.StopCoupledDiagnostics();
                 if (r.MatrixTrace)
                 {
@@ -378,6 +397,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"measurementTarget\":").Append(r.Window.MeasureTarget).Append(",\"measurementCompleted\":").Append(r.Window.MeasuredCompleted)
                     .Append(",\"pressureIterations\":").Append(r.StartContext.PressureIterations)
                     .Append(",\"jacobiConfigured\":").Append(r.StartContext.CompressibleSolver < 0.5f ? "true" : "false")
+                    .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks).Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
@@ -390,6 +410,10 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 regressionJacobiSweeps = 0;
+                regressionTemporalProbe = false;
+                regressionTemporalFault = false;
+                regressionObservation = null;
+                if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, default(LocalAtmosphereProfileContext));
             }
         }

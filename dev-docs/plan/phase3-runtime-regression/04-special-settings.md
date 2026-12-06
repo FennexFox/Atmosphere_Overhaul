@@ -2,8 +2,9 @@
 
 Status: R14-A/B runtime dispatch and schedule PASS; R14-C controlled probe
 reproduced a numerical stability FAIL at divisor 128. See [04-stiff-port](04-stiff-port.md).
-Stop escalation; the scalar kappa > 9 regime remains NOT RUN. R13 is deferred
-to a separate increment with temporal-domain instrumentation.
+Stop escalation; the scalar kappa > 9 regime remains NOT RUN. R13 is a separate
+increment; see [05-temporal-compatibility](05-temporal-compatibility.md) for
+implementation and pending runtime verification.
 No changes to pressure equations, coarse eligibility or relaxation.
 
 ## R14: nonmultiple-of-eight Jacobi budget

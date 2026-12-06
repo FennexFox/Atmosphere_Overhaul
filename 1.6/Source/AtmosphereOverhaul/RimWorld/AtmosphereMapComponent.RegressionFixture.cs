@@ -209,6 +209,7 @@ namespace AtmosphereOverhaul.RimWorld
                     Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Prepared fixture identity/hash mismatch.");
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
+                EnableRegressionTemporalProbe();
                 InitializeFixtureAir(autoFixture, false);
                 WriteFixtureDescription(autoFixture);
                 File.WriteAllText(Path.Combine(root, "fixture-replay-confirmed.txt"), saved.ToString(), Encoding.UTF8);
@@ -247,6 +248,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 regressionJacobiSweeps = 0;
+                regressionTemporalProbe = false;
                 File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), ex.ToString(), Encoding.UTF8);
             }
         }

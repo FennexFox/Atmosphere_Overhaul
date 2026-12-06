@@ -20,6 +20,7 @@ param(
     [string]$DuctSchedule = '0:1',
     [ValidateSet('Default','R09','R10','R11Sky','R11Open','R12Inlet','R12Outlet','R12Zero')][string]$Scenario = 'Default',
     [switch]$MatrixTrace,
+    [switch]$TemporalProbe,
     [ValidateRange(1,64)][int]$JacobiSweeps,
     [ValidateRange(1,1024)][int]$StiffnessDivisor,
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\RimWorld',
@@ -102,6 +103,9 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+if ($TemporalProbe -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'C' -or $Scenario -notin @('R09','R10') -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly' -or $Warmup -ne 0 -or $Measure -lt 2 -or $Measure -gt 40 -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0)) {
+    throw 'TemporalProbe requires prepared C R09/R10, Legacy or CoupledCoarse, numerical zero-warmup replay, 2-40 cycles, no Jacobi/stiffness override.'
+}
 if ($PSBoundParameters.ContainsKey('StiffnessDivisor')) {
     if ($PrepareFixture -or $Fixture -notin @('B','B2') -or $Scenario -ne 'Default' -or $JacobiSweeps -ne 23 -or $Measure -ne 1 -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1') {
         throw 'StiffnessDivisor requires a prepared B/B2, JacobiSweeps 23, Measure 1, both pressure seeds 1 Pa, stopped fan, and stationary default topology.'
@@ -155,7 +159,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -190,12 +194,14 @@ try {
         $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; ductPressurePa=$DuctPressurePa; lobePressureDifferencePa=$LobePressureDifferencePa; geometryVersion=$(if ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($JacobiSweeps -gt 0) { $launch['jacobiSweeps'] = $JacobiSweeps }
         if ($StiffnessDivisor -gt 0) { $launch['stiffnessDivisor'] = $StiffnessDivisor }
+        if ($TemporalProbe) { $launch['temporalProbe'] = $true }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
         $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SCENARIO=$Scenario;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$Measure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
         $vals['JACOBI_SWEEPS'] = $JacobiSweeps
         $vals['STIFFNESS_DIVISOR'] = $StiffnessDivisor
+        $vals['TEMPORAL_PROBE'] = $(if ($TemporalProbe) { '1' } else { '0' })
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')
