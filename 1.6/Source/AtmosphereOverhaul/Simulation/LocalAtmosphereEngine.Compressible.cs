@@ -130,7 +130,9 @@ namespace AtmosphereOverhaul.Simulation
             return SealedPressurePa != null ? SealedPressurePa[i] + PressureOddityPa[i] : 0f;
         }
 
-                private void UpdatePressureMode(LocalAtmosphereSettings settings)
+        // The isolated regression fixture also needs this transition before
+        // seeding a neutral field, without advancing a simulation cycle.
+        internal void UpdatePressureMode(LocalAtmosphereSettings settings)
         {
             bool want = settings.CompressiblePressure > 0f;
             if (StoredPressurePa == null) StoredPressurePa = new float[Size];

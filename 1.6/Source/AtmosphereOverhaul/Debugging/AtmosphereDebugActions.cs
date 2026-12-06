@@ -91,6 +91,36 @@ namespace AtmosphereOverhaul.Debugging
             catch (System.Exception ex) { Log.Warning("[AtmosphereOverhaul] Coupled diagnostics export failed: " + ex.Message); }
         }
 
+        [DebugAction(Category, "Regression: numerical 100 cycles (no warm-up)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RegressionNumericalShort()
+        {
+            CurrentComponent()?.ArmRegressionWindow(LocalAtmosphereProfileMode.Off, 0, 100);
+        }
+
+        [DebugAction(Category, "Regression: numerical 400 cycles (no warm-up)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RegressionNumerical()
+        {
+            CurrentComponent()?.ArmRegressionWindow(LocalAtmosphereProfileMode.Off, 0, 400);
+        }
+
+        [DebugAction(Category, "Regression: Summary 100 warm-up + 400 cycles", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RegressionSummary()
+        {
+            CurrentComponent()?.ArmRegressionWindow(LocalAtmosphereProfileMode.Summary, 100, 400);
+        }
+
+        [DebugAction(Category, "Regression: Detailed 100 warm-up + 400 cycles", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RegressionDetailed()
+        {
+            CurrentComponent()?.ArmRegressionWindow(LocalAtmosphereProfileMode.Detailed, 100, 400);
+        }
+
+        [DebugAction(Category, "Regression: cancel and export partial evidence", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RegressionCancel()
+        {
+            AtmosphereMapComponent.CancelRegressionWindow();
+        }
+
         [DebugAction(Category, "Local: profiler off", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void ProfilerOff()
         {

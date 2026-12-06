@@ -26,6 +26,16 @@ namespace AtmosphereOverhaul.Simulation
             if (session != null) session.Enabled = false;
         }
 
+        // A debug harness can detect replacement or stopping of its session.
+        internal object ActiveCoupledDiagnosticsIdentity
+        {
+            get
+            {
+                var session = Volatile.Read(ref coupledDiagnosticSession);
+                return session != null && session.Enabled ? session : null;
+            }
+        }
+
         internal string ExportCoupledDiagnostics(int mapId, int tick)
         {
             var session = Volatile.Read(ref coupledDiagnosticSession);

@@ -1,6 +1,12 @@
 # Phase 3 — Controlled runtime regression
 
-Status: planned. No new runtime tests or solver changes are claimed here.
+Status: entry harness implemented and exercised on RimWorld 1.7.5028 rev893;
+final launcher/checker hardening and commit checks pending. Prepared A/C,
+repeat replay, warm-up/measurement, progress and 4 kPa smoke evidence are recorded
+in [01-validation](01-validation.md). See [01-runtime-harness](01-runtime-harness.md)
+and [usage](../../../Tests/RuntimeRegression/README.md). Phase 2 merged into
+`develop` at `f46bc2013edd7182094cce39f3a6e3184e088c13`. No R01–R14 scenario
+PASS or solver change is claimed by this increment.
 
 ## Goal and dependencies
 
@@ -35,6 +41,27 @@ Use the frozen native reference revision as a comparison path for later phases.
 5. Run matched warm-up and fixed-window Summary/Detailed performance sessions
    with numerical diagnostics disabled; report separately by mode and workload.
    Use median/mean/tails, allocation and path counts; repeat to quantify noise.
+
+## Automation increment and follow-up sequence
+
+The first increment combines a single-map completed-cycle state machine,
+isolated Quicktest/explicit replay launcher, and initial A/C generated fixtures.
+Prepare the fixture once, save neutral geometry and a hash-bound sidecar, then
+reload that exact fixture in each measurement process; never reconstruct on
+measurement replay. The neutral initialization is not a steady-state proof.
+C has two large sealed lobes joined by a parametrized narrow open corridor,
+with an independent duct room on the same engine. The default duct/exterior
+port pressure difference and A/B difference are each 200 Pa; both are
+configurable, with a separate opt-in 4000 Pa duct stress case for R01.
+The initial A/C harness functionality has been exercised; complete the final
+commit checks before expanding. The rest of the sequence is B/multiple duct
+rooms and scripted actions; no-duct/open and mixed-region diagnostics;
+nozzle/temporal/Jacobi and stiffness; controlled performance; consolidated
+scenario report and Phase 3.5 requirements. Keep measurement instrumentation
+separate from numerical algorithms and do not mark scenarios complete solely
+from a successfully exported window. The new launcher does not yet support
+all scenarios or freeze external world/pawn behavior. The next increment should add matched basic duct controls and scripted events;
+retain separate numerical and timing windows.
 
 ## Gates and deliverables
 

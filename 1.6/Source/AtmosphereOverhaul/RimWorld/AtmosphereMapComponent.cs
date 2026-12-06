@@ -305,6 +305,7 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.TickWorkers(engine);
             CompleteFinishedPatchSimulation();
             CompleteFinishedSimulation();
+            if (regressionOwner != null && RegressionAfterSynchronization()) return;
 
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
@@ -328,13 +329,19 @@ namespace AtmosphereOverhaul.RimWorld
             windTransport.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             TickLocalForcings();
 
-            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning)
+            // A task may finish after the synchronization at the top of this
+            // tick. During a regression window it must be consumed (and its
+            // completion counted) before another launch can replace its handle.
+            // Keep the normal scheduler unchanged outside the test harness.
+            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning
+                && (regressionOwner == null || (simulationTask == null && patchSimulationTask == null)))
             {
                 RefreshRuntimeSettings();
                 if (masksDirty)
                 {
                     RebuildObstacleMask();
                 }
+                if (regressionOwner != null && !RegressionBeforeLaunch()) return;
                 PrepareTemperatureSources();
                 explosionSimulationRequested = false;
                 coarseSimulationPending = false;
@@ -360,6 +367,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        public override void MapComponentUpdate()
+        {
+            TryAutoRegression();
+        }
+
         public override void MapComponentDraw()
         {
             EnsureEngine();
@@ -368,6 +380,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapRemoved()
         {
+            if (regressionOwner == this) FinishRegression(false, "map_removed", false);
             GasRenderBudgetManager.ClearMap(map);
 
             AtmosphereOverhaul.Patches.AtmosphereComponentCache.Invalidate(map);
@@ -2487,7 +2500,8 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
             completedSteps++;
-            if (simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled)
+            regressionLastCycleSucceeded = simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled;
+            if (regressionLastCycleSucceeded)
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;
