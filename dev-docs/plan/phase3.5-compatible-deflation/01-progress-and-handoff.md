@@ -147,3 +147,15 @@ coefficient, topology, nozzle and transport ownership findings and the next
 bounded reference/instrumentation increment. No solver change, build, new
 DLL/fixture identity or runtime execution; B Native gates remain NOT RUN.
 C remains closed; no matrix disposition change, no automatic commit.
+
+## B02 coefficient epoch contract (2026-12-07)
+
+Remote HEAD still `25d426748a186b31340371a352b255503da33969`; patch assumes
+B01 already applied. [B02 contract and reference](phase-b-dynamic-topology/02-coefficient-epoch-contract.md)
+adds a diagnostic-only epoch/lease checker and a separate source-linked
+managed suite (four coefficient transition probes plus two identity/fault
+cases). Independent Python fixture preview 4/4 PASS; managed 6-case suite
+NOT RUN (no .NET in analysis container). No Native caller, solver change,
+DLL/fixture identity, Native evidence or matrix disposition change. Local
+worktree unavailable; apply to actual accumulated tree and run the managed
+suite before reviewing B03. C remains closed; no automatic commit.

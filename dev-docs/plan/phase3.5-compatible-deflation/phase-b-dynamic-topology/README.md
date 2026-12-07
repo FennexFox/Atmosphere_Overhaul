@@ -9,3 +9,8 @@ R01 and the controlled regression matrix; see the master plan scope amendment.
 B01 static audit: [dynamic operator and topology audit](01-dynamic-operator-audit.md).
 Next increment: source-linked coefficient epoch evidence and manufactured
 transition/rollback tests; no Native candidate trial or production change yet.
+
+B02 implementation prepared: [coefficient epoch contract and reference](02-coefficient-epoch-contract.md).
+Independent Python fixture preview 4/4 PASS; source-linked managed 6-case
+suite NOT RUN. Review that result before B03 Native integration. No solver
+path or Native gate change.
