@@ -508,6 +508,14 @@ def main():
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
                                launch['solver'], launch['assemblyMvid'], launch['measure'], run=run)
+                trace = read_json(a.directory / 'matrix-trace.json')
+                if launch.get('cBaseSweep') is True:
+                    from audit_c_base_coupling import validate_native_step
+                    print('C base sweep:', json.dumps(validate_native_step(trace, launch), allow_nan=False))
+                elif 'baseSweep' in trace:
+                    errors.append('Unexpected C base sweep without request')
+            elif launch.get('cBaseSweep'):
+                errors.append('C base sweep requires matrix trace')
             if launch.get('jacobiSweeps') is not None:
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))

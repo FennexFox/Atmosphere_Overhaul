@@ -92,6 +92,7 @@ namespace AtmosphereOverhaul.Simulation
         // Matrix trace needs real enclosure/duct topology. These existing linked
         // numerical tests keep the optional observer disabled; the new Python
         // checker has separate synthetic tests and the real trace needs runtime verification.
+        private void MatrixTraceCBaseSweep(bool before, float[] omega, float[] effectiveRhs) {}
         private object MatrixTraceBefore(string kind, int sweep) => null;
         private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
         private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}

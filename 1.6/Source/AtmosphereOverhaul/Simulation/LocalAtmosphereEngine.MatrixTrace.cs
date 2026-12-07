@@ -20,6 +20,9 @@ namespace AtmosphereOverhaul.Simulation
             internal int StartTick, SolvesStarted, Errors;
             internal bool Enabled = true;
             internal string LastError;
+            internal bool CBaseSweep;
+            internal int[] CBaseCells, CBaseHalo;
+            internal string CBaseBefore, CBaseAfter;
             internal Dictionary<string, int[]> Regions;
             internal readonly List<string> Corrections = new List<string>();
             internal readonly List<string> Solves = new List<string>();
@@ -35,7 +38,8 @@ namespace AtmosphereOverhaul.Simulation
 
         internal void StartMatrixTrace(int tick, Dictionary<string, int[]> regions = null)
         {
-            matrixTrace = new MatrixTraceSession { StartTick = tick, Regions = regions };
+            matrixTrace = new MatrixTraceSession { StartTick = tick, Regions = regions,
+                CBaseSweep = Environment.GetEnvironmentVariable("AO_REGRESSION_C_BASE_SWEEP") == "1" };
         }
 
         internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }
@@ -56,8 +60,14 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"errors\":").Append(s.Errors).Append(",\"lastError\":");
             MatrixTraceString(b, s.LastError);
             b.Append(",\"corrections\":[").Append(string.Join(",", s.Corrections)).Append("],\"solveEnds\":[")
-                .Append(string.Join(",", s.Solves)).Append("]}");
-            return b.ToString();
+                .Append(string.Join(",", s.Solves)).Append(']');
+            if (s.CBaseSweep)
+            {
+                b.Append(",\"baseSweep\":{\"schema\":\"ao.c.base-sweep.v1\",\"before\":")
+                    .Append(s.CBaseBefore ?? "null").Append(",\"after\":")
+                    .Append(s.CBaseAfter ?? "null").Append('}');
+            }
+            return b.Append('}').ToString();
         }
 
         private static void MatrixTraceString(StringBuilder b, string value)
@@ -124,6 +134,99 @@ namespace AtmosphereOverhaul.Simulation
                         y[net.ComponentGrilles[start + i], net.ComponentGrilles[start + j]] = net.Ys[off + i * count + j];
             }
             return y;
+        }
+
+        // Phase 3.5-C nominal probe. All grilles are included; the open
+        // outside atmosphere is NOT treated as a complete enclosure. Capture
+        // each 7x7 port patch and one stencil halo, plus old neighbours of halo
+        // cells, so red/black dependencies can be independently replayed.
+        // No solver writes, no extra sweep, no stiffness escalation.
+        private void MatrixTraceCBaseSweep(bool before, float[] omega, float[] effectiveRhs)
+        {
+            var session = matrixTraceSolve;
+            if (session == null || !session.Enabled || !session.CBaseSweep) return;
+            try
+            {
+                var net = Ducts;
+                if (session.SolvesStarted != 1 || net == null || !net.Prepared ||
+                    net.Grilles.Length != 2 || net.ComponentCount != 1 || net.Skies.Length != 0 ||
+                    net.RegressionImpedanceDivisor != 1 || nozzlePumps.Count != 0 ||
+                    effectiveRhs == null || effectiveRhs.Length != Size)
+                    throw new InvalidOperationException("C base sweep requires nominal passive two-port solve.");
+                for (int f = 0; f < net.Fans.Length; f++)
+                    if (net.FanSpeed[f] != 0 || net.RegressionFanSpin(f) != 0)
+                        throw new InvalidOperationException("C base sweep requires passive fans.");
+                var p = Pressure.Read;
+                if (before)
+                {
+                    if (session.CBaseBefore != null || session.CBaseAfter != null || LastSolveSweeps != 0)
+                        throw new InvalidOperationException("Duplicate C base sweep start.");
+                    var cells = new SortedSet<int>();
+                    foreach (var g in net.Grilles)
+                    {
+                        int c = g.Port, x = c % Width, z = c / Width;
+                        if (x < 5 || x >= Width - 5 || z < 5 || z >= Height - 5 || !g.Floor || ObstacleMask[c] <= 0f)
+                            throw new InvalidOperationException("C base sweep port boundary.");
+                        for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++)
+                        {
+                            int i = c + dz * Width + dx;
+                            if (ObstacleMask[i] > 0f) cells.Add(i);
+                        }
+                    }
+                    var halo = new SortedSet<int>();
+                    foreach (int c in cells)
+                    {
+                        int[] ns = { c - 1, c + 1, c - Width, c + Width };
+                        float[] ws = { FaceOpenX[c - 1], FaceOpenX[c], FaceOpenZ[c - Width], FaceOpenZ[c] };
+                        for (int j = 0; j < 4; j++) if (ws[j] != 0f && !cells.Contains(ns[j])) halo.Add(ns[j]);
+                    }
+                    if (cells.Count == 0 || cells.Count + halo.Count > 256)
+                        throw new InvalidOperationException("C base sweep support cap.");
+                    session.CBaseCells = new int[cells.Count]; cells.CopyTo(session.CBaseCells);
+                    session.CBaseHalo = new int[halo.Count]; halo.CopyTo(session.CBaseHalo);
+                }
+                else if (session.CBaseBefore == null || session.CBaseAfter != null || LastSolveSweeps != 1)
+                    throw new InvalidOperationException("Missing C base sweep start.");
+                for (int g = 0; g < net.Grilles.Length; g++)
+                    if (!net.GrilleIsOpen(g) || net.GrilleComponent[g] != 0 || Array.BinarySearch(session.CBaseCells, net.Grilles[g].Port) < 0)
+                        throw new InvalidOperationException("C base sweep port support changed.");
+                var b = new StringBuilder();
+                b.Append("{\"sweep\":").Append(LastSolveSweeps).Append(",\"method\":"); MatrixTraceString(b, omega == null ? "Jacobi" : "Sor");
+                b.Append(",\"ports\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.Grilles[g].Port);
+                b.Append(",\"Y\":"); MatrixTraceMatrix(b, MatrixTracePortMatrix(net));
+                b.Append(",\"F0\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.F0s[g]);
+                b.Append(",\"paPerUnit\":"); MatrixTraceNumber(b, net.PaPerUnit);
+                b.Append(",\"fPerQ\":"); MatrixTraceNumber(b, net.FPerQ);
+                b.Append(",\"flowRelaxation\":"); MatrixTraceNumber(b, CoupledDuctRhsRelaxation);
+                b.Append(",\"workingFlow\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.Fs[g]);
+                var exact = new double[net.Grilles.Length]; net.EvaluateFlows(p, exact, null);
+                b.Append(",\"exactFlow\":"); MatrixTraceArray(b, exact.Length, g => exact[g]);
+                b.Append(",\"recorded\":").Append(net.Recorded ? "true" : "false");
+                b.Append(",\"recordedFlow\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.FRecorded[g]);
+                b.Append(",\"recordedPressure\":"); MatrixTraceArray(b, net.Grilles.Length, g => net.PortEvalUnits[g]);
+                b.Append(",\"rows\":"); MatrixTraceCBaseRows(b, session.CBaseCells, p, omega, effectiveRhs);
+                b.Append(",\"halo\":"); MatrixTraceCBaseRows(b, session.CBaseHalo, p, omega, effectiveRhs);
+                string frame = b.Append('}').ToString();
+                if (frame.Length > 256 * 1024) throw new InvalidOperationException("C base sweep frame cap.");
+                if (before) session.CBaseBefore = frame; else session.CBaseAfter = frame;
+            }
+            catch (Exception ex) { MatrixTraceError(session, ex); }
+        }
+
+        private void MatrixTraceCBaseRows(StringBuilder b, int[] cells, float[] p, float[] omega, float[] effectiveRhs)
+        {
+            b.Append('[');
+            for (int k = 0; k < cells.Length; k++)
+            {
+                if (k != 0) b.Append(',');
+                int i = cells[k];
+                float fl = FaceOpenX[i - 1], fr = FaceOpenX[i], fd = FaceOpenZ[i - Width], fu = FaceOpenZ[i];
+                float diag = fl + fr + fd + fu + compAlpha[i] + compBeta[i];
+                double[] row = { i, ObstacleMask[i], compAlpha[i], compBeta[i], compPn[i], compRhs[i], effectiveRhs[i], p[i],
+                    omega == null ? 1f : omega[i], fl, fr, fd, fu, diag, p[i - 1], p[i + 1], p[i - Width], p[i + Width] };
+                MatrixTraceArray(b, row.Length, j => row[j]);
+            }
+            b.Append(']');
         }
 
         private MatrixTraceCorrection MatrixTraceBefore(string kind, int sweep)

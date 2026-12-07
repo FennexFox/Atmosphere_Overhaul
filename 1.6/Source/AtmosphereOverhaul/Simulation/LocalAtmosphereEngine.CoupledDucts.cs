@@ -227,6 +227,7 @@ namespace AtmosphereOverhaul.Simulation
             for (int iteration = 0; iteration < iterations; iteration++)
             {
                 RefreshCoupledDuctRhs(net, rhs);
+                if (iteration == 0) MatrixTraceCBaseSweep(true, omegaMap, coupledDuctRhs);
                 if (sor && iterations == 24 && UseEnclosureDeflation && mode == ExperimentalDuctSolverMode.CoupledCoarse)
                     FrozenRoundoffStage("beforeSweep", iteration + 1, omegaMap, coupledDuctRhs);
                 if (sor)
@@ -246,6 +247,7 @@ namespace AtmosphereOverhaul.Simulation
                     Pressure.SwapReadWrite();
                 }
                 LastSolveSweeps = iteration + 1;
+                if (iteration == 0) MatrixTraceCBaseSweep(false, omegaMap, coupledDuctRhs);
                 if (sor && iterations == 24 && UseEnclosureDeflation && mode == ExperimentalDuctSolverMode.CoupledCoarse)
                     FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                 // Coarse evaluation sees the base RHS and the completed pressure
