@@ -73,6 +73,8 @@ namespace AtmosphereOverhaul.Simulation
         private double[] ductEval;
         private void EnsureDuctScratch(int n) { if (ductEval == null || ductEval.Length<n) ductEval=new double[n]; }
         private readonly List<int> enclosureStart = new List<int>{0};
+        private int[] aggregateOf, aggregateCells;
+        private List<int> aggregateStart = new List<int>{0}, aggregateCount = new List<int>{0};
         private void EnsureEnclosures() {}
         private const int DeflationEvery = 8, ChokeEvery = 4;
         private bool CompressibleActive = true, DiagnoseCompressibleSolve;

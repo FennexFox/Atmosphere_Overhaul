@@ -208,7 +208,13 @@ namespace AtmosphereOverhaul.Simulation
                         if (i > 0) b.Append(',');
                         var group = s.Groups[i];
                         b.Append("{\"component\":").Append(group.Component).Append(",\"cells\":").Append(group.Cells.Length)
-                            .Append(",\"anchorCell\":").Append(group.Cells[0]).Append('}');
+                            .Append(",\"anchorCell\":").Append(group.Cells[0]);
+                        if (ExperimentalMultiAggregateBasis)
+                        {
+                            b.Append(",\"basisIndex\":").Append(i).Append(",\"aggregate\":").Append(group.Aggregate);
+                            b.Append(",\"cellIds\":"); MatrixTraceArray(b, group.Cells.Length, k => group.Cells[k]);
+                        }
+                        b.Append('}');
                     }
                     var yd = new double[m, m];
                     for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
@@ -221,6 +227,11 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 else b.Append(']');
                 b.Append(",\"before\":"); MatrixTraceState(b, net, s);
+                if (ExperimentalMultiAggregateBasis)
+                {
+                    b.Append(",\"basisRowsBefore\":");
+                    MatrixTraceBasisRows(b, s);
+                }
                 return new MatrixTraceCorrection { Session = session, System = s, Net = net, Json = b };
             }
             catch (Exception ex) { MatrixTraceError(session, ex); return null; }
@@ -279,6 +290,11 @@ namespace AtmosphereOverhaul.Simulation
             try
             {
                 trace.Json.Append(",\"after\":"); MatrixTraceState(trace.Json, trace.Net, trace.System);
+                if (ExperimentalMultiAggregateBasis)
+                {
+                    trace.Json.Append(",\"basisRowsAfter\":");
+                    MatrixTraceBasisRows(trace.Json, trace.System);
+                }
                 if (outcome.HasValue)
                 {
                     var value = outcome.Value;
@@ -289,6 +305,28 @@ namespace AtmosphereOverhaul.Simulation
                 trace.Session.Corrections.Add(trace.Json.Append('}').ToString());
             }
             catch (Exception ex) { MatrixTraceError(trace.Session, ex); }
+        }
+
+        // Detached restricted stencil. Only the B vent experiment enables
+        // this extension; all rows and both pressure states are exported.
+        private void MatrixTraceBasisRows(StringBuilder b, CoupledCoarseSystem s)
+        {
+            if (s == null) { b.Append("[]"); return; }
+            int total = 0;
+            foreach (var group in s.Groups) total += group.Cells.Length;
+            if (total > CoupledCoarseMaxRefinedCells)
+                throw new InvalidOperationException("Multi-aggregate trace cell limit.");
+            b.Append('['); bool first = true;
+            foreach (var group in s.Groups)
+                foreach (int c in group.Cells)
+                {
+                    if (!first) b.Append(','); first = false;
+                    double[] row = { c, s.Alpha[c], s.Beta[c], s.Pn[c], s.Rhs[c], s.P[c],
+                        s.Fx[c-1], s.Fx[c], s.Fz[c-Width], s.Fz[c],
+                        s.P[c-1], s.P[c+1], s.P[c-Width], s.P[c+Width] };
+                    MatrixTraceArray(b, row.Length, k => row[k]);
+                }
+            b.Append(']');
         }
 
         private void MatrixTraceNozzles(StringBuilder b)

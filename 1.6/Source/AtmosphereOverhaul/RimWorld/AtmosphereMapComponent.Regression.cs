@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal string Directory;
             internal bool ProgressWriteWarning;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
-            internal bool VentTransition;
+            internal bool VentTransition, MultiAggregate;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
@@ -243,6 +243,11 @@ namespace AtmosphereOverhaul.RimWorld
                     cells.Add(vent); cells.Sort();
                     r.Engine.StartVentTransition(vent, cells.ToArray());
                     r.VentTransition = true;
+                    if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
+                    {
+                        r.MultiAggregate = true;
+                        r.Engine.ExperimentalMultiAggregateBasis = true;
+                    }
                 }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
@@ -391,6 +396,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (r.FrozenPressure) r.Engine.StopFrozenPressure();
                     if (r.RuntimeAtmospheric) r.Engine.StopRuntimeAtmosphericCorrection();
                     if (r.VentTransition) r.Engine.StopVentTransition();
+                    if (r.MultiAggregate) r.Engine.ExperimentalMultiAggregateBasis = false;
                     if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
                 }
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
@@ -497,6 +503,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))
                     b.Append(",\"atmosphericCorrection\":true");
                 if (r.VentTransition) b.Append(",\"ventTransition\":true");
+                if (r.MultiAggregate) b.Append(",\"multiAggregate\":true");
                 b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);

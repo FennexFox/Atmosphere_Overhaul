@@ -97,9 +97,41 @@ namespace AtmosphereOverhaul.Simulation
                 var exact=new double[3];d.EvaluateFlows(e.Pressure.Read,exact,null);Check(exact.SequenceEqual(d.Fs)&&exact.SequenceEqual(d.FRecorded)&&e.records==1,"final exact recording seam");
             }
         }
+        private static void MultiAggregate()
+        {
+            var e=Fixture(new[]{7,8,9},new[]{10});
+            e.aggregateOf=new int[e.Size];
+            e.aggregateCells=new[]{7,8,9,10};
+            e.aggregateStart=new List<int>{0,0,1,2,3};
+            e.aggregateCount=new List<int>{0,1,1,1,1};
+            for(int i=0;i<4;i++) e.aggregateOf[7+i]=i+1;
+            e.FaceOpenX[7]=e.FaceOpenX[8]=.01f;
+            e.FaceOpenX[9]=.1f;
+            var d=e.Net(new[]{9,10,13,9},new[]{new[]{0,1,2,3}},Conductance(.2,.3,.4,.1));
+            var p=e.Pressure.Read; p[7]=-10;p[9]=10;p[13]=1;
+            var s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2,"flag off keeps component basis");
+            e.ExperimentalMultiAggregateBasis=true;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==4 && s.Groups[0].Component==s.Groups[2].Component
+                && s.Groups[0].Aggregate==1 && s.Groups[2].Aggregate==3,"refined basis IDs");
+            e.VerifyProjection(d,s);
+            Check(s.PortGroup[0]==2 && s.PortGroup[3]==2 && s.PortGroup[2]==-1,"duplicate and fixed port mapping");
+            Check(e.TryRefineCoupledComponent(1,new[]{7,8,9},2)==null,"reserve budget");
+            var res=e.ApplyCoupledCoarseCorrection(d,p,true);
+            Check(res.Status==CoupledCoarseStatus.Accepted && res.ResidualAfter<1e-5,"refined correction");
+            Near(p[13],1);
+            e.aggregateOf[10]=3; e.aggregateCount[3]=2;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2 && s.Groups[0].Aggregate==0,"cross-component aggregate fallback");
+            e.aggregateOf[10]=4; e.aggregateCount[3]=1;
+            e.aggregateCells[1]=7;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2,"malformed native membership fallback");
+        }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

@@ -476,6 +476,14 @@ def main():
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
                                launch['solver'], launch['assemblyMvid'], launch['measure'], run=run)
+            if launch.get('multiAggregate', False) or run.get('multiAggregate', False):
+                try:
+                    from inspect_multi_aggregate import inspect_root as inspect_multi
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Multi-aggregate requires original run-root launcher')
+                    print('Multi-aggregate:', json.dumps(inspect_multi(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Multi-aggregate: ' + str(ex))
             if launch.get('jacobiSweeps') is not None:
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))

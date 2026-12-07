@@ -6,17 +6,66 @@ namespace AtmosphereOverhaul.Simulation
     public sealed partial class LocalAtmosphereEngine
     {
         private const int CoupledCoarseMaxGroups = 128;
+        private const int CoupledCoarseMaxRefinedCells = 4096;
+        // Measurement-owned opt-in. Never persisted or enabled by default.
+        internal bool ExperimentalMultiAggregateBasis { get; set; }
 
         private sealed class CoupledCoarseGroup
         {
-            internal readonly int Component;
+            internal readonly int Component, Aggregate;
             internal readonly int[] Cells;
 
-            internal CoupledCoarseGroup(int component, int[] cells)
+            internal CoupledCoarseGroup(int component, int[] cells, int aggregate = 0)
             {
                 Component = component;
+                Aggregate = aggregate;
                 Cells = cells;
             }
+        }
+
+
+        // Only refine a complete native partition. In particular, an aggregate
+        // spanning a different air-mover component is not clipped or reused.
+        // Limit the work and reserve one slot for each remaining component.
+        private CoupledCoarseGroup[] TryRefineCoupledComponent(int component, int[] cells, int budget)
+        {
+            if (!ExperimentalMultiAggregateBasis || budget < 2 || cells.Length < 2
+                || cells.Length > CoupledCoarseMaxRefinedCells || aggregateOf == null
+                || aggregateOf.Length != Size || aggregateCells == null
+                || aggregateStart.Count != aggregateCount.Count) return null;
+            int first = aggregateOf[cells[0]];
+            bool multiple = false;
+            for (int k = 1; k < cells.Length && !multiple; k++)
+                multiple = aggregateOf[cells[k]] != first;
+            if (!multiple) return null;
+            var counts = new SortedDictionary<int, int>();
+            var remaining = new HashSet<int>();
+            foreach (int c in cells)
+            {
+                int a = aggregateOf[c], n;
+                if (a <= 0 || a >= aggregateCount.Count || !remaining.Add(c)) return null;
+                counts.TryGetValue(a, out n);
+                counts[a] = n + 1;
+                if (counts.Count > budget) return null;
+            }
+            if (counts.Count < 2) return null;
+            var result = new List<CoupledCoarseGroup>(counts.Count);
+            foreach (var pair in counts)
+            {
+                int a = pair.Key, n = aggregateCount[a], start = aggregateStart[a];
+                if (n != pair.Value || n <= 0 || start < 0 || start > aggregateCells.Length - n)
+                    return null;
+                var members = new int[n];
+                for (int k = 0; k < n; k++)
+                {
+                    int c = aggregateCells[start + k];
+                    if ((uint)c >= (uint)Size || aggregateOf[c] != a
+                        || airMoverComponents[c] != component || !remaining.Remove(c)) return null;
+                    members[k] = c;
+                }
+                result.Add(new CoupledCoarseGroup(component, members, a));
+            }
+            return remaining.Count == 0 ? result.ToArray() : null;
         }
 
         // A snapshot of the basis and fixed-linearization operator for one correction.
@@ -96,11 +145,14 @@ namespace AtmosphereOverhaul.Simulation
                 return null;
             }
 
+            if (ExperimentalMultiAggregateBasis) EnsureEnclosures();
+            int remainingComponents = ids.Count;
             var groupOf = new int[Size];
             for (int i = 0; i < groupOf.Length; i++) groupOf[i] = -1;
             var groups = new List<CoupledCoarseGroup>(ids.Count);
             foreach (int id in ids)
             {
+                remainingComponents--;
                 int start = airMoverComponentStart[id], count = airMoverComponentCount[id];
                 if (start < 0 || count <= 0 || start > airMoverComponentCells.Length - count)
                     throw new InvalidOperationException("Invalid coarse component cell range.");
@@ -114,12 +166,29 @@ namespace AtmosphereOverhaul.Simulation
                 if (!valid) continue;
                 var cells = new int[count];
                 Array.Copy(airMoverComponentCells, start, cells, 0, count);
-                foreach (int c in cells)
+                var refined = TryRefineCoupledComponent(id, cells,
+                    CoupledCoarseMaxGroups - groups.Count - remainingComponents);
+                if (refined == null)
                 {
-                    if (groupOf[c] >= 0) throw new InvalidOperationException("Overlapping coarse groups.");
-                    groupOf[c] = groups.Count;
+                    foreach (int c in cells)
+                    {
+                        if (groupOf[c] >= 0) throw new InvalidOperationException("Overlapping coarse groups.");
+                        groupOf[c] = groups.Count;
+                    }
+                    groups.Add(new CoupledCoarseGroup(id, cells));
                 }
-                groups.Add(new CoupledCoarseGroup(id, cells));
+                else
+                {
+                    foreach (var group in refined)
+                    {
+                        foreach (int c in group.Cells)
+                        {
+                            if (groupOf[c] >= 0) throw new InvalidOperationException("Overlapping coarse groups.");
+                            groupOf[c] = groups.Count;
+                        }
+                        groups.Add(group);
+                    }
+                }
             }
             int m = groups.Count;
             if (m == 0)

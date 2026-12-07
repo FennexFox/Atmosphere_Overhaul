@@ -168,6 +168,7 @@ namespace AtmosphereOverhaul.Simulation
                         result.DiagnosticGroups[i] = new CoupledDiagnosticGroup
                         {
                             Component = s.Groups[i].Component, Cells = s.Groups[i].Cells.Length,
+                            Aggregate = s.Groups[i].Aggregate,
                             Before = before[i], After = before[i]
                         };
                 }

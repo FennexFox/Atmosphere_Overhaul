@@ -179,6 +179,13 @@ namespace AtmosphereOverhaul.RimWorld
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"))
                     throw new InvalidOperationException("Unsupported vent transition capture request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1"
+                    && (solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_PORT") != "insideA"))
+                    throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
