@@ -35,17 +35,22 @@ namespace AtmosphereOverhaul.Simulation
             if (s == null || !s.Enabled) return;
             if (s.Corrections != null || s.Solves.Count >= 500)
                 throw new InvalidOperationException("Runtime atmospheric solve capture bounds.");
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.AtmosphericPhysicalSnapshot))
+            {
             s.Corrections = new List<string>();
             // Physical faces must be captured before vent conductance and choke,
             // never reconstructed from the final effective stencil.
             s.PhysicalX = (float[])FaceOpenX.Clone();
             s.PhysicalZ = (float[])FaceOpenZ.Clone();
+            }
         }
 
         private void RuntimeAtmosphericEnd(LocalAtmosphereSolverPath path)
         {
             var s = runtimeAtmospheric;
             if (s == null || !s.Enabled) return;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.AtmosphericSolveReport))
+            {
             if (s.Corrections == null)
                 throw new InvalidOperationException("Missing runtime atmospheric solve start.");
             var b = new StringBuilder();
@@ -55,6 +60,7 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"corrections\":[").Append(string.Join(",", s.Corrections)).Append("]}");
             s.Solves.Add(b.ToString());
             s.Corrections = null; s.PhysicalX = null; s.PhysicalZ = null;
+            }
         }
 
         private void ApplyRuntimeAtmosphericCorrection(DuctNetwork net, float[] p,
@@ -62,6 +68,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             var s = runtimeAtmospheric;
             if (s == null || !s.Enabled || s.Error != null) return;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.AtmosphericTotal))
             try
             {
                 if (s.Corrections == null || s.PhysicalX == null || s.PhysicalZ == null
@@ -80,8 +87,12 @@ namespace AtmosphereOverhaul.Simulation
                 // Refresh native partition if its connectivity version changed.
                 // The classifier still checks the CURRENT three face fields and
                 // full reverse membership, even if native topology was cached.
-                EnsureEnclosures();
-                var decisions = ClassifyAtmosphericSupports(s.PhysicalX, s.PhysicalZ, system);
+                RestrictedAtmosphericSupport.Decision[] decisions;
+                using (E4Timing.Scope supportTiming = E4Timing.Begin(E4Timing.Event.AtmosphericSupport))
+                {
+                    EnsureEnclosures();
+                    decisions = ClassifyAtmosphericSupports(s.PhysicalX, s.PhysicalZ, system);
+                }
                 var reasons = new SortedDictionary<string,int>(StringComparer.Ordinal);
                 var selected = new List<RestrictedAtmosphericSupport.Decision>();
                 int cells = 0;
@@ -117,12 +128,16 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append(",\"status\":\"evaluated\",\"regions\":[");
                 foreach (var d in selected)
                 {
-                    var rows = FrozenPressureRows.Capture(Width, Height, d.Cells,
+                    double[][] rows;
+                    using (E4Timing.Scope rowsTiming = E4Timing.Begin(E4Timing.Event.AtmosphericRows))
+                        rows = FrozenPressureRows.Capture(Width, Height, d.Cells,
                         ObstacleMask, RoofMask, FaceOpenX, FaceOpenZ, ports,
                         compAlpha, compBeta, compPn, compRhs, p, StoredPressurePa,
                         enclosureOf, aggregateOf, enclosureCount, aggregateCount,
                         externalDivergence, Temperature.Read);
-                    var plan = RestrictedAtmosphericCorrection.Propose(Width, rows, d.Aggregates, net.PaPerUnit);
+                    RestrictedAtmosphericCorrection.Proposal plan;
+                    using (E4Timing.Scope proposalTiming = E4Timing.Begin(E4Timing.Event.AtmosphericProposal))
+                        plan = RestrictedAtmosphericCorrection.Propose(Width, rows, d.Aggregates, net.PaPerUnit);
                     if (plans.Count != 0) b.Append(',');
                     plans.Add(plan);
                     b.Append("{\"enclosure\":").Append(d.Enclosure).Append(",\"cells\":").Append(d.Cells.Length)
@@ -153,6 +168,8 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 // All proposals and evidence are prepared before any pressure writes.
                 // Verify the entire actual field; no transport/flow arrays are written.
+                using (E4Timing.Scope reportTiming = E4Timing.Begin(E4Timing.Event.AtmosphericReportAndVerification))
+                {
                 string report = b.Append("],\"outsidePressureUnchanged\":true}").ToString();
                 int bytes = Encoding.UTF8.GetByteCount(report);
                 if (bytes > 128000 || bytes > 12*1024*1024 - s.ReportBytes)
@@ -165,10 +182,13 @@ namespace AtmosphereOverhaul.Simulation
                             expected[selected[g].Cells[i]] = plans[g].Pressure[i];
                 try
                 {
+                    using (E4Timing.Scope commitTiming = E4Timing.Begin(E4Timing.Event.AtmosphericCommit))
+                    {
                     for (int g=0; g<plans.Count; g++)
                         if (plans[g].Status == "Accepted")
                             for (int i=0; i<selected[g].Cells.Length; i++)
                                 p[selected[g].Cells[i]] = plans[g].Pressure[i];
+                    }
                     for (int i=0; i<Size; i++)
                         if (BitConverter.SingleToInt32Bits(p[i]) != BitConverter.SingleToInt32Bits(expected[i]))
                             throw new InvalidOperationException("Runtime atmospheric pressure write verification failed.");
@@ -179,6 +199,7 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     Array.Copy(original, p, Size);
                     throw;
+                }
                 }
             }
             catch (Exception ex)

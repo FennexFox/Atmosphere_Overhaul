@@ -242,6 +242,7 @@ namespace AtmosphereOverhaul.Simulation
         // fixed for assembly, residual evaluation, and all backtracking trials.
         private CoupledCoarseResult ApplyCoupledCoarseCorrection(DuctNetwork net, float[] p, bool captureGroups)
         {
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.CoupledCoarse))
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CoupledCoarseCorrection))
             {
             var result = new CoupledCoarseResult
