@@ -5,3 +5,7 @@ remains NOT RUN; no production approval. See [B gate](../02-regression-matrix.md
 
 Original `AO_Test` / exact 31-cell replay is OUT OF SCOPE. Preserve generalized
 R01 and the controlled regression matrix; see the master plan scope amendment.
+
+B01 static audit: [dynamic operator and topology audit](01-dynamic-operator-audit.md).
+Next increment: source-linked coefficient epoch evidence and manufactured
+transition/rollback tests; no Native candidate trial or production change yet.

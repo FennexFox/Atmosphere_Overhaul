@@ -136,3 +136,14 @@ files where relevant), DLL SHA256/MVID and fixture identity. A dirty tree is
 not itself a failure; build/launch provenance checks must still agree. Do not
 bypass manifest checks. At a logical validation boundary propose a commit
 split for the user's review, preserving experiment evidence and source history.
+
+## B01 static audit (2026-12-07)
+
+Remote HEAD observed `25d426748a186b31340371a352b255503da33969`, parent
+`62379944e7fe47256dddb215a9cae0973972e43b`: C implementation/tests and
+closure documentation already separated. Local worktree not inspected.
+See [B01 audit](phase-b-dynamic-topology/01-dynamic-operator-audit.md) for
+coefficient, topology, nozzle and transport ownership findings and the next
+bounded reference/instrumentation increment. No solver change, build, new
+DLL/fixture identity or runtime execution; B Native gates remain NOT RUN.
+C remains closed; no matrix disposition change, no automatic commit.
