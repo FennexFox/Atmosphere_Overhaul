@@ -16,11 +16,27 @@ namespace AtmosphereOverhaul.Simulation
             internal float[] Pressure;
             internal double[] Shifts;
             internal double ConstantShift, EnergyChange, SignedAfter, MaxShiftPa;
+            // Diagnostics for the FINAL rounded candidate, not the committed iterate.
+            // Early shift-cap rejections never reach this calculation.
+            internal bool HasFinalCandidate;
+            internal double CandidateLinear, CandidateQuadratic, CandidateEnergy,
+                CandidateEnergyTolerance, CandidateSigned, CandidateScaleSum, CandidateMaxShiftPa;
         }
 
         private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
         private static Proposal Rejected(string reason, float[] initial)
             => new Proposal { Status = "Rejected", Reason = reason, Pressure = initial };
+
+        // Same predicates and priority as the previous combined rejection guard.
+        // This helper is source-linked in the test harness.
+        internal static string FinalRejectionReason(double energy, double tolerance, double signedAfter, double scaleSum)
+        {
+            if (!Finite(energy) || !Finite(signedAfter) || !Finite(scaleSum))
+                return "nonfinite_candidate";
+            if (energy > tolerance) return "energy_increase";
+            if (Math.Abs(signedAfter) > 64d * Eps32 * scaleSum) return "signed_residual";
+            return null;
+        }
 
         internal static Proposal Propose(int width, double[][] rows, int[][] aggregates, double paPerUnit)
         {
@@ -141,12 +157,19 @@ namespace AtmosphereOverhaul.Simulation
             foreach(double v in q) scaleSum+=Math.Max(v,1e-12*Math.Max(1d,qMax));
             double energy=-linear+0.5d*quadratic;
             double tol=64d*Eps64*Math.Max(1d,Math.Max(Math.Abs(linear),Math.Abs(quadratic)));
-            if (!Finite(energy) || !Finite(signedAfter) || !Finite(scaleSum) || energy>tol)
-                return Rejected("energy_or_nonfinite",p);
-            if (Math.Abs(signedAfter)>64d*Eps32*scaleSum)
-                return Rejected("signed_residual",p);
-            return new Proposal { Status="Accepted", Pressure=p2, Shifts=shifts,
-                ConstantShift=constant, EnergyChange=energy, SignedAfter=signedAfter, MaxShiftPa=max };
+            string reason = FinalRejectionReason(energy, tol, signedAfter, scaleSum);
+            var result = reason != null ? Rejected(reason,p) :
+                new Proposal { Status="Accepted", Pressure=p2, Shifts=shifts,
+                    ConstantShift=constant, EnergyChange=energy, SignedAfter=signedAfter, MaxShiftPa=max };
+            result.HasFinalCandidate = true;
+            result.CandidateLinear = linear;
+            result.CandidateQuadratic = quadratic;
+            result.CandidateEnergy = energy;
+            result.CandidateEnergyTolerance = tol;
+            result.CandidateSigned = signedAfter;
+            result.CandidateScaleSum = scaleSum;
+            result.CandidateMaxShiftPa = max;
+            return result;
         }
     }
 }

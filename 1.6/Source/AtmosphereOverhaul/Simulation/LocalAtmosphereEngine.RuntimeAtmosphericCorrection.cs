@@ -136,6 +136,19 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     else if (plan.Status != "Rejected")
                         throw new InvalidOperationException("Unknown atmospheric proposal outcome.");
+                    if (plan.HasFinalCandidate)
+                    {
+                        // Nonfinite diagnostics are serialized as null by MatrixTraceNumber.
+                        // Never serialize rejected pressure as though it were committed.
+                        b.Append(",\"candidate\":{\"linear\":"); MatrixTraceNumber(b, plan.CandidateLinear);
+                        b.Append(",\"quadratic\":"); MatrixTraceNumber(b, plan.CandidateQuadratic);
+                        b.Append(",\"energy\":"); MatrixTraceNumber(b, plan.CandidateEnergy);
+                        b.Append(",\"energyTolerance\":"); MatrixTraceNumber(b, plan.CandidateEnergyTolerance);
+                        b.Append(",\"signedAfter\":"); MatrixTraceNumber(b, plan.CandidateSigned);
+                        b.Append(",\"scaleSum\":"); MatrixTraceNumber(b, plan.CandidateScaleSum);
+                        b.Append(",\"maxShiftPa\":"); MatrixTraceNumber(b, plan.CandidateMaxShiftPa);
+                        b.Append('}');
+                    }
                     b.Append('}');
                 }
                 // All proposals and evidence are prepared before any pressure writes.
@@ -182,7 +195,7 @@ namespace AtmosphereOverhaul.Simulation
             if (s == null || s.Enabled)
                 throw new InvalidOperationException("Missing stopped runtime atmospheric session.");
             var b = new StringBuilder();
-            b.Append("{\"schema\":\"ao.runtime-atmospheric.v1\",\"runId\":"); MatrixTraceString(b, runId);
+            b.Append("{\"schema\":\"ao.runtime-atmospheric.v2\",\"runId\":"); MatrixTraceString(b, runId);
             b.Append(",\"assemblyMvid\":");
             MatrixTraceString(b, typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
             b.Append(",\"mapId\":").Append(mapId).Append(",\"enabled\":false,\"error\":");

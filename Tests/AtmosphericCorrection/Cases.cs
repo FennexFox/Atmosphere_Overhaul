@@ -45,6 +45,26 @@ internal static class Cases
         Reject(()=>RestrictedAtmosphericCorrection.Propose(5,asym,groups,12),"asymmetric face");
         var bad=Rows();bad[1][7]=double.NaN;
         Reject(()=>RestrictedAtmosphericCorrection.Propose(5,bad,groups,12),"nonfinite");
+        // Exercise the exact production final-acceptance branch, including priority.
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(1, .1, 0, 1)=="energy_increase","energy guard reason");
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(double.NaN, .1, 0, 1)=="nonfinite_candidate","nonfinite energy");
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(1, .1, double.NaN, 1)=="nonfinite_candidate","nonfinite before energy");
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(0, .1, 0, double.PositiveInfinity)=="nonfinite_candidate","nonfinite scale");
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(0, .1, 1, 1)=="signed_residual","signed guard reason");
+        Check(RestrictedAtmosphericCorrection.FinalRejectionReason(.1, .1, 0, 1)==null,"energy equality accepted");
+        Check(p.HasFinalCandidate && p.CandidateEnergy==p.EnergyChange &&
+              p.CandidateSigned==p.SignedAfter && p.CandidateMaxShiftPa==p.MaxShiftPa &&
+              p.CandidateEnergy==-p.CandidateLinear+.5*p.CandidateQuadratic,"actual candidate diagnostics");
+        Check(!capped.HasFinalCandidate,"early rejection has no final candidate");
+        // A small uniform shift rounds up only the first cell. Its local
+        // residual opposes the shift, so the actual float32 candidate ascends.
+        var near=Rows();
+        near[0][7]=1f; near[1][7]=2f;
+        near[0][6]=-2f; near[1][6]=2.375f; near[1][5]=1.6e-7f;
+        var ascent=RestrictedAtmosphericCorrection.Propose(5,near,new[]{new[]{6,7}},12);
+        Check(ascent.Status=="Rejected" && ascent.Reason=="energy_increase" &&
+              ascent.HasFinalCandidate && ascent.CandidateEnergy>ascent.CandidateEnergyTolerance &&
+              ascent.Pressure.SequenceEqual(new[]{1f,2f}),"actual rounded ascent rollback");
         Console.WriteLine("PASS: "+passed+" source-linked atmospheric correction assertions.");
     }
 }
