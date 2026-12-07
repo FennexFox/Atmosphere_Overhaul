@@ -1,60 +1,33 @@
 # Phase 3.5 — Numerically consistent deflation integration
 
-Status: implementation in progress. This document is the authoritative Phase
-3.5 work queue and gate status. Technical derivations, raw experiment
-protocols and evidence analyses remain under `../phase3-model-analysis/`.
-Do not turn a new optional experiment into a prerequisite without recording
-its effect on the original gate here.
+Status: implementation in progress. **This directory is the canonical Phase
+3.5 implementation plan.** Keep the scoped static model analysis in
+[Phase 3.5-0](../phase3-model-analysis/00-master-plan.md); physics derivations
+and producer ledgers remain in the [simulation model reference](../../simulation-model/README.md).
 
-## Active implementation status
+## Navigation and document ownership
 
-Baseline: `e70aad125435fd2f174712deca6de2d3def732fa` on
-`feat/phase35-a-atmospheric-correction`. The nominal native evidence was
-built from its pre-cleanup counterpart `4010e92d8f2f5767f4d6efcc3f80ee4a7998542c`;
-the coupled sweep, matrix probe and validators have identical blob hashes.
-Retain the original build identities in all evidence; do not relabel ZIPs.
+- [Current progress and handoff](01-progress-and-handoff.md): read first when resuming; update on every logical work increment.
+- [Regression matrix and original gates](02-regression-matrix.md): predeclared criteria and observed dispositions; preserve historical failures and NOT RUN items.
+- [Decisions and backlog](03-decisions-and-backlog.md): algorithm choices, rejected alternatives and deferred work; no implicit new prerequisites.
+- [Phase A records](phase-a-atmospheric-correction/README.md), [Phase C records](phase-c-base-coupling/README.md), [Phase B](phase-b-dynamic-topology/README.md), [Phase D](phase-d-physical-accounting/README.md), and [common evidence](evidence/README.md).
 
-| Work | Disposition |
+## Fixed execution order
+
+| Stage | Status / gate |
 | --- | --- |
-| 3.5-A experimental atmospheric correction, multi-aggregate and stored-energy checks | Bounded numerical investigations complete; no production promotion. See analysis 10, 20. |
-| E4 performance attribution | Complete, 19/19 runs; performance parity not established. See analysis 22. |
-| 3.5-C stationary study and nominal lagged native first sweep | Complete for measured scope, SOR24/Jacobi23 first-sweep float32 replay 94/94 and 79/79, 0 mismatches. See analysis 23, 24. |
-| 3.5-C implicit base coupling | Guarded candidate built and exercised at `9fd6663`. Nominal SOR24/Jacobi23 pass; Scratch rollback passes corrected offline validator. Record rollback NOT RUN; see analysis 25. |
-| 3.5-C original gate | Open: nominal/reference acceptance, safe bounded R14-C divisor 128 repeat and original reproducer/no-coarse disposition still required. |
-| 3.5-B dynamic/excluded conditions | Pending stable C candidate. |
-| 3.5-D physical accounting and consolidated regression | Pending B/C; preserve original unresolved Phase 3 items. |
-| Phase 4 | Pending numerical acceptance. |
+| 3.5-0 static reconstruction | COMPLETE within documented scope |
+| 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate and original reproducer acceptance remain open |
+| E4 | Measurement milestone COMPLETE; no performance parity claim |
+| 3.5-C base coupling | IN PROGRESS: nominal and injected rollback passed; historical R14-C bounded repeat and original reference/reproducer disposition remain open |
+| 3.5-B dynamic/excluded conditions | NOT RUN pending stable C |
+| 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
+| Phase 4 | BLOCKED pending accepted numerical operator |
 
-### Next action (not a new phase)
-
-Apply the validator/launcher-only recovery patch; no native rebuild needed.
-Run only the missing Record fault arm (`-JacobiSweeps 23 -GuardedPortFault
-Record`) with the same prepared C fixture and deployed DLL. Preserve the
-three recovered runs and the fourth run separately. Require the same DLL
-MVID/hash and fixture hash across the arms; the script-only commit may
-change the launch revision. The original Scratch false rejection is retained
-in [analysis 25](../phase3-model-analysis/25-guarded-implicit-port-candidate.md).
-If the Record fault does not pass, preserve the evidence and investigate.
-Do not authorize divisor 128 until both rollback tests are verified.
-
-The adapter deliberately forbids a stiffness override, nonpassive topology,
-other probes and coarse correction. Only after nominal and rollback acceptance
-may the existing C gate extend this adapter to the historical B/B2 R14-C
-fixture at divisor 128, with separately pre-registered limits based on its
-original initial state and a bounded stop rule. No higher live escalation.
-The original C/B/D gates are in
-[analysis 02](../phase3-model-analysis/02-phase35-follow-up-gates.md); they
-remain mandatory. No extra mandatory full-map eigenvalue study is added.
-
-### Deferred work (not C prerequisites)
-
-Compatible packed SOR, matrix assembly reuse, diagnostics separation,
-classification caching, generalized terminal correction, Jacobi terminal
-extension and other optional improvements remain backlog. E4 remains closed.
-Legacy remains the default; do not promote an experimental solver on the
-basis of the nominal probe, guard rejection, or performance attribution alone.
-Update this status and the last verified build with every subsequent gate
-result. Preserve failures and not-run cases until superseded by evidence.
+Phase 3.5-C precedes B because the base solver must not depend on eligible coarse
+support. E4 remains closed. New experiments may be added only if needed to close
+an existing gate or explicitly approved; do not expand the critical path with
+optional optimization. Keep Legacy default and production promotion blocked.
 
 ## Goal
 

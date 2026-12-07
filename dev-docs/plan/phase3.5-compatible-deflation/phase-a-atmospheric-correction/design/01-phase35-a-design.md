@@ -134,7 +134,7 @@ Source: [coupled sweep schedule](https://github.com/FennexFox/Atmosphere_Overhau
 E0 deterministic arrays come with this increment. E1 source-linked unit
 tests should check actual membership, masks, repeated IDs and float
 application, not a separately rewritten predicate alone. E2 use
-`13-verification-contract.md`. Baseline instrumentation and tests are
+[verification contract](../../../../simulation-model/13-verification-contract.md). Baseline instrumentation and tests are
 the next commit; only then implement candidate. Existing B fixture is
 not interchangeable with the historical R01 reproducer; retain limits
 stated in Phase 3. No R14-C escalation in A. R11Open/R12 remain open

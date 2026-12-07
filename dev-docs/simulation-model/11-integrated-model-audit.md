@@ -105,7 +105,9 @@ decisions; do not invent an SI conversion for every scalar.
 
 The scoped local producer inventory is chapter 12; the independent
 reference and diagnostic contract is chapter 13. The first A implementation
-design and C/B/D gates are under `../plan/phase3-model-analysis/`.
+design and C/B/D gates are now under the [Phase 3.5 implementation plan](../plan/phase3.5-compatible-deflation/00-master-plan.md).
+The following closure text is the historical static-study snapshot; see the
+[current handoff](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md) for later evidence.
 Phase 3.5-0a/b/c static reconstruction, algebraic audit and verification
 design are complete within the duct project boundary. The required
 source-linked checks, frozen native capture and matched runtime baseline

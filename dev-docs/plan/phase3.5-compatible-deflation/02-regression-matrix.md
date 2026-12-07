@@ -1,8 +1,27 @@
-# Phase 3.5-C, B and D — implementation and verification boundaries
+# Phase 3.5 — regression matrix and original implementation gates
 
-Status: proposed staged plan. The algorithm choices below require
-source-linked evidence before implementation. No blanket authorization
-to modify inherited physics.
+Status: current disposition and preserved original staged gate contract.
+Use [Phase 3 historical matrix](../phase2-native-duct-pressure/02-regression.md)
+and [Phase 3 closure](../phase3-runtime-regression/06-validation-closure.md)
+for the complete R01–R14 history. No blanket authorization to modify physics.
+
+| Gate / evidence | Disposition | Reference |
+| --- | --- | --- |
+| A fixed input support/correction and multi-aggregate regression | PASS within tested scopes, 38/38 evidence and 34/34 matrix trace checks | [10](phase-a-atmospheric-correction/verification/10-multi-aggregate-runtime-verification.md) |
+| A frozen post-smooth / terminal | PASS in measured supports; experimental only | [20](phase-a-atmospheric-correction/verification/20-native-terminal-projection-verification.md) |
+| E4 | PASS measurement protocol, 19/19; performance parity NOT established | [22](evidence/E4/22-e4-performance-results.md) |
+| C stationary synthetic comparisons | COMPLETE, conditional scope | [23](phase-c-base-coupling/design/23-base-coupling-stationary-study.md) |
+| C first native lagged sweep, SOR24/Jacobi23 | PASS, 94/94 and 79/79 | [24](phase-c-base-coupling/experiments/24-native-base-sweep-probe.md) |
+| C guarded nominal SOR/Jacobi | PASS, 94/94 combined exact stores | [25](phase-c-base-coupling/design/25-guarded-implicit-port-candidate.md) |
+| C Scratch and Record fault | PASS for expected abort/rollback only; NOT solve convergence | [25](phase-c-base-coupling/design/25-guarded-implicit-port-candidate.md) |
+| C historical R14-C divisor 128 | Historical FAIL retained; guarded B v4 repeat NOT RUN | [26](phase-c-base-coupling/experiments/26-r14-c-bounded-protocol.md) |
+| C original reproducer / coarse-excluded reference | OPEN; nominal control is not a full direct reference or original 31-cell reproducer | Original C gate below |
+| B dynamic / excluded conditions | NOT RUN as integrated candidate | Original B gate below |
+| D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
+| Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
+
+## Original gate contract (retained)
+
 
 ## C — robust base coupling independent of coarse eligibility
 

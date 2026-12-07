@@ -1,0 +1,8 @@
+# Phase 3.5-C — base coupling
+
+Current status: [handoff](../01-progress-and-handoff.md), [gates](../02-regression-matrix.md).
+
+- [23-base-coupling-stationary-study.md](design/23-base-coupling-stationary-study.md)
+- [25-guarded-implicit-port-candidate.md](design/25-guarded-implicit-port-candidate.md)
+- [24-native-base-sweep-probe.md](experiments/24-native-base-sweep-probe.md)
+- [26-r14-c-bounded-protocol.md](experiments/26-r14-c-bounded-protocol.md)

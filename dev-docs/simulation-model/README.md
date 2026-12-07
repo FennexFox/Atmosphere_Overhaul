@@ -47,13 +47,13 @@ Use the following labels throughout:
 | [12 — Local producers and ledgers](12-local-source-and-ledger-contract.md) | Source family inventory and stage balance conventions |
 | [13 — Verification contract](13-verification-contract.md) | Proposed frozen operator and stage-budget capture, reference and gates |
 | [Integrated manufactured checks](checks/check_integrated_model.py) | Restricted correction, support and balance counterexamples |
-| [Phase 3.5-A design](../plan/phase3-model-analysis/01-phase35-a-design.md) | Restricted atmospheric correction and test matrix |
-| [Phase 3.5-C/B/D gates](../plan/phase3-model-analysis/02-phase35-follow-up-gates.md) | Sequenced follow-up decisions and verification |
+| [Phase 3.5-A design](../plan/phase3.5-compatible-deflation/phase-a-atmospheric-correction/design/01-phase35-a-design.md) | Restricted atmospheric correction and test matrix |
+| [Phase 3.5-C/B/D gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md) | Sequenced follow-up decisions and verification |
 | [Independent manufactured checks](checks/check_duct_model.py) | Algebraic tests, not source-linked/runtime tests |
 | [Ground and transport manufactured checks](checks/check_ground_transport.py) | Scoped identities and counterexamples; not source-linked tests |
 | [Temporal and device manufactured checks](checks/check_temporal_sources.py) | Scoped time/source identities and counterexamples; not source-linked tests |
 | [Planetary boundary manufactured checks](checks/check_planetary_boundary.py) | Coordinate, inventory, quantization and reference-shift identities; not GPU tests |
-| [Phase 3.5-0 master plan](../plan/phase3-model-analysis/00-master-plan.md) | Review gates and outstanding questions |
+| [Phase 3.5-0 master plan](../plan/phase3-model-analysis/00-master-plan.md) | Historical static closure; [current plan](../plan/phase3.5-compatible-deflation/00-master-plan.md) |
 
 The third increment covers local ground/roof/wall exchange, ordinary scalar
 and gas transport, and mask/face/edge geometry. The fourth covers ordinary

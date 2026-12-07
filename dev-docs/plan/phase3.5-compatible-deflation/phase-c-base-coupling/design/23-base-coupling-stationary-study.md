@@ -1,6 +1,6 @@
 # Phase 3.5-C — stationary base coupling comparison
 
-Status: offline study only. Follows the C gate in `02-phase35-follow-up-gates.md`.
+Status: offline study only. Follows the [C gate](../../02-regression-matrix.md).
 No production algorithm or native stiffness change; E4 stays concluded as a
 measurement milestone. Compatible packed SOR, assembly reuse and diagnostic
 separation remain optimization backlog items rather than new C prerequisites.

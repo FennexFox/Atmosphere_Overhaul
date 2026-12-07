@@ -1,8 +1,8 @@
 # Phase 3.5-C — guarded implicit base coupling candidate
 
-Status: nominal SOR/Jacobi and Scratch evidence recovered; Record fault
-NOT RUN. See recovery disposition below. Authoritative progress and next action:
-`../phase3.5-compatible-deflation/00-master-plan.md`. The pre-cleanup nominal
+Status: all four nominal / injected rollback arms passed. See historical
+recovery and Record disposition below. Authoritative progress and next action:
+[master plan](../../00-master-plan.md). The pre-cleanup nominal
 probe (4010e92, MVID 7e88c39c-bcc1-46bf-9ebb-5bf138da73ab) reproduced
 94/94 SOR and 79/79 Jacobi pressure stores, plus working flow and unchanged
 transport records. The 79 targets/26 halo are not a full-map spectral proof.
@@ -129,3 +129,44 @@ handshake-verified, terminal expected guarded fault windows. It does not
 force-kill a failed validation or reclassify an abort as successful solve.
 Only Record fault needs another native launch; no native code is changed.
 R14-C remains locked pending Record rollback acceptance.
+
+## Record rollback disposition (2026-12-07)
+
+`AO-phase35c-guarded-record-fault.zip`, run
+`20261207_162739_071_522c5f1856394f77888aa0b364cd6ad0`: 20/20 manifest
+files verified. Clean revision `36fe3cce189109c0834c823b0155692ad9607f96`,
+DLL MVID, DLL SHA-256, game version and prepared save SHA-256 equal to
+all three recovery runs above. The launcher originally refused the
+script-only commit because build manifest SourceCommit differed from
+HEAD; rebuild/deploy reconciled that identity without changing the DLL.
+The corrected `inspect_guarded_port.py --expect-rejection` independently
+passes the exported record (manifest validatorStatus is not_recorded).
+No isolated Player.log is available. Native flags are evidence of the
+implemented restoration checks, not independent whole-map buffer dumps.
+
+Record fault: 23 scratch sweeps completed, commitStarted=true,
+recordedBeforeRollback=true, injected=true, restored=true, recorded=false.
+Window aborted / simulation_failed, zero measured cycles, zero completed
+or recorded coupled solves, exactly one failed coupled solve. Baseline
+CSV contains only cycle zero and the expected four regions/two ports.
+All four arms re-audited together: 80/80 file hashes, 94/94 rounded port
+stores, 47/47 block descents, both injected rollback records accepted.
+Expected rejection is not solver convergence. Nominal/rollback milestone
+complete; full-map convergence, physical conservation, original reproducer
+and R14-C remain open.
+
+Next: extend the isolated adapter only to the historical B v4 R14-C
+conditions, predeclare bounded intermediate pressure/flow and final-state
+limits before executing, and validate a divisor-1 control before the
+single divisor-128 repeat. Historical baseline is recorded in
+[historical R14-C](../../../phase3-runtime-regression/04-stiff-port.md).
+The original 128 failure had 5476.72624 std m3/s peak pre-correction affine
+flow, 381.13440 Pa max absolute gauge pressure and 32.95665 m/s max final
+regional wind in CoupledCoarse; Legacy was 4.58137 std m3/s, 1.79222 Pa
+and 0.03160 m/s, respectively. These are historical sampled observations,
+not a proof of safe limits or full-map stability. Do not authorize the
+stiffness run until the bounded adapter and independent gate are in place.
+No higher divisor trial or production promotion.
+
+The bounded B v4 extension and its separate acceptance rules are in
+[26 — R14-C bounded protocol](../experiments/26-r14-c-bounded-protocol.md).
