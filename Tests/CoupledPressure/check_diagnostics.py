@@ -12,7 +12,7 @@ STATUSES = ('Skipped', 'AlreadyConverged', 'Rejected', 'Accepted', 'Error')
 
 def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
              pressure_limit=1e-6, require_accepted=True, fixed_sweeps=None, expected_mode=None,
-             projected_audit=None):
+             projected_audit=None, frozen_post_smooth=False):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -115,6 +115,9 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
         schedule = list(range(8, sweeps + 1, 8))
         if sweeps > 0 and sweeps % 8:
             schedule.append(sweeps)
+        if frozen_post_smooth:
+            check(sweeps == 24 and mode == 'CoupledCoarse' and sample['localSolver'] == 'SOR', tag + ': invalid post-smoothing dispatch')
+            schedule = [4, 12, 20]
         corrections = sample['corrections']
         check([c['sweep'] for c in corrections] == (schedule if mode == 'CoupledCoarse' else []), tag + ': coarse schedule')
         for c in corrections:
@@ -189,7 +192,8 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
             check(detail.keys() == final.keys(), tag + ': final group membership')
             for g in detail.keys() & final.keys():
                 check(detail[g]['cells'] == final[g]['cells'], tag + ': final group cell count')
-                close(detail[g]['signedResidualAfter'], final[g]['signedSum'], tag + ': final projected/cell sum', 1e-8)
+                if not frozen_post_smooth:
+                    close(detail[g]['signedResidualAfter'], final[g]['signedSum'], tag + ': final projected/cell sum', 1e-8)
         if sample['nozzlePumps']:
             warnings.append(tag + ': cell residual excludes nozzle response')
     for k in STATUSES:

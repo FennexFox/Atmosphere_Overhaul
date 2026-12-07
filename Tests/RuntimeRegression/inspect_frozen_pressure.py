@@ -66,6 +66,8 @@ def inspect(data, launch, run, fixture, run_id):
     require(data['enabled'] is False and data['error'] is None and data['solves'] == 1,
             'capture not complete: ' + str(data.get('error')))
     require(data['path'] in PATHS[launch['solver']] and data['sweeps'] == run['pressureIterations'], 'dispatch/sweeps')
+    from frozen_schedule import bind_request
+    bind_request(data, launch)
     width, height = data['width'], data['height']
     require(integer(width) and integer(height) and width >= 3 and height >= 3, 'map dimensions')
     require(data['columns'] == list(COLUMNS), 'column schema')

@@ -97,9 +97,17 @@ namespace AtmosphereOverhaul.Simulation
         private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}
         private void ApplyRuntimeAtmosphericCorrection(DuctNetwork net, float[] p, CoupledCoarseSystem system, string skip) {}
         private static bool UseEnclosureDeflation = true;
+        private bool FrozenPostSmoothActive;
+        private readonly List<int> frozenCorrectionSweeps = new List<int>();
+        private int frozenPostSmoothSweep;
+        private void FrozenCoupledPostSmooth()
+        {
+            if (records != 0) throw new InvalidOperationException("post-smoothing capture after transport recording");
+            frozenPostSmoothSweep = LastSolveSweeps;
+        }
         private void FrozenRoundoffStage(string stage, int sweep, float[] omega = null, float[] effectiveRhs = null) {}
         private void FrozenCoupledBefore(CoupledCoarseSystem system, double[] residual) {}
-        private void FrozenCoupledAfter(CoupledCoarseResult outcome) {}
+        private void FrozenCoupledAfter(CoupledCoarseResult outcome) { frozenCorrectionSweeps.Add(LastSolveSweeps); }
         private int records;
         private void DuctsEndSolve(float[] p)
         {

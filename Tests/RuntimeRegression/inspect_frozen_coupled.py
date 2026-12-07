@@ -117,9 +117,10 @@ def inspect(data, iso, launch, run, fixture, run_id):
     S=np.zeros((len(D),len(ports)))
     for j,c in enumerate(ports):
         if c in slot: S[slot[c],j]+=1.
-    sweeps=list(range(8,data['sweeps']+1,8))
-    if data['sweeps']%8: sweeps.append(data['sweeps'])
-    schedule=[('initial',0)]+[(stage,s) for s in sweeps for stage in ('before','after')]+[('final',data['sweeps'])]
+    from frozen_schedule import bind_request, snapshot_schedule
+    post = bind_request(data, launch)
+    require(bind_request(iso, launch) == post, 'isolated/coupled schedule mismatch')
+    schedule = snapshot_schedule(data['sweeps'], post)
     snapshots=data['snapshots']
     require(isinstance(snapshots,list) and len(snapshots)<=18 and [(s['stage'],s['sweep']) for s in snapshots]==schedule,
             'missing/extra/reordered correction snapshots')
@@ -231,7 +232,22 @@ def inspect_root(root):
     launch=load(root/'launcher.json'); run=load(root/'result'/'run.json')
     fixture=load(root/'result'/'fixture.json'); iso=load(root/'result'/'frozen-pressure.json')
     data=load(root/'result'/'frozen-coupled.json')
-    return inspect(data,iso,launch,run,fixture,root.name)
+    result = inspect(data,iso,launch,run,fixture,root.name)
+    from frozen_schedule import post_smooth
+    if post_smooth(launch):
+        # Unlike the old schedule, the last correction residual is not the
+        # final residual. Compare the final diagnostic to the independently
+        # reconstructed conditional equation at the final pressure instead.
+        evidence = load(root/'result'/'evidence.json')
+        require(len(evidence['samples']) == 1, 'post-smoothing requires one final diagnostic')
+        sample = evidence['samples'][0]
+        group = data['snapshots'][1]['groups'][0]
+        residuals = sample['finalGroupResiduals']
+        require(len(residuals) == 1 and residuals[0]['component'] == group['component']
+                and residuals[0]['cells'] == len(group['cells']), 'post-smoothing final group identity')
+        _close(residuals[0]['signedSum'], result['finalConditional']['signed'],
+               'post-smoothing final projected/cell sum', atol=1e-8, rtol=1e-9)
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('root',type=Path); a=p.parse_args()

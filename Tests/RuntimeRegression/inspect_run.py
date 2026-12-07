@@ -19,7 +19,7 @@ def read_json(path):
 
 
 def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False,
-            projected_audit=None):
+            projected_audit=None, frozen_post_smooth=False):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -62,7 +62,7 @@ def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False,
         check(evidence['summary']['completedCoupledSolves'] == n, 'coupled solve count differs from cycle count')
         e, w = validate_coupled(evidence, fixed_sweeps=run['pressureIterations'], expected_mode=mode,
                                 require_accepted=mode == 'CoupledCoarse' and not allow_no_coarse,
-                                projected_audit=projected_audit)
+                                projected_audit=projected_audit, frozen_post_smooth=frozen_post_smooth)
         errors.extend(e); warnings.extend(w)
     elif profile in ('Summary', 'Detailed'):
         check(evidence['schema'] == 'ao.native-profile.v1' and evidence['mode'] == profile, 'profile schema/mode mismatch')
@@ -435,9 +435,14 @@ def main():
             except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
                 projected_audit = None
                 audit_errors.append('Multi-aggregate: ' + str(ex))
+        from frozen_schedule import post_smooth
+        post = launch is not None and post_smooth(launch)
+        if post and not (launch.get('frozenCoupled') is True and launch.get('atmosphericCorrection') is True
+                         and run.get('frozenCoupled') is True and run.get('atmosphericCorrection') is True):
+            audit_errors.append('Invalid frozen post-smoothing request')
         errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive or scenario == 'R09',
                                   allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'),
-                                  projected_audit=projected_audit)
+                                  projected_audit=projected_audit, frozen_post_smooth=post)
         errors.extend(audit_errors)
         if run.get('temporalProbe', False) or (launch is not None and launch.get('temporalProbe', False)):
             if launch is None:
@@ -479,6 +484,12 @@ def main():
                     else:
                         from inspect_runtime_atmospheric import inspect_root as inspect_atmospheric_root
                     print('Atmospheric correction:', json.dumps(inspect_atmospheric_root(a.directory.parent), allow_nan=False))
+                    if post:
+                        from audit_schedule_native import replay_native
+                        root = a.directory.parent
+                        count = replay_native(read_json(root/'result'/'frozen-pressure.json'), False,
+                                              read_json(root/'result'/'frozen-coupled.json'))
+                        print('Post-smoothing native cells replayed:', count)
                 except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
                     errors.append('Atmospheric correction: ' + str(ex))
             elif (a.directory / 'runtime-atmospheric.json').exists():

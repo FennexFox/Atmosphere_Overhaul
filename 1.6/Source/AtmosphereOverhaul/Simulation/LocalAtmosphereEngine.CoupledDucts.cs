@@ -149,6 +149,9 @@ namespace AtmosphereOverhaul.Simulation
             bool sor = settings.CompressibleSolver >= 0.5f;
             float[] omegaMap = sor ? EnsureSorOmegaMap(sky, settings.CompressibleSorOmega,
                 Mathf.Max(0f, settings.CompressibleSorOmegaScale), iterations) : null;
+            bool postSmooth = FrozenPostSmoothActive;
+            if (postSmooth && (!sor || iterations != 24 || !UseEnclosureDeflation || mode != ExperimentalDuctSolverMode.CoupledCoarse))
+                throw new InvalidOperationException("Post-smoothing requires CoupledCoarse SOR24 with enclosure deflation.");
             PrepareCoupledDuctRhs(net, rhs);
             LastSolveSweeps = 0;
             if (sor && (sorRowDelta == null || sorRowDelta.Length != Height))
@@ -185,7 +188,8 @@ namespace AtmosphereOverhaul.Simulation
                 // field, not the lagged effective RHS or Jacobi's previous buffer.
                 // A successful correction refreshes Fs for the next sweep.
                 if (mode == ExperimentalDuctSolverMode.CoupledCoarse
-                    && (LastSolveSweeps % CoupledCoarseEvery == 0 || LastSolveSweeps == iterations))
+                    && (postSmooth ? LastSolveSweeps == 4 || LastSolveSweeps == 12 || LastSolveSweeps == 20
+                        : LastSolveSweeps % CoupledCoarseEvery == 0 || LastSolveSweeps == iterations))
                 {
                     var matrixTraceCorrection = MatrixTraceBefore("coupled_coarse", LastSolveSweeps);
                     CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read,
@@ -201,6 +205,8 @@ namespace AtmosphereOverhaul.Simulation
                     LocalAtmosphereProfiler.RecordCoupledCoarseOutcome(profileGeneration, outcome.Status);
                 }
             }
+
+            if (postSmooth) FrozenCoupledPostSmooth();
 
             // Do not ship intermediate relaxed flows to transport. This matches
             // v4 final recording, not the v3 RHS-only control's relaxed recording.

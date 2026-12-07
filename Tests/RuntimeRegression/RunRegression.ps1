@@ -22,6 +22,7 @@ param(
     [switch]$MatrixTrace,
     [switch]$FrozenPressure,
     [switch]$FrozenCoupled,
+    [switch]$FrozenPostSmooth,
     [switch]$AtmosphericCorrection,
     [switch]$VentTransition,
     [switch]$MultiAggregate,
@@ -117,6 +118,7 @@ if ($FrozenPressure -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne
 if ($FrozenCoupled -and (-not $FrozenPressure -or $Solver -ne 'CoupledCoarse' -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1)) {
     throw 'FrozenCoupled requires FrozenPressure, CoupledCoarse and default C geometry.'
 }
+if ($FrozenPostSmooth -and (-not $FrozenCoupled -or -not $AtmosphericCorrection)) { throw 'FrozenPostSmooth requires FrozenCoupled and AtmosphericCorrection.' }
 if ($AtmosphericCorrection -and -not $FrozenCoupled -and ($PrepareFixture -or -not $FixtureBase -or $Solver -ne 'CoupledCoarse' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $FrozenPressure -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) {
     throw 'Runtime AtmosphericCorrection requires a prepared numerical CoupledCoarse replay, 1-500 cycles, no warmup or conflicting probes.'
 }
@@ -203,7 +205,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -242,6 +244,7 @@ try {
         if ($NativeProbe -ne 'None') { $launch['nativeProbe'] = $NativeProbe }
         if ($FrozenPressure) { $launch['frozenPressure'] = $true }
         if ($FrozenCoupled) { $launch['frozenCoupled'] = $true }
+        if ($FrozenPostSmooth) { $launch['frozenPostSmooth'] = $true }
         if ($AtmosphericCorrection) { $launch['atmosphericCorrection'] = $true }
         if ($VentTransition) { $launch['ventTransition'] = $true }
         if ($MultiAggregate) { $launch['multiAggregate'] = $true }
@@ -255,6 +258,7 @@ try {
         $vals['NATIVE_PROBE'] = $NativeProbe
         $vals['FROZEN_PRESSURE'] = $(if ($FrozenPressure) { '1' } else { '0' })
         $vals['FROZEN_COUPLED'] = $(if ($FrozenCoupled) { '1' } else { '0' })
+        $vals['FROZEN_POST_SMOOTH'] = $(if ($FrozenPostSmooth) { '1' } else { '0' })
         $vals['ATMOSPHERIC_CORRECTION'] = $(if ($AtmosphericCorrection) { '1' } else { '0' })
         $vals['VENT_TRANSITION'] = $(if ($VentTransition) { '1' } else { '0' })
         $vals['MULTI_AGGREGATE'] = $(if ($MultiAggregate) { '1' } else { '0' })

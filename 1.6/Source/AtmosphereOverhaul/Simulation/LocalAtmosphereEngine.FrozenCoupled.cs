@@ -55,6 +55,14 @@ namespace AtmosphereOverhaul.Simulation
             catch (Exception ex) { FrozenFail(s, ex); }
         }
 
+        private void FrozenCoupledPostSmooth()
+        {
+            var s = frozenPressure;
+            if (s == null || !s.Enabled || !s.PostSmooth) return;
+            try { FrozenCoupledSnapshot(s, "postSmooth", LastSolveSweeps, null, null, null); }
+            catch (Exception ex) { FrozenFail(s, ex); }
+        }
+
         private void FrozenCoupledSnapshot(FrozenPressureSession s, string stage, int sweep,
             CoupledCoarseSystem system, double[] residual, CoupledCoarseResult? result)
         {
@@ -145,6 +153,7 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"enabled\":").Append(s.Enabled ? "true" : "false").Append(",\"error\":"); MatrixTraceString(b, s.Error);
             b.Append(",\"path\":"); MatrixTraceString(b, s.Path);
             b.Append(",\"sweeps\":").Append(s.Sweeps).Append(",\"ductPhysicalFaces\":"); FrozenWriteRows(b, s.DuctPhysicalFaces);
+            if (s.PostSmooth) b.Append(",\"frozenPostSmooth\":true");
             b.Append(",\"snapshots\":[").Append(string.Join(",", s.CoupledSnapshots)).Append("]}");
             string json = b.ToString();
             if (Encoding.UTF8.GetByteCount(json) > 16 * 1024 * 1024 - 3)
