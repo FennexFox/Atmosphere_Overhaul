@@ -23,6 +23,7 @@ param(
     [switch]$FrozenPressure,
     [switch]$FrozenCoupled,
     [switch]$AtmosphericCorrection,
+    [switch]$VentTransition,
     [switch]$TemporalProbe,
     [ValidateSet('None','Arm','FineFault','Export','WallLeak')][string]$NativeProbe = 'None',
     [ValidateRange(1,64)][int]$JacobiSweeps,
@@ -116,6 +117,9 @@ if ($FrozenCoupled -and (-not $FrozenPressure -or $Solver -ne 'CoupledCoarse' -o
 if ($AtmosphericCorrection -and -not $FrozenCoupled -and ($PrepareFixture -or -not $FixtureBase -or $Solver -ne 'CoupledCoarse' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $FrozenPressure -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) {
     throw 'Runtime AtmosphericCorrection requires a prepared numerical CoupledCoarse replay, 1-500 cycles, no warmup or conflicting probes.'
 }
+if ($VentTransition -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'B' -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Solver -eq 'RhsOnly' -or $FrozenPressure -or $FrozenCoupled -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $VentSchedule -ne '0:0,10:1,30:0' -or $FanSchedule -ne '0:100' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
+    throw 'VentTransition requires the prepared B vent open/close 40-cycle replay.'
+}
 $failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
 if ($NativeProbe -ne 'None') {
     if ($PrepareFixture -or -not $FixtureBase -or $Repeat -ne 1 -or $Profile -ne 'Off' -or $Solver -ne 'CoupledCoarse' -or $Warmup -ne 0 -or -not $MatrixTrace -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) {
@@ -180,7 +184,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','ATMOSPHERIC_CORRECTION')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','ATMOSPHERIC_CORRECTION','VENT_TRANSITION')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -220,6 +224,7 @@ try {
         if ($FrozenPressure) { $launch['frozenPressure'] = $true }
         if ($FrozenCoupled) { $launch['frozenCoupled'] = $true }
         if ($AtmosphericCorrection) { $launch['atmosphericCorrection'] = $true }
+        if ($VentTransition) { $launch['ventTransition'] = $true }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
@@ -231,6 +236,7 @@ try {
         $vals['FROZEN_PRESSURE'] = $(if ($FrozenPressure) { '1' } else { '0' })
         $vals['FROZEN_COUPLED'] = $(if ($FrozenCoupled) { '1' } else { '0' })
         $vals['ATMOSPHERIC_CORRECTION'] = $(if ($AtmosphericCorrection) { '1' } else { '0' })
+        $vals['VENT_TRANSITION'] = $(if ($VentTransition) { '1' } else { '0' })
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')

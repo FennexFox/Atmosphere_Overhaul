@@ -166,6 +166,19 @@ namespace AtmosphereOverhaul.RimWorld
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
                     throw new InvalidOperationException("Unsupported runtime atmospheric correction request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") == "1"
+                    && (!preparedReplay || !replay || autoFixture.Name != "B" || fixtureScenario != "Default"
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 40
+                        || solver == ExperimentalDuctSolverMode.RhsOnly || regressionJacobiSweeps != 0 || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_SCHEDULE") != "0:0,10:1,30:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FAN_SCHEDULE") != "0:100"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DOOR_SCHEDULE") != "0:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_SCHEDULE") != "0:1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DUCT_SCHEDULE") != "0:1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"))
+                    throw new InvalidOperationException("Unsupported vent transition capture request.");
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
@@ -747,6 +760,7 @@ namespace AtmosphereOverhaul.RimWorld
                     fixtureVentOpen ? 1 : 0, vent.IsOpen ? 1 : 0,
                     engine.ComponentCellCount(engine.AirMoverComponentOf(port)), engine.ComponentCellCount(engine.AirMoverComponentOf(bath)),
                     fixtureVentOpen ? 3 : 2, vent.SpeedLimit, p, wind)); // aggregate count checked above by RegressionPartitionMatches
+                engine.VentTransitionObserved(cycle, Find.TickManager.TicksGame, fixtureVentOpen);
                 if (Math.Abs(p) > 20000 || wind > 50) throw new InvalidOperationException("Interior vent exceeded provisional pressure/wind abort guard.");
             }
             if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);

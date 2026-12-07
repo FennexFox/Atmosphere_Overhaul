@@ -462,6 +462,16 @@ def main():
                     errors.append('Atmospheric correction: ' + str(ex))
             elif (a.directory / 'runtime-atmospheric.json').exists():
                 errors.append('Unexpected runtime atmospheric evidence without request')
+            if run.get('ventTransition', False) or launch.get('ventTransition', False):
+                try:
+                    from inspect_vent_transition import inspect_root as inspect_vent_root
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Vent transition requires original run-root launcher')
+                    print('Vent transition:', json.dumps(inspect_vent_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Vent transition: ' + str(ex))
+            elif (a.directory / 'vent-transition.json').exists():
+                errors.append('Unexpected vent transition evidence without request')
             if launch.get('matrixTrace'):
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),

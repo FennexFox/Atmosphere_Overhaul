@@ -207,6 +207,7 @@ namespace AtmosphereOverhaul.Simulation
             nozzlePaPerUnit = 1f / toSolver;
             RuntimeAtmosphericBeforeVent();
             FrozenPressureBeforeVent();
+            VentTransitionBegin(dt, acceleration, h, toSolver);
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
@@ -217,6 +218,7 @@ namespace AtmosphereOverhaul.Simulation
             for (int x = 0; x < Width; x++) { Pressure.Read[x] = 0f; Pressure.Read[Size - Width + x] = 0f; }
             for (int z = 0; z < Height; z++) { Pressure.Read[z * Width] = 0f; Pressure.Read[z * Width + Width - 1] = 0f; }
             DuctsBeginSolve(Pressure.Read);
+            VentTransitionStage("setup", true);
             MatrixTraceBeginSolve();
             FrozenPressureBegin(dt, acceleration, h, toSolver, standard);
 
@@ -233,7 +235,9 @@ namespace AtmosphereOverhaul.Simulation
             FrozenPressureEnd(solverPath);
             RuntimeAtmosphericEnd(solverPath);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
+            VentTransitionSolved(solverPath);
             UpdateVentConductance(h);
+            VentTransitionStage("conductanceUpdated");
             RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);
             }
             LocalAtmosphereProfiler.RecordSolve(profileGeneration, solverPath, LastSolveSweeps,
