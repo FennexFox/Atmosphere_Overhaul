@@ -165,9 +165,48 @@ namespace AtmosphereOverhaul.Simulation
             Near(CoupledCoarseStorageGrid(1d),Math.Pow(2,-23),0);
             Near(CoupledCoarseStorageGrid(0d),Math.Pow(2,-149),0);
         }
+        private static void FrozenPostSmoothSchedule()
+        {
+            foreach (bool post in new[]{false,true})
+            {
+                var e=Fixture(new[]{7,8}); e.compRhs[7]=10; e.compRhs[8]=3;
+                var d=e.Net(new[]{7,13},new[]{new[]{0,1}},Conductance(.2,.3)); e.Ducts=d;
+                e.FrozenPostSmoothActive=post;
+                var path=e.SolveCoupledCompressibleIterations(24,new LocalAtmosphereSettings(),0,e.compAlpha,e.compBeta,e.compPn,e.compRhs,ExperimentalDuctSolverMode.CoupledCoarse,-1);
+                Check(path==LocalAtmosphereSolverPath.CoupledCoarseSor,"SOR dispatch");
+                Check(e.sweepInputs.Count==48 && e.LastSolveSweeps==24,"matched sweep count");
+                Check(e.frozenCorrectionSweeps.SequenceEqual(post?new[]{4,12,20}:new[]{8,16,24}),"coarse schedule");
+                Check(e.frozenPostSmoothSweep==(post?24:0),"pre-recording snapshot");
+                var exact=new double[d.Fs.Length]; d.EvaluateFlows(e.Pressure.Read,exact,null);
+                Check(e.records==1 && d.Recorded && exact.SequenceEqual(d.FRecorded),"final exact flow");
+            }
+            foreach (var settings in new[]{new LocalAtmosphereSettings{CompressibleSolver=0},new LocalAtmosphereSettings()})
+            {
+                var e=Fixture(new[]{7,8});e.Ducts=e.Net(new[]{7,13},new[]{new[]{0,1}},Conductance(.2,.3));
+                e.FrozenPostSmoothActive=true;
+                bool rejected=false;
+                try { e.SolveCoupledCompressibleIterations(settings.CompressibleSolver==0?24:23,settings,0,e.compAlpha,e.compBeta,e.compPn,e.compRhs,ExperimentalDuctSolverMode.CoupledCoarse,-1); }
+                catch (InvalidOperationException) { rejected=true; }
+                Check(rejected && e.sweepInputs.Count==0 && e.records==0,"unsupported schedule rejected before local sweeps");
+            }
+        }
+        private static void FrozenTerminalProposal()
+        {
+            double[] Row(float p, float rhs) { var r = new double[20]; r[3]=1d; r[6]=rhs; r[7]=p; return r; }
+            var rows = new[]{Row(1f,2f),Row(2f,3f)};
+            var target = FrozenTerminalTargets(rows, new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{2f,3f}),"exact uniform line minimizer");
+            Check(rows[0][7]==1d && rows[1][7]==2d,"detached proposal");
+            target = FrozenTerminalTargets(rows,new[]{-1d},1d,1d);
+            Check(target[0]-1f==target[1]-2f && Math.Abs(target[0]-1f-1d/3d)<1e-6,"conditional port response");
+            target = FrozenTerminalTargets(new[]{Row(1f,1f),Row(2f,2f)},new[]{1e-15},0d,1d);
+            Check(target.SequenceEqual(new[]{1f,2f}),"uncertain/tiny step is a no-op");
+            target = FrozenTerminalTargets(new[]{Row(float.Epsilon,2f),Row(1f,2f)},new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{float.Epsilon,1f}),"nonrepresentable uniform step is a no-op");
+        }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback,FrozenPostSmoothSchedule,FrozenTerminalProposal};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

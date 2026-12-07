@@ -117,9 +117,11 @@ def inspect(data, iso, launch, run, fixture, run_id):
     S=np.zeros((len(D),len(ports)))
     for j,c in enumerate(ports):
         if c in slot: S[slot[c],j]+=1.
-    sweeps=list(range(8,data['sweeps']+1,8))
-    if data['sweeps']%8: sweeps.append(data['sweeps'])
-    schedule=[('initial',0)]+[(stage,s) for s in sweeps for stage in ('before','after')]+[('final',data['sweeps'])]
+    from frozen_schedule import bind_request, snapshot_schedule, terminal_projection
+    post = bind_request(data, launch)
+    require(bind_request(iso, launch) == post, 'isolated/coupled schedule mismatch')
+    terminal = terminal_projection(data)
+    schedule = snapshot_schedule(data['sweeps'], post, terminal)
     snapshots=data['snapshots']
     require(isinstance(snapshots,list) and len(snapshots)<=18 and [(s['stage'],s['sweep']) for s in snapshots]==schedule,
             'missing/extra/reordered correction snapshots')
@@ -205,6 +207,15 @@ def inspect(data, iso, launch, run, fixture, run_id):
                             'isolatedUnchanged':True,'externalPortUnchanged':True,
                             'conditionalBefore':_reference(B,pg,pd[:,7],iso['toSolver']),
                             'conditionalAfter':_reference(B,g,pp,iso['toSolver'])})
+        if s['stage']=='terminal':
+            prev,pi,pd,pg,pr,pport,pwork=state[-1]
+            require(prev['stage']=='postSmooth' and _same32(pport[outside],P[outside])
+                    and np.array_equal(pg,g), 'terminal external boundary changed')
+            require(prev['recorded']==s['recorded'] and prev['recordedFlow']==s['recordedFlow']
+                    and prev['recordedPressure']==s['recordedPressure']
+                    and np.array_equal(working,pwork), 'terminal changed committed flow before final refresh')
+            from terminal_projection_reference import verify_terminal
+            terminal_report = verify_terminal(prev,s)
         if s['stage']=='final':
             require(np.array_equal(ir,np.asarray(iso['after'])),'final isolated snapshot mismatch')
             require(s['recorded'] is True,'missing final recording')
@@ -222,6 +233,7 @@ def inspect(data, iso, launch, run, fixture, run_id):
             'finalConditional':_reference(B,state[-1][3],state[-1][2][:,7],iso['toSolver']),
             'initialOutsidePortPressure':float(state[0][5][outside[0]]),
             'finalOutsidePortPressure':float(state[-1][5][outside[0]])}
+    if terminal: result['terminalProjection'] = terminal_report
     json.dumps(result,allow_nan=False)
     return result
 
@@ -231,7 +243,22 @@ def inspect_root(root):
     launch=load(root/'launcher.json'); run=load(root/'result'/'run.json')
     fixture=load(root/'result'/'fixture.json'); iso=load(root/'result'/'frozen-pressure.json')
     data=load(root/'result'/'frozen-coupled.json')
-    return inspect(data,iso,launch,run,fixture,root.name)
+    result = inspect(data,iso,launch,run,fixture,root.name)
+    from frozen_schedule import post_smooth
+    if post_smooth(launch):
+        # Unlike the old schedule, the last correction residual is not the
+        # final residual. Compare the final diagnostic to the independently
+        # reconstructed conditional equation at the final pressure instead.
+        evidence = load(root/'result'/'evidence.json')
+        require(len(evidence['samples']) == 1, 'post-smoothing requires one final diagnostic')
+        sample = evidence['samples'][0]
+        group = data['snapshots'][1]['groups'][0]
+        residuals = sample['finalGroupResiduals']
+        require(len(residuals) == 1 and residuals[0]['component'] == group['component']
+                and residuals[0]['cells'] == len(group['cells']), 'post-smoothing final group identity')
+        _close(residuals[0]['signedSum'], result['finalConditional']['signed'],
+               'post-smoothing final projected/cell sum', atol=1e-8, rtol=1e-9)
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('root',type=Path); a=p.parse_args()

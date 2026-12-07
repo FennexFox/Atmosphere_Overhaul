@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int StartTick, Solves, Sweeps;
             internal bool Enabled = true;
-            internal bool AtmosphericCorrection;
+            internal bool AtmosphericCorrection, PostSmooth, TerminalProjection;
             internal string AtmosphericReport;
             internal int[] Cells, Ports, DuctCells;
             internal double[][] DuctPhysicalFaces;
@@ -27,9 +27,15 @@ namespace AtmosphereOverhaul.Simulation
         private FrozenPressureSession frozenPressure;
         internal void StartFrozenPressure(int tick, int[] cells, int[] ductCells = null, bool atmosphericCorrection = false)
         {
+            bool postSmooth = Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_POST_SMOOTH") == "1";
+            bool terminal = Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_TERMINAL_PROJECTION") == "1";
+            if (terminal && !postSmooth) throw new InvalidOperationException("Terminal projection requires frozen post-smoothing.");
+            if (postSmooth && (!atmosphericCorrection || ductCells == null || cells.Length != 297 || ductCells.Length != 35))
+                throw new InvalidOperationException("Post-smoothing requires the restricted frozen atmospheric correction capture.");
             frozenPressure = new FrozenPressureSession { StartTick = tick, Cells = (int[])cells.Clone(),
-                DuctCells = ductCells == null ? null : (int[])ductCells.Clone(), AtmosphericCorrection = atmosphericCorrection };
+                DuctCells = ductCells == null ? null : (int[])ductCells.Clone(), AtmosphericCorrection = atmosphericCorrection, PostSmooth = postSmooth, TerminalProjection = terminal };
         }
+        private bool FrozenPostSmoothActive => frozenPressure != null && frozenPressure.Enabled && frozenPressure.PostSmooth;
         internal bool FrozenAtmosphericCorrectionRequested => frozenPressure != null && frozenPressure.AtmosphericCorrection;
         internal void StopFrozenPressure() { if (frozenPressure != null) frozenPressure.Enabled = false; }
 
@@ -180,6 +186,8 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"referencePa\":"); MatrixTraceNumber(b, s.Reference);
             b.Append(",\"ports\":"); if (s.Ports == null) b.Append("null"); else MatrixTraceArray(b, s.Ports.Length, i => s.Ports[i]);
             b.Append(",\"columns\":[\"cell\",\"mask\",\"roof\",\"alpha\",\"beta\",\"pn\",\"rhs\",\"p\",\"storedPa\",\"left\",\"right\",\"down\",\"up\",\"diag32\",\"enclosure\",\"aggregate\",\"enclosureCount\",\"aggregateCount\",\"externalDivergence\",\"tempC\"]");
+            if (s.PostSmooth) b.Append(",\"frozenPostSmooth\":true");
+            if (s.TerminalProjection) b.Append(",\"frozenTerminalProjection\":true");
             b.Append(",\"physicalFaces\":"); FrozenWriteRows(b, s.PhysicalFaces);
             b.Append(",\"before\":"); FrozenWriteRows(b, s.Before);
             b.Append(",\"after\":"); FrozenWriteRows(b, s.After);

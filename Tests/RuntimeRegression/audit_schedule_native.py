@@ -95,7 +95,13 @@ def replay_native(data,legacy,coupled=None,*,max_aggregates=16):
     require(h['schema']=='ao.frozen-roundoff-history.v1' and h['error'] is None, 'history capture')
     Model(rows,width,omega,max_aggregates=max_aggregates)
     require(len(rows)==297 and len(data['physicalFaces'])==len(rows) and all(r[9:13]==f for r,f in zip(rows,data['physicalFaces'])) and not set(r[0] for r in rows)&set(data['ports']), 'unsupported closed geometry')
-    expected=[(k,s) for k in range(1,25) for s in (('beforeSweep','afterSweep','afterCorrection') if k%8==0 else ('beforeSweep','afterSweep'))]
+    from frozen_schedule import post_smooth, correction_schedule, terminal_projection
+    post = post_smooth(data)
+    require(not post or not legacy, 'post-smoothing on legacy')
+    terminal = terminal_projection(data)
+    schedule = correction_schedule(24, post)
+    expected=[(k,s) for k in range(1,25) for s in (('beforeSweep','afterSweep','afterCorrection') if k in schedule else ('beforeSweep','afterSweep'))]
+    if terminal: expected.append((24,'afterTerminal'))
     require([(s['sweep'],s['stage']) for s in h['stages']]==expected, 'stage schedule')
     stages={(s['sweep'],s['stage']):s['p'] for s in h['stages']}
     for p in stages.values():
@@ -109,22 +115,30 @@ def replay_native(data,legacy,coupled=None,*,max_aggregates=16):
             r=[v for v in s['atmosphericCorrection']['regions'] if [x[0] for x in v['rowsBefore']]==[x[0] for x in rows]]
             require(len(r)==1 and r[0]['status']=='Accepted', 'unsupported native correction')
             regions[s['sweep']]=r[0]
-        require(set(regions)=={8,16,24}, 'native correction coverage')
+        require(set(regions)==set(schedule), 'native correction coverage')
     p=[r[7] for r in rows]
     for k in range(1,25):
         require(p==stages[k,'beforeSweep'], 'recursive sweep input')
         q=sweep32(rows,width,omega,p,legacy)
-        if k in (1,8,16,24):
+        if k in set(schedule)|{1,24}:
             require(q==list(map(float,exact_sweep(rows,width,omega,p,legacy))), 'independent rational spot-check mismatch')
         require(q==stages[k,'afterSweep'], 'recursive sweep output'); p=q
-        if k%8==0:
+        if k in schedule:
             p,shifts,constant=correction(rows,width,p,legacy,max_aggregates=max_aggregates)
             require(p==stages[k,'afterCorrection'], 'recursive correction output')
             if not legacy:
                 r=regions[k]
                 require([x[7] for x in r['rowsBefore']]==q and r['pressureAfter']==p and r['aggregateShifts']==shifts and r['constantShift']==constant, 'native coarse evidence')
+    if terminal:
+        from terminal_projection_reference import verify_terminal
+        snapshots=coupled['snapshots']
+        require(snapshots[-3]['stage']=='postSmooth' and snapshots[-2]['stage']=='terminal', 'terminal evidence sequence')
+        require(p==[r[7] for r in snapshots[-3]['isolated']], 'preterminal native endpoint')
+        verify_terminal(snapshots[-3],snapshots[-2])
+        p=stages[24,'afterTerminal']
+        require(p==[r[7] for r in snapshots[-2]['isolated']], 'terminal history/snapshot mismatch')
     require(p==[r[7] for r in data['after']], 'native endpoint')
-    return 27*len(rows)
+    return (27+int(terminal))*len(rows)
 
 
 def audit_native_pair(legacy,candidate):

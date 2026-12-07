@@ -1,5 +1,6 @@
 """Synthetic schema fixtures: prove the checker rejects known regressions."""
 import unittest
+import copy
 from check_diagnostics import validate
 
 
@@ -83,6 +84,16 @@ class DiagnosticTests(unittest.TestCase):
     def test_final_sum_mismatch(self):
         d = fixture(); d['samples'][0]['finalGroupResiduals'][0]['signedSum'] = .01
         self.assertTrue(validate(d, fixed_sweeps=8)[0])
+
+    def test_post_smooth_schedule(self):
+        d=fixture(); sample=d['samples'][0]; sample['sweeps']=24
+        sample['corrections']=[dict(copy.deepcopy(sample['corrections'][0]),sweep=k) for k in (4,12,20)]
+        d['summary']['coarseOutcomes']['Accepted']=3
+        sample['finalGroupResiduals'][0]['signedSum']=.01
+        self.assertEqual(validate(d,fixed_sweeps=24,frozen_post_smooth=True)[0],[])
+        self.assertTrue(validate(d,fixed_sweeps=24)[0])
+        sample['corrections'][2]['sweep']=24
+        self.assertTrue(validate(d,fixed_sweeps=24,frozen_post_smooth=True)[0])
 
 
 if __name__ == '__main__':
