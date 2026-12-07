@@ -93,6 +93,11 @@ namespace AtmosphereOverhaul.Simulation
         // numerical tests keep the optional observer disabled; the new Python
         // checker has separate synthetic tests and the real trace needs runtime verification.
         private void MatrixTraceCBaseSweep(bool before, float[] omega, float[] effectiveRhs) {}
+        // The dedicated GuardedPortBlock project links the managed core. The
+        // existing CoupledPressure harness does not exercise the native adapter.
+        private LocalAtmosphereSolverPath RunGuardedPortBlock(int iterations,float[] omega,float[] alpha,float[] beta,float[] pn,float[] rhs,
+            ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession session,CoupledDiagnosticRun run)
+            => throw new InvalidOperationException("GuardedPortBlock requires dedicated harness");
         private object MatrixTraceBefore(string kind, int sweep) => null;
         private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
         private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}

@@ -516,7 +516,15 @@ def main():
                     errors.append('Unexpected C base sweep without request')
             elif launch.get('cBaseSweep'):
                 errors.append('C base sweep requires matrix trace')
-            if launch.get('jacobiSweeps') is not None:
+            if launch.get('guardedPortBlock') is True:
+                from inspect_guarded_port import inspect_root as inspect_guarded
+                if a.expect_launcher.resolve() != (a.directory.parent / 'launcher.json').resolve():
+                    errors.append('Guarded port proof requires original run-root launcher')
+                else:
+                    print('Guarded port block:', json.dumps(inspect_guarded(a.directory.parent), allow_nan=False))
+            elif (a.directory / 'guarded-port-block.json').exists():
+                errors.append('Unexpected guarded port proof without request')
+            if launch.get('jacobiSweeps') is not None and not launch.get('guardedPortBlock'):
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
             if launch.get('stiffnessDivisor') is not None:
@@ -529,6 +537,8 @@ def main():
                         warnings.append('Calibration only: stiffness boundary not exceeded.')
         else:
             warnings.append('No independent launcher request supplied.')
+            if (a.directory / 'guarded-port-block.json').exists():
+                errors.append('Guarded port proof requires original launcher')
         expected_fixture = a.expect_fixture or (launch['fixture'] if launch is not None else None)
         if (run['solver'] == 'Legacy' or scenario == 'R09') and run['profile'] == 'Off' and not expected_fixture:
             errors.append('legacy numerical run requires fixture validation')

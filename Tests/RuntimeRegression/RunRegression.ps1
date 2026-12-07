@@ -41,13 +41,16 @@ param(
     [switch]$CloseOnCompletion,
     [switch]$CloseOnValidationFailure,
     [switch]$E4Timing,
-    [switch]$CBaseSweep
+    [switch]$CBaseSweep,
+    [switch]$GuardedPortBlock,
+    [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
 if ($E4Timing -and ($PrepareFixture -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $TemporalProbe -or $NativeProbe -ne 'None')) { throw 'E4Timing requires a bounded numerical measurement without temporal/native probes.' }
 if ($CloseOnValidationFailure -and (-not $CloseOnCompletion -or $PrepareFixture -or $NativeProbe -ne 'None')) { throw 'CloseOnValidationFailure requires CloseOnCompletion and an ordinary measurement.' }
 if ($MatrixTrace -and ($PrepareFixture -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly')) { throw 'MatrixTrace requires a measurement run, Profile Off, and Legacy or CoupledCoarse.' }
-if ($PSBoundParameters.ContainsKey('JacobiSweeps')) {
+if ($GuardedPortFault -ne 'None' -and -not $GuardedPortBlock) { throw 'GuardedPortFault requires GuardedPortBlock.' }
+if ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $GuardedPortBlock) {
     if ($PrepareFixture -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or -not $MatrixTrace -or $Solver -eq 'RhsOnly' -or $JacobiSweeps % 8 -eq 0) {
         throw 'JacobiSweeps requires a Default replay, Profile Off, MatrixTrace, Legacy or CoupledCoarse, and a nonmultiple of eight.'
     }
@@ -116,6 +119,9 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+if ($GuardedPortBlock -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
+    throw 'GuardedPortBlock requires nominal C Default geometry, RhsOnly, one 200Pa cycle, SOR24 or Jacobi23, no other probes or stiffness override.'
+}
 if ($CBaseSweep -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -ne 'CoupledCoarse' -or -not $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
     throw 'CBaseSweep requires nominal C Default geometry, CoupledCoarse MatrixTrace, one 200Pa cycle, SOR24 or Jacobi23, no other probes.'
 }
@@ -213,7 +219,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -259,6 +265,8 @@ try {
         if ($MultiAggregate) { $launch['multiAggregate'] = $true }
         if ($E4Timing) { $launch['e4Timing'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
+        if ($GuardedPortBlock) { $launch['guardedPortBlock'] = $true }
+        if ($GuardedPortBlock) { $launch['guardedPortFault'] = $GuardedPortFault }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
@@ -276,6 +284,8 @@ try {
         $vals['MULTI_AGGREGATE'] = $(if ($MultiAggregate) { '1' } else { '0' })
         $vals['E4_TIMING'] = $(if ($E4Timing) { '1' } else { '0' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
+        $vals['GUARDED_PORT'] = $(if ($GuardedPortBlock) { '1' } else { '0' })
+        $vals['GUARDED_PORT_FAULT'] = $GuardedPortFault
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
         foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[string]$vals[$k],'Process') }
         $args = @('-savedatafolder="' + $root + '"')
@@ -342,8 +352,14 @@ try {
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
             try {
-                & python (Join-Path $PSScriptRoot 'inspect_run.py') (Join-Path $root 'result') --expect-launcher (Join-Path $root 'launcher.json') --expect-mvid $assembly.MVID --expect-fixture $Fixture --expect-duct-pressure-pa $DuctPressurePa --expect-lobe-pressure-difference-pa $LobePressureDifferencePa
-                if ($LASTEXITCODE -ne 0) { throw "Evidence validation failed. See $root." }
+                if ($GuardedPortFault -ne 'None') {
+                    & python (Join-Path $PSScriptRoot 'inspect_guarded_port.py') $root --expect-rejection
+                    if ($LASTEXITCODE -ne 0) { throw "Expected-rejection evidence failed. See $root." }
+                    Write-Host 'Expected injected rejection; restoration verified, NOT a successful solver run.'
+                } else {
+                    & python (Join-Path $PSScriptRoot 'inspect_run.py') (Join-Path $root 'result') --expect-launcher (Join-Path $root 'launcher.json') --expect-mvid $assembly.MVID --expect-fixture $Fixture --expect-duct-pressure-pa $DuctPressurePa --expect-lobe-pressure-difference-pa $LobePressureDifferencePa
+                    if ($LASTEXITCODE -ne 0) { throw "Evidence validation failed. See $root." }
+                }
                 if ($MatrixTrace) {
                     & python (Join-Path $PSScriptRoot 'inspect_matrix_trace.py') (Join-Path $root 'result\matrix-trace.json') --expect-mvid $assembly.MVID --expect-mode $Solver --expect-solves $Measure
                     if ($LASTEXITCODE -ne 0) { throw "Matrix trace incomplete or invalid. See $root." }
@@ -364,7 +380,11 @@ try {
                 }
                 throw
             }
-            Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
+            if ($GuardedPortFault -ne 'None') {
+                Write-Host ("Expected abort: {0}; measured {1}/{2}; end tick {3}" -f $run.reason,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
+            } else {
+                Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
+            }
         }
         if ($CloseOnCompletion -and -not $proc.HasExited) {
             # Only the process we launched and whose isolation/MVID were confirmed.

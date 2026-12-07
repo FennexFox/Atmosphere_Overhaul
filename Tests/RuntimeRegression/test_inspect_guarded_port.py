@@ -1,0 +1,75 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from inspect_guarded_port import verify_frames, inspect_root
+
+
+def proof():
+    first=dict(sweep=1,before=[1,-1],after=[0,0],neighbours=[0,-1,0,0,1,0,0,0],flow=[0,0],maxPa=12,maxQ=20,energyUpper=-4.999999999)
+    zero=dict(before=[0,0],after=[0,0],neighbours=[0]*8,flow=[0,0],maxPa=0,maxQ=0,energyUpper=0)
+    return dict(width=4,height=4,ports=[5,6],cells=[5,6],Y=[[1,-1],[-1,1]],F0=[0,0],paPerUnit=12,fPerQ=.101325,
+        rows=[[5,2,0,1,0,0,0,1,0,0],[6,2,0,1,0,0,1,0,0,0]],initialPortPressure=[1,-1],initialFlow=[2,-2],
+        initialMaxPa=12,initialMaxQ=20,frames=[first]+[dict(zero,sweep=k) for k in range(2,24)],recordedPorts=[0,0],recordedFlow=[0,0])
+
+
+class TestGuardedEvidence(unittest.TestCase):
+    def test_exact_descent(self):
+        a=verify_frames(proof(),23)
+        self.assertEqual((a['sweeps'],a['portStores'],a['exactRoundedReferenceMatches'],a['descents']),(23,46,46,1))
+    def test_wrong_energy_bound(self):
+        p=proof();p['frames'][0]['energyUpper']=-6
+        with self.assertRaisesRegex(ValueError,'energy'):verify_frames(p,23)
+    def test_ascent(self):
+        p=proof();p['frames'][0]['after']=[2,-2]
+        with self.assertRaisesRegex(ValueError,'energy'):verify_frames(p,23)
+    def test_approximate_but_not_direct(self):
+        p=proof();p['frames'][0]['after']=[.5,-.5];p['frames'][0]['energyUpper']=0
+        with self.assertRaisesRegex(ValueError,'reference'):verify_frames(p,23)
+    def test_flow_mismatch(self):
+        p=proof();p['frames'][0]['flow']=[1,0]
+        with self.assertRaisesRegex(ValueError,'flow mismatch'):verify_frames(p,23)
+    def test_adjacent_port_mismatch(self):
+        p=proof();p['frames'][0]['neighbours'][1]=0
+        with self.assertRaisesRegex(ValueError,'adjacent'):verify_frames(p,23)
+    def test_missing_frame(self):
+        p=proof();p['frames'].pop()
+        with self.assertRaisesRegex(ValueError,'sweep count'):verify_frames(p,23)
+    def test_pressure_cap(self):
+        p=proof();p['frames'][0]['maxPa']=2001
+        with self.assertRaisesRegex(ValueError,'pressure envelope'):verify_frames(p,23)
+    def test_rounded_diagonal(self):
+        p=proof();p['rows'][0][1]=3
+        with self.assertRaisesRegex(ValueError,'diagonal'):verify_frames(p,23)
+    def build(self,root,fault):
+        d=root/'result';d.mkdir(parents=True);mvid='test-mvid'
+        launch=dict(schema='ao.regression-launch.v1',assemblyMvid=mvid,operation='run',loadMethod='ExplicitGameDataSaveLoader',fixture='C',scenario='Default',solver='RhsOnly',profile='Off',guardedPortBlock=True,guardedPortFault=fault,measure=1,warmup=0,repeatIndex=1,matrixTrace=False,ductPressurePa=200,lobePressureDifferencePa=200,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,jacobiSweeps=23,baseSaveSha256="a"*64)
+        run=dict(schema='ao.regression-window.v1',assemblyMvid=mvid,solver='RhsOnly',scenario='Default',profile='Off',pressureIterations=23,jacobiConfigured=True,measurementTarget=1,measurementCompleted=0,warmupTarget=0,warmupCompleted=0,mapId=0,startTick=1,endTick=2,status='aborted',reason='simulation_failed')
+        p=dict(schema='ao.guarded-port.v1',assemblyMvid=mvid,runId=root.name,width=4,height=4,status='rejected',fault=fault,injected=True,restored=True,recorded=False,commitStarted=fault=='Record',recordedBeforeRollback=fault=='Record',completedScratchSweeps=23 if fault=='Record' else 2)
+        e=dict(schema='ao.coupled-diagnostics.v1',mapId=0,width=4,height=4,startGameTick=1,exportGameTick=2,enabled=False,summary=dict(coarseOutcomes={'Accepted':0},completedCoupledSolves=0,recordedSamples=0,sampledSolves=0,failedCoupledSolves=1),samples=[])
+        if fault=='None':
+            run.update(status='completed',reason='target_reached',measurementCompleted=1)
+            p.update(proof(),status='accepted',method='Jacobi',sweeps=23,coarseCorrections=0,recorded=True,writeBufferUnchanged=True,precommitUnchanged=True)
+            e['summary'].update(completedCoupledSolves=1,recordedSamples=1,sampledSolves=1,failedCoupledSolves=0)
+            e['samples']=[dict(mode='RhsOnly',localSolver='Jacobi',sweeps=23,validFinalSample=True,recorded=True,corrections=[],portCount=2,paPerUnit=12,fPerQ=.101325,ambientPa=100000,ports=[dict(grille=g,cell=c,recordedFlowSolverUnits=0,exactFlowSolverUnits=0,absolutePressurePa=100000) for g,c in enumerate([5,6])])]
+        for path,obj in ((root/'launcher.json',launch),(d/'run.json',run),(d/'guarded-port-block.json',p),(d/'evidence.json',e)):path.write_text(json.dumps(obj))
+        for name,v in [('isolated-ready.txt',mvid),('autoload-dispatched.txt',mvid),('baseline.txt','1,0,4,4'),('autoload-identity-confirmed.txt','1,0,4,4'),('ao-regression.marker','ao-regression-v1'),('background-confirmed.txt','true'),('fixture-replay-confirmed.txt','ao.fixture-base.v1,C,12,12,9,1,0,0,1,0,4,4,'+'a'*64),('fixture-base.txt','ao.fixture-base.v1,C,12,12,9,1,0,0,1,0,4,4,'+'a'*64)]: (root/name).write_text(v)
+        return run,p,e
+    def root(self,t):return Path(t)/('20261207_150000_000_'+'a'*32)
+    def test_nominal(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);self.build(root,'None');self.assertEqual(inspect_root(root)['status'],'accepted')
+    def test_scratch_and_record(self):
+        for fault in ('Scratch','Record'):
+            with tempfile.TemporaryDirectory() as t:
+                root=self.root(t);self.build(root,fault);self.assertEqual(inspect_root(root,True)['completedSolves'],0)
+                with self.assertRaises(ValueError):inspect_root(root)
+    def test_rejection_not_restored(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);_,p,_=self.build(root,'Record');p['restored']=False;(root/'result/guarded-port-block.json').write_text(json.dumps(p))
+            with self.assertRaisesRegex(ValueError,'rollback'):inspect_root(root,True)
+    def test_rejected_transport_flag(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);_,_,e=self.build(root,'Record');e['summary']['recordedSamples']=1;(root/'result/evidence.json').write_text(json.dumps(e))
+            with self.assertRaisesRegex(ValueError,'completed or recorded'):inspect_root(root,True)

@@ -91,11 +91,16 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int sweeps = ReadRegressionInt("AO_REGRESSION_JACOBI_SWEEPS", 1, 64);
                     int cycles = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, 40);
+                    bool guardedPort = Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1";
                     if (!replay || Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION") != "run"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") != "Default"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly"
+                        || (guardedPort ? Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
+                            || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") != "RhsOnly"
+                            || Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"
+                            || cycles != 1 || sweeps != 23
+                            : Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
+                            || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly")
                         || sweeps % 8 == 0 || cycles * ((sweeps + 7) / 8) > 120)
                         throw new InvalidOperationException("Unsupported Jacobi regression request.");
                     regressionJacobiSweeps = sweeps;

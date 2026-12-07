@@ -1,0 +1,157 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        private static string GuardedPortRequest(string key) => Environment.GetEnvironmentVariable("AO_REGRESSION_"+key);
+        private static void GuardedPortNeed(bool ok,string reason)
+        { if(!ok) throw new InvalidOperationException("GuardedPortBlock: "+reason); }
+        private static bool GuardedSame(float[] a,float[] b)
+        {
+            if(a.Length!=b.Length)return false;
+            for(int i=0;i<a.Length;i++)if(BitConverter.SingleToInt32Bits(a[i])!=BitConverter.SingleToInt32Bits(b[i]))return false;
+            return true;
+        }
+        private static bool GuardedSame(double[] a,double[] b)
+        {
+            if(a.Length!=b.Length)return false;
+            for(int i=0;i<a.Length;i++)if(BitConverter.DoubleToInt64Bits(a[i])!=BitConverter.DoubleToInt64Bits(b[i]))return false;
+            return true;
+        }
+        private static void GuardedNumbers(StringBuilder b,int n,Func<int,double> get)
+        {
+            b.Append('[');for(int i=0;i<n;i++){if(i!=0)b.Append(',');b.Append(get(i).ToString("R",CultureInfo.InvariantCulture));}b.Append(']');
+        }
+        private static void GuardedVector(StringBuilder b,double[] a) => GuardedNumbers(b,a.Length,i=>a[i]);
+        private string GuardedEvidenceHeader(string status)
+        {
+            return "{\"schema\":\"ao.guarded-port.v1\",\"assemblyMvid\":\""+typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D")
+                +"\",\"runId\":\""+Path.GetFileName(GuardedPortRequest("ROOT").TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar))+"\",\"status\":\""+status+"\",\"width\":"+Width+",\"height\":"+Height;
+        }
+        private static void GuardedWriteEvidence(string path,string json)
+        {
+            // A second attempt must not replace the first proof. Temp+rename
+            // avoids accepting a truncated record after an interrupted write.
+            string tmp=path+".tmp";
+            File.WriteAllText(tmp,json,new UTF8Encoding(false));File.Move(tmp,path);
+        }
+        private LocalAtmosphereSolverPath RunGuardedPortBlock(int iterations,float[] omega,float[] alpha,float[] beta,float[] pn,float[] rhs,
+            ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession diagnosticSession,CoupledDiagnosticRun diagnosticRun)
+        {
+            bool sor=omega!=null;
+            // Only one nominal isolated C measurement, not ordinary gameplay,
+            // nor coarse/terminal/temporal or historical stiffness experiments.
+            GuardedPortNeed(mode==ExperimentalDuctSolverMode.RhsOnly&&diagnosticRun.Ordinal==1&&diagnosticRun.Sampled
+                &&GuardedPortRequest("OPERATION")=="run"&&GuardedPortRequest("FIXTURE")=="C"&&GuardedPortRequest("SCENARIO")=="Default"
+                &&GuardedPortRequest("PROFILE")=="Off"&&GuardedPortRequest("MEASURE")=="1"&&GuardedPortRequest("WARMUP")=="0"
+                &&GuardedPortRequest("DUCT_PRESSURE_PA")=="200"&&GuardedPortRequest("LOBE_PRESSURE_DIFFERENCE_PA")=="200"
+                &&GuardedPortRequest("ROOM_WIDTH")=="12"&&GuardedPortRequest("ROOM_HEIGHT")=="12"
+                &&GuardedPortRequest("CORRIDOR_LENGTH")=="9"&&GuardedPortRequest("CORRIDOR_WIDTH")=="1"
+                &&GuardedPortRequest("FAN_SCHEDULE")=="0:0"&&GuardedPortRequest("VENT_SCHEDULE")=="0:0"
+                &&GuardedPortRequest("DOOR_SCHEDULE")=="0:0"&&GuardedPortRequest("GRILLE_SCHEDULE")=="0:1"
+                &&GuardedPortRequest("DUCT_SCHEDULE")=="0:1"&&GuardedPortRequest("NATIVE_PROBE")=="None"
+                &&(sor?iterations==24:iterations==23),"unsupported isolated request");
+            foreach(string flag in new[]{"MATRIX_TRACE","FROZEN_PRESSURE","FROZEN_COUPLED","FROZEN_POST_SMOOTH","FROZEN_TERMINAL_PROJECTION",
+                "ATMOSPHERIC_CORRECTION","VENT_TRANSITION","MULTI_AGGREGATE","TEMPORAL_PROBE","E4_TIMING","C_BASE_SWEEP"})
+                GuardedPortNeed(GuardedPortRequest(flag)=="0","incompatible probe "+flag);
+            string root=GuardedPortRequest("ROOT");
+            GuardedPortNeed(!string.IsNullOrEmpty(root)&&File.Exists(Path.Combine(root,"ao-regression.marker")),"missing isolation marker");
+            string path=Path.Combine(root,"result","guarded-port-block.json");
+            GuardedPortNeed(!File.Exists(path)&&!File.Exists(path+".tmp"),"duplicate guarded attempt");
+            GuardedPortNeed(net.Prepared&&!net.Recorded&&net.RegressionImpedanceDivisor==1&&net.Grilles.Length==2&&net.ComponentCount==1
+                &&net.Skies.Length==0&&nozzlePumps.Count==0,"unsupported native topology");
+            for(int f=0;f<net.Fans.Length;f++)GuardedPortNeed(net.FanSpeed[f]==0&&net.RegressionFanSpin(f)==0,"nonpassive fan");
+            for(int g=0;g<net.Grilles.Length;g++)GuardedPortNeed(net.GrilleIsOpen(g)&&net.Grilles[g].Floor&&net.GrilleComponent[g]==0,"unsupported port");
+            // Never swap native read/write buffers or mutate coefficients. On
+            // an exception after final copying/recording, restore every buffer
+            // this adapter can change, including recorded transport fields.
+            var read=Pressure.Read;var write=Pressure.Write;
+            var oldRead=(float[])read.Clone();var oldWrite=(float[])write.Clone();
+            var oldFlow=(double[])net.Fs.Clone();var oldRecorded=(double[])net.FRecorded.Clone();var oldPorts=(double[])net.PortEvalUnits.Clone();
+            bool oldCoarse=ductLastWasCoarse,oldRecord=net.Recorded;int oldSweeps=LastSolveSweeps;
+            string fault=GuardedPortRequest("GUARDED_PORT_FAULT");
+            GuardedPortNeed(fault=="None"||fault=="Scratch"||fault=="Record","unsupported fault mode");
+            var oldScratchPort=ductPort;var oldScratchEval=ductEval;var oldScratchShift=ductShift;
+            var oldScratchValues=(double[])ductPort.Clone();
+            bool commitStarted=false;
+            try
+            {
+                var input=new GuardedPortBlock.Input{Width=Width,Height=Height,Sweeps=iterations,Pressure=oldRead,Mask=ObstacleMask,
+                    Alpha=alpha,Beta=beta,Pn=pn,Rhs=rhs,X=FaceOpenX,Z=FaceOpenZ,Omega=omega,Ports=new int[net.Grilles.Length],
+                    Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=oldFlow,PaPerUnit=net.PaPerUnit,FPerQ=net.FPerQ,
+                    Evaluate=(p,f)=>net.EvaluateFlows(p,f,null)};
+                for(int g=0;g<input.Ports.Length;g++)input.Ports[g]=net.Grilles[g].Port;
+                var answer=GuardedPortBlock.Solve(input,fault=="Scratch"?2:0);
+                GuardedPortNeed(fault!="Scratch","injected fault did not fire");
+                GuardedPortNeed(ReferenceEquals(read,Pressure.Read)&&ReferenceEquals(write,Pressure.Write)&&GuardedSame(read,oldRead)
+                    &&GuardedSame(write,oldWrite)&&GuardedSame(net.Fs,oldFlow)&&!net.Recorded&&GuardedSame(net.FRecorded,oldRecorded)
+                    &&GuardedSame(net.PortEvalUnits,oldPorts),"premature native write");
+                commitStarted=true;
+                Array.Copy(answer.Pressure,read,Size);Array.Copy(answer.Flow,net.Fs,net.Fs.Length);
+                LastSolveSweeps=iterations;ductLastWasCoarse=false;DuctsEndSolve(read);
+                GuardedPortNeed(net.Recorded&&GuardedSame(net.FRecorded,answer.Flow)&&GuardedSame(read,answer.Pressure)&&GuardedSame(write,oldWrite),"final recording mismatch");
+                for(int g=0;g<input.Ports.Length;g++)GuardedPortNeed(net.PortEvalUnits[g]==read[input.Ports[g]],"final recorded port mismatch");
+                GuardedPortNeed(fault!="Record","injected rejection after recording");
+                var b=new StringBuilder(8192);b.Append(GuardedEvidenceHeader("accepted"));
+                b.Append(",\"method\":\"").Append(sor?"Sor":"Jacobi").Append("\",\"sweeps\":").Append(iterations)
+                    .Append(",\"coarseCorrections\":0,\"recorded\":true,\"writeBufferUnchanged\":true,\"precommitUnchanged\":true");
+                b.Append(",\"paPerUnit\":").Append(input.PaPerUnit.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(",\"fPerQ\":").Append(input.FPerQ.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(",\"initialMaxPa\":").Append(answer.InitialMaxPa.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(",\"initialMaxQ\":").Append(answer.InitialMaxQ.ToString("R",CultureInfo.InvariantCulture));
+                b.Append(",\"ports\":");GuardedNumbers(b,input.Ports.Length,i=>input.Ports[i]);
+                b.Append(",\"cells\":");GuardedNumbers(b,answer.Cells.Length,i=>answer.Cells[i]);
+                b.Append(",\"Y\":[");for(int g=0;g<input.Ports.Length;g++){if(g!=0)b.Append(',');int row=g;GuardedNumbers(b,input.Ports.Length,h=>input.Y[row,h]);}b.Append(']');
+                b.Append(",\"F0\":");GuardedVector(b,input.F0);
+                b.Append(",\"rows\":[");for(int i=0;i<answer.Rows.Length;i++){if(i!=0)b.Append(',');GuardedVector(b,answer.Rows[i]);}b.Append(']');
+                b.Append(",\"initialPortPressure\":");GuardedNumbers(b,answer.Cells.Length,i=>oldRead[answer.Cells[i]]);
+                b.Append(",\"initialFlow\":");GuardedVector(b,oldFlow);
+                b.Append(",\"frames\":[");for(int i=0;i<answer.Frames.Count;i++)
+                {
+                    if(i!=0)b.Append(',');var frame=answer.Frames[i];b.Append("{\"sweep\":").Append(i+1);
+                    b.Append(",\"before\":");GuardedVector(b,frame.Before);b.Append(",\"after\":");GuardedVector(b,frame.After);
+                    b.Append(",\"neighbours\":");GuardedVector(b,frame.Neighbours);b.Append(",\"flow\":");GuardedVector(b,frame.Flow);
+                    b.Append(",\"maxPa\":").Append(frame.MaxPressurePa.ToString("R",CultureInfo.InvariantCulture))
+                     .Append(",\"maxQ\":").Append(frame.MaxFlowQ.ToString("R",CultureInfo.InvariantCulture))
+                     .Append(",\"energyUpper\":").Append(frame.EnergyUpper.ToString("R",CultureInfo.InvariantCulture)).Append('}');
+                }
+                b.Append("],\"recordedFlow\":");GuardedVector(b,net.FRecorded);b.Append(",\"recordedPorts\":");GuardedVector(b,net.PortEvalUnits);
+                string proof=b.Append('}').ToString();
+                // Preserve the ordinary coupled diagnostic gate; no coarse
+                // outcomes are emitted and no relaxed flow is sent to transport.
+                TryCaptureCoupledDiagnosticSample(diagnosticRun,net,read,answer.Flow,sor,mode);
+                GuardedPortNeed(diagnosticRun.FinalValid&&diagnosticRun.Recorded,"invalid final diagnostic");
+                GuardedWriteEvidence(path,proof);
+                diagnosticSession.Complete(diagnosticRun);
+                return sor?LocalAtmosphereSolverPath.CoupledRhsSor:LocalAtmosphereSolverPath.CoupledRhsJacobi;
+            }
+            catch(Exception ex)
+            {
+                // Even if recording or proof export throws, the rejected solve
+                // cannot return to SolveCompressible or call transport.
+                bool recordedBeforeRollback=net.Recorded;
+                Array.Copy(oldRead,read,Size);Array.Copy(oldWrite,write,Size);Array.Copy(oldFlow,net.Fs,oldFlow.Length);
+                Array.Copy(oldRecorded,net.FRecorded,oldRecorded.Length);Array.Copy(oldPorts,net.PortEvalUnits,oldPorts.Length);
+                net.Recorded=oldRecord;ductLastWasCoarse=oldCoarse;LastSolveSweeps=oldSweeps;
+                ductPort=oldScratchPort;ductEval=oldScratchEval;ductShift=oldScratchShift;
+                Array.Copy(oldScratchValues,ductPort,oldScratchValues.Length);
+                bool restored=ReferenceEquals(read,Pressure.Read)&&ReferenceEquals(write,Pressure.Write)&&GuardedSame(read,oldRead)&&GuardedSame(write,oldWrite)
+                    &&GuardedSame(net.Fs,oldFlow)&&GuardedSame(net.FRecorded,oldRecorded)&&GuardedSame(net.PortEvalUnits,oldPorts)&&!net.Recorded
+                    &&LastSolveSweeps==oldSweeps&&ductLastWasCoarse==oldCoarse&&GuardedSame(ductPort,oldScratchValues);
+                // An accepted proof must never survive a subsequent failure.
+                if(File.Exists(path))File.Delete(path);if(File.Exists(path+".tmp"))File.Delete(path+".tmp");
+                bool scratchFault=fault=="Scratch"&&ex.Message=="GuardedPortBlock: injected rejection after scratch sweep";
+                bool recordFault=fault=="Record"&&ex.Message=="GuardedPortBlock: injected rejection after recording";
+                bool injected=scratchFault||recordFault;
+                GuardedWriteEvidence(path,GuardedEvidenceHeader("rejected")+",\"fault\":\""+fault+"\",\"injected\":"+(injected?"true":"false")
+                    +",\"commitStarted\":"+(commitStarted?"true":"false")+",\"restored\":"+(restored?"true":"false")
+                    +",\"recordedBeforeRollback\":"+(recordedBeforeRollback?"true":"false")+",\"recorded\":false,\"completedScratchSweeps\":"+(scratchFault?"2":recordFault?iterations.ToString(CultureInfo.InvariantCulture):"null")+"}");
+                GuardedPortNeed(restored,"rollback verification failed");throw;
+            }
+        }
+    }
+}

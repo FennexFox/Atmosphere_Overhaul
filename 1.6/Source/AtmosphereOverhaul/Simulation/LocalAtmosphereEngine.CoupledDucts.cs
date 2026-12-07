@@ -213,6 +213,13 @@ namespace AtmosphereOverhaul.Simulation
             bool sor = settings.CompressibleSolver >= 0.5f;
             float[] omegaMap = sor ? EnsureSorOmegaMap(sky, settings.CompressibleSorOmega,
                 Mathf.Max(0f, settings.CompressibleSorOmegaScale), iterations) : null;
+            // A measurement-owned, opt-in C candidate. Ordinary coupled and
+            // legacy paths keep their existing dispatch and arithmetic.
+            if (Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1")
+            {
+                if (diagnosticRun == null) throw new InvalidOperationException("GuardedPortBlock requires a measurement-owned diagnostic session.");
+                return RunGuardedPortBlock(iterations, omegaMap, alpha, beta, pn, rhs, mode, net, diagnosticSession, diagnosticRun);
+            }
             bool postSmooth = FrozenPostSmoothActive;
             if (postSmooth && (!sor || iterations != 24 || !UseEnclosureDeflation || mode != ExperimentalDuctSolverMode.CoupledCoarse))
                 throw new InvalidOperationException("Post-smoothing requires CoupledCoarse SOR24 with enclosure deflation.");

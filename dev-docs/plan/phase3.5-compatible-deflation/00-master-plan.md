@@ -1,6 +1,60 @@
 # Phase 3.5 — Numerically consistent deflation integration
 
-Status: planned; design choice contingent on Phase 3 evidence.
+Status: implementation in progress. This document is the authoritative Phase
+3.5 work queue and gate status. Technical derivations, raw experiment
+protocols and evidence analyses remain under `../phase3-model-analysis/`.
+Do not turn a new optional experiment into a prerequisite without recording
+its effect on the original gate here.
+
+## Active implementation status
+
+Baseline: `e70aad125435fd2f174712deca6de2d3def732fa` on
+`feat/phase35-a-atmospheric-correction`. The nominal native evidence was
+built from its pre-cleanup counterpart `4010e92d8f2f5767f4d6efcc3f80ee4a7998542c`;
+the coupled sweep, matrix probe and validators have identical blob hashes.
+Retain the original build identities in all evidence; do not relabel ZIPs.
+
+| Work | Disposition |
+| --- | --- |
+| 3.5-A experimental atmospheric correction, multi-aggregate and stored-energy checks | Bounded numerical investigations complete; no production promotion. See analysis 10, 20. |
+| E4 performance attribution | Complete, 19/19 runs; performance parity not established. See analysis 22. |
+| 3.5-C stationary study and nominal lagged native first sweep | Complete for measured scope, SOR24/Jacobi23 first-sweep float32 replay 94/94 and 79/79, 0 mismatches. See analysis 23, 24. |
+| 3.5-C implicit base coupling | Managed guarded candidate and nominal-only adapter prepared in this increment. C# build, native accepted runs and both injected rollback tests pending. |
+| 3.5-C original gate | Open: nominal/reference acceptance, safe bounded R14-C divisor 128 repeat and original reproducer/no-coarse disposition still required. |
+| 3.5-B dynamic/excluded conditions | Pending stable C candidate. |
+| 3.5-D physical accounting and consolidated regression | Pending B/C; preserve original unresolved Phase 3 items. |
+| Phase 4 | Pending numerical acceptance. |
+
+### Next action (not a new phase)
+
+Apply/build the current guarded-port increment and run its managed test
+project, then the four nominal isolated experiments in
+[analysis 25](../phase3-model-analysis/25-guarded-implicit-port-candidate.md).
+Require two completed normal solves and two deliberately aborted fault tests;
+a fault test must not be counted as a successful solve. The validator checks
+actual binary32 port stores, exact port-block energy and direct-reference
+agreement, final flow, run identity and rollback evidence. The full-map
+nonport trajectory is not independently replayed by this capture. If any of
+these checks fails, preserve the evidence and resolve that defect first.
+
+The adapter deliberately forbids a stiffness override, nonpassive topology,
+other probes and coarse correction. Only after nominal and rollback acceptance
+may the existing C gate extend this adapter to the historical B/B2 R14-C
+fixture at divisor 128, with separately pre-registered limits based on its
+original initial state and a bounded stop rule. No higher live escalation.
+The original C/B/D gates are in
+[analysis 02](../phase3-model-analysis/02-phase35-follow-up-gates.md); they
+remain mandatory. No extra mandatory full-map eigenvalue study is added.
+
+### Deferred work (not C prerequisites)
+
+Compatible packed SOR, matrix assembly reuse, diagnostics separation,
+classification caching, generalized terminal correction, Jacobi terminal
+extension and other optional improvements remain backlog. E4 remains closed.
+Legacy remains the default; do not promote an experimental solver on the
+basis of the nominal probe, guard rejection, or performance attribution alone.
+Update this status and the last verified build with every subsequent gate
+result. Preserve failures and not-run cases until superseded by evidence.
 
 ## Goal
 
