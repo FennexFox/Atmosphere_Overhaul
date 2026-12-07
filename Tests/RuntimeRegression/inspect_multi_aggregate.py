@@ -138,8 +138,8 @@ def verify_record(rec, width, height):
                 maxShiftPa=float(np.max(np.abs(delta))*rec['paPerUnit']))
 
 
-def inspect_root(root):
-    import numpy as np
+def inspect_root(root, *, with_audit=False):
+    from audit_multi_roundoff import audit_record
     def read(p):
         return json.loads(p.read_text(encoding='utf-8-sig'))
     launch=read(root/'launcher.json')
@@ -154,7 +154,19 @@ def inspect_root(root):
             and launch['solver']==run['solver']=='CoupledCoarse'
             and launch['fixture']=='B' and launch['scenario']=='Default'
             and launch['ventSchedule']=='0:0,10:1,30:0' and run['status']=='completed'
-            and launch['measure']==run['measurementCompleted']==40, 'multi-aggregate request')
+            and launch['measure']==run['measurementCompleted']==run['measurementTarget']==40
+            and launch['profile']==run['profile']=='Off'
+            and launch['warmup']==run['warmupTarget']==run['warmupCompleted']==0
+            and run['pressureIterations']==24 and run['jacobiConfigured'] is False
+            and run.get('ventTransition') is True
+            and launch.get('fanSchedule')=='0:100'
+            and launch.get('doorSchedule')=='0:0'
+            and launch.get('grilleSchedule')==launch.get('ductSchedule')=='0:1'
+            and launch.get('grillePort')=='insideA'
+            and launch.get('geometryVersion')==4
+            and not any(launch.get(k) for k in ('frozenPressure','frozenCoupled','temporalProbe',
+                                               'jacobiSweeps','stiffnessDivisor','nativeProbe')),
+            'multi-aggregate request')
     from inspect_matrix_trace import inspect
     inspect(data,'CoupledCoarse',launch['assemblyMvid'],40,run=run)
     w,h=data['width'],data['height']
@@ -166,7 +178,10 @@ def inspect_root(root):
     expected=[(i,s) for i in range(1,41) for s in (8,16,24)]
     records=data['corrections']
     require([(r['solve'],r['sweep']) for r in records]==expected,'full correction schedule')
+    other = {frozenset((oz+z)*w+ox+x for x in range(3,10) for z in range(first,first+5))
+             for first in (3,13)}
     results=[]
+    audit={}
     for rec in records:
         groups=rec['groups']; k=rec['solve']
         target=next(p for p in rec['ports'] if p['z']*w+p['x']==(oz+25)*w+ox+7)
@@ -176,14 +191,26 @@ def inspect_root(root):
         want={frozenset(bath),frozenset(room),frozenset({vent})} if opened else {frozenset(room)}
         require(actual==want and len(groups)==(5 if opened else 3),
                 'B vent partition/other component coverage')
+        require(rec['nozzleCount']==0 and
+                {frozenset(g['cellIds']) for g in groups if g not in gs}==other,
+                'B other component membership/nozzle scope')
         result=verify_record(rec,w,h)
+        proof=audit_record(rec,w)
+        audit[(k,rec['sweep'])]=proof
         results.append(result)
     require(any(r['status']=='Accepted' for r in results[30:90]),'no accepted open-state correction')
-    return {'corrections':len(results),'openRefinedCorrections':60,
+    accepted=[v for v in audit.values() if v['status']=='Accepted']
+    report={'corrections':len(results),'openRefinedCorrections':60,
             'accepted':sum(r['status']=='Accepted' for r in results),
             'rejected':sum(r['status']=='Rejected' for r in results),
             'maxEnergyChange':max(r['energyChange'] for r in results),
-            'maxShiftPa':max(r['maxShiftPa'] for r in results)}
+            'maxShiftPa':max(r['maxShiftPa'] for r in results),
+            'fullStepRoundedCells':sum(v['roundedCells'] for v in accepted),
+            'rawAboveLegacyLimit':sum(v['normAfter']>1e-6 for v in accepted),
+            'maxRawProjectedResidual':max(v['normAfter'] for v in accepted),
+            'maxComponentProjectedResidual':max(v['componentNorm'] for v in accepted),
+            'maxStorageRoundoffBound':max(v['bound'] for v in accepted)}
+    return (report,audit) if with_audit else report
 
 
 if __name__=='__main__':

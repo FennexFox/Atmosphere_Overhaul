@@ -11,7 +11,8 @@ STATUSES = ('Skipped', 'AlreadyConverged', 'Rejected', 'Accepted', 'Error')
 
 
 def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
-             pressure_limit=1e-6, require_accepted=True, fixed_sweeps=None, expected_mode=None):
+             pressure_limit=1e-6, require_accepted=True, fixed_sweeps=None, expected_mode=None,
+             projected_audit=None):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -51,8 +52,37 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
         check(sum(totals.values()) == 0, 'RHS-only session has coarse outcomes')
     if require_accepted:
         check(totals['Accepted'] > 0, 'no accepted coarse correction')
+    # Only the integrated run validator supplies an independently verified
+    # complete multi-aggregate trace. Standalone and historical runs keep the
+    # original empirical gate. No blanket tolerance increase.
+    if projected_audit is not None:
+        check(expected_mode == 'CoupledCoarse' and fixed_sweeps == 24 and count == 40,
+              'roundoff audit outside restricted B window')
+        keys = {(k,sweep) for k in range(1,count+1) for sweep in (8,16,24)}
+        check(set(projected_audit) == keys, 'roundoff audit coverage')
+        outcomes = Counter(r['status'] for r in projected_audit.values())
+        check(all(outcomes[k] == totals[k] for k in STATUSES), 'roundoff audit outcome totals')
+        accepted = [r for r in projected_audit.values() if r['status']=='Accepted']
+        if accepted:
+            close(max(r['normAfter'] for r in accepted),
+                  s['maxAcceptedProjectedResidualAfter'], 'summary raw projected residual / trace')
+        for key,r in projected_audit.items():
+            if r['status'] != 'Accepted':
+                continue
+            tag = f'roundoff audit solve {key[0]} sweep {key[1]}'
+            at_most(r['componentNorm'], projected_limit, tag + ': component projected residual')
+            at_most(r['normAfter'], r['bound'] + math.sqrt(len(r['groups']))*1e-10,
+                    tag + ': rounded projected residual')
+            if not r['refined']:
+                at_most(r['normAfter'], projected_limit, tag + ': unrefined projected residual')
+            check(r['roundedCells'] == sum(g[2] for g in r['groups']) > 0,
+                  tag + ': rounded cell coverage')
     if totals['Accepted']:
-        at_most(s['maxAcceptedProjectedResidualAfter'], projected_limit, 'summary projected residual')
+        if projected_audit is None:
+            at_most(s['maxAcceptedProjectedResidualAfter'], projected_limit, 'summary projected residual')
+        else:
+            check(number(s['maxAcceptedProjectedResidualAfter']) and
+                  s['maxAcceptedProjectedResidualAfter'] >= 0, 'invalid raw summary residual')
         at_most(s['maxAcceptedShiftPa'], 20000 + 1e-7, 'summary pressure shift')
         v = s['minAcceptedRelaxation']
         check(number(v) and 0 < v <= 1, 'invalid summary relaxation')
@@ -87,11 +117,26 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
             status = c['status']
             observed[status] += 1
             check(status in STATUSES, tag + ': unknown status')
+            proof = None if projected_audit is None else projected_audit.get((sample['solve'],c['sweep']))
+            if projected_audit is not None:
+                check(proof is not None and proof['status']==status and proof['reason']==c['reason'],
+                      tag + ': trace correction identity')
             if status != 'Accepted':
                 continue
             before, after = c['projectedResidualBefore'], c['projectedResidualAfter']
             check(number(before) and number(after) and 0 <= after < before, tag + ': nondecreasing residual')
-            at_most(after, projected_limit, tag + ': projected residual')
+            if proof is None:
+                at_most(after, projected_limit, tag + ': projected residual')
+            else:
+                close(before, proof['normBefore'], tag + ': trace projected before')
+                close(after, proof['normAfter'], tag + ': trace projected after')
+                check(c['relaxation']==1 and c['trials']==1, tag + ': not a full first trial')
+                details = c['groupDetails']
+                check([(g['component'],g.get('aggregate',0),g['cells']) for g in details]
+                      == proof['groups'], tag + ': trace basis identity')
+                for g,r0,r1 in zip(details,proof['before'],proof['after']):
+                    close(g['signedResidualBefore'],r0,tag + ': trace group before')
+                    close(g['signedResidualAfter'],r1,tag + ': trace group after')
             at_most(c['maxShiftPa'], 20000 + 1e-7, tag + ': max shift')
             check(1 <= c['trials'] <= 8 and 0 < c['relaxation'] <= 1, tag + ': trial/relaxation')
             details = c['groupDetails']
@@ -127,8 +172,11 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
             check(all(number(r[k]) for k in ('minAbsolutePressurePa','meanAbsolutePressurePa','maxAbsolutePressurePa')), tag + ': nonfinite pressure')
             check(r['minAbsolutePressurePa'] <= r['meanAbsolutePressurePa'] <= r['maxAbsolutePressurePa'], tag + ': pressure range')
         if corrections and corrections[-1]['status'] == 'Accepted':
-            detail = {g['component']: g for g in corrections[-1]['groupDetails']}
-            final = {g['component']: g for g in sample['finalGroupResiduals']}
+            key = lambda g: (g['component'], g.get('aggregate',0))
+            detail = {key(g): g for g in corrections[-1]['groupDetails']}
+            final = {key(g): g for g in sample['finalGroupResiduals']}
+            check(len(detail)==len(corrections[-1]['groupDetails']) and
+                  len(final)==len(sample['finalGroupResiduals']), tag + ': duplicate final group identity')
             check(detail.keys() == final.keys(), tag + ': final group membership')
             for g in detail.keys() & final.keys():
                 check(detail[g]['cells'] == final[g]['cells'], tag + ': final group cell count')

@@ -18,7 +18,8 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False):
+def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False,
+            projected_audit=None):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -60,7 +61,8 @@ def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False):
         check(evidence['enabled'] is False, 'diagnostics not stopped')
         check(evidence['summary']['completedCoupledSolves'] == n, 'coupled solve count differs from cycle count')
         e, w = validate_coupled(evidence, fixed_sweeps=run['pressureIterations'], expected_mode=mode,
-                                require_accepted=mode == 'CoupledCoarse' and not allow_no_coarse)
+                                require_accepted=mode == 'CoupledCoarse' and not allow_no_coarse,
+                                projected_audit=projected_audit)
         errors.extend(e); warnings.extend(w)
     elif profile in ('Summary', 'Detailed'):
         check(evidence['schema'] == 'ao.native-profile.v1' and evidence['mode'] == profile, 'profile schema/mode mismatch')
@@ -416,8 +418,27 @@ def main():
         evidence = read_json(a.directory / 'evidence.json')
         launch = read_json(a.expect_launcher) if a.expect_launcher else None
         scenario = launch.get('scenario', 'Default') if launch is not None else run.get('scenario', 'Default')
+        # A raw refined-basis residual may exceed the historical empirical
+        # limit ONLY when every correction is independently audited and the
+        # original launcher is bound to this result directory.
+        projected_audit = None
+        audit_errors = []
+        if run.get('multiAggregate', False) or (launch is not None and launch.get('multiAggregate', False)):
+            try:
+                if (launch is None or a.expect_launcher.resolve() !=
+                        (a.directory.parent / 'launcher.json').resolve()
+                        or a.directory.resolve() != (a.directory.parent / 'result').resolve()):
+                    raise ValueError('Multi-aggregate requires original run-root launcher/result')
+                from inspect_multi_aggregate import inspect_root as inspect_multi
+                report, projected_audit = inspect_multi(a.directory.parent, with_audit=True)
+                print('Multi-aggregate:', json.dumps(report, allow_nan=False))
+            except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                projected_audit = None
+                audit_errors.append('Multi-aggregate: ' + str(ex))
         errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive or scenario == 'R09',
-                                  allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'))
+                                  allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'),
+                                  projected_audit=projected_audit)
+        errors.extend(audit_errors)
         if run.get('temporalProbe', False) or (launch is not None and launch.get('temporalProbe', False)):
             if launch is None:
                 errors.append('Temporal probe requires independent launcher request')
@@ -476,14 +497,6 @@ def main():
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
                                launch['solver'], launch['assemblyMvid'], launch['measure'], run=run)
-            if launch.get('multiAggregate', False) or run.get('multiAggregate', False):
-                try:
-                    from inspect_multi_aggregate import inspect_root as inspect_multi
-                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
-                        raise ValueError('Multi-aggregate requires original run-root launcher')
-                    print('Multi-aggregate:', json.dumps(inspect_multi(a.directory.parent), allow_nan=False))
-                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
-                    errors.append('Multi-aggregate: ' + str(ex))
             if launch.get('jacobiSweeps') is not None:
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
