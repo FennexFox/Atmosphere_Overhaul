@@ -30,7 +30,7 @@ def sqrt_upper(x):
 
 
 class Model:
-    def __init__(self, rows, width, omega):
+    def __init__(self, rows, width, omega, *, max_aggregates=16):
         n = len(rows)
         require(0 < n <= 297 and len(omega) == n, 'history support size')
         ids = [r[0] for r in rows]
@@ -54,7 +54,7 @@ class Model:
                 self.edges[i].append((j,w))
         self.diag = [a+sum(w for _,w in e) for a,e in zip(self.alpha,self.edges)]
         self.groups = [[i for i,r in enumerate(rows) if r[15]==g] for g in sorted({r[15] for r in rows})]
-        require(1 < len(self.groups) <= 16, 'unsupported aggregate count')
+        require(1 < len(self.groups) <= min(n, max_aggregates), 'unsupported aggregate count')
         for group in self.groups:
             require(all(rows[i][17]==len(group) for i in group), 'partial aggregate')
         # Precompute the aggregate directional quadratic form.

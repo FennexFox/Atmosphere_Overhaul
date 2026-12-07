@@ -24,7 +24,7 @@ def store(x):
     return struct.unpack('<f', struct.pack('<f', x))[0]
 
 
-def geometry(rows, width):
+def geometry(rows, width, *, max_aggregates=16):
     ids = [r[0] for r in rows]
     slots = {c:i for i,c in enumerate(ids)}
     g_ids = sorted({r[15] for r in rows})
@@ -35,7 +35,7 @@ def geometry(rows, width):
             if w:
                 require(j in slots and w>0, 'coarse crossing face')
                 edges[i].append((slots[j],float(w)))
-    require(1<len(groups)<=16 and all(g>0 for g in groups), 'coarse group count')
+    require(1<len(groups)<=min(len(rows),max_aggregates) and all(g>0 for g in groups), 'coarse group count')
     require(len({r[14] for r in rows})==1 and rows[0][14]>0 and
             all(r[16]==len(rows) and r[17]==len(groups[r[15]]) for r in rows), 'partial coarse support')
     # BuildAggregates scans seeds in increasing cell order, then traverses
@@ -54,10 +54,10 @@ def geometry(rows, width):
     return groups,edges,bfs
 
 
-def correction(rows, width, pressure, legacy):
+def correction(rows, width, pressure, legacy, *, max_aggregates=16):
     require(len(pressure)==len(rows), 'coarse pressure length')
-    Model(rows,width,[1.0]*len(rows))
-    groups,edges,bfs=geometry(rows,width)
+    Model(rows,width,[1.0]*len(rows),max_aggregates=max_aggregates)
+    groups,edges,bfs=geometry(rows,width,max_aggregates=max_aggregates)
     p=[float(f32(v)) for v in pressure]
     alpha=[float(f32(r[3])) for r in rows]
     pn=[float(f32(r[5])) for r in rows]
