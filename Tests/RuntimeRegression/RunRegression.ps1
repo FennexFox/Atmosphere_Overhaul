@@ -121,8 +121,21 @@ if ($AtmosphericCorrection -and -not $FrozenCoupled -and ($PrepareFixture -or -n
 if ($VentTransition -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'B' -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Solver -eq 'RhsOnly' -or $FrozenPressure -or $FrozenCoupled -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $VentSchedule -ne '0:0,10:1,30:0' -or $FanSchedule -ne '0:100' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
     throw 'VentTransition requires the prepared B vent open/close 40-cycle replay.'
 }
-if ($MultiAggregate -and (-not $VentTransition -or -not $MatrixTrace -or -not $AtmosphericCorrection -or $Solver -ne 'CoupledCoarse' -or $GrillePort -ne 'insideA')) {
-    throw 'MultiAggregate requires CoupledCoarse, AtmosphericCorrection, VentTransition and MatrixTrace, with default grille target.'
+if ($MultiAggregate) {
+    if ($PrepareFixture -or -not $FixtureBase -or $Fixture -notin @('A','B','C') -or -not $AtmosphericCorrection -or $Solver -ne 'CoupledCoarse' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $FrozenPressure -or $FrozenCoupled -or $TemporalProbe -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23)) {
+        throw 'MultiAggregate requires prepared A/B/C numerical CoupledCoarse, AtmosphericCorrection, no conflicting probes, and SOR or Jacobi23.'
+    }
+    if ($PSBoundParameters.ContainsKey('JacobiSweeps') -and ($Scenario -ne 'Default' -or -not $MatrixTrace)) {
+        throw 'MultiAggregate Jacobi23 requires Default scenario and full MatrixTrace.'
+    }
+    if ($VentTransition -and $GrillePort -ne 'insideA') { throw 'Detailed B vent audit requires default grille target.' }
+    if ($Scenario -eq 'R09') {
+        if ($MatrixTrace -or $Measure -gt 40) { throw 'MultiAggregate R09 requires dispatch-only evidence, at most 40 cycles.' }
+    } elseif ($MatrixTrace) {
+        if ($Measure -gt 40) { throw 'MultiAggregate full audit is limited to 40 cycles.' }
+    } elseif ($Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Measure -le 40) {
+        throw 'Without MatrixTrace only C Default 41-500 cycles is supported (strict existing residual gate).'
+    }
 }
 $failureProbe = $NativeProbe -in @('Arm','FineFault','Export')
 if ($NativeProbe -ne 'None') {

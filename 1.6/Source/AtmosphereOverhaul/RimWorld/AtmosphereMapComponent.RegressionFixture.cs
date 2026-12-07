@@ -179,13 +179,25 @@ namespace AtmosphereOverhaul.RimWorld
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"))
                     throw new InvalidOperationException("Unsupported vent transition capture request.");
-                if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1"
-                    && (solver != ExperimentalDuctSolverMode.CoupledCoarse
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") != "1"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
+                {
+                    bool trace = Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1";
+                    if (!preparedReplay || !replay || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || (autoFixture.Name != "A" && autoFixture.Name != "B" && autoFixture.Name != "C")
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure > 500
+                        || stiffnessDivisor != 1 || (regressionJacobiSweeps != 0 && regressionJacobiSweeps != 23)
+                        || (regressionJacobiSweeps == 23 && (fixtureScenario != "Default" || !trace))
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") != "1"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_PORT") != "insideA"))
-                    throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
+                        || (Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") == "1"
+                            && Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_PORT") != "insideA")
+                        || (FixtureInactive ? trace || measure > 40 : trace ? measure > 40
+                            : autoFixture.Name != "C" || fixtureScenario != "Default" || measure <= 40))
+                        throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
+                }
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");

@@ -243,11 +243,11 @@ namespace AtmosphereOverhaul.RimWorld
                     cells.Add(vent); cells.Sort();
                     r.Engine.StartVentTransition(vent, cells.ToArray());
                     r.VentTransition = true;
-                    if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
-                    {
-                        r.MultiAggregate = true;
-                        r.Engine.ExperimentalMultiAggregateBasis = true;
-                    }
+                }
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
+                {
+                    r.MultiAggregate = true;
+                    r.Engine.ExperimentalMultiAggregateBasis = true;
                 }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {

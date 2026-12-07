@@ -56,9 +56,10 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
     # complete multi-aggregate trace. Standalone and historical runs keep the
     # original empirical gate. No blanket tolerance increase.
     if projected_audit is not None:
-        check(expected_mode == 'CoupledCoarse' and fixed_sweeps == 24 and count == 40,
-              'roundoff audit outside restricted B window')
-        keys = {(k,sweep) for k in range(1,count+1) for sweep in (8,16,24)}
+        check(expected_mode == 'CoupledCoarse' and fixed_sweeps in (23,24) and 1 <= count <= 40,
+              'roundoff audit outside bounded fixture window')
+        schedule = (8,16,fixed_sweeps)
+        keys = {(k,sweep) for k in range(1,count+1) for sweep in schedule}
         check(set(projected_audit) == keys, 'roundoff audit coverage')
         outcomes = Counter(r['status'] for r in projected_audit.values())
         check(all(outcomes[k] == totals[k] for k in STATUSES), 'roundoff audit outcome totals')

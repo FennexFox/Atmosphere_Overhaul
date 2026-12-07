@@ -429,7 +429,7 @@ def main():
                         (a.directory.parent / 'launcher.json').resolve()
                         or a.directory.resolve() != (a.directory.parent / 'result').resolve()):
                     raise ValueError('Multi-aggregate requires original run-root launcher/result')
-                from inspect_multi_aggregate import inspect_root as inspect_multi
+                from inspect_multi_regression import inspect_root as inspect_multi
                 report, projected_audit = inspect_multi(a.directory.parent, with_audit=True)
                 print('Multi-aggregate:', json.dumps(report, allow_nan=False))
             except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
