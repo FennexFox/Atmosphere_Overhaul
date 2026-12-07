@@ -60,6 +60,52 @@ def rounding_radius(target, stored):
     return max(center-lower,upper-center)
 
 
+def storage_grid(magnitude):
+    """Exact dyadic lattice covering the largest absolute endpoint."""
+    if not magnitude:
+        return Fraction(1, 2**149)
+    exponent = magnitude.numerator.bit_length()-magnitude.denominator.bit_length()
+    if magnitude < Fraction(2)**exponent:
+        exponent -= 1
+    return Fraction(2)**max(-149, exponent-23)
+
+
+def uniform_storage_targets(p, membership, shift):
+    grids = [storage_grid(max(max(abs(v),abs(v+d)) for v,k in zip(p,membership) if k==g))
+             for g,d in enumerate(shift)]
+    quantized = [round(d/grid)*grid for d,grid in zip(shift,grids)]
+    return [v+quantized[k] for v,k in zip(p,membership)], grids
+
+
+def exact_storage_energy(rec, width, cells, p, q):
+    """Independent rational dE from full stencil and affine port map."""
+    idx = {c:i for i,c in enumerate(cells)}
+    rows = rec['basisRowsBefore']
+    d = [v-u for u,v in zip(p,q)]
+    energy = Fraction(0)
+    for i,(c,row) in enumerate(zip(cells,rows)):
+        alpha,beta,pn,rhs = map(f,row[1:5])
+        r = rhs+alpha*(pn-p[i])-beta*p[i]
+        action = (alpha+beta)*d[i]
+        for k,nb in enumerate((c-1,c+1,c-width,c+width)):
+            w = f(row[6+k]); j = idx.get(nb)
+            r += w*((p[j] if j is not None else f(row[10+k]))-p[i])
+            action += w*(d[i]-(d[j] if j is not None else 0))
+        energy += d[i]*(-r+action/2)
+    ports = [idx.get(t['z']*width+t['x']) for t in rec['ports']]
+    for i,a in enumerate(ports):
+        if a is None:
+            continue
+        flow = f(rec['F0'][i]); action = Fraction(0)
+        for j,c in enumerate(ports):
+            y = f(rec['Y'][i][j])
+            flow += y*(p[c] if c is not None else f(rec['before']['portPressureUnits'][j]))
+            if c is not None:
+                action += y*d[c]
+        energy += d[a]*(flow+action/2)
+    return energy
+
+
 def audit_record(rec, width, *, projected_limit=1e-6):
     """Call only AFTER verify_record has checked stencil and trace identity."""
     groups = rec['groups']
@@ -117,8 +163,28 @@ def audit_record(rec, width, *, projected_limit=1e-6):
         for j,v in enumerate(h):
             C[k][membership[j]] += v
     shift = solve_exact(C,r0)
-    radius = [rounding_radius(v+shift[k],w)
-              for v,k,w in zip(p,membership,q)]
+    uniform = result['reason']=='uniform_storage_step'
+    require(uniform or result['reason'] is None, 'unknown accepted storage contract')
+    if uniform:
+        # The alternate contract is not a generic relaxation. First reconstruct
+        # and prove the rejected ordinary full step really increases energy.
+        ordinary = [f(np.float32(float(v+shift[k]))) for v,k in zip(p,membership)]
+        for v,k,w in zip(p,membership,ordinary):
+            rounding_radius(v+shift[k],w)
+        require(exact_storage_energy(rec,width,cells,p,ordinary)>0,
+                'unnecessary uniform storage fallback')
+        targets, grids = uniform_storage_targets(p,membership,shift)
+        require(q==targets, 'not the exact uniform storage step')
+        require(all(f(np.float32(float(v)))==v for v in q), 'nonrepresentable uniform target')
+        require(exact_storage_energy(rec,width,cells,p,q)<=0, 'uniform storage energy ascent')
+        require(all(abs(w-v)*f(rec['paPerUnit'])<=20000 for v,w in zip(p,q)),
+                'uniform storage shift cap')
+        radius = [grids[k]/2 for k in membership]
+        require(all(abs(w-v-shift[k])<=r for v,k,w,r in zip(p,membership,q,radius)),
+                'uniform storage quantization bound')
+    else:
+        radius = [rounding_radius(v+shift[k],w)
+                  for v,k,w in zip(p,membership,q)]
     bound = [dot([abs(v) for v in h],radius) for h in H]
     require(all(abs(v)<=u for v,u in zip(r1,bound)), 'exact rounding bound exceeded')
     # Check the observed norm as well as the exact rational residual; the
@@ -136,5 +202,8 @@ def audit_record(rec, width, *, projected_limit=1e-6):
     require(cn<=projected_limit,'component projected residual exceeds legacy limit')
     if not result['refined']:
         require(norm(after)<=projected_limit,'unrefined projected residual exceeds legacy limit')
-    result.update(componentNorm=cn,bound=norm(bound),roundedCells=n)
+    result.update(componentNorm=cn,bound=norm(bound),roundedCells=0 if uniform else n,
+                  uniformCells=n if uniform else 0)
+    if uniform:
+        result['uniformShiftsPa'] = [float(next(w-v for v,w,k in zip(p,q,membership) if k==g)*f(rec['paPerUnit'])) for g in range(m)]
     return result

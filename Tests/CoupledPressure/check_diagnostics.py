@@ -76,7 +76,10 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
                     tag + ': rounded projected residual')
             if not r['refined']:
                 at_most(r['normAfter'], projected_limit, tag + ': unrefined projected residual')
-            check(r['roundedCells'] == sum(g[2] for g in r['groups']) > 0,
+            uniform = r.get('uniformCells',0)
+            check(r['roundedCells'] + uniform == sum(g[2] for g in r['groups']) > 0
+                  and (uniform==0 or (r['roundedCells']==0 and r['reason']=='uniform_storage_step'))
+                  and (r['reason']!='uniform_storage_step' or uniform>0),
                   tag + ': rounded cell coverage')
     if totals['Accepted']:
         if projected_audit is None:
@@ -135,6 +138,11 @@ def validate(data, *, projected_limit=1e-6, flow_limit=1e-12,
                 details = c['groupDetails']
                 check([(g['component'],g.get('aggregate',0),g['cells']) for g in details]
                       == proof['groups'], tag + ': trace basis identity')
+                if proof.get('uniformCells',0):
+                    shifts=proof['uniformShiftsPa']
+                    check(len(shifts)==len(details), tag + ': uniform shift count')
+                    for g,shift in zip(details,shifts):
+                        close(g['nominalShiftPa'],shift,tag + ': uniform storage shift')
                 for g,r0,r1 in zip(details,proof['before'],proof['after']):
                     close(g['signedResidualBefore'],r0,tag + ': trace group before')
                     close(g['signedResidualAfter'],r1,tag + ': trace group after')

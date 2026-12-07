@@ -153,8 +153,11 @@ def audit_trace(data, launch, run, fixture):
         if not rec['groups']:
             audit[key]=dict(status='Skipped',reason='no_eligible_closed_duct_component')
             continue
-        result=verify_record(rec,w,h)
-        proof=audit_record(rec,w)
+        try:
+            result=verify_record(rec,w,h)
+            proof=audit_record(rec,w)
+        except ValueError as exc:
+            raise ValueError(f"solve {key[0]} sweep {key[1]}: {exc}") from exc
         if proof['status']=='Rejected':
             require(proof['reason']=='no_projected_residual_decrease'
                     and proof['normBefore']<=1e-6
@@ -177,6 +180,8 @@ def audit_trace(data, launch, run, fixture):
     return dict(mode='full',corrections=len(audit),outcomes=dict(Counter(v['status'] for v in audit.values())),
                 refinedCorrections=sum(v.get('refined',False) for v in audit.values()),
                 fullStepRoundedCells=sum(v['roundedCells'] for v in accepted),
+                uniformStorageCorrections=sum(bool(v.get('uniformCells')) for v in accepted),
+                uniformStorageCells=sum(v.get('uniformCells',0) for v in accepted),
                 maxRawProjectedResidual=max((v['normAfter'] for v in accepted),default=None),
                 maxComponentProjectedResidual=max((v['componentNorm'] for v in accepted),default=None),
                 maxStorageRoundoffBound=max((v['bound'] for v in accepted),default=None),

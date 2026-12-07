@@ -194,8 +194,11 @@ def inspect_root(root, *, with_audit=False):
         require(rec['nozzleCount']==0 and
                 {frozenset(g['cellIds']) for g in groups if g not in gs}==other,
                 'B other component membership/nozzle scope')
-        result=verify_record(rec,w,h)
-        proof=audit_record(rec,w)
+        try:
+            result=verify_record(rec,w,h)
+            proof=audit_record(rec,w)
+        except ValueError as exc:
+            raise ValueError(f"solve {k} sweep {rec['sweep']}: {exc}") from exc
         audit[(k,rec['sweep'])]=proof
         results.append(result)
     require(any(r['status']=='Accepted' for r in results[30:90]),'no accepted open-state correction')
@@ -206,6 +209,8 @@ def inspect_root(root, *, with_audit=False):
             'maxEnergyChange':max(r['energyChange'] for r in results),
             'maxShiftPa':max(r['maxShiftPa'] for r in results),
             'fullStepRoundedCells':sum(v['roundedCells'] for v in accepted),
+            'uniformStorageCorrections':sum(bool(v.get('uniformCells')) for v in accepted),
+            'uniformStorageCells':sum(v.get('uniformCells',0) for v in accepted),
             'rawAboveLegacyLimit':sum(v['normAfter']>1e-6 for v in accepted),
             'maxRawProjectedResidual':max(v['normAfter'] for v in accepted),
             'maxComponentProjectedResidual':max(v['componentNorm'] for v in accepted),

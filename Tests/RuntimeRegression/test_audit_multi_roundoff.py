@@ -7,7 +7,7 @@ import sys
 import unittest
 
 import numpy as np
-from audit_multi_roundoff import audit_record, rounding_radius
+from audit_multi_roundoff import audit_record, rounding_radius, storage_grid, uniform_storage_targets, exact_storage_energy, f
 from inspect_multi_aggregate import verify_record
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'CoupledPressure'))
@@ -80,7 +80,90 @@ def session():
                 sampleEvery=40,sampleCapacity=10,portDetailLimit=64),by_key
 
 
+def storage_record(uniform=True):
+    # Native float32 inputs: independent two-cell reproduction of a tiny
+    # projected residual with large opposite cell residuals.
+    alpha=float(np.float32(.0003))
+    p=[-0.013095693662762642,-0.0050791469402611256]
+    rhs=[-0.03049582988023758,0.03049042634665966]
+    shift=(sum(map(f,rhs))-f(alpha)*sum(map(f,p)))/(2*f(alpha))
+    q=[float(v) for v in uniform_storage_targets(list(map(f,p)),[0,0],[shift])[0]] if uniform else [float(np.float32(float(f(v)+shift))) for v in p]
+    def rows(v):
+        return [[7,alpha,0,0,rhs[0],v[0],0,1,0,0,0,v[1],0,0],
+                [8,alpha,0,0,rhs[1],v[1],1,0,0,0,v[0],0,0,0]]
+    def state(v):
+        return dict(portPressureUnits=[v[0]],exactFlow=[0.],projectedResidual=[sum(rhs)-alpha*sum(v)])
+    return dict(groups=[dict(component=1,aggregate=0,basisIndex=0,cellIds=[7,8],cells=2,anchorCell=7)],
+                ports=[dict(x=1,z=1,group=0,airComponent=1,aggregate=0)],Y=[[0.]],F0=[0.],C=[[2*alpha]],
+                basisRowsBefore=rows(p),basisRowsAfter=rows(q),before=state(p),after=state(q),paPerUnit=12.,
+                coarseOutcome=dict(status='Accepted',reason='uniform_storage_step' if uniform else None))
+
+
 class RoundoffTests(unittest.TestCase):
+    def test_storage_ascent_and_uniform_fallback(self):
+        with self.assertRaisesRegex(ValueError,'actual rounded energy ascent'):
+            verify_record(storage_record(False),6,5)
+        rec=storage_record()
+        self.assertLess(verify_record(rec,6,5)['energyChange'],0)
+        proof=audit_record(rec,6)
+        self.assertEqual(proof['uniformCells'],2)
+        self.assertEqual(proof['roundedCells'],0)
+        self.assertLess(proof['normAfter'],1e-10)
+
+    def test_uniform_diagnostic_coverage(self):
+        d,a=session()
+        rec=storage_record()
+        verify_record(rec,6,5)
+        proof=audit_record(rec,6)
+        a[(1,8)]=proof
+        sample=d['samples'][0]['corrections'][0]
+        shift=proof['uniformShiftsPa'][0]
+        sample.update(reason=proof['reason'],groups=1,projectedResidualBefore=proof['normBefore'],
+                      projectedResidualAfter=proof['normAfter'],maxShiftPa=abs(shift),
+                      groupDetails=[dict(component=1,aggregate=0,cells=2,
+                                         signedResidualBefore=proof['before'][0],
+                                         signedResidualAfter=proof['after'][0],nominalShiftPa=shift)])
+        errors,_=validate(d,fixed_sweeps=24,expected_mode='CoupledCoarse',projected_audit=a)
+        self.assertEqual(errors,[])
+        sample['groupDetails'][0]['nominalShiftPa']*=.5
+        sample['maxShiftPa']*=.5
+        errors,_=validate(d,fixed_sweeps=24,expected_mode='CoupledCoarse',projected_audit=a)
+        self.assertTrue(any('uniform storage shift' in e for e in errors))
+
+    def test_unmarked_uniform_step_rejected(self):
+        rec=storage_record()
+        rec['coarseOutcome']['reason']=None
+        with self.assertRaisesRegex(ValueError,'rounded full'):
+            audit_record(rec,6)
+
+    def test_forged_uniform_reason_rejected(self):
+        rec=record()
+        rec['coarseOutcome']['reason']='uniform_storage_step'
+        with self.assertRaisesRegex(ValueError,'unnecessary uniform'):
+            audit_record(rec,6)
+
+    def test_wrong_quantized_step_rejected(self):
+        rec=storage_record()
+        p=[f(row[5]) for row in rec['basisRowsBefore']]
+        q=[float(v+Fraction(1,2**20)) for v in p]
+        for row,v in zip(rec['basisRowsAfter'],q):
+            row[5]=v
+        rec['basisRowsAfter'][0][11]=q[1]
+        rec['basisRowsAfter'][1][10]=q[0]
+        rec['after']['portPressureUnits']=[q[0]]
+        alpha=rec['basisRowsBefore'][0][1]
+        rec['after']['projectedResidual']=[sum(row[4] for row in rec['basisRowsBefore'])-alpha*sum(q)]
+        verify_record(rec,6,5)
+        with self.assertRaisesRegex(ValueError,'not the exact uniform'):
+            audit_record(rec,6)
+
+    def test_storage_grid_boundaries(self):
+        self.assertEqual(storage_grid(Fraction(0)),Fraction(1,2**149))
+        self.assertEqual(storage_grid(Fraction(1)),Fraction(1,2**23))
+        self.assertEqual(storage_grid(Fraction(1)-Fraction(1,2**24)),Fraction(1,2**24))
+        q,_=uniform_storage_targets([Fraction(1),Fraction(1)-Fraction(1,2**24)],[0,0],[Fraction(1,8)])
+        self.assertNotEqual(f(np.float32(float(q[1]))),q[1])
+
     def test_exact_refined_step(self):
         p=proof()
         self.assertGreater(p['normAfter'],1e-6)

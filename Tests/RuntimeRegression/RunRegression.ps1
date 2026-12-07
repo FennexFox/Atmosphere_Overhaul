@@ -36,9 +36,11 @@ param(
     [string]$FixtureBase,
     [string]$BaseRun,
     [ValidateRange(60,7200)][int]$TimeoutSeconds = 900,
-    [switch]$CloseOnCompletion
+    [switch]$CloseOnCompletion,
+    [switch]$CloseOnValidationFailure
 )
 $ErrorActionPreference = 'Stop'
+if ($CloseOnValidationFailure -and (-not $CloseOnCompletion -or $PrepareFixture -or $NativeProbe -ne 'None')) { throw 'CloseOnValidationFailure requires CloseOnCompletion and an ordinary measurement.' }
 if ($MatrixTrace -and ($PrepareFixture -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly')) { throw 'MatrixTrace requires a measurement run, Profile Off, and Legacy or CoupledCoarse.' }
 if ($PSBoundParameters.ContainsKey('JacobiSweeps')) {
     if ($PrepareFixture -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or -not $MatrixTrace -or $Solver -eq 'RhsOnly' -or $JacobiSweeps % 8 -eq 0) {
@@ -321,15 +323,28 @@ try {
             if ($run.assemblyMvid -ne $assembly.MVID) { throw 'Unexpected loaded MVID; client left open.' }
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
-            & python (Join-Path $PSScriptRoot 'inspect_run.py') (Join-Path $root 'result') --expect-launcher (Join-Path $root 'launcher.json') --expect-mvid $assembly.MVID --expect-fixture $Fixture --expect-duct-pressure-pa $DuctPressurePa --expect-lobe-pressure-difference-pa $LobePressureDifferencePa
-            if ($LASTEXITCODE -ne 0) { throw "Evidence validation failed. See $root (client left open)." }
-            if ($MatrixTrace) {
-                & python (Join-Path $PSScriptRoot 'inspect_matrix_trace.py') (Join-Path $root 'result\matrix-trace.json') --expect-mvid $assembly.MVID --expect-mode $Solver --expect-solves $Measure
-                if ($LASTEXITCODE -ne 0) { throw "Matrix trace incomplete or invalid. See $root (client left open)." }
-            }
-            if ($NativeProbe -eq 'WallLeak') {
-                & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
-                if ($LASTEXITCODE -ne 0) { throw "Wall-leak evidence invalid. See $root (client left open)." }
+            try {
+                & python (Join-Path $PSScriptRoot 'inspect_run.py') (Join-Path $root 'result') --expect-launcher (Join-Path $root 'launcher.json') --expect-mvid $assembly.MVID --expect-fixture $Fixture --expect-duct-pressure-pa $DuctPressurePa --expect-lobe-pressure-difference-pa $LobePressureDifferencePa
+                if ($LASTEXITCODE -ne 0) { throw "Evidence validation failed. See $root." }
+                if ($MatrixTrace) {
+                    & python (Join-Path $PSScriptRoot 'inspect_matrix_trace.py') (Join-Path $root 'result\matrix-trace.json') --expect-mvid $assembly.MVID --expect-mode $Solver --expect-solves $Measure
+                    if ($LASTEXITCODE -ne 0) { throw "Matrix trace incomplete or invalid. See $root." }
+                }
+                if ($NativeProbe -eq 'WallLeak') {
+                    & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
+                    if ($LASTEXITCODE -ne 0) { throw "Wall-leak evidence invalid. See $root (client left open)." }
+                }
+            } catch {
+                if ($CloseOnValidationFailure -and $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure -and -not $proc.HasExited) {
+                    # This is the owned, handshake-verified process. Do not
+                    # force-kill on failure; if graceful shutdown fails, stop
+                    # the matrix rather than destroying the live evidence.
+                    try {
+                        if ($proc.CloseMainWindow() -and $proc.WaitForExit(10000)) { Write-Warning "Validation failed; closed isolated client. Evidence retained: $root" }
+                        else { Write-Warning "Validation failed; client still open. Evidence: $root" }
+                    } catch { Write-Warning "Could not close isolated client: $_" }
+                }
+                throw
             }
             Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
         }

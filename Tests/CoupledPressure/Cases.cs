@@ -129,9 +129,45 @@ namespace AtmosphereOverhaul.Simulation
             s=e.BuildCoupledCoarseSystem(d,p,out _);
             Check(s.Groups.Length==2,"malformed native membership fallback");
         }
+        private static void StoredEnergyFallback()
+        {
+            var e=Fixture(new[]{7,8}); var p=e.Pressure.Read;
+            p[7]=-0.013095693662762642f; p[8]=-0.0050791469402611256f;
+            e.compAlpha[7]=e.compAlpha[8]=.0003f;
+            e.compRhs[7]=-0.03049582988023758f; e.compRhs[8]=0.03049042634665966f;
+            e.FaceOpenX[7]=1f;
+            var d=e.Net(new[]{7},new[]{new[]{0}},new[]{0d});
+            var s=e.BuildCoupledCoarseSystem(d,p,out _);
+            var r=EvaluateCoupledCoarseResidual(d,s);
+            Check(TrySolveCoupledCoarseDense(s.Matrix,r,out var delta),"solve");
+            var original=SnapshotCoupledCoarsePressure(s);
+            var residual=SnapshotCoupledCoarseCellResidual(s);
+            var flow=(double[])s.Flow.Clone(); var ports=new[]{(double)p[7]};
+            Check(TryApplyCoupledCoarseShift(s,original,delta,1d),"ordinary step");
+            EvaluateCoupledCoarseResidual(d,s);
+            Check(!CoupledCoarseStoredEnergyNonIncreasing(d,s,original,residual,flow,ports),"rounded ascent detected");
+            RestoreCoupledCoarsePressure(s,original);
+            e.ExperimentalMultiAggregateBasis=true;
+            var result=e.ApplyCoupledCoarseCorrection(d,p,true);
+            Check(result.Status==CoupledCoarseStatus.Accepted && result.Reason=="uniform_storage_step" && result.Trials==1,"uniform fallback accepted");
+            Near((double)p[7]-original[0][0],(double)p[8]-original[0][1],0);
+            Check(result.ResidualAfter<1e-10,"projected residual after uniform step");
+            Check(CoupledCoarseStoredEnergyNonIncreasing(d,s,original,residual,flow,ports),"stored energy decreases");
+            Near(result.MaxShiftPa,Math.Abs((double)p[7]-original[0][0])*d.PaPerUnit,0);
+            Near(d.Fs[0],0,0);
+            // At a binade crossing, adding a coarser lattice increment can
+            // leave a fine-lattice original unrepresentable. Fail closed.
+            p[7]=1f; p[8]=MathF.BitDecrement(1f);
+            original=SnapshotCoupledCoarsePressure(s);
+            Check(!TryApplyCoupledCoarseUniformStorage(s,original,new[]{.125d},d.PaPerUnit,out _),"unrepresentable crossing rejected");
+            RestoreCoupledCoarsePressure(s,original);
+            Near(p[7],1f,0); Near(p[8],MathF.BitDecrement(1f),0);
+            Near(CoupledCoarseStorageGrid(1d),Math.Pow(2,-23),0);
+            Near(CoupledCoarseStorageGrid(0d),Math.Pow(2,-149),0);
+        }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }
