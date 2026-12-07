@@ -190,9 +190,23 @@ namespace AtmosphereOverhaul.Simulation
                 Check(rejected && e.sweepInputs.Count==0 && e.records==0,"unsupported schedule rejected before local sweeps");
             }
         }
+        private static void FrozenTerminalProposal()
+        {
+            double[] Row(float p, float rhs) { var r = new double[20]; r[3]=1d; r[6]=rhs; r[7]=p; return r; }
+            var rows = new[]{Row(1f,2f),Row(2f,3f)};
+            var target = FrozenTerminalTargets(rows, new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{2f,3f}),"exact uniform line minimizer");
+            Check(rows[0][7]==1d && rows[1][7]==2d,"detached proposal");
+            target = FrozenTerminalTargets(rows,new[]{-1d},1d,1d);
+            Check(target[0]-1f==target[1]-2f && Math.Abs(target[0]-1f-1d/3d)<1e-6,"conditional port response");
+            target = FrozenTerminalTargets(new[]{Row(1f,1f),Row(2f,2f)},new[]{1e-15},0d,1d);
+            Check(target.SequenceEqual(new[]{1f,2f}),"uncertain/tiny step is a no-op");
+            target = FrozenTerminalTargets(new[]{Row(float.Epsilon,2f),Row(1f,2f)},new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{float.Epsilon,1f}),"nonrepresentable uniform step is a no-op");
+        }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback,FrozenPostSmoothSchedule};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback,FrozenPostSmoothSchedule,FrozenTerminalProposal};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

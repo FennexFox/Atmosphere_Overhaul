@@ -59,8 +59,43 @@ namespace AtmosphereOverhaul.Simulation
         {
             var s = frozenPressure;
             if (s == null || !s.Enabled || !s.PostSmooth) return;
-            try { FrozenCoupledSnapshot(s, "postSmooth", LastSolveSweeps, null, null, null); }
-            catch (Exception ex) { FrozenFail(s, ex); }
+            float[] old = null;
+            try
+            {
+                FrozenCoupledSnapshot(s, "postSmooth", LastSolveSweeps, null, null, null);
+                if (!s.TerminalProjection) return;
+                // Bounded diagnostic experiment, not a generic production pass.
+                // Only the two already validated captured enclosures are changed.
+                double[][] isolated = FrozenReadRows(s);
+                double[][] duct = FrozenPressureRows.Capture(Width, Height, s.DuctCells,
+                    ObstacleMask, RoofMask, FaceOpenX, FaceOpenZ, new int[0],
+                    compAlpha, compBeta, compPn, compRhs, Pressure.Read, StoredPressurePa,
+                    enclosureOf, aggregateOf, enclosureCount, aggregateCount, externalDivergence, Temperature.Read);
+                var net = Ducts;
+                int inside = Array.BinarySearch(s.DuctCells, s.Ports[0]) >= 0 ? 0 : 1;
+                if (Array.BinarySearch(s.DuctCells, s.Ports[inside]) < 0 ||
+                    Array.BinarySearch(s.DuctCells, s.Ports[1-inside]) >= 0)
+                    throw new InvalidOperationException("Invalid terminal port membership.");
+                double[,] y = MatrixTracePortMatrix(net);
+                float[] p = Pressure.Read;
+                var a = FrozenTerminalTargets(isolated, new double[0], 0d, net.PaPerUnit);
+                var d = FrozenTerminalTargets(duct, new double[] { -net.F0s[inside],
+                    -y[inside,0] * p[s.Ports[0]], -y[inside,1] * p[s.Ports[1]] },
+                    y[inside,inside], net.PaPerUnit);
+                old = (float[])p.Clone();
+                for (int k = 0; k < a.Length; k++) p[s.Cells[k]] = a[k];
+                for (int k = 0; k < d.Length; k++) p[s.DuctCells[k]] = d[k];
+                // No relaxed/recorded flow writes here. The existing final exact
+                // refresh handles both ports once, using the new stored pressure.
+                FrozenCoupledSnapshot(s, "terminal", LastSolveSweeps, null, null, null);
+                FrozenRoundoffStage("afterTerminal", LastSolveSweeps);
+                if (s.RoundoffError != null) throw new InvalidOperationException(s.RoundoffError);
+            }
+            catch (Exception ex)
+            {
+                if (old != null) Array.Copy(old, Pressure.Read, old.Length);
+                FrozenFail(s, ex);
+            }
         }
 
         private void FrozenCoupledSnapshot(FrozenPressureSession s, string stage, int sweep,
@@ -154,6 +189,7 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"path\":"); MatrixTraceString(b, s.Path);
             b.Append(",\"sweeps\":").Append(s.Sweeps).Append(",\"ductPhysicalFaces\":"); FrozenWriteRows(b, s.DuctPhysicalFaces);
             if (s.PostSmooth) b.Append(",\"frozenPostSmooth\":true");
+            if (s.TerminalProjection) b.Append(",\"frozenTerminalProjection\":true");
             b.Append(",\"snapshots\":[").Append(string.Join(",", s.CoupledSnapshots)).Append("]}");
             string json = b.ToString();
             if (Encoding.UTF8.GetByteCount(json) > 16 * 1024 * 1024 - 3)

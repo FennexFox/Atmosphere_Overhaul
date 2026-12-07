@@ -122,6 +122,67 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // Experimental constant-line proposal for a complete closed captured
+        // enclosure. Internal symmetric face terms cancel from the signed sum.
+        // extraTerms are the NEGATIVE affine port-flow terms at the held endpoint;
+        // extraDiagonal is the response of its internal grille to a uniform shift.
+        // No native writes. Conservative cancellation margin; reject an uncertain
+        // sign, a nonrepresentable uniform store, or a non-improving line step.
+        private static float[] FrozenTerminalTargets(double[][] rows, double[] extraTerms,
+            double extraDiagonal, double paPerUnit)
+        {
+            if (rows.Length == 0 || rows.Length > 512 || extraTerms.Length > 3 ||
+                !CoupledCoarseFinite(paPerUnit) || paPerUnit <= 0d ||
+                !CoupledCoarseFinite(extraDiagonal) || extraDiagonal < 0d)
+                throw new InvalidOperationException("Invalid terminal projection support/scale.");
+            var original = new float[rows.Length];
+            double residual = 0d, magnitudeSum = 0d, diagonal = extraDiagonal;
+            foreach (double t in extraTerms) { residual += t; magnitudeSum += Math.Abs(t); }
+            for (int i = 0; i < rows.Length; i++)
+            {
+                double[] row = rows[i];
+                double a = row[3], b = row[4], p = row[7];
+                if (!CoupledCoarseFinite(a) || a <= 0d || b != 0d || !CoupledCoarseFinite(p) || (float)p != p)
+                    throw new InvalidOperationException("Invalid terminal storage/pressure.");
+                original[i] = (float)p;
+                double t1 = row[6], t2 = a * row[5], t3 = -a * p;
+                residual += t1; residual += t2; residual += t3;
+                magnitudeSum += Math.Abs(t1) + Math.Abs(t2) + Math.Abs(t3);
+                diagonal += a;
+            }
+            if (!CoupledCoarseFinite(residual) || !CoupledCoarseFinite(magnitudeSum) ||
+                !CoupledCoarseFinite(diagonal) || diagonal <= 0d)
+                throw new InvalidOperationException("Nonfinite terminal projection equation.");
+            double ideal = residual / diagonal;
+            if (!CoupledCoarseFinite(ideal) || Math.Abs(ideal) * paPerUnit > CoupledCoarseMaxShiftPa)
+                return original;
+            double maximum = 0d;
+            foreach (float p in original) maximum = Math.Max(maximum, Math.Max(Math.Abs((double)p), Math.Abs(p + ideal)));
+            double grid = CoupledCoarseStorageGrid(maximum);
+            double shift = Math.Round(ideal / grid, MidpointRounding.ToEven) * grid;
+            if (!CoupledCoarseFinite(shift) || shift == 0d || Math.Sign(shift) != Math.Sign(residual) ||
+                Math.Abs(shift) * paPerUnit > CoupledCoarseMaxShiftPa) return original;
+            // >1500 binary64 additions/products at the maximum support size.
+            // An ample absolute error margin covers these sums and the affine
+            // products; no tolerance permits a positive stored energy change.
+            const double margin = 8192d * 2.2204460492503131e-16;
+            double lower = Math.Abs(residual) - margin * Math.Max(1d, magnitudeSum);
+            double upper = diagonal + margin * Math.Max(1d, diagonal);
+            if (!(lower > 0d && Math.Abs(shift) * upper < 2d * lower)) return original;
+            var target = new float[original.Length];
+            for (int i = 0; i < target.Length; i++)
+            {
+                double p = original[i], value = p + shift;
+                target[i] = (float)value;
+                // TwoSum (same exact-add contract as coupled coarse uniform
+                // storage): reject any lost binary64 or binary32 increment.
+                double z = value - p;
+                double error = (p - (value - z)) + (shift - z);
+                if (!CoupledCoarseFinite(target[i]) || error != 0d || (double)target[i] != value) return original;
+            }
+            return target;
+        }
+
         private LocalAtmosphereSolverPath SolveCoupledCompressibleIterations(int iterations,
             LocalAtmosphereSettings settings, float sky, float[] alpha, float[] beta, float[] pn, float[] rhs,
             ExperimentalDuctSolverMode mode, int profileGeneration)

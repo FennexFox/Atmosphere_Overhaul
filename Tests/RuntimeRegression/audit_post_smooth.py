@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from audit_schedule_native import audit_native_pair, verify_export
 from compare_atmospheric_roundoff import compare_rows
-from frozen_schedule import post_smooth
+from frozen_schedule import post_smooth, terminal_projection
 from inspect_frozen_pressure import load, require
 
 
@@ -16,6 +16,7 @@ def audit(root):
     for entry in manifest['runs']:
         run = root/entry['runId']
         launch = load(run/'launcher.json')
+        require(not terminal_projection(launch), 'terminal arm not supported in 08g audit')
         pressure = launch['lobePressureDifferencePa']
         require(pressure in (50, 200, 400, 800) and launch['ductPressurePa'] == 200, 'unexpected pressure')
         arm = ('post' if post_smooth(launch) else 'baseline') if launch['solver']=='CoupledCoarse' else 'legacy'

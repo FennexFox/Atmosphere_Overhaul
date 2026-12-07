@@ -117,10 +117,11 @@ def inspect(data, iso, launch, run, fixture, run_id):
     S=np.zeros((len(D),len(ports)))
     for j,c in enumerate(ports):
         if c in slot: S[slot[c],j]+=1.
-    from frozen_schedule import bind_request, snapshot_schedule
+    from frozen_schedule import bind_request, snapshot_schedule, terminal_projection
     post = bind_request(data, launch)
     require(bind_request(iso, launch) == post, 'isolated/coupled schedule mismatch')
-    schedule = snapshot_schedule(data['sweeps'], post)
+    terminal = terminal_projection(data)
+    schedule = snapshot_schedule(data['sweeps'], post, terminal)
     snapshots=data['snapshots']
     require(isinstance(snapshots,list) and len(snapshots)<=18 and [(s['stage'],s['sweep']) for s in snapshots]==schedule,
             'missing/extra/reordered correction snapshots')
@@ -206,6 +207,15 @@ def inspect(data, iso, launch, run, fixture, run_id):
                             'isolatedUnchanged':True,'externalPortUnchanged':True,
                             'conditionalBefore':_reference(B,pg,pd[:,7],iso['toSolver']),
                             'conditionalAfter':_reference(B,g,pp,iso['toSolver'])})
+        if s['stage']=='terminal':
+            prev,pi,pd,pg,pr,pport,pwork=state[-1]
+            require(prev['stage']=='postSmooth' and _same32(pport[outside],P[outside])
+                    and np.array_equal(pg,g), 'terminal external boundary changed')
+            require(prev['recorded']==s['recorded'] and prev['recordedFlow']==s['recordedFlow']
+                    and prev['recordedPressure']==s['recordedPressure']
+                    and np.array_equal(working,pwork), 'terminal changed committed flow before final refresh')
+            from terminal_projection_reference import verify_terminal
+            terminal_report = verify_terminal(prev,s)
         if s['stage']=='final':
             require(np.array_equal(ir,np.asarray(iso['after'])),'final isolated snapshot mismatch')
             require(s['recorded'] is True,'missing final recording')
@@ -223,6 +233,7 @@ def inspect(data, iso, launch, run, fixture, run_id):
             'finalConditional':_reference(B,state[-1][3],state[-1][2][:,7],iso['toSolver']),
             'initialOutsidePortPressure':float(state[0][5][outside[0]]),
             'finalOutsidePortPressure':float(state[-1][5][outside[0]])}
+    if terminal: result['terminalProjection'] = terminal_report
     json.dumps(result,allow_nan=False)
     return result
 

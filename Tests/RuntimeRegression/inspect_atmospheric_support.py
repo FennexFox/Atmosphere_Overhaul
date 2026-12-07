@@ -25,10 +25,10 @@ def inspect(data):
             and data['error'] is None and data['enabled'] is False, 'capture envelope')
     n = data['sweeps']
     require(type(n) is int and n > 0 and n <= 64, 'invalid sweep count')
-    from frozen_schedule import post_smooth, snapshot_schedule
+    from frozen_schedule import post_smooth, snapshot_schedule, terminal_projection
     snaps = data['snapshots']
     require([(s['stage'],s['sweep']) for s in snaps] ==
-            snapshot_schedule(n, post_smooth(data)), 'capture schedule')
+            snapshot_schedule(n, post_smooth(data), terminal_projection(data)), 'capture schedule')
     report = []
     for s in snaps:
         if s['stage'] != 'before':
