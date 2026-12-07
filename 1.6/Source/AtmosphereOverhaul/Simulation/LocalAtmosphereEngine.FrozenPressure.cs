@@ -19,6 +19,9 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly System.Collections.Generic.List<string> CoupledSnapshots = new System.Collections.Generic.List<string>();
             internal string Error, Path;
             internal double[][] PhysicalFaces, Before, After;
+            internal float[] RoundoffOmega;
+            internal string RoundoffError;
+            internal readonly System.Collections.Generic.List<string> RoundoffStages = new System.Collections.Generic.List<string>();
             internal double Dt, Acceleration, H, ToSolver, Ambient, Reference;
         }
         private FrozenPressureSession frozenPressure;
@@ -104,6 +107,48 @@ namespace AtmosphereOverhaul.Simulation
             }
             catch (Exception ex) { FrozenFail(s, ex); }
         }
+        // Restricted observation only; no writes to native pressure or coefficients.
+        // For the offline propagation audit, record every complete red/black sweep
+        // and coarse update, and check the effective RHS at the sweep boundary.
+        private void FrozenRoundoffStage(string stage, int sweep, float[] omega = null, float[] effectiveRhs = null)
+        {
+            var s = frozenPressure;
+            if (s == null || !s.Enabled || s.RoundoffError != null || s.Cells.Length != 297 ||
+                (s.DuctCells != null && !s.AtmosphericCorrection)) return;
+            try
+            {
+                if (stage == "beforeSweep")
+                {
+                    if (omega == null || effectiveRhs == null) throw new InvalidOperationException("Missing sweep inputs.");
+                    if (s.RoundoffOmega == null)
+                    {
+                        s.RoundoffOmega = new float[s.Cells.Length];
+                        for (int k = 0; k < s.Cells.Length; k++) s.RoundoffOmega[k] = omega[s.Cells[k]];
+                    }
+                    for (int k = 0; k < s.Cells.Length; k++)
+                    {
+                        int i = s.Cells[k];
+                        if (omega[i] != s.RoundoffOmega[k] || !(omega[i] > 0f && omega[i] < 2f)
+                            || effectiveRhs[i] != compRhs[i])
+                            throw new InvalidOperationException("Changed or unsupported isolated sweep input.");
+                    }
+                }
+                if (s.RoundoffOmega == null || s.RoundoffStages.Count >= 80 || s.Cells.Length > 512)
+                    throw new InvalidOperationException("Roundoff history capture bounds.");
+                var rows = FrozenReadRows(s);
+                for (int k = 0; k < rows.Length; k++)
+                    for (int j = 0; j < rows[k].Length; j++)
+                        if (j != 7 && rows[k][j] != s.Before[k][j])
+                            throw new InvalidOperationException("Roundoff history operator/input changed.");
+                var b = new StringBuilder();
+                b.Append("{\"stage\":"); MatrixTraceString(b, stage);
+                b.Append(",\"sweep\":").Append(sweep).Append(",\"p\":");
+                MatrixTraceArray(b, rows.Length, k => rows[k][7]);
+                s.RoundoffStages.Add(b.Append('}').ToString());
+            }
+            catch (Exception ex) { s.RoundoffError = ex.GetType().Name + ": " + ex.Message; }
+        }
+
         private static void FrozenWriteRows(StringBuilder b, double[][] rows)
         {
             if (rows == null) { b.Append("null"); return; }
@@ -138,6 +183,15 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"physicalFaces\":"); FrozenWriteRows(b, s.PhysicalFaces);
             b.Append(",\"before\":"); FrozenWriteRows(b, s.Before);
             b.Append(",\"after\":"); FrozenWriteRows(b, s.After);
+            if (s.RoundoffOmega != null || s.RoundoffError != null)
+            {
+                b.Append(",\"roundoffHistory\":{\"schema\":\"ao.frozen-roundoff-history.v1\",\"error\":");
+                MatrixTraceString(b, s.RoundoffError);
+                b.Append(",\"omega\":");
+                if (s.RoundoffOmega == null) b.Append("null");
+                else MatrixTraceArray(b, s.RoundoffOmega.Length, k => s.RoundoffOmega[k]);
+                b.Append(",\"stages\":[").Append(string.Join(",", s.RoundoffStages)).Append("]}");
+            }
             b.Append('}');
             if (Encoding.UTF8.GetByteCount(b.ToString()) > 16 * 1024 * 1024 - 3)
                 throw new InvalidOperationException("Frozen pressure byte cap exceeded.");

@@ -160,6 +160,8 @@ namespace AtmosphereOverhaul.Simulation
             for (int iteration = 0; iteration < iterations; iteration++)
             {
                 RefreshCoupledDuctRhs(net, rhs);
+                if (sor && iterations == 24 && UseEnclosureDeflation && mode == ExperimentalDuctSolverMode.CoupledCoarse)
+                    FrozenRoundoffStage("beforeSweep", iteration + 1, omegaMap, coupledDuctRhs);
                 if (sor)
                 {
                     float[] p = Pressure.Read;
@@ -177,6 +179,8 @@ namespace AtmosphereOverhaul.Simulation
                     Pressure.SwapReadWrite();
                 }
                 LastSolveSweeps = iteration + 1;
+                if (sor && iterations == 24 && UseEnclosureDeflation && mode == ExperimentalDuctSolverMode.CoupledCoarse)
+                    FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                 // Coarse evaluation sees the base RHS and the completed pressure
                 // field, not the lagged effective RHS or Jacobi's previous buffer.
                 // A successful correction refreshes Fs for the next sweep.
@@ -187,6 +191,7 @@ namespace AtmosphereOverhaul.Simulation
                     CoupledCoarseResult outcome = ApplyCoupledCoarseCorrection(net, Pressure.Read,
                         diagnosticRun != null && diagnosticRun.Sampled);
                     FrozenCoupledAfter(outcome);
+                    if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                     MatrixTraceAfter(matrixTraceCorrection, outcome);
                     if (diagnosticRun != null)
                     {

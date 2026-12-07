@@ -271,6 +271,7 @@ namespace AtmosphereOverhaul.Simulation
             if (packed) PackedBegin(alpha, beta, pn, rhs, omegaMap);
             for (int iteration = 0; iteration < iterations; iteration++)
             {
+                if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("beforeSweep", iteration + 1, omegaMap, rhs);
                 if (packed)
                 {
 
@@ -283,7 +284,12 @@ namespace AtmosphereOverhaul.Simulation
                         if (UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
                     }
                     LastSolveSweeps = iteration + 1;
-                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked) DeflateEnclosures(LastSolveSweeps);
+                    if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
+                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked)
+                    {
+                        DeflateEnclosures(LastSolveSweeps);
+                        if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
+                    }
                     continue;
                 }
                 if (sor)
@@ -308,9 +314,11 @@ namespace AtmosphereOverhaul.Simulation
                 if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastSweep))
                 { EnsureEnclosures(); UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK); }
                 LastSolveSweeps = iteration + 1;
+                if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                 if ((iteration + 1) % DeflationEvery == 0 || lastSweep)
                 {
                     if (UseEnclosureDeflation) DeflateEnclosures(LastSolveSweeps); else DeflateRegionMeans();
+                    if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                 }
             }
             }
