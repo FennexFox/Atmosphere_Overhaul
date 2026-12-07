@@ -171,3 +171,29 @@ for DLL hash, exact request, warnings, provenance limits and proposed
 commit split. B03 may begin with bounded passive/no-nozzle dynamic
 coefficient integration. Native B remains NOT RUN; C remains closed.
 No automatic commit, no matrix disposition or production change.
+
+## B03a detached epoch schedule (2026-12-07)
+
+Remote HEAD `a538d538f8b1c18d3ee3e3797cfb0d3a4831db00` after B02 closure.
+[Windowed schedule and reference](phase-b-dynamic-topology/04-b03a-windowed-epoch-schedule.md)
+adds a new detached adapter and source-linked 12-case suite; C and B02
+core files unchanged. Explicit candidate schedule: intermediate updates
+after completed 4/8/12/16/20 (after any scheduled coarse action), final
+update before last sweep, coarse only 8/16/final, unchanged 23/24 budget.
+Independent exact-rational preview 4/4 PASS; managed and Native NOT RUN.
+B03b must integrate actual choke update, ownership, Record and rollback,
+with matched baseline limits before Native trials. Local worktree not
+inspected; no game build/deploy, new DLL/fixture identity, commit or matrix
+change. C remains closed and Legacy remains default.
+
+## B03a managed acceptance (2026-12-07)
+
+Developer-run source-linked suite 12/12 PASS, exit 0; all four dynamic
+cases report final epoch 3 and all four frozen controls pass. Evidence
+`20261207T094742Z-i6lpoanj.zip`: 15/15 manifest checks, seven frozen blob
+identities, identical before/after source snapshots. Local HEAD
+`a538d538f8b1c18d3ee3e3797cfb0d3a4831db00` with accumulated B03a patch.
+See [B03a verification](phase-b-dynamic-topology/05-b03a-managed-verification.md).
+B03b may begin; Native choke/Record transaction and rollback are not yet
+implemented or tested. No C reopening, Legacy change, matrix disposition,
+production promotion or automatic commit.
