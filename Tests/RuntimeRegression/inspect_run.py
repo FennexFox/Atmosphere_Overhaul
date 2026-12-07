@@ -527,7 +527,7 @@ def main():
             if launch.get('jacobiSweeps') is not None and not launch.get('guardedPortBlock'):
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
-            if launch.get('stiffnessDivisor') is not None:
+            if launch.get('stiffnessDivisor') is not None and not launch.get('guardedPortBlock'):
                 from inspect_stiffness import inspect_stiffness
                 extra, peak = inspect_stiffness(launch, read_json(a.directory / 'matrix-trace.json'))
                 errors.extend(extra)

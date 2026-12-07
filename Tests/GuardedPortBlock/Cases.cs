@@ -43,10 +43,23 @@ internal static class Cases
         catch(InvalidOperationException ex) { Check(ex.Message.Contains(reason),"unexpected rejection: "+ex.Message); }
         Check(a.Pressure.SequenceEqual(p)&&a.InitialFlow.SequenceEqual(f),"rejection altered caller state");
     }
+    private static void FourPortCombined()
+    {
+        var a=Grid(false);a.Sweeps=1;a.Ports=new[]{7,8,12,13};a.Y=new double[4,4];
+        a.F0=new double[4];a.InitialFlow=new double[4];a.CertifyCombinedDominance=true;
+        for(int i=0;i<4;i++)for(int j=0;j<4;j++)a.Y[i,j]=i==j?95.999999999: -32;
+        for(int g=0;g<4;g++)for(int j=0;j<4;j++)a.InitialFlow[g]+=a.Y[g,j]*a.Pressure[a.Ports[j]];
+        var v=GuardedPortBlock.Solve(a);
+        Check(v.Cells.Length==4&&v.Frames.Count==1&&v.Frames[0].EnergyUpper<=0,"four-port combined SPD");
+        Check(v.InitialResidual.Length==3&&v.FinalResidual.Length==3,"whole-row residual diagnostics");
+    }
     public static int Main()
     {
         Action[] tests={
-            ()=>Accepted(true),()=>Accepted(false),()=>Accepted(true,true),()=>Accepted(false,true),
+            ()=>Accepted(true),()=>Accepted(false),()=>Accepted(true,true),()=>Accepted(false,true),()=>FourPortCombined(),
+            ()=>Reject(a=>{a.CertifyCombinedDominance=true;a.Y[0,0]=0;},"combined operator"),
+            ()=>Reject(a=>a.PressureLimitPa=1,"pressure envelope"),
+            ()=>Reject(a=>a.FlowLimitQ=1,"working flow envelope"),
             ()=>Reject(a=>a.Y[0,1]=-127,"asymmetric"),
             ()=>Reject(a=>a.Y[0,0]=0,"PSD"),
             ()=>Reject(a=>a.Pressure[7]=float.NaN,"initial field"),

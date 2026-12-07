@@ -102,3 +102,48 @@ class TestGuardedEvidence(unittest.TestCase):
             root=self.root(t);self.build(root,'Scratch');p=root/'result/flows.csv'
             p.write_text(p.read_text(encoding='utf-8-sig').replace('0,1,inside,1,1,0','0,1,inside,1,1'))
             with self.assertRaisesRegex(ValueError,'malformed'):inspect_root(root,True)
+
+
+def four_port_proof(divisor=128):
+    # Four adjacent cells; exact zero RHS, all four are port cells.
+    # An exactly symmetric response has a small negative represented row sum;
+    # the positive atmospheric storage still certifies the coupled operator.
+    from fractions import Fraction as F
+    from inspect_guarded_port import R14_TARGET
+    d=R14_TARGET[divisor]; off=-(d+2**-44)/3
+    y=[[d if i==j else off for j in range(4)] for i in range(4)]
+    p=[.0625,-.0625,0,0]; ports=[5,6,9,10]
+    f=[sum(y[i][j]*p[j] for j in range(4)) for i in range(4)]
+    ns=[p[ports.index(c+k)] if c+k in ports else 0 for c in ports for k in (-1,1,-4,4)]
+    first=dict(sweep=1,before=p,after=[0]*4,neighbours=ns,flow=[0]*4,maxPa=.75,maxQ=max(abs(x) for x in f)/.101325+1e-9,energyUpper=0)
+    zero=dict(before=[0]*4,after=[0]*4,neighbours=[0]*16,flow=[0]*4,maxPa=0,maxQ=0,energyUpper=0)
+    return dict(width=4,height=4,ports=ports,cells=ports,Y=y,F0=[0]*4,paPerUnit=12,fPerQ=.101325,
+        rows=[[c,1,0,1,0,0,0,0,0,0] for c in ports],initialPortPressure=p,initialFlow=f,
+        initialMaxPa=.75,initialMaxQ=first['maxQ'],frames=[first]+[dict(zero,sweep=k) for k in range(2,24)],
+        recordedPorts=[0]*4,recordedFlow=[0]*4,stiffnessDivisor=divisor,pressureLimitPa=16,flowLimitQ=32,
+        finalMaxPa=0,initialResidual=[4,1,2],finalResidual=[4,0,0])
+
+
+class TestR14GuardedEvidence(unittest.TestCase):
+    def test_four_port_exact_reference(self):
+        for divisor in (1,128):
+            p=four_port_proof(divisor);a=verify_frames(p,23,True)
+            self.assertEqual((a['portStores'],a['exactRoundedReferenceMatches'],a['descents']),(92,92,1))
+    def test_mismatched_divisor(self):
+        p=four_port_proof();p['stiffnessDivisor']=1
+        with self.assertRaisesRegex(ValueError,'stiffness mismatch'):verify_frames(p,23,True)
+    def test_higher_divisor(self):
+        p=four_port_proof();p['stiffnessDivisor']=256
+        with self.assertRaisesRegex(ValueError,'historical stiffness divisor'):verify_frames(p,23,True)
+    def test_nonpositive_combined_storage(self):
+        p=four_port_proof();p['Y'][0][1]=p['Y'][1][0]=-20
+        with self.assertRaisesRegex(ValueError,'combined operator'):verify_frames(p,23,True)
+    def test_unsafe_peak(self):
+        p=four_port_proof();p['frames'][0]['maxQ']=33
+        with self.assertRaisesRegex(ValueError,'flow envelope'):verify_frames(p,23,True)
+    def test_wrong_final_residual(self):
+        p=four_port_proof();p['finalResidual']=[4,2,3]
+        with self.assertRaisesRegex(ValueError,'full-row residual'):verify_frames(p,23,True)
+    def test_unsafe_final_pressure(self):
+        p=four_port_proof();p['finalMaxPa']=6
+        with self.assertRaisesRegex(ValueError,'final pressure envelope'):verify_frames(p,23,True)

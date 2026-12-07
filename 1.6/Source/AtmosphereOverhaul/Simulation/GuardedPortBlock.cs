@@ -18,6 +18,10 @@ namespace AtmosphereOverhaul.Simulation
             internal double[,] Y;
             internal double[] F0, InitialFlow;
             internal double PaPerUnit, FPerQ;
+            internal double PressureLimitPa = MaxPa, FlowLimitQ = MaxQ;
+            // R14: certify the combined represented operator instead of
+            // requiring Y alone to have an exactly nonnegative rounded row sum.
+            internal bool CertifyCombinedDominance;
             // Native EvaluateFlows is observational (writes only the supplied output).
             internal Action<float[], double[]> Evaluate;
         }
@@ -33,6 +37,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int[] Cells;
             internal double[][] Rows;
             internal double InitialMaxPa, InitialMaxQ;
+            internal double[] InitialResidual, FinalResidual;
             internal readonly List<Frame> Frames = new List<Frame>();
         }
         private static bool Finite(double x) => !double.IsNaN(x) && !double.IsInfinity(x);
@@ -87,18 +92,36 @@ namespace AtmosphereOverhaul.Simulation
             foreach(float v in p)
             {
                 double pa=Math.Abs((double)v)*a.PaPerUnit;
-                Need(Finite(pa)&&pa<=MaxPa,"pressure envelope"); maxPa=Math.Max(maxPa,pa);
+                Need(Finite(pa)&&pa<=a.PressureLimitPa,"pressure envelope"); maxPa=Math.Max(maxPa,pa);
             }
             var f=Affine(a,p); var native=new double[f.Length];
             if(a.Evaluate!=null) a.Evaluate(p,native); else Array.Copy(f,native,f.Length);
             for(int g=0;g<f.Length;g++)
             {
                 double q=Math.Abs(native[g])/a.FPerQ;
-                Need(Finite(q)&&q<=MaxQ&&Finite(f[g])&&Math.Abs(f[g])/a.FPerQ<=MaxQ,"working flow envelope");
+                Need(Finite(q)&&q<=a.FlowLimitQ&&Finite(f[g])&&Math.Abs(f[g])/a.FPerQ<=a.FlowLimitQ,"working flow envelope");
                 Need(Math.Abs(native[g]-f[g])<=1e-12*Math.Max(1d,Math.Abs(f[g])),"native affine disagreement");
                 maxQ=Math.Max(maxQ,Math.Max(q,Math.Abs(f[g])/a.FPerQ));
             }
             return native;
+        }
+        // Full interior active-row residual in diagonal-scaled Pa units. This
+        // is a native diagnostic, not the pressure error or a mass ledger.
+        private static double[] Residual(Input a,float[] p,double[] flow)
+        {
+            var portFlow=new double[p.Length];
+            for(int g=0;g<a.Ports.Length;g++)portFlow[a.Ports[g]]+=flow[g];
+            double sum=0,max=0;int count=0;
+            for(int z=1;z<a.Height-1;z++)for(int x=1;x<a.Width-1;x++)
+            {
+                int c=z*a.Width+x;if(a.Mask[c]<=0)continue;
+                double d=Diag(a,c), r=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]-d*p[c]-portFlow[c];
+                for(int k=0;k<4;k++)r+=(double)Face(a,c,k)*p[Neighbour(c,a.Width,k)];
+                double v=Math.Abs(r/d)*a.PaPerUnit;
+                Need(Finite(v),"nonfinite full-row residual");sum+=v*v;max=Math.Max(max,v);count++;
+            }
+            Need(count>0&&Finite(sum),"invalid full-row residual");
+            return new[]{(double)count,Math.Sqrt(sum/count),max};
         }
         private static double[,] Factor(double[,] b)
         {
@@ -139,6 +162,8 @@ namespace AtmosphereOverhaul.Simulation
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
+            Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
+                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
             foreach(var arr in new[]{a.Pressure,a.Mask,a.Alpha,a.Beta,a.Pn,a.Rhs,a.X,a.Z})
                 Need(arr!=null&&arr.Length==size,"grid shape");
             Need(a.Omega==null||a.Omega.Length==size,"omega shape");
@@ -162,7 +187,8 @@ namespace AtmosphereOverhaul.Simulation
                     double y=a.Y[g,h]; Need(Finite(y)&&y<=0&&y==a.Y[h,g],"asymmetric/nonpassive response");
                     if(y!=0) {offCount++;only=y;sum=I.Add(sum,new I(-y));}
                 }
-                Need(offCount==0||(offCount==1?diag>=-only:diag>=sum.Hi),"response not certified PSD");
+                if(!a.CertifyCombinedDominance)
+                    Need(offCount==0||(offCount==1?diag>=-only:diag>=sum.Hi),"response not certified PSD");
             }
             // Check all active native rows, not just the measured 79-cell patch.
             for(int c=0;c<size;c++)
@@ -175,6 +201,16 @@ namespace AtmosphereOverhaul.Simulation
                 I sum=new I(0);
                 for(int k=0;k<4;k++) { float f=Face(a,c,k); Need(Finite(f)&&f>=0,"invalid face"); sum=I.Add(sum,new I(f)); }
                 Need(Finite(Diag(a,c))&&Diag(a,c)>sum.Hi,"nonpositive native row storage");
+                if(a.CertifyCombinedDominance&&slot[c]>=0)
+                {
+                    // All cross-cell coefficients are nonpositive. With exact
+                    // symmetry, positive combined row sums certify SPD even
+                    // if Y has a negative rounding-sized row-sum defect.
+                    I margin=I.Add(new I(Diag(a,c)),I.Neg(sum));
+                    for(int g=0;g<n;g++)if(a.Ports[g]==c)
+                        for(int h=0;h<n;h++)margin=I.Add(margin,new I(a.Y[g,h]));
+                    Need(margin.Lo>0,"combined operator not certified SPD");
+                }
                 Need(a.Omega==null||Finite(a.Omega[c])&&a.Omega[c]>0&&a.Omega[c]<2,"invalid omega");
             }
             var b=new double[m,m]; result.Rows=new double[m][];
@@ -196,6 +232,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
             var p=(float[])a.Pressure.Clone(); var flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
             for(int g=0;g<n;g++) Need(a.InitialFlow[g]==flow[g],"initial native flow mismatch");
+            result.InitialResidual=Residual(a,p,flow);
             for(int sweep=1;sweep<=a.Sweeps;sweep++)
             {
                 var frame=new Frame {Before=new double[m],After=new double[m],Neighbours=new double[m*4]};
@@ -236,7 +273,8 @@ namespace AtmosphereOverhaul.Simulation
                 frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);result.Frames.Add(frame);
                 Need(rejectAfter!=sweep,"injected rejection after scratch sweep");
             }
-            result.Pressure=p;result.Flow=flow=result.Frames[result.Frames.Count-1].Flow;return result;
+            result.Pressure=p;result.Flow=flow=result.Frames[result.Frames.Count-1].Flow;
+            result.FinalResidual=Residual(a,p,flow);return result;
         }
     }
 }

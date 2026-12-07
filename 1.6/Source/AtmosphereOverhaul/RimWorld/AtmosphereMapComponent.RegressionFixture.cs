@@ -97,7 +97,10 @@ namespace AtmosphereOverhaul.RimWorld
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
                         || (guardedPort ? Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
                             || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") != "RhsOnly"
-                            || Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"
+                            || (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"
+                                && (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "B"
+                                    || (Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR") != "1"
+                                        && Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR") != "128")))
                             || cycles != 1 || sweeps != 23
                             : Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
                             || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly")

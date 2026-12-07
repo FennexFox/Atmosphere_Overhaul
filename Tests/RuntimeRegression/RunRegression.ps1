@@ -119,8 +119,15 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
-if ($GuardedPortBlock -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
-    throw 'GuardedPortBlock requires nominal C Default geometry, RhsOnly, one 200Pa cycle, SOR24 or Jacobi23, no other probes or stiffness override.'
+if ($GuardedPortBlock -and ($PrepareFixture -or $Scenario -ne 'Default' -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
+    throw 'GuardedPortBlock requires a single prepared passive RhsOnly replay, no other probes.'
+}
+if ($GuardedPortBlock) {
+    if ($Fixture -eq 'C') {
+        if ($PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200) { throw 'Unsupported nominal guarded C request.' }
+    } elseif ($Fixture -eq 'B') {
+        if ($JacobiSweeps -ne 23 -or -not $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $StiffnessDivisor -notin @(1,128) -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1 -or $GrillePort -ne 'insideA' -or $GuardedPortFault -ne 'None' -or $fields[12] -ne '989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD') { throw 'Guarded R14-C requires the historical B v4 save, Jacobi23, 1Pa seeds, divisor 1 or 128, no injected fault.' }
+    } else { throw 'GuardedPortBlock supports only nominal C or historical B v4.' }
 }
 if ($CBaseSweep -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -ne 'CoupledCoarse' -or -not $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
     throw 'CBaseSweep requires nominal C Default geometry, CoupledCoarse MatrixTrace, one 200Pa cycle, SOR24 or Jacobi23, no other probes.'
@@ -370,10 +377,9 @@ try {
                 }
             } catch {
                 $completedWindow = $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure
-                # A guarded fault trial also writes a terminal run.json on
-                # abort. Allow graceful cleanup after a failed validator in
-                # this explicitly requested, handshake-verified fault arm.
-                $abortedFaultWindow = $GuardedPortBlock -and $GuardedPortFault -ne 'None' -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
+                # A guarded trial may abort unexpectedly. Preserve the failure,
+                # but close only our handshake-verified terminal client.
+                $abortedFaultWindow = $GuardedPortBlock -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
                 if ($CloseOnValidationFailure -and ($completedWindow -or $abortedFaultWindow) -and -not $proc.HasExited) {
                     # This is the owned, handshake-verified process. Do not
                     # force-kill on failure; if graceful shutdown fails, stop
