@@ -1,3 +1,7 @@
 # Phase 3.5-B — dynamic topology
 
-NOT RUN as integrated candidate. Entry requires a stable C candidate. See [B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
+READY TO START: C closed within its frozen passive scope. Native B verification
+remains NOT RUN; no production approval. See [B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
+
+Original `AO_Test` / exact 31-cell replay is OUT OF SCOPE. Preserve generalized
+R01 and the controlled regression matrix; see the master plan scope amendment.

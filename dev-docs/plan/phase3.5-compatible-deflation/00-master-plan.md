@@ -17,10 +17,10 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 | Stage | Status / gate |
 | --- | --- |
 | 3.5-0 static reconstruction | COMPLETE within documented scope |
-| 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate and original reproducer acceptance remain open |
+| 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
 | E4 | Measurement milestone COMPLETE; no performance parity claim |
-| 3.5-C base coupling | IN PROGRESS: nominal and injected rollback passed; historical R14-C bounded repeat and original reference/reproducer disposition remain open |
-| 3.5-B dynamic/excluded conditions | NOT RUN pending stable C |
+| 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
+| 3.5-B dynamic/excluded conditions | READY TO START; integrated Native verification NOT RUN |
 | 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
 | Phase 4 | BLOCKED pending accepted numerical operator |
 
@@ -28,6 +28,15 @@ Phase 3.5-C precedes B because the base solver must not depend on eligible coars
 support. E4 remains closed. New experiments may be added only if needed to close
 an existing gate or explicitly approved; do not expand the critical path with
 optional optimization. Keep Legacy default and production promotion blocked.
+
+## Scope amendment (user decision, 2026-12-07)
+
+The historical `AO_Test` save and its exact 31-cell reproduction are excluded
+from acceptance across all phases (including B, D and final review). They
+remain historical observations, not PASS. Generalized R01 high-pressure
+decay, B v3 defect reproduction, R14-C and other controlled regressions remain
+in scope. No requirement to obtain or replay the original save. This explicit
+amendment supersedes historical plan language without deleting its evidence.
 
 ## Goal
 

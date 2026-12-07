@@ -14,13 +14,20 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 | C first native lagged sweep, SOR24/Jacobi23 | PASS, 94/94 and 79/79 | [24](phase-c-base-coupling/experiments/24-native-base-sweep-probe.md) |
 | C guarded nominal SOR/Jacobi | PASS, 94/94 combined exact stores | [25](phase-c-base-coupling/design/25-guarded-implicit-port-candidate.md) |
 | C Scratch and Record fault | PASS for expected abort/rollback only; NOT solve convergence | [25](phase-c-base-coupling/design/25-guarded-implicit-port-candidate.md) |
-| C historical R14-C divisor 128 | Historical FAIL retained; guarded B v4 repeat NOT RUN | [26](phase-c-base-coupling/experiments/26-r14-c-bounded-protocol.md) |
-| C original reproducer / coarse-excluded reference | OPEN; nominal control is not a full direct reference or original 31-cell reproducer | Original C gate below |
-| B dynamic / excluded conditions | NOT RUN as integrated candidate | Original B gate below |
+| C guarded B v4 divisor 1 | FAIL twice: both final envelope gates failed; diagnostic 92/92 exact port stores and 23/23 block descents, full-row RMS decreases; precommit rejection and restoration reported | [26](phase-c-base-coupling/experiments/26-r14-c-bounded-protocol.md) |
+| C historical R14-C divisor 128 | Historical FAIL retained; integrated guarded B v4 divisor 128 PASS under bounded protocol | [26](phase-c-base-coupling/experiments/26-r14-c-bounded-protocol.md) |
+| C integrated B v4 divisor 1 and 128 | PASS both one-cycle Jacobi23 runs; 184/184 rounded port stores, 46/46 port descents, 6/6 coarse descents; bounded frozen passive scope | [26](phase-c-base-coupling/experiments/26-r14-c-bounded-protocol.md) |
+| Original AO_Test / exact 31-cell replay | OUT OF SCOPE by explicit user decision; historical NOT RUN retained | Scope amendment in master plan |
+| C no-coarse full small-system direct reference | PASS: 8/8 no-coarse dense-reference cases and 29/29 managed suite; nominal Native no-coarse and R14-C evidence retained | [27](phase-c-base-coupling/experiments/27-c-closure.md) |
+| C closure | COMPLETE within agreed frozen passive scope; production readiness NOT established | [27](phase-c-base-coupling/experiments/27-c-closure.md) |
+| B dynamic / excluded conditions | READY TO START; Native integrated candidate NOT RUN | Original B gate below |
 | D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
 | Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
 
-## Original gate contract (retained)
+## Gate contract (original text retained except explicit scope amendment)
+
+Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The
+controlled R01 high-pressure decay test remains mandatory.
 
 
 ## C — robust base coupling independent of coarse eligibility
@@ -49,7 +56,8 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
    Use manufactured matrix tests first; repeat R14-C divisor 128 only
    after guards and recovery are validated, with a stop condition.
    No higher stiffness live escalation by default.
-5. Gate: nominal references and Phase 3 original reproducer pass, known
+5. Gate: nominal and independent small-system references pass; controlled
+   regression evidence replaces the excluded original save requirement; known
    R14-C fails no longer under approved bounded protocol, no new runaway
    in coarse-excluded cases. Report intermediate vs actual transported
    flow separately. Choose production algorithm after correctness/cost
@@ -69,8 +77,8 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 - R05, R06–R08, R11Open/R11Sky, R12Inlet/Outlet/Zero: record before/open/
   after transition and reconvergence; finite intermediates, exact affine
   consistency on correct operator version, scoped reference error and
-  accepted transport. Repeat R01–R04 including historical-reproducer
-  gap if feasible. No assumption that Legacy is physical truth.
+  accepted transport. Repeat generalized R01–R04; the original AO_Test
+  save is excluded. No assumption that Legacy is physical truth.
 - Gate: no unexplained large transients, source/flow accounting complete
   for selected fixtures; thresholds set from matched pre-change baselines
   and reference scale before candidate trials. Preserve A support gates.
@@ -127,3 +135,16 @@ term; nozzle/shaft forcing approximations; temporal core/ledger scopes;
 full planetary GPU physics and backend parity. Prioritize a deferred
 item only if required to resolve a new defect or explicitly extend scope.
 These are not accepted as intentional merely because inherited.
+
+### Integrated R14-C revision (Native PASS)
+
+| Gate | Required evidence | Status |
+| --- | --- | --- |
+| Same represented operator | independent projected matrix, direct shift, actual stored energy at 8/16/23 | PASS bounded Native runs |
+| Global safety and regional convergence | <=16 Pa whole field, <=32 m3/s intermediate flow; <=5 Pa exact fixture regions, <=0.05 m3/s final flow, <=0.2 m/s final regional wind | PASS bounded Native runs |
+| Historical stiffness, residual, final recording | matched B v4, divisor 1 then 128 only after control pass; unchanged original gates | PASS bounded Native runs |
+
+The earlier divisor 1 no-coarse failures remain FAIL. Integrated R14-C
+passes; the managed reference checks above also passed. C is complete
+within the agreed frozen passive scope. Actual Native sky/open/nozzle,
+dynamic topology, generalized R01 and production gates remain B/D or later.
