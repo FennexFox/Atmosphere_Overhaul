@@ -131,6 +131,8 @@ namespace AtmosphereOverhaul.Simulation
         private static float[] FrozenTerminalTargets(double[][] rows, double[] extraTerms,
             double extraDiagonal, double paPerUnit)
         {
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.FrozenTerminalTargets))
+            {
             if (rows.Length == 0 || rows.Length > 512 || extraTerms.Length > 3 ||
                 !CoupledCoarseFinite(paPerUnit) || paPerUnit <= 0d ||
                 !CoupledCoarseFinite(extraDiagonal) || extraDiagonal < 0d)
@@ -181,6 +183,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (!CoupledCoarseFinite(target[i]) || error != 0d || (double)target[i] != value) return original;
             }
             return target;
+            }
         }
 
         private LocalAtmosphereSolverPath SolveCoupledCompressibleIterations(int iterations,

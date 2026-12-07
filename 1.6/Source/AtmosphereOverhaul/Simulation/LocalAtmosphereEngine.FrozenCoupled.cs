@@ -59,6 +59,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             var s = frozenPressure;
             if (s == null || !s.Enabled || !s.PostSmooth) return;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.FrozenTerminalTotal))
+            {
             float[] old = null;
             try
             {
@@ -96,12 +98,15 @@ namespace AtmosphereOverhaul.Simulation
                 if (old != null) Array.Copy(old, Pressure.Read, old.Length);
                 FrozenFail(s, ex);
             }
+            }
         }
 
         private void FrozenCoupledSnapshot(FrozenPressureSession s, string stage, int sweep,
             CoupledCoarseSystem system, double[] residual, CoupledCoarseResult? result)
         {
             if (s.DuctCells == null) return;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.FrozenCoupledSnapshot))
+            {
             if (s.CoupledSnapshots.Count >= FrozenCoupledMaxSnapshots ||
                 s.Solves != 1 || nozzlePumps.Count != 0 || AmbientSurfacePressurePa != s.Ambient)
                 throw new InvalidOperationException("Frozen coupled capture bounds or state.");
@@ -173,6 +178,7 @@ namespace AtmosphereOverhaul.Simulation
             if (Encoding.UTF8.GetByteCount(snapshot) > 800000)
                 throw new InvalidOperationException("Frozen coupled snapshot byte cap.");
             s.CoupledSnapshots.Add(snapshot);
+            }
         }
 
         internal string ExportFrozenCoupled(string runId, int mapId, int tick)

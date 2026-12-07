@@ -206,6 +206,12 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Jacobi replay settings differ from request.");
             r.StartTick = r.StartContext.GameTick;
             StartRegressionTemporalObservation();
+            if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
+            {
+                if (autoFixture == null || r.Profile != LocalAtmosphereProfileMode.Off)
+                    throw new InvalidOperationException("E4 timing requires an isolated numerical fixture.");
+                E4Timing.Start();
+            }
             if (r.Profile == LocalAtmosphereProfileMode.Off)
             {
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1")
@@ -389,6 +395,7 @@ namespace AtmosphereOverhaul.RimWorld
                 int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
                 // Stop run-owned capture before any fallible file write. Stopped
                 // sessions retain their evidence for export.
+                string e4Timing = null;
                 lock (engineLock)
                 {
                     r.Engine.StopCoupledDiagnostics();
@@ -398,7 +405,11 @@ namespace AtmosphereOverhaul.RimWorld
                     if (r.VentTransition) r.Engine.StopVentTransition();
                     if (r.MultiAggregate) r.Engine.ExperimentalMultiAggregateBasis = false;
                     if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
+                    if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
+                        e4Timing = E4Timing.StopAndExport(System.IO.Directory.GetParent(r.Directory).Name, map.uniqueID);
                 }
+                if (e4Timing != null)
+                    File.WriteAllText(Path.Combine(r.Directory, "e4-timing.json"), e4Timing, Encoding.UTF8);
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
                 if (failure != null)
                 {

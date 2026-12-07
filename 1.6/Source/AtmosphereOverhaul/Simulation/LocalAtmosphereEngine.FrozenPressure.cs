@@ -121,6 +121,7 @@ namespace AtmosphereOverhaul.Simulation
             var s = frozenPressure;
             if (s == null || !s.Enabled || s.RoundoffError != null || s.Cells.Length != 297 ||
                 (s.DuctCells != null && !s.AtmosphericCorrection)) return;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.FrozenHistory))
             try
             {
                 if (stage == "beforeSweep")

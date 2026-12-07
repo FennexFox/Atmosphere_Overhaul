@@ -191,6 +191,7 @@ namespace AtmosphereOverhaul.Simulation
             var regressionTrace = ActiveRegressionSolveTrace;
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.Solve))
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CompressibleSolve))
             {
             float dt = Mathf.Max(1e-4f, settings.TimeStep);
