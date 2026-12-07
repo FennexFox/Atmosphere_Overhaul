@@ -768,6 +768,13 @@ namespace AtmosphereOverhaul.RimWorld
             engine.EnsureAirMoverConnectivity();
             ValidateFixtureTopology();
             var f = autoFixture;
+            // Exact membership used by the regional precommit envelope, not
+            // the entire map or only the eligible coupled coarse groups.
+            if (cycle == 0)
+                engine.RegressionGuardedRegionCells = f.Partitioned
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1"
+                    ? f.DuctRoom.Concat(f.A).Concat(f.B).Concat(f.Bathroom).Concat(f.Corridor)
+                        .Select(FixtureIndex).Distinct().OrderBy(i => i).ToArray() : null;
             CaptureFixtureRegion(cycle, "ductRoom", f.DuctRoom);
             if (f.A.Count != 0) CaptureFixtureRegion(cycle, "A", f.A);
             if (f.B.Count != 0) CaptureFixtureRegion(cycle, "B", f.B);

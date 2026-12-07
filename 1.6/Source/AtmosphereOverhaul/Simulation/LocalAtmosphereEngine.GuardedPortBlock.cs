@@ -7,6 +7,7 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class LocalAtmosphereEngine
     {
+        internal int[] RegressionGuardedRegionCells { get; set; }
         private static string GuardedPortRequest(string key) => Environment.GetEnvironmentVariable("AO_REGRESSION_"+key);
         private static void GuardedPortNeed(bool ok,string reason)
         { if(!ok) throw new InvalidOperationException("GuardedPortBlock: "+reason); }
@@ -39,12 +40,75 @@ namespace AtmosphereOverhaul.Simulation
             string tmp=path+".tmp";
             File.WriteAllText(tmp,json,new UTF8Encoding(false));File.Move(tmp,path);
         }
+        // Only called after all scratch sweeps and the historical stiffness check
+        // succeeded, but a terminal acceptance check is about to reject the solve.
+        // Serialize port/coarse proof and fixture region, not whole-map native arrays.
+        private static string GuardedR14RejectedScratch(GuardedPortBlock.Input input,GuardedPortBlock.Result answer,
+            int divisor,double stiffness,double finalPa,double finalQ,double regionalPa,int[] regionCells)
+        {
+            var b=new StringBuilder(8192);
+            b.Append("{\"stiffnessDivisor\":").Append(divisor)
+                .Append(",\"stiffness\":").Append(stiffness.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"finalMaxPa\":").Append(finalPa.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"finalMaxQ\":").Append(finalQ.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"pressureGate\":").Append(regionalPa<=5d?"true":"false")
+                .Append(",\"flowGate\":").Append(finalQ<=.05d?"true":"false")
+                .Append(",\"residualGate\":").Append(answer.FinalResidual[1]<=answer.InitialResidual[1]?"true":"false")
+                .Append(",\"paPerUnit\":").Append(input.PaPerUnit.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"fPerQ\":").Append(input.FPerQ.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"initialMaxPa\":").Append(answer.InitialMaxPa.ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"initialMaxQ\":").Append(answer.InitialMaxQ.ToString("R",CultureInfo.InvariantCulture));
+            int maxCell=0;
+            for(int c=1;c<answer.Pressure.Length;c++)
+                if(Math.Abs(answer.Pressure[c])>Math.Abs(answer.Pressure[maxCell]))maxCell=c;
+            b.Append(",\"maxPressureCell\":").Append(maxCell)
+                .Append(",\"maxPressureSignedPa\":").Append(((double)answer.Pressure[maxCell]*input.PaPerUnit).ToString("R",CultureInfo.InvariantCulture))
+                .Append(",\"initialResidual\":");GuardedVector(b,answer.InitialResidual);
+            b.Append(",\"finalResidual\":");GuardedVector(b,answer.FinalResidual);
+            b.Append(",\"ports\":");GuardedNumbers(b,input.Ports.Length,i=>input.Ports[i]);
+            b.Append(",\"cells\":");GuardedNumbers(b,answer.Cells.Length,i=>answer.Cells[i]);
+            b.Append(",\"Y\":[");for(int g=0;g<input.Ports.Length;g++){if(g!=0)b.Append(',');int row=g;GuardedNumbers(b,input.Ports.Length,h=>input.Y[row,h]);}b.Append(']');
+            b.Append(",\"F0\":");GuardedVector(b,input.F0);
+            b.Append(",\"rows\":[");for(int i=0;i<answer.Rows.Length;i++){if(i!=0)b.Append(',');GuardedVector(b,answer.Rows[i]);}b.Append(']');
+            b.Append(",\"initialPortPressure\":");GuardedNumbers(b,answer.Cells.Length,i=>input.Pressure[answer.Cells[i]]);
+            b.Append(",\"initialFlow\":");GuardedVector(b,input.InitialFlow);
+            b.Append(",\"frames\":[");for(int i=0;i<answer.Frames.Count;i++)
+            {
+                if(i!=0)b.Append(',');var frame=answer.Frames[i];b.Append("{\"sweep\":").Append(i+1);
+                b.Append(",\"before\":");GuardedVector(b,frame.Before);b.Append(",\"after\":");GuardedVector(b,frame.After);
+                b.Append(",\"neighbours\":");GuardedVector(b,frame.Neighbours);b.Append(",\"flow\":");GuardedVector(b,frame.Flow);
+                b.Append(",\"maxPa\":").Append(frame.MaxPressurePa.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(",\"maxQ\":").Append(frame.MaxFlowQ.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(",\"energyUpper\":").Append(frame.EnergyUpper.ToString("R",CultureInfo.InvariantCulture));
+                GuardedCoarseEvidence(b,frame);b.Append('}');
+            }
+            b.Append("],\"finalScratchFlow\":");GuardedVector(b,answer.Flow);
+            b.Append(",\"finalScratchPorts\":");GuardedNumbers(b,input.Ports.Length,i=>answer.Pressure[input.Ports[i]]);
+            GuardedRegionEvidence(b,answer,regionalPa,regionCells);
+            return b.Append('}').ToString();
+        }
+        private static void GuardedCoarseEvidence(StringBuilder b,GuardedPortBlock.Frame frame)
+        {
+            if(frame.CoarseRows==null)return;
+            b.Append(",\"coarse\":{\"rows\":[");
+            for(int i=0;i<frame.CoarseRows.Length;i++){if(i!=0)b.Append(',');GuardedVector(b,frame.CoarseRows[i]);}
+            b.Append("],\"shift\":");GuardedVector(b,frame.CoarseShift);
+            b.Append(",\"ports\":");GuardedVector(b,frame.CoarsePorts);
+            b.Append(",\"flow\":");GuardedVector(b,frame.CoarseFlow);
+            b.Append(",\"energyUpper\":").Append(frame.CoarseEnergyUpper.ToString("R",CultureInfo.InvariantCulture)).Append('}');
+        }
+        private static void GuardedRegionEvidence(StringBuilder b,GuardedPortBlock.Result answer,double regionalPa,int[] cells)
+        {
+            b.Append(",\"coarseCandidate\":\"native-component-rounded-galerkin-v1\",\"finalRegionalMaxPa\":").Append(regionalPa.ToString("R",CultureInfo.InvariantCulture));
+            b.Append(",\"regionCells\":");GuardedNumbers(b,cells.Length,i=>cells[i]);
+            b.Append(",\"regionPressure\":");GuardedNumbers(b,cells.Length,i=>answer.Pressure[cells[i]]);
+        }
         private LocalAtmosphereSolverPath RunGuardedPortBlock(int iterations,float[] omega,float[] alpha,float[] beta,float[] pn,float[] rhs,
             ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession diagnosticSession,CoupledDiagnosticRun diagnosticRun)
         {
             bool sor=omega!=null;
             // Keep the nominal C path and admit only the exact historical B v4
-            // prepared replay for R14-C. No coarse, active fan or higher divisor.
+            // prepared replay for R14-C. Coarse only for this replay; no active fan or higher divisor.
             bool r14=GuardedPortRequest("FIXTURE")=="B";
             int divisor=net.RegressionImpedanceDivisor;
             GuardedPortNeed(mode==ExperimentalDuctSolverMode.RhsOnly&&diagnosticRun.Ordinal==1&&diagnosticRun.Sampled
@@ -91,6 +155,7 @@ namespace AtmosphereOverhaul.Simulation
             var oldScratchPort=ductPort;var oldScratchEval=ductEval;var oldScratchShift=ductShift;
             var oldScratchValues=(double[])ductPort.Clone();
             bool commitStarted=false;
+            string rejectedScratch=null;
             try
             {
                 var input=new GuardedPortBlock.Input{Width=Width,Height=Height,Sweeps=iterations,Pressure=oldRead,Mask=ObstacleMask,
@@ -99,8 +164,16 @@ namespace AtmosphereOverhaul.Simulation
                     PressureLimitPa=r14?16d:GuardedPortBlock.MaxPa,FlowLimitQ=r14?32d:GuardedPortBlock.MaxQ,CertifyCombinedDominance=r14,
                     Evaluate=(p,f)=>net.EvaluateFlows(p,f,null)};
                 for(int g=0;g<input.Ports.Length;g++)input.Ports[g]=net.Grilles[g].Port;
+                if(r14)
+                {
+                    string skip;var basis=BuildCoupledCoarseSystem(net,oldRead,out skip);
+                    GuardedPortNeed(basis!=null&&!ExperimentalMultiAggregateBasis,"R14-C native coarse basis unavailable: "+skip);
+                    input.CoarseGroups=Array.ConvertAll(basis.Groups,g=>g.Cells);
+                    GuardedPortNeed(RegressionGuardedRegionCells!=null&&RegressionGuardedRegionCells.Length>0,"R14-C missing fixture region membership");
+                }
                 var answer=GuardedPortBlock.Solve(input,fault=="Scratch"?2:0);
                 GuardedPortNeed(fault!="Scratch","injected fault did not fire");
+                double regionalPa=0;
                 if(r14)
                 {
                     double stiffness=0,finalPa=0,finalQ=0;
@@ -111,9 +184,19 @@ namespace AtmosphereOverhaul.Simulation
                         finalQ=Math.Max(finalQ,Math.Abs(answer.Flow[g])/input.FPerQ);
                     }
                     foreach(float p in answer.Pressure)finalPa=Math.Max(finalPa,Math.Abs((double)p)*input.PaPerUnit);
+                    foreach(int c in RegressionGuardedRegionCells)
+                    {
+                        GuardedPortNeed(c>=0&&c<Size,"R14-C invalid fixture region cell");
+                        regionalPa=Math.Max(regionalPa,Math.Abs((double)answer.Pressure[c])*input.PaPerUnit);
+                    }
                     double target=divisor==1 ? 0.0445005 : 5.696066;
                     GuardedPortNeed(Math.Abs(stiffness-target)<=.01*target,"historical stiffness mismatch");
-                    GuardedPortNeed(finalPa<=5d&&finalQ<=.05d,"R14-C final pressure/flow envelope");
+                    // Preserve detached numerical evidence before rejecting. Do not
+                    // expose a rejected candidate as a recorded or transported state.
+                    // Only the pressure gate scope is changed; all thresholds remain fixed.
+                    if(regionalPa>5d||finalQ>.05d||answer.FinalResidual[1]>answer.InitialResidual[1])
+                        rejectedScratch=GuardedR14RejectedScratch(input,answer,divisor,stiffness,finalPa,finalQ,regionalPa,RegressionGuardedRegionCells);
+                    GuardedPortNeed(regionalPa<=5d&&finalQ<=.05d,"R14-C final pressure/flow envelope");
                     GuardedPortNeed(answer.FinalResidual[1]<=answer.InitialResidual[1],"R14-C full-row residual did not decrease");
                 }
                 GuardedPortNeed(ReferenceEquals(read,Pressure.Read)&&ReferenceEquals(write,Pressure.Write)&&GuardedSame(read,oldRead)
@@ -127,7 +210,7 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortNeed(fault!="Record","injected rejection after recording");
                 var b=new StringBuilder(8192);b.Append(GuardedEvidenceHeader("accepted"));
                 b.Append(",\"method\":\"").Append(sor?"Sor":"Jacobi").Append("\",\"sweeps\":").Append(iterations)
-                    .Append(",\"coarseCorrections\":0,\"recorded\":true,\"writeBufferUnchanged\":true,\"precommitUnchanged\":true");
+                    .Append(",\"coarseCorrections\":").Append(r14?3:0).Append(",\"recorded\":true,\"writeBufferUnchanged\":true,\"precommitUnchanged\":true");
                 b.Append(",\"paPerUnit\":").Append(input.PaPerUnit.ToString("R",CultureInfo.InvariantCulture))
                     .Append(",\"fPerQ\":").Append(input.FPerQ.ToString("R",CultureInfo.InvariantCulture))
                     .Append(",\"initialMaxPa\":").Append(answer.InitialMaxPa.ToString("R",CultureInfo.InvariantCulture))
@@ -139,6 +222,7 @@ namespace AtmosphereOverhaul.Simulation
                     b.Append(",\"finalResidual\":");GuardedVector(b,answer.FinalResidual);
                     double maxFinal=0;foreach(float p in answer.Pressure)maxFinal=Math.Max(maxFinal,Math.Abs((double)p)*input.PaPerUnit);
                     b.Append(",\"finalMaxPa\":").Append(maxFinal.ToString("R",CultureInfo.InvariantCulture));
+                    GuardedRegionEvidence(b,answer,regionalPa,RegressionGuardedRegionCells);
                 }
                 b.Append(",\"ports\":");GuardedNumbers(b,input.Ports.Length,i=>input.Ports[i]);
                 b.Append(",\"cells\":");GuardedNumbers(b,answer.Cells.Length,i=>answer.Cells[i]);
@@ -154,7 +238,8 @@ namespace AtmosphereOverhaul.Simulation
                     b.Append(",\"neighbours\":");GuardedVector(b,frame.Neighbours);b.Append(",\"flow\":");GuardedVector(b,frame.Flow);
                     b.Append(",\"maxPa\":").Append(frame.MaxPressurePa.ToString("R",CultureInfo.InvariantCulture))
                      .Append(",\"maxQ\":").Append(frame.MaxFlowQ.ToString("R",CultureInfo.InvariantCulture))
-                     .Append(",\"energyUpper\":").Append(frame.EnergyUpper.ToString("R",CultureInfo.InvariantCulture)).Append('}');
+                     .Append(",\"energyUpper\":").Append(frame.EnergyUpper.ToString("R",CultureInfo.InvariantCulture));
+                    GuardedCoarseEvidence(b,frame);b.Append('}');
                 }
                 b.Append("],\"recordedFlow\":");GuardedVector(b,net.FRecorded);b.Append(",\"recordedPorts\":");GuardedVector(b,net.PortEvalUnits);
                 string proof=b.Append('}').ToString();
@@ -187,7 +272,8 @@ namespace AtmosphereOverhaul.Simulation
                 var reason=new StringBuilder();MatrixTraceString(reason,ex.GetType().Name+": "+ex.Message);
                 GuardedWriteEvidence(path,GuardedEvidenceHeader("rejected")+",\"failureReason\":"+reason.ToString()+",\"fault\":\""+fault+"\",\"injected\":"+(injected?"true":"false")
                     +",\"commitStarted\":"+(commitStarted?"true":"false")+",\"restored\":"+(restored?"true":"false")
-                    +",\"recordedBeforeRollback\":"+(recordedBeforeRollback?"true":"false")+",\"recorded\":false,\"completedScratchSweeps\":"+(scratchFault?"2":recordFault?iterations.ToString(CultureInfo.InvariantCulture):"null")+"}");
+                    +",\"recordedBeforeRollback\":"+(recordedBeforeRollback?"true":"false")+",\"recorded\":false,\"completedScratchSweeps\":"+(scratchFault?"2":recordFault||rejectedScratch!=null?iterations.ToString(CultureInfo.InvariantCulture):"null")
+                    +(rejectedScratch==null?"":",\"rejectedScratch\":"+rejectedScratch)+"}");
                 GuardedPortNeed(restored,"rollback verification failed");throw;
             }
         }

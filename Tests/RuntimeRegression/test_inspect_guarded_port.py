@@ -147,3 +147,79 @@ class TestR14GuardedEvidence(unittest.TestCase):
     def test_unsafe_final_pressure(self):
         p=four_port_proof();p['finalMaxPa']=6
         with self.assertRaisesRegex(ValueError,'final pressure envelope'):verify_frames(p,23,True)
+
+
+class TestRejectedR14Scratch(unittest.TestCase):
+    def rejected(self):
+        p=four_port_proof(1)
+        p['finalScratchPorts']=p.pop('recordedPorts');p['finalScratchFlow']=p.pop('recordedFlow')
+        p.update(stiffness=.0445005,finalMaxPa=6,finalMaxQ=0,maxPressureCell=5,maxPressureSignedPa=-6,pressureGate=False,flowGate=True,residualGate=True)
+        p['frames'][-1]['maxPa']=6
+        return p
+    def test_rejected_audit(self):
+        p=self.rejected()
+        r=verify_frames(p,23,True,rejected_scratch=True)
+        self.assertEqual(r['status'],'rejected_scratch_audited')
+        self.assertFalse(r['pressureGate'])
+    def test_normal_gate_not_bypassed(self):
+        p=self.rejected();p['recordedPorts']=p['finalScratchPorts'];p['recordedFlow']=p['finalScratchFlow']
+        with self.assertRaisesRegex(ValueError,'final pressure envelope'):verify_frames(p,23,True)
+    def test_bad_gate(self):
+        p=self.rejected();p['pressureGate']=True
+        with self.assertRaisesRegex(ValueError,'gate mismatch'):verify_frames(p,23,True,rejected_scratch=True)
+    def test_bad_final_flow(self):
+        p=self.rejected();p['finalScratchFlow'][0]=1
+        with self.assertRaisesRegex(ValueError,'final flow'):verify_frames(p,23,True,rejected_scratch=True)
+
+
+def integrated_proof():
+    p=four_port_proof(1);p['height']=5
+    p.update(coarseCandidate='native-component-rounded-galerkin-v1',coarseCorrections=3,
+             finalMaxPa=13,finalRegionalMaxPa=3,regionCells=[5,6,9,10,13],regionPressure=[0,0,0,0,.25])
+    # One isolated nonport row. Its independent exact coarse shift is .25,
+    # stored energy change -.03125. Later shifts and energies are zero.
+    for k in (8,16,23):
+        old=0 if k==8 else .25;shift=.25-old
+        p['frames'][k-1].update(maxPa=13,coarse=dict(
+            rows=[[13,0,1,.25,1,0,0,0,0,0,0,old,.25,0,0,0,0]],
+            shift=[shift],ports=[0]*4,flow=[0]*4,energyUpper=-.03125 if k==8 else 0))
+    return p
+
+
+class TestIntegratedR14GuardedEvidence(unittest.TestCase):
+    def test_integrated_projection_and_region(self):
+        a=verify_frames(integrated_proof(),23,True)
+        self.assertEqual((a['coarseCorrections'],a['coarseDescents'],a['finalRegionalMaxPa']),(3,1,3))
+    def test_wrong_cadence(self):
+        p=integrated_proof();del p['frames'][7]['coarse']
+        with self.assertRaisesRegex(ValueError,'cadence'):verify_frames(p,23,True)
+    def test_wrong_energy(self):
+        p=integrated_proof();p['frames'][7]['coarse']['energyUpper']=-1
+        with self.assertRaisesRegex(ValueError,'coarse energy'):verify_frames(p,23,True)
+    def test_wrong_shift(self):
+        p=integrated_proof();p['frames'][7]['coarse']['shift']=[.125]
+        with self.assertRaisesRegex(ValueError,'stored shift'):verify_frames(p,23,True)
+    def test_stale_basis(self):
+        p=integrated_proof();p['frames'][15]['coarse']['rows'][0][3]=.5
+        with self.assertRaisesRegex(ValueError,'basis changed'):verify_frames(p,23,True)
+    def test_bad_region(self):
+        p=integrated_proof();p['regionPressure'][-1]=0
+        with self.assertRaisesRegex(ValueError,'regional/coarse'):verify_frames(p,23,True)
+    def test_final_global_limit(self):
+        p=integrated_proof();p['finalMaxPa']=17
+        with self.assertRaisesRegex(ValueError,'final pressure envelope'):verify_frames(p,23,True)
+    def test_bad_final_flow(self):
+        p=integrated_proof();p['frames'][-1]['coarse']['flow'][0]=1
+        with self.assertRaisesRegex(ValueError,'affine flow mismatch'):verify_frames(p,23,True)
+    def test_cross_port_projected_matrix(self):
+        from fractions import Fraction as F
+        from inspect_guarded_port import verify_coarse
+        # A=I, Y=[[1,-1],[-1,1]], so B=[[2,-1],[-1,2]].
+        # Two different coarse groups, r=[3,0], exact shifts=[2,1].
+        spec=[[5,1,3,1,0,0,0,0,0,0],[6,1,0,1,0,0,0,0,0,0]]
+        coarse=dict(rows=[[5,0,1,3,1,0,0,0,0,0,0,0,2,0,0,0,0],
+                          [6,1,1,0,1,0,0,0,0,0,0,0,1,0,0,0,0]],
+                    shift=[2,1],ports=[2,1],flow=[1,-1],energyUpper=-3)
+        post,basis,energy,_,_=verify_coarse(coarse,[5,6],[5,6],[[F(1),F(-1)],[F(-1),F(1)]],
+                                            [F(0),F(0)],4,4,[F(0),F(0)],spec,None)
+        self.assertEqual((post,energy),([2,1],-3))

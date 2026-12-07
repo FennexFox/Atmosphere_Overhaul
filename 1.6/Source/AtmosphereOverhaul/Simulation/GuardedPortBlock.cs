@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -22,6 +23,8 @@ namespace AtmosphereOverhaul.Simulation
             // R14: certify the combined represented operator instead of
             // requiring Y alone to have an exactly nonnegative rounded row sum.
             internal bool CertifyCombinedDominance;
+            // Optional existing native closed-component basis; only bounded R14 replay uses it.
+            internal int[][] CoarseGroups;
             // Native EvaluateFlows is observational (writes only the supplied output).
             internal Action<float[], double[]> Evaluate;
         }
@@ -29,6 +32,9 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal double[] Before, After, Neighbours, Flow;
             internal double MaxPressurePa, MaxFlowQ, EnergyUpper;
+            internal double[][] CoarseRows;
+            internal double[] CoarseShift, CoarseFlow, CoarsePorts;
+            internal double CoarseEnergyUpper;
         }
         internal sealed class Result
         {
@@ -89,17 +95,19 @@ namespace AtmosphereOverhaul.Simulation
         }
         private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ)
         {
-            foreach(float v in p)
+            for(int i=0;i<p.Length;i++)
             {
-                double pa=Math.Abs((double)v)*a.PaPerUnit;
-                Need(Finite(pa)&&pa<=a.PressureLimitPa,"pressure envelope"); maxPa=Math.Max(maxPa,pa);
+                double pa=Math.Abs((double)p[i])*a.PaPerUnit;
+                if(!Finite(pa)||pa>a.PressureLimitPa)Need(false,"pressure envelope cell="+i+" Pa="+pa.ToString("R",CultureInfo.InvariantCulture));
+                maxPa=Math.Max(maxPa,pa);
             }
             var f=Affine(a,p); var native=new double[f.Length];
             if(a.Evaluate!=null) a.Evaluate(p,native); else Array.Copy(f,native,f.Length);
             for(int g=0;g<f.Length;g++)
             {
                 double q=Math.Abs(native[g])/a.FPerQ;
-                Need(Finite(q)&&q<=a.FlowLimitQ&&Finite(f[g])&&Math.Abs(f[g])/a.FPerQ<=a.FlowLimitQ,"working flow envelope");
+                if(!Finite(q)||q>a.FlowLimitQ||!Finite(f[g])||Math.Abs(f[g])/a.FPerQ>a.FlowLimitQ)
+                    Need(false,"working flow envelope port="+g+" Q="+q.ToString("R",CultureInfo.InvariantCulture));
                 Need(Math.Abs(native[g]-f[g])<=1e-12*Math.Max(1d,Math.Abs(f[g])),"native affine disagreement");
                 maxQ=Math.Max(maxQ,Math.Max(q,Math.Abs(f[g])/a.FPerQ));
             }
@@ -155,6 +163,98 @@ namespace AtmosphereOverhaul.Simulation
                           +read[c-w]*a.Z[c-w]+read[c+w]*a.Z[c])/d;
                 write[c]=color<0?gs:read[c]+a.Omega[c]*(gs-read[c]);
             }
+        }
+        // Build the Galerkin matrix for the same represented operator as the
+        // implicit port block. Reuse native group membership, not the legacy
+        // alpha+beta diagonal identity (float32 diagonal rounding matters).
+        private sealed class Coarse
+        {
+            internal int[] Group;
+            internal int[][] Cells;
+            internal double[,] Factor;
+        }
+        private static Coarse BuildCoarse(Input a)
+        {
+            if(a.CoarseGroups==null)return null;
+            int n=a.CoarseGroups.Length, size=a.Pressure.Length, total=0;
+            Need(n>0&&n<=16,"coarse group count");
+            var c=new Coarse{Group=new int[size],Cells=a.CoarseGroups};
+            for(int i=0;i<size;i++)c.Group[i]=-1;
+            for(int g=0;g<n;g++)
+            {
+                Need(c.Cells[g]!=null&&c.Cells[g].Length>0,"empty coarse group");
+                total+=c.Cells[g].Length;Need(total<=4096,"coarse evidence cell cap");
+                foreach(int i in c.Cells[g])
+                {
+                    Need(i>=0&&i<size&&i%a.Width>0&&i%a.Width<a.Width-1&&i/a.Width>0&&i/a.Width<a.Height-1&&a.Mask[i]>0&&c.Group[i]<0,"invalid coarse membership");
+                    c.Group[i]=g;
+                }
+            }
+            var mat=new double[n,n];
+            for(int g=0;g<n;g++)foreach(int i in c.Cells[g])
+            {
+                double diag=Diag(a,i);
+                for(int k=0;k<4;k++)
+                {
+                    int j=c.Group[Neighbour(i,a.Width,k)];double f=Face(a,i,k);
+                    if(j==g)diag-=f;
+                    else if(j>g)mat[g,j]-=f;
+                }
+                mat[g,g]+=diag;
+            }
+            for(int g=0;g<a.Ports.Length;g++)for(int h=0;h<a.Ports.Length;h++)
+            {
+                int i=c.Group[a.Ports[g]],j=c.Group[a.Ports[h]];
+                if(i>=0&&j>=i)mat[i,j]+=a.Y[g,h];
+            }
+            for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)mat[j,i]=mat[i,j];
+            c.Factor=Factor(mat);return c;
+        }
+        private static double[] ApplyCoarse(Input a,Coarse c,float[] p,double[] flow,Frame frame)
+        {
+            int n=c.Cells.Length;
+            var projected=new double[n];var old=(float[])p.Clone();var delta=new I[p.Length];
+            var rows=new List<double[]>();var residual=new List<I>();
+            for(int g=0;g<n;g++)foreach(int i in c.Cells[g])
+            {
+                double d=Diag(a,i),v=old[i];
+                I r=I.Add(new I(a.Rhs[i]),I.Mul(new I(a.Alpha[i]),new I(a.Pn[i])));
+                r=I.Add(r,I.Neg(I.Mul(new I(d),new I(v))));
+                double sum=(double)a.Rhs[i]+(double)a.Alpha[i]*a.Pn[i]-d*v;
+                var row=new double[]{i,g,d,a.Rhs[i],a.Alpha[i],a.Pn[i],a.Beta[i],Face(a,i,0),Face(a,i,1),Face(a,i,2),Face(a,i,3),v,0,0,0,0,0};
+                for(int k=0;k<4;k++)
+                {
+                    double f=Face(a,i,k),near=old[Neighbour(i,a.Width,k)];row[13+k]=near;
+                    sum+=f*near;r=I.Add(r,I.Mul(new I(f),new I(near)));
+                }
+                for(int j=0;j<a.Ports.Length;j++)if(a.Ports[j]==i)
+                {
+                    sum-=flow[j];r=I.Add(r,new I(-a.F0[j]));
+                    for(int h=0;h<a.Ports.Length;h++)r=I.Add(r,I.Neg(I.Mul(new I(a.Y[j,h]),new I(old[a.Ports[h]]))));
+                }
+                projected[g]+=sum;rows.Add(row);residual.Add(r);
+            }
+            var shift=SolveFactor(c.Factor,projected);
+            foreach(var row in rows)
+            {
+                int i=(int)row[0],g=(int)row[1];float v=(float)(old[i]+shift[g]);
+                Need(Finite(v),"nonfinite coarse store");p[i]=v;row[12]=v;
+                delta[i]=v==old[i]?new I(0):I.Add(new I(v),new I(-old[i]));
+            }
+            I energy=new I(0);
+            for(int k=0;k<rows.Count;k++)
+            {
+                var row=rows[k];int i=(int)row[0];I bd=I.Mul(new I(row[2]),delta[i]);
+                for(int j=0;j<4;j++)bd=I.Add(bd,I.Mul(new I(-Face(a,i,j)),delta[Neighbour(i,a.Width,j)]));
+                for(int j=0;j<a.Ports.Length;j++)if(a.Ports[j]==i)
+                    for(int h=0;h<a.Ports.Length;h++)bd=I.Add(bd,I.Mul(new I(a.Y[j,h]),delta[a.Ports[h]]));
+                energy=I.Add(energy,I.Mul(delta[i],I.Add(I.Neg(residual[k]),I.Mul(new I(.5),bd))));
+            }
+            Need(Finite(energy.Hi)&&energy.Hi<=0,"uncertified stored coarse energy");
+            frame.CoarseRows=rows.ToArray();frame.CoarseShift=shift;frame.CoarseEnergyUpper=energy.Hi;
+            frame.CoarsePorts=new double[a.Ports.Length];for(int g=0;g<a.Ports.Length;g++)frame.CoarsePorts[g]=p[a.Ports[g]];
+            frame.CoarseFlow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+            return frame.CoarseFlow;
         }
         internal static Result Solve(Input a,int rejectAfter=0)
         {
@@ -230,6 +330,7 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
             foreach(double s in sums)invn=Math.Max(invn,s);
             Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            var coarse=BuildCoarse(a);
             var p=(float[])a.Pressure.Clone(); var flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
             for(int g=0;g<n;g++) Need(a.InitialFlow[g]==flow[g],"initial native flow mismatch");
             result.InitialResidual=Residual(a,p,flow);
@@ -270,10 +371,17 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 Need(Finite(e.Hi)&&e.Hi<=0,"uncertified stored block energy"); frame.EnergyUpper=e.Hi;
                 for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
-                frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);result.Frames.Add(frame);
+                frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                flow=frame.Flow;
+                if(coarse!=null&&(sweep%8==0||sweep==a.Sweeps))
+                {
+                    try { flow=ApplyCoarse(a,coarse,p,flow,frame); }
+                    catch(InvalidOperationException ex) { throw new InvalidOperationException("GuardedPortBlock: coarse at sweep "+sweep+": "+ex.Message,ex); }
+                }
+                result.Frames.Add(frame);
                 Need(rejectAfter!=sweep,"injected rejection after scratch sweep");
             }
-            result.Pressure=p;result.Flow=flow=result.Frames[result.Frames.Count-1].Flow;
+            result.Pressure=p;result.Flow=flow;
             result.FinalResidual=Residual(a,p,flow);return result;
         }
     }

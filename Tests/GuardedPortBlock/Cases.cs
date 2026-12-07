@@ -53,10 +53,109 @@ internal static class Cases
         Check(v.Cells.Length==4&&v.Frames.Count==1&&v.Frames[0].EnergyUpper<=0,"four-port combined SPD");
         Check(v.InitialResidual.Length==3&&v.FinalResidual.Length==3,"whole-row residual diagnostics");
     }
+    private static void CoarseCadence()
+    {
+        var a=Grid(false);
+        Array.Clear(a.Pressure,0,a.Pressure.Length);Array.Clear(a.InitialFlow,0,a.InitialFlow.Length);
+        a.CoarseGroups=new[]{new[]{7,8,12},new[]{13}};
+        var result=GuardedPortBlock.Solve(a);
+        Check(result.Frames.Select((f,i)=>f.CoarseRows==null?0:i+1).Where(i=>i!=0).SequenceEqual(new[]{8,16,23}),"coarse cadence");
+        Check(result.Frames.Where(f=>f.CoarseRows!=null).All(f=>f.CoarseEnergyUpper<=0),"coarse energy");
+        Check(result.Flow.SequenceEqual(result.Frames.Last().CoarseFlow),"final flow after coarse");
+    }
+    private static void CoarseNonzero()
+    {
+        var a=Grid(false);a.Sweeps=1;a.CoarseGroups=new[]{new[]{7,8,12},new[]{13}};
+        var p=(float[])a.Pressure.Clone();var f=(double[])a.InitialFlow.Clone();
+        var result=GuardedPortBlock.Solve(a);
+        Check(result.Frames[0].CoarseRows.Length==4&&result.Frames[0].CoarseEnergyUpper<0,"nonzero stored coarse descent");
+        Check(a.Pressure.SequenceEqual(p)&&a.InitialFlow.SequenceEqual(f),"coarse scratch ownership");
+    }
+    // C closure: assemble the FULL nine-row system independently of the
+    // production block assembly/factorization, then solve it by pivoted elimination.
+    private static double[] DenseReference(double[,] matrix,double[] rhs)
+    {
+        var m=(double[,])matrix.Clone();var b=(double[])rhs.Clone();int n=b.Length;
+        for(int k=0;k<n;k++)
+        {
+            int pivot=k;for(int i=k+1;i<n;i++)if(Math.Abs(m[i,k])>Math.Abs(m[pivot,k]))pivot=i;
+            Check(Math.Abs(m[pivot,k])>1e-10,"reference singular");
+            for(int j=k;j<n;j++){double t=m[k,j];m[k,j]=m[pivot,j];m[pivot,j]=t;}
+            double r=b[k];b[k]=b[pivot];b[pivot]=r;
+            for(int i=k+1;i<n;i++){double q=m[i,k]/m[k,k];for(int j=k;j<n;j++)m[i,j]-=q*m[k,j];b[i]-=q*b[k];}
+        }
+        for(int i=n-1;i>=0;i--){for(int j=i+1;j<n;j++)b[i]-=m[i,j]*b[j];b[i]/=m[i,i];}
+        return b;
+    }
+    private static double ReferenceEnergy(double[,] b,double[] p,double[] exact)
+    {
+        double e=0;for(int i=0;i<p.Length;i++)for(int j=0;j<p.Length;j++)e+=(p[i]-exact[i])*b[i,j]*(p[j]-exact[j]);return e;
+    }
+    private static void ClosureReference(bool sor,int variant)
+    {
+        // Exactly represented dyadic coefficients; nonzero signed sources;
+        // no coarse basis whatsoever. A reservoir-like one-port diagonal and
+        // sky-like beta are manufactured coefficients, not native sky integration.
+        var a=Grid(sor);int[] cells={6,7,8,11,12,13,16,17,18};
+        Array.Clear(a.Pressure,0,a.Pressure.Length);Array.Clear(a.Beta,0,a.Beta.Length);
+        for(int i=0;i<cells.Length;i++)
+        {
+            int c=cells[i];a.Alpha[c]=.25f;a.Pressure[c]=(i%3-1)*.0625f+(i/3)*.03125f;
+            if(sor)a.Omega[c]=1.25f;
+        }
+        a.Rhs[12]=.03125f;a.Rhs[18]=-.015625f;
+        if(variant==0){a.Ports=new[]{7};a.Y=new double[,]{{.75}};a.Beta[13]=.5f;}
+        else if(variant==1){a.Ports=new[]{7,8};a.Y=new double[,]{{128,-128},{-128,128}};}
+        else if(variant==2){a.Ports=new[]{7,7,8};a.Y=new double[,]{{64,-32,-32},{-32,64,-32},{-32,-32,64}};}
+        else {a.Ports=new[]{6,8,16,18};a.Y=new double[,]{{96,-96,0,0},{-96,96,0,0},{0,0,64,-64},{0,0,-64,64}};a.Beta[13]=.5f;}
+        a.F0=new double[a.Ports.Length];a.InitialFlow=new double[a.Ports.Length];
+        for(int i=0;i<a.Ports.Length;i++)for(int j=0;j<a.Ports.Length;j++)a.InitialFlow[i]+=a.Y[i,j]*a.Pressure[a.Ports[j]];
+        a.CoarseGroups=null;
+        int n=cells.Length;var b=new double[n,n];var rhs=new double[n];
+        for(int i=0;i<n;i++)
+        {
+            b[i,i]+=a.Alpha[cells[i]]+a.Beta[cells[i]];rhs[i]=a.Rhs[cells[i]];
+            for(int j=i+1;j<n;j++)
+            {
+                int c=cells[i],d=cells[j];
+                double w=d==c+1&&d/5==c/5?a.X[c]:d==c+5?a.Z[c]:0;
+                b[i,i]+=w;b[j,j]+=w;b[i,j]-=w;b[j,i]-=w;
+            }
+        }
+        for(int i=0;i<a.Ports.Length;i++)for(int j=0;j<a.Ports.Length;j++)b[Array.IndexOf(cells,a.Ports[i]),Array.IndexOf(cells,a.Ports[j])]+=a.Y[i,j];
+        var exact=DenseReference(b,rhs);
+        for(int i=0;i<n;i++){double r=-rhs[i];for(int j=0;j<n;j++)r+=b[i,j]*exact[j];Check(Math.Abs(r)<=1e-10,"reference backward residual");}
+        var initial=cells.Select(c=>(double)a.Pressure[c]).ToArray();
+        var old=(float[])a.Pressure.Clone();var oldFlow=(double[])a.InitialFlow.Clone();
+        var result=GuardedPortBlock.Solve(a);
+        var final=cells.Select(c=>(double)result.Pressure[c]).ToArray();
+        double e0=ReferenceEnergy(b,initial,exact),e1=ReferenceEnergy(b,final,exact),error=0,residual=0;
+        for(int i=0;i<n;i++)
+        {
+            error=Math.Max(error,Math.Abs(final[i]-exact[i]));
+            double r=-rhs[i];for(int j=0;j<n;j++)r+=b[i,j]*final[j];
+            residual=Math.Max(residual,Math.Abs(r));
+        }
+        Check(e0>0&&e1>=0&&e1/e0<=.01,"full reference energy error ratio");
+        Check(error<=.005&&residual<=.005,"full reference pressure/residual error");
+        Check(result.Frames.Count==a.Sweeps&&result.Frames.All(f=>f.CoarseRows==null&&f.EnergyUpper<=0&&f.MaxPressurePa<=a.PressureLimitPa&&f.MaxFlowQ<=a.FlowLimitQ),"no-coarse bounds and descent");
+        for(int g=0;g<a.Ports.Length;g++)
+        {
+            double q=0;for(int h=0;h<a.Ports.Length;h++)q+=a.Y[g,h]*result.Pressure[a.Ports[h]];
+            Check(result.Flow[g]==q,"no-coarse final affine recording");
+        }
+        Check(a.Pressure.SequenceEqual(old)&&a.InitialFlow.SequenceEqual(oldFlow),"no-coarse detached state");
+        Console.WriteLine("C closure variant="+variant+" solver="+(sor?"SOR24":"Jacobi23")+" energyRatio="+(e1/e0).ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" maxError="+error.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" residual="+residual.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+    }
     public static int Main()
     {
         Action[] tests={
-            ()=>Accepted(true),()=>Accepted(false),()=>Accepted(true,true),()=>Accepted(false,true),()=>FourPortCombined(),
+            ()=>ClosureReference(false,0),()=>ClosureReference(true,0),
+            ()=>ClosureReference(false,1),()=>ClosureReference(true,1),
+            ()=>ClosureReference(false,2),()=>ClosureReference(true,2),
+            ()=>ClosureReference(false,3),()=>ClosureReference(true,3),
+            ()=>Accepted(true),()=>Accepted(false),()=>Accepted(true,true),()=>Accepted(false,true),()=>FourPortCombined(),()=>CoarseCadence(),()=>CoarseNonzero(),
+            ()=>Reject(a=>a.CoarseGroups=new[]{new[]{7},new[]{7}},"invalid coarse membership"),
             ()=>Reject(a=>{a.CertifyCombinedDominance=true;a.Y[0,0]=0;},"combined operator"),
             ()=>Reject(a=>a.PressureLimitPa=1,"pressure envelope"),
             ()=>Reject(a=>a.FlowLimitQ=1,"working flow envelope"),

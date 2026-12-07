@@ -64,8 +64,71 @@ def exact_solve(matrix, rhs):
     return x
 
 
-def verify_frames(proof, sweeps, r14=False):
+def verify_coarse(coarse, ports, cells, Y, F0, w, h, after, row_spec, previous_basis):
+    # Reconstruct Z^T B Z and Z^T r from native rows and actual stores;
+    # do not trust the candidate's rounded projected matrix or energy sum.
+    rows=coarse['rows']; shifts=coarse['shift']; n=len(shifts)
+    need(0<n<=16 and 0<len(rows)<=4096, 'coarse dimensions')
+    slots={c:i for i,c in enumerate(cells)}
+    group={}; values={}; coefficients={}; neighbours={}
+    for row in rows:
+        need(len(row)==17, 'coarse row shape')
+        c,g=row[:2]
+        need(type(c) is int and type(g) is int and 0<c%w<w-1 and 0<c//w<h-1 and c not in group and 0<=g<n,'coarse membership')
+        diag,rhs,alpha,pn,beta,*faces=map(f32,row[2:11])
+        need(alpha>0 and beta>=0 and all(f>=0 for f in faces) and add(*faces,alpha,beta)==diag and diag>sum(faces),'coarse row operator')
+        if c in slots:
+            need(list(map(f32,row[2:11]))==list(map(f32,row_spec[slots[c]][1:])), 'coarse port coefficient mismatch')
+        old,new=map(f32,row[11:13]); near=list(map(f32,row[13:17]))
+        group[c]=g; values[c]=(old,new); coefficients[c]=(diag,rhs,alpha,pn,beta,tuple(faces));neighbours[c]=near
+    need(set(group.values())==set(range(n)), 'empty coarse group')
+    basis=tuple(sorted((c,group[c],coefficients[c]) for c in group))
+    need(previous_basis is None or basis==previous_basis,'coarse basis changed')
+    mat=[[F(0) for _ in range(n)] for _ in range(n)]; r=[F(0)]*n; residual={}
+    pp=[after[slots[c]] for c in ports]
+    ff=[F0[i]+sum(y*x for y,x in zip(Y[i],pp)) for i in range(len(ports))]
+    def adjacent(c):return [c-1,c+1,c-w,c+w]
+    for c,g in group.items():
+        diag,rhs,alpha,pn,beta,faces=coefficients[c]; old,new=values[c]
+        if c in slots:need(old==after[slots[c]],'coarse pre-port mismatch')
+        mat[g][g]+=diag;v=rhs+alpha*pn-diag*old
+        for j,f,p in zip(adjacent(c),faces,neighbours[c]):
+            if j in group:
+                need(values[j][0]==p,'coarse neighbour pressure mismatch')
+                mat[g][group[j]]-=f
+            if j in slots:need(p==after[slots[j]],'coarse neighbour port mismatch')
+            v+=f*p
+        v-=sum(ff[i] for i,k in enumerate(ports) if k==c)
+        r[g]+=v;residual[c]=v
+    for i,c in enumerate(ports):
+        if c in group:
+            for j,d in enumerate(ports):
+                if d in group:mat[group[c]][group[d]]+=Y[i][j]
+    need(all(mat[i][j]==mat[j][i] for i in range(n) for j in range(n)), 'asymmetric coarse matrix')
+    exact=exact_solve(mat,r); delta={c:new-old for c,(old,new) in values.items()}
+    energy=F(0)
+    for c,g in group.items():
+        old,new=values[c];d=delta[c];diag,_,_,_,_,faces=coefficients[c]
+        actual=number(shifts[g]);target=old+exact[g]
+        scale=max(abs(old),abs(target),F(2)**-126)
+        need(abs(new-target)<=scale*F(2)**-22+F(2)**-148,'coarse direct-reference mismatch')
+        need(new==round32(old+actual) or abs(new-(old+actual))<=scale*F(2)**-23,'coarse stored shift mismatch')
+        bd=diag*d-sum(f*delta.get(j,F(0)) for j,f in zip(adjacent(c),faces))
+        for i,k in enumerate(ports):
+            if k==c:bd+=sum(y*delta.get(j,F(0)) for y,j in zip(Y[i],ports))
+        energy+=d*(-residual[c]+bd/2)
+    need(energy<=number(coarse['energyUpper'])<=0,'uncertified actual coarse energy')
+    post=[values[c][1] if c in group else after[slots[c]] for c in cells]
+    need(vec(coarse['ports'],len(ports),f32)==[post[slots[c]] for c in ports],'coarse final port mismatch')
+    return post,basis,energy,values,neighbours
+
+
+def verify_frames(proof, sweeps, r14=False, *, rejected_scratch=False):
+    # Offline audit only; the normal completion inspector never enables this.
+    need(not rejected_scratch or r14, 'rejected scratch requires R14')
     count=4 if r14 else 2
+    integrated=proof.get('coarseCandidate')=='native-component-rounded-galerkin-v1'
+    need(not integrated or r14, 'coarse candidate scope')
     max_pa_limit,max_q_limit=(R14_PA,R14_Q) if r14 else (MAX_PA,MAX_Q)
     w, h = proof['width'], proof['height']
     need(type(w) is int and type(h) is int and w >= 3 and h >= 3 and w*h <= 262144, 'map size')
@@ -107,6 +170,7 @@ def verify_frames(proof, sweeps, r14=False):
     bound(proof['initialMaxQ'], float(flow_check(p,proof['initialFlow']))*(1-1e-12), max_q_limit, 'initial flow envelope')
     frames = proof['frames']; need(len(frames)==sweeps, 'sweep count')
     descents = 0; stores = 0; rounded_reference_matches = 0; max_pa = proof['initialMaxPa']; max_q=proof['initialMaxQ']
+    basis=None; coarse_count=0; coarse_descents=0; last_flow=None; final_coarse_values={}
     for k, frame in enumerate(frames,1):
         need(frame['sweep'] == k, 'sweep ordering')
         before=vec(frame['before'],n,f32); after=vec(frame['after'],n,f32)
@@ -137,21 +201,56 @@ def verify_frames(proof, sweeps, r14=False):
             stores+=1
         bound(frame['maxPa'], float(max(abs(v)*pa for v in before+after+ns))*(1-1e-12), max_pa_limit, 'reported pressure envelope')
         bound(frame['maxQ'], float(max(flow_check(after,frame['flow']),max(abs(v)/fq for v in f)))*(1-1e-12),max_q_limit,'reported flow envelope')
-        max_pa=max(max_pa,frame['maxPa']);max_q=max(max_q,frame['maxQ']);p=after
+        expected_coarse=integrated and (k%8==0 or k==sweeps)
+        need(('coarse' in frame)==expected_coarse,'coarse cadence mismatch')
+        p=after; last_flow=frame['flow']
+        if expected_coarse:
+            c=frame['coarse']
+            p,basis,energy,values,near=verify_coarse(c,ports,cells,Y,F0,w,h,after,rows,basis)
+            coarse_count+=1;coarse_descents+=energy<0
+            bound(frame['maxQ'],float(flow_check(p,c['flow']))*(1-1e-12),max_q_limit,'coarse flow envelope')
+            observed=[x for pair in values.values() for x in pair]+[x for vals in near.values() for x in vals]
+            bound(frame['maxPa'],float(max(abs(x)*pa for x in observed))*(1-1e-12),max_pa_limit,'coarse pressure envelope')
+            last_flow=c['flow'];final_coarse_values=values
+        max_pa=max(max_pa,frame['maxPa']);max_q=max(max_q,frame['maxQ'])
     need(descents>0, 'nominal seeded solve has no measured port descent')
-    need(vec(proof['recordedPorts'],count,f32)==[p[slot[c]] for c in ports], 'recorded port pressure mismatch')
-    need(proof['recordedFlow']==frames[-1]['flow'], 'recorded flow differs from final working flow')
+    port_key, flow_key = ('finalScratchPorts','finalScratchFlow') if rejected_scratch else ('recordedPorts','recordedFlow')
+    need(vec(proof[port_key],count,f32)==[p[slot[c]] for c in ports], 'final port pressure mismatch')
+    need(proof[flow_key]==last_flow, 'final flow differs from final working flow')
     out=dict(sweeps=sweeps, portStores=stores, exactRoundedReferenceMatches=rounded_reference_matches, descents=descents, maxPa=max_pa,maxQ=max_q)
     if r14:
         divisor=proof['stiffnessDivisor'];need(type(divisor) is int and divisor in R14_TARGET,'historical stiffness divisor')
         stiffness=max(Y[g][g]/f32(rows[slot[ports[g]]][1]) for g in range(count))
         target=R14_TARGET[divisor];need(abs(float(stiffness)-target)<=.01*target,'historical stiffness mismatch')
-        need(proof['pressureLimitPa']==R14_PA and proof['flowLimitQ']==R14_Q,'R14 cap identity')
-        final_q=max(abs(v)/fq for v in vec(proof['recordedFlow'],count))
-        bound(proof['finalMaxPa'],float(max(abs(v)*pa for v in p))*(1-1e-12),5,'R14 final pressure envelope')
-        need(final_q<=F('0.05'),'R14 final flow envelope')
+        if not rejected_scratch:
+            need(proof['pressureLimitPa']==R14_PA and proof['flowLimitQ']==R14_Q,'R14 cap identity')
+        final_q=max(abs(v)/fq for v in vec(proof[flow_key],count))
+        bound(proof['finalMaxPa'],float(max(abs(v)*pa for v in p))*(1-1e-12),R14_PA if rejected_scratch or integrated else 5,'R14 final pressure envelope')
+        regional_pa=proof['finalMaxPa']
+        if integrated:
+            need(coarse_count==3,'R14 integrated coarse count')
+            rc=proof['regionCells']; rp=vec(proof['regionPressure'],len(rc),f32)
+            need(0<len(rc)<=4096 and rc==sorted(set(rc)) and all(type(c) is int and 0<=c<w*h for c in rc),'R14 regional membership')
+            for c,v in zip(rc,rp):
+                if c in final_coarse_values:need(v==final_coarse_values[c][1],'R14 regional/coarse pressure mismatch')
+                if c in slot:need(v==p[slot[c]],'R14 regional/port pressure mismatch')
+            regional_pa=float(max(abs(v)*pa for v in rp))
+            need(close(proof['finalRegionalMaxPa'],regional_pa) and regional_pa<=proof['finalMaxPa']+2e-12,'R14 regional pressure mismatch')
+            if not rejected_scratch:need(regional_pa<=5,'R14 final regional pressure envelope')
+            out.update(coarseCorrections=coarse_count,coarseDescents=coarse_descents,finalRegionalMaxPa=regional_pa,regionCellCount=len(rc))
+        if not rejected_scratch:
+            need(final_q<=F('0.05'),'R14 final flow envelope')
         initial,final=(vec(proof[k],3) for k in ('initialResidual','finalResidual'))
-        need(initial[0]==final[0] and initial[0].denominator==1 and 0<initial[0]<=w*h and 0<=final[1]<=initial[1]<=initial[2] and 0<=final[1]<=final[2], 'R14 full-row residual')
+        need(initial[0]==final[0] and initial[0].denominator==1 and 0<initial[0]<=w*h and 0<=initial[1]<=initial[2] and 0<=final[1]<=final[2], 'R14 full-row residual')
+        if rejected_scratch:
+            need(close(proof['stiffness'],stiffness) and close(proof['finalMaxQ'],final_q), 'rejected scratch metric mismatch')
+            need(number(proof['finalMaxPa'])<=number(frames[-1]['maxPa']), 'rejected scratch pressure exceeds final frame envelope')
+            need(type(proof['maxPressureCell']) is int and 0<=proof['maxPressureCell']<w*h and close(abs(number(proof['maxPressureSignedPa'])),proof['finalMaxPa']), 'rejected scratch pressure location')
+            gates=(regional_pa<=5, float(final_q)<=.05, final[1]<=initial[1])
+            need(all(proof[key] is value for key,value in zip(('pressureGate','flowGate','residualGate'),gates)) and not all(gates), 'rejected scratch gate mismatch')
+            out.update(status='rejected_scratch_audited', pressureGate=gates[0], flowGate=gates[1], residualGate=gates[2])
+        else:
+            need(final[1]<=initial[1], 'R14 full-row residual')
         out.update(stiffness=float(stiffness),finalMaxPa=proof['finalMaxPa'],finalMaxQ=float(final_q),initialResidual=proof['initialResidual'],finalResidual=proof['finalResidual'])
     return out
 
@@ -209,8 +308,8 @@ def inspect_root(root, expect_rejection=False):
         verify_abort_baseline(root/'result', int(fields[8]))
         return dict(status='expected_rejection',fault=fault,restored=True,completedSolves=0)
     need(fault=='None' and proof['status']=='accepted' and run['status']=='completed' and run['reason']=='target_reached' and run['measurementCompleted']==1 and summary['completedCoupledSolves']==summary['recordedSamples']==summary['sampledSolves']==1 and summary['failedCoupledSolves']==0 and len(evidence['samples'])==1,'normal solve completion')
-    need(proof['method']==('Jacobi' if sweeps==23 else 'Sor') and proof['sweeps']==sweeps and proof['coarseCorrections']==0 and proof['recorded'] is True and proof['writeBufferUnchanged'] is True and proof['precommitUnchanged'] is True,'native proof flags')
-    if r14: need(proof['stiffnessDivisor']==launch['stiffnessDivisor'],'actual divisor mismatch')
+    need(proof['method']==('Jacobi' if sweeps==23 else 'Sor') and proof['sweeps']==sweeps and proof['coarseCorrections']==(3 if r14 else 0) and proof['recorded'] is True and proof['writeBufferUnchanged'] is True and proof['precommitUnchanged'] is True,'native proof flags')
+    if r14: need(proof['stiffnessDivisor']==launch['stiffnessDivisor'] and proof.get('coarseCandidate')=='native-component-rounded-galerkin-v1','actual divisor or integrated candidate mismatch')
     metrics=verify_frames(proof,sweeps,r14); sample=evidence['samples'][0]
     need(sample['mode']=='RhsOnly' and sample['localSolver']==('Jacobi' if sweeps==23 else 'SOR') and sample['sweeps']==sweeps and sample['validFinalSample'] is True and sample['recorded'] is True and sample['corrections']==[] and sample['portCount']==count and len(sample['ports'])==count and sample['paPerUnit']==proof['paPerUnit'] and sample['fPerQ']==proof['fPerQ'],'ordinary sample mismatch')
     for g,port in enumerate(sample['ports']):
@@ -231,6 +330,7 @@ def inspect_root(root, expect_rejection=False):
             if filename=='trajectory.csv':
                 need(all(0<=float(row['maxWindMps'])<=.2 for row in final),'R14 final wind envelope')
                 metrics['finalRegionalMaxWind']=max(float(row['maxWindMps']) for row in final)
+                need(sum(int(row['cells']) for row in final)==metrics['regionCellCount'],'R14 regional cell count mismatch')
     return dict(status='accepted',**metrics)
 
 
