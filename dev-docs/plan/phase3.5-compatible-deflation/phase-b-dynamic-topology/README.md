@@ -12,5 +12,7 @@ transition/rollback tests; no Native candidate trial or production change yet.
 
 B02 implementation prepared: [coefficient epoch contract and reference](02-coefficient-epoch-contract.md).
 Independent Python fixture preview 4/4 PASS; source-linked managed 6-case
-suite NOT RUN. Review that result before B03 Native integration. No solver
-path or Native gate change.
+suite 6/6 PASS (developer-run, reviewed evidence). See
+[B02 managed verification](03-b02-managed-verification.md). B03 may begin
+with bounded dynamic coefficient integration; Native B remains NOT RUN.
+No solver path or production gate change in this documentation increment.

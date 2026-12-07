@@ -159,3 +159,15 @@ NOT RUN (no .NET in analysis container). No Native caller, solver change,
 DLL/fixture identity, Native evidence or matrix disposition change. Local
 worktree unavailable; apply to actual accumulated tree and run the managed
 suite before reviewing B03. C remains closed; no automatic commit.
+
+## B02 managed acceptance (2026-12-07)
+
+Developer-run source-linked suite 6/6 PASS, exit 0; four transition
+lines report epoch 2. Evidence `20261207T092623Z-mvz_5fcq.zip`: 15/15
+manifest checks, seven frozen blob identities, identical before/after
+source snapshots. Local HEAD `25d426748a186b31340371a352b255503da33969`
+with accumulated B01/B02 source/docs changes. See [B02 verification](phase-b-dynamic-topology/03-b02-managed-verification.md)
+for DLL hash, exact request, warnings, provenance limits and proposed
+commit split. B03 may begin with bounded passive/no-nozzle dynamic
+coefficient integration. Native B remains NOT RUN; C remains closed.
+No automatic commit, no matrix disposition or production change.

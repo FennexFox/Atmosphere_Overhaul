@@ -125,3 +125,10 @@ Do not call the frozen core once per native sweep with its unconditional
 final coarse action: preserve the existing correction cadence explicitly.
 Do not relax the C fixture guards or enable nozzle/fan support by removing
 passivity checks. Keep Legacy default; no automatic commit.
+
+## Managed gate disposition (2026-12-07)
+
+The developer-run suite passed 6/6 with exit code 0. See
+[03-b02-managed-verification.md](03-b02-managed-verification.md) for
+reviewed evidence, source identities and limitations. The frozen criteria
+above are unchanged. B03 entry permitted; Native B remains NOT RUN.
