@@ -35,6 +35,15 @@ def group_runs(root):
     return groups
 
 
+def verify_preterminal_history(post, terminal):
+    """Check every observed isolated stage, not only coarse snapshots."""
+    a,b=(v['roundoffHistory'] for v in (post,terminal))
+    require(a['omega']==b['omega'] and len(a['stages'])==51 and len(b['stages'])==52
+            and a['stages']==b['stages'][:-1]
+            and b['stages'][-1]['stage']=='afterTerminal'
+            and b['stages'][-1]['sweep']==24, 'isolated preterminal history differs')
+
+
 def audit(root):
     files=verify_export(root); groups=group_runs(root); report=[]
     for seeds,arms in sorted(groups.items()):
@@ -47,7 +56,9 @@ def audit(root):
         # Do not attribute any change to projection unless this identity holds.
         require(data['post']['snapshots'][:-1]==data['terminal']['snapshots'][:-2],
                 'native preterminal trajectories differ')
+        verify_preterminal_history(*(load(arms[k]/'result'/'frozen-pressure.json') for k in ('post','terminal')))
         terminal=conditional['terminal']['terminalProjection']
+        applied=all(terminal[k]['applied'] for k in ('isolated','duct'))
         baseline=conditional['baseline']['finalConditional']; final=conditional['terminal']['finalConditional']
         strict=F(comparisons['terminal']['exactEnergyGap'])<=0
         improvements={k: final[k]<=baseline[k] for k in ('energyError','rms','pressureErrorRmsPa')}
@@ -56,7 +67,8 @@ def audit(root):
         report.append(dict(ductPressurePa=seeds[0],lobePressureDifferencePa=seeds[1],
             comparisons=comparisons,conditional={k:v['finalConditional'] for k,v in conditional.items()},
             terminalProjection=terminal,strictLegacyNonRegression=strict,conditionalMetricsNonRegression=improvements,
-            allGates=strict and all(improvements.values())))
+            isolatedPreterminalHistoryIdentical=True, coupledPreterminalSnapshotsIdentical=True,
+            bothProjectionsApplied=applied, allGates=strict and applied and all(improvements.values())))
     return dict(filesVerified=files,scope='restricted native conditional reference; extra terminal pass',
                 results=report,allGates=all(v['allGates'] for v in report))
 
