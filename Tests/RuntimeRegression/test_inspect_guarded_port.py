@@ -55,6 +55,8 @@ class TestGuardedEvidence(unittest.TestCase):
             e['samples']=[dict(mode='RhsOnly',localSolver='Jacobi',sweeps=23,validFinalSample=True,recorded=True,corrections=[],portCount=2,paPerUnit=12,fPerQ=.101325,ambientPa=100000,ports=[dict(grille=g,cell=c,recordedFlowSolverUnits=0,exactFlowSolverUnits=0,absolutePressurePa=100000) for g,c in enumerate([5,6])])]
         for path,obj in ((root/'launcher.json',launch),(d/'run.json',run),(d/'guarded-port-block.json',p),(d/'evidence.json',e)):path.write_text(json.dumps(obj))
         for name,v in [('isolated-ready.txt',mvid),('autoload-dispatched.txt',mvid),('baseline.txt','1,0,4,4'),('autoload-identity-confirmed.txt','1,0,4,4'),('ao-regression.marker','ao-regression-v1'),('background-confirmed.txt','true'),('fixture-replay-confirmed.txt','ao.fixture-base.v1,C,12,12,9,1,0,0,1,0,4,4,'+'a'*64),('fixture-base.txt','ao.fixture-base.v1,C,12,12,9,1,0,0,1,0,4,4,'+'a'*64)]: (root/name).write_text(v)
+        (d/'trajectory.csv').write_text('cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps\n' + ''.join(f'0,1,{r},1,0,0,0,21,21,0\n' for r in ('ductRoom','A','B','corridor')), encoding='utf-8-sig')
+        (d/'flows.csv').write_text('cycle,gameTick,port,x,z,standardVolumeFlow\n0,1,inside,1,1,0\n0,1,outside,2,1,0\n', encoding='utf-8-sig')
         return run,p,e
     def root(self,t):return Path(t)/('20261207_150000_000_'+'a'*32)
     def test_nominal(self):
@@ -73,3 +75,30 @@ class TestGuardedEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             root=self.root(t);_,_,e=self.build(root,'Record');e['summary']['recordedSamples']=1;(root/'result/evidence.json').write_text(json.dumps(e))
             with self.assertRaisesRegex(ValueError,'completed or recorded'):inspect_root(root,True)
+
+    def test_abort_baseline_rejects_completed_cycle(self):
+        for filename in ('trajectory.csv','flows.csv'):
+            with tempfile.TemporaryDirectory() as t:
+                root=self.root(t);self.build(root,'Scratch');p=root/'result'/filename
+                lines=p.read_text(encoding='utf-8-sig').splitlines()
+                p.write_text('\n'.join(lines+['1,'+lines[1].split(',',1)[1]])+'\n')
+                with self.assertRaisesRegex(ValueError,'completed fixture cycle'):inspect_root(root,True)
+    def test_abort_baseline_rejects_duplicate_membership(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);self.build(root,'Record');p=root/'result/flows.csv'
+            p.write_text(p.read_text(encoding='utf-8-sig').replace('outside','inside'))
+            with self.assertRaisesRegex(ValueError,'baseline membership'):inspect_root(root,True)
+    def test_abort_baseline_rejects_wrong_tick(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);self.build(root,'Scratch');p=root/'result/flows.csv'
+            p.write_text(p.read_text(encoding='utf-8-sig').replace('0,1,inside','0,2,inside'))
+            with self.assertRaisesRegex(ValueError,'baseline tick'):inspect_root(root,True)
+    def test_abort_baseline_rejects_missing_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);self.build(root,'Record');(root/'result/trajectory.csv').unlink()
+            with self.assertRaisesRegex(ValueError,'missing/oversized'):inspect_root(root,True)
+    def test_abort_baseline_rejects_bad_shape(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=self.root(t);self.build(root,'Scratch');p=root/'result/flows.csv'
+            p.write_text(p.read_text(encoding='utf-8-sig').replace('0,1,inside,1,1,0','0,1,inside,1,1'))
+            with self.assertRaisesRegex(ValueError,'malformed'):inspect_root(root,True)

@@ -1,7 +1,7 @@
 # Phase 3.5-C — guarded implicit base coupling candidate
 
-Status: implementation prepared, pending C# compilation and nominal native
-execution. Authoritative progress and next action:
+Status: nominal SOR/Jacobi and Scratch evidence recovered; Record fault
+NOT RUN. See recovery disposition below. Authoritative progress and next action:
 `../phase3.5-compatible-deflation/00-master-plan.md`. The pre-cleanup nominal
 probe (4010e92, MVID 7e88c39c-bcc1-46bf-9ebb-5bf138da73ab) reproduced
 94/94 SOR and 79/79 Jacobi pressure stores, plus working flow and unchanged
@@ -93,3 +93,39 @@ measured cycles. Stop on an unexpected error; preserve all run roots with
 No R14-C trial in this increment. Its historical fixture differs (B/B2,
 Jacobi23, 1 Pa seeds); separately review guard envelopes and recovery
 before permitting divisor 128. No change to the original C gate.
+
+## Nominal recovery disposition (2026-12-07)
+
+Evidence `AO-phase35c-guarded-native-recovery.zip`: 60/60 manifest file
+hashes verified, three run roots, source revision
+`9fd6663260ae36e6971c716a0af1de712c7646a2`, MVID
+`58b01d6d-9c23-4f77-9582-541799680d67`, identical DLL SHA-256
+`6F0A1E2EFDD9A52648A03BBC02472BB94CA7343EBAC0D1992A51E42DD0569835`,
+identical prepared save SHA-256
+`66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D`.
+Launcher reports dirty tracked obj files and untracked test bin/obj, not
+clean provenance; no source modification is listed in the recorded status.
+No isolated Player.log was exported; runtime records, not log inspection,
+are the basis for these conclusions.
+
+| Case | Run ID | Re-audit |
+| --- | --- | --- |
+| SOR24 | `20261207_161350_033_e05263595f534e08b6568b13d5d6d7f1` | PASS, 48/48 direct rounded stores, 24 descents |
+| Jacobi23 | `20261207_161442_036_fb64452dbb094d69977b17cb59f90cac` | PASS, 46/46 direct rounded stores, 23 descents |
+| Scratch | `20261207_161525_257_9ee8edb3b1c24d0fb661d5a23a139e82` | Expected abort, restored, no commit or recorded/completed solve; corrected validator PASS |
+| Record | none | NOT RUN |
+
+Normal arms also pass the ordinary evidence validator. Both report peak
+199.999992 Pa and 15.669493 m3/s; no recorded-flow discrepancy. These are
+bounded nominal checks, not full-map convergence or transport certification.
+The original Scratch validator rejected the four region and two port rows
+at cycle zero by incorrectly equating CSV line count with cycle count.
+The launcher only closed completed windows on validation error, so the
+aborted process remained open, stopped the batch and blocked export. The
+recovery patch validates exact initial region/port membership, cycle zero,
+baseline tick, CSV schema and finite numeric fields. A positive cycle is
+still rejected. Opt-in graceful close on validation failure now also covers
+handshake-verified, terminal expected guarded fault windows. It does not
+force-kill a failed validation or reclassify an abort as successful solve.
+Only Record fault needs another native launch; no native code is changed.
+R14-C remains locked pending Record rollback acceptance.

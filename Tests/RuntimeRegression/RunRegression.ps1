@@ -369,7 +369,12 @@ try {
                     if ($LASTEXITCODE -ne 0) { throw "Wall-leak evidence invalid. See $root (client left open)." }
                 }
             } catch {
-                if ($CloseOnValidationFailure -and $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure -and -not $proc.HasExited) {
+                $completedWindow = $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure
+                # A guarded fault trial also writes a terminal run.json on
+                # abort. Allow graceful cleanup after a failed validator in
+                # this explicitly requested, handshake-verified fault arm.
+                $abortedFaultWindow = $GuardedPortBlock -and $GuardedPortFault -ne 'None' -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
+                if ($CloseOnValidationFailure -and ($completedWindow -or $abortedFaultWindow) -and -not $proc.HasExited) {
                     # This is the owned, handshake-verified process. Do not
                     # force-kill on failure; if graceful shutdown fails, stop
                     # the matrix rather than destroying the live evidence.

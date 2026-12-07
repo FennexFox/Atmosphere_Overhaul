@@ -4,6 +4,7 @@ Reconstruct the exact represented port operator and residual independently.
 Abort evidence is a successful fault-path test, never a successful solve.
 """
 import argparse
+import csv
 import json
 import math
 import re
@@ -123,6 +124,31 @@ def verify_frames(proof, sweeps):
     return dict(sweeps=sweeps, portStores=stores, exactRoundedReferenceMatches=rounded_reference_matches, descents=descents, maxPa=max_pa,maxQ=max_q)
 
 
+def verify_abort_baseline(directory, baseline_tick):
+    # The fixture records one row per region/port at cycle zero, before
+    # starting the measured solve. Count cycles, not physical CSV lines.
+    for filename, key, labels, header in (
+        ('trajectory.csv', 'region', {'ductRoom', 'A', 'B', 'corridor'},
+         'cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps'),
+        ('flows.csv', 'port', {'inside', 'outside'},
+         'cycle,gameTick,port,x,z,standardVolumeFlow'),
+    ):
+        path = directory / filename
+        need(path.is_file() and path.stat().st_size <= 65536, 'missing/oversized abort baseline: ' + filename)
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            reader = csv.DictReader(stream, strict=True)
+            need(reader.fieldnames == header.split(','), 'abort baseline header: ' + filename)
+            rows = list(reader)
+        need(all(None not in row and all(v is not None and v != '' for v in row.values()) for row in rows), 'malformed abort baseline: ' + filename)
+        need(all(row['cycle'] == '0' for row in rows), 'unexpected completed fixture cycle: ' + filename)
+        need(len(rows) == len(labels) and {row[key] for row in rows} == labels, 'abort baseline membership: ' + filename)
+        need(all(row['gameTick'] == str(baseline_tick) for row in rows), 'abort baseline tick: ' + filename)
+        for row in rows:
+            for field in reader.fieldnames:
+                if field not in ('cycle', 'gameTick', key):
+                    need(math.isfinite(float(row[field])), 'nonfinite abort baseline: ' + filename)
+
+
 def inspect_root(root, expect_rejection=False):
     root=Path(root); launch=read(root/'launcher.json'); run=read(root/'result/run.json')
     proof=read(root/'result/guarded-port-block.json'); evidence=read(root/'result/evidence.json')
@@ -142,9 +168,7 @@ def inspect_root(root, expect_rejection=False):
     if expect_rejection:
         need(fault in ('Scratch','Record') and proof['status']=='rejected' and proof['fault']==fault and proof['injected'] is True and proof['restored'] is True and proof['recorded'] is False and proof['commitStarted']==(fault=='Record') and proof['recordedBeforeRollback']==(fault=='Record') and proof['completedScratchSweeps']==(2 if fault=='Scratch' else sweeps),'injected rollback mismatch')
         need(run['status']=='aborted' and run['reason']=='simulation_failed' and run['measurementCompleted']==0 and summary['completedCoupledSolves']==summary['recordedSamples']==summary['sampledSolves']==0 and summary['failedCoupledSolves']==1 and evidence['samples']==[],'failed solve was completed or recorded')
-        for path in ('trajectory.csv','flows.csv'):
-            p=root/'result'/path
-            need(not p.exists() or len(p.read_text(encoding='utf-8-sig').splitlines())<=2,'unexpected completed fixture cycle')
+        verify_abort_baseline(root/'result', int(fields[8]))
         return dict(status='expected_rejection',fault=fault,restored=True,completedSolves=0)
     need(fault=='None' and proof['status']=='accepted' and run['status']=='completed' and run['reason']=='target_reached' and run['measurementCompleted']==1 and summary['completedCoupledSolves']==summary['recordedSamples']==summary['sampledSolves']==1 and summary['failedCoupledSolves']==0 and len(evidence['samples'])==1,'normal solve completion')
     need(proof['method']==('Jacobi' if sweeps==23 else 'Sor') and proof['sweeps']==sweeps and proof['coarseCorrections']==0 and proof['recorded'] is True and proof['writeBufferUnchanged'] is True and proof['precommitUnchanged'] is True,'native proof flags')
@@ -158,5 +182,5 @@ def inspect_root(root, expect_rejection=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('root',type=Path);parser.add_argument('--expect-rejection',action='store_true');args=parser.parse_args()
     try: print(json.dumps(inspect_root(args.root,args.expect_rejection),allow_nan=False));
-    except (OSError,ValueError,KeyError,IndexError,TypeError,ArithmeticError) as exc:
+    except (OSError,ValueError,KeyError,IndexError,TypeError,ArithmeticError,csv.Error) as exc:
         print('FAIL:',exc);raise SystemExit(1)

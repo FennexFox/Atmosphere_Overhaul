@@ -19,7 +19,7 @@ Retain the original build identities in all evidence; do not relabel ZIPs.
 | 3.5-A experimental atmospheric correction, multi-aggregate and stored-energy checks | Bounded numerical investigations complete; no production promotion. See analysis 10, 20. |
 | E4 performance attribution | Complete, 19/19 runs; performance parity not established. See analysis 22. |
 | 3.5-C stationary study and nominal lagged native first sweep | Complete for measured scope, SOR24/Jacobi23 first-sweep float32 replay 94/94 and 79/79, 0 mismatches. See analysis 23, 24. |
-| 3.5-C implicit base coupling | Managed guarded candidate and nominal-only adapter prepared in this increment. C# build, native accepted runs and both injected rollback tests pending. |
+| 3.5-C implicit base coupling | Guarded candidate built and exercised at `9fd6663`. Nominal SOR24/Jacobi23 pass; Scratch rollback passes corrected offline validator. Record rollback NOT RUN; see analysis 25. |
 | 3.5-C original gate | Open: nominal/reference acceptance, safe bounded R14-C divisor 128 repeat and original reproducer/no-coarse disposition still required. |
 | 3.5-B dynamic/excluded conditions | Pending stable C candidate. |
 | 3.5-D physical accounting and consolidated regression | Pending B/C; preserve original unresolved Phase 3 items. |
@@ -27,15 +27,15 @@ Retain the original build identities in all evidence; do not relabel ZIPs.
 
 ### Next action (not a new phase)
 
-Apply/build the current guarded-port increment and run its managed test
-project, then the four nominal isolated experiments in
-[analysis 25](../phase3-model-analysis/25-guarded-implicit-port-candidate.md).
-Require two completed normal solves and two deliberately aborted fault tests;
-a fault test must not be counted as a successful solve. The validator checks
-actual binary32 port stores, exact port-block energy and direct-reference
-agreement, final flow, run identity and rollback evidence. The full-map
-nonport trajectory is not independently replayed by this capture. If any of
-these checks fails, preserve the evidence and resolve that defect first.
+Apply the validator/launcher-only recovery patch; no native rebuild needed.
+Run only the missing Record fault arm (`-JacobiSweeps 23 -GuardedPortFault
+Record`) with the same prepared C fixture and deployed DLL. Preserve the
+three recovered runs and the fourth run separately. Require the same DLL
+MVID/hash and fixture hash across the arms; the script-only commit may
+change the launch revision. The original Scratch false rejection is retained
+in [analysis 25](../phase3-model-analysis/25-guarded-implicit-port-candidate.md).
+If the Record fault does not pass, preserve the evidence and investigate.
+Do not authorize divisor 128 until both rollback tests are verified.
 
 The adapter deliberately forbids a stiffness override, nonpassive topology,
 other probes and coarse correction. Only after nominal and rollback acceptance
