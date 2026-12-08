@@ -54,7 +54,7 @@ namespace AtmosphereOverhaul.Simulation
             return new GuardedPortBlock.Input {
                 Width=a.Width, Height=a.Height, Sweeps=a.Sweeps, Pressure=Copy(a.Pressure),
                 Mask=Copy(a.Mask), Alpha=Copy(a.Alpha), Beta=Copy(a.Beta), Pn=Copy(a.Pn),
-                Rhs=Copy(a.Rhs), X=Copy(a.X), Z=Copy(a.Z), Omega=Copy(a.Omega),
+                Rhs=Copy(a.Rhs), X=Copy(a.X), Z=Copy(a.Z), Omega=Copy(a.Omega), JacobiWeight=a.JacobiWeight,
                 Ports=Copy(a.Ports), Y=a.Y==null?null:(double[,])a.Y.Clone(), F0=Copy(a.F0),
                 InitialFlow=Copy(a.InitialFlow), PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
@@ -64,16 +64,16 @@ namespace AtmosphereOverhaul.Simulation
         }
         // Only the window length and execution of an already eligible coarse
         // basis differ from the full logical epoch input. No support reselection.
-        private static GuardedPortBlock.Input WindowInput(GuardedPortBlock.Input a,int sweeps,bool coarse)
+        private static GuardedPortBlock.Input WindowInput(GuardedPortBlock.Input a,int sweeps,bool coarse,Action<float[],double[]> evaluate)
         {
             return new GuardedPortBlock.Input {
                 Width=a.Width, Height=a.Height, Sweeps=sweeps, Pressure=a.Pressure,
                 Mask=a.Mask, Alpha=a.Alpha, Beta=a.Beta, Pn=a.Pn, Rhs=a.Rhs,
-                X=a.X, Z=a.Z, Omega=a.Omega, Ports=a.Ports, Y=a.Y, F0=a.F0,
+                X=a.X, Z=a.Z, Omega=a.Omega, JacobiWeight=a.JacobiWeight, Ports=a.Ports, Y=a.Y, F0=a.F0,
                 InitialFlow=a.InitialFlow, PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
-                CoarseGroups=coarse?a.CoarseGroups:null
+                CoarseGroups=coarse?a.CoarseGroups:null, Evaluate=evaluate
             };
         }
         private static bool UpdateAt(int done,int total)
@@ -87,6 +87,18 @@ namespace AtmosphereOverhaul.Simulation
         // if scheduled). The final update is moved before the last sweep.
         internal static Result Run(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Fault fault=Fault.None)
+            => RunCore(source,topology,update,null,fault);
+
+        // Native adapter owns all external mutation and rollback; the evaluator
+        // is observational and the original B03a entry remains detached-only.
+        internal static Result RunNative(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None)
+        {
+            Need(evaluate!=null,"missing Native evaluator");
+            return RunCore(source,topology,update,evaluate,fault);
+        }
+        private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
@@ -115,7 +127,7 @@ namespace AtmosphereOverhaul.Simulation
                 // exactly global 8/16/final, with no extra correction at updates.
                 // Each call assembles its own represented block/factor and (when
                 // scheduled) projected matrix; none survive an epoch change.
-                var solved=GuardedPortBlock.Solve(WindowInput(a,length,coarse));
+                var solved=GuardedPortBlock.Solve(WindowInput(a,length,coarse,evaluate));
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)

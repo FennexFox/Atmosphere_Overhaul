@@ -33,6 +33,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int Width, Height;
             internal float[] Mask, X, Z, Alpha, Beta, Pn, Rhs, Omega;
+            internal float JacobiWeight;
             internal int[] Ports, GrilleComponents;
             internal bool[] GrilleOpen;
             internal double[,] Y;
@@ -70,12 +71,13 @@ namespace AtmosphereOverhaul.Simulation
             int n = a.Width * a.Height, m = a.Ports == null ? 0 : a.Ports.Length;
             Need(m > 0 && m <= GuardedPortBlock.MaxPorts, "port count");
             Need(a.Y != null && a.Y.GetLength(0) == m && a.Y.GetLength(1) == m, "Y shape");
+            Need(GuardedPortBlock.ValidJacobiWeight(a), "invalid Jacobi weight");
             var s = new Snapshot {
                 Width = a.Width, Height = a.Height,
                 Mask = Floats(a.Mask, n, "mask"), X = Floats(a.X, n, "X"), Z = Floats(a.Z, n, "Z"),
                 Alpha = Floats(a.Alpha, n, "alpha"), Beta = Floats(a.Beta, n, "beta"),
                 Pn = Floats(a.Pn, n, "pn"), Rhs = Floats(a.Rhs, n, "rhs"),
-                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega"),
+                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega"), JacobiWeight = a.JacobiWeight,
                 Ports = Copy(a.Ports, m, "ports"), Y = (double[,])a.Y.Clone(), F0 = Copy(a.F0, m, "F0"),
                 GrilleComponents = Copy(t.GrilleComponents, m, "grille components"),
                 GrilleOpen = Copy(t.GrilleOpen, m, "grille open"),
@@ -136,7 +138,7 @@ namespace AtmosphereOverhaul.Simulation
             if (!SameGroups(a.Groups,b.Groups)) c |= Change.Support;
             if (a.AirStamp != b.AirStamp || a.DuctPrepareSerial != b.DuctPrepareSerial ||
                 !Same(a.GrilleComponents,b.GrilleComponents) || !Same(a.GrilleOpen,b.GrilleOpen)) c |= Change.Topology;
-            if (!Same(a.Omega,b.Omega)) c |= Change.Relaxation;
+            if (!Same(a.Omega,b.Omega) || a.JacobiWeight != b.JacobiWeight) c |= Change.Relaxation;
             if (a.PaPerUnit != b.PaPerUnit || a.FPerQ != b.FPerQ || a.PressureLimitPa != b.PressureLimitPa ||
                 a.FlowLimitQ != b.FlowLimitQ || a.CertifyCombinedDominance != b.CertifyCombinedDominance) c |= Change.Configuration;
             return c;

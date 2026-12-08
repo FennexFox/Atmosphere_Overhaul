@@ -168,7 +168,9 @@ namespace AtmosphereOverhaul.Simulation
             ductSkySource[2] = 0;
             ductSkySource[3] = settings.OxygenPercent;
             int substeps = net.Substeps(net.ChainQ, net.GrilleQ, net.NodeAmount, dt, net.SkyQ);
+            if (B03bLiveOwned) B03bTransportBeforeAdvect(net, settings, dt, substeps);
             net.Advect(ductFields, 4, ductSource, ductOut, net.ChainQ, net.GrilleQ, net.NodeAmount, dt, substeps, net.SkyQ, ductSkySource);
+            if (B03bLiveOwned) B03bTransportAfterAdvect(net);
 
             EnsureEnclosures();
             ductMeanCount = 0;

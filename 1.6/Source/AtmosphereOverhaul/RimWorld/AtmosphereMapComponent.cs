@@ -83,6 +83,7 @@ namespace AtmosphereOverhaul.RimWorld
 
                 private float ComputeAmbientSurfacePressure()
         {
+            if (b03bLiveOwned) return LocalAtmosphereEngine.B03bExpectedAmbientPa;
 
             if (VacuumEnvironment.IsVacuumMap(map)) return 0f;
             GlobalAtmosphereSample globalSample;
@@ -300,6 +301,13 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapComponentTick()
         {
+            if (b03bLiveQuarantined) { Find.TickManager?.Pause(); return; }
+            if (b03bLiveOwned && simulationTask != null)
+            {
+                CompleteFinishedSimulation();
+                if (simulationTask == null) RegressionAfterSynchronization();
+                return;
+            }
             EnsureEngine();
             gasManager.CompleteScheduledBatchIfReady();
             gasManager.TickWorkers(engine);
@@ -352,6 +360,7 @@ namespace AtmosphereOverhaul.RimWorld
                 coarseSimulationPending = false;
                 lastSimulationLaunchTick = currentTick;
                 StartSimulationTask();
+                if (b03bLiveOwned && B03bTransportRequested) return;
             }
 
             if (!simulationTick && currentTick >= gasManager.NextDispatchTick)
@@ -2375,6 +2384,8 @@ namespace AtmosphereOverhaul.RimWorld
                     lock (engineLock)
                     {
 
+                        if (b03bLiveOwned && (temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling))
+                            throw new InvalidOperationException("B03b live pilot: temporal projection forbidden");
                         if (temporalPatchManager.UseGlobalSubcycling)
                         {
                             RunGlobalSubcyclingUnsafe(sunPowerForCycle, synchronizationTick, elapsedTicksForCycle);
@@ -2411,11 +2422,14 @@ namespace AtmosphereOverhaul.RimWorld
                                 LocalForcing.ShaftVolumeSources(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle, 1f);
                                 ApplyJetTransportUnsafe(settings, 1f);
                                 ApplyFixtureNozzleUnsafe();
+                                if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
                                 engine.ProjectAndFinalize(settings);
+                                if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
                                 CompleteJetTransportUnsafe(settings);
                                 CompleteDuctStepUnsafe(settings);
+                                if (b03bLiveOwned) B03bTransportWorkerFinished();
                             }
                         }
                         engine.ApplyVelocityDeltasAfterSolver(
@@ -2502,6 +2516,12 @@ namespace AtmosphereOverhaul.RimWorld
                 return;
             }
 
+            if (b03bLiveOwned && !b03bTransportSynchronizing)
+            {
+                if (B03bTransportCanSynchronize()) B03bTransportSynchronize();
+                else B03bLiveSynchronize();
+                return;
+            }
             if (simulationException != null)
             {
                 Log.Error("[AtmosphereOverhaul] Local atmosphere simulation failed: " + simulationException);

@@ -150,6 +150,53 @@ internal static class Cases
         a.Evaluate=(pressure,flow)=>{};Reject(()=>DynamicGuardedSolve.Run(a,t,null),"Native evaluator not supported");a.Evaluate=null;
         Untouched(a,t,e,lease,p,f);Console.WriteLine("invalid update PASS");
     }
+    private static void Weighted(bool coarse)
+    {
+        var a=Grid(false,coarse);a.JacobiWeight=2f/3f;
+        var t=Meta();var e=new DynamicOperatorEpoch();e.Observe(a,t);var lease=e.Current;
+        var p=(float[])a.Pressure.Clone();var f=(double[])a.InitialFlow.Clone();
+        var b=DynamicGuardedSolve.Run(a,t,u=>{
+            if(u.CompletedSweeps==4)u.X[6]=.5f;
+            if(u.IsFinal)u.Beta[6]=u.Beta[7]=3f;
+        });
+        Untouched(a,t,e,lease,p,f);CheckSchedule(b,23,coarse);
+        Check(b.Final.JacobiWeight==a.JacobiWeight&&b.FinalEpoch==3,"weighted epoch identity");
+        float other=0f;
+        foreach(var w in b.Windows)
+        {
+            foreach(var frame in w.Solve.Frames)
+            {
+                other=other+a.JacobiWeight*(.5f-other);
+                if(frame.CoarseRows!=null)
+                {
+                    Check(frame.CoarseRows.Single(r=>r[0]==16)[11]==other,"weighted coarse pre-store");
+                    other=.5f;
+                }
+                Check(frame.EnergyUpper<=0,"weighted block energy");
+            }
+            Check(w.Solve.Pressure[16]==other,"weighted nonport store");
+        }
+        Check(b.Final.Pressure[6]==.375f&&b.Final.Pressure[7]==-.375f,"undamped exact port block");
+        Console.WriteLine("weighted Jacobi23 coarse="+coarse+" PASS");
+    }
+    private static void WeightIdentity()
+    {
+        var a=Grid(false,false);var t=Meta();var e=new DynamicOperatorEpoch();e.Observe(a,t);var lease=e.Current;
+        a.JacobiWeight=2f/3f;
+        Reject(()=>e.RequireCurrent(lease,a,t),"unobserved operator change");
+        Check(e.Observe(a,t)==Change.Relaxation,"weight change domain");
+        lease=e.Current;
+        foreach(float v in new[]{0f,-1f,1.01f,float.NaN,float.PositiveInfinity})
+        {
+            a.JacobiWeight=v;
+            Reject(()=>e.Observe(a,t),"invalid Jacobi weight");
+            Reject(()=>GuardedPortBlock.Solve(a),"invalid Jacobi weight");
+        }
+        a.JacobiWeight=2f/3f;e.RequireCurrent(lease,a,t);
+        var sor=Grid(true,false);sor.JacobiWeight=a.JacobiWeight;
+        Reject(()=>DynamicGuardedSolve.Run(sor,t,null),"invalid Jacobi weight");
+        Console.WriteLine("Jacobi weight identity/rejection PASS");
+    }
     public static void Main()
     {
         int count=0;
@@ -158,6 +205,8 @@ internal static class Cases
         FaultCase(Fault.AfterWindow,"injected after window");count++;
         FaultCase(Fault.BeforeReturn,"injected before return");count++;
         InvalidUpdate();count++;
-        Console.WriteLine(count+"/12 B03a dynamic schedule cases passed");
+        Weighted(false);count++;Weighted(true);count++;
+        WeightIdentity();count++;
+        Console.WriteLine(count+"/15 B03a dynamic schedule cases passed");
     }
 }

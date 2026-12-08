@@ -254,6 +254,7 @@ namespace AtmosphereOverhaul.Simulation
                     Pressure.SwapReadWrite();
                 }
                 LastSolveSweeps = iteration + 1;
+                B03bObserveSample(1, LastSolveSweeps);
                 if (iteration == 0) MatrixTraceCBaseSweep(false, omegaMap, coupledDuctRhs);
                 if (sor && iterations == 24 && UseEnclosureDeflation && mode == ExperimentalDuctSolverMode.CoupledCoarse)
                     FrozenRoundoffStage("afterSweep", LastSolveSweeps);
@@ -270,6 +271,7 @@ namespace AtmosphereOverhaul.Simulation
                     FrozenCoupledAfter(outcome);
                     if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                     MatrixTraceAfter(matrixTraceCorrection, outcome);
+                    B03bObserveSample(2, LastSolveSweeps);
                     if (diagnosticRun != null)
                     {
                         outcome.DiagnosticSweep = LastSolveSweeps;

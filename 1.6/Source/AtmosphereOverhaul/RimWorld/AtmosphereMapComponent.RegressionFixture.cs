@@ -92,10 +92,14 @@ namespace AtmosphereOverhaul.RimWorld
                     int sweeps = ReadRegressionInt("AO_REGRESSION_JACOBI_SWEEPS", 1, 64);
                     int cycles = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, 40);
                     bool guardedPort = Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1";
+                    bool dynamicPort = Environment.GetEnvironmentVariable("AO_REGRESSION_DYNAMIC_PORT") == "1";
+                    if (dynamicPort && (guardedPort || Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"))
+                        throw new InvalidOperationException("Unsupported dynamic Jacobi request.");
                     if (!replay || Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION") != "run"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") != "Default"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
-                        || (guardedPort ? Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
+                        || ((guardedPort || dynamicPort) ? Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
                             || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") != "RhsOnly"
                             || (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"
                                 && (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "B"
@@ -274,7 +278,9 @@ namespace AtmosphereOverhaul.RimWorld
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
                 ConfigureNativeProbe(result, solver, profile, warmup, measure);
                 EnableRegressionTemporalProbe();
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") == "1") B03bLiveArm(autoFixture, result);
                 InitializeFixtureAir(autoFixture, false);
+                if (b03bLiveOwned) B03bLiveSeedReady();
                 WriteFixtureDescription(autoFixture);
                 File.WriteAllText(Path.Combine(root, "fixture-replay-confirmed.txt"), saved.ToString(), Encoding.UTF8);
                 LocalAtmosphereEngine.ExperimentalDuctMode = solver;
@@ -314,6 +320,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (Find.TickManager != null) Find.TickManager.Pause();
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
+                if (b03bLiveOwned) b03bLiveQuarantined = true;
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
@@ -909,7 +916,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (fixtureScenario != "Default") fixtureThermoRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4:R},{5:R},{6:R}", cycle,
                 Find.TickManager.TicksGame, label, cells.Count, engine.AmbientSurfacePressurePa, tsum / cells.Count, massProxy));
             // Conservative experiment abort guard, not a physical correctness gate.
-            if (Math.Max(Math.Abs(min), Math.Abs(max)) > 20000 || wind > 50) throw new InvalidOperationException("Fixture exceeded provisional pressure/wind abort guard.");
+            // The authenticated B03b one-cycle transport trial has its own
+            // predeclared envelope, already checked on the full final field.
+            if (Math.Max(Math.Abs(min), Math.Abs(max)) > 20000 || wind > B03bTransportRegionWindLimit(cycle))
+                throw new InvalidOperationException("Fixture exceeded provisional pressure/wind abort guard.");
         }
     }
 }

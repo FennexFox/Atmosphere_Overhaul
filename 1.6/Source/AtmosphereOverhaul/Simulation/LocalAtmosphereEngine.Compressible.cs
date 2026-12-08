@@ -226,13 +226,19 @@ namespace AtmosphereOverhaul.Simulation
             // Sample the development switch once at the solve boundary. Never change
             // the upstream deflation/packed/adaptive flags to select the coupled path.
             ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
-            if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())
+            B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
+            if (DynamicGuardedRequested)
+                solverPath = SolveDynamicGuardedNative(iterations, settings, sky, h, dt,
+                    toSolver, chokeK, alpha, beta, pn, rhs, ductMode);
+            else if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())
                 solverPath = SolveCoupledCompressibleIterations(iterations, settings, sky,
                     alpha, beta, pn, rhs, ductMode, profileGeneration);
             else
                 solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);
+            B03bObserveEnd(solverPath, beta, rhs, h, dt, toSolver, chokeK);
             MatrixTraceEndSolve(solverPath);
+            if (B03bLiveOwned) B03bLiveStopAfterSolve();
             FrozenPressureEnd(solverPath);
             RuntimeAtmosphericEnd(solverPath);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
@@ -278,17 +284,19 @@ namespace AtmosphereOverhaul.Simulation
 
                     PackedSweep(Pressure.Read);
                     DuctsAfterSweep(Pressure.Read, omegaMap);
+                    B03bObserveSample(1, iteration + 1);
                     bool lastPacked = iteration == iterations - 1;
                     if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastPacked))
                     {
                         EnsureEnclosures();
-                        if (UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
+                        if (B03bObserveChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK, iteration + 1) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
                     }
                     LastSolveSweeps = iteration + 1;
                     if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                     if ((iteration + 1) % DeflationEvery == 0 || lastPacked)
                     {
                         DeflateEnclosures(LastSolveSweeps);
+                        B03bObserveSample(2, LastSolveSweeps);
                         if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                     }
                     continue;
@@ -311,14 +319,16 @@ namespace AtmosphereOverhaul.Simulation
                     DuctsAfterSweep(write, null);
                     Pressure.SwapReadWrite();
                 }
+                B03bObserveSample(1, iteration + 1);
                 bool lastSweep = iteration == iterations - 1;
                 if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastSweep))
-                { EnsureEnclosures(); UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK); }
+                { EnsureEnclosures(); B03bObserveChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK, iteration + 1); }
                 LastSolveSweeps = iteration + 1;
                 if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                 if ((iteration + 1) % DeflationEvery == 0 || lastSweep)
                 {
                     if (UseEnclosureDeflation) DeflateEnclosures(LastSolveSweeps); else DeflateRegionMeans();
+                    B03bObserveSample(2, LastSolveSweeps);
                     if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                 }
             }

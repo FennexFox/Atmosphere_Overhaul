@@ -386,6 +386,7 @@ namespace AtmosphereOverhaul.RimWorld
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
+            if (b03bLiveOwned) b03bLiveQuarantined = true;
             if (r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace)
                 r.Engine.ActiveRegressionSolveTrace = null;
             ObserveNativeFinishEntry(r);

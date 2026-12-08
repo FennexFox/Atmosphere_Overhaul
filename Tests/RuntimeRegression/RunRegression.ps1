@@ -42,6 +42,14 @@ param(
     [switch]$CloseOnValidationFailure,
     [switch]$E4Timing,
     [switch]$CBaseSweep,
+    [switch]$B03bObserve,
+    [switch]$B03bManufactured,
+    [switch]$B03bLive,
+    [switch]$B03bCandidate,
+    [switch]$B03bCandidateCoarse,
+    [switch]$B03bWeightedJacobi,
+    [switch]$B03bTransport,
+    [ValidateSet('None','Update','Scratch','Record')][string]$B03bCandidateFault = 'None',
     [switch]$GuardedPortBlock,
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
@@ -50,7 +58,7 @@ if ($E4Timing -and ($PrepareFixture -or $Profile -ne 'Off' -or $Warmup -ne 0 -or
 if ($CloseOnValidationFailure -and (-not $CloseOnCompletion -or $PrepareFixture -or $NativeProbe -ne 'None')) { throw 'CloseOnValidationFailure requires CloseOnCompletion and an ordinary measurement.' }
 if ($MatrixTrace -and ($PrepareFixture -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly')) { throw 'MatrixTrace requires a measurement run, Profile Off, and Legacy or CoupledCoarse.' }
 if ($GuardedPortFault -ne 'None' -and -not $GuardedPortBlock) { throw 'GuardedPortFault requires GuardedPortBlock.' }
-if ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $GuardedPortBlock) {
+if ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $GuardedPortBlock -and -not $B03bCandidate) {
     if ($PrepareFixture -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or -not $MatrixTrace -or $Solver -eq 'RhsOnly' -or $JacobiSweeps % 8 -eq 0) {
         throw 'JacobiSweeps requires a Default replay, Profile Off, MatrixTrace, Legacy or CoupledCoarse, and a nonmultiple of eight.'
     }
@@ -119,6 +127,18 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
+if ($B03bManufactured -and -not $B03bObserve) { throw 'B03bManufactured requires B03bObserve.' }
+if ($B03bCandidateCoarse -and -not $B03bCandidate) { throw 'B03bCandidateCoarse requires B03bCandidate.' }
+if ($B03bWeightedJacobi -and (-not $B03bCandidate -or -not $PSBoundParameters.ContainsKey('JacobiSweeps') -or $JacobiSweeps -ne 23)) { throw 'WeightedJacobi23 requires explicit candidate JacobiSweeps 23.' }
+if ($B03bTransport -and (-not $B03bLive -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi) -or $B03bCandidateFault -ne 'None' -or ($B03bCandidate -and -not $B03bCandidateCoarse))) { throw 'B03bTransport requires matched SOR24 or WeightedJacobi23, candidate coarse ON, no faults.' }
+if ($B03bCandidateFault -ne 'None' -and (-not $B03bCandidate -or -not $B03bCandidateCoarse -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi) -or $B03bTransport)) { throw 'B03bCandidateFault requires coarse-enabled SOR24 or WeightedJacobi23; no transport.' }
+if ($B03bLive -and -not $B03bCandidate -and (-not $B03bObserve -or $B03bManufactured)) { throw 'B03bLive requires observation without manufactured probe.' }
+if ($B03bCandidate -and (-not $B03bLive -or $B03bObserve -or $B03bManufactured -or $PrepareFixture -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 1 -or ($LobePressureDifferencePa -ne 1600 -and ($LobePressureDifferencePa -ne 200 -or -not $B03bCandidateCoarse -or $B03bTransport -or $B03bCandidateFault -ne 'None' -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi))) -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) {
+    throw 'B03bCandidate requires isolated normalized C RhsOnly projection; no other probes.'
+}
+if ($B03bObserve -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -notin @('Legacy','CoupledCoarse') -or -not $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($B03bLive -and ($DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1600)) -or (-not $B03bLive -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) {
+    throw 'B03bObserve requires the matched nominal C one-cycle baseline, no conflicting probes.'
+}
 if ($GuardedPortBlock -and ($PrepareFixture -or $Scenario -ne 'Default' -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) {
     throw 'GuardedPortBlock requires a single prepared passive RhsOnly replay, no other probes.'
 }
@@ -226,7 +246,7 @@ if (-not $PrepareFixture) {
 }
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
-$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT')
+$keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -272,6 +292,12 @@ try {
         if ($MultiAggregate) { $launch['multiAggregate'] = $true }
         if ($E4Timing) { $launch['e4Timing'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
+        if ($B03bObserve) { $launch['b03bObserve'] = $true }
+        if ($B03bManufactured) { $launch['b03bManufactured'] = $true }
+        if ($B03bLive) { $launch['b03bLive'] = $true }
+        if ($B03bTransport) { $launch['b03bTransport'] = $true }
+        if ($B03bWeightedJacobi) { $launch['b03bWeightedJacobi'] = $true }
+        if ($B03bCandidate) { $launch['dynamicPort'] = $true; $launch['dynamicPortCoarse'] = [bool]$B03bCandidateCoarse; $launch['dynamicPortFault'] = $B03bCandidateFault }
         if ($GuardedPortBlock) { $launch['guardedPortBlock'] = $true }
         if ($GuardedPortBlock) { $launch['guardedPortFault'] = $GuardedPortFault }
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
@@ -291,6 +317,17 @@ try {
         $vals['MULTI_AGGREGATE'] = $(if ($MultiAggregate) { '1' } else { '0' })
         $vals['E4_TIMING'] = $(if ($E4Timing) { '1' } else { '0' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
+        $vals['B03B_OBSERVE'] = $(if ($B03bObserve) { '1' } else { '0' })
+        $vals['B03B_MANUFACTURED'] = $(if ($B03bManufactured) { '1' } else { '0' })
+        $vals['B03B_LIVE'] = $(if ($B03bLive) { '1' } else { '0' })
+        $vals['B03B_TRANSPORT'] = $(if ($B03bTransport) { '1' } else { '0' })
+        $vals['B03B_WEIGHTED_JACOBI'] = $(if ($B03bWeightedJacobi) { '1' } else { '0' })
+        $vals['DYNAMIC_PORT'] = $(if ($B03bCandidate) { '1' } else { '0' })
+        $vals['DYNAMIC_PORT_PROTOCOL'] = $(if ($B03bCandidate) { 'B03b-v1' } else { '' })
+        $vals['DYNAMIC_PORT_COARSE'] = $(if ($B03bCandidateCoarse) { '1' } else { '0' })
+        $vals['DYNAMIC_PORT_FAULT'] = $B03bCandidateFault
+        $vals['DYNAMIC_PORT_LIMIT_PA'] = '2000'
+        $vals['DYNAMIC_PORT_LIMIT_Q'] = '0.1'
         $vals['GUARDED_PORT'] = $(if ($GuardedPortBlock) { '1' } else { '0' })
         $vals['GUARDED_PORT_FAULT'] = $GuardedPortFault
         # Explicitly load the copied baseline for repeats; no implicit autostart file.
@@ -359,7 +396,19 @@ try {
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
             try {
-                if ($GuardedPortFault -ne 'None') {
+                if ($B03bTransport) {
+                    & python (Join-Path $PSScriptRoot 'inspect_b03b_transport.py') --run-root $root
+                    if ($LASTEXITCODE -ne 0) { throw "B03b transport evidence invalid. See $root." }
+                } elseif ($B03bCandidateFault -ne 'None') {
+                    & python (Join-Path $PSScriptRoot 'inspect_b03b_rollback.py') --run-root $root
+                    if ($LASTEXITCODE -ne 0) { throw "Candidate rollback evidence invalid. See $root." }
+                } elseif ($B03bCandidate) {
+                    & python (Join-Path $PSScriptRoot 'inspect_b03b_candidate.py') --run-root $root
+                    if ($LASTEXITCODE -ne 0) { throw "Candidate projection evidence invalid. See $root." }
+                } elseif ($B03bLive) {
+                    & python (Join-Path $PSScriptRoot 'inspect_b03b_live.py') --run-root $root
+                    if ($LASTEXITCODE -ne 0) { throw "Live projection evidence invalid. See $root." }
+                } elseif ($GuardedPortFault -ne 'None') {
                     & python (Join-Path $PSScriptRoot 'inspect_guarded_port.py') $root --expect-rejection
                     if ($LASTEXITCODE -ne 0) { throw "Expected-rejection evidence failed. See $root." }
                     Write-Host 'Expected injected rejection; restoration verified, NOT a successful solver run.'
@@ -379,7 +428,7 @@ try {
                 $completedWindow = $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure
                 # A guarded trial may abort unexpectedly. Preserve the failure,
                 # but close only our handshake-verified terminal client.
-                $abortedFaultWindow = $GuardedPortBlock -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
+                $abortedFaultWindow = ($GuardedPortBlock -or $B03bLive) -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
                 if ($CloseOnValidationFailure -and ($completedWindow -or $abortedFaultWindow) -and -not $proc.HasExited) {
                     # This is the owned, handshake-verified process. Do not
                     # force-kill on failure; if graceful shutdown fails, stop
@@ -391,7 +440,13 @@ try {
                 }
                 throw
             }
-            if ($GuardedPortFault -ne 'None') {
+            if ($B03bTransport) {
+                Write-Host 'One isolated transport cycle completed; physical verdict still requires matched review.'
+            } elseif ($B03bCandidateFault -ne 'None') {
+                Write-Host 'Expected injected fault; rollback evidence verified; no completed cycle or transport.'
+            } elseif ($B03bLive) {
+                Write-Host 'Expected pre-gradient stop; zero completed cycles, no transport.'
+            } elseif ($GuardedPortFault -ne 'None') {
                 Write-Host ("Expected abort: {0}; measured {1}/{2}; end tick {3}" -f $run.reason,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
             } else {
                 Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)

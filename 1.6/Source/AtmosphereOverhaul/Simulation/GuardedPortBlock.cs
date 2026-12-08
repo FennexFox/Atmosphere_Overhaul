@@ -15,6 +15,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int Width, Height, Sweeps;
             internal float[] Pressure, Mask, Alpha, Beta, Pn, Rhs, X, Z, Omega;
+            // Independent of Omega: nonunit Jacobi relaxation is opt-in.
+            internal float JacobiWeight = 1f;
             internal int[] Ports;
             internal double[,] Y;
             internal double[] F0, InitialFlow;
@@ -150,6 +152,8 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=n-1;i>=0;i--) { for(int j=i+1;j<n;j++) x[i]-=l[j,i]*x[j]; x[i]/=l[i,i]; }
             return x;
         }
+        internal static bool ValidJacobiWeight(Input a) => a.JacobiWeight>0f && a.JacobiWeight<=1f
+            && (a.Omega==null || a.JacobiWeight==1f);
         private static void Smooth(Input a,float[] read,float[] write,int[] slot,int color)
         {
             int w=a.Width;
@@ -161,7 +165,9 @@ namespace AtmosphereOverhaul.Simulation
                 float d=Diag(a,c);
                 float gs=(a.Rhs[c]+a.Alpha[c]*a.Pn[c]+read[c-1]*a.X[c-1]+read[c+1]*a.X[c]
                           +read[c-w]*a.Z[c-w]+read[c+w]*a.Z[c])/d;
-                write[c]=color<0?gs:read[c]+a.Omega[c]*(gs-read[c]);
+                // Preserve the original direct store for unit Jacobi and the SOR path.
+                write[c]=color<0?(a.JacobiWeight==1f?gs:read[c]+a.JacobiWeight*(gs-read[c]))
+                    :read[c]+a.Omega[c]*(gs-read[c]);
             }
         }
         // Build the Galerkin matrix for the same represented operator as the
@@ -267,6 +273,7 @@ namespace AtmosphereOverhaul.Simulation
             foreach(var arr in new[]{a.Pressure,a.Mask,a.Alpha,a.Beta,a.Pn,a.Rhs,a.X,a.Z})
                 Need(arr!=null&&arr.Length==size,"grid shape");
             Need(a.Omega==null||a.Omega.Length==size,"omega shape");
+            Need(ValidJacobiWeight(a),"invalid Jacobi weight");
             Need(a.Y!=null&&a.Y.GetLength(0)==n&&a.Y.GetLength(1)==n&&a.F0!=null&&a.F0.Length==n&&a.InitialFlow!=null&&a.InitialFlow.Length==n,"response shape");
             var cells=new SortedSet<int>();
             foreach(int c in a.Ports) { Need(c>=0&&c<size&&c%a.Width>0&&c%a.Width<a.Width-1&&c/a.Width>0&&c/a.Width<a.Height-1&&a.Mask[c]>0,"invalid port cell"); cells.Add(c); }
