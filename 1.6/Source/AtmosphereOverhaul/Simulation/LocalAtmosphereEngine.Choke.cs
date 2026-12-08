@@ -136,22 +136,15 @@ namespace AtmosphereOverhaul.Simulation
             return changed;
         }
 
-                private float UpdateChoke(float[] p, float[] rhs, float[] beta, float h, float dt, float toPascals, float k)
-        {
-            return UpdateChokeWithInputs(p, rhs, beta, h, dt, toPascals, k, null, null, null, null);
-        }
-
-        // Detached developer probes can supply inputs without changing climate or live velocity fields.
-        private float UpdateChokeWithInputs(float[] p, float[] rhs, float[] beta, float h, float dt, float toPascals, float k,
-            float? ambientOverride, float[] vxOverride, float[] vzOverride, float[] temperatureOverride)
+        private float UpdateChoke(float[] p, float[] rhs, float[] beta, float h, float dt, float toPascals, float k)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.ChokeUpdate))
             {
             if (!chokeActive || enclosureOf == null) return 0f;
-            float[] vx = vxOverride ?? VelocityX.Read, vz = vzOverride ?? VelocityZ.Read, t = temperatureOverride ?? Temperature.Read;
+            float[] vx = VelocityX.Read, vz = VelocityZ.Read, t = Temperature.Read;
             float changed = ReconcileChokeReset(rhs, beta, h, vx, vz);
             EnsureChokeCandidates();
-            float ambient = Mathf.Max(0f, ambientOverride ?? AmbientSurfacePressurePa);
+            float ambient = Mathf.Max(0f, AmbientSurfacePressurePa);
             bool any = false;
             int[] cand = chokeCandidate;
             for (int n = 0; n < cand.Length; n++)

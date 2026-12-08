@@ -53,6 +53,7 @@ namespace AtmosphereOverhaul.Simulation
             if (B03bLiveOwned) B03bNeed(GuardedPortRequest("B03B_LIVE")=="1" && GuardedPortRequest("B03B_OBSERVE")=="1"
                 && matrixTraceSolve!=null && AmbientSurfacePressurePa==B03bLiveAmbientPa,"live observation ownership");
             if (GuardedPortRequest("B03B_OBSERVE")!="1" || matrixTraceSolve==null) return;
+            B03bNeed(GuardedPortRequest("B03B_MANUFACTURED")=="0","retired manufactured probe; use verified checkpoint");
             B03bNeed(b03bObservation==null && matrixTraceSolve.SolvesStarted==1 && !DynamicGuardedRequested
                 && GuardedPortRequest("GUARDED_PORT")=="0" && GuardedPortRequest("OPERATION")=="run"
                 && GuardedPortRequest("FIXTURE")=="C" && GuardedPortRequest("SCENARIO")=="Default"
@@ -60,7 +61,6 @@ namespace AtmosphereOverhaul.Simulation
                 && GuardedPortRequest("PROFILE")=="Off" && GuardedPortRequest("MATRIX_TRACE")=="1"
                 && string.Equals(GuardedPortRequest("BASE_SHA256"),"66b7e4f32d1ccbb551b5ee71f099701c84c7a99950fea5e7654b037592af0b5d",StringComparison.OrdinalIgnoreCase)
                 && (B03bLiveOwned ? GuardedPortRequest("DUCT_PRESSURE_PA")=="1" && GuardedPortRequest("LOBE_PRESSURE_DIFFERENCE_PA")=="1600"
-                    && GuardedPortRequest("B03B_MANUFACTURED")=="0"
                     : GuardedPortRequest("DUCT_PRESSURE_PA")=="200" && GuardedPortRequest("LOBE_PRESSURE_DIFFERENCE_PA")=="200")
                 && (mode==ExperimentalDuctSolverMode.Legacy || mode==ExperimentalDuctSolverMode.CoupledCoarse)
                 && !ExperimentalMultiAggregateBasis && UseEnclosureDeflation && ChokeEvery==4 && DeflationEvery==8,
@@ -177,7 +177,6 @@ namespace AtmosphereOverhaul.Simulation
                 B03bNeed(c.Matches(),"terminal restoration");
                 B03bFixedTopology(o);B03bNeed(o.FixedInputs.Matches(),"fixed input changed at terminal");
                 var w=o.Writer;w.Write((byte)3);w.Write(path.ToString());w.Write(true);B03bState(w,beta,rhs);
-                B03bManufacturedProbe(o,beta,rhs,h,dt,1f/toSolver,k);
                 B03bObserveSample(4,LastSolveSweeps);w.Write((byte)255);w.Flush();
                 B03bNeed(o.Buffer.Length<=128L*1024*1024,"observation cap");
                 // Existing regression result directory is measurement-owned.

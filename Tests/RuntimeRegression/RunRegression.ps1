@@ -43,7 +43,6 @@ param(
     [switch]$E4Timing,
     [switch]$CBaseSweep,
     [switch]$B03bObserve,
-    [switch]$B03bManufactured,
     [switch]$B03bLive,
     [switch]$B03bCandidate,
     [switch]$B03bCandidateCoarse,
@@ -127,13 +126,12 @@ if ($BaseRun -or $FixtureBase) {
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
-if ($B03bManufactured -and -not $B03bObserve) { throw 'B03bManufactured requires B03bObserve.' }
 if ($B03bCandidateCoarse -and -not $B03bCandidate) { throw 'B03bCandidateCoarse requires B03bCandidate.' }
 if ($B03bWeightedJacobi -and (-not $B03bCandidate -or -not $PSBoundParameters.ContainsKey('JacobiSweeps') -or $JacobiSweeps -ne 23)) { throw 'WeightedJacobi23 requires explicit candidate JacobiSweeps 23.' }
 if ($B03bTransport -and (-not $B03bLive -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi) -or $B03bCandidateFault -ne 'None' -or ($B03bCandidate -and -not $B03bCandidateCoarse))) { throw 'B03bTransport requires matched SOR24 or WeightedJacobi23, candidate coarse ON, no faults.' }
 if ($B03bCandidateFault -ne 'None' -and (-not $B03bCandidate -or -not $B03bCandidateCoarse -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi) -or $B03bTransport)) { throw 'B03bCandidateFault requires coarse-enabled SOR24 or WeightedJacobi23; no transport.' }
-if ($B03bLive -and -not $B03bCandidate -and (-not $B03bObserve -or $B03bManufactured)) { throw 'B03bLive requires observation without manufactured probe.' }
-if ($B03bCandidate -and (-not $B03bLive -or $B03bObserve -or $B03bManufactured -or $PrepareFixture -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 1 -or ($LobePressureDifferencePa -ne 1600 -and ($LobePressureDifferencePa -ne 200 -or -not $B03bCandidateCoarse -or $B03bTransport -or $B03bCandidateFault -ne 'None' -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi))) -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) {
+if ($B03bLive -and -not $B03bCandidate -and -not $B03bObserve) { throw 'B03bLive requires observation.' }
+if ($B03bCandidate -and (-not $B03bLive -or $B03bObserve -or $PrepareFixture -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 1 -or ($LobePressureDifferencePa -ne 1600 -and ($LobePressureDifferencePa -ne 200 -or -not $B03bCandidateCoarse -or $B03bTransport -or $B03bCandidateFault -ne 'None' -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and -not $B03bWeightedJacobi))) -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) {
     throw 'B03bCandidate requires isolated normalized C RhsOnly projection; no other probes.'
 }
 if ($B03bObserve -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'Default' -or $Solver -notin @('Legacy','CoupledCoarse') -or -not $MatrixTrace -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $NativeProbe -ne 'None' -or $E4Timing -or $CBaseSweep -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or ($PSBoundParameters.ContainsKey('JacobiSweeps') -and $JacobiSweeps -ne 23) -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($B03bLive -and ($DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1600)) -or (-not $B03bLive -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) {
@@ -293,7 +291,6 @@ try {
         if ($E4Timing) { $launch['e4Timing'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B03bObserve) { $launch['b03bObserve'] = $true }
-        if ($B03bManufactured) { $launch['b03bManufactured'] = $true }
         if ($B03bLive) { $launch['b03bLive'] = $true }
         if ($B03bTransport) { $launch['b03bTransport'] = $true }
         if ($B03bWeightedJacobi) { $launch['b03bWeightedJacobi'] = $true }
@@ -318,7 +315,8 @@ try {
         $vals['E4_TIMING'] = $(if ($E4Timing) { '1' } else { '0' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
         $vals['B03B_OBSERVE'] = $(if ($B03bObserve) { '1' } else { '0' })
-        $vals['B03B_MANUFACTURED'] = $(if ($B03bManufactured) { '1' } else { '0' })
+        # Retired probe: keep the reserved protocol field explicitly disabled.
+        $vals['B03B_MANUFACTURED'] = '0'
         $vals['B03B_LIVE'] = $(if ($B03bLive) { '1' } else { '0' })
         $vals['B03B_TRANSPORT'] = $(if ($B03bTransport) { '1' } else { '0' })
         $vals['B03B_WEIGHTED_JACOBI'] = $(if ($B03bWeightedJacobi) { '1' } else { '0' })

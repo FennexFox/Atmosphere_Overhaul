@@ -92,4 +92,34 @@ class TestNominal(unittest.TestCase):
         check_normalized_initial(h,p,nominal=True)
         with self.assertRaises(ValueError):check_normalized_initial(h,p)
 
+class TestClosureIsolation(unittest.TestCase):
+    def test_regression_partial_layout(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[2]/'1.6/Source/AtmosphereOverhaul'
+        live=list((root/'Regression/B03b').glob('*.B03b*.cs'))
+        self.assertEqual(len(live),7)
+        self.assertFalse(list((root/'Simulation').glob('*.B03b*.cs')))
+        self.assertFalse(list((root/'RimWorld').glob('*.B03b*.cs')))
+        self.assertFalse(list(root.rglob('LocalAtmosphereEngine.B03bManufactured.cs')))
+    def test_retired_native_override(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[2]/'1.6/Source/AtmosphereOverhaul'
+        choke=(root/'Simulation/LocalAtmosphereEngine.Choke.cs').read_text(encoding='utf-8-sig')
+        observation=(root/'Regression/B03b/LocalAtmosphereEngine.B03bObservation.cs').read_text(encoding='utf-8-sig')
+        self.assertNotIn('UpdateChokeWithInputs',choke)
+        self.assertIn('ReconcileChokeReset(rhs, beta, h, vx, vz)',choke)
+        self.assertIn('retired manufactured probe',observation)
+        self.assertNotIn('B03bManufacturedProbe',observation)
+    def test_retired_command(self):
+        import subprocess, sys
+        from pathlib import Path
+        folder=Path(__file__).resolve().parent
+        result=subprocess.run([sys.executable,'-B',str(folder/'run_b03b_baseline.py'),
+            '--fixture-base','unused','--manufactured-choke'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2)
+        self.assertIn('unrecognized arguments: --manufactured-choke',result.stderr)
+        launcher=(folder/'RunRegression.ps1').read_text(encoding='utf-8-sig')
+        self.assertNotIn('$B03bManufactured',launcher)
+        self.assertIn("$vals['B03B_MANUFACTURED'] = '0'",launcher)
+
 if __name__=='__main__':unittest.main()

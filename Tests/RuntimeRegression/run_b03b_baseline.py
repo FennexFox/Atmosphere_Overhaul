@@ -27,26 +27,25 @@ EXPECTED = {
     'Tests/RuntimeRegression/screen_b03b_pretransport.py': 'c4f145ca7fb28b6debb4261f0c6a50aba11663fb',
     'Tests/RuntimeRegression/test_b03b_transport.py': 'c69c038f4512243cb83d439a2352b71f3b723255',
     'Tests/RuntimeRegression/inspect_b03b_transport.py': '70f405872f55946ea9bd9ee7a29d58678bd556a2',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bTransport.cs': '7c91ef598722cedb990320f053451c2d01cf64a5',
-    '1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.B03bTransport.cs': '48e08ba537c98873ea07c5aea47b7596c24998bd',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/LocalAtmosphereEngine.B03bTransport.cs': '7c91ef598722cedb990320f053451c2d01cf64a5',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/AtmosphereMapComponent.B03bTransport.cs': '48e08ba537c98873ea07c5aea47b7596c24998bd',
     'Tests/RuntimeRegression/test_b03b_rollback.py': 'bdf21466859eefe9b506872f827add5abafc77be',
     'Tests/RuntimeRegression/inspect_b03b_rollback.py': '3ba7b3442e55f3a9360e997dd75752ef9e5102c2',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bRollback.cs': '6d09d656b4fa7f3c3ef1270a459fc9f97585c93b',
-    'Tests/RuntimeRegression/test_b03b_candidate.py': 'd606d2d275a0339fa8e72ea77d73c98ef6ea17a6',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/LocalAtmosphereEngine.B03bRollback.cs': '6d09d656b4fa7f3c3ef1270a459fc9f97585c93b',
+    'Tests/RuntimeRegression/test_b03b_candidate.py': '97a05419cf65ee9298f0290f3adab3e1709c06bc',
     'Tests/RuntimeRegression/inspect_b03b_candidate.py': '69ce06d516e93ef127515bac4bc53cd8dd179a36',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bCandidate.cs': '5a1992db7d2605b00aaf82aaebc15817ccf7db26',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/LocalAtmosphereEngine.B03bCandidate.cs': '5a1992db7d2605b00aaf82aaebc15817ccf7db26',
     'Tests/RuntimeRegression/test_b03b_live_projection.py': '4a78ae32f8feed21c854f90233c515fd489e6a88',
     'Tests/RuntimeRegression/inspect_b03b_live.py': '9fc9b05bb7ff9f6b90b55a738a74f103e78d6beb',
-    '1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.B03bLive.cs': 'ad2fe04698e6f5174ba77bdb01e35355c1d265f6',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bLive.cs': '3d00afc770be33399824738cbc7aab2a6036da3b',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/AtmosphereMapComponent.B03bLive.cs': 'ad2fe04698e6f5174ba77bdb01e35355c1d265f6',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/LocalAtmosphereEngine.B03bLive.cs': '3d00afc770be33399824738cbc7aab2a6036da3b',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Ducts.cs': '5ac06326fd6955c97e0fcee6b54c72d3663f5c38',
     '1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.Regression.cs': 'b684f9fae42b8ce749c13f78678be0df4e6acb2a',
     '1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.RegressionFixture.cs': '5a02431fa68c71167d26eebce2146665351e524e',
     '1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.cs': 'c7a532742c0bb00cea38595d39a8ae9ab3de1664',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bManufactured.cs': '0f41cb5e48734645f17facb578d3fb51406c0d1a',
     'Tests/RuntimeRegression/inspect_b03b_manufactured.py': '7e5c3a4acb63013cd8c71eee88116b5ca73c1742',
     'Tests/RuntimeRegression/test_b03b_manufactured.py': '908d4a971ddc9accaa8fd309ac1c5f69d346f946',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.B03bObservation.cs': 'e17f38cd375b5ef6e7022cddbb69af5c31e53379',
+    '1.6/Source/AtmosphereOverhaul/Regression/B03b/LocalAtmosphereEngine.B03bObservation.cs': '7f7af2749a20f6c75872f4488537eac6e1b8ba77',
     'Tests/RuntimeRegression/inspect_b03b_observation.py': '32555d55582aa1b78c60ce226a5ddcc250374daa',
     'Tests/RuntimeRegression/test_b03b_observation.py': 'a69e63366779c9fc242263e82d953ade5965961e',
     'Tests/RuntimeRegression/inspect_b03b_baseline.py': '207bd7a313d5e2f84d77dcb486266a41ec324009',
@@ -60,7 +59,7 @@ EXPECTED = {
     'Tests/DynamicGuardedSolve/DynamicGuardedSolve.Tests.csproj': '6c1ee74f5160aa22f0c762dffdab53256d2c5f5e',
     '1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.cs': '157b575f5bb06cdbfc026ae187a58122a8c5e822',
     '1.6/Source/AtmosphereOverhaul/Simulation/DynamicOperatorEpoch.cs': 'a9cf6686679b396df97a4178ffe292ef3eaae2a5',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Choke.cs': 'b2cc4a725639e30492ae88e4cca9c8aa5e2cddf7',
+    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Choke.cs': '595413a68348ef2bab7eb14412b9dc5c9235ad29',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Compressible.cs': 'f6c04db9ac6b35dd635803a144bd3a2bd2d763a6',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.GuardedPortBlock.cs': '75e94468ff9483434923da274f0308f706661ea9',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.CoupledDucts.cs': '2c877ea30dfdf835045cdb1f35a4e129fa2b079b',
@@ -68,7 +67,7 @@ EXPECTED = {
     '1.7/Source/AtmosphereOverhaul.csproj': 'dc029d9446b01f3f59f3e3860fb356b1e6e91f24',
     '1.7/Source/GlobalEngine/GlobalEngine.csproj': '39149343eaeda177b48cf95bd2989dd94c823fd7',
     '1.6/Source/AtmosphereOverhaul/AtmosphereOverhaul.csproj': 'd10e6c16c86ce782c607234d1c845b49dc4374f1',
-    'Tests/RuntimeRegression/RunRegression.ps1': '0921cf0fb61dbe0c9d764880202ae7dd3d193827',
+    'Tests/RuntimeRegression/RunRegression.ps1': '775e4cc36ec5711e481edd0e87d618673be62817',
     'Tests/RuntimeRegression/inspect_run.py': '943f9301199c481be6412bd8fa2955e3a8d88694',
     'Tests/RuntimeRegression/export_regression.py': '0ea0789ba9e14767f1cb39943b02634ab6f6cdd8',
     'Tests/RuntimeRegression/ExportRegression.ps1': 'b08496e98ebd6c2403c67f4692fda91cab1a680b',
@@ -152,7 +151,6 @@ def main():
     ap.add_argument('--game-dir', default=r'C:\Program Files (x86)\Steam\steamapps\common\RimWorld')
     ap.add_argument('--build-manifest')
     ap.add_argument('--observe-choke', action='store_true', help='collect bounded B03b observer evidence; no candidate')
-    ap.add_argument('--manufactured-choke', action='store_true', help='also run the detached low-pressure choke/reset control; no candidate')
     ap.add_argument('--live-choke', action='store_true', help='one isolated low-pressure solve per arm; deliberate stop before gradient/transport')
     ap.add_argument('--nominal-no-op', action='store_true', help='two normal-ambient fixed-operator candidate controls; no transport')
     ap.add_argument('--candidate-projection', action='store_true', help='four isolated DynamicGuardedSolve Native projections')
@@ -173,20 +171,19 @@ def main():
         if a.candidate_transport:ap.error('weighted transport has its own single-arm matrix')
         a.candidate_transport=True
     if a.nominal_no_op:
-        if a.candidate_projection or a.candidate_rollback or a.candidate_transport or a.live_choke or a.observe_choke or a.manufactured_choke:
+        if a.candidate_projection or a.candidate_rollback or a.candidate_transport or a.live_choke or a.observe_choke:
             ap.error('nominal no-op mode is exclusive')
         a.candidate_projection=True
     candidate=a.candidate_projection or a.candidate_rollback
-    if a.candidate_transport and (candidate or a.live_choke or a.observe_choke or a.manufactured_choke):ap.error('transport mode is exclusive')
-    if candidate and (a.live_choke or a.observe_choke or a.manufactured_choke or (a.candidate_projection and a.candidate_rollback)):ap.error('candidate modes are exclusive')
-    if a.live_choke and a.manufactured_choke:ap.error('live and manufactured probes are mutually exclusive')
-    if a.manufactured_choke or a.live_choke:a.observe_choke=True
+    if a.candidate_transport and (candidate or a.live_choke or a.observe_choke):ap.error('transport mode is exclusive')
+    if candidate and (a.live_choke or a.observe_choke or (a.candidate_projection and a.candidate_rollback)):ap.error('candidate modes are exclusive')
+    if a.live_choke:a.observe_choke=True
     repo=Path(__file__).resolve().parents[2]
     output=Path(a.output_dir).resolve()
     need(output != repo and repo not in output.parents, 'output must be outside repo')
     output.mkdir(parents=True, exist_ok=True)
-    folder=Path(tempfile.mkdtemp(prefix=('AO-phase35-b03b-nominal-no-op-' if a.nominal_no_op else 'AO-phase35-b03b-weighted-jacobi-projection-' if a.weighted_jacobi_projection else 'AO-phase35-b03b-weighted-jacobi-transport-' if a.weighted_jacobi_transport else 'AO-phase35-b03b-candidate-transport-' if a.candidate_transport else 'AO-phase35-b03b-weighted-jacobi-rollback-' if a.weighted_jacobi_rollback else 'AO-phase35-b03b-candidate-rollback-' if a.candidate_rollback else 'AO-phase35-b03b-candidate-projection-' if a.candidate_projection else 'AO-phase35-b03b-live-projection-' if a.live_choke else 'AO-phase35-b03b-manufactured-' if a.manufactured_choke else 'AO-phase35-b03b-observation-' if a.observe_choke else 'AO-phase35-b03b-baseline-')+dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ-'),dir=output))
-    result={'schema':'ao.b03b-baseline-bundle.v1','status':'NOT_RUN','candidate':'NOT_RUN','arms':[],'observeChoke':a.observe_choke,'manufacturedChoke':a.manufactured_choke,'liveChoke':a.live_choke,'candidateProjection':a.candidate_projection,'candidateRollback':a.candidate_rollback,'candidateTransport':a.candidate_transport}
+    folder=Path(tempfile.mkdtemp(prefix=('AO-phase35-b03b-nominal-no-op-' if a.nominal_no_op else 'AO-phase35-b03b-weighted-jacobi-projection-' if a.weighted_jacobi_projection else 'AO-phase35-b03b-weighted-jacobi-transport-' if a.weighted_jacobi_transport else 'AO-phase35-b03b-candidate-transport-' if a.candidate_transport else 'AO-phase35-b03b-weighted-jacobi-rollback-' if a.weighted_jacobi_rollback else 'AO-phase35-b03b-candidate-rollback-' if a.candidate_rollback else 'AO-phase35-b03b-candidate-projection-' if a.candidate_projection else 'AO-phase35-b03b-live-projection-' if a.live_choke else 'AO-phase35-b03b-observation-' if a.observe_choke else 'AO-phase35-b03b-baseline-')+dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ-'),dir=output))
+    result={'schema':'ao.b03b-baseline-bundle.v1','status':'NOT_RUN','candidate':'NOT_RUN','arms':[],'observeChoke':a.observe_choke,'manufacturedChoke':False,'liveChoke':a.live_choke,'candidateProjection':a.candidate_projection,'candidateRollback':a.candidate_rollback,'candidateTransport':a.candidate_transport}
     if a.nominal_no_op:result['nominalNoOp']=True
     if a.weighted_jacobi_projection:result['weightedJacobiProjection']=True
     if a.weighted_jacobi_rollback:result['weightedJacobiRollback']=True
@@ -253,7 +250,6 @@ def main():
             else:cmd+=['-MatrixTrace']
             if sweeps==23: cmd+=['-JacobiSweeps','23']
             if a.observe_choke: cmd+=['-B03bObserve']
-            if a.manufactured_choke: cmd+=['-B03bManufactured']
             if a.live_choke: cmd+=['-B03bLive']
             if a.candidate_transport:
                 cmd+=['-B03bTransport']
@@ -306,19 +302,11 @@ def main():
                 proof=root/'result/b03b-observation.bin'
                 from inspect_b03b_observation import CAP
                 need(proof.stat().st_size<=CAP,'observer file cap')
-                capture={} if a.manufactured_choke else None
                 launch=json.loads((root/'launcher.json').read_text(encoding='utf-8-sig'))
                 trace=json.loads((root/'result/matrix-trace.json').read_text(encoding='utf-8-sig'))
-                obs=inspect_observation(proof.read_bytes(),launch,trace,capture=capture)
+                obs=inspect_observation(proof.read_bytes(),launch,trace)
                 need(obs['runId']==new[0] and obs['solver']==solver and obs['sweeps']==sweeps,'observation arm mismatch')
                 dump(folder/f'{solver}-{sweeps}-observation.json',obs)
-                if a.manufactured_choke:
-                    from inspect_b03b_manufactured import inspect_manufactured
-                    manufactured=root/'result/b03b-manufactured.bin'
-                    need(manufactured.stat().st_size<=CAP,'manufactured file cap')
-                    report=inspect_manufactured(manufactured.read_bytes(),capture['header'],capture['state'],launch)
-                    need(report.get('resetReconciled') is True and not report['forcedResetDefectReproduced'],'expected v2 reset reconciliation evidence')
-                    dump(folder/f'{solver}-{sweeps}-manufactured.json',report)
         result['status']='COLLECTED'
     except Exception as ex:
         result['error']=str(ex); result['status']='INCOMPLETE' if result['arms'] else 'NOT_RUN'; print(str(ex),file=sys.stderr)
@@ -366,11 +354,6 @@ def main():
                         observed=inspect_observed_export(folder/'runtime.zip',expected=result)
                         dump(folder/'observation-metrics.json',observed)
                         result['status']='OBSERVATIONS_COLLECTED'
-                        if a.manufactured_choke:
-                            from inspect_b03b_manufactured import inspect_manufactured_export
-                            manufactured=inspect_manufactured_export(folder/'runtime.zip',observed)
-                            dump(folder/'manufactured-metrics.json',manufactured)
-                            result['status']='MANUFACTURED_COLLECTED'
                     else:result['status']='BASELINE_COLLECTED'
             except Exception as ex:
                 result['exportError']=str(ex); result['status']='INCOMPLETE'; print(str(ex),file=sys.stderr)
@@ -389,9 +372,9 @@ def main():
         with zipfile.ZipFile(archive,'x',zipfile.ZIP_DEFLATED) as z:
             for p in files:z.write(p,p.relative_to(folder).as_posix())
             z.writestr('manifest.json',json.dumps(index,indent=2)+'\n')
-        print('B03b nominal no-op:' if a.nominal_no_op else 'B03b weighted Jacobi projection:' if a.weighted_jacobi_projection else 'B03b weighted Jacobi transport:' if a.weighted_jacobi_transport else 'B03b candidate transport:' if a.candidate_transport else 'B03b weighted Jacobi rollback:' if a.weighted_jacobi_rollback else 'B03b candidate rollback:' if a.candidate_rollback else 'B03b candidate projection:' if a.candidate_projection else 'B03b live projection:' if a.live_choke else 'B03b manufactured:' if a.manufactured_choke else 'B03b observation:' if a.observe_choke else 'B03b baseline:',result['status'],'\nEvidence:',archive,flush=True)
+        print('B03b nominal no-op:' if a.nominal_no_op else 'B03b weighted Jacobi projection:' if a.weighted_jacobi_projection else 'B03b weighted Jacobi transport:' if a.weighted_jacobi_transport else 'B03b candidate transport:' if a.candidate_transport else 'B03b weighted Jacobi rollback:' if a.weighted_jacobi_rollback else 'B03b candidate rollback:' if a.candidate_rollback else 'B03b candidate projection:' if a.candidate_projection else 'B03b live projection:' if a.live_choke else 'B03b observation:' if a.observe_choke else 'B03b baseline:',result['status'],'\nEvidence:',archive,flush=True)
         shutil.rmtree(folder)
-    return 0 if result['status'] in ('NOMINAL_NO_OP_COLLECTED','BASELINE_COLLECTED','OBSERVATIONS_COLLECTED','MANUFACTURED_COLLECTED','LIVE_PROJECTIONS_COLLECTED','CANDIDATE_PROJECTIONS_COLLECTED','WEIGHTED_JACOBI_PROJECTIONS_COLLECTED','NATIVE_ROLLBACK_COLLECTED','WEIGHTED_JACOBI_ROLLBACK_COLLECTED','NATIVE_TRANSPORT_COLLECTED','WEIGHTED_JACOBI_TRANSPORT_COLLECTED') else 1
+    return 0 if result['status'] in ('NOMINAL_NO_OP_COLLECTED','BASELINE_COLLECTED','OBSERVATIONS_COLLECTED','LIVE_PROJECTIONS_COLLECTED','CANDIDATE_PROJECTIONS_COLLECTED','WEIGHTED_JACOBI_PROJECTIONS_COLLECTED','NATIVE_ROLLBACK_COLLECTED','WEIGHTED_JACOBI_ROLLBACK_COLLECTED','NATIVE_TRANSPORT_COLLECTED','WEIGHTED_JACOBI_TRANSPORT_COLLECTED') else 1
 
 
 if __name__=='__main__':
