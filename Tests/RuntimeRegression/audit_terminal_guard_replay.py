@@ -2,6 +2,7 @@
 import argparse, copy, json, math, struct
 from pathlib import Path
 from inspect_frozen_pressure import load
+from inspect_frozen_coupled import inspect_root as inspect_coupled
 from terminal_projection_reference import verify_terminal
 from frozen_schedule import post_smooth
 from audit_schedule_native import verify_export
@@ -32,6 +33,9 @@ def audit(root):
     for item in load(root/'manifest.json')['runs']:
         run=root/item['runId'];launch=load(run/'launcher.json')
         if not post_smooth(launch):continue
+        # The scalar certificate assumes closed supports and a validated
+        # operator. File hashes alone cannot establish either condition.
+        inspect_coupled(run)
         s=load(run/'result'/'frozen-coupled.json')['snapshots'][-2];q=copy.deepcopy(s);q['stage']='terminal'
         ids={r[0] for r in s['duct']};i=next(j for j,c in enumerate(s['ports']) if c in ids); y=s['Y'];p=s['portPressure'];sc=s['paPerUnit']
         for kind,extra,h in [('isolated',[],0.),('duct',[-s['F0'][i],-y[i][0]*p[0],-y[i][1]*p[1]],y[i][i])]:

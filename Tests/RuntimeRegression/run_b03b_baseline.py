@@ -69,7 +69,8 @@ EXPECTED = {
     '1.6/Source/AtmosphereOverhaul/AtmosphereOverhaul.csproj': 'd10e6c16c86ce782c607234d1c845b49dc4374f1',
     'Tests/RuntimeRegression/RunRegression.ps1': '775e4cc36ec5711e481edd0e87d618673be62817',
     'Tests/RuntimeRegression/inspect_run.py': '943f9301199c481be6412bd8fa2955e3a8d88694',
-    'Tests/RuntimeRegression/export_regression.py': '0ea0789ba9e14767f1cb39943b02634ab6f6cdd8',
+    # PR #3 packaging-only amendment; see EXPORT.md. Native pins unchanged.
+    'Tests/RuntimeRegression/export_regression.py': '616500b0971050fdd98a92c3223fc8ca813db31e',
     'Tests/RuntimeRegression/ExportRegression.ps1': 'b08496e98ebd6c2403c67f4692fda91cab1a680b',
 }
 EXCLUDES = ['.', ':(exclude,glob)**/bin/**', ':(exclude,glob)**/obj/**',

@@ -33,7 +33,9 @@ runs, and `-IncludeTrackedDiff` to share the recorded tracked source diff.
 Selection uses the launcher and run identity marker, not folder mtime.
 Preparations are excluded. By default latest means latest per solver, scenario,
 and matching fixture/profile/geometry/schedules/pressure/measurement settings;
-this avoids silently merging different `Default` experiments. It may hide an
+this includes C-base, B03b observation/live/transport, weighted Jacobi,
+dynamic candidate/coarse/fault and the historical manufactured flag. This
+avoids silently merging different `Default` experiments. It may hide an
 older failure or repeat of the same settings: use `-AllRuns` or explicit IDs
 when investigating failures or repeatability. Aborted and known failed runs
 remain eligible, and can be the latest result. Incomplete or unreadable windows
@@ -82,3 +84,18 @@ identity, per-arm reports and hashes. See [B03b closure](../../dev-docs/plan/pha
 for accepted archive identifiers. This is not the same schema as a single
 `export_regression.py` runtime export. Preserve failed/incomplete runs and
 never relabel them completed. Raw DLL/save bytes are not included by default.
+
+
+### PR #3 packaging-only verification amendment
+
+The original closure checkpoint `a7d382eb3684911c60eeefe24aeeca0dce3cc62b` used
+exporter blob `0ea0789ba9e14767f1cb39943b02634ab6f6cdd8`.
+The review follow-up extends default selection keys to retain distinct
+experiment arms. The collector's exporter pin is updated to the exact new
+blob; all Native, build, launcher and validator pins and branch/fixture gates
+remain unchanged. The collector already supplies explicit run IDs and
+`--all-runs`, so this amendment does not change its selection semantics,
+archive schema, or existing B03b-v1 Native protocol. Historical results and
+source snapshots are not rewritten or claimed to be rerun. For exact historical
+reproduction use the original checkpoint on the required branch (e.g. a
+separate clone); for new collection retain all current preflight gates.

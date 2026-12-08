@@ -576,6 +576,11 @@ The `B03B_MANUFACTURED` protocol field is reserved and explicitly set to zero.
 
 Use the [B04 handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
 for the exact fixture identity, build checks, managed/Python suites and modes.
-The collector pins source blobs to the reviewed implementation; update them
-only with an explicit new verification protocol. Do not run on an ordinary save.
+The collector requires the checked-out branch
+`feat/phase35-a-atmospheric-correction` (not `develop`, a B04 branch, or a
+detached HEAD), even when all source blobs match. It pins source blobs to
+the reviewed implementation plus the packaging-only PR #3 amendment described
+in [EXPORT.md](EXPORT.md). Use the original PR checkpoint for exact historical
+tool reproduction. Change other pins or the branch restriction only under an
+explicit new verification protocol. Do not run on an ordinary save.
 All six post-cleanup Native arms passed; historical archive readers are retained.
