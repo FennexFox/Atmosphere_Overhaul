@@ -1,5 +1,7 @@
 # B03b — Native dynamic candidate projection protocol
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: implementation and offline tests; RW17 compile, Native candidate,
 Native fault injection and transport NOT RUN. 0022 criteria unchanged.
 

@@ -1,5 +1,7 @@
 # 08g: opt-in native frozen post-smoothing experiment
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 08b–08f selected 4/12/20 as a discovery candidate, not a universal schedule.
 The alternative improved all six native-input offline comparisons against
 Legacy's original 8/16/24 schedule, but only three of four synthetic SPD cases.

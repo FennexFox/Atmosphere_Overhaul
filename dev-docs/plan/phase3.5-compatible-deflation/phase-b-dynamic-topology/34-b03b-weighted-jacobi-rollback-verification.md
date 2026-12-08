@@ -1,5 +1,7 @@
 # B03b — WeightedJacobi23 Native rollback verification (0034)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 ## Evidence and provenance
 
 Reviewed developer-run archive `AO-phase35-b03b-weighted-jacobi-rollback-20261208T023303Z-m3r_1hqs.zip`.

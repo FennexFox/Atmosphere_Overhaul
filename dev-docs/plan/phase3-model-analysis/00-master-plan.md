@@ -1,5 +1,7 @@
 # Phase 3.5-0 — model reconstruction before numerical changes
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: historical static-analysis closure. Scoped Phase 3.5-0 static
 analysis and verification design complete. The NOT RUN entries below are
 retained as the original closure snapshot, not the current implementation status.

@@ -1,5 +1,7 @@
 # Phase 3.5-A — 08a frozen roundoff history instrumentation
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: implementation / manufactured Python tests. Native build and clean matched capture required. This increment is observational and does not change solver arithmetic, dispatch, thresholds or defaults. It is separate from the 07c/07d runtime closure.
 
 ## Restricted proof domain

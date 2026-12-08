@@ -1,5 +1,7 @@
 # B02 — coefficient epoch contract and manufactured transition reference
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: implementation prepared; independent Python fixture preview PASS 4/4;
 source-linked managed tests NOT RUN; Native NOT RUN. No solver dispatch or
 algorithm change, no C reopening, no production promotion.

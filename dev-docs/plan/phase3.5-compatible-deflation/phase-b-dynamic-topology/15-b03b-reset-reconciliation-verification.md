@@ -1,5 +1,7 @@
 # B03b — Reset reconciliation verification (2026-12-08)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 ## Disposition
 
 PASS for the frozen detached manufactured v2 reset control in all four

@@ -1,5 +1,7 @@
 # Phase 3.5-C — stationary base coupling comparison
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: offline study only. Follows the [C gate](../../02-regression-matrix.md).
 No production algorithm or native stiffness change; E4 stays concluded as a
 measurement milestone. Compatible packed SOR, assembly reuse and diagnostic

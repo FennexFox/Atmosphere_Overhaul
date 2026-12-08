@@ -1,9 +1,38 @@
 # Phase 3.5 — progress and handoff
 
-Status snapshot: 2026-12-07. Read this file, the [master plan](00-master-plan.md),
+Status snapshot: 2026-12-08. Read this file, the [master plan](00-master-plan.md),
 and the [regression matrix](02-regression-matrix.md) before changing solver code.
 
-## Revision and evidence identities
+## Current status / next action
+
+**B03b CLOSED within bounded scope, post-cleanup Native regression PASS.**
+The final cleanup evidence was collected with local HEAD
+`3d4697b1984377d0611f53eee74175b263793015` and the reviewed 0042 working-tree
+changes. This is a launch revision, not the hash of the final closure commit.
+The verified code/evidence checkpoint before cleanup is
+`b5d346c7fcc18dfc6fb76513a9f3e79d6496e252`. Final cleanup and documentation
+must be committed before starting B04; do not infer a remote push.
+
+Read in order:
+
+1. [B03b closure report](phase-b-dynamic-topology/43-b03b-closure.md)
+2. [B03b technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
+3. [B04 standalone handoff](phase-b-dynamic-topology/45-b04-handoff.md)
+4. [Repository documentation/cleanup audit](phase-b-dynamic-topology/46-b03b-document-audit.md)
+
+SOR24 and WeightedJacobi23 (2/3) pass bounded fixed-topology projection,
+coarse-ON transaction rollback, one passive cycle and nominal no-op gates.
+Unit Jacobi23 remains quality HOLD. Actual live X changes were verified;
+nonzero live RHS, Z/sky changes, inter-step topology, general affine F0,
+nozzle, long trajectories and species/energy accounting remain open.
+B04/B05/B06 and D NOT RUN; Phase 4 remains blocked. C remains closed and
+Legacy default. Original AO_Test/exact 31-cell reproduction excluded by
+owner decision; generalized R01 remains. Common C#/WebGPU relocation separate.
+
+All subsequent sections of this file are chronological evidence snapshots,
+not current instructions. Use the latest handoff for commands and paths.
+
+## Historical revision and evidence identities (C/E4)
 
 - Origin `feat/phase35-a-atmospheric-correction` was last observed at
   `e70aad125435fd2f174712deca6de2d3def732fa` (cleaned counterpart of
@@ -23,19 +52,6 @@ and the [regression matrix](02-regression-matrix.md) before changing solver code
   No independent whole-map dump or Player.log in those archives.
 - E4: `29cd98bbdefb6c214df98849f6f0f2a46b54a5d2`, 19/19 runs; see
   [results](evidence/E4/22-e4-performance-results.md). E4 is closed.
-
-## Current status / next action
-
-Phase 3.5-C is COMPLETE within the agreed frozen passive scope as of
-2026-12-07. Developer-reported source-linked managed run: 29/29 passed,
-including eight independent full-system no-coarse reference cases. See
-[27](phase-c-base-coupling/experiments/27-c-closure.md) for the reported
-numeric output and unchanged acceptance criteria. No further C runs are
-required by the agreed gates. Next: commit the verified C implementation
-and tests separately from the documentation closure, excluding generated
-bin/obj, then begin B by auditing the dynamic coefficient and topology
-update order. B runtime gates remain NOT RUN. Keep Legacy default and
-production promotion blocked. The final commit identity is not yet known.
 
 ## C implementation and experiment history
 
@@ -590,3 +606,20 @@ repository-wide document audit/update, standalone technical summary and
 handoff, cleanup inventory and implementation, post-cleanup verification,
 logical commits. Unit Jacobi HOLD, C closed, B04 not started, Legacy
 production default and separate source relocation unchanged.
+
+## B03b post-verification cleanup (0041–0042)
+
+[42 — Regression isolation and retired probe](phase-b-dynamic-topology/42-b03b-regression-isolation.md)
+records the 0041 six-arm independent replay and 0042 pending cleanup gate.
+Earlier progress entries below the current status are chronological evidence,
+not current instructions. The manufactured reset probe can be reproduced from
+the pre-cleanup checkpoint; current Python inspectors still read those archives.
+
+## 0043 closure
+
+All six post-0042 Native regression arms independently replayed; numerical
+reports identical to prior accepted reports except run IDs. See the closure
+report for exact archive and assembly identities. Remaining execution task:
+commit the verified cleanup and final documents separately, check staging and
+preserve generated/unrelated changes outside commits. No additional Native
+experiment is required for documentation-only closure.

@@ -1,5 +1,7 @@
 # Phase 3 — Matched performance baseline (Commit 06)
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: proposed measurement tooling; native profiling results NOT RUN in this
 increment. This is not a change to the pressure algorithm or default mode.
 Complete and commit the R13 documentation before rebuilding the reference DLL.

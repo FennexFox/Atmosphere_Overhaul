@@ -1,5 +1,7 @@
 # B03b nominal no-op Native controls (0037)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Scope: the final bounded B03b projection-only control, not B04 or a production
 solver change. Reuse the matched C save and normalized 1 Pa duct seed, but
 reduce the lobe difference to 200 Pa (+100/-100 Pa) and restore the 0010

@@ -1,5 +1,12 @@
 # B03b — detached native nonunit transition protocol
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
+> Historical protocol: the Native `--manufactured-choke` entry and override
+> have been retired by [0042](42-b03b-regression-isolation.md). Reproduce the
+> original experiment from the pre-cleanup checkpoint, not the current launcher.
+> The reset fix and offline evidence readers remain.
+
 ## Scope and prerequisites
 
 Increment after 11-b03b-native-observation-verification.md. Nominal C remains

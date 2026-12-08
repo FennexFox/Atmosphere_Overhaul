@@ -1,7 +1,16 @@
 # Phase 3.5-B — dynamic topology
 
-READY TO START: C closed within its frozen passive scope. Native B verification
-remains NOT RUN; no production approval. See [B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
+Current status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
+Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
+SOR24 and WeightedJacobi23 bounded PASS. B04–B06 NOT RUN, C closed and Legacy
+default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
+[B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
+B04 entry requires the reviewed closure commits; no production authorization.
+See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
+
+The following numbered entries are chronological historical evidence. Statements
+such as NOT RUN, next action, paths and old commands describe those snapshots;
+use the current handoff and latest cleanup record for runnable instructions.
 
 Original `AO_Test` / exact 31-cell replay is OUT OF SCOPE. Preserve generalized
 R01 and the controlled regression matrix; see the master plan scope amendment.
@@ -213,3 +222,14 @@ safety design before full-cycle baseline; C closed, relocation deferred.
   Python PASS. All bounded B03b experiment gates satisfied; closure
   review, repository-wide documentation and temporary-structure cleanup
   remain. No production authorization or B04 entry.
+
+- [42 — Regression isolation and retired probe](42-b03b-regression-isolation.md):
+  0041 six-arm Native independent replay, identical historical reports except
+  run IDs. 0042 removes obsolete manufactured Native inputs, groups seven
+  retained partials, preserves historical readers. 144/144 Python PASS;
+  0042 Native compile/run NOT RUN. No production approval.
+
+- [43 — B03b closure](43-b03b-closure.md): 0042 six-arm regression independently replayed, unchanged metrics; bounded B03b accepted.
+- [44 — Technical summary](44-b03b-technical-summary.md): implemented equations, transaction ownership, call graph, restrictions and residual gaps.
+- [45 — B04 handoff](45-b04-handoff.md): standalone next-agent start guide, commands, acceptance and non-goals.
+- [46 — Documentation and cleanup audit](46-b03b-document-audit.md): repository-wide inventory and dispositions.

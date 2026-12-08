@@ -1,5 +1,7 @@
 # Phase 3.5-A increment 0003 — restricted atmospheric support
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: implementation candidate, native build and runtime NOT RUN at patch
 authoring. Baseline: local E1b `e286831d086e221c4c80c99a828a836bac588e66`.
 This increment does not apply any pressure correction or change defaults.

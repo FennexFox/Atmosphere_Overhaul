@@ -1,5 +1,7 @@
 # 16 — Frozen schedule holdouts (08f)
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Scope
 
 Predeclared schedules: (8,16,24), (4,12,20), (5,13,21), (6,12,18). Each uses 24 SOR sweeps and three coarse corrections. All scheduled interventions are offline arithmetic, not native acceptance replays or timing comparisons. The strict gate stays open.

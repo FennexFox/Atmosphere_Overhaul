@@ -1,5 +1,7 @@
 # B03b — managed and RimWorld 1.7 compile gate verification
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: PASS for the 19 managed cases and the actual 1.7 game project compile,
 2026-12-07. Native runtime, actual UpdateChoke/Record fault injection, transport
 and nonlinear terminal consistency remain NOT RUN. B03 is not closed; C remains

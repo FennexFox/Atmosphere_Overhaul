@@ -1,5 +1,7 @@
 # B03b — native sweep and choke observation (before candidate arming)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: instrumentation prepared, Python synthetic checks 11/11 PASS and
 existing baseline synthetic checks 7/7 PASS in review; RW17 compile and
 instrumented Native execution NOT RUN. Prior B03b compile and four baseline

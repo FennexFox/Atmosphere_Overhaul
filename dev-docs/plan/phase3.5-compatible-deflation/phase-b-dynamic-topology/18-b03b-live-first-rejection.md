@@ -1,5 +1,7 @@
 # B03b — first low-pressure projection rejection and diagnostics
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 ## 0017 runtime disposition (2026-12-08 KST)
 
 Evidence: `AO-phase35-b03b-live-projection-20261207T235341Z-dqdpx90y.zip`

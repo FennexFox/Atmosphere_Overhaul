@@ -1,5 +1,7 @@
 # B02 managed verification — accepted within manufactured scope
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: PASS (6/6 source-linked managed cases), 2026-12-07. B03 entry
 permitted. Native B gates remain NOT RUN; C remains closed. No production
 promotion, no new physical acceptance threshold, no new game DLL or fixture.

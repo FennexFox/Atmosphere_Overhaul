@@ -1,5 +1,7 @@
 # Phase 3.5-A — expanded multi-aggregate regression window
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Baseline b1b4d58c70dbb3addf299186f81a97aaf6a399f1 (0007b).
 No numerical algorithm, group budget, tolerance, or production default
 change. Measurement-owned opt-in remains mandatory.

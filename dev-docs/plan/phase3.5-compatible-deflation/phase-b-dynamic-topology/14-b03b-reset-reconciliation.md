@@ -1,5 +1,12 @@
 # B03b — bounded choke reset reconciliation
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
+> Historical protocol: the Native `--manufactured-choke` entry and override
+> have been retired by [0042](42-b03b-regression-isolation.md). Reproduce the
+> original experiment from the pre-cleanup checkpoint, not the current launcher.
+> The reset fix and offline evidence readers remain.
+
 ## Contract and scope
 
 Record 13 confirmed a stale represented operator after forced candidate cache

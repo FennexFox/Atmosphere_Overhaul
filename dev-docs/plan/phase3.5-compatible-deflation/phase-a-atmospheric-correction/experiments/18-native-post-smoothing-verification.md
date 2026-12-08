@@ -1,5 +1,7 @@
 # 08h: native frozen post-smoothing verification
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Evidence and scope
 
 Export `AO-0008g-native-post-smoothing.zip`, SHA256

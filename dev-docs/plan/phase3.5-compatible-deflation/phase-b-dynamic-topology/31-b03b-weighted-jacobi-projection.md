@@ -1,5 +1,7 @@
 # B03b WeightedJacobi23 Native projection protocol (0031)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: implementation and offline review; new C# build, managed tests and
 Native projection NOT RUN. Based on the frozen 0022 contract and 0030 screen.
 No production approval, no weighted rollback or transport authorization.

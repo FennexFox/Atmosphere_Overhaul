@@ -1,5 +1,7 @@
 # Phase 3.5-A — 08a results and 08b restricted SOR arithmetic audit
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Evidence
 
 - Build revision `d52abf771b25bfe0aa0adc366f941a53bf8caef6`, MVID `aa295d83-47b8-42a2-a889-0fb42f296dc7`.

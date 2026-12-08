@@ -1,5 +1,7 @@
 # Duct transport and accounting boundaries
 
+> Current implementation delta (2026-12-08): Bounded B03b passive one-cycle transport is verified, not a general tracer/energy budget. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 Status: initial pressure-to-transport trace, not full gas/thermal
 conservation audit. Separate the native pressure/standard-flow convention,
 scalar mixing model, and gas manager's own state accounting.

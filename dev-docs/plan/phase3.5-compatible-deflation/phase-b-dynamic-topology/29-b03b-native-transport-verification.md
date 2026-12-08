@@ -1,5 +1,7 @@
 # B03b — reviewed limited Native transport evidence (0029)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: matched one-cycle transport 3/3 independently verified; SOR24/coarse
 ON bounded physical-compatibility gate PASS. B03b remains open for Jacobi23
 quality disposition. No production approval, no B04 entry, no Phase C reopening.

@@ -1,5 +1,7 @@
 # 07c follow-up: energy-safe stored coarse correction (experimental)
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Source base: 07c expanded regression plus guard-parity follow-up (uncommitted
 on b1b4d58). This is a new numerical change, not just instrumentation. The
 production default and the flag-off CoupledCoarse path remain unchanged.

@@ -1,5 +1,7 @@
 # B03b — Native candidate projection verification (2026-12-08)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: four structural projection proofs accepted; SOR24 quality PASS,
 Jacobi23 quality HOLD. Native rollback and full transport NOT RUN.
 B03b remains open. No change to 0022 criteria, B03a cadence or production dispatch.

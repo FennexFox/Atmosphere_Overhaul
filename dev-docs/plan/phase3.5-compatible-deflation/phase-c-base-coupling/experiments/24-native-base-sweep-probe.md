@@ -1,5 +1,7 @@
 # Phase 3.5-C — native nominal base sweep probe
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 This increment preserves the existing solver, including its .2 working-flow
 relaxation, coarse correction schedule and final flow recording. It collects
 one before/after sweep pair (before the first coarse correction) from the

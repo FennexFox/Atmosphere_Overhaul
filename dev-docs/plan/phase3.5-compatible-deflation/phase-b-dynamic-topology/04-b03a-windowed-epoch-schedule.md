@@ -1,5 +1,7 @@
 # B03a — detached epoch scheduling before Native transaction integration
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: implemented, independent exact-rational preview 4/4 PASS;
 source-linked managed 12-case suite NOT RUN; Native integration NOT RUN.
 Base remote HEAD `a538d538f8b1c18d3ee3e3797cfb0d3a4831db00` observed

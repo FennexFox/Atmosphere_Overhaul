@@ -1,5 +1,7 @@
 # B03b — isolated low-pressure projection pilot (implementation)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 2026-12-08. Implements the first **projection-only** increment following
 [16](16-b03b-live-input-screen.md). New RW17 compile and Native execution
 NOT RUN. Python synthetic suites 54/54 PASS (13 new projection tests).

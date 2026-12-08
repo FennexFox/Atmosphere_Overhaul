@@ -1,5 +1,7 @@
 # Phase 3.5-A: 0007b projected-residual verification revision
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Historical result (do not relabel)
 
 Native revision `18f504b8d11de46adca869da427e818a58a2debb`,

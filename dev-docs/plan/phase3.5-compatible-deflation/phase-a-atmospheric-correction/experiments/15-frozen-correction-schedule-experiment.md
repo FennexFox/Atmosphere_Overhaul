@@ -1,5 +1,7 @@
 # Phase 3.5-A 08e — frozen correction schedule experiment
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Scope and method
 
 Use the archived 08a matched C fixture frozen evidence (build revision

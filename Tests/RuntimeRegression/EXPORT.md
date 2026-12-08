@@ -73,3 +73,12 @@ Unit tests (no game needed):
 ```powershell
 python -m unittest discover -s Tests/RuntimeRegression -p test_export_regression.py
 ```
+
+## B03b bundles
+
+`run_b03b_baseline.py` creates a mode-specific `AO-phase35-b03b-*.zip` in
+Downloads, with a nested runtime ZIP, before/after source snapshots, build
+identity, per-arm reports and hashes. See [B03b closure](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/43-b03b-closure.md)
+for accepted archive identifiers. This is not the same schema as a single
+`export_regression.py` runtime export. Preserve failed/incomplete runs and
+never relabel them completed. Raw DLL/save bytes are not included by default.

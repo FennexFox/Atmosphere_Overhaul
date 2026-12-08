@@ -1,5 +1,7 @@
 # B03b — candidate-first verification boundary (0022)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: owner scope correction; predeclared candidate projection contract.
 Candidate Native execution and Native rollback remain NOT RUN. This is not
 an implementation, a completed physical cycle, or a new B matrix disposition.

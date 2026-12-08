@@ -1,5 +1,7 @@
 # B03b — limited Native transport protocol (0027)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: implemented bounded one-cycle trial, Python 115/115 PASS. RW17
 compile, deployment and all three actual completed-cycle arms NOT RUN.
 B03b remains open. No generic low-pressure transport system or production

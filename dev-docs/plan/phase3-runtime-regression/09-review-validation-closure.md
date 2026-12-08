@@ -1,5 +1,7 @@
 # Phase 3 — PR #2 review validation closure (2026-12-06)
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 **Disposition:** the eleven inline review findings are addressed in source and
 have targeted verification evidence. The post-hardening runtime and performance
 baseline is accepted for planning subsequent phases. This is not a declaration

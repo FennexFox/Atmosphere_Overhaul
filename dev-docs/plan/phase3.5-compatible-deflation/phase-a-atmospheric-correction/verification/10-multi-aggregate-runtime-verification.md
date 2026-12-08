@@ -1,5 +1,7 @@
 # Phase 3.5-A — 07c/07d runtime numerical regression evidence
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Date: 2026-12-07. Status: **scoped runtime numerical/evidence gate passed; physical and release gates remain open.**
 
 ## Provenance

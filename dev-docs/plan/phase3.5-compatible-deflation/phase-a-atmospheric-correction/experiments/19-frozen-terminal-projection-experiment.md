@@ -1,5 +1,7 @@
 # 08i: opt-in terminal constant projection experiment
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 `-FrozenTerminalProjection` requires `-FrozenPostSmooth`, which already requires
 restricted frozen C Default SOR24, coupled and atmospheric correction capture.
 The default and 08g arms are unchanged. After the 24th sweep, before the

@@ -1,5 +1,7 @@
 # B03b — reviewed matched Native baseline observations
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 2026-12-08 (KST). BASELINE_COLLECTED accepted; existing solver controls only.
 Candidate Native NOT RUN. No physical acceptance, numerical limit change,
 regression matrix disposition, production promotion, C reopening or B04 entry.

@@ -1,5 +1,7 @@
 # C closure — no-coarse full-system reference
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: COMPLETE within the agreed frozen passive scope. Developer-reported
 managed execution on 2026-12-07: 29/29 passed (8/8 new reference cases).
 No production algorithm change. Original AO_Test

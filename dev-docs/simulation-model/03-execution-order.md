@@ -1,5 +1,7 @@
 # Primary execution order and time integration
 
+> Current implementation delta (2026-12-08): The bounded candidate is dispatched after pressure setup and before gradient/transport. Its terminal probe restores coefficients before Record; actual FinishStep remains a distinct stage. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 **Implemented**, initial map for ordinary compressible primary simulation.
 Source revision `ad440484a65bb01577c8d0015dbc2543251298dd`.
 

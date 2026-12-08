@@ -1,5 +1,7 @@
 # Phase 3.5-C — guarded implicit base coupling candidate
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: all four nominal / injected rollback arms passed. See historical
 recovery and Record disposition below. Authoritative progress and next action:
 [master plan](../../00-master-plan.md). The pre-cleanup nominal

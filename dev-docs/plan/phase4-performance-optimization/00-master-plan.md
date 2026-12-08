@@ -61,3 +61,7 @@ status, scaling curves/tables and remaining limitations. Establish performance
 acceptance thresholds using controlled Phase 3/3.5 measurements; no fabricated
 fixed speedup target. Reject or revert changes with unexplained numerical or
 performance regression. Phase 5 begins only after reviewed results.
+
+Current dependency (2026-12-08): bounded B03b closure does not satisfy the
+original Phase 3.5 B/D gates. B04–B06 and D are outstanding; no Phase 4 or
+upstream production promotion is authorized. See the [current Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).

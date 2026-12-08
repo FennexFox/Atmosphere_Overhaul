@@ -1,5 +1,7 @@
 # Static model analysis — historical index
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 The [static closure](00-master-plan.md) remains here. Phase 3.5 implementation
 records moved without discarding the historical numerical evidence; current
 work is governed by the [Phase 3.5 master plan](../phase3.5-compatible-deflation/00-master-plan.md).

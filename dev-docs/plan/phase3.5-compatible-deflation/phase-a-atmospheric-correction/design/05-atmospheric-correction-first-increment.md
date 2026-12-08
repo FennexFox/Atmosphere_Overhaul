@@ -1,5 +1,7 @@
 # Phase 3.5-A — first opt-in correction
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Baseline: 261f47d (0003 support audit). This increment changes the iterate only
 when explicitly requested in the isolated one-cycle C Default FrozenCoupled
 regression. It is not a production default, a general runtime switch or a

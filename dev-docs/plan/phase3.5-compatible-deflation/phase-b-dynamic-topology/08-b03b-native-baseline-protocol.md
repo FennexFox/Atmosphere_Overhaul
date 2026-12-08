@@ -1,5 +1,7 @@
 # B03b — first matched native baseline, not a candidate gate
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: baseline collection completed; candidate Native NOT RUN. See
 [reviewed observations](09-b03b-baseline-observations.md). Keep B03b compile PASS, C closed,
 Legacy default, and B04 blocked. Remote base observed 29632fd7a93382f42420e8267a0ded770829ab80;

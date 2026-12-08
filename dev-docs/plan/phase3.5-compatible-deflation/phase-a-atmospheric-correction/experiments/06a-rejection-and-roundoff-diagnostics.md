@@ -1,5 +1,7 @@
 # Phase 3.5-A — 0006a rejection and exact endpoint diagnostics
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Base: `820fe2617995c4af5670afb28c21e793276b6e59`.
 
 No change to correction scheduling, support eligibility, pressure arithmetic, or

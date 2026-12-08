@@ -1,5 +1,7 @@
 # Phase 3.5-A 08d — frozen precision interventions
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Scope and method
 
 Use the matched 08a frozen C pair (revision d52abf771b25bfe0aa0adc366f941a53bf8caef6, MVID aa295d83-47b8-42a2-a889-0fb42f296dc7). Require the 08c native replay certificate before running the intervention. Keep 297 isolated cells, fixed physical operator, initial iterate, omega, 24 red-black sweeps and corrections at 8/16/24. Compare exact dyadic energy gaps against the recorded PackedSor + Legacy endpoint. The two original paths must reproduce their recorded endpoints. No native dispatch or proposal acceptance gate is modified or reproduced for hypothetical paths.

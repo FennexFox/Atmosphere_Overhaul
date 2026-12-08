@@ -1,5 +1,7 @@
 # B03b — reconcile one-cycle transport regional observation (0028)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 0027 compiled and deployed on RW17 (managed 19/19, Python 115/115,
 5 prior warnings, zero errors). Legacy ran the entire one-cycle transport
 and normal synchronization, but the old regional observation guard rejected

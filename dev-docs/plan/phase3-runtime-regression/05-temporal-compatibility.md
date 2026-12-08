@@ -1,5 +1,7 @@
 # Phase 3 — R13 temporal compatibility probe
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: controlled R13 compatibility gate PASS (2026-12-06). Eight 10-cycle
 runs and four 40-cycle runs completed. This is not a general temporal physics
 validation. See [runtime results](05-temporal-validation.md).

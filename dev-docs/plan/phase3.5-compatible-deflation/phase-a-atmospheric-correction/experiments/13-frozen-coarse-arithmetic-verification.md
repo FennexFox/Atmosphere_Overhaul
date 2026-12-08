@@ -1,5 +1,7 @@
 # Phase 3.5-A: frozen coarse arithmetic replay (08c)
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Contract
 
 This is a Python-only evidence audit. No production solver, dispatch, settings,

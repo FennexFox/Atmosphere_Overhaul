@@ -1,5 +1,7 @@
 # 0007a: restricted coupled multi-aggregate basis
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Base: `5d86db8bc1e4cc3ffb1d0140f66b7b03054e03cc`.
 
 The B vent transition showed a missing relative-pressure mode. Reuse existing

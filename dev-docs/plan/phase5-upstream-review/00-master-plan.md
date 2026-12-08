@@ -43,3 +43,7 @@ controlled benchmark summary, known limitations, and proposed upstream PR
 content. All claimed pass results must have evidence; explicitly list blocked
 or untested cases. Resolve release/default-switch decisions separately with
 maintainer approval. Open upstream PR or publish only on explicit instruction.
+
+Current dependency (2026-12-08): bounded B03b closure does not satisfy the
+original Phase 3.5 B/D gates. B04–B06 and D are outstanding; no Phase 4 or
+upstream production promotion is authorized. See the [current Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).

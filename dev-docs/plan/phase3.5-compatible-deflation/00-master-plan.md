@@ -20,7 +20,7 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 | 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
 | E4 | Measurement milestone COMPLETE; no performance parity claim |
 | 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
-| 3.5-B dynamic/excluded conditions | READY TO START; integrated Native verification NOT RUN |
+| 3.5-B dynamic/excluded conditions | B01–B03b complete within bounded scope; post-cleanup regression PASS; B04–B06 NOT RUN |
 | 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
 | Phase 4 | BLOCKED pending accepted numerical operator |
 
@@ -92,3 +92,12 @@ Choose numerical tolerances and baselines from Phase 3 before implementation.
 Deliver design decision record, isolated code/test commits, and controlled
 comparison. Keep Legacy default until final review. Phase 4 entry requires
 accepted numerical design and regression results, not merely faster timing.
+
+## B03b closure boundary (2026-12-08)
+
+The [bounded closure](phase-b-dynamic-topology/43-b03b-closure.md),
+[technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
+and [B04 handoff](phase-b-dynamic-topology/45-b04-handoff.md) are the current
+implementation companion. B03b does not satisfy the entire original B gate.
+B04/B05/B06 and D still require their original scenario-specific evidence.
+No production promotion, C reopen, Phase 4 entry or common-source relocation.

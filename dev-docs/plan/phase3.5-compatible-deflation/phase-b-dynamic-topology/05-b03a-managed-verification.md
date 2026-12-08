@@ -1,5 +1,7 @@
 # B03a managed verification — accepted within detached scope
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: PASS, 12/12 source-linked managed cases, 2026-12-07. B03b entry
 permitted. B03 itself is not closed; Native B remains NOT RUN. C remains
 closed. No production promotion, game DLL or fixture identity, changed

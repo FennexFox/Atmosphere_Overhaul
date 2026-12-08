@@ -1,5 +1,7 @@
 # B03b — Jacobi23 smoothing and terminal timing screen (0030)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 Status: detached counterfactual screen executed, original Native Jacobi23
 still HOLD; WeightedJacobi23 Native implementation and execution NOT RUN.
 No change to solver, transport, the accepted SOR24 path, or C closure.

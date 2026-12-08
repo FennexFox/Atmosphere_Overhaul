@@ -1,5 +1,7 @@
 # Phase 3.5-A — restore isolated nonducted convergence acceleration
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: proposed implementation specification, ready for baseline
 instrumentation first. No production code is changed by this increment.
 Source baseline `ad440484a65bb01577c8d0015dbc2543251298dd`; compare original Phase 3 solvers unchanged.

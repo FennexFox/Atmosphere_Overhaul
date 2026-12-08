@@ -1,5 +1,7 @@
 # 08j: native terminal projection verification
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 ## Evidence and verdict
 
 `AO-0008i-native-terminal.zip`: 8/8 runs, 166/166 listed files verified,

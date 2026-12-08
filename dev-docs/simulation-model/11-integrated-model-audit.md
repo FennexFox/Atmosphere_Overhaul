@@ -1,5 +1,7 @@
 # Integrated model audit — initial disposition and test gates
 
+> Current implementation delta (2026-12-08): Historical dispositions refer to the pinned static study. Bounded C and B03b subsequently closed; original B/D and generalized physical accounting are still outstanding. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 Status: sixth increment, scoped static synthesis complete. The verification
 contract and A design supersede the preliminary test outline where more
 specific. Native validation remains NOT RUN. Read chapters 01–10 and the

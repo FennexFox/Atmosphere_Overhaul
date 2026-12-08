@@ -1,5 +1,7 @@
 # Phase 3 — Controlled runtime regression
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: entry harness committed at `b44c45e62aa9dffe8655b42ac39c7861b0aa9ff8`
 and exercised on RimWorld 1.7.5028 rev893. Phase 3 onward targets 1.7 only;
 1.6 compatibility verification is out of scope (retain the shared source tree).

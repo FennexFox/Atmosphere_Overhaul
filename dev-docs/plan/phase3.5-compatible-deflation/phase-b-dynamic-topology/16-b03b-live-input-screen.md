@@ -1,5 +1,7 @@
 # B03b — live coefficient transition input screen
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 2026-12-08. Input selection only. No change to C#, Native runner, live
 fixture, acceptance gates, source paths or candidate dispatch.
 

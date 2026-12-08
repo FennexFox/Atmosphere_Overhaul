@@ -1,5 +1,7 @@
 # Commit 02 — Basic duct controls (in progress)
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 ## Scope
 
 RimWorld 1.7 only; shared 1.6 source layout retained. No default solver,

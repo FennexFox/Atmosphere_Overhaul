@@ -1,5 +1,7 @@
 # Phase 3.5-C — bounded historical R14-C repeat
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: initial divisor 1 control FAIL; divisor 128 NOT RUN. See observed
 result and diagnostic follow-up below. Nominal C and injected rollback records are retained in
 [25](../design/25-guarded-implicit-port-candidate.md). This is the existing C

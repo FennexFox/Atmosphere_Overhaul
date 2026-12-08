@@ -1,5 +1,7 @@
 # Commit 01 — Validation record (2026-12-06)
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: functional 1.7 smoke evidence accepted; final review patch and clean
 commit checks pending. This is not a physical R01–R14 verdict or a performance
 comparison. Baseline HEAD `f46bc2013edd7182094cce39f3a6e3184e088c13`; the

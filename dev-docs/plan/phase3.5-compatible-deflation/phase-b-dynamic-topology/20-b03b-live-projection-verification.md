@@ -1,5 +1,7 @@
 # B03b normalized low-ambient Native projection verification (0020)
 
+> Historical experiment record. For the final bounded B03b disposition and current commands, see [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md). Earlier status, paths and next actions below are preserved as evidence, not current instructions.
+
 ## Disposition: LIVE_PROJECTIONS_ONLY
 
 Accept the normalized 0019 projection-only evidence, not a completed cycle

@@ -20,7 +20,12 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 | Original AO_Test / exact 31-cell replay | OUT OF SCOPE by explicit user decision; historical NOT RUN retained | Scope amendment in master plan |
 | C no-coarse full small-system direct reference | PASS: 8/8 no-coarse dense-reference cases and 29/29 managed suite; nominal Native no-coarse and R14-C evidence retained | [27](phase-c-base-coupling/experiments/27-c-closure.md) |
 | C closure | COMPLETE within agreed frozen passive scope; production readiness NOT established | [27](phase-c-base-coupling/experiments/27-c-closure.md) |
-| B dynamic / excluded conditions | READY TO START; Native integrated candidate NOT RUN | Original B gate below |
+| B03b Native dynamic projection | SOR24 and WeightedJacobi23 (2/3) with/without coarse PASS; original unit Jacobi23 quality HOLD | [24](phase-b-dynamic-topology/24-b03b-native-candidate-verification.md), [32](phase-b-dynamic-topology/32-b03b-weighted-jacobi-verification.md) |
+| B03b Native rollback | 3/3 SOR24 and 3/3 WeightedJacobi23 coarse-ON, transaction scope only | [26](phase-b-dynamic-topology/26-b03b-native-rollback-verification.md), [34](phase-b-dynamic-topology/34-b03b-weighted-jacobi-rollback-verification.md) |
+| B03b bounded Native transport | 3/3 matched SOR24 arms plus weighted coarse-ON PASS, one passive cycle only | [29](phase-b-dynamic-topology/29-b03b-native-transport-verification.md), [36](phase-b-dynamic-topology/36-b03b-weighted-jacobi-transport-verification.md) |
+| B03b nominal no-op | 2/2 coarse-ON, epoch 1 and bitwise fixed reference | [39](phase-b-dynamic-topology/39-b03b-nominal-no-op-verification.md) |
+| B03b cleanup / closure | 0041 six-arm replay PASS; 0042 removal/relocation six-arm replay PASS, no numerical differences; bounded B03b CLOSED | [42](phase-b-dynamic-topology/42-b03b-regression-isolation.md), [43](phase-b-dynamic-topology/43-b03b-closure.md) |
+| B04–B06 dynamic topology / excluded conditions | NOT RUN; B03b is fixed topology and passive, not original B matrix acceptance | Original B gate below |
 | D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
 | Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
 
