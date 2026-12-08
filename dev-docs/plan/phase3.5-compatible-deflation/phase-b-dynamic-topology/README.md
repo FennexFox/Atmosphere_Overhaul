@@ -23,3 +23,193 @@ suite 12/12 PASS (developer-run, reviewed evidence). See
 [B03a managed verification](05-b03a-managed-verification.md). B03b may begin;
 Native adapter, choke rollback and Record integration remain NOT RUN.
 No C/Legacy dispatch or B Native disposition change.
+
+B03b Native transaction implementation prepared: [integration and compile gate](06-b03b-native-transaction.md).
+Managed 19/19 and actual RW17 game compile PASS; see
+[B03b compile verification](07-b03b-rw17-compile-verification.md). Native
+launcher and matched-control/inspector protocol pending; do not arm candidate.
+C and Legacy remain unchanged; B Native remains NOT RUN.
+
+B03b baseline collection: [matched native baseline protocol](08-b03b-native-baseline-protocol.md).
+Existing solver controls only, synthetic archive checks 7/7 PASS; Native
+NOT RUN. Candidate remains unarmed pending complete baseline/limits.
+
+B03b matched controls collected: [reviewed observations](09-b03b-baseline-observations.md).
+Four existing-solver runs completed; no candidate activation. Next add
+observational sweep/choke evidence and freeze independent candidate gates.
+B Native candidate remains NOT RUN.
+
+B03b observation tooling: [native sweep/choke protocol](10-b03b-native-sweep-choke-observation.md).
+Synthetic 11/11 and existing baseline 7/7 PASS in review; RW17 compile and
+instrumented Native runs pending. Terminal probe is restored; physical
+limits and candidate authorization are still outstanding.
+
+B03b observed controls accepted: [verification](11-b03b-native-observation-verification.md).
+RW17 build and four instrumented controls PASS, independent binary replay
+PASS; no nonunit choke transition. Nominal C is a no-op control. Next design
+bounded native face/RHS transition conditions and candidate gates.
+Candidate Native remains NOT RUN; C remains closed.
+
+B03b [detached nonunit protocol](12-b03b-detached-nonunit-protocol.md):
+synthetic low-ambient inputs to shared native choke update, recovery, forced
+cache-reset negative control and exact restoration. Python 28/28 PASS;
+archive-based reference preview predicts nonunit/RHS changes and four stale
+faces on reset. New RW17 build and Native manufactured execution NOT RUN.
+Live low-ambient fixture and candidate gates remain outstanding.
+
+B03b detached manufactured accepted: [verification](13-b03b-detached-nonunit-verification.md).
+Four Native arms and independent replay PASS; forced stale multiplier reset
+confirmed, all checkpoints restored. Not a live topology reproduction or
+candidate PASS. Next review bounded reset reconciliation before live
+low-ambient candidate trials. Preserve fail-closed guard, C closure and
+Legacy default; B Native candidate remains NOT RUN.
+
+B03b [reset reconciliation](14-b03b-reset-reconciliation.md) implemented:
+reconcile stored face/sky coefficients and signed RHS before cache reset;
+positive repack signal. Historical v1 evidence retained, v2 fixed-path
+control requires independent replay and restoration. Python 34/34 PASS;
+new RW17 compile/Native execution NOT RUN. Candidate reset guard preserved.
+
+B03b reset v2 accepted: [verification](15-b03b-reset-reconciliation-verification.md).
+Four detached Native arms and independent replay PASS; stale face mismatch
+zero, positive repack signal, nominal observations unchanged. Actual live
+nonunit/packed/topology and candidate gates still outstanding. User deferred
+common C# source relocation to a separate future refactor, not a Phase 3.5
+or B04 prerequisite. Keep C closed and Legacy default.
+
+B03b [live input screen](16-b03b-live-input-screen.md): validated v2 archive,
+20 counterfactual conditions, 7 synthetic tests PASS. One coefficient-only
+shortlist (2000 Pa, scale 8), no joint RHS signal. Lobe/corridor targets
+allow a separate low-duct-seed design. Actual low-pressure fixture/guards
+remain unimplemented; live baseline and dynamic candidate NOT RUN.
+
+B03b [low-pressure projection pilot](17-b03b-live-projection-pilot.md):
+implements isolated 2000 Pa, 1/1600 Pa seeds, real solver observation and
+deliberate pre-gradient/pretransport stop plus quarantine. Python 54/54
+PASS, prior detached v2 evidence preserved. Native compile/run NOT RUN;
+no full-cycle/transport or candidate approval. Review four matched pilot
+arms before implementing transport gates. Common source relocation deferred.
+
+B03b [first live rejection and prefix diagnostics](18-b03b-live-first-rejection.md):
+0017 RW17 compile PASS; Legacy24 reached sweep 1 and rejected standard flow
+0.353622232 > 0.1 m3/s. Zero completed cycles; quarantine recorded no pending
+duct gas and skipped normal synchronization. Remaining arms NOT RUN. 0018
+preserves the offending sample for independent diagnostic replay without
+changing guards, input or success criteria. Python 59/59 PASS; rerun NOT RUN.
+
+B03b [background pressure diagnosis and normalized input](19-b03b-live-background-pressure.md):
+0018 rejected prefix independently verified; dominant -4.625 Pa background
+matches the save codec zero round-trip. 0019 normalizes isolated stored
+pressure and checks initial full-grid pn/pressure, no guard change. Python
+63/63 PASS, new Native NOT RUN; no transport or candidate acceptance.
+
+B03b [normalized Native projection verification](20-b03b-live-projection-verification.md):
+four matched projection-only arms accepted, 63/63 Python PASS and independent
+raw replay. Actual Legacy X coefficient transitions, no RHS transition,
+no representation mismatch; terminal drift remains. No guard relaxation.
+Zero completed cycles, transport/candidate NOT RUN. Next pretransport
+safety design before full-cycle baseline; C closed, relocation deferred.
+
+- [21 — B03b pretransport screen and staged gate](21-b03b-pretransport-screen.md):
+  offline raw projection-derived gradient, jet and cell exchange diagnostics;
+  independent passive mixing reference and proposed preview checks. No actual
+  transport, candidate or production acceptance; next native preview stops
+  before Advect. Source relocation remains separate.
+
+- [22 — B03b candidate-first verification boundary](22-b03b-candidate-projection-gate.md):
+  owner scope correction; freeze projection guards and method-specific empirical
+  screens, activate the existing Native candidate next, then independent epoch/
+  terminal and fault verification. Supersedes 20/21 next-step ordering: standalone
+  pretransport preview is not a prerequisite. Limited actual transport remains
+  a closure gate. Candidate/rollback/full-cycle NOT RUN, C closed, Legacy default.
+
+- [23 — B03b Native candidate projection protocol](23-b03b-native-candidate-projection.md):
+  explicit four-arm activation of the existing dynamic adapter, separate raw
+  proof and exact block/coarse audit, zero-cycle stop before transport.
+  Python 86/86 PASS; candidate Native, rollback and transport NOT RUN.
+
+- [24 — B03b Native candidate projection verification](24-b03b-native-candidate-verification.md):
+  4/4 structural proofs independently accepted, all epoch 7 with actual X
+  transitions and exact final Record. SOR24 both quality PASS; Jacobi23 both
+  HOLD (corridor max residual 68.1273 Pa and terminal drift 21.9184%).
+  0022 thresholds unchanged. Native rollback and limited transport NOT RUN;
+  B03b open, C closed, Legacy default, relocation separate.
+
+- [25 — B03b Native rollback protocol](25-b03b-native-rollback-protocol.md):
+  SOR24/coarse ON Update4/Scratch8/Record24 isolated expected faults; independent
+  raw slot snapshots, prefix and affine verification, no transport. Python
+  99/99 PASS; Native fault trials NOT RUN. Jacobi HOLD and 0022 limits unchanged.
+
+- [26 — B03b Native rollback verification](26-b03b-native-rollback-verification.md):
+  actual SOR24/coarse ON Update4/Scratch8/Record24 independently accepted
+  3/3; 37 arrays/11 scalar observations restored, matched success prefixes,
+  actual post-Record rollback, zero cycles. Python 99/99 PASS. Limited SOR
+  transport next; Jacobi quality HOLD; no B04 entry, C closed, Legacy default.
+
+- [27 — B03b limited Native transport protocol](27-b03b-limited-native-transport.md):
+  actual one-cycle matched Legacy/CoupledCoarse/Dynamic SOR24/coarse ON,
+  exact accepted projection digests, existing FinishStep/Advect/gas sync,
+  single mixing key/zero chains, bounded field and ledger audit. Python
+  115/115 PASS; C# compile and actual cycles NOT RUN. Jacobi HOLD unchanged.
+
+- [28 — B03b transport region guard reconciliation](28-b03b-transport-region-guard.md):
+  original 0027 Legacy completed worker/sync but historical region guard
+  rejected 81.17 m/s; retain aborted disposition. Select already declared
+  bounded transport envelope only in authenticated one-cycle observation.
+
+- [29 — B03b Native transport verification](29-b03b-native-transport-verification.md):
+  actual three SOR24 arms 3/3 independently accepted; Python 117/117 PASS,
+  exact canonical projection, one-key raw Advect, final field and gas
+  consumption. Historical wind guard exceedances remain explicit; no physical
+  accuracy or production claim. Bounded SOR24/coarse ON transport gate PASS;
+  Jacobi23 quality HOLD is the next focus, B03b remains open, C closed.
+- [30 — B03b Jacobi23 smoothing/timing screen](30-b03b-jacobi-smoothing-screen.md):
+  actual 0024 arrays reproduced 14/14 window boundaries, detached 18-arm
+  comparison. Timing alone fails max residual; weighted 2/3 with original
+  schedule meets unchanged quality limits in both coarse variants. Select
+  separate opt-in candidate, Native NOT RUN; original Jacobi HOLD persists.
+  No C reopening, no production default switch, no new transport infrastructure.
+- [31 — WeightedJacobi23 Native projection protocol](31-b03b-weighted-jacobi-projection.md):
+  opt-in 2/3 Jacobi configuration, immutable relaxation identity and v3
+  weighted boundary proof. Four original canonical controls followed by
+  weighted coarse OFF/ON; independent full-field smoother replay plus existing
+  exact port/coarse/epoch/Record checks. Native build/run pending. No weighted
+  fault/transport authorization or default switch.
+
+- [32 — WeightedJacobi23 Native projection verification](32-b03b-weighted-jacobi-verification.md):
+  six structural passes, four exact historical controls, 14/14 weighted
+  full-field boundaries and 2/2 weighted quality PASS; original unit Jacobi
+  HOLD retained. 128/128 Python PASS. Frozen v3 canonical reference digests;
+  bounded weighted rollback/transport next, no production approval.
+
+- [33 — WeightedJacobi23 Native rollback protocol](33-b03b-weighted-jacobi-rollback.md):
+  reuse the existing fault harness with frozen weighted success prefixes,
+  explicit v3 weight and null omega identity; Update4/Scratch8/Record23.
+  Python 133/133 PASS, historical SOR export unchanged, synthetic weighted
+  verifier replay 3/3. New Native compile/run pending; no transport approval.
+
+- [34 — WeightedJacobi23 Native rollback verification](34-b03b-weighted-jacobi-rollback-verification.md):
+  3/3 actual faults PASS; exact success prefixes, bitwise restoration of
+  all observed slots, 133/133 Python PASS, zero completed cycles. Next
+  weighted coarse-ON one-cycle transport and nominal no-op control.
+
+- [35 — WeightedJacobi23 bounded Native transport protocol](35-b03b-weighted-jacobi-transport.md):
+  single coarse-ON weighted arm with frozen 0032 v3 projection digest,
+  same 0027/0028 gates and existing gas synchronization. Python 136/136
+  PASS; historical SOR report reproduced exactly. Actual Native cycle pending.
+
+- [36 — WeightedJacobi23 Native transport verification](36-b03b-weighted-jacobi-transport-verification.md):
+  one actual coarse-ON cycle PASS; exact 0032 projection and transport
+  replay, 136/136 Python PASS, historical high-wind diagnostic retained.
+  Nominal no-op control and closure review remain; no production approval.
+
+- [37 — Nominal no-op control protocol](37-b03b-nominal-no-op-control.md):
+  two coarse-ON projection controls; require unchanged represented operator,
+  epoch 1 and bitwise fixed-reference equivalence. Native execution pending.
+
+- [39 — Nominal no-op control verification](39-b03b-nominal-no-op-verification.md):
+  0038 ambient refresh correction; two actual coarse-ON controls PASS,
+  epoch 1, zero coefficient changes, exact fixed reference and 141/141
+  Python PASS. All bounded B03b experiment gates satisfied; closure
+  review, repository-wide documentation and temporary-structure cleanup
+  remain. No production authorization or B04 entry.
