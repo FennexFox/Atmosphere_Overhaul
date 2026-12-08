@@ -61,7 +61,7 @@ EXPECTED = {
     '1.6/Source/AtmosphereOverhaul/Simulation/DynamicOperatorEpoch.cs': 'a9cf6686679b396df97a4178ffe292ef3eaae2a5',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Choke.cs': '595413a68348ef2bab7eb14412b9dc5c9235ad29',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.Compressible.cs': 'f6c04db9ac6b35dd635803a144bd3a2bd2d763a6',
-    '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.GuardedPortBlock.cs': '75e94468ff9483434923da274f0308f706661ea9',
+    '1.6/Source/AtmosphereOverhaul/Regression/PhaseC/LocalAtmosphereEngine.GuardedPortBlock.cs': '75e94468ff9483434923da274f0308f706661ea9',
     '1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.CoupledDucts.cs': '2c877ea30dfdf835045cdb1f35a4e129fa2b079b',
     '1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs': '9d9e80f08cb83b66dedd834b965e518677f87c03',
     '1.7/Source/AtmosphereOverhaul.csproj': 'dc029d9446b01f3f59f3e3860fb356b1e6e91f24',
