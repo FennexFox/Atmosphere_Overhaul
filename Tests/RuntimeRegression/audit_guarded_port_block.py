@@ -26,9 +26,16 @@ def guarded_sweep(A,S,Y,b,F0,colors,omega,method,p,flow,*,pa_per_unit,f_per_q,ma
         non=np.ones(len(b),dtype=bool); non[ports]=False
         q=old.astype(float).copy()
         groups=[non] if method=='Jacobi' else [non&(colors==k) for k in (0,1)]
+        if method=='Jacobi':
+            # Unit Jacobi stores the direct target, not a residual increment.
+            # Exclude the diagonal before multiplication to avoid cancellation.
+            off=B.copy()
+            np.fill_diagonal(off,0)
         for mask in groups:
-            factor=1 if method=='Jacobi' else omega[mask]
-            q[mask]=(q[mask]+factor*(rhs-B@q)[mask]/np.diag(B)[mask]).astype(np.float32)
+            if method=='Jacobi':
+                q[mask]=((rhs-off@q)[mask]/np.diag(B)[mask]).astype(np.float32)
+            else:
+                q[mask]=(q[mask]+omega[mask]*(rhs-B@q)[mask]/np.diag(B)[mask]).astype(np.float32)
             if not bounded(q,F0+Y@S.T@q): return reject('smoothing bounds')
         if len(ports):
             before=q.copy(); block=B[np.ix_(ports,ports)]
