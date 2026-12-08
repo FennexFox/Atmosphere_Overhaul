@@ -1,5 +1,7 @@
 # Phase 3 closure — performance reference and numerical follow-up
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Date: 2026-12-06. Status: measurement plan complete; close the controlled
 evidence-collection phase, NOT a solver release gate or physical validation
 PASS. Keep the experimental mode opt-in. No numerical algorithm changes in

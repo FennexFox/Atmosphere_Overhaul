@@ -21,3 +21,13 @@ for actual scenario evidence and current project status. The observation
 instrumentation introduced in R13 has native runtime evidence for the
 controlled probe; see [R13 runtime results](../plan/phase3-runtime-regression/05-temporal-validation.md).
 A successful evidence validator does not prove the physics.
+
+## Current bounded B03b regression (2026-12-08)
+
+The [technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md)
+and [B04 handoff](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
+describe the existing isolated candidate, rollback and transport evidence.
+Seven compiled regression partials live under `1.6/Source/AtmosphereOverhaul/Regression/B03b/`.
+Python collectors and independent readers live in `Tests/RuntimeRegression`.
+Do not confuse candidate binary v2/v3, rollback and transport proofs with the
+R13 observation sidecar, or treat one passive cycle as full physical acceptance.

@@ -1,5 +1,7 @@
 # Commit 03 — R09–R12 advanced C scenarios
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: matched 14-run runtime evidence review completed; physical follow-ups remain open.
 See Tests/RuntimeRegression/README.md for commands and scope. Reuse prepared C
 v1; advanced edits are applied only to the isolated replay. R09 numerical

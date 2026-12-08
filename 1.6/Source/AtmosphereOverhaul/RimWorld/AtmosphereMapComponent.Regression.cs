@@ -33,7 +33,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool MatrixTrace;
+            internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
+            internal bool VentTransition, MultiAggregate;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
@@ -205,8 +206,55 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Jacobi replay settings differ from request.");
             r.StartTick = r.StartContext.GameTick;
             StartRegressionTemporalObservation();
+            if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
+            {
+                if (autoFixture == null || r.Profile != LocalAtmosphereProfileMode.Off)
+                    throw new InvalidOperationException("E4 timing requires an isolated numerical fixture.");
+                E4Timing.Start();
+            }
             if (r.Profile == LocalAtmosphereProfileMode.Off)
             {
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1")
+                {
+                    var cells = new List<int>();
+                    foreach (var c in autoFixture.A) cells.Add(FixtureIndex(c));
+                    foreach (var c in autoFixture.B) cells.Add(FixtureIndex(c));
+                    foreach (var c in autoFixture.Corridor) cells.Add(FixtureIndex(c));
+                    cells.Sort();
+                    r.FrozenPressure = true;
+                    r.FrozenCoupled = Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1";
+                    int[] ductCells = null;
+                    if (r.FrozenCoupled)
+                    {
+                        var duct = new List<int>();
+                        foreach (var c in autoFixture.DuctRoom) duct.Add(FixtureIndex(c));
+                        duct.Sort();
+                        ductCells = duct.ToArray();
+                    }
+                    r.Engine.StartFrozenPressure(r.StartTick, cells.ToArray(), ductCells,
+                        r.FrozenCoupled && Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1");
+                }
+                if (autoFixture != null && !r.FrozenPressure
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1")
+                {
+                    r.Engine.StartRuntimeAtmosphericCorrection();
+                    r.RuntimeAtmospheric = true;
+                }
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") == "1")
+                {
+                    var cells = new List<int>();
+                    foreach (var c in autoFixture.B) cells.Add(FixtureIndex(c));
+                    foreach (var c in autoFixture.Bathroom) cells.Add(FixtureIndex(c));
+                    int vent = FixtureIndex(autoFixture.InteriorVent);
+                    cells.Add(vent); cells.Sort();
+                    r.Engine.StartVentTransition(vent, cells.ToArray());
+                    r.VentTransition = true;
+                }
+                if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
+                {
+                    r.MultiAggregate = true;
+                    r.Engine.ExperimentalMultiAggregateBasis = true;
+                }
                 if (autoFixture != null && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                 {
                     r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
@@ -338,6 +386,7 @@ namespace AtmosphereOverhaul.RimWorld
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
+            if (b03bLiveOwned) b03bLiveQuarantined = true;
             if (r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace)
                 r.Engine.ActiveRegressionSolveTrace = null;
             ObserveNativeFinishEntry(r);
@@ -347,12 +396,21 @@ namespace AtmosphereOverhaul.RimWorld
                 int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
                 // Stop run-owned capture before any fallible file write. Stopped
                 // sessions retain their evidence for export.
+                string e4Timing = null;
                 lock (engineLock)
                 {
                     r.Engine.StopCoupledDiagnostics();
                     if (r.MatrixTrace) r.Engine.StopMatrixTrace();
+                    if (r.FrozenPressure) r.Engine.StopFrozenPressure();
+                    if (r.RuntimeAtmospheric) r.Engine.StopRuntimeAtmosphericCorrection();
+                    if (r.VentTransition) r.Engine.StopVentTransition();
+                    if (r.MultiAggregate) r.Engine.ExperimentalMultiAggregateBasis = false;
                     if (temporalPatchManager != null) temporalPatchManager.RegressionObservation = null;
+                    if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
+                        e4Timing = E4Timing.StopAndExport(System.IO.Directory.GetParent(r.Directory).Name, map.uniqueID);
                 }
+                if (e4Timing != null)
+                    File.WriteAllText(Path.Combine(r.Directory, "e4-timing.json"), e4Timing, Encoding.UTF8);
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
                 if (failure != null)
                 {
@@ -388,6 +446,36 @@ namespace AtmosphereOverhaul.RimWorld
                         File.WriteAllText(Path.Combine(r.Directory, "matrix-trace.json"), r.Engine.ExportMatrixTrace(map.uniqueID, tick), Encoding.UTF8);
                     }
                 }
+                if (r.FrozenPressure)
+                {
+                    lock (engineLock)
+                    {
+                        string runId = System.IO.Directory.GetParent(r.Directory).Name;
+                        File.WriteAllText(Path.Combine(r.Directory, "frozen-pressure.json"),
+                            r.Engine.ExportFrozenPressure(runId, map.uniqueID, tick), Encoding.UTF8);
+                        if (r.FrozenCoupled)
+                            File.WriteAllText(Path.Combine(r.Directory, "frozen-coupled.json"),
+                                r.Engine.ExportFrozenCoupled(runId, map.uniqueID, tick), Encoding.UTF8);
+                    }
+                }
+                if (r.RuntimeAtmospheric)
+                {
+                    lock (engineLock)
+                    {
+                        string runId = System.IO.Directory.GetParent(r.Directory).Name;
+                        File.WriteAllText(Path.Combine(r.Directory, "runtime-atmospheric.json"),
+                            r.Engine.ExportRuntimeAtmosphericCorrection(runId, map.uniqueID), Encoding.UTF8);
+                    }
+                }
+                if (r.VentTransition)
+                {
+                    lock (engineLock)
+                    {
+                        string runId = System.IO.Directory.GetParent(r.Directory).Name;
+                        File.WriteAllText(Path.Combine(r.Directory, "vent-transition.json"),
+                            r.Engine.ExportVentTransition(runId, map.uniqueID), Encoding.UTF8);
+                    }
+                }
                 if (r.StartTick >= 0)
                 {
                     string data = r.LegacyTrace != null ? ExportLegacyTrace(r, tick)
@@ -421,7 +509,14 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"jacobiConfigured\":").Append(r.StartContext.CompressibleSolver < 0.5f ? "true" : "false")
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
-                    .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks).Append('}');
+                    .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
+                if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
+                if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
+                if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))
+                    b.Append(",\"atmosphericCorrection\":true");
+                if (r.VentTransition) b.Append(",\"ventTransition\":true");
+                if (r.MultiAggregate) b.Append(",\"multiAggregate\":true");
+                b.Append('}');
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
                 File.Move(tmp, Path.Combine(r.Directory, "run.json"));

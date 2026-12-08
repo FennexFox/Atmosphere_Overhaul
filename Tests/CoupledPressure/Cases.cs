@@ -97,9 +97,116 @@ namespace AtmosphereOverhaul.Simulation
                 var exact=new double[3];d.EvaluateFlows(e.Pressure.Read,exact,null);Check(exact.SequenceEqual(d.Fs)&&exact.SequenceEqual(d.FRecorded)&&e.records==1,"final exact recording seam");
             }
         }
+        private static void MultiAggregate()
+        {
+            var e=Fixture(new[]{7,8,9},new[]{10});
+            e.aggregateOf=new int[e.Size];
+            e.aggregateCells=new[]{7,8,9,10};
+            e.aggregateStart=new List<int>{0,0,1,2,3};
+            e.aggregateCount=new List<int>{0,1,1,1,1};
+            for(int i=0;i<4;i++) e.aggregateOf[7+i]=i+1;
+            e.FaceOpenX[7]=e.FaceOpenX[8]=.01f;
+            e.FaceOpenX[9]=.1f;
+            var d=e.Net(new[]{9,10,13,9},new[]{new[]{0,1,2,3}},Conductance(.2,.3,.4,.1));
+            var p=e.Pressure.Read; p[7]=-10;p[9]=10;p[13]=1;
+            var s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2,"flag off keeps component basis");
+            e.ExperimentalMultiAggregateBasis=true;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==4 && s.Groups[0].Component==s.Groups[2].Component
+                && s.Groups[0].Aggregate==1 && s.Groups[2].Aggregate==3,"refined basis IDs");
+            e.VerifyProjection(d,s);
+            Check(s.PortGroup[0]==2 && s.PortGroup[3]==2 && s.PortGroup[2]==-1,"duplicate and fixed port mapping");
+            Check(e.TryRefineCoupledComponent(1,new[]{7,8,9},2)==null,"reserve budget");
+            var res=e.ApplyCoupledCoarseCorrection(d,p,true);
+            Check(res.Status==CoupledCoarseStatus.Accepted && res.ResidualAfter<1e-5,"refined correction");
+            Near(p[13],1);
+            e.aggregateOf[10]=3; e.aggregateCount[3]=2;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2 && s.Groups[0].Aggregate==0,"cross-component aggregate fallback");
+            e.aggregateOf[10]=4; e.aggregateCount[3]=1;
+            e.aggregateCells[1]=7;
+            s=e.BuildCoupledCoarseSystem(d,p,out _);
+            Check(s.Groups.Length==2,"malformed native membership fallback");
+        }
+        private static void StoredEnergyFallback()
+        {
+            var e=Fixture(new[]{7,8}); var p=e.Pressure.Read;
+            p[7]=-0.013095693662762642f; p[8]=-0.0050791469402611256f;
+            e.compAlpha[7]=e.compAlpha[8]=.0003f;
+            e.compRhs[7]=-0.03049582988023758f; e.compRhs[8]=0.03049042634665966f;
+            e.FaceOpenX[7]=1f;
+            var d=e.Net(new[]{7},new[]{new[]{0}},new[]{0d});
+            var s=e.BuildCoupledCoarseSystem(d,p,out _);
+            var r=EvaluateCoupledCoarseResidual(d,s);
+            Check(TrySolveCoupledCoarseDense(s.Matrix,r,out var delta),"solve");
+            var original=SnapshotCoupledCoarsePressure(s);
+            var residual=SnapshotCoupledCoarseCellResidual(s);
+            var flow=(double[])s.Flow.Clone(); var ports=new[]{(double)p[7]};
+            Check(TryApplyCoupledCoarseShift(s,original,delta,1d),"ordinary step");
+            EvaluateCoupledCoarseResidual(d,s);
+            Check(!CoupledCoarseStoredEnergyNonIncreasing(d,s,original,residual,flow,ports),"rounded ascent detected");
+            RestoreCoupledCoarsePressure(s,original);
+            e.ExperimentalMultiAggregateBasis=true;
+            var result=e.ApplyCoupledCoarseCorrection(d,p,true);
+            Check(result.Status==CoupledCoarseStatus.Accepted && result.Reason=="uniform_storage_step" && result.Trials==1,"uniform fallback accepted");
+            Near((double)p[7]-original[0][0],(double)p[8]-original[0][1],0);
+            Check(result.ResidualAfter<1e-10,"projected residual after uniform step");
+            Check(CoupledCoarseStoredEnergyNonIncreasing(d,s,original,residual,flow,ports),"stored energy decreases");
+            Near(result.MaxShiftPa,Math.Abs((double)p[7]-original[0][0])*d.PaPerUnit,0);
+            Near(d.Fs[0],0,0);
+            // At a binade crossing, adding a coarser lattice increment can
+            // leave a fine-lattice original unrepresentable. Fail closed.
+            p[7]=1f; p[8]=MathF.BitDecrement(1f);
+            original=SnapshotCoupledCoarsePressure(s);
+            Check(!TryApplyCoupledCoarseUniformStorage(s,original,new[]{.125d},d.PaPerUnit,out _),"unrepresentable crossing rejected");
+            RestoreCoupledCoarsePressure(s,original);
+            Near(p[7],1f,0); Near(p[8],MathF.BitDecrement(1f),0);
+            Near(CoupledCoarseStorageGrid(1d),Math.Pow(2,-23),0);
+            Near(CoupledCoarseStorageGrid(0d),Math.Pow(2,-149),0);
+        }
+        private static void FrozenPostSmoothSchedule()
+        {
+            foreach (bool post in new[]{false,true})
+            {
+                var e=Fixture(new[]{7,8}); e.compRhs[7]=10; e.compRhs[8]=3;
+                var d=e.Net(new[]{7,13},new[]{new[]{0,1}},Conductance(.2,.3)); e.Ducts=d;
+                e.FrozenPostSmoothActive=post;
+                var path=e.SolveCoupledCompressibleIterations(24,new LocalAtmosphereSettings(),0,e.compAlpha,e.compBeta,e.compPn,e.compRhs,ExperimentalDuctSolverMode.CoupledCoarse,-1);
+                Check(path==LocalAtmosphereSolverPath.CoupledCoarseSor,"SOR dispatch");
+                Check(e.sweepInputs.Count==48 && e.LastSolveSweeps==24,"matched sweep count");
+                Check(e.frozenCorrectionSweeps.SequenceEqual(post?new[]{4,12,20}:new[]{8,16,24}),"coarse schedule");
+                Check(e.frozenPostSmoothSweep==(post?24:0),"pre-recording snapshot");
+                var exact=new double[d.Fs.Length]; d.EvaluateFlows(e.Pressure.Read,exact,null);
+                Check(e.records==1 && d.Recorded && exact.SequenceEqual(d.FRecorded),"final exact flow");
+            }
+            foreach (var settings in new[]{new LocalAtmosphereSettings{CompressibleSolver=0},new LocalAtmosphereSettings()})
+            {
+                var e=Fixture(new[]{7,8});e.Ducts=e.Net(new[]{7,13},new[]{new[]{0,1}},Conductance(.2,.3));
+                e.FrozenPostSmoothActive=true;
+                bool rejected=false;
+                try { e.SolveCoupledCompressibleIterations(settings.CompressibleSolver==0?24:23,settings,0,e.compAlpha,e.compBeta,e.compPn,e.compRhs,ExperimentalDuctSolverMode.CoupledCoarse,-1); }
+                catch (InvalidOperationException) { rejected=true; }
+                Check(rejected && e.sweepInputs.Count==0 && e.records==0,"unsupported schedule rejected before local sweeps");
+            }
+        }
+        private static void FrozenTerminalProposal()
+        {
+            double[] Row(float p, float rhs) { var r = new double[20]; r[3]=1d; r[6]=rhs; r[7]=p; return r; }
+            var rows = new[]{Row(1f,2f),Row(2f,3f)};
+            var target = FrozenTerminalTargets(rows, new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{2f,3f}),"exact uniform line minimizer");
+            Check(rows[0][7]==1d && rows[1][7]==2d,"detached proposal");
+            target = FrozenTerminalTargets(rows,new[]{-1d},1d,1d);
+            Check(target[0]-1f==target[1]-2f && Math.Abs(target[0]-1f-1d/3d)<1e-6,"conditional port response");
+            target = FrozenTerminalTargets(new[]{Row(1f,1f),Row(2f,2f)},new[]{1e-15},0d,1d);
+            Check(target.SequenceEqual(new[]{1f,2f}),"uncertain/tiny step is a no-op");
+            target = FrozenTerminalTargets(new[]{Row(float.Epsilon,2f),Row(1f,2f)},new double[0],0d,1d);
+            Check(target.SequenceEqual(new[]{float.Epsilon,1f}),"nonrepresentable uniform step is a no-op");
+        }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,DenseAndLimit,BacktrackingAndRollback,RhsAndFinalFlow,DiagnosticFailureAndPressureMean,ProfilerConcurrentSnapshot,MultiAggregate,StoredEnergyFallback,FrozenPostSmoothSchedule,FrozenTerminalProposal};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

@@ -1,5 +1,7 @@
 # Phase 3 — PR #2 evidence hardening
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Base reviewed: `35e8c3bf3daac380177cad4d0630a01cc8395470`.
 Status: candidate changes; native build, Windows export verification and
 fresh game replays remain required. Do not resolve review findings merely

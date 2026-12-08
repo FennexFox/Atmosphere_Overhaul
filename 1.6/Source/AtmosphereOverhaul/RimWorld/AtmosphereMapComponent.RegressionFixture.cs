@@ -91,11 +91,23 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int sweeps = ReadRegressionInt("AO_REGRESSION_JACOBI_SWEEPS", 1, 64);
                     int cycles = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, 40);
+                    bool guardedPort = Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1";
+                    bool dynamicPort = Environment.GetEnvironmentVariable("AO_REGRESSION_DYNAMIC_PORT") == "1";
+                    if (dynamicPort && (guardedPort || Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"))
+                        throw new InvalidOperationException("Unsupported dynamic Jacobi request.");
                     if (!replay || Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION") != "run"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") != "Default"
                         || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
-                        || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly"
+                        || ((guardedPort || dynamicPort) ? Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
+                            || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") != "RhsOnly"
+                            || (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "C"
+                                && (Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE") != "B"
+                                    || (Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR") != "1"
+                                        && Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR") != "128")))
+                            || cycles != 1 || sweeps != 23
+                            : Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1"
+                            || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly")
                         || sweeps % 8 == 0 || cycles * ((sweeps + 7) / 8) > 120)
                         throw new InvalidOperationException("Unsupported Jacobi regression request.");
                     regressionJacobiSweeps = sweeps;
@@ -143,6 +155,61 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("R10–R12 require Profile Off, MatrixTrace and at most 40 cycles.");
                 if (FixtureInactive && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                     throw new InvalidOperationException("R09 uses dispatch evidence, not matrix trace.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                    && (!preparedReplay || !replay || autoFixture.Name != "C" || fixtureScenario != "Default"
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 1
+                        || regressionJacobiSweeps != 0 || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
+                    throw new InvalidOperationException("Unsupported isolated frozen pressure request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1"
+                    && (Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") != "1"
+                        || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || autoFixture.RoomWidth != 12 || autoFixture.RoomHeight != 12
+                        || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1))
+                    throw new InvalidOperationException("FrozenCoupled requires the default C geometry and CoupledCoarse.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") == "1"
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") != "1"
+                    && (!preparedReplay || !replay || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure < 1 || measure > 500
+                        || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"))
+                    throw new InvalidOperationException("Unsupported runtime atmospheric correction request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") == "1"
+                    && (!preparedReplay || !replay || autoFixture.Name != "B" || fixtureScenario != "Default"
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 40
+                        || solver == ExperimentalDuctSolverMode.RhsOnly || regressionJacobiSweeps != 0 || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_SCHEDULE") != "0:0,10:1,30:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FAN_SCHEDULE") != "0:100"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DOOR_SCHEDULE") != "0:0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_SCHEDULE") != "0:1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_DUCT_SCHEDULE") != "0:1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"))
+                    throw new InvalidOperationException("Unsupported vent transition capture request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_MULTI_AGGREGATE") == "1")
+                {
+                    bool trace = Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1";
+                    if (!preparedReplay || !replay || solver != ExperimentalDuctSolverMode.CoupledCoarse
+                        || (autoFixture.Name != "A" && autoFixture.Name != "B" && autoFixture.Name != "C")
+                        || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure > 500
+                        || stiffnessDivisor != 1 || (regressionJacobiSweeps != 0 && regressionJacobiSweeps != 23)
+                        || (regressionJacobiSweeps == 23 && (fixtureScenario != "Default" || !trace))
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_ATMOSPHERIC_CORRECTION") != "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_PRESSURE") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_FROZEN_COUPLED") == "1"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
+                        || (Environment.GetEnvironmentVariable("AO_REGRESSION_VENT_TRANSITION") == "1"
+                            && Environment.GetEnvironmentVariable("AO_REGRESSION_GRILLE_PORT") != "insideA")
+                        || (FixtureInactive ? trace || measure > 40 : trace ? measure > 40
+                            : autoFixture.Name != "C" || fixtureScenario != "Default" || measure <= 40))
+                        throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
+                }
                 if (autoFixture.MultiDuctRoom && preparedReplay)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
@@ -211,7 +278,9 @@ namespace AtmosphereOverhaul.RimWorld
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
                 ConfigureNativeProbe(result, solver, profile, warmup, measure);
                 EnableRegressionTemporalProbe();
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") == "1") B03bLiveArm(autoFixture, result);
                 InitializeFixtureAir(autoFixture, false);
+                if (b03bLiveOwned) B03bLiveSeedReady();
                 WriteFixtureDescription(autoFixture);
                 File.WriteAllText(Path.Combine(root, "fixture-replay-confirmed.txt"), saved.ToString(), Encoding.UTF8);
                 LocalAtmosphereEngine.ExperimentalDuctMode = solver;
@@ -251,6 +320,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (Find.TickManager != null) Find.TickManager.Pause();
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
+                if (b03bLiveOwned) b03bLiveQuarantined = true;
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
@@ -705,6 +775,13 @@ namespace AtmosphereOverhaul.RimWorld
             engine.EnsureAirMoverConnectivity();
             ValidateFixtureTopology();
             var f = autoFixture;
+            // Exact membership used by the regional precommit envelope, not
+            // the entire map or only the eligible coupled coarse groups.
+            if (cycle == 0)
+                engine.RegressionGuardedRegionCells = f.Partitioned
+                    && Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1"
+                    ? f.DuctRoom.Concat(f.A).Concat(f.B).Concat(f.Bathroom).Concat(f.Corridor)
+                        .Select(FixtureIndex).Distinct().OrderBy(i => i).ToArray() : null;
             CaptureFixtureRegion(cycle, "ductRoom", f.DuctRoom);
             if (f.A.Count != 0) CaptureFixtureRegion(cycle, "A", f.A);
             if (f.B.Count != 0) CaptureFixtureRegion(cycle, "B", f.B);
@@ -724,6 +801,7 @@ namespace AtmosphereOverhaul.RimWorld
                     fixtureVentOpen ? 1 : 0, vent.IsOpen ? 1 : 0,
                     engine.ComponentCellCount(engine.AirMoverComponentOf(port)), engine.ComponentCellCount(engine.AirMoverComponentOf(bath)),
                     fixtureVentOpen ? 3 : 2, vent.SpeedLimit, p, wind)); // aggregate count checked above by RegressionPartitionMatches
+                engine.VentTransitionObserved(cycle, Find.TickManager.TicksGame, fixtureVentOpen);
                 if (Math.Abs(p) > 20000 || wind > 50) throw new InvalidOperationException("Interior vent exceeded provisional pressure/wind abort guard.");
             }
             if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);
@@ -838,7 +916,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (fixtureScenario != "Default") fixtureThermoRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4:R},{5:R},{6:R}", cycle,
                 Find.TickManager.TicksGame, label, cells.Count, engine.AmbientSurfacePressurePa, tsum / cells.Count, massProxy));
             // Conservative experiment abort guard, not a physical correctness gate.
-            if (Math.Max(Math.Abs(min), Math.Abs(max)) > 20000 || wind > 50) throw new InvalidOperationException("Fixture exceeded provisional pressure/wind abort guard.");
+            // The authenticated B03b one-cycle transport trial has its own
+            // predeclared envelope, already checked on the full final field.
+            if (Math.Max(Math.Abs(min), Math.Abs(max)) > 20000 || wind > B03bTransportRegionWindLimit(cycle))
+                throw new InvalidOperationException("Fixture exceeded provisional pressure/wind abort guard.");
         }
     }
 }

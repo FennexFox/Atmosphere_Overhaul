@@ -1,5 +1,7 @@
 # Commit 01 — Runtime harness design and review
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Scope: single-map isolated A/C fixtures, exact completed-cycle windows, native
 numerical or timing evidence. No default change, new solver mathematics, or
 save schema change. Usage: [RuntimeRegression README](../../../Tests/RuntimeRegression/README.md).

@@ -66,6 +66,28 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(len(selected), 2)
         self.assertEqual(selected[-1]['directory'], latest)
 
+    def test_b03b_and_c_base_settings_not_collapsed(self):
+        # Change one launcher field at a time, while retaining latest-repeat
+        # selection for identical settings (including older absent flags).
+        fields = ('cBaseSweep', 'b03bObserve', 'b03bManufactured',
+                  'b03bLive', 'b03bTransport', 'b03bWeightedJacobi',
+                  'dynamicPort', 'dynamicPortCoarse', 'dynamicPortFault')
+        for i, field in enumerate(fields):
+            with self.subTest(field=field):
+                scenario = 'Default-' + field
+                a, b = ('None', 'Update') if field == 'dynamicPortFault' else (False, True)
+                first = self.run_root(3*i+1, scenario=scenario, **{field: a})
+                self.run_root(3*i+2, scenario=scenario, **{field: b})
+                latest = self.run_root(3*i+3, scenario=scenario, **{field: b})
+                chosen, _ = select(discover(self.root)[0], scenarios=[scenario])
+                self.assertEqual([x['directory'] for x in chosen], [first, latest])
+
+    def test_historical_manufactured_flag_not_collapsed(self):
+        old = self.run_root(1, scenario='Default')
+        manufactured = self.run_root(2, scenario='Default', b03bManufactured=True)
+        chosen, _ = select(discover(self.root)[0])
+        self.assertEqual([x['directory'] for x in chosen], [old, manufactured])
+
     def test_all_runs_preserves_old_failures(self):
         self.run_root(1, status='aborted')
         self.run_root(2)

@@ -1,5 +1,7 @@
 # Numerical and physical verification specification
 
+> Current implementation delta (2026-12-08): The proposed schema and evidence tiers below are historical design. B03b has separate bounded v2/v3 binary evidence, not a completed general stage-budget sidecar. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 Status: **Proposed** Phase 3.5 contract, not implemented native telemetry.
 The static model study is closed for the bounded duct solver scope.
 This contract deliberately does not declare all underlying physics correct.

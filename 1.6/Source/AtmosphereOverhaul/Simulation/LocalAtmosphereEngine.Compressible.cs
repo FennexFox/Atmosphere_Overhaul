@@ -191,6 +191,7 @@ namespace AtmosphereOverhaul.Simulation
             var regressionTrace = ActiveRegressionSolveTrace;
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
+            using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.Solve))
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CompressibleSolve))
             {
             float dt = Mathf.Max(1e-4f, settings.TimeStep);
@@ -205,6 +206,9 @@ namespace AtmosphereOverhaul.Simulation
             float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            RuntimeAtmosphericBeforeVent();
+            FrozenPressureBeforeVent();
+            VentTransitionBegin(dt, acceleration, h, toSolver);
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
@@ -215,20 +219,32 @@ namespace AtmosphereOverhaul.Simulation
             for (int x = 0; x < Width; x++) { Pressure.Read[x] = 0f; Pressure.Read[Size - Width + x] = 0f; }
             for (int z = 0; z < Height; z++) { Pressure.Read[z * Width] = 0f; Pressure.Read[z * Width + Width - 1] = 0f; }
             DuctsBeginSolve(Pressure.Read);
+            VentTransitionStage("setup", true);
             MatrixTraceBeginSolve();
+            FrozenPressureBegin(dt, acceleration, h, toSolver, standard);
 
             // Sample the development switch once at the solve boundary. Never change
             // the upstream deflation/packed/adaptive flags to select the coupled path.
             ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
-            if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())
+            B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
+            if (DynamicGuardedRequested)
+                solverPath = SolveDynamicGuardedNative(iterations, settings, sky, h, dt,
+                    toSolver, chokeK, alpha, beta, pn, rhs, ductMode);
+            else if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())
                 solverPath = SolveCoupledCompressibleIterations(iterations, settings, sky,
                     alpha, beta, pn, rhs, ductMode, profileGeneration);
             else
                 solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);
+            B03bObserveEnd(solverPath, beta, rhs, h, dt, toSolver, chokeK);
             MatrixTraceEndSolve(solverPath);
+            if (B03bLiveOwned) B03bLiveStopAfterSolve();
+            FrozenPressureEnd(solverPath);
+            RuntimeAtmosphericEnd(solverPath);
             if (DiagnoseCompressibleSolve) MeasureSolveResidual(Pressure.Read, alpha, beta, pn, rhs);
+            VentTransitionSolved(solverPath);
             UpdateVentConductance(h);
+            VentTransitionStage("conductanceUpdated");
             RecordChokedJets(Pressure.Read, beta, h, dt, 1f / toSolver, chokeK);
             }
             LocalAtmosphereProfiler.RecordSolve(profileGeneration, solverPath, LastSolveSweeps,
@@ -262,19 +278,27 @@ namespace AtmosphereOverhaul.Simulation
             if (packed) PackedBegin(alpha, beta, pn, rhs, omegaMap);
             for (int iteration = 0; iteration < iterations; iteration++)
             {
+                if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("beforeSweep", iteration + 1, omegaMap, rhs);
                 if (packed)
                 {
 
                     PackedSweep(Pressure.Read);
                     DuctsAfterSweep(Pressure.Read, omegaMap);
+                    B03bObserveSample(1, iteration + 1);
                     bool lastPacked = iteration == iterations - 1;
                     if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastPacked))
                     {
                         EnsureEnclosures();
-                        if (UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
+                        if (B03bObserveChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK, iteration + 1) > 0f) PackedPack(alpha, beta, pn, rhs, omegaMap);
                     }
                     LastSolveSweeps = iteration + 1;
-                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked) DeflateEnclosures(LastSolveSweeps);
+                    if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
+                    if ((iteration + 1) % DeflationEvery == 0 || lastPacked)
+                    {
+                        DeflateEnclosures(LastSolveSweeps);
+                        B03bObserveSample(2, LastSolveSweeps);
+                        if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
+                    }
                     continue;
                 }
                 if (sor)
@@ -295,13 +319,17 @@ namespace AtmosphereOverhaul.Simulation
                     DuctsAfterSweep(write, null);
                     Pressure.SwapReadWrite();
                 }
+                B03bObserveSample(1, iteration + 1);
                 bool lastSweep = iteration == iterations - 1;
                 if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastSweep))
-                { EnsureEnclosures(); UpdateChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK); }
+                { EnsureEnclosures(); B03bObserveChoke(Pressure.Read, rhs, beta, h, dt, 1f / toSolver, chokeK, iteration + 1); }
                 LastSolveSweeps = iteration + 1;
+                if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterSweep", LastSolveSweeps);
                 if ((iteration + 1) % DeflationEvery == 0 || lastSweep)
                 {
                     if (UseEnclosureDeflation) DeflateEnclosures(LastSolveSweeps); else DeflateRegionMeans();
+                    B03bObserveSample(2, LastSolveSweeps);
+                    if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                 }
             }
             }

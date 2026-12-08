@@ -20,7 +20,10 @@ ROOT_FILES = ('launcher.json', 'ao-regression.marker', 'baseline.txt', 'fixture-
 SETTINGS = ('fixture', 'profile', 'warmup', 'measure', 'roomWidth', 'roomHeight',
             'corridorLength', 'corridorWidth', 'ductPressurePa', 'lobePressureDifferencePa',
             'geometryVersion', 'ventSchedule', 'doorSchedule', 'grillePort', 'grilleSchedule',
-            'ductSchedule', 'fanSchedule', 'matrixTrace', 'jacobiSweeps', 'stiffnessDivisor', 'temporalProbe', 'nativeProbe')
+            'ductSchedule', 'fanSchedule', 'matrixTrace', 'jacobiSweeps', 'stiffnessDivisor', 'temporalProbe', 'nativeProbe', 'frozenPressure', 'frozenCoupled', 'frozenPostSmooth', 'frozenTerminalProjection', 'atmosphericCorrection', 'ventTransition', 'multiAggregate', 'e4Timing',
+            'guardedPortBlock', 'guardedPortFault', 'cBaseSweep',
+            'b03bObserve', 'b03bManufactured', 'b03bLive', 'b03bTransport',
+            'b03bWeightedJacobi', 'dynamicPort', 'dynamicPortCoarse', 'dynamicPortFault')
 
 
 def read_json(path):

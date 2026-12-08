@@ -1,6 +1,15 @@
 # Phase 4 — Measured solver optimization
 
-Status: planned. No optimization is implemented by this document.
+Status: blocked pending Phase 3.5 numerical acceptance. E4 attribution is complete;
+[measured E4 results](../phase3.5-compatible-deflation/evidence/E4/22-e4-performance-results.md)
+and [decisions/backlog](../phase3.5-compatible-deflation/03-decisions-and-backlog.md)
+are the current performance baseline and priority source. Clean Coarse solve
++90.9%, local step +25.4%; no game-wide MSPT or production parity claim.
+The main measured cost is ordinary SOR relative to Packed SOR; assembly
+allocation is the next priority, then separation of diagnostic evidence from
+necessary numerical guards. Prioritize compatible Packed SOR first after
+numerical acceptance. The historical candidate list below is retained as
+implementation guidance, not extra mandatory Phase 3.5 work.
 
 ## Goal and entry conditions
 
@@ -52,3 +61,7 @@ status, scaling curves/tables and remaining limitations. Establish performance
 acceptance thresholds using controlled Phase 3/3.5 measurements; no fabricated
 fixed speedup target. Reject or revert changes with unexplained numerical or
 performance regression. Phase 5 begins only after reviewed results.
+
+Current dependency (2026-12-08): bounded B03b closure does not satisfy the
+original Phase 3.5 B/D gates. B04–B06 and D are outstanding; no Phase 4 or
+upstream production promotion is authorized. See the [current Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).

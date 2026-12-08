@@ -1,9 +1,12 @@
 # Phase 3.5-0 — model reconstruction before numerical changes
 
-Status: sixth increment; scoped Phase 3.5-0 static analysis and verification
-design complete. Native baseline establishment NOT RUN.
-Next commit: diagnostic capture and independent validators, without a
-production solver algorithm change.
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
+Status: historical static-analysis closure. Scoped Phase 3.5-0 static
+analysis and verification design complete. The NOT RUN entries below are
+retained as the original closure snapshot, not the current implementation status.
+See the [authoritative Phase 3.5 plan](../phase3.5-compatible-deflation/00-master-plan.md)
+and [current handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
 See [simulation model reference](../../simulation-model/README.md).
 Phase 3 benchmark evidence is the frozen comparison, not a claim that
 every physical scenario passed.
@@ -37,7 +40,7 @@ compressible CFD solver.
    and [preliminary integrated audit](../../simulation-model/11-integrated-model-audit.md).
    Sixth increment: [local producer inventory](../../simulation-model/12-local-source-and-ledger-contract.md),
    [verification contract](../../simulation-model/13-verification-contract.md),
-   [A design](01-phase35-a-design.md) and [C/B/D gates](02-phase35-follow-up-gates.md).
+   [A design](../phase3.5-compatible-deflation/phase-a-atmospheric-correction/design/01-phase35-a-design.md) and [C/B/D gates](../phase3.5-compatible-deflation/02-regression-matrix.md).
    Full planetary physics/shader audit and exhaustive third-party
    producer audit are deferred outside the duct fix.
 2. **0b: mathematical audit.** Identify exactly which invariants are

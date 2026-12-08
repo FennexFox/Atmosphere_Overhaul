@@ -1,6 +1,13 @@
 # Duct pressure coupling — development roadmap
 
-Status snapshot: 2026-12-06, Phase 3 entry harness review. Phase 2 PR #1 merged into `develop` at
+Status snapshot: 2026-12-08, Phase 3.5-B03b bounded closure accepted.
+Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [B04 entry handoff](phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md).
+E4, bounded C, B01/B02/B03a and bounded B03b are closed; post-cleanup
+Native regression passed. B04/B05/B06 and D are not started. B04 can begin
+once the reviewed cleanup and documentation are committed. Legacy remains default.
+
+Historical Phase 2 review: Phase 2 PR #1 merged into `develop` at
 `f46bc2013edd7182094cce39f3a6e3184e088c13`; review follow-up `a592cbe0987fd58bcde69673d6852c8119452deb`
 passed seven native-linked C# groups, 1.7 Release build/deployment and opt-in
 smoke test on the developer machine. Profiling comparison included seven
@@ -23,8 +30,8 @@ compatibility precede production optimization.
 | [1 — Native performance instrumentation](phase1-native-performance/00-master-plan.md) | Original solver instrumentation and benchmark protocol | Implemented; controlled legacy comparison remains to be run |
 | [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | Merged; native C# harness 7/7 passed; Phase 2 gate complete |
 | [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Phase 3 evidence collection complete on 1.7 (bounded results, FAIL/NOT RUN retained); [closure](phase3-runtime-regression/06-validation-closure.md); Phase 3.5 open, not release-ready |
-| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | Planned; architecture decision pending Phase 3 |
-| [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Planned; profile-driven |
+| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | In progress: A bounded investigations and E4 complete; C closed; B03b bounded closure PASS; B04–B06 and D outstanding |
+| [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Blocked pending numerical acceptance; E4 priorities recorded |
 | [5 — Final verification and upstream review](phase5-upstream-review/00-master-plan.md) | Candidate validation, documentation, proposed PR | Planned; explicit review required |
 
 ## Document ownership
@@ -38,6 +45,11 @@ compatibility precede production optimization.
 - The detailed R01–R14 matrix is retained at
   [phase2-native-duct-pressure/02-regression.md](phase2-native-duct-pressure/02-regression.md)
   as the canonical procedure for Phase 3 and later repeated regressions.
+- Phase 3.5 implementation plans and experiments live under
+  [phase3.5-compatible-deflation](phase3.5-compatible-deflation/00-master-plan.md);
+  [phase3-model-analysis](phase3-model-analysis/README.md) retains the static closure
+  and migration index. Read and update the Phase 3.5 handoff, gate matrix and
+  decisions/backlog with each logical increment.
 - Future phase master plans specify goals, non-goals, dependencies, acceptance
   criteria, and expected deliverables. Update their progress only with evidence.
 

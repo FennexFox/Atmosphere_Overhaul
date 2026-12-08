@@ -1,5 +1,7 @@
 # R14-C — Isolated passive duct impedance probe
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 R14-A/B runtime evidence: B v4, MVID e00e3240-4a44-4799-b1f8-c61640bbfeea,
 40 solves each for Legacy and CoupledCoarse, fan 0 and 100 percent. All
 160 solves used Jacobi with 23 sweeps and each trace contained corrections

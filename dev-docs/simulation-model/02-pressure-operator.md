@@ -1,5 +1,7 @@
 # Local pressure operator and coarse correction
 
+> Current implementation delta (2026-12-08): The bounded B03b solver uses the represented rounded diagonal, implicit port block, exact epoch identity and fresh projected matrices; the original stencil derivations below are retained. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 **Implemented / Derived**, first pass on the compressible primary engine.
 This chapter reconstructs the discrete algebra; it does not claim a validated
 continuum PDE or that the solver stencil equals the actual velocity correction.

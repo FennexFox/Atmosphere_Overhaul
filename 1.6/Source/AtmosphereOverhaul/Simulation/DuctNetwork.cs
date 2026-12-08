@@ -781,6 +781,27 @@ namespace AtmosphereOverhaul.Simulation
             Recorded = true;
         }
 
+        // Isolated one-shot low-pressure projection pilot. No model change.
+        internal void B03bLiveNeutralNodes(bool initialize, double ambient)
+        {
+            if (Prepared || Recorded || Grilles.Length != 2 || ComponentCount != 1 || Skies.Length != 0
+                || Fans.Length != 0 || RegressionImpedanceDivisor != 1 || ambient != LocalAtmosphereEngine.B03bExpectedAmbientPa)
+                throw new InvalidOperationException("B03b live pilot: nonpassive or already prepared network");
+            foreach (double[] q in new[] { ChainQ, GrilleQ, chainQPrev, grilleQPrev, SkyQ, skyQPrev, fanSigma })
+                foreach (double value in q)
+                    if (value != 0d) throw new InvalidOperationException("B03b live pilot: nonzero flow history");
+            foreach (double[] factors in new[] { chainThrottle, grilleThrottle, skyThrottle })
+                foreach (double value in factors)
+                    if (value != 1d) throw new InvalidOperationException("B03b live pilot: nonunit duct throttle");
+            for (int i = 0; i < NodeCount; i++)
+            {
+                if (NodeAmount[i] != NodeVolume || double.IsNaN(NodeT[i]) || double.IsInfinity(NodeT[i]))
+                    throw new InvalidOperationException("B03b live pilot: invalid node amount/temperature");
+                if (initialize) NodePressureAbs[i] = ambient;
+                if (NodePressureAbs[i] != ambient) throw new InvalidOperationException("B03b live pilot: node pressure mismatch");
+            }
+        }
+
         private readonly double[] fanDp, fanQv, fanWatts, fanSigma;
         internal double RegressionFanSpin(int index) { return fanSigma[index]; }
 

@@ -1,6 +1,44 @@
 # Phase 3.5 — Numerically consistent deflation integration
 
-Status: planned; design choice contingent on Phase 3 evidence.
+Status: implementation in progress. **This directory is the canonical Phase
+3.5 implementation plan.** Keep the scoped static model analysis in
+[Phase 3.5-0](../phase3-model-analysis/00-master-plan.md); physics derivations
+and producer ledgers remain in the [simulation model reference](../../simulation-model/README.md).
+
+## Navigation and document ownership
+
+- [Current progress and handoff](01-progress-and-handoff.md): read first when resuming; update on every logical work increment.
+- [Regression matrix and original gates](02-regression-matrix.md): predeclared criteria and observed dispositions; preserve historical failures and NOT RUN items.
+- [Decisions and backlog](03-decisions-and-backlog.md): algorithm choices, rejected alternatives and deferred work; no implicit new prerequisites.
+- [Phase A records](phase-a-atmospheric-correction/README.md), [Phase C records](phase-c-base-coupling/README.md), [Phase B](phase-b-dynamic-topology/README.md), [Phase D](phase-d-physical-accounting/README.md), and [common evidence](evidence/README.md).
+
+- [A/C integration and cleanup audit](04-ac-integration-and-cleanup.md): consolidated maintenance boundary and inherited implementation; does not close A's integrated gate or reopen C.
+
+## Fixed execution order
+
+| Stage | Status / gate |
+| --- | --- |
+| 3.5-0 static reconstruction | COMPLETE within documented scope |
+| 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
+| E4 | Measurement milestone COMPLETE; no performance parity claim |
+| 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
+| 3.5-B dynamic/excluded conditions | B01–B03b complete within bounded scope; post-cleanup regression PASS; B04–B06 NOT RUN |
+| 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
+| Phase 4 | BLOCKED pending accepted numerical operator |
+
+Phase 3.5-C precedes B because the base solver must not depend on eligible coarse
+support. E4 remains closed. New experiments may be added only if needed to close
+an existing gate or explicitly approved; do not expand the critical path with
+optional optimization. Keep Legacy default and production promotion blocked.
+
+## Scope amendment (user decision, 2026-12-07)
+
+The historical `AO_Test` save and its exact 31-cell reproduction are excluded
+from acceptance across all phases (including B, D and final review). They
+remain historical observations, not PASS. Generalized R01 high-pressure
+decay, B v3 defect reproduction, R14-C and other controlled regressions remain
+in scope. No requirement to obtain or replay the original save. This explicit
+amendment supersedes historical plan language without deleting its evidence.
 
 ## Goal
 
@@ -56,3 +94,12 @@ Choose numerical tolerances and baselines from Phase 3 before implementation.
 Deliver design decision record, isolated code/test commits, and controlled
 comparison. Keep Legacy default until final review. Phase 4 entry requires
 accepted numerical design and regression results, not merely faster timing.
+
+## B03b closure boundary (2026-12-08)
+
+The [bounded closure](phase-b-dynamic-topology/43-b03b-closure.md),
+[technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
+and [B04 handoff](phase-b-dynamic-topology/45-b04-handoff.md) are the current
+implementation companion. B03b does not satisfy the entire original B gate.
+B04/B05/B06 and D still require their original scenario-specific evidence.
+No production promotion, C reopen, Phase 4 entry or common-source relocation.

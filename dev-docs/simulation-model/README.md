@@ -1,9 +1,11 @@
 # AO simulation model — source-derived technical reference
 
-Status: Phase 3.5-0 static study and verification design complete for the
-bounded duct solver scope (2026-12-06). Native baseline capture and
-implementation remain NOT RUN. This is not a proposed replacement model.
-No production source or tuning changes are included.
+Status: historical source-derived model reference (Phase 3.5-0, 2026-12-06).
+The bounded native B03b candidate and cleanup have since been verified; see
+[technical implementation delta](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md)
+and [current plan](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Pinned reconstructions below remain the reference for the original equations,
+not a current implementation status or a replacement physical model.
 
 ## Scope and provenance
 
@@ -47,13 +49,13 @@ Use the following labels throughout:
 | [12 — Local producers and ledgers](12-local-source-and-ledger-contract.md) | Source family inventory and stage balance conventions |
 | [13 — Verification contract](13-verification-contract.md) | Proposed frozen operator and stage-budget capture, reference and gates |
 | [Integrated manufactured checks](checks/check_integrated_model.py) | Restricted correction, support and balance counterexamples |
-| [Phase 3.5-A design](../plan/phase3-model-analysis/01-phase35-a-design.md) | Restricted atmospheric correction and test matrix |
-| [Phase 3.5-C/B/D gates](../plan/phase3-model-analysis/02-phase35-follow-up-gates.md) | Sequenced follow-up decisions and verification |
+| [Phase 3.5-A design](../plan/phase3.5-compatible-deflation/phase-a-atmospheric-correction/design/01-phase35-a-design.md) | Restricted atmospheric correction and test matrix |
+| [Phase 3.5-C/B/D gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md) | Sequenced follow-up decisions and verification |
 | [Independent manufactured checks](checks/check_duct_model.py) | Algebraic tests, not source-linked/runtime tests |
 | [Ground and transport manufactured checks](checks/check_ground_transport.py) | Scoped identities and counterexamples; not source-linked tests |
 | [Temporal and device manufactured checks](checks/check_temporal_sources.py) | Scoped time/source identities and counterexamples; not source-linked tests |
 | [Planetary boundary manufactured checks](checks/check_planetary_boundary.py) | Coordinate, inventory, quantization and reference-shift identities; not GPU tests |
-| [Phase 3.5-0 master plan](../plan/phase3-model-analysis/00-master-plan.md) | Review gates and outstanding questions |
+| [Phase 3.5-0 master plan](../plan/phase3-model-analysis/00-master-plan.md) | Historical static closure; [current plan](../plan/phase3.5-compatible-deflation/00-master-plan.md) |
 
 The third increment covers local ground/roof/wall exchange, ordinary scalar
 and gas transport, and mask/face/edge geometry. The fourth covers ordinary
@@ -65,9 +67,9 @@ boundary coupling, and an initial integrated finding disposition.
 Sixth increment completes a scoped local producer inventory, audit
 disposition, verification specification and restricted A design.
 Full planetary physics, shader parity, exhaustive producer/call-site
-audits and generated backend parity remain deferred. Native capture,
-source-linked checks and live baseline are NOT RUN; the next increment
-implements diagnostics only, before modifying the solver.
+audits and generated backend parity remain deferred. At that static milestone, Native capture, source-linked checks and live
+baseline were NOT RUN. Subsequent A/C/B03b evidence is recorded in the current
+Phase 3.5 plan; no blanket physical conservation claim follows.
 
 ## Central distinction
 

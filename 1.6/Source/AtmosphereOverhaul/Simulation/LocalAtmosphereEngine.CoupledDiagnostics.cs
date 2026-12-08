@@ -44,7 +44,7 @@ namespace AtmosphereOverhaul.Simulation
 
         private struct CoupledDiagnosticGroup
         {
-            internal int Component, Cells;
+            internal int Component, Cells, Aggregate;
             internal double Before, After, ShiftPa;
         }
 
@@ -220,6 +220,7 @@ namespace AtmosphereOverhaul.Simulation
                     if (i != 0) b.Append(',');
                     var g = r.DiagnosticGroups[i];
                     b.Append("{\"component\":").Append(g.Component).Append(",\"cells\":").Append(g.Cells);
+                    if (g.Aggregate > 0) b.Append(",\"aggregate\":").Append(g.Aggregate);
                     DiagnosticNumber(b, "signedResidualBefore", g.Before);
                     DiagnosticNumber(b, "signedResidualAfter", g.After);
                     DiagnosticNumber(b, "nominalShiftPa", g.ShiftPa);
@@ -334,8 +335,17 @@ namespace AtmosphereOverhaul.Simulation
             bool hasBasisInfo = run.Corrections.Count > 0 && last.Status != CoupledCoarseStatus.Error
                 && last.Reason != "no_prepared_duct_network" && airMoverComponents != null;
             var groupIndex = new Dictionary<int, int>();
+            Dictionary<int, int> aggregateIndex = null;
             if (groups != null)
-                for (int i = 0; i < groups.Length; i++) groupIndex.Add(groups[i].Component, i);
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    if (groups[i].Aggregate <= 0) groupIndex.Add(groups[i].Component, i);
+                    else
+                    {
+                        if (aggregateIndex == null) aggregateIndex = new Dictionary<int, int>();
+                        aggregateIndex.Add(groups[i].Aggregate, i);
+                    }
+                }
             var excluded = new HashSet<int>();
             if (hasBasisInfo)
                 foreach (var pump in nozzlePumps)
@@ -359,7 +369,9 @@ namespace AtmosphereOverhaul.Simulation
                     ? "invalid_port_cell" : component <= 0 || component >= airMoverOpenComponents.Count
                     ? "invalid_component" : airMoverOpenComponents[component] ? "open_component"
                     : excluded.Contains(component) ? "nozzle_touched_component"
-                    : groupIndex.ContainsKey(component) ? "selected" : "not_selected";
+                    : (groupIndex.ContainsKey(component) || (aggregateIndex != null && aggregateOf != null
+                        && aggregateIndex.TryGetValue(aggregateOf[c], out int ai)
+                        && groups[ai].Component == component)) ? "selected" : "not_selected";
                 b.Append(",\"airMoverComponent\":");
                 if (hasBasisInfo) b.Append(component); else b.Append("null");
                 b.Append(",\"basisStatus\":"); DiagnosticString(b, basis);
@@ -395,14 +407,19 @@ namespace AtmosphereOverhaul.Simulation
                     double absPa = AmbientSurfacePressurePa + p[c] * net.PaPerUnit;
                     all.Add(r, rhs, absPa);
                     int i;
-                    if (groups != null && groupIndex.TryGetValue(airMoverComponents[c], out i))
+                    if (groups != null && (groupIndex.TryGetValue(airMoverComponents[c], out i)
+                        || (aggregateIndex != null && aggregateOf != null
+                            && aggregateIndex.TryGetValue(aggregateOf[c], out i)
+                            && groups[i].Component == airMoverComponents[c])))
                         groupResidual[i].Add(r, rhs, absPa);
                 }
             b.Append(",\"finalCellResidual\":{"); all.AppendJson(b); b.Append("},\"finalGroupResiduals\":[");
             for (int i = 0; i < groupResidual.Length; i++)
             {
                 if (i != 0) b.Append(',');
-                b.Append("{\"component\":").Append(groups[i].Component).Append(','); groupResidual[i].AppendJson(b); b.Append('}');
+                b.Append("{\"component\":").Append(groups[i].Component);
+                if (groups[i].Aggregate > 0) b.Append(",\"aggregate\":").Append(groups[i].Aggregate);
+                b.Append(','); groupResidual[i].AppendJson(b); b.Append('}');
             }
             run.FinalValid = finite && run.Recorded && all.Cells > 0 && all.Invalid == 0;
             for (int i = 0; i < groupResidual.Length; i++)

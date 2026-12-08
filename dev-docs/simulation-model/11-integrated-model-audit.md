@@ -1,5 +1,7 @@
 # Integrated model audit — initial disposition and test gates
 
+> Current implementation delta (2026-12-08): Historical dispositions refer to the pinned static study. Bounded C and B03b subsequently closed; original B/D and generalized physical accounting are still outstanding. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+
 Status: sixth increment, scoped static synthesis complete. The verification
 contract and A design supersede the preliminary test outline where more
 specific. Native validation remains NOT RUN. Read chapters 01–10 and the
@@ -105,7 +107,9 @@ decisions; do not invent an SI conversion for every scalar.
 
 The scoped local producer inventory is chapter 12; the independent
 reference and diagnostic contract is chapter 13. The first A implementation
-design and C/B/D gates are under `../plan/phase3-model-analysis/`.
+design and C/B/D gates are now under the [Phase 3.5 implementation plan](../plan/phase3.5-compatible-deflation/00-master-plan.md).
+The following closure text is the historical static-study snapshot; see the
+[current handoff](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md) for later evidence.
 Phase 3.5-0a/b/c static reconstruction, algebraic audit and verification
 design are complete within the duct project boundary. The required
 source-linked checks, frozen native capture and matched runtime baseline

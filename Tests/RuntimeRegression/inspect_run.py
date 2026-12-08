@@ -18,7 +18,8 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False):
+def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False,
+            projected_audit=None, frozen_post_smooth=False):
     errors, warnings = [], []
 
     def check(condition, message):
@@ -60,7 +61,8 @@ def inspect(run, evidence, *, allow_inactive=False, allow_no_coarse=False):
         check(evidence['enabled'] is False, 'diagnostics not stopped')
         check(evidence['summary']['completedCoupledSolves'] == n, 'coupled solve count differs from cycle count')
         e, w = validate_coupled(evidence, fixed_sweeps=run['pressureIterations'], expected_mode=mode,
-                                require_accepted=mode == 'CoupledCoarse' and not allow_no_coarse)
+                                require_accepted=mode == 'CoupledCoarse' and not allow_no_coarse,
+                                projected_audit=projected_audit, frozen_post_smooth=frozen_post_smooth)
         errors.extend(e); warnings.extend(w)
     elif profile in ('Summary', 'Detailed'):
         check(evidence['schema'] == 'ao.native-profile.v1' and evidence['mode'] == profile, 'profile schema/mode mismatch')
@@ -416,8 +418,32 @@ def main():
         evidence = read_json(a.directory / 'evidence.json')
         launch = read_json(a.expect_launcher) if a.expect_launcher else None
         scenario = launch.get('scenario', 'Default') if launch is not None else run.get('scenario', 'Default')
+        # A raw refined-basis residual may exceed the historical empirical
+        # limit ONLY when every correction is independently audited and the
+        # original launcher is bound to this result directory.
+        projected_audit = None
+        audit_errors = []
+        if run.get('multiAggregate', False) or (launch is not None and launch.get('multiAggregate', False)):
+            try:
+                if (launch is None or a.expect_launcher.resolve() !=
+                        (a.directory.parent / 'launcher.json').resolve()
+                        or a.directory.resolve() != (a.directory.parent / 'result').resolve()):
+                    raise ValueError('Multi-aggregate requires original run-root launcher/result')
+                from inspect_multi_regression import inspect_root as inspect_multi
+                report, projected_audit = inspect_multi(a.directory.parent, with_audit=True)
+                print('Multi-aggregate:', json.dumps(report, allow_nan=False))
+            except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                projected_audit = None
+                audit_errors.append('Multi-aggregate: ' + str(ex))
+        from frozen_schedule import post_smooth
+        post = launch is not None and post_smooth(launch)
+        if post and not (launch.get('frozenCoupled') is True and launch.get('atmosphericCorrection') is True
+                         and run.get('frozenCoupled') is True and run.get('atmosphericCorrection') is True):
+            audit_errors.append('Invalid frozen post-smoothing request')
         errors, warnings = inspect(run, evidence, allow_inactive=a.allow_inactive or scenario == 'R09',
-                                  allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'))
+                                  allow_no_coarse=a.allow_no_coarse or scenario in ('R11Open','R12Inlet','R12Outlet','R12Zero'),
+                                  projected_audit=projected_audit, frozen_post_smooth=post)
+        errors.extend(audit_errors)
         if run.get('temporalProbe', False) or (launch is not None and launch.get('temporalProbe', False)):
             if launch is None:
                 errors.append('Temporal probe requires independent launcher request')
@@ -425,16 +451,83 @@ def main():
                 from inspect_temporal import inspect_temporal
                 errors.extend(inspect_temporal(run, launch, read_json(a.directory / 'simulation-observation.json'),
                                                read_json(a.directory / 'fixture.json')))
+        if run.get('frozenPressure', False) or (launch is not None and launch.get('frozenPressure', False)):
+            if launch is None or not launch.get('frozenPressure') or not run.get('frozenPressure'):
+                errors.append('Frozen pressure requires matching independent launcher request')
+            else:
+                from inspect_frozen_pressure import inspect_root
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Frozen capture requires original run-root launcher')
+                    print('Frozen pressure reference:', json.dumps(inspect_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Frozen pressure reference: ' + str(ex))
+        if run.get('frozenCoupled', False) or (launch is not None and launch.get('frozenCoupled', False)):
+            if launch is None or launch.get('frozenCoupled') is not True or run.get('frozenCoupled') is not True:
+                errors.append('Frozen coupled requires matching independent launcher request')
+            else:
+                from inspect_frozen_coupled import inspect_root as inspect_coupled_root
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Frozen coupled requires original run-root launcher')
+                    print('Frozen coupled reference:', json.dumps(inspect_coupled_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Frozen coupled reference: ' + str(ex))
         if launch is not None:
             errors.extend(inspect_request(run, launch))
+            if run.get('atmosphericCorrection', False) or launch.get('atmosphericCorrection', False):
+                try:
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Atmospheric correction requires original run-root launcher')
+                    if run.get('frozenCoupled', False) or launch.get('frozenCoupled', False):
+                        from inspect_atmospheric_correction import inspect_root as inspect_atmospheric_root
+                    else:
+                        from inspect_runtime_atmospheric import inspect_root as inspect_atmospheric_root
+                    print('Atmospheric correction:', json.dumps(inspect_atmospheric_root(a.directory.parent), allow_nan=False))
+                    if post:
+                        from audit_schedule_native import replay_native
+                        root = a.directory.parent
+                        count = replay_native(read_json(root/'result'/'frozen-pressure.json'), False,
+                                              read_json(root/'result'/'frozen-coupled.json'))
+                        print('Post-smoothing native cells replayed:', count)
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Atmospheric correction: ' + str(ex))
+            elif (a.directory / 'runtime-atmospheric.json').exists():
+                errors.append('Unexpected runtime atmospheric evidence without request')
+            if run.get('ventTransition', False) or launch.get('ventTransition', False):
+                try:
+                    from inspect_vent_transition import inspect_root as inspect_vent_root
+                    if a.expect_launcher.resolve().parent != a.directory.resolve().parent:
+                        raise ValueError('Vent transition requires original run-root launcher')
+                    print('Vent transition:', json.dumps(inspect_vent_root(a.directory.parent), allow_nan=False))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError, IndexError, ImportError, RuntimeError) as ex:
+                    errors.append('Vent transition: ' + str(ex))
+            elif (a.directory / 'vent-transition.json').exists():
+                errors.append('Unexpected vent transition evidence without request')
             if launch.get('matrixTrace'):
                 from inspect_matrix_trace import inspect as inspect_matrix
                 inspect_matrix(read_json(a.directory / 'matrix-trace.json'),
                                launch['solver'], launch['assemblyMvid'], launch['measure'], run=run)
-            if launch.get('jacobiSweeps') is not None:
+                trace = read_json(a.directory / 'matrix-trace.json')
+                if launch.get('cBaseSweep') is True:
+                    from audit_c_base_coupling import validate_native_step
+                    print('C base sweep:', json.dumps(validate_native_step(trace, launch), allow_nan=False))
+                elif 'baseSweep' in trace:
+                    errors.append('Unexpected C base sweep without request')
+            elif launch.get('cBaseSweep'):
+                errors.append('C base sweep requires matrix trace')
+            if launch.get('guardedPortBlock') is True:
+                from inspect_guarded_port import inspect_root as inspect_guarded
+                if a.expect_launcher.resolve() != (a.directory.parent / 'launcher.json').resolve():
+                    errors.append('Guarded port proof requires original run-root launcher')
+                else:
+                    print('Guarded port block:', json.dumps(inspect_guarded(a.directory.parent), allow_nan=False))
+            elif (a.directory / 'guarded-port-block.json').exists():
+                errors.append('Unexpected guarded port proof without request')
+            if launch.get('jacobiSweeps') is not None and not launch.get('guardedPortBlock'):
                 from inspect_special import inspect_jacobi
                 errors.extend(inspect_jacobi(run, launch, read_json(a.directory / 'matrix-trace.json'), evidence))
-            if launch.get('stiffnessDivisor') is not None:
+            if launch.get('stiffnessDivisor') is not None and not launch.get('guardedPortBlock'):
                 from inspect_stiffness import inspect_stiffness
                 extra, peak = inspect_stiffness(launch, read_json(a.directory / 'matrix-trace.json'))
                 errors.extend(extra)
@@ -444,6 +537,8 @@ def main():
                         warnings.append('Calibration only: stiffness boundary not exceeded.')
         else:
             warnings.append('No independent launcher request supplied.')
+            if (a.directory / 'guarded-port-block.json').exists():
+                errors.append('Guarded port proof requires original launcher')
         expected_fixture = a.expect_fixture or (launch['fixture'] if launch is not None else None)
         if (run['solver'] == 'Legacy' or scenario == 'R09') and run['profile'] == 'Off' and not expected_fixture:
             errors.append('legacy numerical run requires fixture validation')

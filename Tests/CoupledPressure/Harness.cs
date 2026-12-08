@@ -73,6 +73,8 @@ namespace AtmosphereOverhaul.Simulation
         private double[] ductEval;
         private void EnsureDuctScratch(int n) { if (ductEval == null || ductEval.Length<n) ductEval=new double[n]; }
         private readonly List<int> enclosureStart = new List<int>{0};
+        private int[] aggregateOf, aggregateCells;
+        private List<int> aggregateStart = new List<int>{0}, aggregateCount = new List<int>{0};
         private void EnsureEnclosures() {}
         private const int DeflationEvery = 8, ChokeEvery = 4;
         private bool CompressibleActive = true, DiagnoseCompressibleSolve;
@@ -90,8 +92,31 @@ namespace AtmosphereOverhaul.Simulation
         // Matrix trace needs real enclosure/duct topology. These existing linked
         // numerical tests keep the optional observer disabled; the new Python
         // checker has separate synthetic tests and the real trace needs runtime verification.
+        private void MatrixTraceCBaseSweep(bool before, float[] omega, float[] effectiveRhs) {}
+        // B03b sampling is also runtime-only; this synthetic harness has no
+        // observation session, just as the ordinary non-observing engine does.
+        private void B03bObserveSample(int stage, int sweep) {}
+        // The dedicated GuardedPortBlock project links the managed core. The
+        // existing CoupledPressure harness does not exercise the native adapter.
+        private LocalAtmosphereSolverPath RunGuardedPortBlock(int iterations,float[] omega,float[] alpha,float[] beta,float[] pn,float[] rhs,
+            ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession session,CoupledDiagnosticRun run)
+            => throw new InvalidOperationException("GuardedPortBlock requires dedicated harness");
         private object MatrixTraceBefore(string kind, int sweep) => null;
         private void MatrixTraceAfter(object trace, CoupledCoarseResult? outcome = null) {}
+        private void ApplyRestrictedAtmosphericCorrection(CoupledCoarseSystem system) {}
+        private void ApplyRuntimeAtmosphericCorrection(DuctNetwork net, float[] p, CoupledCoarseSystem system, string skip) {}
+        private static bool UseEnclosureDeflation = true;
+        private bool FrozenPostSmoothActive;
+        private readonly List<int> frozenCorrectionSweeps = new List<int>();
+        private int frozenPostSmoothSweep;
+        private void FrozenCoupledPostSmooth()
+        {
+            if (records != 0) throw new InvalidOperationException("post-smoothing capture after transport recording");
+            frozenPostSmoothSweep = LastSolveSweeps;
+        }
+        private void FrozenRoundoffStage(string stage, int sweep, float[] omega = null, float[] effectiveRhs = null) {}
+        private void FrozenCoupledBefore(CoupledCoarseSystem system, double[] residual) {}
+        private void FrozenCoupledAfter(CoupledCoarseResult outcome) { frozenCorrectionSweeps.Add(LastSolveSweeps); }
         private int records;
         private void DuctsEndSolve(float[] p)
         {

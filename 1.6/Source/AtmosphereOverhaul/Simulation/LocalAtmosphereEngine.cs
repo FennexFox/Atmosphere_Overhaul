@@ -262,9 +262,13 @@ namespace AtmosphereOverhaul.Simulation
             ApplyExplosionPressureResidue(settings.ExplosionPressureResidueWindResponse);
             EnforceBoundaries(settings);
             ClampVelocityMagnitude(settings.MaxWindSpeed);
+            VentTransitionStage("beforeClamp");
             ClampVentVelocities();
+            VentTransitionStage("afterClamp");
             if (compressibleActive) ImprintChokedJets(settings.MaxWindSpeed);
+            VentTransitionStage("afterJets");
             ApplyPressureOddityRealized(settings);
+            VentTransitionStage("finalized");
             }
         }
 
@@ -1177,9 +1181,11 @@ namespace AtmosphereOverhaul.Simulation
 
             VelocityX.SwapReadWrite();
             VelocityZ.SwapReadWrite();
+            VentTransitionStage("gradient");
             if (compressibleActive) CancelWallNormalOneSidedGradient(acceleration);
             if (compressibleActive) StoreCompressiblePressure(acceleration, settings);
             if (compressibleActive) EndChoke();
+            VentTransitionStage("projectionEnd");
         }
 
         private void DiffuseVelocity(float diffusion)

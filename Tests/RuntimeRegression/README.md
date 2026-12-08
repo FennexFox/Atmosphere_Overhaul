@@ -560,3 +560,39 @@ openings, basis/skip reason, nozzle footprints/rate, final coupled recording
 and finite region diagnostics. No physical or performance pass is implied.
 R11Open/R12 deliberately expect skipped coarse corrections; a skipped outcome
 is not a numerical error in these cases. Do not compare timings from traced runs.
+
+## Phase 3.5-B03b bounded candidate regression
+
+See the [current B03b record](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/42-b03b-regression-isolation.md)
+for the exact scope, identity gates and historical checkpoint. `run_b03b_baseline.py`
+collects disposable fixture-C projection, rollback and one-cycle transport
+trials; the `inspect_b03b_*` scripts validate the recorded evidence independently.
+Legacy remains production default. Do not use these fixture-only opt-ins on a
+normal save. The detached manufactured Native probe is retired; its inspector
+and synthetic controls are historical offline tools, not a runnable Native mode.
+The `B03B_MANUFACTURED` protocol field is reserved and explicitly set to zero.
+
+### Current B03b commands (bounded closure)
+
+Use the [B04 handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
+for the exact fixture identity, build checks, managed/Python suites and modes.
+The collector requires the checked-out branch
+`feat/phase35-a-atmospheric-correction`, not `develop`, a B04 branch,
+or detached HEAD, even when source blobs match. The exporter-only
+pin amendment is documented in [EXPORT.md](EXPORT.md).
+Other pin or branch changes require an explicit verification protocol.
+Do not run on an ordinary save.
+All six post-cleanup Native arms passed; historical archive readers are retained.
+
+## Phase 3.5-A/C retained regression entry points
+
+See [A maintenance handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-a-atmospheric-correction/23-a-handoff.md)
+and [C maintenance handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-c-base-coupling/30-c-handoff.md).
+The frozen partials are under Regression/PhaseA and the guarded fixed Native
+adapter under Regression/PhaseC; existing launcher flags, schema readers and
+source-linked numerical core paths remain unchanged. Use the exact original
+revision for historical archive reproduction; a layout smoke check is not a
+rerun of the original full matrix. `test_phase35_ac_layout.py` checks the
+relocated file ownership, source-linked paths and B03b collector pin.
+All six 0046 Native layout smoke arms passed; the A/C integration audit
+records the evidence and the CoupledPressure harness-only fix.

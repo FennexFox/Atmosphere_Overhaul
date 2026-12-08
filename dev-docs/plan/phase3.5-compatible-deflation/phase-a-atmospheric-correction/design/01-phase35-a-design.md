@@ -1,5 +1,7 @@
 # Phase 3.5-A — restore isolated nonducted convergence acceleration
 
+> Historical design/experiment snapshot; the [current Phase 3.5 handoff](../../01-progress-and-handoff.md) owns live status and subsequent entry gates. Do not reinterpret historical failures or repeat closed gates without a new defect.
+
 Status: proposed implementation specification, ready for baseline
 instrumentation first. No production code is changed by this increment.
 Source baseline `ad440484a65bb01577c8d0015dbc2543251298dd`; compare original Phase 3 solvers unchanged.
@@ -134,7 +136,7 @@ Source: [coupled sweep schedule](https://github.com/FennexFox/Atmosphere_Overhau
 E0 deterministic arrays come with this increment. E1 source-linked unit
 tests should check actual membership, masks, repeated IDs and float
 application, not a separately rewritten predicate alone. E2 use
-`13-verification-contract.md`. Baseline instrumentation and tests are
+[verification contract](../../../../simulation-model/13-verification-contract.md). Baseline instrumentation and tests are
 the next commit; only then implement candidate. Existing B fixture is
 not interchangeable with the historical R01 reproducer; retain limits
 stated in Phase 3. No R14-C escalation in A. R11Open/R12 remain open

@@ -1,5 +1,7 @@
 # Phase 3 — Special solver settings (R13/R14)
 
+> Historical phase record. Preserve its actual results, FAIL/NOT RUN entries and original procedure. For current disposition and next work, see the [Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
 Status: R14-A/B runtime dispatch and schedule PASS; R14-C controlled probe
 reproduced a numerical stability FAIL at divisor 128. See [04-stiff-port](04-stiff-port.md).
 Stop escalation; the scalar kappa > 9 regime remains NOT RUN. R13 has a bounded
