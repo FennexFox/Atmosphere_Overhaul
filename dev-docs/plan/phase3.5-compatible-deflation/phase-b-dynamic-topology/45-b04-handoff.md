@@ -149,8 +149,12 @@ foreach ($mode in @('--candidate-transport','--weighted-jacobi-transport','--nom
 }
 ```
 
-Collector checks pinned source map, build-source staging and DLL/save identity,
-then reports per-mode ZIP in Downloads. 144 Python tests accepted; test names
+Collector requires the checked-out branch
+`feat/phase35-a-atmospheric-correction` and checks pinned source map,
+build-source staging and DLL/save identity, then reports per-mode ZIP in
+Downloads. It rejects develop, B04 branches and detached HEAD.
+The PR #3 review follow-up changes only the exporter pin relative
+to the consolidated A/C source map. Historical evidence is unchanged. 144 Python tests accepted; test names
 include historical manufactured readers, not live manufactured launch. Other
 retained modes: `--candidate-projection` (four arms), `--weighted-jacobi-projection`
 (six arms), `--candidate-rollback` and `--weighted-jacobi-rollback` (three each),
