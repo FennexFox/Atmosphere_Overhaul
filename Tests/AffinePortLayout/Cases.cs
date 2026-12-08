@@ -1,0 +1,189 @@
+using System;
+using System.Linq;
+using AtmosphereOverhaul.Simulation;
+using Input = AtmosphereOverhaul.Simulation.GuardedPortBlock.Input;
+using Response = AtmosphereOverhaul.Simulation.DuctPreparationIdentity.Response;
+using Topology = AtmosphereOverhaul.Simulation.DynamicOperatorEpoch.Topology;
+
+internal static partial class Cases
+{
+    private static void Check(bool ok,string reason) { if(!ok) throw new Exception(reason); }
+    private static void Reject(Action act,string reason)
+    {
+        try { act(); } catch(InvalidOperationException e) { Check(e.Message.Contains(reason),e.Message); return; }
+        throw new Exception("unexpected acceptance: "+reason);
+    }
+    // Five connected grilles, one unbound. Component 0 has two active
+    // grilles sharing cell 6 and one closed grille at a fixed border cell.
+    // Component 1 couples cell 7 to 8. Native component order is not global.
+    private static Response Fixture() => new Response {
+        AirStamp=2, PortIds=new[]{10,11,12,13,14,15}, PortCells=new[]{6,7,0,6,8,24},
+        Components=new[]{0,1,0,0,1,-1}, Open=new[]{true,true,false,true,true,false},
+        Order=new[]{0,2,3,1,4}, Counts=new[]{3,2,0}, Starts=new[]{0,3,5}, Offsets=new[]{0,9,13},
+        Y=new double[]{1,0,-1,0,0,0,-1,0,1,2,-2,-2,2},
+        F0=new double[]{.25,.5,0,-.125,-.5,0}, PaPerUnit=1,FPerQ=1
+    };
+    private static double[] NativeFlows(Response s,float[] p)
+    {
+        // Independently evaluate each packed native row in full grille order.
+        var f=new double[s.PortCells.Length];
+        for(int g=0;g<f.Length;g++)
+        {
+            int c=s.Components[g]; if(c<0)continue;
+            int first=s.Starts[c],n=s.Counts[c],i=Array.IndexOf(s.Order,g,first,n)-first;
+            double v=s.F0[g];
+            for(int j=0;j<n;j++) { double y=s.Y[s.Offsets[c]+i*n+j]; if(y!=0d)v+=y*p[s.PortCells[s.Order[first+j]]]; }
+            f[g]=v;
+        }
+        return f;
+    }
+    private static Input Grid(Response s,AffinePortLayout l,bool sor=false)
+    {
+        var a=new Input {Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],X=new float[25],Z=new float[25],
+            Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],Omega=sor?new float[25]:null,
+            Ports=l.Ports,Y=l.Y,F0=l.F0,PaPerUnit=l.PaPerUnit,FPerQ=l.FPerQ,CertifyCombinedDominance=true};
+        foreach(int c in new[]{6,7,8,11}) { a.Mask[c]=1; a.Alpha[c]=2; if(sor)a.Omega[c]=1f; }
+        a.X[6]=1;a.X[7]=1;a.Z[6]=1;
+        a.Rhs[6]=3.125f;a.Rhs[7]=-2f;a.Rhs[8]=1f;a.Rhs[11]=1f;
+        a.InitialFlow=l.ProjectFlows(NativeFlows(s,a.Pressure));
+        return a;
+    }
+    // Independent global assembly using full native component arrays. No
+    // compact-layout matrix, block factor, residual or energy implementation.
+    private static readonly int[] Cells={6,7,8,11};
+    private static double[,] Matrix(Input a,Response s)
+    {
+        var b=new double[4,4];
+        for(int i=0;i<4;i++)
+        {
+            int c=Cells[i];float d=a.X[c-1]+a.X[c]+a.Z[c-5]+a.Z[c]+a.Alpha[c]+a.Beta[c];b[i,i]=d;
+            foreach(int j in Enumerable.Range(i+1,3-i))
+            {
+                int v=Cells[j];double f=v==c+1?a.X[c]:v==c+5?a.Z[c]:0;
+                b[i,j]-=f;b[j,i]-=f;
+            }
+        }
+        for(int c=0;c<s.Counts.Length;c++)for(int i=0;i<s.Counts[c];i++)for(int j=0;j<s.Counts[c];j++)
+        {
+            double y=s.Y[s.Offsets[c]+i*s.Counts[c]+j]; if(y==0)continue;
+            int g=s.Order[s.Starts[c]+i],h=s.Order[s.Starts[c]+j];
+            b[Array.IndexOf(Cells,s.PortCells[g]),Array.IndexOf(Cells,s.PortCells[h])]+=y;
+        }
+        return b;
+    }
+    private static double[] Residual(Input a,Response s,double[,] b,double[] p)
+    {
+        var r=Cells.Select(c=>(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]).ToArray();
+        for(int g=0;g<s.F0.Length;g++)if(s.F0[g]!=0)r[Array.IndexOf(Cells,s.PortCells[g])]-=s.F0[g];
+        for(int i=0;i<4;i++)for(int j=0;j<4;j++)r[i]-=b[i,j]*p[j];return r;
+    }
+    private static double[] Dense(double[,] b,double[] r)
+    {
+        b=(double[,])b.Clone();r=(double[])r.Clone();int n=r.Length;
+        for(int k=0;k<n;k++)
+        {
+            int pivot=k;for(int i=k+1;i<n;i++)if(Math.Abs(b[i,k])>Math.Abs(b[pivot,k]))pivot=i;
+            Check(Math.Abs(b[pivot,k])>1e-12,"reference singular");
+            for(int j=k;j<n;j++){double t=b[k,j];b[k,j]=b[pivot,j];b[pivot,j]=t;}
+            {double t=r[k];r[k]=r[pivot];r[pivot]=t;}
+            for(int i=k+1;i<n;i++){double m=b[i,k]/b[k,k];for(int j=k;j<n;j++)b[i,j]-=m*b[k,j];r[i]-=m*r[k];}
+        }
+        for(int i=n-1;i>=0;i--){for(int j=i+1;j<n;j++)r[i]-=b[i,j]*r[j];r[i]/=b[i,i];}return r;
+    }
+    private static void Near(double a,double b,string reason) => Check(Math.Abs(a-b)<=1e-10*Math.Max(1,Math.Abs(b)),reason+": "+a+" / "+b);
+    private static void Layout()
+    {
+        var s=Fixture();var l=AffinePortLayout.Build(s,25);
+        Check(l.ActiveGrilles.SequenceEqual(new[]{0,3,1,4}) && l.Ports.SequenceEqual(new[]{6,6,7,8}),"ordered compact ports");
+        Check(l.Components.SequenceEqual(new[]{0,0,1,1}),"component order");
+        var p=new float[25];p[6]=.75f;p[7]=-.25f;p[8]=.5f;
+        var f=NativeFlows(s,p);Check(l.ExpandFlows(l.ProjectFlows(f)).SequenceEqual(f),"full Record ordering");
+        s.F0[0]=99;Check(l.F0[0]==.25,"detached response");
+        f[2]=1;Reject(()=>l.ProjectFlows(f),"inactive/full flow");
+    }
+    private static void VerifySolve(bool sor,bool coarse)
+    {
+        var s=Fixture();var l=AffinePortLayout.Build(s,25);var a=Grid(s,l,sor);
+        if(coarse)a.CoarseGroups=new[]{new[]{6,11},new[]{7,8}};
+        a.Evaluate=(p,f)=>Array.Copy(l.ProjectFlows(NativeFlows(s,p)),f,f.Length);
+        var before=(float[])a.Pressure.Clone();var oldFlow=(double[])a.InitialFlow.Clone();
+        var v=GuardedPortBlock.SolveAffine(a);var frame=v.Frames.Single();var b=Matrix(a,s);
+        Check(v.Cells.SequenceEqual(new[]{6,7,8}),"unique block cells");
+        // One nonport smoother row, p11 = rhs11/(alpha11+face) = 1/3.
+        var p0=new double[]{0,0,0,(float)(1f/3f)};
+        var r=Residual(a,s,b,p0);var bp=new double[3,3];for(int i=0;i<3;i++)for(int j=0;j<3;j++)bp[i,j]=b[i,j];
+        var d=Dense(bp,r.Take(3).ToArray());
+        for(int i=0;i<3;i++){Check(frame.Before[i]==p0[i] && frame.After[i]==(float)(p0[i]+d[i]),"rounded independent block");p0[i]=frame.After[i];}
+        Check(frame.EnergyUpper<=0,"stored block descent");
+        if(coarse)
+        {
+            r=Residual(a,s,b,p0);int[][] groups={new[]{0,3},new[]{1,2}};var h=new double[2,2];var q=new double[2];
+            for(int i=0;i<2;i++)foreach(int c in groups[i]){q[i]+=r[c];for(int j=0;j<2;j++)foreach(int k in groups[j])h[i,j]+=b[c,k];}
+            var ds=Dense(h,q);Check(ds.Any(x=>Math.Abs(x)>1e-5),"nonzero coarse correction");
+            for(int i=0;i<2;i++){Near(frame.CoarseShift[i],ds[i],"coarse shift");foreach(int c in groups[i])p0[c]=(float)(p0[c]+ds[i]);}
+            Check(frame.CoarseEnergyUpper<=0,"stored coarse descent");
+        }
+        for(int i=0;i<4;i++)Check(v.Pressure[Cells[i]]==(float)p0[i],"final independent pressure");
+        Check(l.ExpandFlows(v.Flow).SequenceEqual(NativeFlows(s,v.Pressure)),"exact full final Record flow");
+        Check(a.Pressure.SequenceEqual(before)&&a.InitialFlow.SequenceEqual(oldFlow),"caller unchanged");
+        // Full residual diagnostic includes F0, scaled by native atmospheric diagonal.
+        r=Residual(a,s,b,p0);var diag=new[]{4d,4d,3d,3d};var scaled=r.Select((x,i)=>Math.Abs(x)/diag[i]).ToArray();
+        Near(v.FinalResidual[1],Math.Sqrt(scaled.Select(x=>x*x).Average()),"full residual RMS");Near(v.FinalResidual[2],scaled.Max(),"full residual max");
+    }
+    private static void ChangedLayout()
+    {
+        var s=Fixture();var l=AffinePortLayout.Build(s,25);var a=Grid(s,l);var t=new Topology {AirStamp=2,DuctPrepareSerial=1,GrilleComponents=l.Components,GrilleOpen=new[]{true,true,true,true}};
+        var e=new DynamicOperatorEpoch();e.Observe(a,t);var old=e.Current;
+        // Reordered component membership and moved one duplicate to a different
+        // active cell; same port count and array sizes, distinct preparation.
+        s.Order=new[]{3,2,0,4,1};s.PortCells[3]=7;
+        var next=AffinePortLayout.Build(s,25);var b=Grid(s,next);t.DuctPrepareSerial=2;t.GrilleComponents=next.Components;
+        b.CoarseGroups=new[]{new[]{6,7,8,11}};
+        Reject(()=>e.RequireCurrent(old,b,t),"unobserved operator change");
+        var change=e.Observe(b,t);Check((change & (DynamicOperatorEpoch.Change.Topology|DynamicOperatorEpoch.Change.Response|DynamicOperatorEpoch.Change.Support))==(DynamicOperatorEpoch.Change.Topology|DynamicOperatorEpoch.Change.Response|DynamicOperatorEpoch.Change.Support),"response/support epoch");
+        Reject(()=>e.RequireCurrent(old,b,t),"stale lease");e.RequireCurrent(e.Current,b,t);
+        var v=GuardedPortBlock.SolveAffine(b);Check(next.ExpandFlows(v.Flow).SequenceEqual(NativeFlows(s,v.Pressure)),"new mapping exact flow");
+    }
+    private static void Closed()
+    {
+        var s=Fixture();s.Open[1]=s.Open[4]=false;s.F0[1]=s.F0[4]=0;for(int i=9;i<13;i++)s.Y[i]=0;
+        var l=AffinePortLayout.Build(s,25);Check(l.Ports.SequenceEqual(new[]{6,6}),"closed component removed");
+        s.Open[0]=s.Open[3]=false;s.F0[0]=s.F0[3]=0;Array.Clear(s.Y,0,s.Y.Length);
+        l=AffinePortLayout.Build(s,25);Check(l.Ports.Length==0 && l.ExpandFlows(new double[0]).All(x=>x==0),"inactive classification, not solve");
+    }
+    private static void Malformed()
+    {
+        var s=Fixture();s.Y[1]=1;Reject(()=>AffinePortLayout.Build(s,25),"inactive response");
+        s=Fixture();s.F0[5]=1;Reject(()=>AffinePortLayout.Build(s,25),"inactive affine");
+        s=Fixture();s.Offsets[1]=8;Reject(()=>AffinePortLayout.Build(s,25),"packing");
+        s=Fixture();s.Order[2]=0;Reject(()=>AffinePortLayout.Build(s,25),"membership");
+        s=Fixture();s.Open[5]=true;Reject(()=>AffinePortLayout.Build(s,25),"open disconnected");
+        s=Fixture();s.PortIds[2]=s.PortIds[0];Reject(()=>AffinePortLayout.Build(s,25),"duplicate grille ID");
+    }
+    private static void Guards()
+    {
+        var s=Fixture();var l=AffinePortLayout.Build(s,25);var a=Grid(s,l);
+        Reject(()=>GuardedPortBlock.Solve(a),"nonpassive affine source");
+        a.CertifyCombinedDominance=false;Reject(()=>GuardedPortBlock.SolveAffine(a),"combined dominance required");a.CertifyCombinedDominance=true;
+        a.F0[0]=double.NaN;Reject(()=>GuardedPortBlock.SolveAffine(a),"nonfinite affine source");a.F0[0]=.25;
+        a.Y[0,1]=-2;Reject(()=>GuardedPortBlock.SolveAffine(a),"asymmetric");a.Y[0,1]=-1;
+        a.Y[0,1]=a.Y[1,0]=-100;Reject(()=>GuardedPortBlock.SolveAffine(a),"combined operator not certified");a.Y[0,1]=a.Y[1,0]=-1;
+        a.FlowLimitQ=.01;Reject(()=>GuardedPortBlock.SolveAffine(a),"working flow envelope");
+        a.FlowLimitQ=GuardedPortBlock.MaxQ;var p=(float[])a.Pressure.Clone();var f=(double[])a.InitialFlow.Clone();
+        Reject(()=>GuardedPortBlock.SolveAffine(a,1),"injected rejection");Check(a.Pressure.SequenceEqual(p)&&a.InitialFlow.SequenceEqual(f),"rejection detached");
+    }
+    public static void Main()
+    {
+        Layout();Console.WriteLine("A01 PASS");
+        VerifySolve(false,false);Console.WriteLine("A02 PASS");
+        VerifySolve(true,false);Console.WriteLine("A03 PASS");
+        VerifySolve(false,true);Console.WriteLine("A04 PASS");
+        VerifySolve(true,true);Console.WriteLine("A05 PASS");
+        ChangedLayout();Console.WriteLine("A06 PASS");
+        Closed();Console.WriteLine("A07 PASS");
+        Malformed();Console.WriteLine("A08 PASS");
+        Guards();Console.WriteLine("A09 PASS");
+        Console.WriteLine("9/9 B04c affine reconstruction cases passed");
+        DynamicCases();
+    }
+}

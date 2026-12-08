@@ -1,5 +1,7 @@
 # Phase 3.5 — progress and handoff
 
+B04 update (0006): B04b/c managed implementation accepted (89/89 managed, 144/144 Python, RW17 zero errors); Native candidate NOT RUN. [Reviewed B04c evidence and B04d-control-v1](phase-b-dynamic-topology/52-b04c-verification-and-b04d-control-gate.md) defines the affine commit boundary and matched existing-solver control collection before any candidate activation. Existing B03b closure, C and Legacy default unchanged.
+
 Status snapshot: 2026-12-08. Read this file, the [master plan](00-master-plan.md),
 and the [regression matrix](02-regression-matrix.md) before changing solver code.
 
@@ -10,8 +12,7 @@ The final cleanup evidence was collected with local HEAD
 `3d4697b1984377d0611f53eee74175b263793015` and the reviewed 0042 working-tree
 changes. This is a launch revision, not the hash of the final closure commit.
 The verified code/evidence checkpoint before cleanup is
-`b5d346c7fcc18dfc6fb76513a9f3e79d6496e252`. Final cleanup and documentation
-must be committed before starting B04; do not infer a remote push.
+`b5d346c7fcc18dfc6fb76513a9f3e79d6496e252`. Final cleanup and documentation were merged by PR #3 before B04; historical launch hashes above are not the current branch HEAD.
 
 Read in order:
 
@@ -25,7 +26,7 @@ coarse-ON transaction rollback, one passive cycle and nominal no-op gates.
 Unit Jacobi23 remains quality HOLD. Actual live X changes were verified;
 nonzero live RHS, Z/sky changes, inter-step topology, general affine F0,
 nozzle, long trajectories and species/energy accounting remain open.
-B04/B05/B06 and D NOT RUN; Phase 4 remains blocked. C remains closed and
+B04 Native, B05/B06 and D NOT RUN; Phase 4 remains blocked. C remains closed and
 Legacy default. Original AO_Test/exact 31-cell reproduction excluded by
 owner decision; generalized R01 remains. Common C#/WebGPU relocation separate.
 

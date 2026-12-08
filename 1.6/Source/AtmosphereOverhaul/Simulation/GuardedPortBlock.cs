@@ -263,8 +263,17 @@ namespace AtmosphereOverhaul.Simulation
             return frame.CoarseFlow;
         }
         internal static Result Solve(Input a,int rejectAfter=0)
+            => SolveCore(a,rejectAfter,false);
+
+        // Explicit B04c entry. Existing C and B03b callers retain the passive
+        // gate; no affine opt-in is stored on the shared Input object.
+        internal static Result SolveAffine(Input a,int rejectAfter=0)
+            => SolveCore(a,rejectAfter,true);
+
+        private static Result SolveCore(Input a,int rejectAfter,bool affine)
         {
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
+            Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
@@ -281,10 +290,12 @@ namespace AtmosphereOverhaul.Simulation
             var slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
             int m=result.Cells.Length;
             for(int i=0;i<m;i++) slot[result.Cells[i]]=i;
-            // Require passive symmetric graph response. Nominal scope excludes F0 forcing.
+            // Require symmetric graph response. Only the explicit affine
+            // entry accepts finite forcing; the Hessian checks are unchanged.
             for(int g=0;g<n;g++)
             {
-                Need(a.F0[g]==0d,"nonpassive affine source");
+                if(affine) Need(Finite(a.F0[g]),"nonfinite affine source");
+                else Need(a.F0[g]==0d,"nonpassive affine source");
                 // Exact row sum via a lower bound, with exact pair cancellation
                 // allowed for the common two-port null mode.
                 double diag=a.Y[g,g]; Need(Finite(diag)&&diag>=0,"response diagonal");

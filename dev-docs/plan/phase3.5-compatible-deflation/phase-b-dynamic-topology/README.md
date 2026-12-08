@@ -1,8 +1,10 @@
 # Phase 3.5-B — dynamic topology
 
+B04 update (0006): B04b/c managed implementation accepted (89/89 managed, 144/144 Python, RW17 zero errors); Native candidate NOT RUN. [Reviewed B04c evidence and B04d-control-v1](52-b04c-verification-and-b04d-control-gate.md) defines the affine commit boundary and matched existing-solver control collection before any candidate activation. Existing B03b closure, C and Legacy default unchanged.
+
 Current status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
 Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
-SOR24 and WeightedJacobi23 bounded PASS. B04–B06 NOT RUN, C closed and Legacy
+SOR24 and WeightedJacobi23 bounded PASS. B04 Native/B05/B06 NOT RUN, C closed and Legacy
 default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
 [B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
 B04 entry requires the reviewed closure commits; no production authorization.
@@ -12,7 +14,7 @@ See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-con
 **B04b detached implementation prepared:** [identity contract and managed gate](48-b04b-preparation-identity.md).
 0002 managed/build accepted (65/65 managed, 144/144 Python, RW17).
 **B04b Native wiring prepared:** [0003 bridge and evidence](49-b04b-native-lifecycle-wiring.md).
-0003 bridge tests/build NOT RUN; actual Native/P08/affine gates remain pending.
+0003 bridge tests/build accepted in 0004; actual Native/P08 gates remain pending.
 
 The following numbered entries are chronological historical evidence. Statements
 such as NOT RUN, next action, paths and old commands describe those snapshots;
