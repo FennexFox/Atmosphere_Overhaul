@@ -1,5 +1,7 @@
 # B04d Native affine first SOR trial (0010)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. 0009 accepted: 91 outer evidence entries, 96 inner entries,
 33/33 managed source identities; 4/4 control arms, 160 cycles, 24 selected
 solves and 48 snapshots; prior 93 managed and 148 Python tests, RW17 build/deploy

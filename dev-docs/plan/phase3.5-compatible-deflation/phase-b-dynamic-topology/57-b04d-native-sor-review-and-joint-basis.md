@@ -1,5 +1,7 @@
 # B04d Native SOR result and restricted A basis integration (0011)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 Date 2026-12-08. Read [first trial and frozen limits](56-b04d-native-affine-first-trial.md),
 [A technical summary](../phase-a-atmospheric-correction/22-a-technical-summary.md),
 [master plan](../00-master-plan.md) and [B gate](../02-regression-matrix.md).

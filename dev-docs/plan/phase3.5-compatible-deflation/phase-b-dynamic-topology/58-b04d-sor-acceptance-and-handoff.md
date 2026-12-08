@@ -1,12 +1,12 @@
 # B04d — bounded SOR24 acceptance and next-agent handoff (0017)
 
-Status: 2026-12-08. Bounded SOR24 implementation and the two Native
-post-setup rollback gates are accepted. This is a logical commit boundary,
-NOT full B04 closure, production promotion, or authority to start B05.
-Read this document first for current B04 status; [45](45-b04-handoff.md)
-is the historical entry contract, [57](57-b04d-native-sor-review-and-joint-basis.md)
-records the chronological experiments. Master plan and regression matrix
-remain applicable; no scope exception to their remaining gates is granted.
+Status: historical 0017 acceptance boundary, 2026-12-08. Bounded SOR24
+implementation and the two Native post-setup rollback gates are accepted.
+Committed as `e246a39556c9e65e5a386f563c183d36d6962c79`. For the owner-approved scope disposition and
+current next action, read [59](59-b04-closure-and-b05-handoff.md) first.
+[45](45-b04-handoff.md) is the historical entry contract; [57](57-b04d-native-sor-review-and-joint-basis.md)
+records the chronological experiments. All historical evidence and remaining
+master/matrix gates remain applicable; no production promotion.
 
 ## Retained execution and evidence
 
@@ -79,7 +79,9 @@ status docs and the existing rollback checker/tests to the repository;
 no new Native source change. Commit the exact verified B04d source and
 records, excluding generated build outputs and external evidence ZIPs.
 
-## Remaining decisions and obligations
+## Remaining decisions and obligations at 0017 (historical)
+
+The owner accepted the deferral in 0018; see [59](59-b04-closure-and-b05-handoff.md). The original 0017 position is retained below.
 
 Powered/dynamic WeightedJacobi23 remains HOLD/NOT RUN; 0014 frozen screen
 9/24, not a Native result. Existing managed and passive B03b support is

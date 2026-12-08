@@ -584,6 +584,18 @@ Other pin or branch changes require an explicit verification protocol.
 Do not run on an ordinary save.
 All six post-cleanup Native arms passed; historical archive readers are retained.
 
+## Phase 3.5-B04 scoped acceptance (0018)
+
+See [B04 closure and B05 entry](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+and [0017 evidence identities and replay commands](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md).
+The B04 Native adapter is fixture-bound and SOR24-only. RhsOnly is a diagnostic
+carrier, not the actual numerical method; do not pass its historical v1/v2
+flags to an arbitrary map or reuse them for R11/R12. R09 Legacy is historical
+0010a evidence; B04 active reference and rollback readers are retained in
+`inspect_b04_candidate.py`, `audit_b04d_reference.py`, `check_b04_rollback.py`.
+Powered weighted qualification is owner-deferred; B05 must establish a separate
+explicit protocol. Keep old B03b collector pins unchanged.
+
 ## Phase 3.5-A/C retained regression entry points
 
 See [A maintenance handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-a-atmospheric-correction/23-a-handoff.md)

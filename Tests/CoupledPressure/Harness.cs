@@ -93,6 +93,10 @@ namespace AtmosphereOverhaul.Simulation
         // numerical tests keep the optional observer disabled; the new Python
         // checker has separate synthetic tests and the real trace needs runtime verification.
         private void MatrixTraceCBaseSweep(bool before, float[] omega, float[] effectiveRhs) {}
+        // B04 full-row observation is runtime-only; this harness has no trace session.
+        private void B04CaptureControlRows(bool after, DuctNetwork net, int iterations, bool sor,
+            ExperimentalDuctSolverMode mode, float[] omega, float[] alpha, float[] beta, float[] pn,
+            float[] rhs, CoupledDiagnosticRun run) {}
         // B03b sampling is also runtime-only; this synthetic harness has no
         // observation session, just as the ordinary non-observing engine does.
         private void B03bObserveSample(int stage, int sweep) {}

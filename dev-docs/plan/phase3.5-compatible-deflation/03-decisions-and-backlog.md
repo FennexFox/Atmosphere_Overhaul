@@ -37,3 +37,14 @@ Inherited physical-model changes remain out of scope unless required by an exist
 The [closure](phase-b-dynamic-topology/43-b03b-closure.md) preserves numerical
 and physical coverage gaps; actual RHS/sky change and arbitrary prepared
 network support must not be inferred from detached controls.
+
+## B04 decisions (0018 owner-approved scope disposition)
+
+| Decision | Disposition |
+| --- | --- |
+| SOR24 critical path | Bounded B-v4 fixed165 accepted in 0015; 0016 rollback 2/2; commit `e246a39556c9e65e5a386f563c183d36d6962c79`. Keep fixed trial omega and 2000 Pa envelope fixture-specific, not universal settings. |
+| Joint basis | Reuse A classifier, disjoint constant indicators, raw affine response with bounded symmetric correction preconditioner; no extra solver or duplicate correction. Retain energy/residual checks and documented optional trial discard. |
+| Powered/dynamic WeightedJacobi23 | HOLD/NOT RUN, explicitly deferred by owner. Offline 9/24 does not authorize Native support. Revisit only with separate measured justification and approval; no parity research prerequisite to SOR path. |
+| Actual changing affine epoch | OPEN, mandatory by B06; observe actual operator/RHS/sky changes, rebuild and verify windows and terminal Record. If no live change observed, use a bounded real-source control, not a synthetic claim. |
+| B04 diagnostic organization | Retain isolated v1/v2 adapters and historical readers for B05 reuse/replay; do not enable on normal maps. Consolidate or retire fixture-only probes before final upstream promotion; no common-source relocation. |
+| Next | [B05 entry contract](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md); actual open/sky/nozzle support, accepted pressure/transport comparison. B06 original integrated matrix and D physical accounting remain mandatory. |

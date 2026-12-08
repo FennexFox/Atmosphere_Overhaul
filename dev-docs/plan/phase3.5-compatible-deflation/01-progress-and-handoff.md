@@ -1,6 +1,8 @@
 # Phase 3.5 — progress and handoff
 
-**Current B04d status (0017):** [Bounded SOR24 acceptance and handoff](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
+**Current status (0019, 2026-12-08):** [B04 scoped closure and B05 entry contract](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md). SOR24 R05–R08 and two post-setup rollback cases accepted; commit `e246a39556c9e65e5a386f563c183d36d6962c79`. Owner explicitly deferred powered/dynamic WeightedJacobi23 qualification (HOLD/NOT RUN); existing managed/passive support retained. B04 inter-step topology work is complete within this amended scope. Actual nontrivial in-solve affine epoch coverage remains a mandatory B05/B06 gate. 0018 repository audit reviewed in 0019; B04 scoped closure is accepted. After committing the reviewed docs and rebuilding against that HEAD, begin B05a source audit and matched controls. Legacy default; B05/B06/D not run, Phase 4/5 blocked.
+
+Historical 0017: [Bounded SOR24 acceptance and handoff](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
 
 Historical action (0016): [0015 acceptance / Native rollback](phase-b-dynamic-topology/57-b04d-native-sor-review-and-joint-basis.md#0015-actual-result--0016-native-rejection-and-rollback). Fixed165 SOR24 4/4 active arms, 160 cycles, reference 24/24 and trajectory screens PASS. Verify isolated AfterUpdate and AfterRecord rejection/receipt retirement; powered WeightedJacobi23 HOLD, no full B04 closure or promotion.
 
@@ -20,7 +22,7 @@ Historical action (0010): [Native affine first SOR trial](phase-b-dynamic-topolo
 
 Historical 0009: [Native control rows](phase-b-dynamic-topology/55-b04d-native-control-rows.md). 0008a managed/build PASS; Native candidate remains NOT RUN. Collect only four existing SOR24 controls with selected full-row snapshots before candidate limits are frozen.
 
-B04 update (0008): [Bounded response roundoff compatibility](phase-b-dynamic-topology/54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
+Historical action (0008): [Bounded response roundoff compatibility](phase-b-dynamic-topology/54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
 
 Status snapshot: 2026-12-08. Read this file, the [master plan](00-master-plan.md),
 and the [regression matrix](02-regression-matrix.md) before changing solver code.
@@ -36,17 +38,19 @@ The verified code/evidence checkpoint before cleanup is
 
 Read in order:
 
-1. [B03b closure report](phase-b-dynamic-topology/43-b03b-closure.md)
-2. [B03b technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
-3. [B04 standalone handoff](phase-b-dynamic-topology/45-b04-handoff.md)
-4. [Repository documentation/cleanup audit](phase-b-dynamic-topology/46-b03b-document-audit.md)
+1. [B04 closure and B05 entry](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+2. [B04 bounded SOR24 evidence and replay](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md)
+3. [B03b closure report](phase-b-dynamic-topology/43-b03b-closure.md) and [technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
+4. [Historical B04 entry](phase-b-dynamic-topology/45-b04-handoff.md) and [B03b repository audit](phase-b-dynamic-topology/46-b03b-document-audit.md)
 
 SOR24 and WeightedJacobi23 (2/3) pass bounded fixed-topology projection,
 coarse-ON transaction rollback, one passive cycle and nominal no-op gates.
-Unit Jacobi23 remains quality HOLD. Actual live X changes were verified;
-nonzero live RHS, Z/sky changes, inter-step topology, general affine F0,
+Unit Jacobi23 remains quality HOLD. Actual live X changes were verified in B03b.
+B04 adds bounded inter-step topology, actual affine F0, joint A support and
+post-setup recovery; nontrivial in-solve affine coefficient change, open/sky,
 nozzle, long trajectories and species/energy accounting remain open.
-B04 v2 fixed165 SOR24 bounded numerical/trajectory and injected rollback PASS; weighted powered qualification HOLD. B05/B06 and D NOT RUN; Phase 4 remains blocked. C remains closed and
+Powered/dynamic weighted qualification is owner-deferred, not PASS. B05/B06
+and D NOT RUN; Phase 4 remains blocked. C remains closed and
 Legacy default. Original AO_Test/exact 31-cell reproduction excluded by
 owner decision; generalized R01 remains. Common C#/WebGPU relocation separate.
 
@@ -57,10 +61,10 @@ The pre-merge A/C layout-only change and source-linked harness fix (0044/0045)
 passed all six bounded Native smoke arms; see the [0046 evidence record](04-ac-integration-and-cleanup.md#verification-boundary-for-this-layout-increment).
 No original numerical gate is widened. Historical B03b launch paths and
 hashes remain historical. The C adapter's source pin follows its identical
-blob to Regression/PhaseC. Commit the accepted cleanup and documentation
-before the integration PR; begin B04 on the actual post-merge revision.
+blob to Regression/PhaseC. The accepted cleanup and documentation were committed
+before integration PR #3 (historical).
 
-## B04a static audit (2026-12-08)
+## Historical B04a static audit (2026-12-08)
 
 Post-merge baseline `15cdc92b225829a8123835649a23ffe63a0e82df` (PR #3).
 See [B04a topology lifecycle audit and preparation contract](phase-b-dynamic-topology/47-b04a-topology-lifecycle-audit.md).

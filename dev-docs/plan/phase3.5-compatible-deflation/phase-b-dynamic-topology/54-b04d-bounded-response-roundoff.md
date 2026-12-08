@@ -1,5 +1,7 @@
 # B04d bounded response roundoff compatibility (0008)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. Current next action; read [53 control review](53-b04d-control-review-and-response-skew.md),
 [52 control gate](52-b04c-verification-and-b04d-control-gate.md), [45 handoff](45-b04-handoff.md)
 and the master plan. The project goal review directed the simplest measured

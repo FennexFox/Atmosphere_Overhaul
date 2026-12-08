@@ -26,14 +26,23 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 | B03b nominal no-op | 2/2 coarse-ON, epoch 1 and bitwise fixed reference | [39](phase-b-dynamic-topology/39-b03b-nominal-no-op-verification.md) |
 | B03b cleanup / closure | 0041 six-arm replay PASS; 0042 removal/relocation six-arm replay PASS, no numerical differences; bounded B03b CLOSED | [42](phase-b-dynamic-topology/42-b03b-regression-isolation.md), [43](phase-b-dynamic-topology/43-b03b-closure.md) |
 | A/C pre-merge layout and harness cleanup | 0046 PASS: A runtime/frozen, C no-coarse SOR/Jacobi, B03b nominal two-arm unchanged; no new integrated acceptance | [04](04-ac-integration-and-cleanup.md) |
-| B04–B06 dynamic topology / excluded conditions | NOT RUN; B03b is fixed topology and passive, not original B matrix acceptance | Original B gate below |
+| B04 preparation, ordered affine port response, bounded skew, dynamic windows | Managed PASS; actual B-v4 nonzero F0, generation, support changes and final Record/Finish queue PASS in scoped SOR24 | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 R05/R06/R07/R08 | 0015 fixed165 SOR24 160/160 cycles; 24/24 independent reference samples PASS; R08 fan stopped; v1/earlier failures retained | [57](phase-b-dynamic-topology/57-b04d-native-sor-review-and-joint-basis.md), [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 R09 | 0010a v1 inactive Legacy dispatch 40/40 PASS; not rerun on 0015/0016 | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 Native rollback | 0016 R06 AfterUpdate and AfterRecord 2/2 PASS; post-setup ownership scope only, no full-step gas rollback claim | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 powered/dynamic WeightedJacobi23 | HOLD/NOT RUN, owner-deferred in 0018; offline 9/24 is not Native evidence; passive and managed support unchanged | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
+| B04 actual in-solve changing affine coefficients | OPEN: 0015 epoch 1; managed changing windows and fault reach are not live nontrivial epoch proof. Mandatory B05/B06 gate before B/D acceptance | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
+| B04 scoped closure / B05–B06 | SOR inter-step work accepted under owner scope amendment; 0018 audit/commit prerequisite to B05; B05/B06 NOT RUN, full B gate OPEN | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
 | D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
 | Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
 
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The
-controlled R01 high-pressure decay test remains mandatory.
+controlled R01 high-pressure decay test remains mandatory. The 0018 scope
+amendment defers powered/dynamic WeightedJacobi23 qualification only; the
+SOR critical path must still satisfy every applicable B/D scenario gate.
+Actual nontrivial live affine epoch change remains mandatory by B06.
 
 
 ## C — robust base coupling independent of coarse eligibility

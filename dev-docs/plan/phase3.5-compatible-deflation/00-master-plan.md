@@ -22,7 +22,7 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 | 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
 | E4 | Measurement milestone COMPLETE; no performance parity claim |
 | 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
-| 3.5-B dynamic/excluded conditions | B01–B03b complete within bounded scope; post-cleanup regression PASS; B04–B06 NOT RUN |
+| 3.5-B dynamic/excluded conditions | B01–B03b bounded complete; B04 inter-step SOR24 scoped closure accepted (0019 review; commit/build identity gate); powered WeightedJacobi23 deferred HOLD; actual changing affine epoch gate carried to B05/B06; B05/B06 NOT RUN |
 | 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
 | Phase 4 | BLOCKED pending accepted numerical operator |
 
@@ -39,6 +39,17 @@ remain historical observations, not PASS. Generalized R01 high-pressure
 decay, B v3 defect reproduction, R14-C and other controlled regressions remain
 in scope. No requirement to obtain or replay the original save. This explicit
 amendment supersedes historical plan language without deleting its evidence.
+
+## Scope amendment (owner decision, 2026-12-08; 0018)
+
+The B04 inter-step SOR24 candidate is the critical path. Powered/dynamic
+WeightedJacobi23 qualification is explicitly deferred, not passed; keep the
+existing managed and passive B03b support and reject unsupported Native
+selection. It is not a prerequisite to B05/B06/D for the bounded SOR path.
+Do not infer actual changing in-solve affine epochs from six no-op updates
+(epoch 1). Carry this mandatory gate into B05, resolve by B06 before B/D
+integrated acceptance. See [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
+No change to original numerical gates, production default or physical scope.
 
 ## Goal
 
@@ -95,11 +106,13 @@ Deliver design decision record, isolated code/test commits, and controlled
 comparison. Keep Legacy default until final review. Phase 4 entry requires
 accepted numerical design and regression results, not merely faster timing.
 
-## B03b closure boundary (2026-12-08)
+## B03b and B04 closure boundaries (2026-12-08)
 
-The [bounded closure](phase-b-dynamic-topology/43-b03b-closure.md),
+The [bounded B03b closure](phase-b-dynamic-topology/43-b03b-closure.md),
 [technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
-and [B04 handoff](phase-b-dynamic-topology/45-b04-handoff.md) are the current
-implementation companion. B03b does not satisfy the entire original B gate.
-B04/B05/B06 and D still require their original scenario-specific evidence.
-No production promotion, C reopen, Phase 4 entry or common-source relocation.
+and [historical B04 entry](phase-b-dynamic-topology/45-b04-handoff.md) preserve
+prior evidence. The [B04 closure and B05 entry](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+is the current implementation companion. B04 scope amendment does not
+satisfy the entire B gate. B05/B06 and D require their original evidence,
+including actual changing affine epochs. No production promotion, C reopen,
+Phase 4 entry or common-source relocation.

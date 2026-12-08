@@ -1,5 +1,7 @@
 # B04c verified; B04d matched controls (0006)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. Read [B04 handoff](45-b04-handoff.md), [lifecycle audit](47-b04a-topology-lifecycle-audit.md), [Native wiring](49-b04b-native-lifecycle-wiring.md), [affine reconstruction](50-b04c-affine-reconstruction.md), [dynamic windows](51-b04c-affine-dynamic-windows.md), and the [Phase 3 controls](../../phase3-runtime-regression/02-basic-duct-controls.md). These newer records supersede the older next-step language, not the original gate.
 
 ## Reviewed evidence and commit

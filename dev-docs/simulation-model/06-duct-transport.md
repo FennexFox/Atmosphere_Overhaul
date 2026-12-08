@@ -1,6 +1,6 @@
 # Duct transport and accounting boundaries
 
-> Current implementation delta (2026-12-08): Bounded B03b passive one-cycle transport is verified, not a general tracer/energy budget. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Current implementation delta (2026-12-08, B04 closure): B03b passive one-cycle transport and B04 SOR24 160 active Record/Finish queue handoffs are verified in their separate bounded scopes. R08 rebuild is fan-stopped. This is not proof of main-thread gas consumption, general tracer/energy conservation, sky or real nozzle transport. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: initial pressure-to-transport trace, not full gas/thermal
 conservation audit. Separate the native pressure/standard-flow convention,

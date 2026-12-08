@@ -1,5 +1,7 @@
 # B04c — affine dynamic windows (0005)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. 0004 detached affine reconstruction accepted; 0005 source-linked
 implementation prepared. Native NOT RUN. Follow [handoff](45-b04-handoff.md),
 [identity](48-b04b-preparation-identity.md), [wiring](49-b04b-native-lifecycle-wiring.md)

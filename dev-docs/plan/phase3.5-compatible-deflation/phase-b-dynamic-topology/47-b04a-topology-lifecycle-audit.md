@@ -1,5 +1,7 @@
 # B04a — topology lifecycle audit and preparation identity contract
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 Date: 2026-12-08. Status: **static audit / proposed B04b contract; no implementation or Native evidence**.
 Audited remote `develop` merge commit `15cdc92b225829a8123835649a23ffe63a0e82df`
 (PR #3). Actual local branch and worktree are not assumed. This document is the

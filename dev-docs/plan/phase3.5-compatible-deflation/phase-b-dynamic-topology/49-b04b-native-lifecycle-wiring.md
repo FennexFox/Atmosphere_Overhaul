@@ -1,5 +1,7 @@
 # B04b — Native preparation/solve/Record/Finish wiring (0003)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 Date: 2026-12-08. **0002 detached contract accepted; 0003 source-linked bridge
 implementation prepared, Native runtime NOT RUN.** Read [47](47-b04a-topology-lifecycle-audit.md),
 [48](48-b04b-preparation-identity.md), [45](45-b04-handoff.md), and the

@@ -22,11 +22,14 @@ instrumentation introduced in R13 has native runtime evidence for the
 controlled probe; see [R13 runtime results](../plan/phase3-runtime-regression/05-temporal-validation.md).
 A successful evidence validator does not prove the physics.
 
-## Current bounded B03b regression (2026-12-08)
+## Bounded B03b regression (2026-12-08)
 
 The [technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md)
-and [B04 handoff](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
+and [historical B04 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
 describe the existing isolated candidate, rollback and transport evidence.
+For current B04 evidence, scope and B05 next action see [59](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
+B04 Record/Finish queue checks do not establish actual gas consumption or
+conservation. Nontrivial live affine epoch changes remain an integrated gate.
 Seven compiled regression partials live under `1.6/Source/AtmosphereOverhaul/Regression/B03b/`.
 Python collectors and independent readers live in `Tests/RuntimeRegression`.
 Do not confuse candidate binary v2/v3, rollback and transport proofs with the

@@ -1,6 +1,6 @@
 # Duct network: topology, impedance and reduced pressure response
 
-> Current implementation delta (2026-12-08): The B03b Native adapter retains prepared response and port identity within a solve. General topology and nonzero affine response are B04, not yet accepted. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Current implementation delta (2026-12-08, B04 closure): B04 now verifies actual inter-step generation/lease/receipt identity, ordered affine nonzero F0 and closed/multiple-component responses in R05–R08 SOR24. R08 is fan-stopped, not arbitrary running-fan rebuild. Actual in-solve affine coefficient changes and sky/open/nozzle cases remain open; no general-map acceptance. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: source-derived reconstruction, Phase 3.5-0a/b. Scope: frozen native
 network preparation and pressure solve in the Phase 3 reference revision.

@@ -3,8 +3,9 @@
 A is numerically investigated within bounded scopes, not globally accepted.
 Read [disposition](21-a-consolidated-disposition.md), [technical summary](22-a-technical-summary.md),
 [master plan](../00-master-plan.md) and [matrix](../02-regression-matrix.md).
-Use [B04 handoff](../phase-b-dynamic-topology/45-b04-handoff.md) for actual next
-work and complete Windows build/deploy provenance. No prior chat is required.
+Use [B04 closure / B05 entry](../phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+for current next work, and [historical B04 entry](../phase-b-dynamic-topology/45-b04-handoff.md)
+for original Windows build/deploy provenance. No prior chat is required.
 
 ## Reproduction map (existing modes only)
 
@@ -50,10 +51,11 @@ or `--help`; distinguish counterfactual from actual Native execution.
 
 ## Next integration responsibilities
 
-Use B04 topology/epoch ownership to decide how A's support and basis are
-reclassified and reconstructed. First capture actual current operator and
-complete membership, then specify numerical/reference acceptance before a
-candidate run. Do not inherit an A fixture's group IDs, a frozen geometry cap,
+B04 now reuses A's strict classifier for disjoint constant joint indicators
+in the bounded SOR24 adapter. This is not A integrated acceptance or general
+MultiAggregate qualification. In B05/B06, capture current operator and complete
+membership, then specify numerical/reference acceptance before a candidate run.
+Do not inherit an A fixture's group IDs, a frozen geometry cap,
 old serialized snapshots or a previous epoch residual as a live solve input.
 Check inactive dispatch, open/sky/nozzle exclusions, rounded-store energy,
 actual final flow/Record and disjoint correction ownership. Broad Legacy

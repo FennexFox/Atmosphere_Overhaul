@@ -1,6 +1,8 @@
 # Phase 3.5-B — dynamic topology
 
-**Current B04d status (0017):** [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
+**Current status (0019, 2026-12-08):** [B04 scoped closure and B05 entry contract](59-b04-closure-and-b05-handoff.md). SOR24 R05–R08 and two post-setup rollback cases accepted; commit `e246a39556c9e65e5a386f563c183d36d6962c79`. Owner explicitly deferred powered/dynamic WeightedJacobi23 qualification (HOLD/NOT RUN); existing managed/passive support retained. B04 inter-step topology work is complete within this amended scope. Actual nontrivial in-solve affine epoch coverage remains a mandatory B05/B06 gate. 0018 repository audit reviewed in 0019; B04 scoped closure is accepted. After committing the reviewed docs and rebuilding against that HEAD, begin B05a source audit and matched controls. Legacy default; B05/B06/D not run, Phase 4/5 blocked.
+
+Historical 0017: [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
 
 Historical action (0016): [0015 acceptance / Native rollback](57-b04d-native-sor-review-and-joint-basis.md#0015-actual-result--0016-native-rejection-and-rollback). Fixed165 SOR24 4/4 active arms, 160 cycles, reference 24/24 and trajectory screens PASS. Verify isolated AfterUpdate and AfterRecord rejection/receipt retirement; powered WeightedJacobi23 HOLD, no full B04 closure or promotion.
 
@@ -18,14 +20,14 @@ Historical action (0010): [Native affine first SOR trial](56-b04d-native-affine-
 
 Historical 0009: [Native control rows](55-b04d-native-control-rows.md). 0008a managed/build PASS; Native candidate remains NOT RUN. Collect only four existing SOR24 controls with selected full-row snapshots before candidate limits are frozen.
 
-B04 update (0008): [Bounded response roundoff compatibility](54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
+Historical action (0008): [Bounded response roundoff compatibility](54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
 
-Current status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
+Historical B03b status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
 Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
 SOR24 and WeightedJacobi23 bounded B03b PASS. B04 v2 fixed165 SOR24 bounded numerical/trajectory and injected rollback PASS; weighted powered qualification HOLD; B05/B06 NOT RUN, C closed and Legacy
 default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
 [B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
-The historical B04 entry contract is superseded for current instructions by [58](58-b04d-sor-acceptance-and-handoff.md); no production authorization.
+For current instructions use [59](59-b04-closure-and-b05-handoff.md); [58](58-b04d-sor-acceptance-and-handoff.md) retains the 0017 evidence. The following numbered entries are historical experiments, not next-action commands. No production authorization.
 See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
 
 **B04a static audit accepted:** [topology lifecycle and preparation identity](47-b04a-topology-lifecycle-audit.md).

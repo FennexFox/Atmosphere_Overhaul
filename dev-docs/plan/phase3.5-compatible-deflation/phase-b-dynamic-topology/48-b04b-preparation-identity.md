@@ -1,5 +1,7 @@
 # B04b — detached preparation identity lifecycle (0002)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 Date: 2026-12-08. Implementation increment, managed execution / game compile
 **NOT RUN in author environment**. Read [47](47-b04a-topology-lifecycle-audit.md),
 [45](45-b04-handoff.md), [matrix](../02-regression-matrix.md). No new Native

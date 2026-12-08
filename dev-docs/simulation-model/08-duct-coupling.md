@@ -1,6 +1,6 @@
 # Atmospheric/duct pressure coupling: units, iteration and stability
 
-> Current implementation delta (2026-12-08): Bounded C has since closed and B03b extends it with a windowed coefficient transaction; historical R14-C FAIL is not erased. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Current implementation delta (2026-12-08, B04 closure): Frozen passive C and bounded B03b remain closed. B04 adds inter-step preparation identity, nonzero affine F0 and joint restricted support with scoped SOR24 acceptance; historical failures remain. Powered WeightedJacobi23 is deferred HOLD, actual changing affine epochs are open. Legacy remains default. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: **Implemented / Derived** for frozen conductance and fixed atmospheric
 stencil. This is an analysis document, not a selected replacement algorithm.

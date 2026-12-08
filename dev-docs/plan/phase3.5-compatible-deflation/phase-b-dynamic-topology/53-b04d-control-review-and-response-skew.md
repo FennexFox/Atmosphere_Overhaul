@@ -1,5 +1,7 @@
 # B04d-control-v1 reviewed; represented response skew (0007)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. Read [control protocol](52-b04c-verification-and-b04d-control-gate.md),
 [affine reconstruction](50-b04c-affine-reconstruction.md), [dynamic windows](51-b04c-affine-dynamic-windows.md)
 and [B04 handoff](45-b04-handoff.md). This is the next-action override, not a

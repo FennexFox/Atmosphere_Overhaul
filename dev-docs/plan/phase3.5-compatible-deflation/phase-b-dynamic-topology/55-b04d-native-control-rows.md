@@ -1,5 +1,7 @@
 # B04d Native control rows (0009)
 
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
 2026-12-08. [54 bounded response roundoff](54-b04d-bounded-response-roundoff.md) is accepted for managed/build scope: 93/93 managed, 148/148 Python, RW17 build/deploy PASS, MVID `1f7f2bb7-17d9-4134-90b3-44f0b2032dad`. Evidence `AO-phase35-b04d-0008a-20261208T075647Z-17c2ea96.zip`, HEAD `1b68cd63b3cc05604f18223beb977214dd61d4ca`. 0008's CRLF-only comparison failure was corrected without changing the numerical patch. Native candidate NOT RUN.
 
 ## Narrow prerequisite to Native integration

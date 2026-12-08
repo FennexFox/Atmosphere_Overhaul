@@ -17,7 +17,8 @@ The production-model `UpdateChoke` and reset reconciliation remain in Simulation
 `DynamicGuardedSolve`, `DynamicOperatorEpoch`, `DynamicStateCheckpoint`,
 `GuardedPortBlock` and `LocalAtmosphereEngine.DynamicGuarded` retain the solver
 and transaction logic. The latter is still bounded by the fixture-only adapter;
-B04 must generalize it deliberately, not bypass the isolation checks.
+B04 has a separate fixture-bound affine adapter in Simulation. Do not bypass
+the B03b isolation checks. See [B04 closure / B05 entry](../../../../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
 
 Detached manufactured override removed. For historical reproduction use the
 verified pre-cleanup Git checkpoint and corresponding archived evidence.

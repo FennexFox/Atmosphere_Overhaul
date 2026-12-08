@@ -1,6 +1,6 @@
 # Integrated model audit — initial disposition and test gates
 
-> Current implementation delta (2026-12-08): Historical dispositions refer to the pinned static study. Bounded C and B03b subsequently closed; original B/D and generalized physical accounting are still outstanding. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Current implementation delta (2026-12-08, B04 closure): The original static-study dispositions below remain historical. Bounded C, B03b and B04 inter-step SOR24 are closed in their respective scopes; full B/A integrated and D physical gates remain open, including actual changing affine epochs. Powered WeightedJacobi23 is deferred HOLD. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: sixth increment, scoped static synthesis complete. The verification
 contract and A design supersede the preliminary test outline where more

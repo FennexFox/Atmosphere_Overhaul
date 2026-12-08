@@ -1,6 +1,6 @@
 # Nozzle pressure edges and atmospheric choke
 
-> Current implementation delta (2026-12-08): The 0014 reset-reconciliation fix restores represented face/sky coefficients and signed RHS before cache reset; the detached manufactured override is now retired. Nozzle/open/sky transport remains B05. See the [B03b technical summary](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Current implementation delta (2026-12-08, B04 closure): B03b reset reconciliation restores represented face/sky coefficients and signed RHS before cache reset; detached manufactured override retired. B04 SOR24 executes six native updates but the accepted live affine windows remained epoch 1. Nontrivial changing affine coefficients, open/sky and actual nozzle pressure/transport remain B05/B06 gates. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: focused reconstruction of the pressure-side native operators.
 Building-level jet preparation, transport amounts and effect application

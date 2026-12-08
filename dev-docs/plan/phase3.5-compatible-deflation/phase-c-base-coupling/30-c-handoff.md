@@ -2,9 +2,10 @@
 
 C is closed; do not reopen without a concrete new defect. Read [closure](28-c-consolidated-disposition.md),
 [technical summary](29-c-technical-summary.md), [gate matrix](../02-regression-matrix.md)
-and [B04 handoff](../phase-b-dynamic-topology/45-b04-handoff.md). B04 owns
-new topology/affine contracts. Generalized R01 remains required, original
-AO_Test/exact 31-cell reproduction excluded. Do not bypass request guards.
+and [B04 closure / B05 entry](../phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
+B04 owns the bounded topology/affine extension; B05 owns excluded conditions.
+Generalized R01 remains required, original AO_Test/exact 31-cell reproduction
+excluded. Do not bypass request guards.
 
 ## Existing replay and independent tools
 
