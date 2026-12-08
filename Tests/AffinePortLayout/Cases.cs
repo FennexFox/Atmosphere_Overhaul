@@ -185,5 +185,6 @@ internal static partial class Cases
         Guards();Console.WriteLine("A09 PASS");
         Console.WriteLine("9/9 B04c affine reconstruction cases passed");
         DynamicCases();
+        SkewCases();
     }
 }

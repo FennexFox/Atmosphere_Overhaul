@@ -206,6 +206,10 @@ namespace AtmosphereOverhaul.Simulation
             float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            // B04-v2 reuses A's eligibility predicate with the actual pre-vent faces.
+            bool b04JointBasis = B04ActiveRequested && B04Field("B04_AFFINE", "v2");
+            float[] b04PhysicalX = b04JointBasis ? (float[])FaceOpenX.Clone() : null;
+            float[] b04PhysicalZ = b04JointBasis ? (float[])FaceOpenZ.Clone() : null;
             RuntimeAtmosphericBeforeVent();
             FrozenPressureBeforeVent();
             VentTransitionBegin(dt, acceleration, h, toSolver);
@@ -227,7 +231,10 @@ namespace AtmosphereOverhaul.Simulation
             // the upstream deflation/packed/adaptive flags to select the coupled path.
             ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
-            if (DynamicGuardedRequested)
+            if (B04Requested)
+                solverPath = SolveB04AffineNative(iterations, settings, sky, h, dt,
+                    toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
+            else if (DynamicGuardedRequested)
                 solverPath = SolveDynamicGuardedNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode);
             else if (ductMode != ExperimentalDuctSolverMode.Legacy && HasActiveDuctCoupling())

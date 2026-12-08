@@ -26,6 +26,7 @@ namespace AtmosphereOverhaul.Simulation
             internal Dictionary<string, int[]> Regions;
             internal readonly List<string> Corrections = new List<string>();
             internal readonly List<string> Solves = new List<string>();
+            internal List<string> B04ControlRows;
         }
 
         private sealed class MatrixTraceCorrection
@@ -61,6 +62,9 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceString(b, s.LastError);
             b.Append(",\"corrections\":[").Append(string.Join(",", s.Corrections)).Append("],\"solveEnds\":[")
                 .Append(string.Join(",", s.Solves)).Append(']');
+            if (s.B04ControlRows != null)
+                b.Append(",\"b04ControlRows\":{\"schema\":\"ao.b04.control-rows.v1\",\"samples\":[")
+                    .Append(string.Join(",", s.B04ControlRows)).Append("]}");
             if (s.CBaseSweep)
             {
                 b.Append(",\"baseSweep\":{\"schema\":\"ao.c.base-sweep.v1\",\"before\":")
@@ -315,6 +319,10 @@ namespace AtmosphereOverhaul.Simulation
                         if (ExperimentalMultiAggregateBasis)
                         {
                             b.Append(",\"basisIndex\":").Append(i).Append(",\"aggregate\":").Append(group.Aggregate);
+                            b.Append(",\"cellIds\":"); MatrixTraceArray(b, group.Cells.Length, k => group.Cells[k]);
+                        }
+                        else if (B04ControlSelected(session.SolvesStarted))
+                        {
                             b.Append(",\"cellIds\":"); MatrixTraceArray(b, group.Cells.Length, k => group.Cells[k]);
                         }
                         b.Append('}');

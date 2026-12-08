@@ -37,6 +37,15 @@ namespace AtmosphereOverhaul.Simulation
             internal double[][] CoarseRows;
             internal double[] CoarseShift, CoarseFlow, CoarsePorts;
             internal double CoarseEnergyUpper;
+            // An optional affine coarse trial may be rejected without rejecting
+            // the already valid fine/block sweep. Never label it accepted energy.
+            internal bool CoarseSkippedEnergy;
+            internal double CoarseSkippedEnergyUpper;
+            // B04 near-symmetric correction only: energy fields are NaN, not
+            // certificates. These are local raw residual norms (solver units).
+            internal bool ResidualGuardUsed;
+            internal double BlockResidualBefore, BlockResidualAfter, BlockResidualLimit;
+            internal double CoarseResidualBefore, CoarseResidualAfter, CoarseResidualLimit;
         }
         internal sealed class Result
         {
@@ -133,6 +142,72 @@ namespace AtmosphereOverhaul.Simulation
             Need(count>0&&Finite(sum),"invalid full-row residual");
             return new[]{(double)count,Math.Sqrt(sum/count),max};
         }
+        // Limited roundoff compatibility, not a general nonsymmetric solver.
+        // Adjacent binary64 values have adjacent bit patterns for equal signs.
+        private static bool NearSymmetricPair(double x,double y)
+        {
+            if(!Finite(x)||!Finite(y)||x>0||y>0)return false;
+            if(x==y)return true;
+            if(x==0||y==0)return false; // preserve structural zeros
+            long a=BitConverter.DoubleToInt64Bits(x),b=BitConverter.DoubleToInt64Bits(y);
+            return Math.Abs(a-b)<=4;
+        }
+        private static void SymmetricPreconditioner(double[,] b)
+        {
+            int n=b.GetLength(0);
+            for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)
+            {
+                // Only the small factorization matrix is changed. Raw Y/F0
+                // remain the source of residual, flow and terminal Record.
+                double v=.5*b[i,j]+.5*b[j,i];
+                Need(Finite(v),"preconditioner overflow");b[i,j]=b[j,i]=v;
+            }
+        }
+        // Evaluate raw local equations on the actual float stores. For coarse
+        // use the projected residual, not the full field norm. The scale is the
+        // sum of absolute terms in each projected row, including affine forcing.
+        private static double LocalResidual(Input a,float[] p,int[][] groups,out double scale)
+        {
+            double max=0;scale=0;
+            foreach(var group in groups)
+            {
+                double sum=0,magnitude=0;
+                foreach(int c in group)
+                {
+                    double rhs=a.Rhs[c],storage=(double)a.Alpha[c]*a.Pn[c],diag=(double)Diag(a,c)*p[c];
+                    double r=rhs+storage-diag;
+                    magnitude+=Math.Abs(rhs)+Math.Abs(storage)+Math.Abs(diag);
+                    for(int k=0;k<4;k++)
+                    {
+                        double v=(double)Face(a,c,k)*p[Neighbour(c,a.Width,k)];r+=v;magnitude+=Math.Abs(v);
+                    }
+                    for(int g=0;g<a.Ports.Length;g++)if(a.Ports[g]==c)
+                    {
+                        r-=a.F0[g];magnitude+=Math.Abs(a.F0[g]);
+                        for(int h=0;h<a.Ports.Length;h++)
+                        {
+                            double v=a.Y[g,h]*p[a.Ports[h]];r-=v;magnitude+=Math.Abs(v);
+                        }
+                    }
+                    sum+=r;
+                }
+                Need(Finite(sum)&&Finite(magnitude),"nonfinite local raw residual");
+                max=Math.Max(max,Math.Abs(sum));scale=Math.Max(scale,magnitude);
+            }
+            return max;
+        }
+        private static void CheckStoredResidual(Input a,int[][] groups,float[] old,float[] p,
+            out double before,out double after,out double limit)
+        {
+            double s0,s1;
+            before=LocalResidual(a,old,groups,out s0);after=LocalResidual(a,p,groups,out s1);
+            // A local direct correction should substantially reduce its raw
+            // residual unless it is already at the float32 store floor.
+            // Eight binary32 unit roundoffs times the row term scale are a
+            // trial screen, not a physical tolerance or an energy proof.
+            limit=Math.Max(.5*before, (8d/16777216d)*Math.Max(s0,s1));
+            Need(Finite(limit)&&after<=limit,"stored raw local residual did not contract");
+        }
         private static double[,] Factor(double[,] b)
         {
             int n=b.GetLength(0); var l=new double[n,n]; double scale=0;
@@ -179,7 +254,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int[][] Cells;
             internal double[,] Factor;
         }
-        private static Coarse BuildCoarse(Input a)
+        private static Coarse BuildCoarse(Input a,bool approximate)
         {
             if(a.CoarseGroups==null)return null;
             int n=a.CoarseGroups.Length, size=a.Pressure.Length, total=0;
@@ -204,19 +279,20 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     int j=c.Group[Neighbour(i,a.Width,k)];double f=Face(a,i,k);
                     if(j==g)diag-=f;
-                    else if(j>g)mat[g,j]-=f;
+                    else if(j>=0&&(approximate||j>g))mat[g,j]-=f;
                 }
                 mat[g,g]+=diag;
             }
             for(int g=0;g<a.Ports.Length;g++)for(int h=0;h<a.Ports.Length;h++)
             {
                 int i=c.Group[a.Ports[g]],j=c.Group[a.Ports[h]];
-                if(i>=0&&j>=i)mat[i,j]+=a.Y[g,h];
+                if(i>=0&&j>=0&&(approximate||j>=i))mat[i,j]+=a.Y[g,h];
             }
-            for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)mat[j,i]=mat[i,j];
+            if(approximate)SymmetricPreconditioner(mat);
+            else for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)mat[j,i]=mat[i,j];
             c.Factor=Factor(mat);return c;
         }
-        private static double[] ApplyCoarse(Input a,Coarse c,float[] p,double[] flow,Frame frame)
+        private static double[] ApplyCoarse(Input a,Coarse c,float[] p,double[] flow,Frame frame,bool affine)
         {
             int n=c.Cells.Length;
             var projected=new double[n];var old=(float[])p.Clone();var delta=new I[p.Length];
@@ -248,7 +324,7 @@ namespace AtmosphereOverhaul.Simulation
                 delta[i]=v==old[i]?new I(0):I.Add(new I(v),new I(-old[i]));
             }
             I energy=new I(0);
-            for(int k=0;k<rows.Count;k++)
+            if(!frame.ResidualGuardUsed)for(int k=0;k<rows.Count;k++)
             {
                 var row=rows[k];int i=(int)row[0];I bd=I.Mul(new I(row[2]),delta[i]);
                 for(int j=0;j<4;j++)bd=I.Add(bd,I.Mul(new I(-Face(a,i,j)),delta[Neighbour(i,a.Width,j)]));
@@ -256,8 +332,35 @@ namespace AtmosphereOverhaul.Simulation
                     for(int h=0;h<a.Ports.Length;h++)bd=I.Add(bd,I.Mul(new I(a.Y[j,h]),delta[a.Ports[h]]));
                 energy=I.Add(energy,I.Mul(delta[i],I.Add(I.Neg(residual[k]),I.Mul(new I(.5),bd))));
             }
-            Need(Finite(energy.Hi)&&energy.Hi<=0,"uncertified stored coarse energy");
-            frame.CoarseRows=rows.ToArray();frame.CoarseShift=shift;frame.CoarseEnergyUpper=energy.Hi;
+            if(frame.ResidualGuardUsed)
+            {
+                CheckStoredResidual(a,c.Cells,old,p,out frame.CoarseResidualBefore,out frame.CoarseResidualAfter,out frame.CoarseResidualLimit);
+                frame.CoarseEnergyUpper=double.NaN;
+            }
+            else
+            {
+                Need(Finite(energy.Hi),"nonfinite stored coarse energy");
+                if(affine && energy.Hi>0)
+                {
+                    // No relaxation of the energy criterion: discard the
+                    // entire finite trial. Observe even the rejected scratch
+                    // first so pressure/flow bounds and affine agreement remain
+                    // hard failures. Retain the completed fine/block sweep.
+                    Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                    Array.Copy(old,p,p.Length);
+                    foreach(var row in rows) row[12]=row[11];
+                    Array.Clear(shift,0,shift.Length);
+                    frame.CoarseSkippedEnergy=true;
+                    frame.CoarseSkippedEnergyUpper=energy.Hi;
+                    frame.CoarseEnergyUpper=double.NaN;
+                }
+                else
+                {
+                    Need(energy.Hi<=0,"uncertified stored coarse energy");
+                    frame.CoarseEnergyUpper=energy.Hi;
+                }
+            }
+            frame.CoarseRows=rows.ToArray();frame.CoarseShift=shift;
             frame.CoarsePorts=new double[a.Ports.Length];for(int g=0;g<a.Ports.Length;g++)frame.CoarsePorts[g]=p[a.Ports[g]];
             frame.CoarseFlow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
             return frame.CoarseFlow;
@@ -290,8 +393,9 @@ namespace AtmosphereOverhaul.Simulation
             var slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
             int m=result.Cells.Length;
             for(int i=0;i<m;i++) slot[result.Cells[i]]=i;
-            // Require symmetric graph response. Only the explicit affine
-            // entry accepts finite forcing; the Hessian checks are unchanged.
+            // Passive entry is unchanged. Explicit affine entry permits only
+            // near-roundoff pair differences, not changed signs or zero edges.
+            bool rawSkew=false;
             for(int g=0;g<n;g++)
             {
                 if(affine) Need(Finite(a.F0[g]),"nonfinite affine source");
@@ -302,7 +406,9 @@ namespace AtmosphereOverhaul.Simulation
                 I sum=new I(0); int offCount=0; double only=0;
                 for(int h=0;h<n;h++) if(g!=h)
                 {
-                    double y=a.Y[g,h]; Need(Finite(y)&&y<=0&&y==a.Y[h,g],"asymmetric/nonpassive response");
+                    double y=a.Y[g,h],other=a.Y[h,g];
+                    Need(Finite(y)&&y<=0&&(y==other||(affine&&NearSymmetricPair(y,other))),"asymmetric/nonpassive response");
+                    if(y!=other)rawSkew=true;
                     if(y!=0) {offCount++;only=y;sum=I.Add(sum,new I(-y));}
                 }
                 if(!a.CertifyCombinedDominance)
@@ -328,6 +434,16 @@ namespace AtmosphereOverhaul.Simulation
                     for(int g=0;g<n;g++)if(a.Ports[g]==c)
                         for(int h=0;h<n;h++)margin=I.Add(margin,new I(a.Y[g,h]));
                     Need(margin.Lo>0,"combined operator not certified SPD");
+                    // Positive raw column margins as well as row margins
+                    // imply positive symmetric-part margins. No skew interval
+                    // energy machinery is needed for this input screen.
+                    if(rawSkew)
+                    {
+                        I column=I.Add(new I(Diag(a,c)),I.Neg(sum));
+                        for(int g=0;g<n;g++)if(a.Ports[g]==c)
+                            for(int h=0;h<n;h++)column=I.Add(column,new I(a.Y[h,g]));
+                        Need(column.Lo>0,"combined column margin not certified");
+                    }
                 }
                 Need(a.Omega==null||Finite(a.Omega[c])&&a.Omega[c]>0&&a.Omega[c]<2,"invalid omega");
             }
@@ -339,25 +455,31 @@ namespace AtmosphereOverhaul.Simulation
                 for(int k=0;k<4;k++) { int j=slot[Neighbour(c,a.Width,k)]; if(j>=0) b[i,j]-=Face(a,c,k); }
             }
             for(int g=0;g<n;g++) for(int h=0;h<n;h++) b[slot[a.Ports[g]],slot[a.Ports[h]]]+=a.Y[g,h];
-            // Exact symmetry of the source is already checked; if summation
-            // order makes the assembled matrix asymmetric, reject rather than average.
-            for(int i=0;i<m;i++) for(int j=0;j<m;j++) Need(Finite(b[i,j])&&b[i,j]==b[j,i],"assembled block symmetry");
+            bool approximate=rawSkew;
+            for(int i=0;i<m;i++) for(int j=0;j<m;j++)
+            {
+                Need(Finite(b[i,j])&&(affine||b[i,j]==b[j,i]),"assembled block symmetry");
+                if(b[i,j]!=b[j,i])approximate=true;
+            }
+            if(approximate)SymmetricPreconditioner(b);
             var l=Factor(b);
             // Small, bounded block: estimate infinity condition via inverse columns.
             double bn=0,invn=0; var sums=new double[m];
             for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
             foreach(double s in sums)invn=Math.Max(invn,s);
             Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
-            var coarse=BuildCoarse(a);
+            var coarse=BuildCoarse(a,approximate);
+            int[][] blockGroups=approximate?Array.ConvertAll(result.Cells,c=>new[]{c}):null;
             var p=(float[])a.Pressure.Clone(); var flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
             for(int g=0;g<n;g++) Need(a.InitialFlow[g]==flow[g],"initial native flow mismatch");
             result.InitialResidual=Residual(a,p,flow);
             for(int sweep=1;sweep<=a.Sweeps;sweep++)
             {
-                var frame=new Frame {Before=new double[m],After=new double[m],Neighbours=new double[m*4]};
+                var frame=new Frame {Before=new double[m],After=new double[m],Neighbours=new double[m*4],ResidualGuardUsed=approximate};
                 if(a.Omega==null) { var q=(float[])p.Clone(); Smooth(a,p,q,slot,-1);p=q; }
                 else { Smooth(a,p,p,slot,0); Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ); Smooth(a,p,p,slot,1); }
                 flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                var oldBlock=approximate?(float[])p.Clone():null;
                 var residual=new double[m]; var exactR=new I[m];
                 for(int i=0;i<m;i++)
                 {
@@ -380,20 +502,25 @@ namespace AtmosphereOverhaul.Simulation
                     d[i]=q==frame.Before[i]?new I(0):I.Add(new I(q),new I(-frame.Before[i]));
                 }
                 I e=new I(0);
-                for(int i=0;i<m;i++)
+                if(!approximate)for(int i=0;i<m;i++)
                 {
                     int c=result.Cells[i];I v=I.Mul(new I(Diag(a,c)),d[i]);
                     for(int k=0;k<4;k++) {int j=slot[Neighbour(c,a.Width,k)];if(j>=0)v=I.Add(v,I.Mul(new I(-Face(a,c,k)),d[j]));}
                     for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),d[slot[a.Ports[h]]]));
                     e=I.Add(e,I.Mul(d[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
                 }
-                Need(Finite(e.Hi)&&e.Hi<=0,"uncertified stored block energy"); frame.EnergyUpper=e.Hi;
+                if(!approximate) { Need(Finite(e.Hi)&&e.Hi<=0,"uncertified stored block energy");frame.EnergyUpper=e.Hi; }
                 for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
+                if(approximate)
+                {
+                    CheckStoredResidual(a,blockGroups,oldBlock,p,out frame.BlockResidualBefore,out frame.BlockResidualAfter,out frame.BlockResidualLimit);
+                    frame.EnergyUpper=double.NaN;
+                }
                 frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 flow=frame.Flow;
                 if(coarse!=null&&(sweep%8==0||sweep==a.Sweeps))
                 {
-                    try { flow=ApplyCoarse(a,coarse,p,flow,frame); }
+                    try { flow=ApplyCoarse(a,coarse,p,flow,frame,affine); }
                     catch(InvalidOperationException ex) { throw new InvalidOperationException("GuardedPortBlock: coarse at sweep "+sweep+": "+ex.Message,ex); }
                 }
                 result.Frames.Add(frame);

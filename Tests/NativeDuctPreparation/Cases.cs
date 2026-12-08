@@ -21,6 +21,8 @@ namespace AtmosphereOverhaul.Simulation
     {
         private DuctNetwork Ducts;
         private bool DynamicGuardedRequested = true, airMoverConnectivityDirty;
+        // B04 adapter request is a test double, not a second runtime dispatcher.
+        private bool B04ActiveRequested;
         private int enclosureStamp=1, airMoverConnectivityStamp=1;
         private static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
         private static void Reject(Action a, string label)
@@ -85,6 +87,14 @@ namespace AtmosphereOverhaul.Simulation
         {
             DynamicGuardedRequested=false; var n=new DuctNetwork(); ConsumeDynamicFinish(n); AbandonDynamicPreparation();
             Check(dynamicPreparation==null,"ordinary path allocated owner");
+            B04ActiveRequested=true;
+            Reject(()=>ConsumeDynamicFinish(n),"without Record receipt");
+            Check(dynamicPreparation==null,"missing B04 receipt allocated owner");
+            Check(Prepare(n),"B04 prepare"); Check(AcquireDynamicPreparation(n)==1,"B04 generation");
+            Record(n); Finish(n);
+            Reject(()=>ConsumeDynamicFinish(n),"without Record receipt");
+            B04ActiveRequested=false;
+            ConsumeDynamicFinish(n);
         }
         internal static void Run()
         {

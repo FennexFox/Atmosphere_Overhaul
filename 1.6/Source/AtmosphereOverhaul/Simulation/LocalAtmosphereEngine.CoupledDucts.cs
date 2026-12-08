@@ -220,6 +220,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (diagnosticRun == null) throw new InvalidOperationException("GuardedPortBlock requires a measurement-owned diagnostic session.");
                 return RunGuardedPortBlock(iterations, omegaMap, alpha, beta, pn, rhs, mode, net, diagnosticSession, diagnosticRun);
             }
+            B04CaptureControlRows(false, net, iterations, sor, mode, omegaMap, alpha, beta, pn, rhs, diagnosticRun);
             bool postSmooth = FrozenPostSmoothActive;
             if (postSmooth && (!sor || iterations != 24 || !UseEnclosureDeflation || mode != ExperimentalDuctSolverMode.CoupledCoarse))
                 throw new InvalidOperationException("Post-smoothing requires CoupledCoarse SOR24 with enclosure deflation.");
@@ -298,6 +299,7 @@ namespace AtmosphereOverhaul.Simulation
                 RefreshCoupledDuctFlows(net, finalPressure, 1.0);
                 DuctsEndSolve(finalPressure);
             }
+            B04CaptureControlRows(true, net, iterations, sor, mode, omegaMap, alpha, beta, pn, rhs, diagnosticRun);
             if (diagnosticRun != null)
             {
                 if (diagnosticRun.Sampled)

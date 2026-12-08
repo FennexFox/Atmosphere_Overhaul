@@ -90,7 +90,7 @@ namespace AtmosphereOverhaul.Simulation
             // No identity work on untouched Legacy / fixed-operator paths.
             if (dynamicPreparationLease == null)
             {
-                PreparationNeed(!DynamicGuardedRequested, "dynamic Finish without Record receipt");
+                PreparationNeed(!DynamicGuardedRequested && !B04ActiveRequested, "dynamic Finish without Record receipt");
                 return;
             }
             try

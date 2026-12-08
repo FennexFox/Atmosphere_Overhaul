@@ -1,20 +1,38 @@
 # Phase 3.5-B — dynamic topology
 
-B04 update (0006): B04b/c managed implementation accepted (89/89 managed, 144/144 Python, RW17 zero errors); Native candidate NOT RUN. [Reviewed B04c evidence and B04d-control-v1](52-b04c-verification-and-b04d-control-gate.md) defines the affine commit boundary and matched existing-solver control collection before any candidate activation. Existing B03b closure, C and Legacy default unchanged.
+**Current B04d status (0017):** [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
+
+Historical action (0016): [0015 acceptance / Native rollback](57-b04d-native-sor-review-and-joint-basis.md#0015-actual-result--0016-native-rejection-and-rollback). Fixed165 SOR24 4/4 active arms, 160 cycles, reference 24/24 and trajectory screens PASS. Verify isolated AfterUpdate and AfterRecord rejection/receipt retirement; powered WeightedJacobi23 HOLD, no full B04 closure or promotion.
+
+Historical action (0015): [Fixed SOR relaxation trial](57-b04d-native-sor-review-and-joint-basis.md#0014-actual-result--0015-fixed-sor-relaxation-trial). 0014 four SOR arms complete; 23/24 reference PASS, R05 cycle 11 HOLD. Offline baseline bitwise 24/24; existing fixed omega 1.65 trial 24/24, weighted screen 9/24. Explicit bounded SOR trial only, no limit changes or promotion; weighted Native and rollback pending.
+
+Historical action (0014): [Source-consistent pressure envelope](57-b04d-native-sor-review-and-joint-basis.md#0013-actual-result--0014-source-consistent-pressure-envelope). 0013 R06 direct reference confirms a >500 Pa represented solution in a cooling isolated enclosure. Explicit joint B-v4 trial uses existing 2000 Pa hard ceiling; original 500 Pa exceedances retained, other screens unchanged. Four SOR arms pending; no physical acceptance or scope expansion.
+
+Historical action (0013): [Targeted pressure-envelope observation](57-b04d-native-sor-review-and-joint-basis.md#0012-actual-result--0013-targeted-pressure-envelope-observation). 0012 R06 completed 26/40 then rejected at 508.90 Pa. Three available references PASS; declining closed-room pressure needs source attribution. One unchanged R06 replay, failure-only snapshot; no threshold changes or candidate approval.
+
+Historical action (0012): [Bounded coarse-trial rejection](57-b04d-native-sor-review-and-joint-basis.md#0011-actual-result--0012-bounded-recovery). 0011 R06 aborted at solve 17, earlier 16 completed and three available reference snapshots PASS. Retain joint A basis; discard only finite uncertified affine coarse trials, preserve strict guards and frozen reference limits. Native re-test pending.
+
+Historical action (0011): [SOR review and joint restricted atmospheric basis](57-b04d-native-sor-review-and-joint-basis.md). 0010a Native execution PASS, reference quality HOLD (17/24); R06/R08 peak errors outside duct basis. Existing restricted A selector reused for bounded joint v2 SOR trial; no limit changes.
+
+Historical action (0010): [Native affine first SOR trial](56-b04d-native-affine-first-trial.md). 0009 full-row controls PASS; 24 fixed references computed and first-trial screens frozen. Explicit isolated B04 Native candidate prepared, runtime NOT RUN; no production change.
+
+Historical 0009: [Native control rows](55-b04d-native-control-rows.md). 0008a managed/build PASS; Native candidate remains NOT RUN. Collect only four existing SOR24 controls with selected full-row snapshots before candidate limits are frozen.
+
+B04 update (0008): [Bounded response roundoff compatibility](54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
 
 Current status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
 Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
-SOR24 and WeightedJacobi23 bounded PASS. B04 Native/B05/B06 NOT RUN, C closed and Legacy
+SOR24 and WeightedJacobi23 bounded B03b PASS. B04 v2 fixed165 SOR24 bounded numerical/trajectory and injected rollback PASS; weighted powered qualification HOLD; B05/B06 NOT RUN, C closed and Legacy
 default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
 [B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
-B04 entry requires the reviewed closure commits; no production authorization.
+The historical B04 entry contract is superseded for current instructions by [58](58-b04d-sor-acceptance-and-handoff.md); no production authorization.
 See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
 
 **B04a static audit accepted:** [topology lifecycle and preparation identity](47-b04a-topology-lifecycle-audit.md).
 **B04b detached implementation prepared:** [identity contract and managed gate](48-b04b-preparation-identity.md).
 0002 managed/build accepted (65/65 managed, 144/144 Python, RW17).
 **B04b Native wiring prepared:** [0003 bridge and evidence](49-b04b-native-lifecycle-wiring.md).
-0003 bridge tests/build accepted in 0004; actual Native/P08 gates remain pending.
+0003 bridge tests/build accepted in 0004; subsequent actual Native lifecycle/rollback evidence is in [58](58-b04d-sor-acceptance-and-handoff.md).
 
 The following numbered entries are chronological historical evidence. Statements
 such as NOT RUN, next action, paths and old commands describe those snapshots;
