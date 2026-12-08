@@ -42,6 +42,7 @@ param(
     [switch]$CloseOnValidationFailure,
     [switch]$E4Timing,
     [switch]$CBaseSweep,
+    [switch]$B05Affine,
     [switch]$B03bObserve,
     [switch]$B03bLive,
     [switch]$B03bCandidate,
@@ -196,11 +197,12 @@ if ($PSBoundParameters.ContainsKey('StiffnessDivisor')) {
         throw 'StiffnessDivisor requires a prepared B/B2, JacobiSweeps 23, Measure 1, both pressure seeds 1 Pa, stopped fan, and stationary default topology.'
     }
 }
+if ($B05Affine -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -notin @('R11Sky','R11Open') -or $Solver -ne 'RhsOnly' -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $GuardedPortBlock -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) { throw 'B05Affine requires the exact C v1 R11 SOR24 isolated window.' }
 if ($Scenario -ne 'Default') {
-    if ($PrepareFixture -or $Fixture -ne 'C' -or $Solver -eq 'RhsOnly') { throw 'Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.' }
+    if ($PrepareFixture -or $Fixture -ne 'C' -or ($Solver -eq 'RhsOnly' -and -not $B05Affine)) { throw 'Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.' }
     if ($Scenario -eq 'R09') {
         if ($MatrixTrace) { throw 'R09 uses dispatch evidence, not MatrixTrace.' }
-    } elseif ($Profile -ne 'Off' -or -not $MatrixTrace -or $Measure -gt 40) { throw 'R10-R12 require Profile Off, MatrixTrace, and <=40 cycles.' }
+    } elseif (-not $B05Affine -and ($Profile -ne 'Off' -or -not $MatrixTrace -or $Measure -gt 40)) { throw 'R10-R12 require Profile Off, MatrixTrace, and <=40 cycles.' }
 }
 $fanFixture = $Fixture -in @('B2','B')
 $partitioned = $Fixture -eq 'B'
@@ -245,6 +247,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
+$keys += 'B05_AFFINE'
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
 try {
     for ($i = 1; $i -le $Repeat; $i++) {
@@ -290,6 +293,7 @@ try {
         if ($MultiAggregate) { $launch['multiAggregate'] = $true }
         if ($E4Timing) { $launch['e4Timing'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
+        if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true } }
         if ($B03bObserve) { $launch['b03bObserve'] = $true }
         if ($B03bLive) { $launch['b03bLive'] = $true }
         if ($B03bTransport) { $launch['b03bTransport'] = $true }
@@ -314,6 +318,7 @@ try {
         $vals['MULTI_AGGREGATE'] = $(if ($MultiAggregate) { '1' } else { '0' })
         $vals['E4_TIMING'] = $(if ($E4Timing) { '1' } else { '0' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
+        $vals['B05_AFFINE'] = $(if ($B05Affine) { 'v1' } else { '' })
         $vals['B03B_OBSERVE'] = $(if ($B03bObserve) { '1' } else { '0' })
         # Retired probe: keep the reserved protocol field explicitly disabled.
         $vals['B03B_MANUFACTURED'] = '0'

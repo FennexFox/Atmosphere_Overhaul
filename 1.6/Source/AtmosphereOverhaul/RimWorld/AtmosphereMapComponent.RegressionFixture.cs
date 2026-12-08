@@ -148,10 +148,15 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Unsupported isolated stiffness experiment.");
                 }
                 fixtureScenario = Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") ?? "Default";
+                bool b05Affine = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE") == "v1";
+                if (b05Affine && (!preparedReplay || autoFixture.Name != "C" || !FixtureSky
+                    || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
+                    || warmup != 0 || measure != 40 || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"))
+                    throw new InvalidOperationException("Unsupported isolated B05 affine boundary trial.");
                 if (!new[] { "Default", "R09", "R10", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero" }.Contains(fixtureScenario)
-                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || solver == ExperimentalDuctSolverMode.RhsOnly)))
+                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine))))
                     throw new InvalidOperationException("Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.");
-                if (fixtureScenario != "Default" && !FixtureInactive && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
+                if (fixtureScenario != "Default" && !FixtureInactive && !b05Affine && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
                     throw new InvalidOperationException("R10–R12 require Profile Off, MatrixTrace and at most 40 cycles.");
                 if (FixtureInactive && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                     throw new InvalidOperationException("R09 uses dispatch evidence, not matrix trace.");

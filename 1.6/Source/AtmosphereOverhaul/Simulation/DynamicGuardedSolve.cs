@@ -59,7 +59,8 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=Copy(a.InitialFlow), PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
-                CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g))
+                CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g)),
+                AdditionalBlockCells=Copy(a.AdditionalBlockCells)
             };
         }
         // Only the window length and execution of an already eligible coarse
@@ -73,7 +74,7 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=a.InitialFlow, PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
-                CoarseGroups=coarse?a.CoarseGroups:null, Evaluate=evaluate
+                CoarseGroups=coarse?a.CoarseGroups:null, AdditionalBlockCells=a.AdditionalBlockCells, Evaluate=evaluate
             };
         }
         private static bool UpdateAt(int done,int total)

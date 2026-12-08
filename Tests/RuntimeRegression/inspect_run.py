@@ -114,6 +114,8 @@ def inspect_request(run, launch):
             errors.append('launcher request mismatch: ' + request_key)
     if run.get('scenario', 'Default') != launch.get('scenario', 'Default'):
         errors.append('launcher scenario mismatch')
+    if run.get('b05Affine', False) != launch.get('b05Affine', False):
+        errors.append('launcher B05 affine request mismatch')
     if run['assemblyMvid'].lower() != launch['assemblyMvid'].lower():
         errors.append('launcher MVID mismatch')
     return errors

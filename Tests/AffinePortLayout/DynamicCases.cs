@@ -185,6 +185,46 @@ internal static partial class Cases
         s=Fixture();Array.Clear(s.Open,0,s.Open.Length);Array.Clear(s.Y,0,s.Y.Length);Array.Clear(s.F0,0,s.F0.Length);
         prep.Publish(s);a=DynamicGrid(s,true,false);Reject(()=>prep.Run(a),"inactive preparation");prep.Owner.Reject(prep.Lease);
     }
+    private static void AdditionalBlockSupport()
+    {
+        var s=Fixture();var prep=new Preparation(s);var a=DynamicGrid(s,true,false);
+        a.Z[6]=1;TargetRhs(a,s,0);a.AdditionalBlockCells=new[]{11};
+        var answer=prep.Run(a);var target=Target(0);
+        foreach(var window in answer.Solve.Windows)
+        {
+            Check(window.Solve.Cells.SequenceEqual(Cells),"extended block lost in window");
+            foreach(var frame in window.Solve.Frames)for(int i=0;i<Cells.Length;i++)
+                Check(frame.After[i]==target[i],"extended block exact dyadic solution");
+        }
+        Check(answer.FullFlow.SequenceEqual(NativeFlows(s,answer.Solve.Final.Pressure)),"extended block exact Record");
+        a.AdditionalBlockCells=new[]{6};Reject(()=>prep.Run(a),"invalid additional block cell");
+        prep.Owner.Reject(prep.Lease);
+        var layout=AffinePortLayout.Build(s,25);var input=Grid(s,layout,true);
+        var t=new Topology {AirStamp=s.AirStamp,DuctPrepareSerial=1,GrilleComponents=layout.Components,GrilleOpen=new[]{true,true,true,true}};
+        var epoch=new DynamicOperatorEpoch();epoch.Observe(input,t);var lease=epoch.Current;
+        input.AdditionalBlockCells=new[]{11};Reject(()=>epoch.RequireCurrent(lease,input,t),"unobserved operator change");
+        Check(epoch.Observe(input,t)==Change.Support,"extended block support epoch");
+        Reject(()=>GuardedPortBlock.Solve(input),"additional block support policy");
+    }
+    // Actual binary32 stores of a symmetric 2-cell principal block can
+    // increase energy at the representation floor. The ordinary port-only
+    // contract still rejects; the optional extended block discards the trial.
+    private static void ExtendedBlockStoreFloor()
+    {
+        var a=new Input {Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],
+            Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],X=new float[25],Z=new float[25],
+            Ports=new[]{6},AdditionalBlockCells=new[]{7},Y=new double[1,1],F0=new double[1],InitialFlow=new double[1],
+            PaPerUnit=12,FPerQ=.101325,CertifyCombinedDominance=true};
+        a.Pressure[6]=a.Pressure[7]=1f;a.Mask[6]=a.Mask[7]=1f;a.Alpha[6]=a.Alpha[7]=.001f;a.X[6]=1f;
+        a.Rhs[6]=.0010000778129324317f;a.Rhs[7]=.0010000159963965416f;
+        var answer=GuardedPortBlock.SolveAffine(a);var frame=answer.Frames[0];
+        Check(frame.BlockSkippedEnergy&&frame.BlockSkippedEnergyUpper>0&&frame.EnergyUpper==0
+            && frame.Before.SequenceEqual(frame.After)&&answer.Pressure.SequenceEqual(a.Pressure)
+            && frame.BlockSkipResidualBefore<=frame.BlockSkipResidualFloor&&frame.BlockSkipResidualTrial<=frame.BlockSkipResidualFloor,
+            "extended block store-floor no-op");
+        a.AdditionalBlockCells=null;a.Ports=new[]{6,7};a.Y=new double[2,2];a.F0=new double[2];a.InitialFlow=new double[2];
+        Reject(()=>GuardedPortBlock.SolveAffine(a),"uncertified stored block energy");
+    }
     private static void DynamicCases()
     {
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
@@ -197,5 +237,7 @@ internal static partial class Cases
         DynamicEvaluatorGuards();Console.WriteLine("D08 PASS");
         DynamicPolicy();Console.WriteLine("D09 PASS");
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
+        AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
+        ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
     }
 }

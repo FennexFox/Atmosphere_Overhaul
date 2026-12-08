@@ -510,6 +510,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE") == "v1") b.Append(",\"b05Affine\":true");
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
                 if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
                 if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))

@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int Width, Height;
             internal float[] Mask, X, Z, Alpha, Beta, Pn, Rhs, Omega;
             internal float JacobiWeight;
-            internal int[] Ports, GrilleComponents;
+            internal int[] Ports, GrilleComponents, AdditionalBlockCells;
             internal bool[] GrilleOpen;
             internal double[,] Y;
             internal double[] F0;
@@ -90,6 +90,12 @@ namespace AtmosphereOverhaul.Simulation
             foreach (double v in s.F0) Need(Finite(v), "F0 nonfinite");
             foreach (double v in new[] { s.PaPerUnit, s.FPerQ, s.PressureLimitPa, s.FlowLimitQ })
                 Need(Finite(v) && v > 0, "scale/limit");
+            if (a.AdditionalBlockCells != null)
+            {
+                Need(a.AdditionalBlockCells.Length > 0 && a.AdditionalBlockCells.Length <= GuardedPortBlock.MaxBlockCells, "block support shape");
+                s.AdditionalBlockCells = (int[])a.AdditionalBlockCells.Clone();
+                foreach (int c in s.AdditionalBlockCells) Need(c >= 0 && c < n, "block cell index");
+            }
             if (a.CoarseGroups != null)
             {
                 s.Groups = new int[a.CoarseGroups.Length][];
@@ -135,7 +141,7 @@ namespace AtmosphereOverhaul.Simulation
                 c |= Change.Atmosphere;
             if (!Same(a.Pn,b.Pn) || !Same(a.Rhs,b.Rhs)) c |= Change.Rhs;
             if (!Same(a.Ports,b.Ports) || !SameMatrix(a.Y,b.Y) || !Same(a.F0,b.F0)) c |= Change.Response;
-            if (!SameGroups(a.Groups,b.Groups)) c |= Change.Support;
+            if (!SameGroups(a.Groups,b.Groups) || !Same(a.AdditionalBlockCells,b.AdditionalBlockCells)) c |= Change.Support;
             if (a.AirStamp != b.AirStamp || a.DuctPrepareSerial != b.DuctPrepareSerial ||
                 !Same(a.GrilleComponents,b.GrilleComponents) || !Same(a.GrilleOpen,b.GrilleOpen)) c |= Change.Topology;
             if (!Same(a.Omega,b.Omega) || a.JacobiWeight != b.JacobiWeight) c |= Change.Relaxation;

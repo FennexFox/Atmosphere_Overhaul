@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.Simulation
     // A block is grouped by cell, not grille. No lagged RHS or coarse basis.
     internal static class GuardedPortBlock
     {
-        internal const int MaxPorts = 16, MaxCells = 262144;
+        internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
         internal const double MaxPa = 2000d, MaxQ = 200d;
         internal sealed class Input
         {
@@ -18,6 +18,8 @@ namespace AtmosphereOverhaul.Simulation
             // Independent of Omega: nonunit Jacobi relaxation is opt-in.
             internal float JacobiWeight = 1f;
             internal int[] Ports;
+            // Optional extra atmospheric rows, affine entry only. Port incidence remains unchanged.
+            internal int[] AdditionalBlockCells;
             internal double[,] Y;
             internal double[] F0, InitialFlow;
             internal double PaPerUnit, FPerQ;
@@ -34,6 +36,10 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal double[] Before, After, Neighbours, Flow;
             internal double MaxPressurePa, MaxFlowQ, EnergyUpper;
+            // Extended affine block only: a discarded near-store-floor trial
+            // contributes exactly zero update, not an accepted uphill step.
+            internal bool BlockSkippedEnergy;
+            internal double BlockSkippedEnergyUpper, BlockSkipResidualBefore, BlockSkipResidualTrial, BlockSkipResidualFloor;
             internal double[][] CoarseRows;
             internal double[] CoarseShift, CoarseFlow, CoarsePorts;
             internal double CoarseEnergyUpper;
@@ -389,6 +395,13 @@ namespace AtmosphereOverhaul.Simulation
             Need(a.Y!=null&&a.Y.GetLength(0)==n&&a.Y.GetLength(1)==n&&a.F0!=null&&a.F0.Length==n&&a.InitialFlow!=null&&a.InitialFlow.Length==n,"response shape");
             var cells=new SortedSet<int>();
             foreach(int c in a.Ports) { Need(c>=0&&c<size&&c%a.Width>0&&c%a.Width<a.Width-1&&c/a.Width>0&&c/a.Width<a.Height-1&&a.Mask[c]>0,"invalid port cell"); cells.Add(c); }
+            if(a.AdditionalBlockCells!=null)
+            {
+                Need(affine && a.AdditionalBlockCells.Length>0 && a.AdditionalBlockCells.Length<=MaxBlockCells,"additional block support policy");
+                foreach(int c in a.AdditionalBlockCells)
+                    Need(c>=0&&c<size&&c%a.Width>0&&c%a.Width<a.Width-1&&c/a.Width>0&&c/a.Width<a.Height-1&&a.Mask[c]>0&&cells.Add(c),"invalid additional block cell");
+                Need(cells.Count<=MaxBlockCells,"block cell cap");
+            }
             var result=new Result {Cells=new int[cells.Count]}; cells.CopyTo(result.Cells);
             var slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
             int m=result.Cells.Length;
@@ -509,7 +522,42 @@ namespace AtmosphereOverhaul.Simulation
                     for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),d[slot[a.Ports[h]]]));
                     e=I.Add(e,I.Mul(d[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
                 }
-                if(!approximate) { Need(Finite(e.Hi)&&e.Hi<=0,"uncertified stored block energy");frame.EnergyUpper=e.Hi; }
+                if(!approximate)
+                {
+                    Need(Finite(e.Hi),"nonfinite stored block energy");
+                    if(e.Hi>0 && a.AdditionalBlockCells!=null)
+                    {
+                        // Only discard a finite extended-block proposal if BOTH
+                        // old and proposed local rows are already at the existing
+                        // binary32 storage floor. Do not publish an ascent or
+                        // silently skip a material unresolved block residual.
+                        var groups=Array.ConvertAll(result.Cells,c=>new[]{c});
+                        double s0,s1;
+                        double before=LocalResidual(a,p,groups,out s0);
+                        for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
+                        Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                        double trial=LocalResidual(a,p,groups,out s1);
+                        double floor=(8d/16777216d)*Math.Max(s0,s1);
+                        Need(Finite(floor)&&before<=floor&&trial<=floor,
+                            "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
+                            +" energyUpper="+e.Hi.ToString("R",CultureInfo.InvariantCulture)
+                            +" residualBefore="+before.ToString("R",CultureInfo.InvariantCulture)
+                            +" residualTrial="+trial.ToString("R",CultureInfo.InvariantCulture)
+                            +" storeFloor="+floor.ToString("R",CultureInfo.InvariantCulture));
+                        for(int i=0;i<m;i++)p[result.Cells[i]]=(float)(frame.After[i]=frame.Before[i]);
+                        frame.BlockSkippedEnergy=true;
+                        frame.BlockSkippedEnergyUpper=e.Hi;
+                        frame.BlockSkipResidualBefore=before;
+                        frame.BlockSkipResidualTrial=trial;
+                        frame.BlockSkipResidualFloor=floor;
+                        frame.EnergyUpper=0d; // exact unchanged store
+                    }
+                    else
+                    {
+                        Need(e.Hi<=0,"uncertified stored block energy");
+                        frame.EnergyUpper=e.Hi;
+                    }
+                }
                 for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
                 if(approximate)
                 {

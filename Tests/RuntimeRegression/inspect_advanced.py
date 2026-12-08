@@ -173,6 +173,12 @@ def verify_advanced(directory,run,fixture,regions,ticks,evidence):
     if seen!={(i,l) for i in range(n+1) for l in regions}: errors.append('thermo coverage mismatch')
     if scenario=='R09':
         if any(abs(float(r['standardVolumeFlow']))>1e-9 for r in rows(directory/'flows.csv')): errors.append('inactive grille flow is nonzero')
+    elif run.get('b05Affine', False):
+        # New affine execution has no old lagged coarse correction trace.
+        # Keep the common topology, thermodynamic and numerical window checks;
+        # require the actual candidate Record/Finish and frame evidence instead.
+        from inspect_b05_candidate import check as check_b05
+        check_b05(directory.parent, scenario)
     else:
         data=json.loads((directory/'matrix-trace.json').read_text(encoding='utf-8-sig'))
         inspect_matrix(data,run['solver'],run['assemblyMvid'],n,run=run)

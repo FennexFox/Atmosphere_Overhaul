@@ -22,7 +22,7 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 | 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
 | E4 | Measurement milestone COMPLETE; no performance parity claim |
 | 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
-| 3.5-B dynamic/excluded conditions | B01–B03b bounded complete; B04 inter-step SOR24 scoped closure accepted (0019 review; commit/build identity gate); powered WeightedJacobi23 deferred HOLD; actual changing affine epoch gate carried to B05/B06; B05/B06 NOT RUN |
+| 3.5-B dynamic/excluded conditions | B01–B03b bounded complete; B04 inter-step SOR24 scoped closure committed `3fb1da7`; powered WeightedJacobi23 deferred HOLD; actual changing affine epoch gate carried to B05/B06; B05a 10/10 controls accepted; B05b bounded Sky/Open SOR24 and R05 sentinel PASS (0004/0005 same binary); B05c next, B06 NOT RUN |
 | 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
 | Phase 4 | BLOCKED pending accepted numerical operator |
 
@@ -112,7 +112,7 @@ The [bounded B03b closure](phase-b-dynamic-topology/43-b03b-closure.md),
 [technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
 and [historical B04 entry](phase-b-dynamic-topology/45-b04-handoff.md) preserve
 prior evidence. The [B04 closure and B05 entry](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
-is the current implementation companion. B04 scope amendment does not
+is the scope closure companion; [B05a control contract](phase-b-dynamic-topology/60-b05a-boundary-controls.md) records the control procedure; [B05a/b closure and B05c handoff](phase-b-dynamic-topology/63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) is the current execution entry. B04 scope amendment does not
 satisfy the entire B gate. B05/B06 and D require their original evidence,
 including actual changing affine epochs. No production promotion, C reopen,
 Phase 4 entry or common-source relocation.

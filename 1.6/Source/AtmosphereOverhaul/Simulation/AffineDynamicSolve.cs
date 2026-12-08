@@ -53,7 +53,7 @@ namespace AtmosphereOverhaul.Simulation
                 Pressure=atmosphere.Pressure,Mask=atmosphere.Mask,X=atmosphere.X,Z=atmosphere.Z,
                 Alpha=atmosphere.Alpha,Beta=atmosphere.Beta,Pn=atmosphere.Pn,Rhs=atmosphere.Rhs,
                 Omega=atmosphere.Omega,JacobiWeight=atmosphere.JacobiWeight,
-                CoarseGroups=atmosphere.CoarseGroups,PressureLimitPa=atmosphere.PressureLimitPa,
+                CoarseGroups=atmosphere.CoarseGroups,AdditionalBlockCells=atmosphere.AdditionalBlockCells,PressureLimitPa=atmosphere.PressureLimitPa,
                 FlowLimitQ=atmosphere.FlowLimitQ,Ports=layout.Ports,Y=layout.Y,F0=layout.F0,
                 PaPerUnit=layout.PaPerUnit,FPerQ=layout.FPerQ,CertifyCombinedDominance=true,
                 InitialFlow=layout.ProjectFlows(initialFullFlow)
