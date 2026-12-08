@@ -579,3 +579,16 @@ for the exact fixture identity, build checks, managed/Python suites and modes.
 The collector pins source blobs to the reviewed implementation; update them
 only with an explicit new verification protocol. Do not run on an ordinary save.
 All six post-cleanup Native arms passed; historical archive readers are retained.
+
+## Phase 3.5-A/C retained regression entry points
+
+See [A maintenance handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-a-atmospheric-correction/23-a-handoff.md)
+and [C maintenance handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-c-base-coupling/30-c-handoff.md).
+The frozen partials are under Regression/PhaseA and the guarded fixed Native
+adapter under Regression/PhaseC; existing launcher flags, schema readers and
+source-linked numerical core paths remain unchanged. Use the exact original
+revision for historical archive reproduction; a layout smoke check is not a
+rerun of the original full matrix. `test_phase35_ac_layout.py` checks the
+relocated file ownership, source-linked paths and B03b collector pin.
+All six 0046 Native layout smoke arms passed; the A/C integration audit
+records the evidence and the CoupledPressure harness-only fix.

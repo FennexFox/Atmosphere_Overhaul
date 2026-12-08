@@ -29,6 +29,16 @@ B04/B05/B06 and D NOT RUN; Phase 4 remains blocked. C remains closed and
 Legacy default. Original AO_Test/exact 31-cell reproduction excluded by
 owner decision; generalized R01 remains. Common C#/WebGPU relocation separate.
 
+For the A and C foundations, read the [A consolidated disposition](phase-a-atmospheric-correction/21-a-consolidated-disposition.md),
+[C consolidated closure](phase-c-base-coupling/28-c-consolidated-disposition.md) and
+[A/C integration and cleanup audit](04-ac-integration-and-cleanup.md).
+The pre-merge A/C layout-only change and source-linked harness fix (0044/0045)
+passed all six bounded Native smoke arms; see the [0046 evidence record](04-ac-integration-and-cleanup.md#verification-boundary-for-this-layout-increment).
+No original numerical gate is widened. Historical B03b launch paths and
+hashes remain historical. The C adapter's source pin follows its identical
+blob to Regression/PhaseC. Commit the accepted cleanup and documentation
+before the integration PR; begin B04 on the actual post-merge revision.
+
 All subsequent sections of this file are chronological evidence snapshots,
 not current instructions. Use the latest handoff for commands and paths.
 

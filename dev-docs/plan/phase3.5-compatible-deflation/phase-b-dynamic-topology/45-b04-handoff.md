@@ -31,6 +31,18 @@ closure documents are committed; no remote push is implied.
   higher live stiffness divisor or common C#/WebGPU relocation. Source
   relocation is a separate future task.
 
+- Read the [A technical summary](../phase-a-atmospheric-correction/22-a-technical-summary.md),
+  [C technical summary](../phase-c-base-coupling/29-c-technical-summary.md) and
+  [A/C integration audit](../04-ac-integration-and-cleanup.md). The latter
+  records the pre-merge A/C layout change, harness fix and 0046 six-arm
+  smoke-check PASS. A integrated acceptance is still OPEN; no new B gate.
+  The C adapter blob is unchanged but its current path is Regression/PhaseC;
+  the pinned collector path follows the move. The original B03b 50/23
+  source-count evidence is historical, not a certificate for an untested DLL.
+  After a merge or source relocation, use the exact verified branch/revision
+  for historical collection (runner requires the named branch and ancestry);
+  design a new explicit source protocol for B04 rather than bypassing guards.
+
 ## 2. What to inspect first in B04
 
 Current adapter still accepts one prepared passive two-port C solve. Do not

@@ -1,6 +1,10 @@
 # Phase 3.5-A — atmospheric correction
 
-Current status: [handoff](../01-progress-and-handoff.md), [gates](../02-regression-matrix.md).
+Current status: bounded numerical work packages complete; integrated acceptance OPEN.
+Read the [consolidated disposition](21-a-consolidated-disposition.md),
+[technical summary](22-a-technical-summary.md) and [maintenance handoff](23-a-handoff.md)
+first. [Current handoff](../01-progress-and-handoff.md), [gates](../02-regression-matrix.md).
+The following are historical design and evidence records.
 
 - [01-phase35-a-design.md](design/01-phase35-a-design.md)
 - [04-restricted-atmospheric-support.md](design/04-restricted-atmospheric-support.md)

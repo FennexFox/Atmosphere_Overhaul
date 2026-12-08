@@ -12,6 +12,8 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 - [Decisions and backlog](03-decisions-and-backlog.md): algorithm choices, rejected alternatives and deferred work; no implicit new prerequisites.
 - [Phase A records](phase-a-atmospheric-correction/README.md), [Phase C records](phase-c-base-coupling/README.md), [Phase B](phase-b-dynamic-topology/README.md), [Phase D](phase-d-physical-accounting/README.md), and [common evidence](evidence/README.md).
 
+- [A/C integration and cleanup audit](04-ac-integration-and-cleanup.md): consolidated maintenance boundary and inherited implementation; does not close A's integrated gate or reopen C.
+
 ## Fixed execution order
 
 | Stage | Status / gate |

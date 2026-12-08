@@ -128,6 +128,12 @@ a different topology. Historical screen scripts and manufactured reader are
 retained for offline evidence; no live manufactured launcher mode. See
 [handoff](45-b04-handoff.md) for executable commands.
 
+The pre-merge A/C cleanup relocates the C fixed Native adapter to
+`Regression/PhaseC/LocalAtmosphereEngine.GuardedPortBlock.cs` without changing
+its contents. B still calls its shared equality/evidence helpers. See the
+[A/C audit](../04-ac-integration-and-cleanup.md) and [C summary](../phase-c-base-coupling/29-c-technical-summary.md).
+Historical paths in earlier evidence records remain valid at those revisions.
+
 ## Coverage limits and unresolved design
 
 Live X change was actually observed; detached manufactured evidence covers

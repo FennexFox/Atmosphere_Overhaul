@@ -25,6 +25,7 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 | B03b bounded Native transport | 3/3 matched SOR24 arms plus weighted coarse-ON PASS, one passive cycle only | [29](phase-b-dynamic-topology/29-b03b-native-transport-verification.md), [36](phase-b-dynamic-topology/36-b03b-weighted-jacobi-transport-verification.md) |
 | B03b nominal no-op | 2/2 coarse-ON, epoch 1 and bitwise fixed reference | [39](phase-b-dynamic-topology/39-b03b-nominal-no-op-verification.md) |
 | B03b cleanup / closure | 0041 six-arm replay PASS; 0042 removal/relocation six-arm replay PASS, no numerical differences; bounded B03b CLOSED | [42](phase-b-dynamic-topology/42-b03b-regression-isolation.md), [43](phase-b-dynamic-topology/43-b03b-closure.md) |
+| A/C pre-merge layout and harness cleanup | 0046 PASS: A runtime/frozen, C no-coarse SOR/Jacobi, B03b nominal two-arm unchanged; no new integrated acceptance | [04](04-ac-integration-and-cleanup.md) |
 | B04–B06 dynamic topology / excluded conditions | NOT RUN; B03b is fixed topology and passive, not original B matrix acceptance | Original B gate below |
 | D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
 | Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
