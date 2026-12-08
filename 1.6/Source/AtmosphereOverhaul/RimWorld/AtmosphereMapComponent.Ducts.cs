@@ -398,7 +398,7 @@ namespace AtmosphereOverhaul.RimWorld
                 private void CompleteDuctStepUnsafe(LocalAtmosphereSettings stepSettings)
         {
             DuctNetwork net = engine.Ducts;
-            engine.ClearDucts();
+            engine.DetachDuctsForFinish();
             if (net == null) return;
             ductTouchedCells.Clear();
             int substeps = engine.FinishDucts(net, stepSettings, ductTouchedCells);

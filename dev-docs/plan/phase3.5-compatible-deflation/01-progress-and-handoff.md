@@ -39,8 +39,38 @@ hashes remain historical. The C adapter's source pin follows its identical
 blob to Regression/PhaseC. Commit the accepted cleanup and documentation
 before the integration PR; begin B04 on the actual post-merge revision.
 
+## B04a static audit (2026-12-08)
+
+Post-merge baseline `15cdc92b225829a8123835649a23ffe63a0e82df` (PR #3).
+See [B04a topology lifecycle audit and preparation contract](phase-b-dynamic-topology/47-b04a-topology-lifecycle-audit.md).
+Static source audit only; B04b preparation identity lifecycle and managed
+reference tests proposed next. R05–R07 powered controls require explicit
+response certification; passive diagnostics cannot substitute for them.
+No solver change, build, Native test, matrix disposition or automatic commit.
+Local application accepted in 0001 (see [48](phase-b-dynamic-topology/48-b04b-preparation-identity.md)).
+B04 Native NOT RUN; A integrated acceptance OPEN, C closed, Legacy default and Phase 4 blocked.
+
+## B04b detached preparation identity (2026-12-08)
+
+[0002 contract and managed gate](phase-b-dynamic-topology/48-b04b-preparation-identity.md)
+adds an owner-local lifecycle helper and separate eight-group source-linked
+suite (P01–P07 + overflow). No Native caller change; managed/build/Native
+NOT RUN in author environment. Next review local managed/build evidence,
+then design actual caller wiring and affine reconstruction. P08 NOT RUN;
+no B03b proof pin, numerical gate, default, or automatic commit change.
+
 All subsequent sections of this file are chronological evidence snapshots,
 not current instructions. Use the latest handoff for commands and paths.
+
+## B04b Native lifecycle wiring (2026-12-08)
+
+[0003 wiring and accepted 0002 evidence](phase-b-dynamic-topology/49-b04b-native-lifecycle-wiring.md).
+0002 managed 65/65, Python 144/144, RW17 build/deploy PASS (developer-run);
+33/33 manifest and 7/7 submitted post-image blobs independently verified.
+0003 connects existing isolated dynamic request to preparation generation,
+solve lease, Record receipt and Finish/abandon boundaries. Source-linked
+bridge tests and RW17 compile/deploy NOT RUN; no Native activation, P08,
+affine reconstruction or matrix disposition change. Review 0003 before B04c.
 
 ## Historical revision and evidence identities (C/E4)
 

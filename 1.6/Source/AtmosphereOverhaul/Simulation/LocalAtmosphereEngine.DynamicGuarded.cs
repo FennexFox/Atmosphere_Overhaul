@@ -55,6 +55,23 @@ namespace AtmosphereOverhaul.Simulation
         private LocalAtmosphereSolverPath SolveDynamicGuardedNative(int iterations,LocalAtmosphereSettings settings,float sky,
             float h,float dt,float toSolver,float k,float[] alpha,float[] beta,float[] pn,float[] rhs,ExperimentalDuctSolverMode mode)
         {
+            try
+            {
+                long serial = AcquireDynamicPreparation(Ducts);
+                return SolveDynamicGuardedNativeCore(iterations,settings,sky,h,dt,toSolver,k,alpha,beta,pn,rhs,mode,serial);
+            }
+            catch
+            {
+                // Covers pre-checkpoint failures too. Existing inner recovery
+                // remains responsible for actual pressure/Record/coefficient writes.
+                AbandonDynamicPreparation();
+                throw;
+            }
+        }
+
+        private LocalAtmosphereSolverPath SolveDynamicGuardedNativeCore(int iterations,LocalAtmosphereSettings settings,float sky,
+            float h,float dt,float toSolver,float k,float[] alpha,float[] beta,float[] pn,float[] rhs,ExperimentalDuctSolverMode mode,long serial)
+        {
             B03bCandidateValidateRequest(mode,out string root,out string fault,out string coarse,
                 out string path,out string proofPath,out string rollbackPath);
             var net=Ducts;bool sor=settings.CompressibleSolver>=.5f;
@@ -83,11 +100,12 @@ namespace AtmosphereOverhaul.Simulation
                 Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=net.Fs,PaPerUnit=net.PaPerUnit,FPerQ=net.FPerQ,
                 PressureLimitPa=DynamicLimit("DYNAMIC_PORT_LIMIT_PA",GuardedPortBlock.MaxPa),FlowLimitQ=DynamicLimit("DYNAMIC_PORT_LIMIT_Q",GuardedPortBlock.MaxQ)};
             DynamicNeed(input.PressureLimitPa==2000d && input.FlowLimitQ==.1d,"projection limits differ from frozen contract");
-            var topology=new DynamicOperatorEpoch.Topology{AirStamp=airMoverConnectivityStamp,DuctPrepareSerial=1,
+            var topology=new DynamicOperatorEpoch.Topology{AirStamp=airMoverConnectivityStamp,DuctPrepareSerial=serial,
                 GrilleComponents=(int[])net.GrilleComponent.Clone(),GrilleOpen=new[]{net.GrilleIsOpen(0),net.GrilleIsOpen(1)}};
             var rawY=(double[])net.Ys.Clone();var order=(int[])net.ComponentGrilles.Clone();
             var counts=(int[])net.ComponentGrilleCount.Clone();var starts=(int[])net.ComponentGrilleStart.Clone();var offsets=(int[])net.ComponentYOffset.Clone();
             Action checkTopology=()=>{
+                RequireDynamicPreparation(net);
                 DynamicNeed(ReferenceEquals(net,Ducts)&&net.Prepared&&!net.Recorded&&!airMoverConnectivityDirty
                     &&airMoverConnectivityStamp==topology.AirStamp&&enclosureStamp==topology.AirStamp&&nozzlePumps.Count==0
                     &&net.PaPerUnit==input.PaPerUnit&&net.FPerQ==input.FPerQ&&GuardedSame(rawY,net.Ys)&&GuardedSame(input.F0,net.F0s)
@@ -165,6 +183,7 @@ namespace AtmosphereOverhaul.Simulation
                 LastSolveSweeps=iterations;ductLastWasCoarse=false;DuctsEndSolve(read);
                 DynamicNeed(net.Recorded&&GuardedSame(net.FRecorded,exact)&&GuardedSame(read,final.Pressure),"record mismatch");
                 for(int g=0;g<input.Ports.Length;g++)DynamicNeed(net.PortEvalUnits[g]==read[input.Ports[g]],"recorded pressure mismatch");
+                MarkDynamicRecorded(net);
                 DynamicNeed(fault!="Record","injected after Record");
                 B03bLiveCheckSample(net,read,exact,3,iterations);
                 B03bCandidateWriteFinal(proof,proofBuffer,beta,rhs,read,exact,net);

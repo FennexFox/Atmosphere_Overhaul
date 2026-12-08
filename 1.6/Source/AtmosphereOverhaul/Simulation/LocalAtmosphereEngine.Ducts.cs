@@ -19,6 +19,13 @@ namespace AtmosphereOverhaul.Simulation
 
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
+            if (!DynamicGuardedRequested) return PrepareDuctsCore(net, settings);
+            // Begin before the first Native preparation write; publish only on success.
+            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings));
+        }
+
+        private bool PrepareDuctsCore(DuctNetwork net, LocalAtmosphereSettings settings)
+        {
             Ducts = null;
             if (net == null || !compressibleActive || !net.HasGrilles || StoredPressurePa == null) return false;
             float dt = Math.Max(1e-4f, settings.TimeStep);
@@ -41,7 +48,11 @@ namespace AtmosphereOverhaul.Simulation
             return Ducts != null;
         }
 
-        internal void ClearDucts() { Ducts = null; }
+        internal void ClearDucts() { AbandonDynamicPreparation(); Ducts = null; }
+
+        // Normal completion detaches the engine reference but retains the
+        // exact Record receipt until FinishDucts consumes it.
+        internal void DetachDuctsForFinish() { Ducts = null; }
 
         private void EnsureDuctScratch(int grilles)
         {
@@ -142,6 +153,7 @@ namespace AtmosphereOverhaul.Simulation
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.FinishDucts))
             {
             if (net == null) return 0;
+            ConsumeDynamicFinish(net);
             net.FinishStep(AmbientSurfacePressurePa);
             if (!net.Recorded) return 0;
             double dt = net.LastDt;

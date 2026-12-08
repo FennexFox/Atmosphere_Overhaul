@@ -8,6 +8,12 @@ default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b0
 B04 entry requires the reviewed closure commits; no production authorization.
 See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
 
+**B04a static audit accepted:** [topology lifecycle and preparation identity](47-b04a-topology-lifecycle-audit.md).
+**B04b detached implementation prepared:** [identity contract and managed gate](48-b04b-preparation-identity.md).
+0002 managed/build accepted (65/65 managed, 144/144 Python, RW17).
+**B04b Native wiring prepared:** [0003 bridge and evidence](49-b04b-native-lifecycle-wiring.md).
+0003 bridge tests/build NOT RUN; actual Native/P08/affine gates remain pending.
+
 The following numbered entries are chronological historical evidence. Statements
 such as NOT RUN, next action, paths and old commands describe those snapshots;
 use the current handoff and latest cleanup record for runnable instructions.
