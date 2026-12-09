@@ -1,5 +1,7 @@
 # Phase 3.5 — Numerically consistent deflation integration
 
+**B09-0011 current:** [100 — Record envelope audit](phase-b-dynamic-topology/100-b09-record-envelope-audit.md); [99 — 600 Pa Native initialization result](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md). 0010 bounded Native PASS (40 cycles, one initial coarse, 20Q accepted scratch); checkpoint exact cumulative changes. Next: owner decision on isolated 1600 Pa Record experiment, not a physical/production approval. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older status entries are historical.
+
 Status: implementation in progress. **This directory is the canonical Phase
 3.5 implementation plan.** Keep the scoped static model analysis in
 [Phase 3.5-0](../phase3-model-analysis/00-master-plan.md); physics derivations
@@ -8,8 +10,9 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 **Current checkpoint (B09):** B08 bounded engineering checkpoint committed;
 see [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md) and
 [93 — B09 integration audit](phase-b-dynamic-topology/93-b09-integration-audit.md).
-B09 admission layout verified in 0002a/b; 0003 local checkpoint and
-proposed R01 decay evaluation are in 93. The detailed B row below is a
+B09 admission layout verified in 0002a/b; 0003 local checkpoint complete.
+Owner approved distinct R01 evaluation; see [94](phase-b-dynamic-topology/94-b09-r01-decay-contract.md).
+0004 raw replay reviewed; 600 Pa terminal decay strongly supported. B09-0005 proposes a bounded diagnostic screen, not a formal acceptance gate. Owner approved A-first feasibility exploration with conditional B fallback; see [95](phase-b-dynamic-topology/95-b09-high-pressure-feasibility.md). 0006 static audit PASS; see [96](phase-b-dynamic-topology/96-b09-frozen-initialization-screen.md) for 0007 offline initialization feasibility. 0007 coarse-only frozen screen promising; [97](phase-b-dynamic-topology/97-b09-managed-initialization-probe.md) detached managed probe PASS; [98](phase-b-dynamic-topology/98-b09-dynamic-initialization-probe.md) dynamic adapter probe pending. No cap, coverage or gate change. The detailed B row below is a
 historical B06 snapshot supplemented by later
 records; integrated A/B and generalized R01 remain OPEN, D NOT RUN and Phase 4
 BLOCKED. No change to original acceptance or owner amendments.

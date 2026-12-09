@@ -234,3 +234,24 @@ while retaining original historical HOLDs and all safety gates. Exact numeric
 criteria and any coverage amendment must be separately reviewed before use.
 R10 and Actual Jet physical HOLDs, selected B accounting, integrated A/B OPEN,
 D NOT RUN, Phase 4 BLOCKED, Legacy default, RW17 priority unchanged.
+
+## B09-0003 reviewed / B09-0004
+
+Local checkpoint and identical DLL verified; owner approved distinct R01 decay evaluation. See [94](94-b09-r01-decay-contract.md) for evidence identity, observables, offline replay and remaining decision boundaries. No new solver or gate limits, no physical HOLD release.
+
+## B09-0004 reviewed / B09-0005 decision boundary
+
+The existing 200-cycle archive replay was collected; submitted report CRC,
+13/13 manifest entries and six normalized documentation images independently
+verified. See [94](94-b09-r01-decay-contract.md) for observed pressure decay,
+control-only diagnostic proposal and model interpretation of signed flow.
+No repeat of the 600 Pa candidate or FanLong is warranted merely for another
+terminal pressure curve. Generalized R01 remains mandatory and OPEN. Owner
+coverage decision required before additional high-pressure design or runs.
+
+## B09-0005 reviewed / B09-0006
+
+0005 local document/derived review PASS; owner approved bounded A-first
+feasibility with conditional B, not a coverage change. See [95](95-b09-high-pressure-feasibility.md)
+for static provenance and next offline investigation. No Native or solver
+change, no gate closure.

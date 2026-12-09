@@ -103,16 +103,16 @@ namespace AtmosphereOverhaul.Simulation
         // Explicit B04c path; the existing B03a/B03b entries remain passive.
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false)
         {
             Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
                 : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
-            return RunCore(source,topology,update,evaluate,fault,true,timing);
+            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse);
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
@@ -141,8 +141,11 @@ namespace AtmosphereOverhaul.Simulation
                 // exactly global 8/16/final, with no extra correction at updates.
                 // Each call assembles its own represented block/factor and (when
                 // scheduled) projected matrix; none survive an epoch change.
-                var input=WindowInput(a,length,coarse,evaluate);
-                var solved=affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
+                bool initialCoarse=initializeCoarse && done==0;
+                Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
+                var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
+                var solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing):
+                    affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)

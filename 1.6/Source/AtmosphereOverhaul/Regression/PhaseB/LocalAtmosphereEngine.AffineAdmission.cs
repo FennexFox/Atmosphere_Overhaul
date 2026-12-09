@@ -105,7 +105,8 @@ namespace AtmosphereOverhaul.Simulation
         private static bool B08R01Trial => B04Field("B05_AFFINE","v7-r01-admission") || B08R01DetachedTrial;
         // Owner-approved first-solve diagnostic only; never a live admission cap.
         private const double B08DetachedFlowLimitQ=64d;
-        private static bool B08R01TransportTrial => B04Field("B05_AFFINE","v9-r01-first-transport");
+        private static bool B09R01InitializationTrial => B04Field("B05_AFFINE","v10-r01-initial-coarse");
+        private static bool B08R01TransportTrial => B04Field("B05_AFFINE","v9-r01-first-transport") || B09R01InitializationTrial;
         private static bool B08R01HighPressureTrial => B08R01Trial || B08R01TransportTrial;
         private static bool B06R10Trial => B04Field("B05_AFFINE","v6-r10-aggregate") || B08R01HighPressureTrial;
         private static bool B05Trial => B04Field("B05_AFFINE","v1") || B05NozzleTrial || B06R10Trial;

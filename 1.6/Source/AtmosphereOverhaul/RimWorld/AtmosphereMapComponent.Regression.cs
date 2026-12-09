@@ -181,7 +181,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (request == "" || request == "Off") return;
             bool affine = solver == ExperimentalDuctSolverMode.RhsOnly;
             bool jet = fixtureScenario == "R12Jet";
-            bool r01Transport = B07bRequest("B05_AFFINE") == "v9-r01-first-transport";
+            bool r01Initialization = B07bRequest("B05_AFFINE") == "v10-r01-initial-coarse";
+            bool r01Transport = B07bRequest("B05_AFFINE") == "v9-r01-first-transport" || r01Initialization;
             B07bNeed(!r01Transport || (affine && fixtureScenario == "R10" && autoFixture.Name == "C"
                 && (accounting == "" || accounting == "Off")), "R01 pacing scope");
             bool fanLongCandidate = fixtureScenario == "Default" && autoFixture.Name == "B"
@@ -200,7 +201,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && autoFixture.DuctPressurePa == (r01Transport ? 600 : 200) && autoFixture.LobePressureDifferencePa == 200
                 && string.Equals(B07bRequest("BASE_SHA256"), fanLong ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
                 && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : 40)
-                && B07bRequest("B05_AFFINE") == (affine && !fanLong ? (jet ? "v4-jet" : r01Transport ? "v9-r01-first-transport" : "v6-r10-aggregate") : "")
+                && B07bRequest("B05_AFFINE") == (affine && !fanLong ? (jet ? "v4-jet" : r01Initialization ? "v10-r01-initial-coarse" : r01Transport ? "v9-r01-first-transport" : "v6-r10-aggregate") : "")
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
@@ -839,11 +840,12 @@ namespace AtmosphereOverhaul.RimWorld
                         b.Append(",\"b06VentAffine\":\"").Append(arm).Append("\"");
                 }
                 string b05Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE");
-                if (b05Protocol == "v1" || b05Protocol == "v2-zero" || b05Protocol == "v3-source" || b05Protocol == "v4-jet" || b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport") b.Append(",\"b05Affine\":true");
-                if (b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport") b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
+                if (b05Protocol == "v1" || b05Protocol == "v2-zero" || b05Protocol == "v3-source" || b05Protocol == "v4-jet" || b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b05Affine\":true");
+                if (b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
                 if (b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached") b.Append(",\"b08R01Admission\":true");
                 if (b05Protocol == "v8-r01-detached") b.Append(",\"b08R01Detached\":true");
-                if (b05Protocol == "v9-r01-first-transport") b.Append(",\"b08R01Transport\":true");
+                if (b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b08R01Transport\":true");
+                if (b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b09R01Initialization\":true");
                 if (b05Protocol == "v4-jet") b.Append(",\"b05Jet\":true");
                 string jetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
                 if (b05Protocol == "v4-jet" && (jetFault=="AfterUpdate" || jetFault=="AfterRecord"))

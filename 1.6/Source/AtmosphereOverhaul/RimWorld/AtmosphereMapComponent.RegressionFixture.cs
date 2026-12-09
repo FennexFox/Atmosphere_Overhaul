@@ -157,7 +157,7 @@ namespace AtmosphereOverhaul.RimWorld
                 bool b05Positive = b05Protocol == "v3-source";
                 bool b05Jet = b05Protocol == "v4-jet";
                 bool b08Admission = b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached";
-                bool b08Transport = b05Protocol == "v9-r01-first-transport";
+                bool b08Transport = b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse";
                 bool b06R10 = b05Protocol == "v6-r10-aggregate" || b08Admission || b08Transport;
                 bool b05Affine = b05Protocol == "v1" || b05Zero || b05Positive || b05Jet || b06R10;
                 string b05JetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");

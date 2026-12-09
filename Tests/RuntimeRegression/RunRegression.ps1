@@ -49,6 +49,7 @@ param(
     [switch]$B08R01Admission,
     [switch]$B08R01Detached,
     [switch]$B08R01Transport,
+    [switch]$B09R01Initialization,
     [switch]$B06Projection,
     [switch]$B06R10ControlRows,
     [switch]$B06AggregateOverflow,
@@ -224,6 +225,7 @@ if ($B06AggregateOverflow -and (-not $B05Affine -or $Scenario -ne 'R10' -or $Tem
 if ($env:AO_REGRESSION_B06_AGGREGATE_OVERFLOW -and $env:AO_REGRESSION_B06_AGGREGATE_OVERFLOW -ne '0') { throw 'Conflicting inherited aggregate overflow request.' }
 if ($B05JetFault -ne 'None' -and (-not $B05Affine -or $Scenario -ne 'R12Jet')) { throw 'B05JetFault requires exact B05Affine R12Jet.' }
 if ($B08R01Detached -and -not $B08R01Admission) { throw "B08R01Detached requires B08R01Admission." }
+if ($B09R01Initialization -and -not $B08R01Transport) { throw 'B09R01Initialization requires the isolated R01 transport scope.' }
 if ($B08R01Transport -and ($B08R01Admission -or $B08R01Detached)) { throw 'B08R01Transport excludes witness protocols.' }
 if (($B08R01Admission -or $B08R01Transport) -and (-not $B05Affine -or $Scenario -ne 'R10' -or $DuctPressurePa -ne 600 -or ([bool]$B07bPacing -ne [bool]$B08R01Transport) -or $B07bAccounting -or $B07Timing -ne 'Off' -or $B06AggregateOverflow -or $TemporalProbe -or $B06Projection -or $B06R10ControlRows -or $B06VentAffine -ne 'None' -or $B05JetFault -ne 'None' -or $B03bTransport -or $B03bWeightedJacobi -or $B03bCandidateCoarse -or $B03bCandidateFault -ne 'None' -or $GuardedPortFault -ne 'None' -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) { throw 'B08R01Admission requires exact isolated 600 Pa R10 trial with no other probes.' }
 if ($B05Affine -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -notin @('R10','R11Sky','R11Open','R12Zero','R12Inlet','R12Outlet','R12Jet') -or $Solver -ne 'RhsOnly' -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $GuardedPortBlock -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or ($TemporalProbe -and -not $b06TemporalAffine) -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($DuctPressurePa -ne $(if ($B08R01Admission -or $B08R01Transport) { 600 } else { 200 })) -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) { throw 'B05Affine requires the exact C v1 R10, R11 or R12 SOR24 isolated window.' }
@@ -349,6 +351,7 @@ try {
         if ($B08R01Admission) { $launch['b08R01Admission'] = $true }
         if ($B08R01Detached) { $launch['b08R01Detached'] = $true }
         if ($B08R01Transport) { $launch['b08R01Transport'] = $true }
+        if ($B09R01Initialization) { $launch['b09R01Initialization'] = $true }
         if ($B06AggregateOverflow) { $launch['b06AggregateOverflow'] = $true }
         if ($B06Projection) { $launch['b06Projection'] = $true }
         if ($B06R10ControlRows) { $launch['b06R10ControlRows'] = $true }
@@ -380,7 +383,7 @@ try {
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } else { 'Off' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
-        $vals['B05_AFFINE'] = $(if ($B08R01Transport) { 'v9-r01-first-transport' } elseif ($B08R01Detached) { 'v8-r01-detached' } elseif ($B08R01Admission) { 'v7-r01-admission' } elseif ($B05Affine -and $Scenario -eq 'R10') { 'v6-r10-aggregate' } elseif ($B05Affine -and $Scenario -eq 'R12Jet') { 'v4-jet' } elseif ($B05Affine -and $Scenario -eq 'R12Zero') { 'v2-zero' } elseif ($B05Affine -and $Scenario -in @('R12Inlet','R12Outlet')) { 'v3-source' } elseif ($B05Affine) { 'v1' } else { '' })
+        $vals['B05_AFFINE'] = $(if ($B09R01Initialization) { 'v10-r01-initial-coarse' } elseif ($B08R01Transport) { 'v9-r01-first-transport' } elseif ($B08R01Detached) { 'v8-r01-detached' } elseif ($B08R01Admission) { 'v7-r01-admission' } elseif ($B05Affine -and $Scenario -eq 'R10') { 'v6-r10-aggregate' } elseif ($B05Affine -and $Scenario -eq 'R12Jet') { 'v4-jet' } elseif ($B05Affine -and $Scenario -eq 'R12Zero') { 'v2-zero' } elseif ($B05Affine -and $Scenario -in @('R12Inlet','R12Outlet')) { 'v3-source' } elseif ($B05Affine) { 'v1' } else { '' })
         $vals['B06_AGGREGATE_OVERFLOW'] = $(if ($B06AggregateOverflow) { '1' } else { '0' })
         $vals['B06_PROJECTION'] = $(if ($B06Projection) { 'v1' } else { '' })
         if ($B06R10ControlRows) { $vals['B05_CONTROL_ROWS'] = 'v2-r10' }

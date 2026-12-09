@@ -117,11 +117,26 @@ def scratch_limit(i,enabled):
     return 64 if enabled and i==1 else 20
 
 
-def check(root,reference=True,*,r01_transport=False):
+def check_initial_coarse(s,i,enabled):
+    if not enabled:
+        need('initialCoarseApplied' not in s,'unexpected initialization evidence')
+        return
+    need(s.get('initialCoarseApplied') is (i==1),'initial coarse cadence')
+    keys=('seedMaxPa','seedMaxQ','initialCoarseEnergyUpper','initialCoarseMaxPa','initialCoarseMaxQ')
+    if i!=1:
+        need(not any(k in s for k in keys),'unexpected repeated initialization')
+        return
+    need(all(finite(s.get(k)) for k in keys),'initial coarse finite evidence')
+    need(0<=s['seedMaxPa']<=2000 and 20<s['seedMaxQ']<=200,'initial unaccepted seed envelope')
+    need(s['initialCoarseEnergyUpper']<=0 and 0<=s['initialCoarseMaxPa']<=2000 and 0<=s['initialCoarseMaxQ']<=20,'initial proposal certificate')
+
+
+def check(root,reference=True,*,r01_transport=False,r01_initialization=False):
     from inspect_b05_candidate import check_frames
     from inspect_b04_candidate import check_atmospheric_support
     l=read(root/'launcher.json'); d=root/'result'; r=read(d/'run.json')
     r01_policy(l,r,r01_transport)
+    need(type(r01_initialization) is bool and (not r01_initialization or r01_transport) and all(a.get("b09R01Initialization",False) is r01_initialization for a in (l,r)),"R01 initialization identity")
     for k,v in dict(operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',gameVersion='1.7.5028 rev893',geometryVersion=1,warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=600 if r01_transport else 200,lobePressureDifferencePa=200,matrixTrace=False,b05Affine=True,b06R10Affine=True).items(): need(l.get(k)==v,'launcher '+k)
     need(l['baseSaveSha256'].lower()==SAVE and not any(l.get(k) for k in ('b06Projection','b06R10ControlRows','b05Jet','b05Zero','b05Positive','b03bLive','dynamicPort','guardedPortBlock','frozenPressure')),'request scope')
     for k,v in dict(status='completed',reason='target_reached',solver='RhsOnly',scenario='R10',profile='Off',b05Affine=True,b06R10Affine=True,warmupTarget=0,warmupCompleted=0,measurementTarget=40,measurementCompleted=40,pressureIterations=24,jacobiConfigured=False).items(): need(r.get(k)==v,'run '+k)
@@ -143,7 +158,7 @@ def check(root,reference=True,*,r01_transport=False):
         temporal_summary=dict(events=len(events),fineSteps=len(fine),fineElapsedTicks=sum(e['elapsedTicks'] for e in fine),
                               fineSweeps=sum(e['sweeps'] for e in fine),firstSyncTick=sync[0]['physicalTick'],
                               lastSyncTick=sync[-1]['physicalTick'],globalSynchronizations=len(sync))
-    protocol='b08-r01-v3-first-transport' if r01_transport else 'b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
+    protocol='b09-r01-v4-initial-coarse' if r01_initialization else 'b08-r01-v3-first-transport' if r01_transport else 'b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
     expected={f'b06-r10-{stage}-{i:04d}.json' for stage in ('record','queued') for i in range(1,41)}
     need({p.name for p in d.glob('b06-r10-*')}==expected and not any(d.glob('b05-record-*')),'record and queue inventory')
     flows=rows(d/'flows.csv'); tr=rows(d/'trajectory.csv'); sc=rows(d/'scenario.csv')
@@ -160,8 +175,9 @@ def check(root,reference=True,*,r01_transport=False):
             need(s['schema']==f'ao.b06.r10.{stage}.v1' and s['protocol']==protocol and s['runId']==root.name and s['arm']=='R10' and s['solve']==s['generation']==i and s['assemblyMvid'].lower()==r['assemblyMvid'].lower(),'receipt identity')
             return s
         s,q=load('record'),load('queued'); passive(s); count=support(s,aggregate)
-        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch_limit(i,r01_transport) and s['recordLimitQ']==6 and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
-        check_frames(s,count,flow_limit=scratch_limit(i,r01_transport)); ms=check_masks(s); masks.extend(ms)
+        check_initial_coarse(s,i,r01_initialization)
+        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch_limit(i,r01_transport and not r01_initialization) and s['recordLimitQ']==6 and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
+        check_frames(s,count,flow_limit=scratch_limit(i,r01_transport and not r01_initialization)); ms=check_masks(s); masks.extend(ms)
         skipped+=sum('coarseSkippedEnergyUpper' in f for f in s['frames'])
         need(q['skyQ']==[] and q['dt']==s['dt'] and type(q['substeps']) is int and q['substeps']>0 and len(q['nodeAmount'])==8 and all(finite(v) and v>0 for v in q['nodeAmount']) and all(finite(v) for v in q['chainQ']),'Finish/queue state')
         need(len(q['grilleQ'])==2 and all(close(a,b/s['fPerQ']) for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=6,'Record to Finish')

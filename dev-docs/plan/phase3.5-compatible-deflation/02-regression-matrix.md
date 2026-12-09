@@ -1,5 +1,7 @@
 # Phase 3.5 — regression matrix and original implementation gates
 
+**B09-0011:** [99](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md) records 600 Pa initial-coarse Native PASS within bounded scope; [100](phase-b-dynamic-topology/100-b09-record-envelope-audit.md) audits experimental Record ceiling and proposes isolated 1600 Pa scope, not yet approved. Existing physical HOLDs and original gate coverage retained.
+
 Status: current disposition and preserved original staged gate contract.
 Use [Phase 3 historical matrix](../phase2-native-duct-pressure/02-regression.md)
 and [Phase 3 closure](../phase3-runtime-regression/06-validation-closure.md)
@@ -260,3 +262,26 @@ See [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md) for B08-000
 **B08-0007 reviewed / 0008 owner-approved next:** detached SOR24 600 Pa terminal 4.589122 Q, reference screens and rollback PASS, no changed epochs or transport. Explicit v9 isolated 40-cycle paced transport only: first Solve 64Q, subsequent 20Q, unchanged 2000Pa/6Q/energy guards, actual cap receipts. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
 
 **B08-0008a reviewed / bounded checkpoint:** full common CLI replay PASS, 40/40 original cycles, 960 sweep frames, three independent references and regional screens PASS; first 64Q then 39 x 20Q, terminal <=6Q. Original physical screen HOLD (600 Pa seed and first 4.589Q grille flow); no changed epochs or production admission. Generalized R01 remains mandatory and OPEN (1600/4000 Pa unqualified); no gate waiver, no Phase D/4 entry. See [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md).
+
+## B09-0004 owner-approved evaluation distinction
+
+[94](phase-b-dynamic-topology/94-b09-r01-decay-contract.md) defines R01-specific decay observables and offline replay. Existing R10 screen HOLD is preserved for 600 Pa; no new R01 numerical acceptance thresholds or physical PASS, no cap or coverage change. Generalized R01, integrated A/B and selected accounting remain OPEN; D NOT RUN, Phase 4 BLOCKED.
+
+## B09-0005 reviewed decay evidence
+
+[94](phase-b-dynamic-topology/94-b09-r01-decay-contract.md) records 200 historical
+cycles and the separate seed witness. The 600 Pa candidate exhibits strong
+terminal-series decay; no same-run pre-sweep endpoint pair, matched controls,
+full transport ledger or general admission. Proposed retrospective diagnostic
+screen is not an amended gate. Original 600 Pa R10 physical HOLD retained.
+1600/4000 Pa unqualified; owner coverage disposition required. No new Native
+run, no cap or formal gate change. Integrated A/B OPEN, D NOT RUN, Phase 4
+BLOCKED.
+
+## B09-0006 owner strategy
+
+[95](phase-b-dynamic-topology/95-b09-high-pressure-feasibility.md): explore
+minimal A with existing model/time integration first, conditional B if major
+redesign is necessary. Existing R01 coverage and limits remain binding; no
+new acceptance thresholds, cap changes or Native launches. 0007 offline
+reference and initial-iterate feasibility before any new trial request.

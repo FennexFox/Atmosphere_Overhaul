@@ -17,6 +17,7 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"runId\":"); MatrixTraceString(b,Path.GetFileName(B04Root().TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)));
             b.Append(",\"arm\":"); MatrixTraceString(b,GuardedPortRequest(B05Trial||B06Trial?"SCENARIO":"B04_ARM"));
             if(B06VentTrial) b.Append(B06FanLongTrial?",\"protocol\":\"b06-vent-v3-fan-long\"":B06VentAggregateTrial?",\"protocol\":\"b06-vent-v2-aggregate\"":",\"protocol\":\"b06-vent-v1\"");
+            else if(B09R01InitializationTrial) b.Append(",\"protocol\":\"b09-r01-v4-initial-coarse\"");
             else if(B08R01TransportTrial) b.Append(",\"protocol\":\"b08-r01-v3-first-transport\"");
             else if(B08R01DetachedTrial) b.Append(",\"protocol\":\"b08-r01-v2-detached\"");
             else if(B08R01Trial) b.Append(",\"protocol\":\"b08-r01-v1-admission\"");
@@ -241,6 +242,17 @@ namespace AtmosphereOverhaul.Simulation
                 B04Number(b,"pressureLimitPa",answer.Solve.Final.PressureLimitPa); B04Number(b,"flowLimitQ",answer.Solve.Final.FlowLimitQ);
                 B04Number(b,"recordLimitQ",B05RecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
                 B04Number(b,"dt",net.LastDt);
+                if(B09R01InitializationTrial)
+                {
+                    var first=answer.Solve.Windows[0].Solve;
+                    b.Append(",\"initialCoarseApplied\":").Append(first.InitialCoarseApplied?"true":"false");
+                    if(first.InitialCoarseApplied)
+                    {
+                        B04Number(b,"seedMaxPa",first.SeedMaxPa); B04Number(b,"seedMaxQ",first.SeedMaxQ);
+                        B04Number(b,"initialCoarseEnergyUpper",first.InitialCoarseEnergyUpper);
+                        B04Number(b,"initialCoarseMaxPa",first.InitialMaxPa); B04Number(b,"initialCoarseMaxQ",first.InitialMaxQ);
+                    }
+                }
                 if(B05NozzleTrial)
                 {
                     B05AppendNozzleState(b);

@@ -1,6 +1,6 @@
 import unittest
 from inspect_b08_r01_transport import cap_history
-from inspect_b06_r10_candidate import r01_policy
+from inspect_b06_r10_candidate import r01_policy, check_initial_coarse
 
 
 def records():
@@ -25,6 +25,17 @@ class R01TransportTests(unittest.TestCase):
         self.assertRaises(ValueError,r01_policy,a,{},True)
         self.assertRaises(ValueError,r01_policy,dict(a,b08R01Detached=True),a,True)
         self.assertRaises(ValueError,r01_policy,dict(a,b07bPacing='Off'),a,True)
+
+    def test_initial_coarse_distinct_receipt(self):
+        a=dict(initialCoarseApplied=True,seedMaxPa=600,seedMaxQ=47,
+               initialCoarseEnergyUpper=-174,initialCoarseMaxPa=64,initialCoarseMaxQ=4.63)
+        check_initial_coarse(a,1,True)
+        check_initial_coarse(dict(initialCoarseApplied=False),2,True)
+        check_initial_coarse({},1,False)
+        for k,v in [('initialCoarseEnergyUpper',1),('initialCoarseMaxQ',21),('seedMaxQ',201),('seedMaxQ',float('nan'))]:
+            self.assertRaises(ValueError,check_initial_coarse,dict(a,**{k:v}),1,True)
+        self.assertRaises(ValueError,check_initial_coarse,a,2,True)
+        self.assertRaises(ValueError,check_initial_coarse,a,1,False)
 
     def test_policy_type(self):
         for value in (1, "true", None):

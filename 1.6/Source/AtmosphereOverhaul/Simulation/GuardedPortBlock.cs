@@ -75,6 +75,9 @@ namespace AtmosphereOverhaul.Simulation
             internal int[] Cells;
             internal double[][] Rows;
             internal double InitialMaxPa, InitialMaxQ;
+            internal double InitialCoarseEnergyUpper;
+            internal bool InitialCoarseApplied;
+            internal double SeedMaxPa, SeedMaxQ;
             internal double[] InitialResidual, FinalResidual;
             internal readonly List<Frame> Frames = new List<Frame>();
         }
@@ -125,8 +128,11 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<n;g++) { double v=a.F0[g]; for(int h=0;h<n;h++) v+=a.Y[g,h]*p[a.Ports[h]]; f[g]=v; }
             return f;
         }
-        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ)
+        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false)
         {
+            // Inspect the unaccepted seed against the existing absolute core Q ceiling.
+            // The pressure cap and native/affine agreement are never bypassed.
+            double qLimit=inspectSeed?MaxQ:a.FlowLimitQ;
             for(int i=0;i<p.Length;i++)
             {
                 double pa=Math.Abs((double)p[i])*a.PaPerUnit;
@@ -138,7 +144,7 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<f.Length;g++)
             {
                 double q=Math.Abs(native[g])/a.FPerQ;
-                if(!Finite(q)||q>a.FlowLimitQ||!Finite(f[g])||Math.Abs(f[g])/a.FPerQ>a.FlowLimitQ)
+                if(!Finite(q)||q>qLimit||!Finite(f[g])||Math.Abs(f[g])/a.FPerQ>qLimit)
                     Need(false,"working flow envelope port="+g+" Q="+q.ToString("R",CultureInfo.InvariantCulture));
                 Need(Math.Abs(native[g]-f[g])<=1e-12*Math.Max(1d,Math.Abs(f[g])),"native affine disagreement");
                 maxQ=Math.Max(maxQ,Math.Max(q,Math.Abs(f[g])/a.FPerQ));
@@ -445,7 +451,9 @@ namespace AtmosphereOverhaul.Simulation
             timing(stage,end-start);
             return System.Diagnostics.Stopwatch.GetTimestamp();
         }
-        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null)
+        internal static Result SolveAffineWithInitialCoarse(Input a,Action<int,long> timing=null)
+            => SolveCore(a,0,true,timing,initializeCoarse:true);
+        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null,bool initializeCoarse=false)
         {
             long stamp=TimingStamp(timing);
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
@@ -554,8 +562,24 @@ namespace AtmosphereOverhaul.Simulation
             var coarse=BuildCoarse(a,approximate);
             int[][] blockGroups=approximate?Array.ConvertAll(result.Cells,c=>new[]{c}):null;
             stamp=TimingMark(timing,stamp,2);
-            var p=(float[])a.Pressure.Clone(); var flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
+            var p=(float[])a.Pressure.Clone();
+            double seedPa=0,seedQ=0;
+            var flow=initializeCoarse?Observe(a,p,ref seedPa,ref seedQ,inspectSeed:true):Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
             for(int g=0;g<n;g++) Need(a.InitialFlow[g]==flow[g],"initial native flow mismatch");
+            if(initializeCoarse)
+            {
+                Need(affine && a.Sweeps==4 && coarse!=null && a.Evaluate!=null,"initial coarse first-window basis/evaluator");
+                Need(!approximate && a.Omega!=null && a.F0.Length==2 && a.F0[0]==0 && a.F0[1]==0,"initial coarse exact passive SOR scope");
+                var initialFrame=new Frame();
+                // Strict interval descent: do not use the affine skip-on-uncertain-energy path.
+                flow=ApplyCoarse(a,coarse,p,flow,initialFrame,false);
+                result.InitialCoarseApplied=true;
+                result.SeedMaxPa=seedPa; result.SeedMaxQ=seedQ;
+                result.InitialCoarseEnergyUpper=initialFrame.CoarseEnergyUpper;
+                Need(Finite(result.InitialCoarseEnergyUpper)&&result.InitialCoarseEnergyUpper<=0,"initial coarse initial energy");
+                flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
+                coarse=null; // initialization-only basis in first window
+            }
             stamp=TimingMark(timing,stamp,3);
             result.InitialResidual=Residual(a,p,flow);
             stamp=TimingMark(timing,stamp,4);

@@ -197,7 +197,8 @@ namespace AtmosphereOverhaul.Simulation
             bool overflowRequested=boundary && B06R10Trial && B04Field("B06_AGGREGATE_OVERFLOW","1");
             bool admissionWitness=boundary && B08R01Trial;
             bool detachedWitness=admissionWitness && B08R01DetachedTrial;
-            bool firstTransport=boundary && B08R01TransportTrial && run.Ordinal==1;
+            bool initialCoarse=boundary && B09R01InitializationTrial && run.Ordinal==1;
+            bool firstTransport=boundary && B08R01TransportTrial && !B09R01InitializationTrial && run.Ordinal==1;
             int[][] overflowOriginal=null,overflowProposal=null;
             B04Need(!(inject || overflowRequested || admissionWitness) || run.Ordinal==1,"fault ordinal");
             int updatesCompleted=0;
@@ -424,7 +425,7 @@ namespace AtmosphereOverhaul.Simulation
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver());
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse);
                 B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
@@ -466,6 +467,13 @@ namespace AtmosphereOverhaul.Simulation
                     require();
                     B04Need(pressureBefore.Matches() && !net.Recorded && dynamicPreparationReceipt==null
                         && !recordStarted && !published,"B08 detached terminal changed live pressure/Record");
+                }
+                if(B09R01InitializationTrial)
+                {
+                    int initialized=0;
+                    foreach(var window in result.Solve.Windows) if(window.Solve.InitialCoarseApplied) initialized++;
+                    B04Need(initialized==(initialCoarse?1:0) && result.Solve.Windows[0].Solve.InitialCoarseApplied==initialCoarse,
+                        "R01 initial coarse cadence");
                 }
                 if(B08R01TransportTrial)
                     B04Need(final.FlowLimitQ==(firstTransport?B08DetachedFlowLimitQ:B05FlowLimitQ)
