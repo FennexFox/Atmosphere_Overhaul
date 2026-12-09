@@ -179,7 +179,7 @@ def verify_advanced(directory,run,fixture,regions,ticks,evidence):
     elif run.get('b06R10Affine', False):
         if scenario!='R10' or not run.get('b05Affine', False): return errors+['invalid R10 affine protocol']
         from inspect_b06_r10_candidate import check
-        check(directory.parent, reference=False)
+        check(directory.parent, reference=False, r01_transport=run.get("b08R01Transport", False))
     elif run.get('b05Affine', False):
         # New affine execution has no old lagged coarse correction trace.
         # Keep the common topology, thermodynamic and numerical window checks;

@@ -12,7 +12,13 @@ namespace AtmosphereOverhaul.Simulation
         private static bool B05PositiveTrial => B04Field("B05_AFFINE","v3-source");
         private static bool B05JetTrial => B04Field("B05_AFFINE","v4-jet");
         private static bool B05NozzleTrial => B05ZeroTrial || B05PositiveTrial || B05JetTrial;
-        private static bool B06R10Trial => B04Field("B05_AFFINE","v6-r10-aggregate");
+        private static bool B08R01DetachedTrial => B04Field("B05_AFFINE","v8-r01-detached");
+        private static bool B08R01Trial => B04Field("B05_AFFINE","v7-r01-admission") || B08R01DetachedTrial;
+        // Owner-approved first-solve diagnostic only; never a live admission cap.
+        private const double B08DetachedFlowLimitQ=64d;
+        private static bool B08R01TransportTrial => B04Field("B05_AFFINE","v9-r01-first-transport");
+        private static bool B08R01HighPressureTrial => B08R01Trial || B08R01TransportTrial;
+        private static bool B06R10Trial => B04Field("B05_AFFINE","v6-r10-aggregate") || B08R01HighPressureTrial;
         private static bool B05Trial => B04Field("B05_AFFINE","v1") || B05NozzleTrial || B06R10Trial;
         private bool B05Requested => B05Trial && ActiveCoupledDiagnosticsIdentity!=null;
         private const double B05PressureLimitPa=GuardedPortBlock.MaxPa, B05FlowLimitQ=20d, B05RecordLimitQ=6d;
@@ -36,11 +42,16 @@ namespace AtmosphereOverhaul.Simulation
                 && B04Field("FIXTURE","C") && B04Field("OPERATION","run") && B04Field("PROFILE","Off")
                 && B04Field("WARMUP","0") && B04Field("MEASURE","40") && B04Field("ROOM_WIDTH","12")
                 && B04Field("ROOM_HEIGHT","12") && B04Field("CORRIDOR_LENGTH","9") && B04Field("CORRIDOR_WIDTH","1")
-                && B04Field("DUCT_PRESSURE_PA","200") && B04Field("LOBE_PRESSURE_DIFFERENCE_PA","200")
+                && B04Field("DUCT_PRESSURE_PA",B08R01HighPressureTrial?"600":"200") && B04Field("LOBE_PRESSURE_DIFFERENCE_PA","200")
                 && B04Field("NATIVE_PROBE","None") && B04Field("STIFFNESS_DIVISOR","0") && B04Field("JACOBI_SWEEPS","0")
                 && string.Equals(GuardedPortRequest("BASE_SHA256"),"66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D",StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root,"ao-regression.marker"))
                 && File.ReadAllText(Path.Combine(root,"ao-regression.marker")).Trim()=="ao-regression-v1","B05 isolated boundary/zero scope");
+            B04Need(!B08R01HighPressureTrial || (B06R10Trial && B04Field("TEMPORAL_PROBE","0")
+                && B04Field("B06_AGGREGATE_OVERFLOW","0") && B04Field("B07_TIMING","Off")
+                && B04Field("B07B_PACING",B08R01TransportTrial?"PreTickV1":"Off") && B04Field("B07B_ACCOUNTING","Off")
+                && B04Field("DYNAMIC_PORT_FAULT","None") && B04Field("GUARDED_PORT_FAULT","None")),
+                "B08 R01 admission witness excludes other probes");
             bool affineTemporal = B06R10Trial && B04Field("TEMPORAL_PROBE","1");
             string overflowRequest=GuardedPortRequest("B06_AGGREGATE_OVERFLOW");
             B04Need(string.IsNullOrEmpty(overflowRequest) || overflowRequest=="0" ||

@@ -105,11 +105,24 @@ def quality(refs,metrics):
     phys=all(finite(metrics[k]) and (metrics[k]>=v if k=='minTempC' else metrics[k]<=v) for k,v in PHYSICAL_LIMITS.items())
     return dict(referenceWithinGate=direct,regionalWithinGate=region,regionalMaxRms=regional,physicalWithinScreen=phys,allScreensPass=direct and region and phys)
 
-def check(root,reference=True):
+def r01_policy(l,r,enabled):
+    need(type(enabled) is bool,'R01 transport policy type')
+    need(l.get('b08R01Transport',False) is enabled and r.get('b08R01Transport',False) is enabled,'R01 transport identity')
+    if enabled:
+        need(l.get('b07bPacing')=='PreTickV1' and l.get('b06R10Aggregate') is True and r.get('b06R10Aggregate') is True
+             and not any(a.get(k) for a in (l,r) for k in ('b08R01Admission','b08R01Detached','b07bAccounting','temporalProbe')),'R01 transport scope')
+
+
+def scratch_limit(i,enabled):
+    return 64 if enabled and i==1 else 20
+
+
+def check(root,reference=True,*,r01_transport=False):
     from inspect_b05_candidate import check_frames
     from inspect_b04_candidate import check_atmospheric_support
     l=read(root/'launcher.json'); d=root/'result'; r=read(d/'run.json')
-    for k,v in dict(operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',gameVersion='1.7.5028 rev893',geometryVersion=1,warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=200,lobePressureDifferencePa=200,matrixTrace=False,b05Affine=True,b06R10Affine=True).items(): need(l.get(k)==v,'launcher '+k)
+    r01_policy(l,r,r01_transport)
+    for k,v in dict(operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',gameVersion='1.7.5028 rev893',geometryVersion=1,warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=600 if r01_transport else 200,lobePressureDifferencePa=200,matrixTrace=False,b05Affine=True,b06R10Affine=True).items(): need(l.get(k)==v,'launcher '+k)
     need(l['baseSaveSha256'].lower()==SAVE and not any(l.get(k) for k in ('b06Projection','b06R10ControlRows','b05Jet','b05Zero','b05Positive','b03bLive','dynamicPort','guardedPortBlock','frozenPressure')),'request scope')
     for k,v in dict(status='completed',reason='target_reached',solver='RhsOnly',scenario='R10',profile='Off',b05Affine=True,b06R10Affine=True,warmupTarget=0,warmupCompleted=0,measurementTarget=40,measurementCompleted=40,pressureIterations=24,jacobiConfigured=False).items(): need(r.get(k)==v,'run '+k)
     need(l['assemblyMvid'].lower()==r['assemblyMvid'].lower(),'MVID')
@@ -130,7 +143,7 @@ def check(root,reference=True):
         temporal_summary=dict(events=len(events),fineSteps=len(fine),fineElapsedTicks=sum(e['elapsedTicks'] for e in fine),
                               fineSweeps=sum(e['sweeps'] for e in fine),firstSyncTick=sync[0]['physicalTick'],
                               lastSyncTick=sync[-1]['physicalTick'],globalSynchronizations=len(sync))
-    protocol='b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
+    protocol='b08-r01-v3-first-transport' if r01_transport else 'b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
     expected={f'b06-r10-{stage}-{i:04d}.json' for stage in ('record','queued') for i in range(1,41)}
     need({p.name for p in d.glob('b06-r10-*')}==expected and not any(d.glob('b05-record-*')),'record and queue inventory')
     flows=rows(d/'flows.csv'); tr=rows(d/'trajectory.csv'); sc=rows(d/'scenario.csv')
@@ -147,8 +160,8 @@ def check(root,reference=True):
             need(s['schema']==f'ao.b06.r10.{stage}.v1' and s['protocol']==protocol and s['runId']==root.name and s['arm']=='R10' and s['solve']==s['generation']==i and s['assemblyMvid'].lower()==r['assemblyMvid'].lower(),'receipt identity')
             return s
         s,q=load('record'),load('queued'); passive(s); count=support(s,aggregate)
-        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==20 and s['recordLimitQ']==6 and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
-        check_frames(s,count); ms=check_masks(s); masks.extend(ms)
+        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch_limit(i,r01_transport) and s['recordLimitQ']==6 and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
+        check_frames(s,count,flow_limit=scratch_limit(i,r01_transport)); ms=check_masks(s); masks.extend(ms)
         skipped+=sum('coarseSkippedEnergyUpper' in f for f in s['frames'])
         need(q['skyQ']==[] and q['dt']==s['dt'] and type(q['substeps']) is int and q['substeps']>0 and len(q['nodeAmount'])==8 and all(finite(v) and v>0 for v in q['nodeAmount']) and all(finite(v) for v in q['chainQ']),'Finish/queue state')
         need(len(q['grilleQ'])==2 and all(close(a,b/s['fPerQ']) for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=6,'Record to Finish')

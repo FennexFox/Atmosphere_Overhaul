@@ -46,6 +46,9 @@ param(
     [switch]$B07bAccounting,
     [switch]$CBaseSweep,
     [switch]$B05Affine,
+    [switch]$B08R01Admission,
+    [switch]$B08R01Detached,
+    [switch]$B08R01Transport,
     [switch]$B06Projection,
     [switch]$B06R10ControlRows,
     [switch]$B06AggregateOverflow,
@@ -220,15 +223,24 @@ if ($B06VentAffine -ne 'None') {
 if ($B06AggregateOverflow -and (-not $B05Affine -or $Scenario -ne 'R10' -or $TemporalProbe -or $B06Projection -or $B06R10ControlRows -or $B06VentAffine -ne 'None' -or $B05JetFault -ne 'None' -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) { throw 'B06AggregateOverflow requires exact non-temporal R10 B05Affine request.' }
 if ($env:AO_REGRESSION_B06_AGGREGATE_OVERFLOW -and $env:AO_REGRESSION_B06_AGGREGATE_OVERFLOW -ne '0') { throw 'Conflicting inherited aggregate overflow request.' }
 if ($B05JetFault -ne 'None' -and (-not $B05Affine -or $Scenario -ne 'R12Jet')) { throw 'B05JetFault requires exact B05Affine R12Jet.' }
-if ($B05Affine -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -notin @('R10','R11Sky','R11Open','R12Zero','R12Inlet','R12Outlet','R12Jet') -or $Solver -ne 'RhsOnly' -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $GuardedPortBlock -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or ($TemporalProbe -and -not $b06TemporalAffine) -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) { throw 'B05Affine requires the exact C v1 R10, R11 or R12 SOR24 isolated window.' }
+if ($B08R01Detached -and -not $B08R01Admission) { throw "B08R01Detached requires B08R01Admission." }
+if ($B08R01Transport -and ($B08R01Admission -or $B08R01Detached)) { throw 'B08R01Transport excludes witness protocols.' }
+if (($B08R01Admission -or $B08R01Transport) -and (-not $B05Affine -or $Scenario -ne 'R10' -or $DuctPressurePa -ne 600 -or ([bool]$B07bPacing -ne [bool]$B08R01Transport) -or $B07bAccounting -or $B07Timing -ne 'Off' -or $B06AggregateOverflow -or $TemporalProbe -or $B06Projection -or $B06R10ControlRows -or $B06VentAffine -ne 'None' -or $B05JetFault -ne 'None' -or $B03bTransport -or $B03bWeightedJacobi -or $B03bCandidateCoarse -or $B03bCandidateFault -ne 'None' -or $GuardedPortFault -ne 'None' -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1')) { throw 'B08R01Admission requires exact isolated 600 Pa R10 trial with no other probes.' }
+if ($B05Affine -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -notin @('R10','R11Sky','R11Open','R12Zero','R12Inlet','R12Outlet','R12Jet') -or $Solver -ne 'RhsOnly' -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $GuardedPortBlock -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or ($TemporalProbe -and -not $b06TemporalAffine) -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($DuctPressurePa -ne $(if ($B08R01Admission -or $B08R01Transport) { 600 } else { 200 })) -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) { throw 'B05Affine requires the exact C v1 R10, R11 or R12 SOR24 isolated window.' }
 if ($Scenario -eq 'R12Jet' -and ($PrepareFixture -or $Fixture -ne 'C' -or (-not $B05Affine -and $Solver -ne 'Legacy') -or ($B05Affine -and $Solver -ne 'RhsOnly') -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $GuardedPortBlock -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor') -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D')) { throw 'R12Jet requires exact C v1 Legacy or v4-jet SOR24 isolated window.' }
 if ($B06R10ControlRows -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'R10' -or $Solver -ne 'CoupledCoarse' -or $Profile -ne 'Off' -or -not $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' -or $B06Projection -or $B05Affine -or $B05JetFault -ne 'None' -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $B03bTransport -or $B03bWeightedJacobi -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) { throw 'B06R10ControlRows requires the exact C v1 R10 CoupledCoarse SOR24 control.' }
 if ($B06R10ControlRows -and ($env:AO_REGRESSION_B05_CONTROL_ROWS -or $env:AO_REGRESSION_B04_CONTROL_ROWS -or $env:AO_REGRESSION_B04_AFFINE)) { throw 'Conflicting inherited control request.' }
 if ($B07bAccounting -and -not $B07bPacing) { throw 'B07bAccounting requires B07bPacing.' }
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
 if ($B07bPacing -and $B06VentAffine -eq 'FanLong') {
-    # Exact B-v4 FanLong request is already checked above. No control or accounting extension.
+    # Exact B-v4 FanLong candidate request is already checked above.
     if ($B07bAccounting -or $B07Timing -ne 'Off') { throw 'Paced FanLong excludes SelectedV1 and B07Timing.' }
+} elseif ($B07bPacing -and $Fixture -eq 'B') {
+    if ($PrepareFixture -or $Fixture -ne 'B' -or $Scenario -ne 'Default' -or $Solver -notin @('Legacy','CoupledCoarse') -or $Profile -ne 'Off' -or $MatrixTrace -or $Warmup -ne 0 -or $Measure -ne 350 -or $Repeat -ne 1 -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $fields[12] -ne '989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD' -or $VentSchedule -ne '0:0' -or $FanSchedule -ne '0:0,50:10,100:50,150:100,250:0' -or $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1' -or $B05Affine -or $B06Projection -or $B06R10ControlRows -or $B05JetFault -ne 'None' -or $B03bObserve -or $B03bLive -or $B03bCandidate -or $B03bTransport -or $B03bWeightedJacobi -or $GuardedPortBlock -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor')) { throw 'Paced FanLong controls require exact ordinary B v4 SOR24 request.' }
+    if ($B06VentAffine -ne 'None' -or $B07bAccounting -or $B07Timing -ne 'Off' -or $B06AggregateOverflow -or $B03bCandidateCoarse -or $B03bCandidateFault -ne 'None' -or $GuardedPortFault -ne 'None') { throw 'Conflicting paced FanLong control options.' }
+    foreach ($key in @('B04_AFFINE','B04_ARM','B04_FAULT','B04_SOURCE_ENVELOPE','B04_FIXED_OMEGA','B04_ENVELOPE_DIAG','B04_CONTROL_ROWS','B05_CONTROL_ROWS','B05_AFFINE','B06_PROJECTION')) {
+        if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited FanLong control request: $key" }
+    }
 } elseif ($B07bPacing -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -notin @('R10','R12Jet') -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or ($Solver -eq 'RhsOnly' -and -not $B05Affine) -or ($Scenario -eq 'R10' -and $Solver -ne 'RhsOnly' -and -not $MatrixTrace) -or ($Scenario -eq 'R12Jet' -and ($B07bAccounting -or $MatrixTrace -or $Solver -notin @('Legacy','RhsOnly') -or $B05JetFault -ne 'None')) -or (($Solver -eq 'CoupledCoarse') -ne [bool]$B06R10ControlRows))) { throw 'B07bPacing requires exact R10 or R12Jet pacing arms.' }
 if ($B07Timing -ne 'Off' -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario -ne 'R10' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or $TemporalProbe -or $E4Timing -or $B06AggregateOverflow -or ($B07Timing -eq 'Detailed' -and -not $B05Affine) -or (-not $B05Affine -and $Solver -eq 'CoupledCoarse' -and -not $B06R10ControlRows))) { throw 'B07Timing requires a bounded R10 control or affine candidate.' }
 if ($Scenario -ne 'Default') {
@@ -334,6 +346,9 @@ try {
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
         if ($B05Affine -and $Scenario -eq 'R10') { $launch['b06R10Affine'] = $true; $launch['b06R10Aggregate'] = $true }
         if ($B05JetFault -ne 'None') { $launch['b05JetFault'] = $B05JetFault }
+        if ($B08R01Admission) { $launch['b08R01Admission'] = $true }
+        if ($B08R01Detached) { $launch['b08R01Detached'] = $true }
+        if ($B08R01Transport) { $launch['b08R01Transport'] = $true }
         if ($B06AggregateOverflow) { $launch['b06AggregateOverflow'] = $true }
         if ($B06Projection) { $launch['b06Projection'] = $true }
         if ($B06R10ControlRows) { $launch['b06R10ControlRows'] = $true }
@@ -365,7 +380,7 @@ try {
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } else { 'Off' })
         $vals['C_BASE_SWEEP'] = $(if ($CBaseSweep) { '1' } else { '0' })
-        $vals['B05_AFFINE'] = $(if ($B05Affine -and $Scenario -eq 'R10') { 'v6-r10-aggregate' } elseif ($B05Affine -and $Scenario -eq 'R12Jet') { 'v4-jet' } elseif ($B05Affine -and $Scenario -eq 'R12Zero') { 'v2-zero' } elseif ($B05Affine -and $Scenario -in @('R12Inlet','R12Outlet')) { 'v3-source' } elseif ($B05Affine) { 'v1' } else { '' })
+        $vals['B05_AFFINE'] = $(if ($B08R01Transport) { 'v9-r01-first-transport' } elseif ($B08R01Detached) { 'v8-r01-detached' } elseif ($B08R01Admission) { 'v7-r01-admission' } elseif ($B05Affine -and $Scenario -eq 'R10') { 'v6-r10-aggregate' } elseif ($B05Affine -and $Scenario -eq 'R12Jet') { 'v4-jet' } elseif ($B05Affine -and $Scenario -eq 'R12Zero') { 'v2-zero' } elseif ($B05Affine -and $Scenario -in @('R12Inlet','R12Outlet')) { 'v3-source' } elseif ($B05Affine) { 'v1' } else { '' })
         $vals['B06_AGGREGATE_OVERFLOW'] = $(if ($B06AggregateOverflow) { '1' } else { '0' })
         $vals['B06_PROJECTION'] = $(if ($B06Projection) { 'v1' } else { '' })
         if ($B06R10ControlRows) { $vals['B05_CONTROL_ROWS'] = 'v2-r10' }
@@ -451,7 +466,13 @@ try {
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
             try {
-                if ($B06AggregateOverflow) {
+                if ($B08R01Detached) {
+                    & python (Join-Path $PSScriptRoot 'inspect_b08_r01_detached.py') $root
+                    if ($LASTEXITCODE -ne 0) { throw "B08 R01 detached evidence invalid. See $root." }
+                } elseif ($B08R01Admission) {
+                    & python (Join-Path $PSScriptRoot 'inspect_b08_r01_admission.py') $root
+                    if ($LASTEXITCODE -ne 0) { throw "B08 R01 initial admission evidence invalid. See $root." }
+                } elseif ($B06AggregateOverflow) {
                     & python (Join-Path $PSScriptRoot 'inspect_b06_aggregate_rollback.py') $root
                     if ($LASTEXITCODE -ne 0) { throw "B06 aggregate rollback evidence invalid. See $root." }
                 } elseif ($B06Projection) {
@@ -492,7 +513,7 @@ try {
                 $completedWindow = $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure
                 # A guarded trial may abort unexpectedly. Preserve the failure,
                 # but close only our handshake-verified terminal client.
-                $abortedFaultWindow = ($GuardedPortBlock -or $B03bLive -or $B06Projection -or $B06AggregateOverflow -or ($B05JetFault -ne 'None')) -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
+                $abortedFaultWindow = ($B08R01Admission -or $GuardedPortBlock -or $B03bLive -or $B06Projection -or $B06AggregateOverflow -or ($B05JetFault -ne 'None')) -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
                 if ($CloseOnValidationFailure -and ($completedWindow -or $abortedFaultWindow) -and -not $proc.HasExited) {
                     # This is the owned, handshake-verified process. Do not
                     # force-kill on failure; if graceful shutdown fails, stop
@@ -504,7 +525,11 @@ try {
                 }
                 throw
             }
-            if ($B06AggregateOverflow) {
+            if ($B08R01Detached) {
+                Write-Host 'Expected detached R01 stop before Record; no completed cycle or transport; NOT candidate admission.'
+            } elseif ($B08R01Admission) {
+                Write-Host 'Expected pre-sweep R01 witness stop; zero completed cycles, no transport, NOT candidate admission.'
+            } elseif ($B06AggregateOverflow) {
                 Write-Host 'Expected B06 aggregate cap rejection; no completed cycle or transport.'
             } elseif ($B06Projection) {
                 Write-Host 'B06 projection evidence collected; zero completed cycles, no transport.'

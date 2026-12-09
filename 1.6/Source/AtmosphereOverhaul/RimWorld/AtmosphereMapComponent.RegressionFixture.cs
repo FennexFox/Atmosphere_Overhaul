@@ -156,7 +156,9 @@ namespace AtmosphereOverhaul.RimWorld
                 bool b05Zero = b05Protocol == "v2-zero";
                 bool b05Positive = b05Protocol == "v3-source";
                 bool b05Jet = b05Protocol == "v4-jet";
-                bool b06R10 = b05Protocol == "v6-r10-aggregate";
+                bool b08Admission = b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached";
+                bool b08Transport = b05Protocol == "v9-r01-first-transport";
+                bool b06R10 = b05Protocol == "v6-r10-aggregate" || b08Admission || b08Transport;
                 bool b05Affine = b05Protocol == "v1" || b05Zero || b05Positive || b05Jet || b06R10;
                 string b05JetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
                 if (!string.IsNullOrEmpty(b05JetFault) && (!b05Jet || !FixtureRealJet
@@ -168,6 +170,13 @@ namespace AtmosphereOverhaul.RimWorld
                     || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != 40 || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"))
                     throw new InvalidOperationException("Unsupported isolated B05 affine boundary trial.");
+                if ((b08Admission || b08Transport) && (!replay || autoFixture.DuctPressurePa != 600 || autoFixture.LobePressureDifferencePa != 200
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07B_PACING") != (b08Transport ? "PreTickV1" : "Off")
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07B_ACCOUNTING") != "Off"
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07_TIMING") != "Off"
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B06_AGGREGATE_OVERFLOW") != "0"
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"))
+                    throw new InvalidOperationException("Unsupported isolated R01 admission witness.");
                 if (FixtureRealJet)
                 {
                     if (!preparedReplay || !replay || autoFixture.Name != "C" || (b05Affine && !b05Jet)

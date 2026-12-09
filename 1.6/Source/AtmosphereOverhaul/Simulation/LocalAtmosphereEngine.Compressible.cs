@@ -207,6 +207,8 @@ namespace AtmosphereOverhaul.Simulation
             float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            // The R01 witness must not fall back to an ordinary measured solve.
+            if(regressionTrace!=null && B08R01HighPressureTrial) B04Need(B05Requested,"R01 trial requires active affine diagnostics");
             // B04-v2 reuses A's eligibility predicate with the actual pre-vent faces.
             bool b04JointBasis = B06Requested || B05Requested || (B04ActiveRequested && (B04Field("B04_AFFINE", "v2") || B06VentTrial));
             float[] b04PhysicalX = b04JointBasis ? (float[])FaceOpenX.Clone() : null;

@@ -17,6 +17,9 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"runId\":"); MatrixTraceString(b,Path.GetFileName(B04Root().TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)));
             b.Append(",\"arm\":"); MatrixTraceString(b,GuardedPortRequest(B05Trial||B06Trial?"SCENARIO":"B04_ARM"));
             if(B06VentTrial) b.Append(B06FanLongTrial?",\"protocol\":\"b06-vent-v3-fan-long\"":B06VentAggregateTrial?",\"protocol\":\"b06-vent-v2-aggregate\"":",\"protocol\":\"b06-vent-v1\"");
+            else if(B08R01TransportTrial) b.Append(",\"protocol\":\"b08-r01-v3-first-transport\"");
+            else if(B08R01DetachedTrial) b.Append(",\"protocol\":\"b08-r01-v2-detached\"");
+            else if(B08R01Trial) b.Append(",\"protocol\":\"b08-r01-v1-admission\"");
             else if(B06R10Trial) b.Append(",\"protocol\":\"b06-r10-v2-aggregate\"");
             else if(B06Trial) b.Append(",\"protocol\":\"b06-v1-projection\"");
             else if(B05Trial) b.Append(B05JetTrial?",\"protocol\":\"b05-v4-jet\"":B05PositiveTrial?",\"protocol\":\"b05-v3-source\"":B05ZeroTrial?",\"protocol\":\"b05-v2-zero\"":",\"protocol\":\"b05-v1\"");
@@ -67,6 +70,57 @@ namespace AtmosphereOverhaul.Simulation
             GuardedWriteEvidence(B04Path("envelope",ordinal),b.Append('}').ToString());
         }
 
+        // Isolated B08 witness. This is the same active layout used by
+        // AffineDynamicSolve.Run, at its actual prepared seed, not a prediction
+        // from ordinary MatrixTrace or a transport-authorizing Record.
+        private void B08WriteInitialAdmission(long ordinal,long generation,DuctNetwork net,
+            DuctPreparationIdentity.Response response,GuardedPortBlock.Input input,double[] initialFlow,
+            double recordLimit,float dt)
+        {
+            B04Need(B08R01Trial && ordinal==1 && !net.Recorded && dynamicPreparationReceipt==null,
+                "B08 R01 witness outside initial preparation");
+            var layout=AffinePortLayout.Build(response,Size);
+            var p=(float[])input.Pressure.Clone(); var observed=(float[])p.Clone();
+            var full=new double[layout.FullCount];
+            for(int g=0;g<full.Length;g++)full[g]=double.NaN;
+            net.EvaluateFlows(observed,full,null);
+            var native=layout.ProjectFlows(full); var stored=layout.ProjectFlows(initialFlow);
+            RequireDynamicPreparation(net);
+            B04Need(GuardedSame(p,observed) && GuardedSame(p,Pressure.Read)
+                && response.Matches(CaptureDynamicResponse(net)) && GuardedSame(initialFlow,net.Fs),
+                "B08 R01 witness mutated preparation");
+            var b=B04Header("ao.b04.admission.v1",ordinal).Append(",\"generation\":").Append(generation)
+                .Append(",\"stage\":\"prepared_before_first_sweep\",\"width\":").Append(input.Width)
+                .Append(",\"height\":").Append(input.Height).Append(",\"configuredSweeps\":").Append(input.Sweeps)
+                .Append(",\"recorded\":false,\"transportAuthorized\":false");
+            B04Number(b,"paPerUnit",layout.PaPerUnit); B04Number(b,"fPerQ",layout.FPerQ);
+            B04Number(b,"dt",dt); B04Number(b,"pressureLimitPa",input.PressureLimitPa);
+            B04Number(b,"flowLimitQ",input.FlowLimitQ); B04Number(b,"recordLimitQ",recordLimit);
+            B04IntArray(b,"portCells",layout.Ports); B04IntArray(b,"activeGrilles",layout.ActiveGrilles);
+            B04IntArray(b,"components",layout.Components); B04DoubleArray(b,"f0",layout.F0);
+            int count=layout.Ports.Length;
+            B04Vector(b,"y",count*count,j=>layout.Y[j/count,j%count]);
+            B04DoubleArray(b,"nativeFlow",native); B04DoubleArray(b,"storedFlow",stored);
+            B04FieldArray(b,"pressure",p);
+            // B08-0006: represented first-epoch operands only. No detached
+            // smoothing, dynamic coefficient updates, or transport authorization.
+            B04Need(input.Omega!=null && input.CoarseGroups!=null && input.CoarseGroups.Length==13
+                && input.AdditionalBlockCells==null && !input.DiscardPortStoreFloorTrial,
+                "B08 frozen operator scope");
+            b.Append(",\"operatorWitnessVersion\":1");
+            B04FieldArray(b,"mask",input.Mask); B04FieldArray(b,"x",input.X); B04FieldArray(b,"z",input.Z);
+            B04FieldArray(b,"alpha",input.Alpha); B04FieldArray(b,"beta",input.Beta);
+            B04FieldArray(b,"pn",input.Pn); B04FieldArray(b,"rhs",input.Rhs); B04FieldArray(b,"omega",input.Omega);
+            b.Append(",\"coarseGroups\":[");
+            for(int g=0;g<input.CoarseGroups.Length;g++)
+            {
+                if(g>0)b.Append(','); int[] cells=input.CoarseGroups[g];
+                MatrixTraceArray(b,cells.Length,i=>cells[i]);
+            }
+            b.Append(']');
+            GuardedWriteEvidence(B04Path("admission",ordinal),b.Append('}').ToString());
+        }
+
         // Numeric float32 identity, as in DynamicOperatorEpoch (signed zeros
         // compare equal). Hash entire little-endian row arrays, not just edits.
         private static string B05EpochDigest(float[] values)
@@ -107,6 +161,71 @@ namespace AtmosphereOverhaul.Simulation
             return b.Append('}').ToString();
         }
 
+        // Detached R01 result: never a Record receipt or handoff.
+        private void B08WriteDetachedTerminal(long ordinal,long generation,DuctNetwork net,
+            DuctPreparationIdentity.Response response,AffineDynamicSolve.Result answer,double[] exact,
+            double recordLimit,float dt)
+        {
+            var f=answer.Solve.Final;
+            var layout=AffinePortLayout.Build(response,Size);
+            B04Need(B08R01DetachedTrial && ordinal==1 && answer.Generation==generation
+                && !net.Recorded && dynamicPreparationReceipt==null && f.FlowLimitQ==B08DetachedFlowLimitQ
+                && f.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ
+                && f.AdditionalBlockCells==null && !f.DiscardPortStoreFloorTrial
+                && GuardedSame(layout.ProjectFlows(exact),f.InitialFlow),"B08 detached terminal scope");
+            var b=B04Header("ao.b04.detached.v1",ordinal).Append(",\"generation\":").Append(generation)
+                .Append(",\"stage\":\"solved_before_record\",\"width\":").Append(f.Width)
+                .Append(",\"height\":").Append(f.Height).Append(",\"recorded\":false,\"transportAuthorized\":false")
+                .Append(",\"finalEpoch\":").Append(answer.Solve.FinalEpoch);
+            B04Number(b,"paPerUnit",layout.PaPerUnit); B04Number(b,"fPerQ",layout.FPerQ);
+            B04Number(b,"dt",dt); B04Number(b,"pressureLimitPa",f.PressureLimitPa);
+            B04Number(b,"flowLimitQ",f.FlowLimitQ); B04Number(b,"recordLimitQ",recordLimit);
+            B04IntArray(b,"portCells",layout.Ports); B04IntArray(b,"activeGrilles",layout.ActiveGrilles);
+            B04IntArray(b,"components",layout.Components); B04DoubleArray(b,"f0",layout.F0);
+            int count=layout.Ports.Length;
+            B04Vector(b,"y",count*count,j=>layout.Y[j/count,j%count]);
+            B04DoubleArray(b,"exactFlow",layout.ProjectFlows(exact));
+            B04FieldArray(b,"pressure",f.Pressure); B04FieldArray(b,"mask",f.Mask);
+            B04FieldArray(b,"x",f.X); B04FieldArray(b,"z",f.Z); B04FieldArray(b,"alpha",f.Alpha);
+            B04FieldArray(b,"beta",f.Beta); B04FieldArray(b,"pn",f.Pn); B04FieldArray(b,"rhs",f.Rhs);
+            B04FieldArray(b,"omega",f.Omega);
+            B04Vector(b,"updates",answer.Solve.Transitions.Count,i=>answer.Solve.Transitions[i].CompletedSweeps);
+            B04Vector(b,"epochBefore",answer.Solve.Transitions.Count,i=>answer.Solve.Transitions[i].BeforeEpoch);
+            B04Vector(b,"epochAfter",answer.Solve.Transitions.Count,i=>answer.Solve.Transitions[i].AfterEpoch);
+            B04Vector(b,"epochChangeMask",answer.Solve.Transitions.Count,i=>(int)answer.Solve.Transitions[i].Change);
+            b.Append(",\"frames\":["); int sweep=0;
+            foreach(var w in answer.Solve.Windows) foreach(var frame in w.Solve.Frames)
+            {
+                if(sweep>0)b.Append(',');
+                b.Append("{\"sweep\":").Append(++sweep).Append(",\"epoch\":").Append(w.Epoch)
+                    .Append(",\"coarse\":").Append(frame.CoarseRows!=null?"true":"false")
+                    .Append(",\"residualGuard\":").Append(frame.ResidualGuardUsed?"true":"false");
+                B04Number(b,"maxPa",Math.Max(frame.MaxPressurePa,w.Solve.InitialMaxPa));
+                B04Number(b,"maxQ",Math.Max(frame.MaxFlowQ,w.Solve.InitialMaxQ));
+                B04Number(b,"blockEnergyUpper",frame.EnergyUpper);
+                B04Need(!frame.BlockSkippedEnergy,"B08 detached unexpected block discard");
+                if(frame.CoarseRows!=null)
+                {
+                    b.Append(",\"jointRows\":").Append(frame.CoarseRows.Length);
+                    B04Number(b,"coarseEnergyUpper",frame.CoarseEnergyUpper);
+                    if(frame.CoarseSkippedEnergy)
+                    {
+                        B04Need(!frame.ResidualGuardUsed && frame.CoarseSkippedEnergyUpper>0 && double.IsNaN(frame.CoarseEnergyUpper),"B08 coarse skip certificate");
+                        foreach(var row in frame.CoarseRows) B04Need(row[11]==row[12],"B08 coarse skip changed pressure");
+                        foreach(double shift in frame.CoarseShift) B04Need(shift==0d,"B08 coarse skip changed shift");
+                        B04Need(GuardedSame(frame.Flow,frame.CoarseFlow),"B08 coarse skip changed flow");
+                        B04Number(b,"coarseSkippedEnergyUpper",frame.CoarseSkippedEnergyUpper);
+                        b.Append(",\"coarseUnchanged\":true");
+                    }
+                }
+                B04DoubleArray(b,"flow",frame.CoarseRows==null?frame.Flow:frame.CoarseFlow);
+                b.Append('}');
+            }
+            B04Need(sweep==24,"B08 detached sweep count");
+            b.Append(']');
+            GuardedWriteEvidence(B04Path("detached",ordinal),b.Append('}').ToString());
+        }
+
         private void B04WriteRecord(string path,long ordinal,long generation,DuctPreparationIdentity.Response s,
             CoupledCoarseSystem basis,AffineDynamicSolve.Result answer,DuctNetwork net,
             RestrictedAtmosphericSupport.Decision[] atmospheric,float[] physicalX,float[] physicalZ,
@@ -119,7 +238,7 @@ namespace AtmosphereOverhaul.Simulation
             B04Number(b,"paPerUnit",s.PaPerUnit); B04Number(b,"fPerQ",s.FPerQ);
             if(B05Trial)
             {
-                B04Number(b,"pressureLimitPa",B05PressureLimitPa); B04Number(b,"flowLimitQ",B05FlowLimitQ);
+                B04Number(b,"pressureLimitPa",answer.Solve.Final.PressureLimitPa); B04Number(b,"flowLimitQ",answer.Solve.Final.FlowLimitQ);
                 B04Number(b,"recordLimitQ",B05RecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
                 B04Number(b,"dt",net.LastDt);
                 if(B05NozzleTrial)

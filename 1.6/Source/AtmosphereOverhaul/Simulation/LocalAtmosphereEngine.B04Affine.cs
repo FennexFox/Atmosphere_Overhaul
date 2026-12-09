@@ -283,8 +283,11 @@ namespace AtmosphereOverhaul.Simulation
             List<float[]> faultProposals=null;
             bool inject=!string.IsNullOrEmpty(fault);
             bool overflowRequested=boundary && B06R10Trial && B04Field("B06_AGGREGATE_OVERFLOW","1");
+            bool admissionWitness=boundary && B08R01Trial;
+            bool detachedWitness=admissionWitness && B08R01DetachedTrial;
+            bool firstTransport=boundary && B08R01TransportTrial && run.Ordinal==1;
             int[][] overflowOriginal=null,overflowProposal=null;
-            B04Need(!(inject || overflowRequested) || run.Ordinal==1,"fault ordinal");
+            B04Need(!(inject || overflowRequested || admissionWitness) || run.Ordinal==1,"fault ordinal");
             int updatesCompleted=0;
             var pressureBefore=new DynamicStateCheckpoint();
             pressureBefore.ArraySlot(()=>Pressure.Read); pressureBefore.ArraySlot(()=>Pressure.Write);
@@ -454,6 +457,30 @@ namespace AtmosphereOverhaul.Simulation
                         Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=initialFlow,CoarseGroups=groups };
                     B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net);
                 }
+                if(admissionWitness)
+                {
+                    // Record the original 20Q initial contract before any trial override.
+                    require();
+                    B08WriteInitialAdmission(run.Ordinal,serial,net,response,input,initialFlow,recordLimit,dt);
+                    require();
+                    if(!detachedWitness)
+                        throw new InvalidOperationException("B08 R01 admission witness stop before sweep");
+                    B04Need(run.Ordinal==1 && input.FlowLimitQ==B05FlowLimitQ
+                        && input.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ
+                        && !recordStarted && !published && !net.Recorded && dynamicPreparationReceipt==null,
+                        "B08 detached scope/entry");
+                    // Only this local Input is changed. Run copies it into the guarded
+                    // detached solver/epoch. All other guards and live settings stay unchanged.
+                    input.FlowLimitQ=B08DetachedFlowLimitQ;
+                }
+                if(firstTransport)
+                {
+                    B04Need(input.FlowLimitQ==B05FlowLimitQ && input.PressureLimitPa==B05PressureLimitPa
+                        && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded
+                        && dynamicPreparationReceipt==null && B04Field("B07B_PACING","PreTickV1"),
+                        "B08 first transport scope/entry");
+                    input.FlowLimitQ=B08DetachedFlowLimitQ;
+                }
                 B07Mark(2);
                 var result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
                     long b07EpochStart=B07DetailStamp();
@@ -519,7 +546,22 @@ namespace AtmosphereOverhaul.Simulation
                     finally { probe.Restore(); }
                     B04Need(probe.Matches() && pressureBefore.Matches() && immutable.Matches(),"B06 terminal probe restoration");
                 }
+                if(detachedWitness)
+                {
+                    // Export the rejected candidate before applying the unchanged terminal
+                    // flow screen. A screen failure is NOT the expected diagnostic stop.
+                    B08WriteDetachedTerminal(run.Ordinal,serial,net,response,result,exact,recordLimit,dt);
+                    require();
+                    B04Need(pressureBefore.Matches() && !net.Recorded && dynamicPreparationReceipt==null
+                        && !recordStarted && !published,"B08 detached terminal changed live pressure/Record");
+                }
+                if(B08R01TransportTrial)
+                    B04Need(final.FlowLimitQ==(firstTransport?B08DetachedFlowLimitQ:B05FlowLimitQ)
+                        && final.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ,
+                        "B08 first-only terminal policy");
                 foreach(double f in exact) B04Need(Math.Abs(f)/net.FPerQ<=recordLimit,"terminal flow exceeds transport screen");
+                if(admissionWitness)
+                    throw new InvalidOperationException("B08 R01 detached witness stop before Record");
                 float terminalLaw=positive?NozzleLoadedRate(nozzle,final.Pressure):0f;
                 B04Need(!positive || (nozzleRates.Count==7 && Math.Abs(terminalLaw-nozzleRate)<=B05RateDefectLimit
                     && GuardedSame(final.Rhs,NozzleSourceRhs(rhs,nozzle,nozzleRate))),"terminal nozzle rate/source mismatch");
@@ -542,6 +584,7 @@ namespace AtmosphereOverhaul.Simulation
                     }
                 }
                 B07Mark(4);
+                B04Need(!admissionWitness,"B08 admission witness cannot publish");
                 recordStarted=true;
                 if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
                 if(positive)nozzle.Rate=nozzleRate;
@@ -606,7 +649,7 @@ namespace AtmosphereOverhaul.Simulation
                     && dynamicPreparation!=null && dynamicPreparation.CurrentStage==DuctPreparationIdentity.Stage.Empty;
                 bool noPending=b04PendingNetwork==null && b04PendingOrdinal==0 && b04PendingGeneration==0;
                 bool restored=errors.Count==0 && coefficientsRestored && pressureRestored && fixedInputsUnchanged;
-                if(inject || overflowRequested) restored=restored && leaseRetired && noPending && !net.Recorded && !published;
+                if(inject || overflowRequested || admissionWitness) restored=restored && leaseRetired && noPending && !net.Recorded && !published;
                 float[] faultAfter=faultPumps==null?null:Array.ConvertAll(faultPumps,p=>p.Rate);
                 bool faultMembership=faultPumps!=null && faultPumps.Length==nozzlePumps.Count;
                 if(faultMembership) for(int j=0;j<faultPumps.Length;j++)
@@ -637,8 +680,8 @@ namespace AtmosphereOverhaul.Simulation
                         }
                         b.Append("]}");
                     }
-                    if(inject || overflowRequested) {
-                        b.Append(",\"fault\":"); MatrixTraceString(b,overflowRequested?"GroupCap":fault);
+                    if(inject || overflowRequested || admissionWitness) {
+                        b.Append(",\"fault\":"); MatrixTraceString(b,admissionWitness?(detachedWitness?"R01Detached":"R01Admission"):overflowRequested?"GroupCap":fault);
                         b.Append(",\"stageAtFault\":"); MatrixTraceString(b,stageAtFault.ToString());
                         b.Append(",\"updatesCompleted\":").Append(updatesCompleted)
                             .Append(",\"recordedAtFault\":").Append(recordedAtFault?"true":"false")

@@ -10,3 +10,5 @@ The R10/Jet/FanLong physical HOLD and the cadence/source-accounting confound
 are retained in [B06 gate review](../phase-b-dynamic-topology/80-b06-preclosure-audit.md)
 and [repository audit](../phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
 No D entry or automatic transfer of B obligations is authorized.
+
+**Current dependency update (B08-0008a):** matched FanLong screens PASS, bounded 600 Pa transport numerical PASS / physical HOLD. Generalized R01 and B source/flow accounting remain OPEN, no D entry or transfer. See [92](../phase-b-dynamic-topology/92-b08-bounded-checkpoint.md).
