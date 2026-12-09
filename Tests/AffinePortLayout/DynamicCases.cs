@@ -225,6 +225,86 @@ internal static partial class Cases
         a.AdditionalBlockCells=null;a.Ports=new[]{6,7};a.Y=new double[2,2];a.F0=new double[2];a.InitialFlow=new double[2];
         Reject(()=>GuardedPortBlock.SolveAffine(a),"uncertified stored block energy");
     }
+    // Shared-inlet response: exact three-cell principal block with nonzero
+    // affine forcing. B=[[5,-3,-1],[-3,4,0],[-1,0,2]], p0=[1,2,3].
+    private static void SharedInletCompliance()
+    {
+        var a=new Input {Width=5,Height=5,Pressure=new float[25],Mask=new float[25],
+            Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],X=new float[25],Z=new float[25],
+            Ports=new[]{6,7},AdditionalBlockCells=new[]{11},Y=new double[,]{{2,-2},{-2,2}},F0=new[]{.25,-.25}};
+        foreach(int c in new[]{6,7,11})a.Mask[c]=a.Alpha[c]=1f;
+        a.X[6]=a.Z[6]=1f;a.Rhs[6]=-3.75f;a.Rhs[7]=4.75f;a.Rhs[11]=5f;
+        a.Pressure[6]=9f;var before=(float[])a.Pressure.Clone();
+        double free,resistance;
+        GuardedPortBlock.SharedInletResponse(a,new[]{6,11},new[]{.5f,.5f},out free,out resistance);
+        Check(Math.Abs(free-2d)<1e-12 && Math.Abs(resistance-.375d)<1e-12,"shared inlet compliance reference");
+        Check(before.SequenceEqual(a.Pressure),"shared inlet proposal altered pressure");
+        a.Y[0,1]=-1;Reject(()=>{double u,v;GuardedPortBlock.SharedInletResponse(a,new[]{6,11},new[]{.5f,.5f},out u,out v);},"shared inlet symmetry");
+    }
+    private static void AggregateBasisPartition()
+    {
+        var duct=new[]{new[]{8,9}};
+        var enclosure=new[]{new[]{1,2,3},new[]{4,5}};
+        var partition=new[]{new[]{new[]{2,1},new[]{3}},new[]{new[]{4,5}}};
+        var basis=AffineDynamicSolve.BuildAggregateBasis(32,duct,enclosure,partition);
+        Check(basis.Length==4 && basis[0].SequenceEqual(duct[0]) &&
+            basis[1].SequenceEqual(partition[0][0]) && basis[2].SequenceEqual(partition[0][1]) &&
+            basis[3].SequenceEqual(partition[1][0]),"aggregate basis order");
+        basis[0][0]=31;basis[1][0]=31;
+        Check(duct[0][0]==8 && partition[0][0][0]==2,"detached aggregate basis");
+        var empty=new int[0][];
+        Check(AffineDynamicSolve.BuildAggregateBasis(32,empty,empty,new int[0][][]).Length==0,"empty basis");
+        Check(AffineDynamicSolve.BuildAggregateBasis(32,empty,enclosure,partition).Length==3,"no duct group");
+    }
+    private static void AggregateBasisBounds()
+    {
+        var empty=new int[0][];var none=new int[0][][];
+        var sixteen=Enumerable.Range(0,16).Select(i=>new[]{i}).ToArray();
+        Check(AffineDynamicSolve.BuildAggregateBasis(32,sixteen,empty,none).Length==16,"group cap boundary");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,sixteen,new[]{new[]{16}},new[]{new[]{new[]{16}}}),"aggregate group cap");
+        var full=Enumerable.Range(0,4096).ToArray();
+        Check(AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},empty,none)[0].Length==4096,"cell cap boundary");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1}},none),"aggregate basis input");
+    }
+    private static void AggregateBasisInvalid()
+    {
+        var empty=new int[0][];var none=new int[0][][];
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,new[]{new[]{1},new[]{1}},empty,none),"invalid or overlapping aggregate cell");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,new[]{new[]{32}},empty,none),"invalid or overlapping aggregate cell");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,new[]{new[]{1}},new[]{new[]{1,2}},new[]{new[]{new[]{1,2}}}),"invalid or overlapping enclosure cell");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1,1}},new[]{new[]{new[]{1}}}),"invalid or overlapping enclosure cell");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1,2}},new[]{new[]{new[]{1},new[]{1}}}),"aggregate outside enclosure or duplicate");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1,2}},new[]{new[]{new[]{1},new[]{3}}}),"aggregate outside enclosure or duplicate");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1,2}},new[]{new[]{new[]{1}}}),"incomplete aggregate partition");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1}},new[]{new[]{new int[0]}}),"empty aggregate group");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1},new[]{1}},new[]{new[]{new[]{1}},new[]{new[]{1}}}),"invalid or overlapping enclosure cell");
+    }
+    private static void JointAggregatePolicy()
+    {
+        var duct=new[]{new[]{3,2,1},new[]{9,8},new[]{5,6,7}};
+        var parts=new[]{new[]{new[]{1},new[]{2,3}},new[]{new[]{8,9}},new[]{new[]{5,6},new[]{7}}};
+        var atmospheric=new[]{new[]{10,11,12},new[]{13}};
+        var airParts=new[]{new[]{new[]{10,11},new[]{12}},new[]{new[]{13}}};
+        var basis=AffineDynamicSolve.BuildJointAggregateBasis(32,duct,parts,atmospheric,airParts);
+        var expected=new[]{duct[1],parts[0][0],parts[0][1],parts[2][0],parts[2][1],airParts[0][0],airParts[0][1],airParts[1][0]};
+        Check(basis.Length==expected.Length && basis.Zip(expected,(a,b)=>a.SequenceEqual(b)).All(v=>v),"mixed joint aggregate order");
+        basis[0][0]=31;basis[1][0]=31;basis[5][0]=31;
+        Check(duct[1][0]==9 && parts[0][0][0]==1 && airParts[0][0][0]==10,"joint detached output");
+        var empty=new int[0][];var none=new int[0][][];
+        Check(AffineDynamicSolve.BuildJointAggregateBasis(32,empty,none,empty,none).Length==0,"empty joint basis");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2}},new[]{new[]{new[]{1,3}}},empty,none),"invalid singleton duct partition");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2}},new[]{new[]{new[]{1,1}}},empty,none),"invalid singleton duct partition");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2,3}},new[]{new[]{new[]{1},new[]{2}}},empty,none),"incomplete aggregate partition");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2}},new[]{new[]{new[]{1},new[]{2}}},new[]{new[]{2}},new[]{new[]{new[]{2}}}),"invalid or overlapping enclosure cell");
+        var fifteen=Enumerable.Range(0,15).Select(i=>new[]{i}).ToArray();
+        var fifteenParts=fifteen.Select(c=>new[]{c}).ToArray();
+        Check(AffineDynamicSolve.BuildJointAggregateBasis(32,fifteen,fifteenParts,new[]{new[]{15}},new[]{new[]{new[]{15}}}).Length==16,"joint exact group cap");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,fifteen,fifteenParts,new[]{new[]{15,16}},new[]{new[]{new[]{15},new[]{16}}}),"aggregate group cap");
+        var full=Enumerable.Range(0,4096).ToArray();
+        Check(AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},empty,none)[0].Length==4096,"joint exact cell cap");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+    }
     private static void DynamicCases()
     {
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
@@ -239,5 +319,10 @@ internal static partial class Cases
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
         ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
+        SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");
+        AggregateBasisPartition();Console.WriteLine("B06 aggregate partition PASS");
+        AggregateBasisBounds();Console.WriteLine("B06 aggregate caps PASS");
+        AggregateBasisInvalid();Console.WriteLine("B06 invalid aggregate rejection PASS");
+        JointAggregatePolicy();Console.WriteLine("B06 joint aggregate policy PASS");
     }
 }

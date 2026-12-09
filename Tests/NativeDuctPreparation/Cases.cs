@@ -22,7 +22,7 @@ namespace AtmosphereOverhaul.Simulation
         private DuctNetwork Ducts;
         private bool DynamicGuardedRequested = true, airMoverConnectivityDirty;
         // B04 adapter request is a test double, not a second runtime dispatcher.
-        private bool B04ActiveRequested, B05Requested;
+        private bool B04ActiveRequested, B05Requested, B06Requested;
         private int enclosureStamp=1, airMoverConnectivityStamp=1;
         private static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
         private static void Reject(Action a, string label)
@@ -101,6 +101,10 @@ namespace AtmosphereOverhaul.Simulation
             Record(n); Finish(n);
             Reject(()=>ConsumeDynamicFinish(n),"without Record receipt");
             B05Requested=false;
+            B06Requested=true;
+            Check(Prepare(n),"B06 prepare"); Check(AcquireDynamicPreparation(n)==3,"B06 generation");
+            Record(n); Reject(()=>ConsumeDynamicFinish(n),"B06 projection must not Finish");
+            AbandonDynamicPreparation(); B06Requested=false;
             ConsumeDynamicFinish(n);
         }
         internal static void Run()

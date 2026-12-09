@@ -22,7 +22,7 @@ and producer ledgers remain in the [simulation model reference](../../simulation
 | 3.5-A atmospheric correction and MultiAggregate | Bounded numerical investigations complete; integrated candidate acceptance remains open |
 | E4 | Measurement milestone COMPLETE; no performance parity claim |
 | 3.5-C base coupling | COMPLETE within frozen passive scope: nominal and injected rollback passed; historical no-coarse control FAIL retained; integrated bounded R14-C divisor 1 and 128 PASS; managed no-coarse dense-reference 8/8 and full suite 29/29 PASS |
-| 3.5-B dynamic/excluded conditions | B01–B03b bounded complete; B04 inter-step SOR24 scoped closure committed `3fb1da7`; powered WeightedJacobi23 deferred HOLD; actual changing affine epoch gate carried to B05/B06; B05a 10/10 controls accepted; B05b bounded Sky/Open SOR24 and R05 sentinel PASS (0004/0005 same binary); B05c next, B06 NOT RUN |
+| 3.5-B dynamic/excluded conditions | B01–B03b bounded complete; B04 inter-step SOR24 scoped closure committed `3fb1da7`; powered WeightedJacobi23 deferred HOLD; actual changing affine epoch gate carried to B05/B06; B05a 10/10 controls accepted; B05b bounded Sky/Open SOR24 and R05 sentinel PASS (0004/0005 same binary); B05c R12Zero bounded PASS (0007); positive nozzle 0008 bounded PASS; 0009 actual Jet Legacy collected; 0011a real Jet candidate 40/40, 3/3 references PASS, physical HOLD; 0012a bounded rollback PASS; B06-0002 passive actual atmospheric coefficient gate PASS; 0005 R10 aggregate numerical PASS / physical HOLD; 0006 R09 inactive sentinel PASS; 0007 bounded R10 aggregate assembly refactor PASS; 0008 B-v4 controls reproduce Legacy defect; 0009 Closed/FanRamp PASS, Open/Cycle reference HOLD; 0010 bounded OpenAggregate/CycleAggregate numerical and trajectory screens PASS (80 cycles, 12 references); 0011 six R01-style/long fan controls collected (860 cycles); high-pressure admission OPEN; 0012 pressure guard HOLD; 0013 225/350, ordinary block energy certification rejection at solve 226, 7/7 prefix references PASS, thermal FAIL, no failure snapshot; 0014 build FAIL CS0136; 0014a 239/350, pressure cap rejected solve 240; live direct reference max 2000.192554 Pa exceeds unchanged 2000 Pa cap; thermal FAIL; 0013 ordinary block energy sign unclassified; long diagnostic replay closed, R03/R04 HOLD. 0015 build FAIL (missing helpers); 0015a repair, both Native arms 80/80, 80/80 ordered partitions and 9/9 direct references PASS; R10 thermal HOLD (16.829 C), vent screen PASS; 0016 exact R10 temporal affine lifecycle/numerical PASS, physical HOLD; 0017 manufactured group-cap rollback PASS (13 to 17 groups, unchanged 495 cells, zero cycles, restored owned checkpoint and retired lease); ordinary R10 40/40, ordered groups 40/40, 3/3 sparse references PASS, thermal HOLD (16.829 C); integrated B remains OPEN |
 | 3.5-D physical accounting and integrated regression | NOT RUN pending B/C |
 | Phase 4 | BLOCKED pending accepted numerical operator |
 
@@ -112,7 +112,44 @@ The [bounded B03b closure](phase-b-dynamic-topology/43-b03b-closure.md),
 [technical summary](phase-b-dynamic-topology/44-b03b-technical-summary.md)
 and [historical B04 entry](phase-b-dynamic-topology/45-b04-handoff.md) preserve
 prior evidence. The [B04 closure and B05 entry](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
-is the scope closure companion; [B05a control contract](phase-b-dynamic-topology/60-b05a-boundary-controls.md) records the control procedure; [B05a/b closure and B05c handoff](phase-b-dynamic-topology/63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) is the current execution entry. B04 scope amendment does not
+is the scope closure companion; [B05a control contract](phase-b-dynamic-topology/60-b05a-boundary-controls.md) records the control procedure; [B05a/b closure and B05c handoff](phase-b-dynamic-topology/63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) is the historical B05c entry. B04 scope amendment does not
 satisfy the entire B gate. B05/B06 and D require their original evidence,
 including actual changing affine epochs. No production promotion, C reopen,
 Phase 4 entry or common-source relocation.
+
+**0011a review / 0012 next:** 0011a real Jet candidate completed 40/40; independent references 3/3 PASS, terminal law PASS; local grille cooling and flow screens FAIL, no owner rejection; numerical coupling retained, physical HOLD. 0012 bounded first-solve real-pump rollback (AfterUpdate/AfterRecord) NOT RUN. Changing actual affine face/beta epoch and matched physical comparison remain OPEN. [Trial contract](phase-b-dynamic-topology/65-b05c-real-jet-affine-trial.md). Cadence debt remains open.
+
+**0012a review / 0013 next:** both real-pump first-solve rollback arms PASS. Numerical and thermal/flow dispositions of 0011a unchanged. Selected coefficient/RHS evidence and one nominal R12Inlet control are next, NOT RUN. Actual nontrivial atmospheric epoch still OPEN by B06; no closure or production approval. See [65](phase-b-dynamic-topology/65-b05c-real-jet-affine-trial.md).
+
+**0013 reviewed / B06-0001:** nominal RHS control PASS (126 RHS-only, 114 no-op, no atmospheric tracker masks; 18 independent row receipts). Actual atmospheric coefficient coverage OPEN. Jet trajectory HOLD unchanged. See [66](phase-b-dynamic-topology/66-b06-affine-coefficient-projection.md). No new Native trial in preflight.
+
+**B06-0002 reviewed / 0003a next:** six actual X changes, epoch 7, terminal restoration and exact pretransport Record PASS for the passive shared affine path. [R10 controls](phase-b-dynamic-topology/67-b06-r10-control-plan.md): Legacy collected, repeat CoupledCoarse after observer-only repair; full B/A/D and real Jet physical HOLD remain open.
+
+**B06-0004 reviewed / 0005 next:** R10 40/40, direct reference and
+trajectory screen PASS; regional convergence HOLD. The enclosure-only
+indicator misses the lobe differential mode. Reuse the existing native
+aggregate partition (13 disjoint groups, 495 cells, unchanged caps) in one
+bounded R10 SOR24 trial; no threshold/sweep changes. Frozen terminal-row
+screen supports the choice, not Native approval. See
+[69](phase-b-dynamic-topology/69-b06-r10-aggregate-refinement.md).
+Remaining integration and Jet physical HOLD unchanged.
+
+**B06-0005 reviewed / 0006 next:** R10 native aggregate basis 40/40,
+reference and regional screens PASS (maximum pressure RMS error .019005 Pa;
+A/B/corridor RMS .00363369/.00363368/.00000479835), trajectory HOLD at
+cycle 39–40 (min 16.922798 C, unchanged 17 C floor). Preserve all screens.
+Same 495 cells, 13 groups, 120 coarse corrections, no discarded trials.
+R09 inactive dispatch sentinel is independently actionable; no new R10
+trial or physical-model change. See [70](phase-b-dynamic-topology/70-b06-r10-review-and-r09-sentinel.md).
+
+**B06-0007 reviewed / 0008 next:** bounded aggregate assembly equivalence PASS, no general activation or Native overflow rollback claim. Existing R10 and Jet physical HOLD retained. Collect fan-stopped B v4 closed/open controls for the historical B v3 defect mechanism; see [72](phase-b-dynamic-topology/72-b06-b-vent-controls.md).
+
+**B06-0008 reviewed / 0009 next:** ordinary controls complete, B v4 defect mechanism reproduced. Bounded new affine vent request, static/dynamic vent and short fan schedule; no production changes or general aggregate admission. See [73](phase-b-dynamic-topology/73-b06-b-vent-affine.md).
+
+**B06-0016/0017 update:** [78](phase-b-dynamic-topology/78-b06-r10-temporal.md) bounded R10 affine temporal lifecycle/numerical PASS, physical HOLD; [79](phase-b-dynamic-topology/79-b06-aggregate-overflow.md) explicit detached 17-group/495-cell overflow rollback and ordinary R10 numerical regression PASS; physical HOLD. General arbitrary-map admission and Native cell-cap qualification OPEN; no production promotion.
+
+**B06-0018 pre-closure audit:** [80](phase-b-dynamic-topology/80-b06-preclosure-audit.md) reconciles original gate obligations and prepares the repository-wide documentation/source inventory. Full B/A/B/D approval remains OPEN, no new Native trial or scope waiver.
+
+**B06-0018 reviewed / 0019 pending:** [81](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md) records the verified repository inventory and current-document corrections, plus layout-only extraction of affine receipt helpers. Two bounded R10 layout smoke arms NOT RUN. Full original gate unchanged; no source-model or production-policy change.
+
+**B06-0019 reviewed / 0020 checkpoint:** [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records layout smoke PASS (rollback, 40/40 R10, 3/3 independent references), physical HOLD and local checkpoint plan. No change to original integrated B/A/D gates or Phase 4 entry; next gate strategy requires owner decision.

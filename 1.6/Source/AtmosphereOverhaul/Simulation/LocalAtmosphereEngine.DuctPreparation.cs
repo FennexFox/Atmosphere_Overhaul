@@ -87,10 +87,11 @@ namespace AtmosphereOverhaul.Simulation
 
         private void ConsumeDynamicFinish(DuctNetwork net)
         {
+            PreparationNeed(!B06Requested, "B06 projection must not Finish");
             // No identity work on untouched Legacy / fixed-operator paths.
             if (dynamicPreparationLease == null)
             {
-                PreparationNeed(!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested, "dynamic Finish without Record receipt");
+                PreparationNeed(!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested && !B06Requested, "dynamic Finish without Record receipt");
                 return;
             }
             try

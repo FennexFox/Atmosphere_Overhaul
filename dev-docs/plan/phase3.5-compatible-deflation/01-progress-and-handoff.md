@@ -1,6 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**Current status (B05b-0006, 2026-12-08):** B05a/b bounded SOR24 accepted; 0004 Open 40/40 and reference 3/3 PASS, 0005 same-binary Sky/R05 80/80 and reference 9/9 PASS. Commit the reviewed unit, then B05c pressure-only R12 and limited real Jet compatibility. See [closure and B05c entry](phase-b-dynamic-topology/63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry). Actual changing affine epoch, B05c/B06/D and general-map acceptance remain OPEN; Legacy default.
+## Current status / next action (2026-12-09)
+
+Read [82 — bounded engineering checkpoint](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md), [master](00-master-plan.md) and [matrix](02-regression-matrix.md). 0019 layout smoke PASS: actual group-cap rollback, 40/40 normal R10, ordered partitions and Record/queue 40/40, sparse references 3/3. Physical R10 HOLD. 0020 records the evidence and prepares one local bounded B05/B06 engineering checkpoint commit, subject to exact pre-commit validation. No new Native launches. Integrated B/A/D OPEN; R01, long fan/energy, general admission and selected source accounting unresolved; Legacy default; Phase 4 blocked. Next action after checkpoint: owner decision on gate strategy in 82. No sequencing change, no promotion, no push/PR/merge. Older entries are historical evidence, not instructions.
+
+
+**Current status (B06-0018, pre-closure audit):** 0017 manufactured group-cap rollback PASS (13 to 17 groups, unchanged 495 cells, zero cycles, restored owned checkpoint and retired lease); ordinary R10 40/40, ordered groups 40/40, 3/3 sparse references PASS, thermal HOLD (16.829 C). 0016 bounded temporal PASS, physical HOLD; 0014a represented direct solution exceeds 2000 Pa cap; 0013 energy sign unclassified. Read [80 — gate disposition and cleanup audit](phase-b-dynamic-topology/80-b06-preclosure-audit.md) and [79](phase-b-dynamic-topology/79-b06-aggregate-overflow.md). Full B and A/B/D gates remain OPEN. No new Native experiments, production promotion or implicit waiver.
 
 Historical 0017: [Bounded SOR24 acceptance and handoff](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
 
@@ -24,12 +29,12 @@ Historical 0009: [Native control rows](phase-b-dynamic-topology/55-b04d-native-c
 
 Historical action (0008): [Bounded response roundoff compatibility](phase-b-dynamic-topology/54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
 
-Status snapshot: 2026-12-08. Read this file, the [master plan](00-master-plan.md),
+Historical foundation snapshot: 2026-12-08. Read this file, the [master plan](00-master-plan.md),
 and the [regression matrix](02-regression-matrix.md) before changing solver code.
 
-## Current status / next action
+## Historical B06-0018 entry
 
-Read [B05a/b closure and B05c entry](phase-b-dynamic-topology/63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) and [implementation review](phase-b-dynamic-topology/61-b05-implementation-review.md) before changing the solver. The following B03b/B04 status is a historical foundation snapshot.
+The prior audit capture request is superseded by the current review above.
 
 **B03b CLOSED within bounded scope, post-cleanup Native regression PASS.**
 The final cleanup evidence was collected with local HEAD
@@ -691,3 +696,5 @@ report for exact archive and assembly identities. Remaining execution task:
 commit the verified cleanup and final documents separately, check staging and
 preserve generated/unrelated changes outside commits. No additional Native
 experiment is required for documentation-only closure.
+
+**0010 review:** 0009 actual Legacy control collected; 0010 v4-jet candidate HOLD (26/40, 25 complete Jet receipts, available references 2/2 PASS, physical gates FAIL). 0011 is one diagnostic repeat with unchanged numerical/physical settings. [Trial contract](phase-b-dynamic-topology/65-b05c-real-jet-affine-trial.md). Cadence debt remains open.

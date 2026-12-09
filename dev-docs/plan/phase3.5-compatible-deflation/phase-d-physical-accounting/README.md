@@ -4,3 +4,9 @@ NOT RUN as integrated candidate. Entry requires B/C acceptance. See [D gate](../
 
 Original `AO_Test` / exact 31-cell replay is OUT OF SCOPE. Preserve generalized
 R01 and the controlled regression matrix; see the master plan scope amendment.
+
+Current dependency (2026-12-09): B06 numerical evidence does not close B.
+The R10/Jet/FanLong physical HOLD and the cadence/source-accounting confound
+are retained in [B06 gate review](../phase-b-dynamic-topology/80-b06-preclosure-audit.md)
+and [repository audit](../phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
+No D entry or automatic transfer of B obligations is authorized.

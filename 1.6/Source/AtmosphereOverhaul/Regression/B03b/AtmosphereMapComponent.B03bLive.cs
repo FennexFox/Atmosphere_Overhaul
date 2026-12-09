@@ -35,6 +35,18 @@ namespace AtmosphereOverhaul.RimWorld
         {
             // Called only after actual replay isolation/save/map/MVID verification.
             bool candidate = LiveRequest("DYNAMIC_PORT") == "1";
+            bool affine = LiveRequest("B06_PROJECTION") == "v1";
+            if (affine)
+            {
+                foreach (string flag in new[] { "B03B_LIVE", "B03B_OBSERVE", "B03B_TRANSPORT", "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT", "DYNAMIC_PORT_COARSE", "MATRIX_TRACE", "JACOBI_SWEEPS" })
+                    B03bLiveNeed(LiveRequest(flag) == "0", "conflicting B06 flag " + flag);
+                foreach (string flag in new[] { "DYNAMIC_PORT_PROTOCOL", "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_CONTROL_ROWS", "B04_FIXED_OMEGA", "B04_SOURCE_ENVELOPE", "B04_ENVELOPE_DIAG", "B05_AFFINE", "B05_CONTROL_ROWS", "B05_JET_FAULT" })
+                    B03bLiveNeed(string.IsNullOrEmpty(LiveRequest(flag)), "conflicting B06 protocol " + flag);
+                B03bLiveNeed(LiveRequest("DYNAMIC_PORT_FAULT") == "None" && LiveRequest("GUARDED_PORT_FAULT") == "None"
+                    && LiveRequest("FAN_SCHEDULE") == "0:0" && LiveRequest("VENT_SCHEDULE") == "0:0"
+                    && LiveRequest("DOOR_SCHEDULE") == "0:0" && LiveRequest("GRILLE_SCHEDULE") == "0:1"
+                    && LiveRequest("DUCT_SCHEDULE") == "0:1" && LiveRequest("GRILLE_PORT") == "insideA", "B06 passive schedule");
+            }
             B03bLiveNeed(!b03bLiveOwned && regressionOwner == null && Find.Maps.Count == 1 && Prefs.DevMode
                 && f.Name == "C" && f.RoomWidth == 12 && f.RoomHeight == 12 && f.CorridorLength == 9 && f.CorridorWidth == 1
                 && f.DuctPressurePa == 1 && f.LobePressureDifferencePa == (LocalAtmosphereEngine.B03bNominalRequested ? 200 : 1600)
@@ -43,7 +55,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && LiveRequest("SCENARIO") == "Default" && LiveRequest("PROFILE") == "Off"
                 && LiveRequest("WARMUP") == "0" && LiveRequest("MEASURE") == "1"
                 && LiveRequest("B03B_MANUFACTURED") == "0" && LiveRequest("NATIVE_PROBE") == "None"
-                && (candidate ? LiveRequest("DYNAMIC_PORT_PROTOCOL") == "B03b-v1"
+                && (affine ? LiveRequest("SOLVER") == "RhsOnly" : candidate ? LiveRequest("DYNAMIC_PORT_PROTOCOL") == "B03b-v1"
                     && LiveRequest("B03B_OBSERVE") == "0" && LiveRequest("MATRIX_TRACE") == "0"
                     && LiveRequest("SOLVER") == "RhsOnly"
                     && LocalAtmosphereEngine.B03bRollbackRequestAllowed(LiveRequest("DYNAMIC_PORT_FAULT"),

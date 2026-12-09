@@ -510,7 +510,22 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
-                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE") == "v1") b.Append(",\"b05Affine\":true");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B06_PROJECTION") == "v1") b.Append(",\"b06Projection\":true");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B04_AFFINE") == "v3-b06-vent")
+                {
+                    string arm = Environment.GetEnvironmentVariable("AO_REGRESSION_B04_ARM");
+                    if (arm == "Closed" || arm == "Open" || arm == "Cycle" || arm == "FanRamp" || arm == "OpenAggregate" || arm == "CycleAggregate" || arm == "FanLong")
+                        b.Append(",\"b06VentAffine\":\"").Append(arm).Append("\"");
+                }
+                string b05Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE");
+                if (b05Protocol == "v1" || b05Protocol == "v2-zero" || b05Protocol == "v3-source" || b05Protocol == "v4-jet" || b05Protocol == "v6-r10-aggregate") b.Append(",\"b05Affine\":true");
+                if (b05Protocol == "v6-r10-aggregate") b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
+                if (b05Protocol == "v4-jet") b.Append(",\"b05Jet\":true");
+                string jetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
+                if (b05Protocol == "v4-jet" && (jetFault=="AfterUpdate" || jetFault=="AfterRecord"))
+                    b.Append(",\"b05JetFault\":\"").Append(jetFault).Append("\"");
+                if (b05Protocol == "v2-zero") b.Append(",\"b05Zero\":true");
+                if (b05Protocol == "v3-source") b.Append(",\"b05Positive\":true");
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
                 if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
                 if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))

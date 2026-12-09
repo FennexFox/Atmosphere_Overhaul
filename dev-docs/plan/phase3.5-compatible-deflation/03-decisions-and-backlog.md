@@ -48,3 +48,11 @@ network support must not be inferred from detached controls.
 | Actual changing affine epoch | OPEN, mandatory by B06; observe actual operator/RHS/sky changes, rebuild and verify windows and terminal Record. If no live change observed, use a bounded real-source control, not a synthetic claim. |
 | B04 diagnostic organization | Retain isolated v1/v2 adapters and historical readers for B05 reuse/replay; do not enable on normal maps. Consolidate or retire fixture-only probes before final upstream promotion; no common-source relocation. |
 | Next | [B05 entry contract](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md); actual open/sky/nozzle support, accepted pressure/transport comparison. B06 original integrated matrix and D physical accounting remain mandatory. |
+
+## B06 pre-closure maintenance (0019 pending)
+
+Separate existing receipt serialization from the fixture-bound transaction without changing method bodies, calls, schemas or guards. Preserve historical reproduction adapters/readers and B03b proof dependencies. General admission and original R01/long fan/source-accounting gates remain open; no implicit sequencing waiver. See [repository audit](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
+
+## B06 bounded engineering checkpoint (0020)
+
+0019 layout smoke reviewed PASS. [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records the bounded checkpoint and an owner decision proposal on sequencing; no amendment is adopted. R01, long fan/energy, general admission, physical accounting and integrated approval remain open.

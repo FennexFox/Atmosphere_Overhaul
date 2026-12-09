@@ -3,7 +3,7 @@
 A is numerically investigated within bounded scopes, not globally accepted.
 Read [disposition](21-a-consolidated-disposition.md), [technical summary](22-a-technical-summary.md),
 [master plan](../00-master-plan.md) and [matrix](../02-regression-matrix.md).
-Use [B04 closure / B05 entry](../phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+Use [current Phase 3.5 handoff](../01-progress-and-handoff.md)
 for current next work, and [historical B04 entry](../phase-b-dynamic-topology/45-b04-handoff.md)
 for original Windows build/deploy provenance. No prior chat is required.
 

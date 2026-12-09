@@ -16,6 +16,83 @@ namespace AtmosphereOverhaul.Simulation
         private static void Need(bool ok,string reason)
         { if(!ok) throw new InvalidOperationException("AffineDynamicSolve: " + reason); }
 
+        // B06: assemble complete disjoint native aggregate indicators for already
+        // eligible atmospheric enclosures. The native classifier still owns all
+        // physical/roof/storage/port/nozzle eligibility, and the operator owns
+        // row validity. No new geometry, pressure writes, or partial fallback.
+        // Preserve native ordering and return detached arrays. Empty output is
+        // normalized to null by the caller (no coarse correction).
+        internal static int[][] BuildAggregateBasis(int size,int[][] ductGroups,
+            int[][] enclosures,int[][][] partitions)
+        {
+            Need(size>0 && size<=GuardedPortBlock.MaxCells && ductGroups!=null &&
+                enclosures!=null && partitions!=null && enclosures.Length==partitions.Length,
+                "aggregate basis input");
+            var joined=new System.Collections.Generic.List<int[]>();
+            var owned=new System.Collections.Generic.HashSet<int>();
+            Action<int[]> add=cells=>{
+                Need(cells!=null && cells.Length>0,"empty aggregate group");
+                Need(joined.Count<GuardedPortBlock.MaxCoarseGroups,"aggregate group cap");
+                Need(cells.Length<=GuardedPortBlock.MaxCoarseCells-owned.Count,"aggregate cell cap");
+                foreach(int c in cells)
+                    Need(c>=0 && c<size && owned.Add(c),"invalid or overlapping aggregate cell");
+                joined.Add((int[])cells.Clone());
+            };
+            foreach(var cells in ductGroups)add(cells);
+            for(int e=0;e<enclosures.Length;e++)
+            {
+                var cells=enclosures[e];var partition=partitions[e];
+                Need(cells!=null && cells.Length>0 && partition!=null && partition.Length>0,
+                    "empty enclosure partition");
+                Need(cells.Length<=GuardedPortBlock.MaxCoarseCells-owned.Count,"aggregate cell cap");
+                var remaining=new System.Collections.Generic.HashSet<int>();
+                foreach(int c in cells)
+                    Need(c>=0 && c<size && !owned.Contains(c) && remaining.Add(c),
+                        "invalid or overlapping enclosure cell");
+                foreach(var group in partition)
+                {
+                    Need(group!=null && group.Length>0,"empty aggregate group");
+                    foreach(int c in group)Need(remaining.Remove(c),"aggregate outside enclosure or duplicate");
+                    add(group);
+                }
+                Need(remaining.Count==0,"incomplete aggregate partition");
+            }
+            return joined.ToArray();
+        }
+
+        // B06: generic ordering policy for already admitted complete enclosure
+        // supports. Keep unsplit duct indicators in their original order, then
+        // split duct indicators in native aggregate order, then atmospheric
+        // indicators. Partition eligibility is still a Native caller decision.
+        // This helper cannot silently omit groups to fit the existing caps.
+        internal static int[][] BuildJointAggregateBasis(int size,int[][] ductEnclosures,
+            int[][][] ductPartitions,int[][] atmosphericEnclosures,int[][][] atmosphericPartitions)
+        {
+            Need(ductEnclosures!=null && ductPartitions!=null && ductEnclosures.Length==ductPartitions.Length &&
+                atmosphericEnclosures!=null && atmosphericPartitions!=null &&
+                atmosphericEnclosures.Length==atmosphericPartitions.Length,"joint aggregate input");
+            var fixedGroups=new System.Collections.Generic.List<int[]>();
+            var enclosures=new System.Collections.Generic.List<int[]>();
+            var partitions=new System.Collections.Generic.List<int[][]>();
+            for(int e=0;e<ductEnclosures.Length;e++)
+            {
+                int[] cells=ductEnclosures[e]; int[][] parts=ductPartitions[e];
+                Need(cells!=null && cells.Length>0 && parts!=null && parts.Length>0,"empty duct partition");
+                if(parts.Length==1)
+                {
+                    var remaining=new System.Collections.Generic.HashSet<int>(cells);
+                    Need(remaining.Count==cells.Length && parts[0]!=null && parts[0].Length==cells.Length,
+                        "invalid singleton duct partition");
+                    foreach(int c in parts[0]) Need(remaining.Remove(c),"invalid singleton duct partition");
+                    Need(remaining.Count==0,"invalid singleton duct partition");
+                    fixedGroups.Add(cells);
+                }
+                else { enclosures.Add(cells); partitions.Add(parts); }
+            }
+            enclosures.AddRange(atmosphericEnclosures); partitions.AddRange(atmosphericPartitions);
+            return BuildAggregateBasis(size,fixedGroups.ToArray(),enclosures.ToArray(),partitions.ToArray());
+        }
+
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,

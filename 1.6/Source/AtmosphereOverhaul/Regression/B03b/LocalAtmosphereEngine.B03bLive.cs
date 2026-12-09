@@ -87,6 +87,7 @@ namespace AtmosphereOverhaul.Simulation
         }
         private void B03bLiveStopAfterSolve()
         {
+            if (B06Requested) { B06StopAfterRecord(); return; }
             bool candidate = DynamicGuardedRequested;
             B03bNeed(B03bLiveOwned && (candidate ? b03bCandidateComplete : b03bLiveObservationComplete)
                 && Ducts!=null && Ducts.Prepared && Ducts.Recorded,

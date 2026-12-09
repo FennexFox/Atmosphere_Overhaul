@@ -62,8 +62,10 @@ acceptance thresholds using controlled Phase 3/3.5 measurements; no fabricated
 fixed speedup target. Reject or revert changes with unexplained numerical or
 performance regression. Phase 5 begins only after reviewed results.
 
-Current dependency (2026-12-08): bounded B03b and scoped B04 SOR24 closure
-do not satisfy the original Phase 3.5 B/D gates. Actual changing affine
-epoch coverage, B05/B06 and D remain outstanding; powered/dynamic
-WeightedJacobi23 is owner-deferred, not PASS. No Phase 4 or upstream
-production promotion is authorized. See the [current Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Current dependency (2026-12-09): bounded B03b/B04 and B05/B06 engineering
+evidence does not satisfy the original integrated Phase 3.5 gates. Actual
+passive in-solve affine coefficient change is verified (B06-0002); R01
+admission, full R03/R04, general admission and selected source/flow accounting
+remain OPEN/HOLD. Powered/dynamic WeightedJacobi23 remains owner-deferred.
+Cadence confounds the physical comparisons, but no formal Phase 4 entry or
+upstream production promotion is authorized. See the [current handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).

@@ -12,6 +12,6 @@ For the duct-pressure numerical work, start with the
 [Phase 3.5 handoff](dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
 The [simulation model](dev-docs/simulation-model/README.md) documents pinned
 source-derived equations, and [runtime validation](dev-docs/simulation-validation/README.md)
-documents the evidence contract. Bounded B03b and B04 SOR24 candidates are not the production default.
-See the [current B04/B05 disposition](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md);
-remaining integrated Phase 3.5 verification is outstanding.
+documents the evidence contract. Bounded B03b, B04 and B05/B06 SOR24 evidence is not production approval.
+See the [current B06 checkpoint and gate disposition](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md);
+R01 admission, long fan and physical accounting remain open; Legacy remains default.

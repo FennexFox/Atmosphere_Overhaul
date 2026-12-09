@@ -10,6 +10,7 @@ namespace AtmosphereOverhaul.Simulation
     internal static class GuardedPortBlock
     {
         internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
+        internal const int MaxCoarseGroups = 16, MaxCoarseCells = 4096;
         internal const double MaxPa = 2000d, MaxQ = 200d;
         internal sealed class Input
         {
@@ -53,6 +54,18 @@ namespace AtmosphereOverhaul.Simulation
             internal double BlockResidualBefore, BlockResidualAfter, BlockResidualLimit;
             internal double CoarseResidualBefore, CoarseResidualAfter, CoarseResidualLimit;
         }
+        // Failure-only detached operands. The original rejection is mandatory;
+        // no diagnostic trial may publish or change the stored-energy rule.
+        internal sealed class BlockEnergyWitness
+        {
+            internal int Sweep;
+            internal int[] Ports;
+            internal double[][] Rows;
+            internal double[] Before, After, Neighbours, F0;
+            internal double[,] Y;
+            internal double Lower, Upper;
+        }
+        internal const string BlockEnergyWitnessKey = "AO.AffineBlockEnergyWitness";
         internal sealed class Result
         {
             internal float[] Pressure;
@@ -233,6 +246,46 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=n-1;i>=0;i--) { for(int j=i+1;j<n;j++) x[i]-=l[j,i]*x[j]; x[i]/=l[i,i]; }
             return x;
         }
+        // B05 real Jet only: evaluate the local free pressure and compliance
+        // of the common inlet distribution. This never accepts/stores a pressure
+        // proposal. The ordinary affine block still owns every pressure write.
+        internal static void SharedInletResponse(Input a,int[] inlet,float[] weights,out double free,out double resistance)
+        {
+            var set=new SortedSet<int>(a.Ports);foreach(int c in a.AdditionalBlockCells)Need(set.Add(c),"shared inlet duplicate block cell");
+            Need(set.Count>0 && set.Count<=MaxBlockCells && inlet.Length==weights.Length,"shared inlet shape");
+            var cells=new int[set.Count];set.CopyTo(cells);int n=cells.Length;
+            var b=new double[n,n];var r=new double[n];var w=new double[n];
+            for(int i=0;i<n;i++)
+            {
+                int c=cells[i];Need(c%a.Width>0 && c%a.Width<a.Width-1 && c/a.Width>0 && c/a.Width<a.Height-1 && a.Mask[c]>0,"shared inlet cell");
+                b[i,i]=Diag(a,c);r[i]=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c];
+                for(int k=0;k<4;k++)
+                {
+                    int nb=Neighbour(c,a.Width,k),j=Array.BinarySearch(cells,nb);double f=Face(a,c,k);
+                    if(j>=0)b[i,j]-=f;else r[i]+=f*a.Pressure[nb];
+                }
+            }
+            for(int g=0;g<a.Ports.Length;g++)
+            {
+                int i=Array.BinarySearch(cells,a.Ports[g]);r[i]-=a.F0[g];
+                for(int h=0;h<a.Ports.Length;h++)b[i,Array.BinarySearch(cells,a.Ports[h])]+=a.Y[g,h];
+            }
+            for(int i=0;i<n;i++)
+            {
+                I margin=new I(b[i,i]);
+                for(int j=0;j<n;j++)if(i!=j)
+                { Need(Finite(b[i,j]) && b[i,j]<=0d && NearSymmetricPair(b[i,j],b[j,i]),"shared inlet symmetry");margin=I.Add(margin,new I(b[i,j])); }
+                Need(margin.Lo>0 && Finite(r[i]),"shared inlet row margin");
+            }
+            SymmetricPreconditioner(b);
+            for(int j=0;j<inlet.Length;j++)
+            {
+                int i=Array.BinarySearch(cells,inlet[j]);Need(i>=0 && Finite(weights[j]) && weights[j]>0f,"shared inlet weight");w[i]+=weights[j];
+            }
+            var l=Factor(b);var p0=SolveFactor(l,r);var p1=SolveFactor(l,w);
+            free=0d;resistance=0d;for(int i=0;i<n;i++){free+=w[i]*p0[i];resistance+=w[i]*p1[i];}
+            Need(Finite(free) && Finite(resistance) && resistance>0d,"shared inlet response");
+        }
         internal static bool ValidJacobiWeight(Input a) => a.JacobiWeight>0f && a.JacobiWeight<=1f
             && (a.Omega==null || a.JacobiWeight==1f);
         private static void Smooth(Input a,float[] read,float[] write,int[] slot,int color)
@@ -264,13 +317,13 @@ namespace AtmosphereOverhaul.Simulation
         {
             if(a.CoarseGroups==null)return null;
             int n=a.CoarseGroups.Length, size=a.Pressure.Length, total=0;
-            Need(n>0&&n<=16,"coarse group count");
+            Need(n>0&&n<=MaxCoarseGroups,"coarse group count");
             var c=new Coarse{Group=new int[size],Cells=a.CoarseGroups};
             for(int i=0;i<size;i++)c.Group[i]=-1;
             for(int g=0;g<n;g++)
             {
                 Need(c.Cells[g]!=null&&c.Cells[g].Length>0,"empty coarse group");
-                total+=c.Cells[g].Length;Need(total<=4096,"coarse evidence cell cap");
+                total+=c.Cells[g].Length;Need(total<=MaxCoarseCells,"coarse evidence cell cap");
                 foreach(int i in c.Cells[g])
                 {
                     Need(i>=0&&i<size&&i%a.Width>0&&i%a.Width<a.Width-1&&i/a.Width>0&&i/a.Width<a.Height-1&&a.Mask[i]>0&&c.Group[i]<0,"invalid coarse membership");
@@ -554,6 +607,18 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     else
                     {
+                        if(affine && e.Hi>0)
+                        {
+                            var rejection=new InvalidOperationException("GuardedPortBlock: uncertified stored block energy");
+                            // These detached solver operands are never changed after
+                            // throwing. Capture only on rejection, not each sweep.
+                            rejection.Data[BlockEnergyWitnessKey]=new BlockEnergyWitness {
+                                Sweep=sweep, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
+                                After=frame.After, Neighbours=frame.Neighbours, F0=a.F0, Y=a.Y,
+                                Lower=e.Lo, Upper=e.Hi
+                            };
+                            throw rejection;
+                        }
                         Need(e.Hi<=0,"uncertified stored block energy");
                         frame.EnergyUpper=e.Hi;
                     }

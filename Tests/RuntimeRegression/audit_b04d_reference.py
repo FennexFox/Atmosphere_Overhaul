@@ -44,10 +44,44 @@ def reference(a,b,w,h):
     p0=np.array(a['pressure']); rec=np.array(b['pressure']);
     if np.any(p0[idx<0]!=0) or np.any(rec[idx<0]!=0): raise ValueError('nonzero fixed pressure: reference scope')
     if np.min(diag)<=0 or np.min(np.asarray(B.sum(axis=1)))<=0: raise ValueError('nonpositive represented row margin')
-    sol=spsolve(B,v); refres=v-B@sol
+    active='baseRhs' in a
+    jet=a.get('protocol')=='b05-v4-jet'
+    if jet:
+        ps=a['nozzlePumps']; n=len(ps); U=np.zeros((len(c),n)); inlet=np.zeros(len(c)); outlets=[]
+        first=ps[0]; inlet[idx[first['footprint']]]=first['weights']
+        for j,pump in enumerate(ps):
+            if pump['pinInlet'] or pump['pinOutlet'] or pump['footprint']!=first['footprint'] or pump['weights']!=first['weights'] or idx[pump['outlet']]<0 or any(idx[k]<0 for k in pump['footprint']): raise ValueError('real jet reference scope')
+            U[:,j]=-inlet; outlets.append(idx[pump['outlet']]); U[outlets[-1],j]+=1.
+        base=arr('baseRhs'); vbase=v-(rhs[c].astype(float)-base[c].astype(float))
+        direct=spsolve(B,np.column_stack((vbase,U))); free=direct[:,0]; response=direct[:,1:]
+        requested=np.array([p['requested'] for p in ps]); head=np.array([p['head'] for p in ps]); swept=np.array([p['sweptPerPa'] for p in ps]); ambient=a['nozzleAmbientPa']; scale=a['nozzlePaPerUnit']
+        af=inlet@free; ar=inlet@response; bf=free[outlets]; br=response[outlets,:]
+        def law(q):
+            aa=af+ar@q; bb=bf+br@q
+            return np.minimum(np.clip(requested-(requested/head)*(bb-aa),0.,requested),swept*max(0.,ambient+aa*scale))
+        from scipy.optimize import root
+        result=root(lambda q:q-law(q),np.zeros(n),tol=1e-11)
+        qref=result.x
+        if not np.isfinite(qref).all() or np.max(abs(qref-law(qref)))>1e-10 or np.min(qref)<-1e-10 or np.max(qref-requested)>1e-10: raise ValueError('real jet nonlinear reference did not close')
+        sol=free+response@qref; refres=vbase+U@qref-B@sol
+    elif active:
+        pump=a['nozzlePumps'][0]
+        if pump['pinInlet'] or pump['pinOutlet'] or pump['sweptPerPa']!=0: raise ValueError('unsupported reference pump')
+        source=np.zeros(N); inlet=pump['footprint'] or [pump['inlet']]; weights=pump['weights'] or [1.]
+        source[inlet]=-np.array(weights); source[pump['outlet']]+=1.
+        ns=source[c]; base=arr('baseRhs'); vbase=v-(rhs[c].astype(float)-base[c].astype(float))
+        # Solve two RHS against the same raw represented B; scalar clipped
+        # law yields the coupled reference without iteration/legacy split.
+        direct=spsolve(B,np.column_stack((vbase,ns))); base_pressure,p1=direct.T
+        g=pump['requested']/pump['head']; qref=float(np.clip((pump['requested']-g*(ns@base_pressure))/(1+g*(ns@p1)),0,pump['requested']))
+        sol=base_pressure+p1*qref; refres=vbase+ns*qref-B@sol
+    else:
+        sol=spsolve(B,v); refres=v-B@sol
     if not np.isfinite(sol).all(): raise ValueError('nonfinite direct solution')
     pa=a['paPerUnit'];fq=a['fPerQ'];pfull=np.zeros(N);pfull[c]=sol;fref=f0+Y@pfull[ports];rr=v-B@rec[c];r0=v-B@p0[c]
     out=dict(active=len(c),min_diag=float(diag.min()),min_rowsum=float(np.asarray(B.sum(axis=1)).min()),ref_res_max_pa=float(np.max(abs(refres/diag))*pa),ref_max_pa=float(np.max(abs(sol))*pa),ref_max_q=float(np.max(abs(fref))/fq),initial_max_pa=float(np.max(abs(p0))*pa),initial_max_q=float(np.max(np.abs(a['exactFlow']))/fq),control_error_rms_pa=float(np.sqrt(np.mean((rec[c]-sol)**2))*pa),control_error_max_pa=float(np.max(abs(rec[c]-sol))*pa),control_res_rms_pa=float(np.sqrt(np.mean((rr/diag)**2))*pa),control_res_max_pa=float(np.max(abs(rr/diag))*pa),initial_res_rms_pa=float(np.sqrt(np.mean((r0/diag)**2))*pa),control_flow_error_q=float(np.max(abs(np.array(b['exactFlow'])-fref))/fq),control_max_q=float(np.max(np.abs(b['exactFlow']))/fq),control_max_pa=float(np.max(abs(rec))*pa))
+    if jet: out.update(refRates=qref.tolist(),rateError=float(np.max(abs(qref-np.array([p['rate'] for p in ps])))))
+    elif active: out.update(refRate=qref,rateError=abs(pump['rate']-qref))
     if out['ref_res_max_pa']>1e-8: raise ValueError('direct reference residual')
     return out
 

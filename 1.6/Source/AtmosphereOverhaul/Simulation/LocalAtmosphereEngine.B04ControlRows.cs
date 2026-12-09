@@ -21,14 +21,21 @@ namespace AtmosphereOverhaul.Simulation
                 && (ordinal == 1 || ordinal == 20 || ordinal == 40);
         }
 
+        // B06 R10 control: a distinct request and evidence envelope, same read-only capture.
+        private static bool B06R10ControlSelected(int ordinal)
+        {
+            return GuardedPortRequest("B05_CONTROL_ROWS") == "v2-r10"
+                && (ordinal == 1 || ordinal == 20 || ordinal == 40);
+        }
+
         // Separate control-only request. Do not reuse the B04 candidate flag,
         // numerical envelope, relaxation policy or historical wire schema.
-        private void B05RequireControlScope(DuctNetwork net, bool after)
+        private void B05RequireControlScope(DuctNetwork net, bool after, bool r10)
         {
             string scenario = GuardedPortRequest("SCENARIO");
             bool sky = scenario == "R11Sky" || scenario == "R11Open";
             bool nozzle = scenario == "R12Inlet" || scenario == "R12Outlet" || scenario == "R12Zero";
-            DynamicNeed((sky || nozzle) && B04Field("FIXTURE", "C") && B04Field("SOLVER", "CoupledCoarse")
+            DynamicNeed((r10 ? scenario == "R10" : sky || nozzle) && B04Field("FIXTURE", "C") && B04Field("SOLVER", "CoupledCoarse")
                 && B04Field("ROOM_WIDTH", "12") && B04Field("ROOM_HEIGHT", "12")
                 && B04Field("CORRIDOR_LENGTH", "9") && B04Field("CORRIDOR_WIDTH", "1")
                 && B04Field("DUCT_PRESSURE_PA", "200") && B04Field("LOBE_PRESSURE_DIFFERENCE_PA", "200")
@@ -50,6 +57,24 @@ namespace AtmosphereOverhaul.Simulation
                 && net.Skies.Length == (sky ? 1 : 0) && nozzlePumps.Count == (nozzle ? 1 : 0),
                 "B05 control preparation");
             if (sky) DynamicNeed(net.SkyActive(0), "B05 expected active sky terminal");
+            if (r10)
+            {
+                foreach (string flag in new[]{"B05_AFFINE", "B05_JET_FAULT", "B06_PROJECTION", "DYNAMIC_PORT_PROTOCOL"})
+                    DynamicNeed(string.IsNullOrEmpty(GuardedPortRequest(flag)), "B06 R10 conflicting protocol " + flag);
+                DynamicNeed(net.Grilles.Length == 2 && net.ComponentCount == 1 && net.Fans.Length == 0
+                    && net.GrilleIsOpen(0) && net.GrilleIsOpen(1)
+                    && net.Grilles[0].Floor && net.Grilles[1].Floor
+                    && net.Grilles[0].Port == 2578 && net.Grilles[1].Port == 2585
+                    && net.F0s.Length == 2,
+                    "B06 R10 passive C response");
+                // A passive network retains grille/chain inertia across cycles.
+                // F0 is a real affine intercept, not evidence of an external source.
+                double f0 = net.F0s[0], f1 = net.F0s[1];
+                DynamicNeed(!double.IsNaN(f0) && !double.IsInfinity(f0)
+                    && !double.IsNaN(f1) && !double.IsInfinity(f1)
+                    && Math.Abs(f0 + f1) <= 1e-10 * Math.Max(1d, Math.Max(Math.Abs(f0), Math.Abs(f1))),
+                    "B06 R10 finite balanced passive intercept");
+            }
         }
 
         private void B05AppendControlExtras(StringBuilder b, DuctNetwork net)
@@ -72,7 +97,13 @@ namespace AtmosphereOverhaul.Simulation
             }
             // SkyQ at this stage is not the current FinishStep output.
             // Synchronized scenario.csv retains the actual post-Finish sky rate.
-            b.Append("],\"nozzlePaPerUnit\":"); MatrixTraceNumber(b, nozzlePaPerUnit);
+            b.Append(']');
+            B05AppendNozzleState(b);
+        }
+
+        private void B05AppendNozzleState(StringBuilder b)
+        {
+            b.Append(",\"nozzlePaPerUnit\":"); MatrixTraceNumber(b, nozzlePaPerUnit);
             b.Append(",\"nozzleAmbientPa\":"); MatrixTraceNumber(b, nozzleAmbientPa);
             b.Append(",\"nozzlePumps\":[");
             for (int k = 0; k < nozzlePumps.Count; k++)
@@ -99,9 +130,11 @@ namespace AtmosphereOverhaul.Simulation
             float[] rhs, CoupledDiagnosticRun run)
         {
             bool b05 = GuardedPortRequest("B05_CONTROL_ROWS") == "v1";
-            if (!b05 && GuardedPortRequest("B04_CONTROL_ROWS") != "v1") return;
+            bool r10 = GuardedPortRequest("B05_CONTROL_ROWS") == "v2-r10";
+            if (!b05 && !r10 && GuardedPortRequest("B04_CONTROL_ROWS") != "v1") return;
             var session = matrixTraceSolve;
-            if (session == null || !session.Enabled || !(b05 ? B05ControlSelected(session.SolvesStarted) : B04ControlSelected(session.SolvesStarted))) return;
+            if (session == null || !session.Enabled || !(r10 ? B06R10ControlSelected(session.SolvesStarted)
+                : b05 ? B05ControlSelected(session.SolvesStarted) : B04ControlSelected(session.SolvesStarted))) return;
             try
             {
                 string root = GuardedPortRequest("ROOT");
@@ -109,13 +142,13 @@ namespace AtmosphereOverhaul.Simulation
                     && mode == ExperimentalDuctSolverMode.CoupledCoarse && UseEnclosureDeflation
                     && !ExperimentalMultiAggregateBasis && !DynamicGuardedRequested && !FrozenPostSmoothActive
                     && GuardedPortRequest("OPERATION") == "run"
-                    && (b05 || (GuardedPortRequest("FIXTURE") == "B" && GuardedPortRequest("SCENARIO") == "Default"))
+                    && (b05 || r10 || (GuardedPortRequest("FIXTURE") == "B" && GuardedPortRequest("SCENARIO") == "Default"))
                     && GuardedPortRequest("PROFILE") == "Off"
                     && GuardedPortRequest("WARMUP") == "0" && GuardedPortRequest("MEASURE") == "40"
                     && GuardedPortRequest("MATRIX_TRACE") == "1" && GuardedPortRequest("GUARDED_PORT") == "0"
                     && GuardedPortRequest("B03B_LIVE") == "0" && !string.IsNullOrEmpty(root)
                     && File.Exists(Path.Combine(root, "ao-regression.marker")), "B04 control observation scope");
-                if (b05) B05RequireControlScope(net, after);
+                if (b05 || r10) B05RequireControlScope(net, after, r10);
                 else DynamicNeed(net != null && net.Prepared && net.Recorded == after && net.Skies.Length == 0
                     && nozzlePumps.Count == 0 && net.RegressionImpedanceDivisor == 1
                     && Size <= GuardedPortBlock.MaxCells, "B04 control preparation");
@@ -149,8 +182,15 @@ namespace AtmosphereOverhaul.Simulation
                 var exact = new double[net.Grilles.Length]; net.EvaluateFlows(Pressure.Read, exact, null);
                 doubles("exactFlow", exact);
                 if (after) { doubles("recordedFlow", net.FRecorded); doubles("recordedPressure", net.PortEvalUnits); }
-                if (b05) B05AppendControlExtras(b, net);
+                if (b05 || r10) B05AppendControlExtras(b, net);
                 b.Append('}');
+                if (r10)
+                {
+                    if (session.B06R10ControlRows == null) session.B06R10ControlRows = new List<string>();
+                    DynamicNeed(session.B06R10ControlRows.Count < 6, "B06 R10 observation capacity");
+                    session.B06R10ControlRows.Add(b.ToString());
+                    return;
+                }
                 if (b05)
                 {
                     if (session.B05ControlRows == null) session.B05ControlRows = new List<string>();

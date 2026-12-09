@@ -19,7 +19,7 @@ namespace AtmosphereOverhaul.Simulation
 
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
-            if (!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested) return PrepareDuctsCore(net, settings);
+            if (!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested && !B06Requested) return PrepareDuctsCore(net, settings);
             // Begin before the first Native preparation write; publish only on success.
             return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings));
         }
@@ -45,6 +45,7 @@ namespace AtmosphereOverhaul.Simulation
             net.PrepareStep(StoredPressurePa, AmbientSurfacePressurePa, Temperature.Read, VelocityX.Read, VelocityZ.Read,
                 ObstacleMask, dt, paPerUnit, fPerQ, settings.AmbientTemperatureCelsius);
             if (net.Prepared) Ducts = net;
+            if (B05Requested && B05JetTrial) B05ObserveJetPreparedThermal(net);
             return Ducts != null;
         }
 
@@ -140,6 +141,30 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // B05c-0011: read-only diagnostic for the isolated v4-jet trial. Retire
+        // with fixture-only probes; no production thermal or cadence changes.
+        private int[] b05JetThermalCells;
+        private double[] b05JetPreparedT;
+        private double[] B05JetThermalField(Func<int,double> read)
+        {
+            var values=new double[b05JetThermalCells.Length];
+            for(int i=0;i<values.Length;i++) values[i]=read(b05JetThermalCells[i]);
+            return values;
+        }
+        private void B05ObserveJetPreparedThermal(DuctNetwork net)
+        {
+            b05JetThermalCells=null; b05JetPreparedT=null;
+            if(!net.Prepared || nozzlePumps.Count==0) return;
+            int inside=nozzlePumps[0].Inlet+4;
+            if(inside<0 || inside>=Size || enclosureOf==null) return;
+            int e=enclosureOf[inside];
+            if(e<=0 || enclosureCount[e]!=35) return;
+            b05JetThermalCells=new int[35];
+            Array.Copy(enclosureCells,enclosureStart[e],b05JetThermalCells,0,35);
+            Array.Sort(b05JetThermalCells);
+            b05JetPreparedT=B05JetThermalField(c=>Temperature.Read[c]);
+        }
+
         private readonly double[][] ductFields = new double[4][];
         private readonly double[][] ductSource = new double[4][], ductOut = new double[4][];
         private readonly double[] ductSkySource = new double[4];
@@ -179,6 +204,10 @@ namespace AtmosphereOverhaul.Simulation
             ductSkySource[1] = RelativeHumidityToAbsoluteVapor(ambientT, Mathf.Clamp01(settings.AmbientRelativeHumidity), settings);
             ductSkySource[2] = 0;
             ductSkySource[3] = settings.OxygenPercent;
+            bool b05Thermal = B05JetTrial && ReferenceEquals(net,b04PendingNetwork)
+                && b05JetThermalCells!=null && b05JetPreparedT!=null;
+            double[] b05BeforeDuct = b05Thermal ? B05JetThermalField(c=>Temperature.Read[c]) : null;
+            double[] b05NodeBefore = b05Thermal ? (double[])net.NodeT.Clone() : null;
             int substeps = net.Substeps(net.ChainQ, net.GrilleQ, net.NodeAmount, dt, net.SkyQ);
             if (B03bLiveOwned) B03bTransportBeforeAdvect(net, settings, dt, substeps);
             net.Advect(ductFields, 4, ductSource, ductOut, net.ChainQ, net.GrilleQ, net.NodeAmount, dt, substeps, net.SkyQ, ductSkySource);
@@ -266,6 +295,21 @@ namespace AtmosphereOverhaul.Simulation
                 VelocityZ.Read[c] += impulse.y;
             }
             net.Publish();
+            if(b05Thermal)
+            {
+                var b=B04Header("ao.b04.jet-thermal.v1",b04PendingOrdinal).Append(",\"generation\":").Append(b04PendingGeneration);
+                B04IntArray(b,"cells",b05JetThermalCells);
+                B04DoubleArray(b,"preparedT",b05JetPreparedT);
+                B04DoubleArray(b,"beforeDuctT",b05BeforeDuct);
+                B04DoubleArray(b,"afterDuctT",B05JetThermalField(c=>Temperature.Read[c]));
+                B04DoubleArray(b,"nodeBeforeT",b05NodeBefore); B04DoubleArray(b,"nodeAfterT",net.NodeT);
+                B04Vector(b,"portCells",m,g=>net.Grilles[g].Port);
+                B04Vector(b,"sourceT",m,g=>ductSource[0][g]); B04Vector(b,"outTemperatureContent",m,g=>ductOut[0][g]);
+                B04Vector(b,"grilleQ",m,g=>net.GrilleQ[g]); B04Number(b,"dt",dt);
+                B04Number(b,"ambientT",ambientT);
+                GuardedWriteEvidence(B04Path("jet-thermal",b04PendingOrdinal),b.Append('}').ToString());
+                b05JetThermalCells=null; b05JetPreparedT=null;
+            }
             return substeps;
             }
         }

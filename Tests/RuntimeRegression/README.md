@@ -572,7 +572,7 @@ normal save. The detached manufactured Native probe is retired; its inspector
 and synthetic controls are historical offline tools, not a runnable Native mode.
 The `B03B_MANUFACTURED` protocol field is reserved and explicitly set to zero.
 
-### Current B03b commands (bounded closure)
+### Historical B03b commands (bounded closure)
 
 Use the [B04 handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
 for the exact fixture identity, build checks, managed/Python suites and modes.
@@ -593,8 +593,19 @@ carrier, not the actual numerical method; do not pass its historical v1/v2
 flags to an arbitrary map or reuse them for R11/R12. R09 Legacy is historical
 0010a evidence; B04 active reference and rollback readers are retained in
 `inspect_b04_candidate.py`, `audit_b04d_reference.py`, `check_b04_rollback.py`.
-Powered weighted qualification is owner-deferred; B05 must establish a separate
-explicit protocol. Keep old B03b collector pins unchanged.
+Powered weighted qualification is owner-deferred; B05/B06 use separate
+explicit protocols. Keep old B03b collector pins unchanged.
+
+## Current Phase 3.5-B06 maintenance
+
+Use the [current handoff](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [gate/layout review](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
+`RhsOnly` remains an explicit isolated carrier, not production selection.
+Retain B05/B06 independent readers and historical schemas. B06 actual
+coefficient projection, R10 and vent aggregation, temporal compatibility and
+manufactured group-cap rollback have bounded evidence; high pressure and long
+fan are OPEN/HOLD. `test_phase35_b_layout.py` checks evidence partial ownership;
+actual RW17 build and layout smoke are separate from source-linked tests.
 
 ## Phase 3.5-A/C retained regression entry points
 

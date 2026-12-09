@@ -5,7 +5,7 @@ import math
 from collections import Counter
 from inspect_matrix_trace import inspect as inspect_matrix, finite, norm
 
-SCENARIOS = ('R09', 'R10', 'R11Sky', 'R11Open', 'R12Inlet', 'R12Outlet', 'R12Zero')
+SCENARIOS = ('R09', 'R10', 'R11Sky', 'R11Open', 'R12Inlet', 'R12Outlet', 'R12Zero', 'R12Jet')
 NO_ELIGIBLE = ('R11Open', 'R12Inlet', 'R12Outlet', 'R12Zero')
 PROJECTED_NOISE_FLOOR = 1e-6  # existing matrix trace / advanced residual gate
 COARSE_STATUSES = ('Accepted', 'AlreadyConverged', 'Skipped', 'Rejected', 'Error')
@@ -173,6 +173,13 @@ def verify_advanced(directory,run,fixture,regions,ticks,evidence):
     if seen!={(i,l) for i in range(n+1) for l in regions}: errors.append('thermo coverage mismatch')
     if scenario=='R09':
         if any(abs(float(r['standardVolumeFlow']))>1e-9 for r in rows(directory/'flows.csv')): errors.append('inactive grille flow is nonzero')
+    elif scenario=='R12Jet':
+        from inspect_b05_jet import verify
+        verify(directory, run, fixture, ticks)
+    elif run.get('b06R10Affine', False):
+        if scenario!='R10' or not run.get('b05Affine', False): return errors+['invalid R10 affine protocol']
+        from inspect_b06_r10_candidate import check
+        check(directory.parent, reference=False)
     elif run.get('b05Affine', False):
         # New affine execution has no old lagged coarse correction trace.
         # Keep the common topology, thermodynamic and numerical window checks;

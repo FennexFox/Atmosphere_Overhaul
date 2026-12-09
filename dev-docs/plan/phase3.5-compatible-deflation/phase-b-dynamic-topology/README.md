@@ -1,6 +1,6 @@
 # Phase 3.5-B — dynamic topology
 
-**Current status (B05b-0006, 2026-12-08):** B05a/b bounded SOR24 accepted; 0004 Open 40/40 and reference 3/3 PASS, 0005 same-binary Sky/R05 80/80 and reference 9/9 PASS. Commit the reviewed unit, then B05c pressure-only R12 and limited real Jet compatibility. See [closure and B05c entry](63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry). Actual changing affine epoch, B05c/B06/D and general-map acceptance remain OPEN; Legacy default.
+**Current status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
 
 Historical 0017: [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
 
@@ -27,7 +27,7 @@ Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
 SOR24 and WeightedJacobi23 bounded B03b PASS. B04 v2 fixed165 SOR24 bounded numerical/trajectory and injected rollback PASS; weighted powered qualification HOLD; B05/B06 NOT RUN, C closed and Legacy
 default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
 [B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
-For current instructions use [63](63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) and [61](61-b05-implementation-review.md); [59](59-b04-closure-and-b05-handoff.md) retains the B04 scope contract; [58](58-b04d-sor-acceptance-and-handoff.md) retains the 0017 evidence. The following numbered entries are historical experiments, not next-action commands. No production authorization.
+For current instructions use [81](81-b06-repository-audit-and-evidence-layout.md), [80](80-b06-preclosure-audit.md) and [79](79-b06-aggregate-overflow.md); historical bounded temporal trial [78](78-b06-r10-temporal.md), [77](77-b06-joint-aggregate-assembly.md), [76](76-b06-long-fan-affine.md), [75](75-b06-remaining-controls.md) and [74](74-b06-b-vent-aggregate.md); [63](63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) and [61](61-b05-implementation-review.md) are historical B05 contracts; [59](59-b04-closure-and-b05-handoff.md) retains the B04 scope contract; [58](58-b04d-sor-acceptance-and-handoff.md) retains the 0017 evidence. The following numbered entries are historical experiments, not next-action commands. No production authorization.
 See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
 
 **B04a static audit accepted:** [topology lifecycle and preparation identity](47-b04a-topology-lifecycle-audit.md).
@@ -261,3 +261,7 @@ safety design before full-cycle baseline; C closed, relocation deferred.
 - [44 — Technical summary](44-b03b-technical-summary.md): implemented equations, transaction ownership, call graph, restrictions and residual gaps.
 - [45 — B04 handoff](45-b04-handoff.md): standalone next-agent start guide, commands, acceptance and non-goals.
 - [46 — Documentation and cleanup audit](46-b03b-document-audit.md): repository-wide inventory and dispositions.
+
+**0011a review / 0012 next:** 0011a real Jet candidate completed 40/40; independent references 3/3 PASS, terminal law PASS; local grille cooling and flow screens FAIL, no owner rejection; numerical coupling retained, physical HOLD. 0012 bounded first-solve real-pump rollback (AfterUpdate/AfterRecord) NOT RUN. Changing actual affine face/beta epoch and matched physical comparison remain OPEN. [Trial contract](65-b05c-real-jet-affine-trial.md). Cadence debt remains open.
+
+**0012a review / 0013 next:** both real-pump first-solve rollback arms PASS. Numerical and thermal/flow dispositions of 0011a unchanged. Selected coefficient/RHS evidence and one nominal R12Inlet control are next, NOT RUN. Actual nontrivial atmospheric epoch still OPEN by B06; no closure or production approval. See [65](65-b05c-real-jet-affine-trial.md).

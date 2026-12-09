@@ -1,12 +1,14 @@
 # Duct pressure coupling — development roadmap
 
-Status snapshot: 2026-12-08, Phase 3.5-B04 scoped SOR24 closure reviewed (0019).
-Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
-and [B04 closure / B05 entry](phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
-E4, bounded C, B01/B02/B03a and bounded B03b are closed. B04 inter-step SOR24
-and Native rollback accepted; powered/dynamic WeightedJacobi23 owner-deferred.
-Actual changing affine epoch gate remains open, due by B06. B05/B06/D not run;
-B05a begins after the reviewed closure commit and build identity refresh. Legacy remains default.
+Status snapshot: 2026-12-09, Phase 3.5-B06 engineering evidence through 0017,
+0019 layout smoke accepted (bounded); 0020 engineering checkpoint pending. Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [bounded checkpoint and next decision](phase3.5-compatible-deflation/phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md).
+E4, bounded C, B01/B02/B03a/B03b and scoped B04 SOR24 are closed. B05/B06
+bounded affine coupling, actual passive coefficient change, R10/vent convergence,
+temporal lifecycle and manufactured group-cap rollback are accepted in their
+specified scopes. R01 admission, long fan/energy, general admission, integrated
+A/B and physical accounting remain OPEN/HOLD. Powered/dynamic WeightedJacobi23
+is owner-deferred. Legacy remains default; Phase 4/5 blocked.
 
 Historical Phase 2 review: Phase 2 PR #1 merged into `develop` at
 `f46bc2013edd7182094cce39f3a6e3184e088c13`; review follow-up `a592cbe0987fd58bcde69673d6852c8119452deb`
@@ -31,7 +33,7 @@ compatibility precede production optimization.
 | [1 — Native performance instrumentation](phase1-native-performance/00-master-plan.md) | Original solver instrumentation and benchmark protocol | Implemented; controlled legacy comparison remains to be run |
 | [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | Merged; native C# harness 7/7 passed; Phase 2 gate complete |
 | [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Phase 3 evidence collection complete on 1.7 (bounded results, FAIL/NOT RUN retained); [closure](phase3-runtime-regression/06-validation-closure.md); Phase 3.5 open, not release-ready |
-| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | In progress: A bounded investigations and E4 complete; C closed; B03b and B04 scoped SOR24 closure; powered weighted HOLD deferred, actual affine epoch gate open; B05/B06 and D outstanding |
+| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | In progress: A bounded investigations and E4 complete; C closed; B03b and B04 scoped SOR24 closure; bounded B05/B06 numerical evidence reviewed; powered weighted HOLD deferred; original integrated B/A/D gates OPEN |
 | [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Blocked pending numerical acceptance; E4 priorities recorded |
 | [5 — Final verification and upstream review](phase5-upstream-review/00-master-plan.md) | Candidate validation, documentation, proposed PR | Planned; explicit review required |
 

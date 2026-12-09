@@ -114,8 +114,22 @@ def inspect_request(run, launch):
             errors.append('launcher request mismatch: ' + request_key)
     if run.get('scenario', 'Default') != launch.get('scenario', 'Default'):
         errors.append('launcher scenario mismatch')
+    if run.get('b06VentAffine') != launch.get('b06VentAffine'):
+        errors.append('launcher B06 vent affine request mismatch')
     if run.get('b05Affine', False) != launch.get('b05Affine', False):
         errors.append('launcher B05 affine request mismatch')
+    if run.get('b06R10Affine', False) != launch.get('b06R10Affine', False):
+        errors.append('launcher B06 R10 affine request mismatch')
+    if run.get('b06R10Aggregate', False) != launch.get('b06R10Aggregate', False):
+        errors.append('launcher B06 R10 aggregate request mismatch')
+    if run.get('b06R10Aggregate', False) and not run.get('b06R10Affine', False):
+        errors.append('R10 aggregate outside affine request')
+    if run.get('b05Zero', False) != launch.get('b05Zero', False):
+        errors.append('launcher B05 zero request mismatch')
+    if run.get('b05Jet', False) != launch.get('b05Jet', False):
+        errors.append('launcher B05 real Jet request mismatch')
+    if run.get('b05Positive', False) != launch.get('b05Positive', False):
+        errors.append('launcher B05 positive request mismatch')
     if run['assemblyMvid'].lower() != launch['assemblyMvid'].lower():
         errors.append('launcher MVID mismatch')
     return errors
