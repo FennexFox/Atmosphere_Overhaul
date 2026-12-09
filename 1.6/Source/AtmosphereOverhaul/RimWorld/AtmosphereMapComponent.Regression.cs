@@ -19,7 +19,7 @@ namespace AtmosphereOverhaul.RimWorld
         private RegressionRun regressionRun;
         private bool regressionLastCycleSucceeded;
 
-        // Isolated R10 pilot only. DoSingleTick is withheld, not blocked on
+        // Isolated bounded pacing trials only. DoSingleTick is withheld, not blocked on
         // a worker. No simulation handle is consumed or replaced here.
         private bool b07bPaced;
         private static bool b07bQuarantined;
@@ -181,19 +181,22 @@ namespace AtmosphereOverhaul.RimWorld
             if (request == "" || request == "Off") return;
             bool affine = solver == ExperimentalDuctSolverMode.RhsOnly;
             bool jet = fixtureScenario == "R12Jet";
+            bool fanLong = fixtureScenario == "Default" && autoFixture.Name == "B"
+                && B07bRequest("B04_AFFINE") == "v3-b06-vent" && B07bRequest("B04_ARM") == "FanLong";
+            B07bNeed(!fanLong || (affine && (accounting == "" || accounting == "Off")), "FanLong pacing is candidate only, without SelectedV1");
             B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
             B07bNeed(request == "PreTickV1" && replay && RegressionAutoload.ReplayLoadReturned
-                && B07bRequest("OPERATION") == "run" && autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)
+                && B07bRequest("OPERATION") == "run" && (fanLong || (autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
                 && autoFixture.DuctPressurePa == 200 && autoFixture.LobePressureDifferencePa == 200
-                && string.Equals(B07bRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == 40
-                && B07bRequest("B05_AFFINE") == (affine ? (jet ? "v4-jet" : "v6-r10-aggregate") : "")
+                && string.Equals(B07bRequest("BASE_SHA256"), fanLong ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : 40)
+                && B07bRequest("B05_AFFINE") == (affine && !fanLong ? (jet ? "v4-jet" : "v6-r10-aggregate") : "")
                 && B07bRequest("MATRIX_TRACE") == (affine || jet ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
-                && B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0"
+                && B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0"
                 && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
                 && B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1"
                 && regressionJacobiSweeps == 0 && B07bRequest("STIFFNESS_DIVISOR") == "0"
@@ -204,7 +207,8 @@ namespace AtmosphereOverhaul.RimWorld
                 "C_BASE_SWEEP", "GUARDED_PORT", "B03B_OBSERVE", "B03B_MANUFACTURED", "B03B_LIVE", "B03B_TRANSPORT",
                 "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT", "B06_AGGREGATE_OVERFLOW" })
                 B07bNeed(B07bRequest(flag) == "0", "conflicting flag " + flag);
-            foreach (string flag in new[] { "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_CONTROL_ROWS", "B06_PROJECTION", "B05_JET_FAULT" })
+            B07bNeed(fanLong || (B07bRequest("B04_AFFINE") == "" && B07bRequest("B04_ARM") == ""), "conflicting affine protocol");
+            foreach (string flag in new[] { "B04_FAULT", "B04_CONTROL_ROWS", "B06_PROJECTION", "B05_JET_FAULT" })
                 B07bNeed(B07bRequest(flag) == "", "conflicting protocol " + flag);
             B07bNeed(simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
                 && !gasManager.HasPendingDuctGas && regressionOwner == null, "nonidle arm");

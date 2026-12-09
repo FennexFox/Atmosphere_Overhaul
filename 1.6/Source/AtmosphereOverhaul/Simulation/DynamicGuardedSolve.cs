@@ -59,6 +59,7 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=Copy(a.InitialFlow), PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
+                DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
                 CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g)),
                 AdditionalBlockCells=Copy(a.AdditionalBlockCells)
             };
@@ -74,6 +75,7 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=a.InitialFlow, PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
+                DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
                 CoarseGroups=coarse?a.CoarseGroups:null, AdditionalBlockCells=a.AdditionalBlockCells, Evaluate=evaluate
             };
         }

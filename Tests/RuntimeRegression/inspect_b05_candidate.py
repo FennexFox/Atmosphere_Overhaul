@@ -20,6 +20,8 @@ def rows(p):
 def check_frames(s,count,flow_limit=20):
     need(s['coarse'] is bool(count),'coarse policy')
     need([x[0] for x in s['updates']]==[4,8,12,16,20,23],'update schedule')
+    port_floor=s.get('portStoreFloorDiscard',False)
+    need(port_floor is False or (port_floor is True and s.get('arm')=='FanLong' and s.get('protocol')=='b06-vent-v3-fan-long' and not s.get('blockCells')),'port store-floor scope')
     epoch=1; updates={x[0]:x for x in s['updates']}; frames=s['frames']
     need([f['sweep'] for f in frames]==list(range(1,25)),'sweep coverage')
     for f in frames:
@@ -31,11 +33,11 @@ def check_frames(s,count,flow_limit=20):
             need(f['coarse'] and f['residualGuard'] is False and f.get('coarseUnchanged') is True and finite(f.get('coarseSkippedEnergyUpper')) and f['coarseSkippedEnergyUpper']>0 and f.get('coarseEnergyUpper') is None,'discarded coarse trial')
         block_skip_keys=('blockSkippedEnergyUpper','blockSkipResidualBefore','blockSkipResidualTrial','blockSkipResidualFloor','blockUnchanged')
         if any(k in f for k in block_skip_keys):
-            need(bool(s.get('blockCells')) and f['residualGuard'] is False and f.get('blockUnchanged') is True
+            need((bool(s.get('blockCells')) or port_floor is True) and f['residualGuard'] is False and f.get('blockUnchanged') is True
                  and f['blockEnergyUpper']==0 and finite(f.get('blockSkippedEnergyUpper')) and f['blockSkippedEnergyUpper']>0
                  and all(finite(f.get(k)) for k in block_skip_keys[1:4])
                  and 0<=f['blockSkipResidualBefore']<=f['blockSkipResidualFloor']
-                 and 0<=f['blockSkipResidualTrial']<=f['blockSkipResidualFloor'],'discarded extended block trial')
+                 and 0<=f['blockSkipResidualTrial']<=f['blockSkipResidualFloor'],'discarded eligible block trial')
         for k in ('block','coarse') if f['coarse'] else ('block',):
             if k=='coarse' and skipped: continue
             if f['residualGuard']:

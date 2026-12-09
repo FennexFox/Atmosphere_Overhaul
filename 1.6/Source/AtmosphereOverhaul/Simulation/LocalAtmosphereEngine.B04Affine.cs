@@ -433,7 +433,8 @@ namespace AtmosphereOverhaul.Simulation
                 require(); DynamicCheckChoke(beta);
                 var input=new GuardedPortBlock.Input {Width=Width,Height=Height,Sweeps=iterations,Pressure=Pressure.Read,
                     Mask=ObstacleMask,Alpha=alpha,Beta=beta,Pn=pn,Rhs=effectiveRhs,X=FaceOpenX,Z=FaceOpenZ,Omega=omega,
-                    CoarseGroups=groups,AdditionalBlockCells=extraBlock,PressureLimitPa=pressureLimit,FlowLimitQ=flowLimit};
+                    CoarseGroups=groups,AdditionalBlockCells=extraBlock,PressureLimitPa=pressureLimit,FlowLimitQ=flowLimit,
+                    DiscardPortStoreFloorTrial=B06FanLongTrial && B04Field("B07B_PACING","PreTickV1")};
                 if(realJet)
                 {
                     jetRate=B05JetRates(input,response,jetPumps,Pressure.Read,rhs);jetRates.Add(jetRate);

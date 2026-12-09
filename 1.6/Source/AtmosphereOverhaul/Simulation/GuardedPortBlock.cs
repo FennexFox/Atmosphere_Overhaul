@@ -28,6 +28,8 @@ namespace AtmosphereOverhaul.Simulation
             // R14: certify the combined represented operator instead of
             // requiring Y alone to have an exactly nonnegative rounded row sum.
             internal bool CertifyCombinedDominance;
+            // Opt-in only for the paced FanLong numerical recovery.
+            internal bool DiscardPortStoreFloorTrial;
             // Optional existing native closed-component basis; only bounded R14 replay uses it.
             internal int[][] CoarseGroups;
             // Native EvaluateFlows is observational (writes only the supplied output).
@@ -448,6 +450,7 @@ namespace AtmosphereOverhaul.Simulation
             long stamp=TimingStamp(timing);
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
             Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
+            Need(!a.DiscardPortStoreFloorTrial || (affine && a.AdditionalBlockCells==null),"port store-floor policy");
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
@@ -603,34 +606,47 @@ namespace AtmosphereOverhaul.Simulation
                 if(!approximate)
                 {
                     Need(Finite(e.Hi),"nonfinite stored block energy");
-                    if(e.Hi>0 && a.AdditionalBlockCells!=null)
+                    if(e.Hi>0 && (a.AdditionalBlockCells!=null || a.DiscardPortStoreFloorTrial))
                     {
-                        // Only discard a finite extended-block proposal if BOTH
+                        // Only discard a finite explicitly eligible block proposal if BOTH
                         // old and proposed local rows are already at the existing
                         // binary32 storage floor. Do not publish an ascent or
                         // silently skip a material unresolved block residual.
                         var groups=Array.ConvertAll(result.Cells,c=>new[]{c});
                         double s0,s1;
                         double before=LocalResidual(a,p,groups,out s0);
-                        for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
-                        Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
-                        double trial=LocalResidual(a,p,groups,out s1);
+                        double trial;
+                        try
+                        {
+                            for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
+                            Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                            trial=LocalResidual(a,p,groups,out s1);
+                        }
+                        finally
+                        {
+                            for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.Before[i];
+                        }
                         double floor=(8d/16777216d)*Math.Max(s0,s1);
-                        Need(Finite(floor)&&before<=floor&&trial<=floor,
-                            "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
-                            +" energyUpper="+e.Hi.ToString("R",CultureInfo.InvariantCulture)
-                            +" residualBefore="+before.ToString("R",CultureInfo.InvariantCulture)
-                            +" residualTrial="+trial.ToString("R",CultureInfo.InvariantCulture)
-                            +" storeFloor="+floor.ToString("R",CultureInfo.InvariantCulture));
-                        for(int i=0;i<m;i++)p[result.Cells[i]]=(float)(frame.After[i]=frame.Before[i]);
-                        frame.BlockSkippedEnergy=true;
-                        frame.BlockSkippedEnergyUpper=e.Hi;
-                        frame.BlockSkipResidualBefore=before;
-                        frame.BlockSkipResidualTrial=trial;
-                        frame.BlockSkipResidualFloor=floor;
-                        frame.EnergyUpper=0d; // exact unchanged store
+                        bool atFloor=Finite(floor)&&before<=floor&&trial<=floor;
+                        if(a.AdditionalBlockCells!=null)
+                            Need(atFloor,
+                                "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
+                                +" energyUpper="+e.Hi.ToString("R",CultureInfo.InvariantCulture)
+                                +" residualBefore="+before.ToString("R",CultureInfo.InvariantCulture)
+                                +" residualTrial="+trial.ToString("R",CultureInfo.InvariantCulture)
+                                +" storeFloor="+floor.ToString("R",CultureInfo.InvariantCulture));
+                        if(atFloor)
+                        {
+                            for(int i=0;i<m;i++)frame.After[i]=frame.Before[i];
+                            frame.BlockSkippedEnergy=true;
+                            frame.BlockSkippedEnergyUpper=e.Hi;
+                            frame.BlockSkipResidualBefore=before;
+                            frame.BlockSkipResidualTrial=trial;
+                            frame.BlockSkipResidualFloor=floor;
+                            frame.EnergyUpper=0d; // exact unchanged store
+                        }
                     }
-                    else
+                    if(!frame.BlockSkippedEnergy)
                     {
                         if(affine && e.Hi>0)
                         {

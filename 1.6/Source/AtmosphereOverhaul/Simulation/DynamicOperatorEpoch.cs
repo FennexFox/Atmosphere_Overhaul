@@ -41,7 +41,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int[][] Groups;
             internal long AirStamp, DuctPrepareSerial;
             internal double PaPerUnit, FPerQ, PressureLimitPa, FlowLimitQ;
-            internal bool CertifyCombinedDominance;
+            internal bool CertifyCombinedDominance, DiscardPortStoreFloorTrial;
         }
 
         private Snapshot current;
@@ -87,7 +87,8 @@ namespace AtmosphereOverhaul.Simulation
                 GrilleOpen = Copy(t.GrilleOpen, m, "grille open"),
                 AirStamp = t.AirStamp, DuctPrepareSerial = t.DuctPrepareSerial,
                 PaPerUnit = a.PaPerUnit, FPerQ = a.FPerQ, PressureLimitPa = a.PressureLimitPa,
-                FlowLimitQ = a.FlowLimitQ, CertifyCombinedDominance = a.CertifyCombinedDominance
+                FlowLimitQ = a.FlowLimitQ, CertifyCombinedDominance = a.CertifyCombinedDominance,
+                DiscardPortStoreFloorTrial = a.DiscardPortStoreFloorTrial
             };
             foreach (int p in s.Ports) Need(p >= 0 && p < n, "port index");
             foreach (double v in s.Y) Need(Finite(v), "Y nonfinite");
@@ -150,7 +151,8 @@ namespace AtmosphereOverhaul.Simulation
                 !Same(a.GrilleComponents,b.GrilleComponents) || !Same(a.GrilleOpen,b.GrilleOpen)) c |= Change.Topology;
             if (!Same(a.Omega,b.Omega) || a.JacobiWeight != b.JacobiWeight) c |= Change.Relaxation;
             if (a.PaPerUnit != b.PaPerUnit || a.FPerQ != b.FPerQ || a.PressureLimitPa != b.PressureLimitPa ||
-                a.FlowLimitQ != b.FlowLimitQ || a.CertifyCombinedDominance != b.CertifyCombinedDominance) c |= Change.Configuration;
+                a.FlowLimitQ != b.FlowLimitQ || a.CertifyCombinedDominance != b.CertifyCombinedDominance ||
+                a.DiscardPortStoreFloorTrial != b.DiscardPortStoreFloorTrial) c |= Change.Configuration;
             return c;
         }
 

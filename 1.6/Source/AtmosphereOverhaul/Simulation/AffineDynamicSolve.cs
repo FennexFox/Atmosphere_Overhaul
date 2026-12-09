@@ -147,6 +147,7 @@ namespace AtmosphereOverhaul.Simulation
                 CoarseGroups=atmosphere.CoarseGroups,AdditionalBlockCells=atmosphere.AdditionalBlockCells,PressureLimitPa=atmosphere.PressureLimitPa,
                 FlowLimitQ=atmosphere.FlowLimitQ,Ports=layout.Ports,Y=layout.Y,F0=layout.F0,
                 PaPerUnit=layout.PaPerUnit,FPerQ=layout.FPerQ,CertifyCombinedDominance=true,
+                DiscardPortStoreFloorTrial=atmosphere.DiscardPortStoreFloorTrial,
                 InitialFlow=layout.ProjectFlows(initialFullFlow)
             };
             var open=new bool[layout.Ports.Length];for(int i=0;i<open.Length;i++)open[i]=true;

@@ -33,6 +33,20 @@ class Candidate(unittest.TestCase):
         with self.assertRaises(ValueError):check_frames(s,1)
         f['blockUnchanged']=True;del s['blockCells']
         with self.assertRaises(ValueError):check_frames(s,1)
+    def test_port_store_floor_discard_scope(self):
+        s=frames(); s.update(portStoreFloorDiscard=True,arm='FanLong',protocol='b06-vent-v3-fan-long')
+        f=s['frames'][0]; f.update(blockEnergyUpper=0,blockSkippedEnergyUpper=1e-15,blockSkipResidualBefore=1e-8,
+                 blockSkipResidualTrial=2e-8,blockSkipResidualFloor=1e-7,blockUnchanged=True)
+        self.assertEqual(check_frames(s,1),1)
+        for key,bad in [('portStoreFloorDiscard',False),('arm','Closed'),('protocol','b06-vent-v1'),('blockCells',[6,7])]:
+            old=s.get(key);s[key]=bad
+            with self.assertRaises(ValueError):check_frames(s,1)
+            if old is None:del s[key]
+            else:s[key]=old
+        f['blockSkipResidualTrial']=2e-7
+        with self.assertRaises(ValueError):check_frames(s,1)
+        f['blockSkipResidualTrial']=2e-8;f['blockEnergyUpper']=1e-15
+        with self.assertRaises(ValueError):check_frames(s,1)
     def test_hard_cap(self):
         s=frames();s['frames'][0]['maxQ']=20.01
         with self.assertRaises(ValueError):check_frames(s,1)

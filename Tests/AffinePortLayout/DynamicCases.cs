@@ -208,7 +208,7 @@ internal static partial class Cases
     }
     // Actual binary32 stores of a symmetric 2-cell principal block can
     // increase energy at the representation floor. The ordinary port-only
-    // contract still rejects; the optional extended block discards the trial.
+    // default contract still rejects; explicitly opted-in ordinary affine or extended block may discard.
     private static void ExtendedBlockStoreFloor()
     {
         var a=new Input {Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],
@@ -224,6 +224,21 @@ internal static partial class Cases
             "extended block store-floor no-op");
         a.AdditionalBlockCells=null;a.Ports=new[]{6,7};a.Y=new double[2,2];a.F0=new double[2];a.InitialFlow=new double[2];
         Reject(()=>GuardedPortBlock.SolveAffine(a),"uncertified stored block energy");
+        a.DiscardPortStoreFloorTrial=true;
+        var recovered=GuardedPortBlock.SolveAffine(a);var rf=recovered.Frames[0];
+        Check(rf.BlockSkippedEnergy && rf.BlockSkippedEnergyUpper>0 && rf.EnergyUpper==0
+            && rf.Before.SequenceEqual(rf.After) && recovered.Pressure.SequenceEqual(a.Pressure)
+            && rf.BlockSkipResidualBefore<=rf.BlockSkipResidualFloor && rf.BlockSkipResidualTrial<=rf.BlockSkipResidualFloor,
+            "opt-in ordinary port store-floor no-op");
+        Reject(()=>GuardedPortBlock.Solve(a),"port store-floor policy");
+        a.AdditionalBlockCells=new[]{11};Reject(()=>GuardedPortBlock.SolveAffine(a),"port store-floor policy");
+        a.AdditionalBlockCells=null;
+        var topology=new Topology{AirStamp=2,DuctPrepareSerial=1,GrilleComponents=new[]{0,0},GrilleOpen=new[]{true,true}};
+        var epoch=new DynamicOperatorEpoch();epoch.Observe(a,topology);var lease=epoch.Current;
+        a.DiscardPortStoreFloorTrial=false;
+        Reject(()=>epoch.RequireCurrent(lease,a,topology),"unobserved operator change");
+        Check(epoch.Observe(a,topology)==Change.Configuration,"port floor policy epoch");
+        Console.WriteLine("B08 ordinary port store-floor policy PASS");
     }
     // Shared-inlet response: exact three-cell principal block with nonzero
     // affine forcing. B=[[5,-3,-1],[-3,4,0],[-1,0,2]], p0=[1,2,3].

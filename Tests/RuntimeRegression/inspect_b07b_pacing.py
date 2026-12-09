@@ -15,13 +15,14 @@ def read_rows(path):
         return list(csv.DictReader(f))
 
 
-def validate_ticks(ticks, cycles, arm, end):
+def validate_ticks(ticks, cycles, arm, end, count=40):
+    need(count in (40,350), "unsupported pacing length")
     expected = list(range(arm, end))
     need([int(x['beforeTick']) for x in ticks] == expected, 'pre-tick coverage')
-    need(len(cycles) == 40 and [int(x['cycle']) for x in cycles] == list(range(1, 41)), 'cycle coverage')
+    need(len(cycles) == count and [int(x['cycle']) for x in cycles] == list(range(1, count+1)), 'cycle coverage')
     launches = [int(x['launchTick']) for x in cycles]
     syncs = [int(x['syncTick']) for x in cycles]
-    need(launches == list(range(launches[0], launches[0]+240, 6)), 'launch spacing')
+    need(launches == list(range(launches[0], launches[0]+6*count, 6)), 'launch spacing')
     need(arm < launches[0] <= arm+6 and syncs == [t+1 for t in launches] and syncs[-1] == end, 'sync timing')
     need([int(x['beforeTick']) for x in ticks if x['localCompleted']=='1'] == launches, 'local handle coverage')
     for row in ticks:
@@ -32,7 +33,7 @@ def validate_ticks(ticks, cycles, arm, end):
     for row in cycles:
         need(int(row['elapsedTicks']) == 6 and row['pendingDuctGasAfterSync']=='0', 'elapsed/queue')
         need(all(math.isfinite(float(row[k])) for k in keys) and abs(float(row['dt'])-.2) < 1e-7, 'settings')
-    return dict(armTick=arm,endTick=end,launchTicks=launches,syncTicks=syncs,producerTicks=240,
+    return dict(armTick=arm,endTick=end,launchTicks=launches,syncTicks=syncs,producerTicks=6*count,
                 gasCompletedBeforeTicks=[int(x['beforeTick']) for x in ticks if x['gasCompleted']=='1'],
                 pendingDuctGasBeforeTicks=[int(x['beforeTick']) for x in ticks if x['pendingDuctGas']=='1'],
                 observedLaunchSettings=[[float(x[k]) for k in keys] for x in cycles],

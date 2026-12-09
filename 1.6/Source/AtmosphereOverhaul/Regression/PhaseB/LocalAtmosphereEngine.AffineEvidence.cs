@@ -188,6 +188,11 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 b.Append(']');
             }
+            if(answer.Solve.Final.DiscardPortStoreFloorTrial)
+            {
+                B04Need(B06FanLongTrial && B04Field("B07B_PACING","PreTickV1") && answer.Solve.Final.AdditionalBlockCells==null,"port store-floor evidence scope");
+                b.Append(",\"portStoreFloorDiscard\":true");
+            }
             if(answer.Solve.Final.AdditionalBlockCells!=null)
             {
                 int[] block=answer.Solve.Windows[0].Solve.Cells;
@@ -218,10 +223,11 @@ namespace AtmosphereOverhaul.Simulation
                 B04Number(b,"blockEnergyUpper",f.EnergyUpper);
                 if(f.BlockSkippedEnergy)
                 {
-                    B04Need(B05Trial && answer.Solve.Final.AdditionalBlockCells!=null && !f.ResidualGuardUsed
+                    B04Need(((B05Trial && answer.Solve.Final.AdditionalBlockCells!=null) ||
+                        (B06FanLongTrial && answer.Solve.Final.DiscardPortStoreFloorTrial)) && !f.ResidualGuardUsed
                         && f.EnergyUpper==0d && f.BlockSkippedEnergyUpper>0d
                         && f.BlockSkipResidualBefore<=f.BlockSkipResidualFloor && f.BlockSkipResidualTrial<=f.BlockSkipResidualFloor
-                        && GuardedSame(f.Before,f.After),"extended block skip classification");
+                        && GuardedSame(f.Before,f.After),"eligible block skip classification");
                     B04Number(b,"blockSkippedEnergyUpper",f.BlockSkippedEnergyUpper);
                     B04Number(b,"blockSkipResidualBefore",f.BlockSkipResidualBefore);
                     B04Number(b,"blockSkipResidualTrial",f.BlockSkipResidualTrial);

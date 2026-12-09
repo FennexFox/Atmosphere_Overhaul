@@ -51,3 +51,13 @@ class PacingCases(unittest.TestCase):
     def test_nonfinite(self):
         a,b=self.fixture(); b[2]['ambientWindX']='NaN'
         with self.assertRaises(ValueError): validate_ticks(a,b,1,241)
+
+    def test_fanlong_count(self):
+        a,b=self.fixture()
+        for i in range(41,351):
+            row=dict(b[-1],cycle=str(i),launchTick=str(6*i),syncTick=str(6*i+1)); b.append(row)
+        for t in range(241,2101):
+            a.append(dict(a[-1],beforeTick=str(t),localCompleted=str(int(t%6==0))))
+        self.assertEqual(validate_ticks(a,b,1,2101,count=350)['producerTicks'],2100)
+        with self.assertRaises(ValueError): validate_ticks(a,b,1,2101)
+        with self.assertRaises(ValueError): validate_ticks(a,b[:-1],1,2101,count=350)
