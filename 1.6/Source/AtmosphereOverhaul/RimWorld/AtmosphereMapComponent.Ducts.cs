@@ -418,6 +418,7 @@ namespace AtmosphereOverhaul.RimWorld
                 record.PortAbs[g] = (uint)c < (uint)engine.Size ? Math.Max(1000f, ambient + engine.StoredPressureAt(c)) : DuctNetwork.Pstd;
             }
             lock (net.GasLock) net.PendingGas.Add(record);
+            B07bAuditEnqueue(record);
             engine.B04CaptureQueuedTransport(net, substeps);
         }
 

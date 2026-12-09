@@ -623,3 +623,12 @@ records the evidence and the CoupledPressure harness-only fix.
 ### B07a bounded R10 timing (diagnostic only)
 
 See `dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md`. `-B07Timing Summary` records pressure setup/dispatch/finish for the exact C-v1 R10 40-cycle protocol. `Detailed` is affine-only and adds sequential spans and nested epoch timing. Existing evidence and numerical gates remain active. `b07-timing.csv` at the isolated root is separate from historical schemas. Never interpret timings as physical acceptance.
+
+## B07c-0005 review / B07b-0001 (2026-12-09)
+
+B07b historical cadence screen: `inspect_b07_cadence.py --baseline <B07a-0001a ZIP> --candidate <B07c-0005 ZIP> --output <JSON>`. Read-only full manifest, R10 run/fixture/DLL identity, complete aligned trajectory/thermo/flow/scenario rows and actual before/after samples at game ticks 120/240/260. No interpolation, mass-conservation or matched-gate claim. See [84](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/84-b07b-matched-physical-comparison.md).
+
+### B07b PreTickV1 pacing pilot
+Opt-in `-B07bPacing` only for pinned C v1 R10/SOR24/40, timing Off, exact existing control/candidate flags. Existing replay tick prefix withholds next tick while local/gas tasks are live; never consumes handles or blocks on workers. `result/b07b-ticks.csv` and `b07b-cycles.csv` validated by `inspect_b07b_pacing.py`. Clock match only, not full source or gas ledger. See dev-docs Phase B 85.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.

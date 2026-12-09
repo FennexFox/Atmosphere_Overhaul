@@ -223,3 +223,22 @@ trial or physical-model change. See [70](phase-b-dynamic-topology/70-b06-r10-rev
 **B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
 
 **B07a-0003 review / B07c-0005 trial (2026-12-09):** evaluator attribution PASS, 186.595 ms median, 649 ticks/40 cycles, reference/regional and bounded physical screen PASS. Require before/after is 52.979 ms/solve (84.26% of evaluator); actual Native evaluation 0.055 ms/solve. Next typed int/bool checkpoint value comparison only, one Detailed R10/40 cycles and informational managed comparison; no skipped guard. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). All earlier HOLDs, matched physical gate and Phase 4 entry remain unchanged.
+
+## B07c-0005 review / B07b-0001 (2026-12-09)
+
+B07c-0005 40/40 R10 reference/regional and bounded physical screen PASS; B07b-0001 historical cadence audit collected (5 prior runs, zero new runs); matched physical comparison and selected source/flow accounting OPEN. No changed gate, tolerance, or prior HOLD. See [84](phase-b-dynamic-topology/84-b07b-matched-physical-comparison.md).
+
+## B07b-0002 scheduler audit (2026-12-09)
+
+0001 local verification PASS, 769 Python PASS / 2 Skip, unchanged DLL, 0 Native launches. Static audit and proposed R10 pacing contract in [85](phase-b-dynamic-topology/85-b07b-scheduler-and-pacing-contract.md). Explicit review required before harness implementation and Native runs; no scheduler or physics changes in this increment. Matched physical and selected source/flow gates remain OPEN.
+
+B07b-0003 pacing pilot: NOT RUN. Same-clock and gas completion vector check only; physical accounting remains OPEN even if clocks match. See Phase B 85.
+
+**B07b-0003 review / 0004 offline audit (2026-12-09):** B07b-0003: PreTickV1 clock pilot PASS (3 x 40 cycles, launches 6..240, sync 7..241). Affine versus Legacy uncoupled-region mean gauge differences <= 1.372 Pa and mean temperature differences < 0.000229 C over all 41 recorded samples; ductRoom versus CoupledCoarse mean gauge differences < 0.014 Pa. These are descriptive matched observations, not new tolerances. Full applied source history, same-tick visibility and accepted transport accounting OPEN; retain original physical HOLDs. See [86](phase-b-dynamic-topology/86-b07b-matched-observations-and-source-accounting.md). No Phase 4 entry. Next: bounded selected source/transport instrumentation, not another unchanged Native run.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](phase-b-dynamic-topology/87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
+
+
+**B07b-0006:** R10 selected evidence collected, full physical accounting HOLD retained; no repeated R10. Exact paced R12Jet Legacy/v4-jet two-arm pilot (80 cycles, NOT RUN), see `phase-b-dynamic-topology/88-b07b-paced-actual-jet.md` and `87-b07b-selected-accounting.md` in Phase B. No production change, no Phase 4 entry.
+
+**B07b-0006 review / 0007:** paced Jet clock and candidate reference PASS; both temperature screens HOLD, Affine flow screen now within limit. Legacy 20/40 positive rates (all even cycles zero), Affine 40/40; accepted 1.483532 vs 2.550973 cell-volumes. Identical observed command history does not establish complete source/transport equivalence. Next one bounded Legacy loaded-rate witness, 40 cycles, NOT RUN: [89](phase-b-dynamic-topology/89-b07b-legacy-jet-rate-witness.md). No production algorithm edit, no physical HOLD release, no Phase 4 entry.

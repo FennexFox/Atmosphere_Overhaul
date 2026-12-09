@@ -215,11 +215,17 @@ namespace AtmosphereOverhaul.Simulation
 
             EnsureEnclosures();
             ductMeanCount = 0;
+            var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bDuctAuditOwner(this);
             for (int g = 0; g < m; g++)
             {
                 double q = net.GrilleQ[g];
                 int c = net.Grilles[g].Port;
-                if (q == 0 || (uint)c >= (uint)Size || ObstacleMask[c] <= 0f) continue;
+                if (q == 0 || (uint)c >= (uint)Size || ObstacleMask[c] <= 0f)
+                {
+                    if (b07bAudit != null)
+                        for (int k = 0; k < 2; k++) b07bAudit.B07bAuditThermal(g, k, false, ductSource[k][g], ductOut[k][g], 0, 0);
+                    continue;
+                }
                 double v = Math.Abs(q) * dt;
                 int encl = enclosureOf != null ? enclosureOf[c] : 0;
                 int meanSlot = encl > 0 ? DuctEnclosureMeans(encl) : -1;
@@ -229,7 +235,10 @@ namespace AtmosphereOverhaul.Simulation
                     double delta, target;
                     if (q < 0) { target = ductOut[k][g] / v; delta = v * (target - mean); }
                     else { target = mean; delta = v * (mean - DuctField(k, c)); }
-                    if (delta != 0) DuctSpread(c, encl, k, delta, target);
+                    double accepted = 0;
+                    bool audit = b07bAudit != null && k < 2;
+                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit, out accepted);
+                    if (audit) b07bAudit.B07bAuditThermal(g, k, true, ductSource[k][g], ductOut[k][g], delta, accepted);
                 }
                 touched?.Add(c);
             }
@@ -377,8 +386,9 @@ namespace AtmosphereOverhaul.Simulation
             return slot;
         }
 
-                private void DuctSpread(int c, int encl, int k, double content, double target)
+                private void DuctSpread(int c, int encl, int k, double content, double target, bool audit, out double accepted)
         {
+            accepted = 0;
             if (ductSpreadQueue == null || ductSpreadQueue.Length != Size) { ductSpreadQueue = new int[Size]; ductSpreadStamp = new int[Size]; ductSpreadMark = 0; }
             if (++ductSpreadMark == int.MaxValue) { Array.Clear(ductSpreadStamp, 0, Size); ductSpreadMark = 1; }
             int head = 0, tail = 0;
@@ -390,7 +400,12 @@ namespace AtmosphereOverhaul.Simulation
                 double a = DuctCellAmount(i), x = DuctField(k, i);
                 double room = a * (target - x);
                 double take = remaining > 0 ? Math.Min(remaining, Math.Max(0, room)) : Math.Max(remaining, Math.Min(0, room));
-                if (take != 0) { DuctSetField(k, i, x + take / a); remaining -= take; }
+                if (take != 0)
+                {
+                    DuctSetField(k, i, x + take / a);
+                    if (audit) accepted += a * (DuctField(k, i) - x);
+                    remaining -= take;
+                }
                 if (tail >= DuctSpreadCells) continue;
                 int xx = i % Width, zz = i / Width;
                 if (xx + 1 < Width) DuctSpreadVisit(i + 1, FaceOpenX[i], encl, ref tail);
@@ -405,7 +420,9 @@ namespace AtmosphereOverhaul.Simulation
             for (int n = 0; n < count; n++)
             {
                 int i = enclosureCells[start + n];
-                DuctSetField(k, i, DuctField(k, i) + remaining / w);
+                double before = DuctField(k, i);
+                DuctSetField(k, i, before + remaining / w);
+                if (audit) accepted += DuctCellAmount(i) * (DuctField(k, i) - before);
             }
         }
 

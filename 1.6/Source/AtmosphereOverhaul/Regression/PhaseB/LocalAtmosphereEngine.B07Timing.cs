@@ -12,6 +12,56 @@ namespace AtmosphereOverhaul.Simulation
     {
         // B07a: bounded regression observer only. Never select a solver or change
         // the numerical/transport state. Existing receipts remain enabled.
+        // B07b-0007: observer armed only by authenticated paced Legacy R12Jet.
+        // Record the visible loaded pressure and actual pump Rate, not a new solve.
+        private string b07bLegacyJetRatePath;
+        private StringBuilder b07bLegacyJetRateRows;
+        private int b07bLegacyJetRateCycle;
+        internal void B07bEnableLegacyJetRateAudit(string directory)
+        {
+            if (b07bLegacyJetRatePath != null || b07bLegacyJetRateCycle != 0)
+                throw new InvalidOperationException("B07b legacy rate audit already armed");
+            b07bLegacyJetRatePath = Path.Combine(directory, "b07b-legacy-rate.csv");
+            File.WriteAllText(b07bLegacyJetRatePath,
+                "cycle,stage,sweep,path,index,inlet,outlet,requested,head,sweptPerPa,ambientPa,paPerUnit,loadedInlet,loadedOutlet,rate\n");
+        }
+        private void B07bLegacyJetRateBegin(int iterations, LocalAtmosphereSolverPath path)
+        {
+            if (b07bLegacyJetRatePath == null) return;
+            if (iterations != 24 || nozzlePumps.Count != 36 || b07bLegacyJetRateRows != null || ++b07bLegacyJetRateCycle > 40)
+                throw new InvalidOperationException("B07b legacy rate audit shape");
+            b07bLegacyJetRateRows = new StringBuilder();
+            B07bLegacyJetRateCapture("entry", 0, path);
+        }
+        private void B07bLegacyJetRateCapture(string stage, int sweep, LocalAtmosphereSolverPath path)
+        {
+            if (b07bLegacyJetRateRows == null) return;
+            if (nozzlePumps.Count != 36)
+                throw new InvalidOperationException("B07b legacy rate audit pump count changed");
+            float[] pressure = Pressure.Read;
+            for (int j = 0; j < nozzlePumps.Count; j++)
+            {
+                var pump = nozzlePumps[j];
+                if (pump.PinInlet || pump.PinOutlet || pump.InletCells == null || pump.InletWeights == null)
+                    throw new InvalidOperationException("B07b legacy rate audit endpoint shape");
+                b07bLegacyJetRateRows.AppendFormat(CultureInfo.InvariantCulture,
+                    "{0},{1},{2},{3},{4},{5},{6},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}\n",
+                    b07bLegacyJetRateCycle, stage, sweep, path, j, pump.Inlet, pump.Outlet,
+                    pump.Requested, pump.Head, pump.SweptPerPa, nozzleAmbientPa, nozzlePaPerUnit,
+                    NozzleLoadedInlet(pump, pressure), pressure[pump.Outlet], pump.Rate);
+            }
+        }
+        private void B07bLegacyJetRateEnd(LocalAtmosphereSolverPath path)
+        {
+            if (b07bLegacyJetRatePath == null) return;
+            if (b07bLegacyJetRateRows == null)
+                throw new InvalidOperationException("B07b legacy rate audit missing entry");
+            B07bLegacyJetRateCapture("terminal", 24, path);
+            File.AppendAllText(b07bLegacyJetRatePath, b07bLegacyJetRateRows.ToString());
+            b07bLegacyJetRateRows = null;
+            if (b07bLegacyJetRateCycle == 40) b07bLegacyJetRatePath = null;
+        }
+
         private static readonly string B07TimingMode = Environment.GetEnvironmentVariable("AO_REGRESSION_B07_TIMING");
         private sealed class B07Sample
         {

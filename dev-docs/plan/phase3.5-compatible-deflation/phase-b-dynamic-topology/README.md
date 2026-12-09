@@ -1,6 +1,6 @@
 # Phase 3.5-B — dynamic topology
 
-**Current status (B07a-0003):** B07c-0001 through 0004 measured; 0004 median 181.016 ms, bounded R10 numerical and physical screen PASS only. Targeted nested evaluator attribution next (one Detailed R10/40 cycles, NOT RUN). See [83](83-b07a-performance-and-cadence-attribution.md). Full B gate OPEN, matched physical comparison open, Phase 4 blocked.
+**Current status (B07b-0002):** 0001 historical audit and local tests/build PASS, same DLL, zero Native runs. Read [85](85-b07b-scheduler-and-pacing-contract.md) for static scheduler audit and proposed R10 pacing contract requiring explicit review. [84](84-b07b-matched-physical-comparison.md) retains historical comparisons. Matched physical and full B gates OPEN, Phase 4 blocked; no production change.
 
 **Historical status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
 
@@ -270,3 +270,14 @@ safety design before full-cycle baseline; C closed, relocation deferred.
 
 
 **B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
+
+B07b-0003: [85](85-b07b-scheduler-and-pacing-contract.md) records accepted 0002 evidence and bounded PreTickV1 pilot.
+
+**B07b-0003 review / 0004:** B07b-0003: PreTickV1 clock pilot PASS (3 x 40 cycles, launches 6..240, sync 7..241). Affine versus Legacy uncoupled-region mean gauge differences <= 1.372 Pa and mean temperature differences < 0.000229 C over all 41 recorded samples; ductRoom versus CoupledCoarse mean gauge differences < 0.014 Pa. These are descriptive matched observations, not new tolerances. Full applied source history, same-tick visibility and accepted transport accounting OPEN; retain original physical HOLDs. See [86](86-b07b-matched-observations-and-source-accounting.md). No Phase 4 entry.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
+
+
+**B07b-0006:** R10 selected evidence collected, full physical accounting HOLD retained; no repeated R10. Exact paced R12Jet Legacy/v4-jet two-arm pilot (80 cycles, NOT RUN), see `88-b07b-paced-actual-jet.md` and `87-b07b-selected-accounting.md` in Phase B. No production change, no Phase 4 entry.
+
+**B07b-0006 review / 0007:** paced Jet clock and candidate reference PASS; both temperature screens HOLD, Affine flow screen now within limit. Legacy 20/40 positive rates (all even cycles zero), Affine 40/40; accepted 1.483532 vs 2.550973 cell-volumes. Identical observed command history does not establish complete source/transport equivalence. Next one bounded Legacy loaded-rate witness, 40 cycles, NOT RUN: [89](89-b07b-legacy-jet-rate-witness.md). No production algorithm edit, no physical HOLD release, no Phase 4 entry.

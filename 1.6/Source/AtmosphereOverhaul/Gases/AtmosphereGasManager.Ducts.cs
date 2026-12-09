@@ -62,14 +62,22 @@ namespace AtmosphereOverhaul.Gases
             int m = net.Grilles.Length;
             if (ductSrc.Length < m) { ductSrc = new double[Math.Max(1, m)]; ductOut = new double[Math.Max(1, m)]; }
             if (ductAcc.Length < net.NodeCount) ductAcc = new double[net.NodeCount];
+            var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bGasAuditOwner(this);
             foreach (DuctGasStep step in ductStepsScratch)
             {
+                int b07bSpeciesCount = 0;
+                if (b07bAudit != null)
+                {
+                    for (int i = 0; i < gases.Count; i++) if (gases[i].Def != null) b07bSpeciesCount++;
+                    b07bAudit.B07bAuditDrain(step, false, b07bSpeciesCount);
+                }
 
                 if (net.GasAmountRef != null && net.GasAmountRef.Length == step.Amount.Length)
                     foreach (double[] conc in net.GasConc.Values)
                         for (int n = 0; n < conc.Length; n++) conc[n] *= net.GasAmountRef[n] / step.Amount[n];
                 net.GasAmountRef = step.Amount;
                 for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step);
+                if (b07bAudit != null) b07bAudit.B07bAuditDrain(step, true, b07bSpeciesCount);
             }
             ductStepsScratch.Clear();
             }
@@ -81,6 +89,8 @@ namespace AtmosphereOverhaul.Gases
             {
             AtmosphereGasDef def = state.Def;
             if (def == null) return;
+            var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bGasAuditOwner(this);
+            if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "visit", def.defName, -1, -1, 0, 0, 0);
             bool bridge = def.storageMode == AtmosphereGasStorageMode.VanillaGasGridBridge;
             float cap = bridge ? Mathf.Min(255f, def.maxDensity) : def.maxDensity;
             int m = net.Grilles.Length, size = state.Density != null ? state.Density.Length : map.Size.x * map.Size.z;
@@ -110,6 +120,7 @@ namespace AtmosphereOverhaul.Gases
                 else take = Math.Min(amount, density);
                 if (take <= 0) continue;
                 WriteGasDensity(state, c, (float)(density - take));
+                if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "take", def.defName, g, c, take, density, ReadGasDensity(state, c));
                 ductSrc[g] = take / volume;
                 any = true;
             }
@@ -127,7 +138,11 @@ namespace AtmosphereOverhaul.Gases
                 double room = Math.Max(0, cap - receiver);
                 double give = bridge ? Math.Min(Math.Floor(total), Math.Floor(room)) : Math.Min(total, room);
                 giveCarry[g] = total - give;
-                if (give > 0) WriteGasDensity(state, c, (float)(receiver + give));
+                if (give > 0)
+                {
+                    WriteGasDensity(state, c, (float)(receiver + give));
+                    if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "give", def.defName, g, c, give, receiver, ReadGasDensity(state, c));
+                }
             }
             for (int n = 0; n < conc.Length; n++) if (conc[n] < 0) conc[n] = 0;
             }

@@ -2392,14 +2392,22 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         else
                         {
+                            B07bAuditSources("prepared");
+                            B07bAuditUse("ground", elapsedTicksForCycle, sunPowerForCycle);
                             engine.ApplyGroundEnergy(pendingTemperatureDeltas, pendingMoistureDeltas, settings, sunPowerForCycle);
+                            B07bAuditSources("afterGround");
                             LocalForcing.BeforeStep(engine, preparedBeams, preparedBeamCount, pendingTemperatureDeltas, elapsedTicksForCycle);
+                            B07bAuditSources("afterForcing");
                             temporalPatchManager.ExcludeOwnedSources(pendingTemperatureDeltas,
                                 pendingMoistureDeltas, pendingDivergenceDeltas,
                                 pendingExplosionVelocityX, pendingExplosionVelocityZ);
+                            B07bAuditSources("appliedInput");
+                            B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
+                            B07bAuditState("beforeSources");
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);
                             engine.ApplyDivergenceDeltas(pendingDivergenceDeltas);
+                            B07bAuditState("afterSources");
                             if (temporalPatchManager.Active)
                             {
                                 engine.AdvanceProvisional(settings);
@@ -2424,11 +2432,16 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyFixtureNozzleUnsafe();
                                 if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
+                                B07bAuditUse("projection", elapsedTicksForCycle, sunPowerForCycle);
                                 engine.ProjectAndFinalize(settings);
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
+                                B07bAuditState("beforeWall");
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
+                                B07bAuditState("afterWall");
                                 CompleteJetTransportUnsafe(settings);
+                                B07bAuditState("beforeDuct");
                                 CompleteDuctStepUnsafe(settings);
+                                B07bAuditState("afterDuct");
                                 if (b03bLiveOwned) B03bTransportWorkerFinished();
                             }
                         }

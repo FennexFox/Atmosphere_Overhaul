@@ -53,6 +53,9 @@ namespace AtmosphereOverhaul.Gases
             this.map = map;
         }
 
+        // Regression-only observation of an unconsumed task handle. No wait or collection.
+        internal Task B07bPendingTask { get { return scheduledGasTask; } }
+
         public bool HasRunningTask
         {
             get { return scheduledGasTask != null && !scheduledGasTask.IsCompleted; }

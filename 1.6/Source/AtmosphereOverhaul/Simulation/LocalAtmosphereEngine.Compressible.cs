@@ -286,6 +286,7 @@ namespace AtmosphereOverhaul.Simulation
             {
             bool packed = sor && UseEnclosureDeflation && PackedAvailable();
             if (packed) solverPath = LocalAtmosphereSolverPath.PackedSor;
+            B07bLegacyJetRateBegin(iterations, solverPath);
             if (packed) PackedBegin(alpha, beta, pn, rhs, omegaMap);
             for (int iteration = 0; iteration < iterations; iteration++)
             {
@@ -295,6 +296,7 @@ namespace AtmosphereOverhaul.Simulation
 
                     PackedSweep(Pressure.Read);
                     DuctsAfterSweep(Pressure.Read, omegaMap);
+                    B07bLegacyJetRateCapture("sweep", iteration + 1, solverPath);
                     B03bObserveSample(1, iteration + 1);
                     bool lastPacked = iteration == iterations - 1;
                     if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastPacked))
@@ -307,6 +309,7 @@ namespace AtmosphereOverhaul.Simulation
                     if ((iteration + 1) % DeflationEvery == 0 || lastPacked)
                     {
                         DeflateEnclosures(LastSolveSweeps);
+                        B07bLegacyJetRateCapture("coarse", LastSolveSweeps, solverPath);
                         B03bObserveSample(2, LastSolveSweeps);
                         if (iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                     }
@@ -330,6 +333,7 @@ namespace AtmosphereOverhaul.Simulation
                     DuctsAfterSweep(write, null);
                     Pressure.SwapReadWrite();
                 }
+                B07bLegacyJetRateCapture("sweep", iteration + 1, solverPath);
                 B03bObserveSample(1, iteration + 1);
                 bool lastSweep = iteration == iterations - 1;
                 if (UseEnclosureDeflation && ((iteration + 1) % ChokeEvery == 0 || lastSweep))
@@ -339,12 +343,14 @@ namespace AtmosphereOverhaul.Simulation
                 if ((iteration + 1) % DeflationEvery == 0 || lastSweep)
                 {
                     if (UseEnclosureDeflation) DeflateEnclosures(LastSolveSweeps); else DeflateRegionMeans();
+                    B07bLegacyJetRateCapture("coarse", LastSolveSweeps, solverPath);
                     B03bObserveSample(2, LastSolveSweeps);
                     if (sor && iterations == 24 && UseEnclosureDeflation) FrozenRoundoffStage("afterCorrection", LastSolveSweeps);
                 }
             }
             }
             DuctsEndSolve(Pressure.Read);
+            B07bLegacyJetRateEnd(solverPath);
             return solverPath;
         }
 

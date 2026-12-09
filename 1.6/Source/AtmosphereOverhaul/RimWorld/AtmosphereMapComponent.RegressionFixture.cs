@@ -349,6 +349,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
                 PrepareNativeArmProbe(result);
+                B07bPreparePacing(result, replay, solver, profile, warmup, measure);
                 if (!ArmRegressionWindow(profile, warmup, measure, result))
                 {
                     if (nativeProbe == "Arm") nativeProbeArmRejected = true;
