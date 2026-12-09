@@ -101,23 +101,32 @@ namespace AtmosphereOverhaul.Simulation
         private static bool B05PositiveTrial => B04Field("B05_AFFINE","v3-source");
         private static bool B05JetTrial => B04Field("B05_AFFINE","v4-jet");
         private static bool B05NozzleTrial => B05ZeroTrial || B05PositiveTrial || B05JetTrial;
-        private static bool B08R01DetachedTrial => B04Field("B05_AFFINE","v8-r01-detached");
+        private static bool B09R01HighSeedTrial => B04Field("B05_AFFINE","v12-r01-high-seed-detached");
+        private const double B09HighSeedScratchQ=40d;
+        private static bool B08R01DetachedTrial => B04Field("B05_AFFINE","v8-r01-detached") || B09R01HighSeedTrial;
         private static bool B08R01Trial => B04Field("B05_AFFINE","v7-r01-admission") || B08R01DetachedTrial;
         // Owner-approved first-solve diagnostic only; never a live admission cap.
         private const double B08DetachedFlowLimitQ=64d;
-        private static bool B09R01InitializationTrial => B04Field("B05_AFFINE","v10-r01-initial-coarse");
+        private static bool B09R01TracerRepeatTrial => B04Field("B09_TRACER_REPEAT","1");
+        private static bool B09R01TracerTrial => B04Field("B09_TRACER","1");
+        private static bool B09R01HighSeedTracerTrial => B04Field("B05_AFFINE","v13-r01-high-seed-tracer");
+        private static bool B09R01RecordTrial => B04Field("B05_AFFINE","v11-r01-record-envelope") || B09R01HighSeedTracerTrial;
+        private static bool B09R01InitializationTrial => B04Field("B05_AFFINE","v10-r01-initial-coarse") || B09R01RecordTrial;
         private static bool B08R01TransportTrial => B04Field("B05_AFFINE","v9-r01-first-transport") || B09R01InitializationTrial;
         private static bool B08R01HighPressureTrial => B08R01Trial || B08R01TransportTrial;
         private static bool B06R10Trial => B04Field("B05_AFFINE","v6-r10-aggregate") || B08R01HighPressureTrial;
         private static bool B05Trial => B04Field("B05_AFFINE","v1") || B05NozzleTrial || B06R10Trial;
         private bool B05Requested => B05Trial && ActiveCoupledDiagnosticsIdentity!=null;
         private const double B05PressureLimitPa=GuardedPortBlock.MaxPa, B05FlowLimitQ=20d, B05RecordLimitQ=6d;
+        private static double B05ActiveRecordLimitQ => B09R01HighSeedTracerTrial ? B09HighSeedScratchQ : B09R01RecordTrial ? B05FlowLimitQ : B05RecordLimitQ;
         private void B05Validate(int iterations,LocalAtmosphereSettings settings,ExperimentalDuctSolverMode mode)
         {
             string root=B04Root(); string arm=GuardedPortRequest("SCENARIO");
             string jetFault=GuardedPortRequest("B05_JET_FAULT");
             B04Need(string.IsNullOrEmpty(jetFault) || (B05JetTrial && arm=="R12Jet"
                 && (jetFault=="AfterUpdate" || jetFault=="AfterRecord")), "B05 fault outside real jet scope");
+            B04Need(!B09R01TracerRepeatTrial || (B09R01HighSeedTracerTrial && B09R01TracerTrial), "repeat tracer scope");
+            B04Need((!B09R01TracerTrial || B09R01RecordTrial) && (!B09R01HighSeedTracerTrial || B09R01TracerTrial), "tracer requires record-envelope protocol; high seed requires tracer");
             B04Need(B05Requested && !B06Trial && !B04Requested && !DynamicGuardedRequested && !B03bLiveOwned
                 && iterations==24 && settings.CompressibleSolver>=.5f && UseEnclosureDeflation
                 && ChokeEvery==4 && DeflationEvery==8 && !ExperimentalMultiAggregateBasis && !FrozenPostSmoothActive
@@ -130,16 +139,16 @@ namespace AtmosphereOverhaul.Simulation
                     && B04Field("DUCT_SCHEDULE","0:1") && B04Field("GRILLE_PORT","insideA")))
                 && mode==ExperimentalDuctSolverMode.RhsOnly && B04Field("SOLVER","RhsOnly")
                 && B04Field("FIXTURE","C") && B04Field("OPERATION","run") && B04Field("PROFILE","Off")
-                && B04Field("WARMUP","0") && B04Field("MEASURE","40") && B04Field("ROOM_WIDTH","12")
+                && B04Field("WARMUP","0") && B04Field("MEASURE", B09R01TracerTrial && !B09R01TracerRepeatTrial ? "1" : "40") && B04Field("ROOM_WIDTH","12")
                 && B04Field("ROOM_HEIGHT","12") && B04Field("CORRIDOR_LENGTH","9") && B04Field("CORRIDOR_WIDTH","1")
-                && B04Field("DUCT_PRESSURE_PA",B08R01HighPressureTrial?"600":"200") && B04Field("LOBE_PRESSURE_DIFFERENCE_PA","200")
+                && B04Field("DUCT_PRESSURE_PA",(B09R01HighSeedTrial || B09R01HighSeedTracerTrial)?"4000":B09R01RecordTrial?"1600":B08R01HighPressureTrial?"600":"200") && B04Field("LOBE_PRESSURE_DIFFERENCE_PA","200")
                 && B04Field("NATIVE_PROBE","None") && B04Field("STIFFNESS_DIVISOR","0") && B04Field("JACOBI_SWEEPS","0")
                 && string.Equals(GuardedPortRequest("BASE_SHA256"),"66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D",StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root,"ao-regression.marker"))
                 && File.ReadAllText(Path.Combine(root,"ao-regression.marker")).Trim()=="ao-regression-v1","B05 isolated boundary/zero scope");
             B04Need(!B08R01HighPressureTrial || (B06R10Trial && B04Field("TEMPORAL_PROBE","0")
                 && B04Field("B06_AGGREGATE_OVERFLOW","0") && B04Field("B07_TIMING","Off")
-                && B04Field("B07B_PACING",B08R01TransportTrial?"PreTickV1":"Off") && B04Field("B07B_ACCOUNTING","Off")
+                && B04Field("B07B_PACING",B08R01TransportTrial?"PreTickV1":"Off") && B04Field("B07B_ACCOUNTING",B09R01RecordTrial?"SelectedV1":"Off")
                 && B04Field("DYNAMIC_PORT_FAULT","None") && B04Field("GUARDED_PORT_FAULT","None")),
                 "B08 R01 admission witness excludes other probes");
             bool affineTemporal = B06R10Trial && B04Field("TEMPORAL_PROBE","1");

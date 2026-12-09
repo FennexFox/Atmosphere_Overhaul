@@ -1,5 +1,7 @@
 # B09-0011 — Record envelope provenance and 1600 Pa trial proposal
 
+**B09-0012 current:** [101-b09-r01-1600-record-trial.md](101-b09-r01-1600-record-trial.md). Owner approved isolated 1600 Pa / Record 20Q / SelectedV1 only; no production or physical approval. 0011 checkpoint committed.
+
 Read [99](99-b09-native-initial-coarse-trial.md) for the bounded 600 Pa Native result, [95](95-b09-high-pressure-feasibility.md) for A-first conditional B, [94](94-b09-r01-decay-contract.md) for R01 diagnostic versus acceptance, and [87](87-b07b-selected-accounting.md) for the existing selected ledger. No change in physics, admission limits, coverage, or production approval in this checkpoint. Restriction rationale is a required review, not arbitrary-limit preservation.
 
 ## What the 600 Pa archive actually establishes

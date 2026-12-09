@@ -37,6 +37,15 @@ class R01TransportTests(unittest.TestCase):
         self.assertRaises(ValueError,check_initial_coarse,a,2,True)
         self.assertRaises(ValueError,check_initial_coarse,a,1,False)
 
+    def test_record_envelope_scope(self):
+        a=dict(b08R01Transport=True,b07bPacing='PreTickV1',b06R10Aggregate=True,
+               b09R01Initialization=True,b09R01RecordEnvelope=True,b07bAccounting='SelectedV1')
+        r01_policy(a,a,True,True)
+        self.assertRaises(ValueError,r01_policy,a,a,True,False)
+        for k,v in [('b09R01Initialization',False),('b09R01RecordEnvelope',False),('b07bAccounting','Off'),('b08R01Detached',True)]:
+            self.assertRaises(ValueError,r01_policy,dict(a,**{k:v}),a,True,True)
+        self.assertRaises(ValueError,r01_policy,a,a,False,True)
+
     def test_policy_type(self):
         for value in (1, "true", None):
             self.assertRaises(ValueError,r01_policy,dict(b08R01Transport=value),dict(b08R01Transport=value),value)

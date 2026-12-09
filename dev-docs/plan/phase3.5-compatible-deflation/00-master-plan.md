@@ -1,5 +1,19 @@
 # Phase 3.5 — Numerically consistent deflation integration
 
+**B09-0021 checkpoint:** [110 — bounded high-pressure feasibility closure](phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md). 0020 actual 4000 Pa 40-cycle numerical/decay/selected bridge-law PASS; physical HOLD and generalized R01 OPEN remain. A-first feasibility exploration ends; next consolidate experimental admission and design arbitrary-map safety/fallback, not higher-pressure experiments. A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next entries are historical.
+
+**B09-0020 current:** [109 — owner-approved 4000 Pa 40-cycle decay trial](phase-b-dynamic-topology/109-b09-4000-repeat-decay.md). 0019 single-cycle actual bridge transport PASS. Explicit repeat-only scope; one initial coarse and tracer seed, all 40 cycles Scratch/Record 40Q, accepted pressure 2000 Pa; no physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Previous status entries historical.
+
+**B09-0019 current:** [108 — owner-approved 4000 Pa single-cycle tracer transport](phase-b-dynamic-topology/108-b09-4000-tracer-trial.md). 0018a 1600 Pa bridge control PASS; one 4000 Pa actual Record/transport trial only, 40Q Record/Scratch, 2000 Pa accepted pressure, 4500 Pa/400Q unaccepted seed. No physical approval or coverage amendment; A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier status entries historical.
+
+**B09-0018 current:** [107 — owner-approved 1600 Pa single-cycle tracer control](phase-b-dynamic-topology/107-b09-1600-tracer-control.md). Existing 20Q Record/Scratch, no model change; 4000 Pa actual transport not authorized. All open gates and physical HOLDs retained. Prior status entries historical.
+
+**B09-0017 current:** 0016 actual 4000 Pa detached numerical witness PASS, 24 sweeps, zero Record/transport; see [106 — high-flow transport audit](phase-b-dynamic-topology/106-b09-high-flow-transport-audit.md). Transport model audit / nonzero tracer evidence design only; no cap change, physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older entries are historical.
+
+**B09-0013 current:** [102-b09-4000-fixed-operator-feasibility.md](phase-b-dynamic-topology/102-b09-4000-fixed-operator-feasibility.md). 1600 Pa numerical/selected receipt trial PASS, physical HOLD retained; 4000 Pa fixed-operator hypothesis only, no cap or coverage change.
+
+**B09-0012 current:** [101-b09-r01-1600-record-trial.md](phase-b-dynamic-topology/101-b09-r01-1600-record-trial.md). Owner approved isolated 1600 Pa / Record 20Q / SelectedV1 only; no production or physical approval. 0011 checkpoint committed.
+
 **B09-0011 current:** [100 — Record envelope audit](phase-b-dynamic-topology/100-b09-record-envelope-audit.md); [99 — 600 Pa Native initialization result](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md). 0010 bounded Native PASS (40 cycles, one initial coarse, 20Q accepted scratch); checkpoint exact cumulative changes. Next: owner decision on isolated 1600 Pa Record experiment, not a physical/production approval. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older status entries are historical.
 
 Status: implementation in progress. **This directory is the canonical Phase

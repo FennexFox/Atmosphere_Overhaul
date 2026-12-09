@@ -1,5 +1,7 @@
 # Phase 3.5 — regression matrix and original implementation gates
 
+**B09-0020 evidence:** 4000 Pa isolated 40-cycle numerical, terminal decay diagnostic and selected bridge-law PASS; see [110](phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md). Generalized R01 and integrated A/B remain OPEN; historical normal-trajectory screen HOLD, D NOT RUN. No gate amendment.
+
 **B09-0011:** [99](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md) records 600 Pa initial-coarse Native PASS within bounded scope; [100](phase-b-dynamic-topology/100-b09-record-envelope-audit.md) audits experimental Record ceiling and proposes isolated 1600 Pa scope, not yet approved. Existing physical HOLDs and original gate coverage retained.
 
 Status: current disposition and preserved original staged gate contract.

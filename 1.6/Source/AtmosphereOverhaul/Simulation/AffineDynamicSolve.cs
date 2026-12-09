@@ -97,7 +97,7 @@ namespace AtmosphereOverhaul.Simulation
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
-            Action<int,long> evaluationTiming=null,bool initializeCoarse=false)
+            Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false)
         {
             Need(atmosphere!=null && atmosphere.Width>=3 && atmosphere.Height>=3
                 && (long)atmosphere.Width*atmosphere.Height<=GuardedPortBlock.MaxCells,"grid bounds");
@@ -156,7 +156,7 @@ namespace AtmosphereOverhaul.Simulation
             require();
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
-            },(p,f)=>Array.Copy(layout.ProjectFlows(evaluate(p)),f,f.Length),fault,timing,initializeCoarse);
+            },(p,f)=>Array.Copy(layout.ProjectFlows(evaluate(p)),f,f.Length),fault,timing,initializeCoarse,detachedHighSeed);
             var fullFinal=evaluate(result.Final.Pressure);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");

@@ -97,27 +97,30 @@ def regional_math(s):
         out[name]={'rms':float(np.sqrt(np.mean(r*r))),'maxAbs':float(np.max(np.abs(r))),'signedSum':float(r.sum())}
     return out
 
-def quality(refs,metrics):
-    need([r['solve'] for r in refs]==list(SELECTED),'quality sample coverage')
+def quality(refs,metrics,selected=SELECTED):
+    need([r['solve'] for r in refs]==list(selected),'quality sample coverage')
     direct=all(all(finite(r['terminal']['reference'][k]) and 0<=r['terminal']['reference'][k]<=v for k,v in REFERENCE_LIMITS.items()) for r in refs)
     regional={k:max(r['regional'][k]['rms'] for r in refs) for k in REGIONAL_LIMITS}
     region=all(finite(regional[k]) and 0<=regional[k]<=v for k,v in REGIONAL_LIMITS.items())
     phys=all(finite(metrics[k]) and (metrics[k]>=v if k=='minTempC' else metrics[k]<=v) for k,v in PHYSICAL_LIMITS.items())
     return dict(referenceWithinGate=direct,regionalWithinGate=region,regionalMaxRms=regional,physicalWithinScreen=phys,allScreensPass=direct and region and phys)
 
-def r01_policy(l,r,enabled):
+def r01_policy(l,r,enabled,record_envelope=False):
     need(type(enabled) is bool,'R01 transport policy type')
     need(l.get('b08R01Transport',False) is enabled and r.get('b08R01Transport',False) is enabled,'R01 transport identity')
+    need(type(record_envelope) is bool and (not record_envelope or enabled) and all(a.get('b09R01RecordEnvelope',False) is record_envelope for a in (l,r)), 'R01 record envelope identity')
+    if record_envelope:
+        need(all(a.get('b09R01Initialization') is True and a.get('b07bAccounting')=='SelectedV1' for a in (l,r)), 'R01 record accounting scope')
     if enabled:
         need(l.get('b07bPacing')=='PreTickV1' and l.get('b06R10Aggregate') is True and r.get('b06R10Aggregate') is True
-             and not any(a.get(k) for a in (l,r) for k in ('b08R01Admission','b08R01Detached','b07bAccounting','temporalProbe')),'R01 transport scope')
+             and not any(a.get(k) for a in (l,r) for k in ('b08R01Admission','b08R01Detached','temporalProbe')) and (record_envelope or not any(a.get('b07bAccounting') for a in (l,r))),'R01 transport scope')
 
 
 def scratch_limit(i,enabled):
     return 64 if enabled and i==1 else 20
 
 
-def check_initial_coarse(s,i,enabled):
+def check_initial_coarse(s,i,enabled,high_seed_tracer=False):
     if not enabled:
         need('initialCoarseApplied' not in s,'unexpected initialization evidence')
         return
@@ -126,20 +129,46 @@ def check_initial_coarse(s,i,enabled):
     if i!=1:
         need(not any(k in s for k in keys),'unexpected repeated initialization')
         return
+    if high_seed_tracer:
+        from inspect_b08_r01_detached import residual_receipt
+        need(i==1 and s.get('seedLimitPa')==4500 and s.get('seedLimitQ')==400, 'high seed limits')
+        need(all(finite(s.get(k)) for k in keys if k!='initialCoarseEnergyUpper'), 'high seed finite evidence')
+        need(3999<=s['seedMaxPa']<=4500 and 40<s['seedMaxQ']<=400 and 0<=s['initialCoarseMaxPa']<=2000 and 0<=s['initialCoarseMaxQ']<=40, 'high seed proposal envelope')
+        raw=s.get('initialCoarseResidualGuard')
+        need(type(raw) is bool, 'high seed certificate mode')
+        if s['packedY'][1]!=s['packedY'][2]: need(raw, 'skew initial certificate')
+        if raw:
+            residual_receipt(s,'initialCoarseResidual','initialCoarseEnergyUpper')
+        else:
+            need(finite(s.get('initialCoarseEnergyUpper')) and s['initialCoarseEnergyUpper']<=0, 'high seed energy certificate')
+        for f in s['frames']:
+            need(type(f['residualGuard']) is bool and (any(s['epochChangeMask']) or f['residualGuard'] is raw),'high seed frame mode')
+            if f['residualGuard']:
+                residual_receipt(f,'blockResidual','blockEnergyUpper')
+                if f['coarse']: residual_receipt(f,'coarseResidual','coarseEnergyUpper')
+        return
+    need(not any(k in s for k in ('seedLimitPa','seedLimitQ','initialCoarseResidualGuard')),'unexpected high seed evidence')
     need(all(finite(s.get(k)) for k in keys),'initial coarse finite evidence')
     need(0<=s['seedMaxPa']<=2000 and 20<s['seedMaxQ']<=200,'initial unaccepted seed envelope')
     need(s['initialCoarseEnergyUpper']<=0 and 0<=s['initialCoarseMaxPa']<=2000 and 0<=s['initialCoarseMaxQ']<=20,'initial proposal certificate')
 
 
-def check(root,reference=True,*,r01_transport=False,r01_initialization=False):
+def check(root,reference=True,*,r01_transport=False,r01_initialization=False,r01_record_envelope=False,tracer_control=False,high_seed_tracer=False,tracer_repeat=False):
     from inspect_b05_candidate import check_frames
     from inspect_b04_candidate import check_atmospheric_support
     l=read(root/'launcher.json'); d=root/'result'; r=read(d/'run.json')
-    r01_policy(l,r,r01_transport)
+    r01_policy(l,r,r01_transport,r01_record_envelope)
+    need(type(tracer_control) is bool and (not tracer_control or r01_record_envelope) and all(a.get("b09TracerControl",False) is tracer_control for a in (l,r)), "tracer control identity")
+    need(type(high_seed_tracer) is bool and (not high_seed_tracer or (tracer_control and r01_record_envelope and r01_initialization)) and all(a.get('b09R01HighSeedTracer',False) is high_seed_tracer for a in (l,r)), 'high seed tracer identity')
+    need(type(tracer_repeat) is bool and (not tracer_repeat or (tracer_control and high_seed_tracer)) and all(a.get("b09TracerRepeat",False) is tracer_repeat for a in (l,r)), "repeat tracer identity")
+    count_cycles=1 if tracer_control and not tracer_repeat else 40
+    selected=(1,) if count_cycles==1 else SELECTED
+    need(not r01_record_envelope or r01_initialization,"R01 record requires initialization")
+    record_limit=40 if high_seed_tracer else 20 if r01_record_envelope else 6
     need(type(r01_initialization) is bool and (not r01_initialization or r01_transport) and all(a.get("b09R01Initialization",False) is r01_initialization for a in (l,r)),"R01 initialization identity")
-    for k,v in dict(operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',gameVersion='1.7.5028 rev893',geometryVersion=1,warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=600 if r01_transport else 200,lobePressureDifferencePa=200,matrixTrace=False,b05Affine=True,b06R10Affine=True).items(): need(l.get(k)==v,'launcher '+k)
+    for k,v in dict(operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',gameVersion='1.7.5028 rev893',geometryVersion=1,warmup=0,measure=count_cycles,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=4000 if high_seed_tracer else 1600 if r01_record_envelope else 600 if r01_transport else 200,lobePressureDifferencePa=200,matrixTrace=False,b05Affine=True,b06R10Affine=True).items(): need(l.get(k)==v,'launcher '+k)
     need(l['baseSaveSha256'].lower()==SAVE and not any(l.get(k) for k in ('b06Projection','b06R10ControlRows','b05Jet','b05Zero','b05Positive','b03bLive','dynamicPort','guardedPortBlock','frozenPressure')),'request scope')
-    for k,v in dict(status='completed',reason='target_reached',solver='RhsOnly',scenario='R10',profile='Off',b05Affine=True,b06R10Affine=True,warmupTarget=0,warmupCompleted=0,measurementTarget=40,measurementCompleted=40,pressureIterations=24,jacobiConfigured=False).items(): need(r.get(k)==v,'run '+k)
+    for k,v in dict(status='completed',reason='target_reached',solver='RhsOnly',scenario='R10',profile='Off',b05Affine=True,b06R10Affine=True,warmupTarget=0,warmupCompleted=0,measurementTarget=count_cycles,measurementCompleted=count_cycles,pressureIterations=24,jacobiConfigured=False).items(): need(r.get(k)==v,'run '+k)
     need(l['assemblyMvid'].lower()==r['assemblyMvid'].lower(),'MVID')
     need(not l.get('b06AggregateOverflow') and not r.get('b06AggregateOverflow'),'overflow is not a completed candidate')
     aggregate=l.get('b06R10Aggregate',False)
@@ -158,32 +187,40 @@ def check(root,reference=True,*,r01_transport=False,r01_initialization=False):
         temporal_summary=dict(events=len(events),fineSteps=len(fine),fineElapsedTicks=sum(e['elapsedTicks'] for e in fine),
                               fineSweeps=sum(e['sweeps'] for e in fine),firstSyncTick=sync[0]['physicalTick'],
                               lastSyncTick=sync[-1]['physicalTick'],globalSynchronizations=len(sync))
-    protocol='b09-r01-v4-initial-coarse' if r01_initialization else 'b08-r01-v3-first-transport' if r01_transport else 'b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
-    expected={f'b06-r10-{stage}-{i:04d}.json' for stage in ('record','queued') for i in range(1,41)}
+    protocol='b09-r01-v7-high-seed-tracer' if high_seed_tracer else 'b09-r01-v5-record-envelope' if r01_record_envelope else 'b09-r01-v4-initial-coarse' if r01_initialization else 'b08-r01-v3-first-transport' if r01_transport else 'b06-r10-v2-aggregate' if aggregate else 'b06-r10-v1'
+    expected={f'b06-r10-{stage}-{i:04d}.json' for stage in ('record','queued') for i in range(1,count_cycles+1)}
     need({p.name for p in d.glob('b06-r10-*')}==expected and not any(d.glob('b05-record-*')),'record and queue inventory')
     flows=rows(d/'flows.csv'); tr=rows(d/'trajectory.csv'); sc=rows(d/'scenario.csv')
-    need(len(flows)==82 and len(tr)==164 and len(sc)==41
-         and {(int(t['cycle']),t['region']) for t in tr}=={(i,k) for i in range(41) for k in REGIONS}
-         and {(int(t['cycle']),t['port']) for t in flows}=={(i,k) for i in range(41) for k in ('inside','outside')}
-         and {int(t['cycle']) for t in sc}==set(range(41)),'trajectory coverage')
+    need(len(flows)==2*(count_cycles+1) and len(tr)==4*(count_cycles+1) and len(sc)==count_cycles+1
+         and {(int(t['cycle']),t['region']) for t in tr}=={(i,k) for i in range(count_cycles+1) for k in REGIONS}
+         and {(int(t['cycle']),t['port']) for t in flows}=={(i,k) for i in range(count_cycles+1) for k in ('inside','outside')}
+         and {int(t['cycle']) for t in sc}==set(range(count_cycles+1)),'trajectory coverage')
     ticks={int(t['cycle']):int(t['gameTick']) for t in sc}
-    need(all(ticks[i]<ticks[i+1] for i in range(40)) and all(int(t['gameTick'])==ticks[int(t['cycle'])] for t in flows+tr),'synchronized trajectory ticks')
+    need(all(ticks[i]<ticks[i+1] for i in range(count_cycles)) and all(int(t['gameTick'])==ticks[int(t['cycle'])] for t in flows+tr),'synchronized trajectory ticks')
     refs=[]; masks=[]; skipped=0
-    for i in range(1,41):
+    for i in range(1,count_cycles+1):
         def load(stage):
             s=read(d/f'b06-r10-{stage}-{i:04d}.json')
             need(s['schema']==f'ao.b06.r10.{stage}.v1' and s['protocol']==protocol and s['runId']==root.name and s['arm']=='R10' and s['solve']==s['generation']==i and s['assemblyMvid'].lower()==r['assemblyMvid'].lower(),'receipt identity')
             return s
         s,q=load('record'),load('queued'); passive(s); count=support(s,aggregate)
-        check_initial_coarse(s,i,r01_initialization)
-        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch_limit(i,r01_transport and not r01_initialization) and s['recordLimitQ']==6 and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
-        check_frames(s,count,flow_limit=scratch_limit(i,r01_transport and not r01_initialization)); ms=check_masks(s); masks.extend(ms)
+        check_initial_coarse(s,i,r01_initialization,high_seed_tracer)
+        scratch=40 if high_seed_tracer else scratch_limit(i,r01_transport and not r01_initialization)
+        need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch and s['recordLimitQ']==record_limit and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
+        check_frames(s,count,flow_limit=scratch); ms=check_masks(s); masks.extend(ms)
+        if tracer_repeat and i>1:
+            need(not any(k in s for k in ('seedLimitPa','seedLimitQ','initialCoarseResidualGuard','initialCoarseResidualBefore','initialCoarseResidualAfter','initialCoarseResidualLimit')), 'repeated enlarged seed evidence')
+            from inspect_b08_r01_detached import residual_receipt
+            for frame in s['frames']:
+                if frame['residualGuard']:
+                    residual_receipt(frame,'blockResidual','blockEnergyUpper')
+                    if frame['coarse']: residual_receipt(frame,'coarseResidual','coarseEnergyUpper')
         skipped+=sum('coarseSkippedEnergyUpper' in f for f in s['frames'])
         need(q['skyQ']==[] and q['dt']==s['dt'] and type(q['substeps']) is int and q['substeps']>0 and len(q['nodeAmount'])==8 and all(finite(v) and v>0 for v in q['nodeAmount']) and all(finite(v) for v in q['chainQ']),'Finish/queue state')
-        need(len(q['grilleQ'])==2 and all(close(a,b/s['fPerQ']) for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=6,'Record to Finish')
+        need(len(q['grilleQ'])==2 and all(close(a,b/s['fPerQ']) for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=record_limit,'Record to Finish')
         f={int(x['z'])*250+int(x['x']):float(x['standardVolumeFlow']) for x in flows if int(x['cycle'])==i}
         need(set(f)=={2578,2585} and all(close(f[c],q['grilleQ'][j]) for j,c in enumerate(s['portCells'])),'Finish to synchronized flow')
-        if i in SELECTED:
+        if i in selected:
             need(s['recordedPressure']==[s['pressure'][c] for c in s['portCells']],'full pressure Record')
             check_selected(s); check_atmospheric_support(s,s['atmosphericGroups'])
             if aggregate: check_native_partition(s)
@@ -193,10 +230,10 @@ def check(root,reference=True,*,r01_transport=False,r01_initialization=False):
                 refs.append(dict(solve=i,terminal=row_math(s),regional=regional_math(s)))
         else: need('pressure' not in s and 'epochAudit' not in s,'unexpected full sample')
     metrics=dict(maxGaugePa=max(max(abs(float(t['minGaugePa'])),abs(float(t['maxGaugePa']))) for t in tr),maxWindMps=max(float(t['maxWindMps']) for t in tr),minTempC=min(float(t['minTempC']) for t in tr),maxTempC=max(float(t['maxTempC']) for t in tr),maxGrilleQ=max(abs(float(t['standardVolumeFlow'])) for t in flows))
-    out=dict(disposition='R10_CANDIDATE_COLLECTED_NOT_PHYSICAL_APPROVAL',cycles=40,structural='PASS',trajectoryTicks=[ticks[i] for i in range(41)],epochChangeMasks={str(i):masks.count(i) for i in range(4)},skippedCoarse=skipped,references=refs,physicalScreens=metrics)
+    out=dict(disposition='R10_CANDIDATE_COLLECTED_NOT_PHYSICAL_APPROVAL',cycles=count_cycles,structural='PASS',trajectoryTicks=[ticks[i] for i in range(count_cycles+1)],epochChangeMasks={str(i):masks.count(i) for i in range(4)},skippedCoarse=skipped,references=refs,physicalScreens=metrics)
     if aggregate: out.update(coarseBasis='native-aggregates',coarseGroupCount=13)
     if temporal: out['temporalLifecycle']=temporal_summary
-    if reference: out.update(quality(refs,metrics))
+    if reference: out.update(quality(refs,metrics,selected))
     return out
 
 if __name__=='__main__':

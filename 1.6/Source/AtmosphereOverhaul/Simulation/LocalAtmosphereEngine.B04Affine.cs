@@ -168,7 +168,7 @@ namespace AtmosphereOverhaul.Simulation
             bool joint=projection || boundary || B06VentTrial || B04Field("B04_AFFINE","v2");
             double pressureLimit=projection?2000d:boundary?B05PressureLimitPa:B04PressureLimitPa;
             double flowLimit=projection?.1d:boundary?B05FlowLimitQ:B04FlowLimitQ;
-            double recordLimit=projection?.1d:boundary?B05RecordLimitQ:B04TransportLimitQ;
+            double recordLimit=projection?.1d:boundary?B05ActiveRecordLimitQ:B04TransportLimitQ;
             B04Need(joint ? physicalX!=null && physicalZ!=null : physicalX==null && physicalZ==null,"physical face capture policy");
             if (!boundary && B04Field("B04_ARM","R09"))
             {
@@ -197,7 +197,10 @@ namespace AtmosphereOverhaul.Simulation
             bool overflowRequested=boundary && B06R10Trial && B04Field("B06_AGGREGATE_OVERFLOW","1");
             bool admissionWitness=boundary && B08R01Trial;
             bool detachedWitness=admissionWitness && B08R01DetachedTrial;
-            bool initialCoarse=boundary && B09R01InitializationTrial && run.Ordinal==1;
+            bool highSeedWitness=detachedWitness && B09R01HighSeedTrial;
+            bool highSeedTracer=boundary && B09R01HighSeedTracerTrial;
+            B04Need(!highSeedTracer || ((run.Ordinal==1 || B09R01TracerRepeatTrial) && !admissionWitness && B09R01TracerTrial && B08R01TransportTrial),"high seed tracer ordinal/scope");
+            bool initialCoarse=boundary && (B09R01InitializationTrial || highSeedWitness) && run.Ordinal==1;
             bool firstTransport=boundary && B08R01TransportTrial && !B09R01InitializationTrial && run.Ordinal==1;
             int[][] overflowOriginal=null,overflowProposal=null;
             B04Need(!(inject || overflowRequested || admissionWitness) || run.Ordinal==1,"fault ordinal");
@@ -384,7 +387,15 @@ namespace AtmosphereOverhaul.Simulation
                         "B08 detached scope/entry");
                     // Only this local Input is changed. Run copies it into the guarded
                     // detached solver/epoch. All other guards and live settings stay unchanged.
-                    input.FlowLimitQ=B08DetachedFlowLimitQ;
+                    input.FlowLimitQ=highSeedWitness?B09HighSeedScratchQ:B08DetachedFlowLimitQ;
+                }
+                if(highSeedTracer)
+                {
+                    B04Need(initialCoarse==(run.Ordinal==1) && input.FlowLimitQ==B05FlowLimitQ && input.PressureLimitPa==B05PressureLimitPa
+                        && recordLimit==B09HighSeedScratchQ && !recordStarted && !published && !net.Recorded
+                        && dynamicPreparationReceipt==null && B04Field("B07B_PACING","PreTickV1")
+                        && B04Field("B07B_ACCOUNTING","SelectedV1"),"high seed tracer scope/entry");
+                    input.FlowLimitQ=B09HighSeedScratchQ;
                 }
                 if(firstTransport)
                 {
@@ -425,7 +436,7 @@ namespace AtmosphereOverhaul.Simulation
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse);
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:highSeedWitness || (highSeedTracer && initialCoarse));
                 B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
@@ -468,7 +479,7 @@ namespace AtmosphereOverhaul.Simulation
                     B04Need(pressureBefore.Matches() && !net.Recorded && dynamicPreparationReceipt==null
                         && !recordStarted && !published,"B08 detached terminal changed live pressure/Record");
                 }
-                if(B09R01InitializationTrial)
+                if(B09R01InitializationTrial || highSeedWitness)
                 {
                     int initialized=0;
                     foreach(var window in result.Solve.Windows) if(window.Solve.InitialCoarseApplied) initialized++;
@@ -476,9 +487,17 @@ namespace AtmosphereOverhaul.Simulation
                         "R01 initial coarse cadence");
                 }
                 if(B08R01TransportTrial)
-                    B04Need(final.FlowLimitQ==(firstTransport?B08DetachedFlowLimitQ:B05FlowLimitQ)
-                        && final.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ,
+                    B04Need(final.FlowLimitQ==(highSeedTracer?B09HighSeedScratchQ:firstTransport?B08DetachedFlowLimitQ:B05FlowLimitQ)
+                        && final.PressureLimitPa==B05PressureLimitPa && recordLimit==B05ActiveRecordLimitQ,
                         "B08 first-only terminal policy");
+                // This distinct numerical witness has no Record authorization.
+                // Stop before the Record-only limit, not by raising that limit.
+                if(highSeedWitness)
+                {
+                    B04Need(final.FlowLimitQ==B09HighSeedScratchQ && final.PressureLimitPa==B05PressureLimitPa
+                        && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded,"high seed detached terminal scope");
+                    throw new InvalidOperationException("B09 R01 high seed detached witness stop before Record");
+                }
                 foreach(double f in exact) B04Need(Math.Abs(f)/net.FPerQ<=recordLimit,"terminal flow exceeds transport screen");
                 if(admissionWitness)
                     throw new InvalidOperationException("B08 R01 detached witness stop before Record");

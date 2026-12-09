@@ -1,5 +1,25 @@
 # Phase 3.5-B — dynamic topology
 
+**B09-0021 checkpoint:** [110 — bounded high-pressure feasibility closure](110-b09-high-pressure-checkpoint.md). 0020 actual 4000 Pa 40-cycle numerical/decay/selected bridge-law PASS; physical HOLD and generalized R01 OPEN remain. A-first feasibility exploration ends; next consolidate experimental admission and design arbitrary-map safety/fallback, not higher-pressure experiments. A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next entries are historical.
+
+**B09-0020 current:** [109 — owner-approved 4000 Pa 40-cycle decay trial](109-b09-4000-repeat-decay.md). 0019 single-cycle actual bridge transport PASS. Explicit repeat-only scope; one initial coarse and tracer seed, all 40 cycles Scratch/Record 40Q, accepted pressure 2000 Pa; no physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Previous status entries historical.
+
+**B09-0019 current:** [108 — owner-approved 4000 Pa single-cycle tracer transport](108-b09-4000-tracer-trial.md). 0018a 1600 Pa bridge control PASS; one 4000 Pa actual Record/transport trial only, 40Q Record/Scratch, 2000 Pa accepted pressure, 4500 Pa/400Q unaccepted seed. No physical approval or coverage amendment; A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier status entries historical.
+
+**B09-0018 current:** [107 — owner-approved 1600 Pa single-cycle tracer control](107-b09-1600-tracer-control.md). Existing 20Q Record/Scratch, no model change; 4000 Pa actual transport not authorized. All open gates and physical HOLDs retained. Prior status entries historical.
+
+**B09-0017 current:** 0016 actual 4000 Pa detached numerical witness PASS, 24 sweeps, zero Record/transport; see [106 — high-flow transport audit](106-b09-high-flow-transport-audit.md). Transport model audit / nonzero tracer evidence design only; no cap change, physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older entries are historical.
+
+**B09-0016 current:** [105 — 4000 Pa Native roundoff retry](105-b09-4000-native-roundoff-retry.md). 0015 Managed PASS; bounded high-seed raw-residual receipts, one detached retry only. No transport, cap or gate change. Earlier entries are historical.
+
+**B09-0015 current:** [104 — actual 4000 Pa response / bounded roundoff probe](104-b09-4000-roundoff-recovery.md). 0014 Native failed before first sweep; rollback succeeded, actual fixed replay positive. Temporary Managed residual-path probe only; no transport or gate changes. Older status entries are historical.
+
+**B09-0014 current:** [103 — owner-approved 4000 Pa detached numerical witness](103-b09-4000-detached-trial.md). No Record or transport; no change to general envelopes or gate status. Prior status entries are historical.
+
+**B09-0013 current:** [102-b09-4000-fixed-operator-feasibility.md](102-b09-4000-fixed-operator-feasibility.md). 1600 Pa numerical/selected receipt trial PASS, physical HOLD retained; 4000 Pa fixed-operator hypothesis only, no cap or coverage change.
+
+**B09-0012 current:** [101-b09-r01-1600-record-trial.md](101-b09-r01-1600-record-trial.md). Owner approved isolated 1600 Pa / Record 20Q / SelectedV1 only; no production or physical approval. 0011 checkpoint committed.
+
 **B09-0011 current:** [100 — Record envelope audit](100-b09-record-envelope-audit.md); [99 — 600 Pa Native initialization result](99-b09-native-initial-coarse-trial.md). 0010 bounded Native PASS (40 cycles, one initial coarse, 20Q accepted scratch); checkpoint exact cumulative changes. Next: owner decision on isolated 1600 Pa Record experiment, not a physical/production approval. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older status entries are historical.
 
 **Current status (B09-0009):** owner approved A-first bounded high-pressure feasibility, conditional B if major redesign is necessary. Read [95](95-b09-high-pressure-feasibility.md), [94](94-b09-r01-decay-contract.md), [93](93-b09-integration-audit.md), [92](92-b08-bounded-checkpoint.md). 0006 static audit PASS; [96](96-b09-frozen-initialization-screen.md) 0007 offline screen reviewed; coarse-only selected for [97](97-b09-managed-initialization-probe.md) detached managed probe PASS; next [98](98-b09-dynamic-initialization-probe.md) dynamic adapter probe. No cap/coverage changes or physical approval. Generalized R01 and integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default.

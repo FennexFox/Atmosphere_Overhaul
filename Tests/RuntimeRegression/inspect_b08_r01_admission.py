@@ -71,29 +71,32 @@ def classify(w):
                 terminalRecordLimitEvaluated=False,fullOperatorValidationEvaluated=False)
 
 
-def validate(launch,run,evidence,w,reject,files,run_id,detached=False):
+def validate(launch,run,evidence,w,reject,files,run_id,detached=False,high_seed=False):
     mvid=launch['assemblyMvid'];need(isinstance(mvid,str) and mvid,'MVID')
-    equal(launch,dict(schema='ao.regression-launch.v1',operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=600,lobePressureDifferencePa=200,geometryVersion=1,matrixTrace=False,b05Affine=True,b06R10Affine=True,b06R10Aggregate=True,b08R01Admission=True,gameVersion='1.7.5028 rev893'))
+    equal(launch,dict(schema='ao.regression-launch.v1',operation='run',fixture='C',scenario='R10',solver='RhsOnly',profile='Off',warmup=0,measure=40,roomWidth=12,roomHeight=12,corridorLength=9,corridorWidth=1,ductPressurePa=4000 if high_seed else 600,lobePressureDifferencePa=200,geometryVersion=1,matrixTrace=False,b05Affine=True,b06R10Affine=True,b06R10Aggregate=True,b08R01Admission=True,gameVersion='1.7.5028 rev893'))
     need(str(launch.get('baseSaveSha256','')).lower()==SAVE,'fixture SHA256')
     need(not any(launch.get(k) or run.get(k) for k in ('temporalProbe','b05Jet','b05JetFault','b04Affine','b06VentAffine','b06Projection','b06R10ControlRows','jacobiSweeps','stiffnessDivisor','multiAggregate','guardedPortBlock','dynamicPort','b06AggregateOverflow','b07Timing','b07bPacing','b07bAccounting')),'conflicting probe')
     equal(run,dict(schema='ao.regression-window.v1',status='aborted',reason='simulation_failed',solver='RhsOnly',scenario='R10',profile='Off',assemblyMvid=mvid,warmupTarget=0,warmupCompleted=0,measurementTarget=40,measurementCompleted=0,pressureIterations=24,jacobiConfigured=False,intervalTicks=6,b05Affine=True,b06R10Affine=True,b06R10Aggregate=True,b08R01Admission=True))
     equal(evidence,dict(schema='ao.coupled-diagnostics.v1',enabled=False,mapId=run['mapId'],startGameTick=run['startTick'],exportGameTick=run['endTick']))
     need(launch.get("b08R01Detached",False) is detached and run.get("b08R01Detached",False) is detached,"detached request identity")
+    need(not high_seed or detached,"high seed must be detached")
+    need(launch.get("b09R01HighSeedDetached",False) is high_seed and run.get("b09R01HighSeedDetached",False) is high_seed,"high seed identity")
+    need(not any(a.get(k) for a in (launch,run) for k in ("b08R01Transport","b09R01Initialization","b09R01RecordEnvelope")),"transport protocol conflict")
     summary=evidence['summary'];equal(summary,dict(completedCoupledSolves=0,failedCoupledSolves=1,sampledSolves=0,invalidSamples=0,recordedSamples=0,retainedSamples=0))
     need(evidence['samples']==[] and all(v==0 for v in summary['coarseOutcomes'].values()),'unexpected sample')
     expected={'b06-r10-admission-0001.json','b06-r10-reject-0001.json'}
     if detached: expected.add('b06-r10-detached-0001.json')
     need(set(files)==expected,'unexpected record/queue/temporary evidence')
-    common=dict(protocol="b08-r01-v2-detached" if detached else PROTOCOL,arm='R10',assemblyMvid=mvid,runId=run_id,solve=1)
+    common=dict(protocol="b09-r01-v6-high-seed-detached" if high_seed else "b08-r01-v2-detached" if detached else PROTOCOL,arm='R10',assemblyMvid=mvid,runId=run_id,solve=1)
     equal(w,dict(common,schema='ao.b06.r10.admission.v1'));equal(reject,dict(common,schema='ao.b06.r10.rejection.v1',fault='R01Detached' if detached else 'R01Admission',stageAtFault='Solving',updatesCompleted=6 if detached else 0,recordStarted=False,recordedAtFault=False,receiptAtFault=False,recordedAfterRollback=False,ownedRestored=True,coefficientsRestored=True,pressureAndRecordRestored=True,fixedInputsUnchanged=True,leaseRetired=True,noPendingHandoff=True,published=False))
     need(type(w['generation']) is int and w['generation']>0 and w['generation']==reject['generation'],'generation')
-    need(reject['reason'].splitlines()[0]==('System.InvalidOperationException: B08 R01 detached witness stop before Record' if detached else STOP),'not dedicated witness stop')
+    need(reject['reason'].splitlines()[0]==('System.InvalidOperationException: B09 R01 high seed detached witness stop before Record' if high_seed else 'System.InvalidOperationException: B08 R01 detached witness stop before Record' if detached else STOP),'not dedicated witness stop')
     return dict(classify(w),ownedRestored=True,leaseRetired=True,noPublishedRecordOrQueue=True)
 
 
-def check(root,detached=False):
+def check(root,detached=False,high_seed=False):
     r=root/'result';files=[p.name for p in r.iterdir() if p.name.startswith(('b04-','b05-','b06-'))]
-    out=validate(read(root/'launcher.json'),read(r/'run.json'),read(r/'evidence.json'),read(r/'b06-r10-admission-0001.json'),read(r/'b06-r10-reject-0001.json'),files,root.name,detached=detached)
+    out=validate(read(root/'launcher.json'),read(r/'run.json'),read(r/'evidence.json'),read(r/'b06-r10-admission-0001.json'),read(r/'b06-r10-reject-0001.json'),files,root.name,detached=detached,high_seed=high_seed)
     for name in ('trajectory.csv','scenario.csv','flows.csv','topology.csv','fan.csv'):
         f=r/name
         if not f.exists():continue

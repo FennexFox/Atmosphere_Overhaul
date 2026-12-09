@@ -72,6 +72,14 @@ namespace AtmosphereOverhaul.Gases
                     b07bAudit.B07bAuditDrain(step, false, b07bSpeciesCount);
                 }
 
+                if (b07bAudit != null && b07bAudit.B09TracerArmed)
+                {
+                    for (int n = 0; n < step.Amount.Length; n++)
+                        b07bAudit.B09TracerReceipt(step, "amount", n, -1,
+                            net.GasAmountRef != null && net.GasAmountRef.Length == step.Amount.Length ? 1 : 0,
+                            net.GasAmountRef != null && net.GasAmountRef.Length == step.Amount.Length ? net.GasAmountRef[n] : 0,
+                            step.Amount[n], 0, 0, 0, 0, 0);
+                }
                 if (net.GasAmountRef != null && net.GasAmountRef.Length == step.Amount.Length)
                     foreach (double[] conc in net.GasConc.Values)
                         for (int n = 0; n < conc.Length; n++) conc[n] *= net.GasAmountRef[n] / step.Amount[n];
@@ -99,6 +107,32 @@ namespace AtmosphereOverhaul.Gases
             bool any = false;
             if (conc != null) for (int n = 0; n < conc.Length && !any; n++) if (conc[n] > 0) any = true;
             double[] takeCarry = Carry(net.GasTakeCarry, def.defName, m), giveCarry = Carry(net.GasGiveCarry, def.defName, m);
+            bool tracer = b07bAudit != null && b07bAudit.B09TracerArmed && def.defName == "AO_BlindSmoke";
+            if (tracer)
+            {
+                if (!bridge || cap < 100 || m != 2 || net.Grilles[0].Port != 2578 || net.Grilles[1].Port != 2585
+                    || net.GrilleKey[0] < 0 || net.GrilleKey[1] < 0)
+                    throw new InvalidOperationException("Tracer bridge/topology scope.");
+                if (b07bAudit.B09TracerSeedPending)
+                {
+                    if (step.GrilleQ[0] <= 0 || step.GrilleQ[1] >= 0
+                        || ReadGasDensity(state, 2578) != 0 || ReadGasDensity(state, 2585) != 0 || any
+                        || takeCarry[0] != 0 || takeCarry[1] != 0 || giveCarry[0] != 0 || giveCarry[1] != 0)
+                        throw new InvalidOperationException("Tracer control requires clean passive two-port bridge state.");
+                    b07bAudit.B09TracerSeedOnce(step);
+                    WriteGasDensity(state, 2578, 100);
+                    b07bAudit.B09TracerReceipt(step, "seed", 0, 2578, 0, 100, ReadGasDensity(state, 2578), cap, 1, 0, 0, 0);
+                }
+                else if (!b07bAudit.B09TracerRepeat) throw new InvalidOperationException("Repeated tracer outside repeat scope.");
+                for (int n = 0; n < net.NodeCount; n++)
+                    b07bAudit.B09TracerReceipt(step, "nodeBefore", n, -1, conc == null ? 0 : conc[n], step.Amount[n], net.NodeKey[n], net.NodeChain[n], 0, 0, 0, 0);
+                for (int g = 0; g < m; g++)
+                    b07bAudit.B09TracerReceipt(step, "port", g, net.Grilles[g].Port, net.GrilleKey[g], step.GrilleQ[g], step.Dt, step.PortAbs[g], ReadGasDensity(state, net.Grilles[g].Port), takeCarry[g], giveCarry[g], cap);
+                for (int c = 0; c < net.ChainCount; c++)
+                    b07bAudit.B09TracerReceipt(step, "chain", c, -1, net.ChainStart[c], net.ChainEnd[c], step.ChainQ[c], 0, 0, 0, 0, 0);
+                for (int k = 0; k < net.KeyCount; k++)
+                    b07bAudit.B09TracerReceipt(step, "key", k, -1, net.KeyNode[k], 0, 0, 0, 0, 0, 0, 0);
+            }
             for (int g = 0; g < m; g++)
             {
                 ductSrc[g] = 0; ductOut[g] = 0;
@@ -111,6 +145,7 @@ namespace AtmosphereOverhaul.Gases
                 double volume = q * step.Dt;
                 double amount = density * volume / DuctNetwork.CellVolume * DuctNetwork.Pstd / Math.Max(1000, step.PortAbs[g]);
                 double take;
+                double tracerCarryBefore = tracer ? takeCarry[g] : 0;
                 if (bridge)
                 {
                     double total = amount + takeCarry[g];
@@ -118,18 +153,36 @@ namespace AtmosphereOverhaul.Gases
                     takeCarry[g] = Math.Min(1, total - take);
                 }
                 else take = Math.Min(amount, density);
-                if (take <= 0) continue;
+                if (take <= 0)
+                {
+                    if (tracer && b07bAudit.B09TracerRepeat) b07bAudit.B09TracerReceipt(step, "take", g, c, density, amount, tracerCarryBefore, take, takeCarry[g], ReadGasDensity(state, c), volume, 0);
+                    continue;
+                }
                 WriteGasDensity(state, c, (float)(density - take));
                 if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "take", def.defName, g, c, take, density, ReadGasDensity(state, c));
+                if (tracer) b07bAudit.B09TracerReceipt(step, "take", g, c, density, amount, tracerCarryBefore, take,
+                    takeCarry[g], ReadGasDensity(state, c), volume, take / volume);
                 ductSrc[g] = take / volume;
                 any = true;
             }
-            if (!any) return;
+            if (!any)
+            {
+                if (tracer && b07bAudit.B09TracerRepeat)
+                {
+                    b07bAudit.B09TracerReceipt(step, "idle", 0, -1, 0, 0, 0, 0, 0, 0, 0, 0);
+                    for (int n = 0; n < net.NodeCount; n++)
+                        b07bAudit.B09TracerReceipt(step, "nodeAfter", n, -1, conc == null ? 0 : conc[n], net.GasAmountRef[n], net.NodeKey[n], net.NodeChain[n], 0, 0, 0, 0);
+                    for (int g = 0; g < m; g++)
+                        b07bAudit.B09TracerReceipt(step, "finalPort", g, net.Grilles[g].Port, ReadGasDensity(state, net.Grilles[g].Port), takeCarry[g], giveCarry[g], ductSrc[g], ductOut[g], 0, 0, 0);
+                }
+                return;
+            }
             if (conc == null) { conc = new double[net.NodeCount]; net.GasConc[def.defName] = conc; }
             ductField[0] = conc; ductSrcField[0] = ductSrc; ductOutField[0] = ductOut;
             net.AdvectWithScratch(ductField, 1, ductSrcField, ductOutField, step.ChainQ, step.GrilleQ, step.Amount, step.Dt, step.Substeps, ref ductAcc, step.SkyQ, null);
             for (int g = 0; g < m; g++)
             {
+                double tracerGiveBefore = tracer ? giveCarry[g] : 0;
                 double total = ductOut[g] + giveCarry[g];
                 if (total <= 0) continue;
                 int c = net.Grilles[g].Port;
@@ -143,8 +196,17 @@ namespace AtmosphereOverhaul.Gases
                     WriteGasDensity(state, c, (float)(receiver + give));
                     if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "give", def.defName, g, c, give, receiver, ReadGasDensity(state, c));
                 }
+                if (tracer) b07bAudit.B09TracerReceipt(step, "give", g, c, receiver, ductOut[g], tracerGiveBefore, room,
+                    give, giveCarry[g], ReadGasDensity(state, c), total);
             }
             for (int n = 0; n < conc.Length; n++) if (conc[n] < 0) conc[n] = 0;
+            if (tracer)
+            {
+                for (int n = 0; n < net.NodeCount; n++)
+                    b07bAudit.B09TracerReceipt(step, "nodeAfter", n, -1, conc[n], net.GasAmountRef[n], net.NodeKey[n], net.NodeChain[n], 0, 0, 0, 0);
+                for (int g = 0; g < m; g++)
+                    b07bAudit.B09TracerReceipt(step, "finalPort", g, net.Grilles[g].Port, ReadGasDensity(state, net.Grilles[g].Port), takeCarry[g], giveCarry[g], ductSrc[g], ductOut[g], 0, 0, 0);
+            }
             }
         }
 

@@ -38,6 +38,10 @@ namespace AtmosphereOverhaul.RimWorld
         private int[][] b07bAuditRegions;
         private DuctGasStep b07bAuditQueued;
         private bool b07bAuditEnabled, b07bAuditDrained, b07bAuditCycle;
+        private bool b09TracerArmed, b09TracerSeeded;
+        internal bool B09TracerArmed => b09TracerArmed;
+        internal bool B09TracerRepeat => b09TracerArmed && B07bRequest("B09_TRACER_REPEAT") == "1";
+        internal bool B09TracerSeedPending => b09TracerArmed && !b09TracerSeeded;
         private static readonly string[] B07bAuditRegionNames = { "ductRoom", "A", "B", "corridor" };
         private int[] B07bAuditIndices(IEnumerable<RegressionFixture.Cell> cells)
         {
@@ -172,19 +176,42 @@ namespace AtmosphereOverhaul.RimWorld
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(species)), port, cell, requested, before, after);
         }
 
+        // Bounded tracer control only, attached to the already authenticated queue.
+        internal void B09TracerReceipt(DuctGasStep step, string stage, int index, int cell, params double[] values)
+        {
+            B07bNeed(b09TracerArmed && b07bAuditCycle && ReferenceEquals(step, b07bAuditQueued)
+                && !b07bAuditDrained && (b07bSynced == 0 || B09TracerRepeat) && values.Length == 8, "tracer receipt scope");
+            foreach (double v in values) B07bAuditFinite(v);
+            B07bAuditRow("b09-tracer.csv", "{0},{1},{2},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R}",
+                stage, index, cell, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
+        }
+        internal void B09TracerSeedOnce(DuctGasStep step)
+        {
+            B07bNeed(b09TracerArmed && b07bAuditCycle && ReferenceEquals(step, b07bAuditQueued)
+                && !b07bAuditDrained && b07bSynced == 0 && !b09TracerSeeded, "tracer seed scope");
+            b09TracerSeeded = true;
+        }
+
         private void B07bPreparePacing(string directory, bool replay, ExperimentalDuctSolverMode solver,
             LocalAtmosphereProfileMode profile, int warmup, int measure)
         {
             string request = B07bRequest("B07B_PACING");
             string accounting = B07bRequest("B07B_ACCOUNTING");
+            bool tracer = B07bRequest("B09_TRACER") == "1";
+            bool highSeedTracer = B07bRequest("B05_AFFINE") == "v13-r01-high-seed-tracer";
+            bool tracerRepeat = B07bRequest("B09_TRACER_REPEAT") == "1";
+            B07bNeed(!tracerRepeat || (highSeedTracer && tracer), "repeat tracer scope");
+            B07bNeed(!highSeedTracer || tracer, "high seed tracer requires tracer flag");
+            B07bNeed(!tracer || (request == "PreTickV1" && accounting == "SelectedV1" && (B07bRequest("B05_AFFINE") == "v11-r01-record-envelope" || highSeedTracer) && measure == (tracerRepeat ? 40 : 1)), "tracer request scope");
             B07bNeed(accounting == "" || accounting == "Off" || (accounting == "SelectedV1" && request == "PreTickV1"), "unsupported accounting request");
             if (request == "" || request == "Off") return;
             bool affine = solver == ExperimentalDuctSolverMode.RhsOnly;
             bool jet = fixtureScenario == "R12Jet";
-            bool r01Initialization = B07bRequest("B05_AFFINE") == "v10-r01-initial-coarse";
+            bool r01Record = B07bRequest("B05_AFFINE") == "v11-r01-record-envelope" || highSeedTracer;
+            bool r01Initialization = B07bRequest("B05_AFFINE") == "v10-r01-initial-coarse" || r01Record;
             bool r01Transport = B07bRequest("B05_AFFINE") == "v9-r01-first-transport" || r01Initialization;
             B07bNeed(!r01Transport || (affine && fixtureScenario == "R10" && autoFixture.Name == "C"
-                && (accounting == "" || accounting == "Off")), "R01 pacing scope");
+                && (r01Record ? accounting == "SelectedV1" : (accounting == "" || accounting == "Off"))), "R01 pacing scope");
             bool fanLongCandidate = fixtureScenario == "Default" && autoFixture.Name == "B"
                 && B07bRequest("B04_AFFINE") == "v3-b06-vent" && B07bRequest("B04_ARM") == "FanLong";
             // Only the exact ordinary FanLong controls, not another affine protocol.
@@ -198,10 +225,10 @@ namespace AtmosphereOverhaul.RimWorld
                 && B07bRequest("OPERATION") == "run" && (fanLong || (autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
-                && autoFixture.DuctPressurePa == (r01Transport ? 600 : 200) && autoFixture.LobePressureDifferencePa == 200
+                && autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200) && autoFixture.LobePressureDifferencePa == 200
                 && string.Equals(B07bRequest("BASE_SHA256"), fanLong ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : 40)
-                && B07bRequest("B05_AFFINE") == (affine && !fanLong ? (jet ? "v4-jet" : r01Initialization ? "v10-r01-initial-coarse" : r01Transport ? "v9-r01-first-transport" : "v6-r10-aggregate") : "")
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
+                && B07bRequest("B05_AFFINE") == (affine && !fanLong ? (jet ? "v4-jet" : highSeedTracer ? "v13-r01-high-seed-tracer" : r01Record ? "v11-r01-record-envelope" : r01Initialization ? "v10-r01-initial-coarse" : r01Transport ? "v9-r01-first-transport" : "v6-r10-aggregate") : "")
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
@@ -229,6 +256,10 @@ namespace AtmosphereOverhaul.RimWorld
                 "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
             b07bAuditEnabled = accounting == "SelectedV1";
             if (b07bAuditEnabled) B07bInitAccounting();
+            b09TracerArmed = tracer;
+            b09TracerSeeded = false;
+            if (tracer) File.WriteAllText(Path.Combine(directory, "b09-tracer.csv"),
+                "cycle,launchTick,stage,index,cell,a,b,c,d,e,f,g,h\n");
             // Exact isolated paced Legacy Jet only; no new production setting.
             if (jet && solver == ExperimentalDuctSolverMode.Legacy)
                 engine.B07bEnableLegacyJetRateAudit(directory);
@@ -328,6 +359,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (b07bAuditEnabled)
             {
                 B07bNeed(b07bAuditCycle && b07bAuditQueued != null && b07bAuditDrained, "missing selected accounting receipt");
+                B07bNeed(!b09TracerArmed || b09TracerSeeded, "missing tracer seed");
                 b07bAuditCycle = false;
                 b07bAuditQueued = null;
             }
@@ -840,12 +872,17 @@ namespace AtmosphereOverhaul.RimWorld
                         b.Append(",\"b06VentAffine\":\"").Append(arm).Append("\"");
                 }
                 string b05Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE");
-                if (b05Protocol == "v1" || b05Protocol == "v2-zero" || b05Protocol == "v3-source" || b05Protocol == "v4-jet" || b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b05Affine\":true");
-                if (b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
-                if (b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached") b.Append(",\"b08R01Admission\":true");
-                if (b05Protocol == "v8-r01-detached") b.Append(",\"b08R01Detached\":true");
-                if (b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b08R01Transport\":true");
-                if (b05Protocol == "v10-r01-initial-coarse") b.Append(",\"b09R01Initialization\":true");
+                if (b05Protocol == "v1" || b05Protocol == "v2-zero" || b05Protocol == "v3-source" || b05Protocol == "v4-jet" || b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || (b05Protocol == "v8-r01-detached" || b05Protocol == "v12-r01-high-seed-detached") || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse" || (b05Protocol == "v11-r01-record-envelope" || b05Protocol == "v13-r01-high-seed-tracer")) b.Append(",\"b05Affine\":true");
+                if (b05Protocol == "v6-r10-aggregate" || b05Protocol == "v7-r01-admission" || (b05Protocol == "v8-r01-detached" || b05Protocol == "v12-r01-high-seed-detached") || b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse" || (b05Protocol == "v11-r01-record-envelope" || b05Protocol == "v13-r01-high-seed-tracer")) b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
+                if (b05Protocol == "v7-r01-admission" || (b05Protocol == "v8-r01-detached" || b05Protocol == "v12-r01-high-seed-detached")) b.Append(",\"b08R01Admission\":true");
+                if ((b05Protocol == "v8-r01-detached" || b05Protocol == "v12-r01-high-seed-detached")) b.Append(",\"b08R01Detached\":true");
+                if (b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse" || (b05Protocol == "v11-r01-record-envelope" || b05Protocol == "v13-r01-high-seed-tracer")) b.Append(",\"b08R01Transport\":true");
+                if (b05Protocol == "v10-r01-initial-coarse" || (b05Protocol == "v11-r01-record-envelope" || b05Protocol == "v13-r01-high-seed-tracer")) b.Append(",\"b09R01Initialization\":true");
+                if (b05Protocol == "v12-r01-high-seed-detached") b.Append(",\"b09R01HighSeedDetached\":true");
+                if ((b05Protocol == "v11-r01-record-envelope" || b05Protocol == "v13-r01-high-seed-tracer")) b.Append(",\"b09R01RecordEnvelope\":true,\"b07bAccounting\":\"SelectedV1\"");
+                if (b05Protocol == "v13-r01-high-seed-tracer") b.Append(",\"b09R01HighSeedTracer\":true");
+                if (B07bRequest("B09_TRACER") == "1") b.Append(",\"b09TracerControl\":true");
+                if (B07bRequest("B09_TRACER_REPEAT") == "1") b.Append(",\"b09TracerRepeat\":true");
                 if (b05Protocol == "v4-jet") b.Append(",\"b05Jet\":true");
                 string jetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
                 if (b05Protocol == "v4-jet" && (jetFault=="AfterUpdate" || jetFault=="AfterRecord"))

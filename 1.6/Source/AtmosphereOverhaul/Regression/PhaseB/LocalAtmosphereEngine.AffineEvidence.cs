@@ -17,8 +17,11 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"runId\":"); MatrixTraceString(b,Path.GetFileName(B04Root().TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)));
             b.Append(",\"arm\":"); MatrixTraceString(b,GuardedPortRequest(B05Trial||B06Trial?"SCENARIO":"B04_ARM"));
             if(B06VentTrial) b.Append(B06FanLongTrial?",\"protocol\":\"b06-vent-v3-fan-long\"":B06VentAggregateTrial?",\"protocol\":\"b06-vent-v2-aggregate\"":",\"protocol\":\"b06-vent-v1\"");
+            else if(B09R01HighSeedTracerTrial) b.Append(",\"protocol\":\"b09-r01-v7-high-seed-tracer\"");
+            else if(B09R01RecordTrial) b.Append(",\"protocol\":\"b09-r01-v5-record-envelope\"");
             else if(B09R01InitializationTrial) b.Append(",\"protocol\":\"b09-r01-v4-initial-coarse\"");
             else if(B08R01TransportTrial) b.Append(",\"protocol\":\"b08-r01-v3-first-transport\"");
+            else if(B09R01HighSeedTrial) b.Append(",\"protocol\":\"b09-r01-v6-high-seed-detached\"");
             else if(B08R01DetachedTrial) b.Append(",\"protocol\":\"b08-r01-v2-detached\"");
             else if(B08R01Trial) b.Append(",\"protocol\":\"b08-r01-v1-admission\"");
             else if(B06R10Trial) b.Append(",\"protocol\":\"b06-r10-v2-aggregate\"");
@@ -170,7 +173,7 @@ namespace AtmosphereOverhaul.Simulation
             var f=answer.Solve.Final;
             var layout=AffinePortLayout.Build(response,Size);
             B04Need(B08R01DetachedTrial && ordinal==1 && answer.Generation==generation
-                && !net.Recorded && dynamicPreparationReceipt==null && f.FlowLimitQ==B08DetachedFlowLimitQ
+                && !net.Recorded && dynamicPreparationReceipt==null && f.FlowLimitQ==(B09R01HighSeedTrial?B09HighSeedScratchQ:B08DetachedFlowLimitQ)
                 && f.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ
                 && f.AdditionalBlockCells==null && !f.DiscardPortStoreFloorTrial
                 && GuardedSame(layout.ProjectFlows(exact),f.InitialFlow),"B08 detached terminal scope");
@@ -181,6 +184,23 @@ namespace AtmosphereOverhaul.Simulation
             B04Number(b,"paPerUnit",layout.PaPerUnit); B04Number(b,"fPerQ",layout.FPerQ);
             B04Number(b,"dt",dt); B04Number(b,"pressureLimitPa",f.PressureLimitPa);
             B04Number(b,"flowLimitQ",f.FlowLimitQ); B04Number(b,"recordLimitQ",recordLimit);
+            if(B09R01HighSeedTrial)
+            {
+                var first=answer.Solve.Windows[0].Solve;
+                B04Need(first.InitialCoarseApplied,"high seed initial coarse receipt");
+                b.Append(",\"initialCoarseApplied\":true");
+                B04Number(b,"seedLimitPa",4500d); B04Number(b,"seedLimitQ",400d);
+                B04Number(b,"seedMaxPa",first.SeedMaxPa); B04Number(b,"seedMaxQ",first.SeedMaxQ);
+                B04Number(b,"initialMaxPa",first.InitialMaxPa); B04Number(b,"initialMaxQ",first.InitialMaxQ);
+                B04Number(b,"initialCoarseEnergyUpper",first.InitialCoarseEnergyUpper);
+                b.Append(",\"initialCoarseResidualGuard\":").Append(first.InitialCoarseResidualGuard?"true":"false");
+                if(first.InitialCoarseResidualGuard)
+                {
+                    B04Number(b,"initialCoarseResidualBefore",first.InitialCoarseResidualBefore);
+                    B04Number(b,"initialCoarseResidualAfter",first.InitialCoarseResidualAfter);
+                    B04Number(b,"initialCoarseResidualLimit",first.InitialCoarseResidualLimit);
+                }
+            }
             B04IntArray(b,"portCells",layout.Ports); B04IntArray(b,"activeGrilles",layout.ActiveGrilles);
             B04IntArray(b,"components",layout.Components); B04DoubleArray(b,"f0",layout.F0);
             int count=layout.Ports.Length;
@@ -205,10 +225,23 @@ namespace AtmosphereOverhaul.Simulation
                 B04Number(b,"maxQ",Math.Max(frame.MaxFlowQ,w.Solve.InitialMaxQ));
                 B04Number(b,"blockEnergyUpper",frame.EnergyUpper);
                 B04Need(!frame.BlockSkippedEnergy,"B08 detached unexpected block discard");
+                if(frame.ResidualGuardUsed)
+                {
+                    B04Need(B09R01HighSeedTrial,"detached residual guard scope");
+                    B04Number(b,"blockResidualBefore",frame.BlockResidualBefore);
+                    B04Number(b,"blockResidualAfter",frame.BlockResidualAfter);
+                    B04Number(b,"blockResidualLimit",frame.BlockResidualLimit);
+                }
                 if(frame.CoarseRows!=null)
                 {
                     b.Append(",\"jointRows\":").Append(frame.CoarseRows.Length);
                     B04Number(b,"coarseEnergyUpper",frame.CoarseEnergyUpper);
+                    if(frame.ResidualGuardUsed)
+                    {
+                        B04Number(b,"coarseResidualBefore",frame.CoarseResidualBefore);
+                        B04Number(b,"coarseResidualAfter",frame.CoarseResidualAfter);
+                        B04Number(b,"coarseResidualLimit",frame.CoarseResidualLimit);
+                    }
                     if(frame.CoarseSkippedEnergy)
                     {
                         B04Need(!frame.ResidualGuardUsed && frame.CoarseSkippedEnergyUpper>0 && double.IsNaN(frame.CoarseEnergyUpper),"B08 coarse skip certificate");
@@ -240,7 +273,7 @@ namespace AtmosphereOverhaul.Simulation
             if(B05Trial)
             {
                 B04Number(b,"pressureLimitPa",answer.Solve.Final.PressureLimitPa); B04Number(b,"flowLimitQ",answer.Solve.Final.FlowLimitQ);
-                B04Number(b,"recordLimitQ",B05RecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
+                B04Number(b,"recordLimitQ",B05ActiveRecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
                 B04Number(b,"dt",net.LastDt);
                 if(B09R01InitializationTrial)
                 {
@@ -251,6 +284,17 @@ namespace AtmosphereOverhaul.Simulation
                         B04Number(b,"seedMaxPa",first.SeedMaxPa); B04Number(b,"seedMaxQ",first.SeedMaxQ);
                         B04Number(b,"initialCoarseEnergyUpper",first.InitialCoarseEnergyUpper);
                         B04Number(b,"initialCoarseMaxPa",first.InitialMaxPa); B04Number(b,"initialCoarseMaxQ",first.InitialMaxQ);
+                        if(B09R01HighSeedTracerTrial)
+                        {
+                            B04Number(b,"seedLimitPa",4500d); B04Number(b,"seedLimitQ",400d);
+                            b.Append(",\"initialCoarseResidualGuard\":").Append(first.InitialCoarseResidualGuard?"true":"false");
+                            if(first.InitialCoarseResidualGuard)
+                            {
+                                B04Number(b,"initialCoarseResidualBefore",first.InitialCoarseResidualBefore);
+                                B04Number(b,"initialCoarseResidualAfter",first.InitialCoarseResidualAfter);
+                                B04Number(b,"initialCoarseResidualLimit",first.InitialCoarseResidualLimit);
+                            }
+                        }
                     }
                 }
                 if(B05NozzleTrial)
@@ -365,7 +409,7 @@ namespace AtmosphereOverhaul.Simulation
                     B04Number(b,"blockSkipResidualFloor",f.BlockSkipResidualFloor);
                     b.Append(",\"blockUnchanged\":true");
                 }
-                if(f.ResidualGuardUsed) { B04Number(b,"blockResidualAfter",f.BlockResidualAfter); B04Number(b,"blockResidualLimit",f.BlockResidualLimit); }
+                if(f.ResidualGuardUsed) { if(B09R01HighSeedTracerTrial) B04Number(b,"blockResidualBefore",f.BlockResidualBefore); B04Number(b,"blockResidualAfter",f.BlockResidualAfter); B04Number(b,"blockResidualLimit",f.BlockResidualLimit); }
                 if(f.CoarseRows!=null) {
                     if(atmospheric!=null) b.Append(",\"jointRows\":").Append(f.CoarseRows.Length);
                     if(B06VentAggregateTrial) b.Append(",\"jointGroups\":").Append(f.CoarseShift.Length);
@@ -380,7 +424,7 @@ namespace AtmosphereOverhaul.Simulation
                         B04Number(b,"coarseSkippedEnergyUpper",f.CoarseSkippedEnergyUpper);
                         b.Append(",\"coarseUnchanged\":true");
                     }
-                    if(f.ResidualGuardUsed) { B04Number(b,"coarseResidualAfter",f.CoarseResidualAfter); B04Number(b,"coarseResidualLimit",f.CoarseResidualLimit); }
+                    if(f.ResidualGuardUsed) { if(B09R01HighSeedTracerTrial) B04Number(b,"coarseResidualBefore",f.CoarseResidualBefore); B04Number(b,"coarseResidualAfter",f.CoarseResidualAfter); B04Number(b,"coarseResidualLimit",f.CoarseResidualLimit); }
                 }
                 b.Append('}');
             }

@@ -1,5 +1,7 @@
 # Duct transport and accounting boundaries
 
+> B09-0017 audit: [106 — high-flow transport](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/106-b09-high-flow-transport-audit.md). 600/1600 Pa bounded Record/queue evidence; 1600 Pa SelectedV1 thermal readback but zero gas writes. 4000 Pa detached numerical witness only. Existing junction mixing, local tracer withdrawal and scalar spread have distinct accounting boundaries; no physical approval or transport-law change.
+
 > Current implementation delta (2026-12-08, B04 closure): B03b passive one-cycle transport and B04 SOR24 160 active Record/Finish queue handoffs are verified in their separate bounded scopes. R08 rebuild is fan-stopped. This is not proof of main-thread gas consumption, general tracer/energy conservation, sky or real nozzle transport. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: initial pressure-to-transport trace, not full gas/thermal

@@ -180,6 +180,10 @@ def verify_advanced(directory,run,fixture,regions,ticks,evidence):
         if scenario!='R10' or not run.get('b05Affine', False): return errors+['invalid R10 affine protocol']
         from inspect_b06_r10_candidate import check
         options={"r01_initialization":run["b09R01Initialization"]} if "b09R01Initialization" in run else {}
+        if "b09R01RecordEnvelope" in run: options["r01_record_envelope"]=run["b09R01RecordEnvelope"]
+        if "b09TracerControl" in run: options["tracer_control"]=run["b09TracerControl"]
+        if "b09R01HighSeedTracer" in run: options["high_seed_tracer"]=run["b09R01HighSeedTracer"]
+        if "b09TracerRepeat" in run: options["tracer_repeat"]=run["b09TracerRepeat"]
         check(directory.parent, reference=False, r01_transport=run.get("b08R01Transport", False), **options)
     elif run.get('b05Affine', False):
         # New affine execution has no old lagged coarse correction trace.
