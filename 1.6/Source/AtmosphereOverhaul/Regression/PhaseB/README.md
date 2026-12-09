@@ -17,3 +17,9 @@ ownership/proof helpers; do not remove them while that replay is supported.
 Historical readers, wire schemas and source pins remain intact. Use the
 [Phase 3.5 handoff](../../../../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
 for current scope, not historical launch instructions.
+
+`LocalAtmosphereEngine.AffineAdmission.cs` owns the exact B04/B05/B06/B08
+fixture request predicates and admission validation; this is a compiled
+partial, not an authorization boundary or production admission policy.
+Transaction state, geometry checks, Record/rollback and numeric implementation
+remain with their prior owners. See the B09 audit via the handoff above.

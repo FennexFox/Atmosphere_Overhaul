@@ -5,6 +5,15 @@ Status: implementation in progress. **This directory is the canonical Phase
 [Phase 3.5-0](../phase3-model-analysis/00-master-plan.md); physics derivations
 and producer ledgers remain in the [simulation model reference](../../simulation-model/README.md).
 
+**Current checkpoint (B09):** B08 bounded engineering checkpoint committed;
+see [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md) and
+[93 — B09 integration audit](phase-b-dynamic-topology/93-b09-integration-audit.md).
+B09 admission layout verified in 0002a/b; 0003 local checkpoint and
+proposed R01 decay evaluation are in 93. The detailed B row below is a
+historical B06 snapshot supplemented by later
+records; integrated A/B and generalized R01 remain OPEN, D NOT RUN and Phase 4
+BLOCKED. No change to original acceptance or owner amendments.
+
 ## Navigation and document ownership
 
 - [Current progress and handoff](01-progress-and-handoff.md): read first when resuming; update on every logical work increment.

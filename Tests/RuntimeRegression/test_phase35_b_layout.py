@@ -20,6 +20,28 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertIn('SolveAffineNativeCore(', original)
         self.assertNotIn('SolveAffineNativeCore(', evidence)
 
+    def test_affine_request_policy_has_one_owner(self):
+        filename = 'LocalAtmosphereEngine.AffineAdmission.cs'
+        target = SOURCE / 'Regression/PhaseB' / filename
+        self.assertEqual(list(SOURCE.rglob(filename)), [target])
+        policy = target.read_text(encoding='utf-8-sig')
+        adapters = [(SOURCE / 'Simulation' / name).read_text(encoding='utf-8-sig')
+                    for name in ('LocalAtmosphereEngine.B04Affine.cs',
+                                 'LocalAtmosphereEngine.B05Affine.cs')]
+        for name in ('B04Validate', 'B06ValidateVentRequest', 'B05Validate',
+                     'B04Root', 'B04Field'):
+            declaration = r'^\s*private\s+(?:static\s+)?[\w<>]+\s+' + name + r'\s*\('
+            self.assertEqual(len(re.findall(declaration, policy, re.M)), 1, name)
+            self.assertFalse(any(re.search(declaration, a, re.M) for a in adapters), name)
+        for name in ('B04Requested', 'B05Requested', 'B08R01Trial',
+                     'B08R01TransportTrial', 'B08DetachedFlowLimitQ'):
+            declaration = r'^\s*private\s+(?:static\s+|const\s+)?[\w<>]+\s+' + name + r'\s*(?:=>|=)'
+            self.assertEqual(len(re.findall(declaration, policy, re.M)), 1, name)
+            self.assertFalse(any(re.search(declaration, a, re.M) for a in adapters), name)
+        self.assertNotIn('SolveAffineNativeCore(', policy)
+        self.assertNotIn('private DuctNetwork b04PendingNetwork', policy)
+        self.assertIn('private DuctNetwork b04PendingNetwork', adapters[0])
+
     def test_reusable_cores_stay_in_simulation(self):
         for filename in ('AffineDynamicSolve', 'AffinePortLayout', 'GuardedPortBlock',
                          'DynamicOperatorEpoch', 'DynamicStateCheckpoint', 'DuctPreparationIdentity'):

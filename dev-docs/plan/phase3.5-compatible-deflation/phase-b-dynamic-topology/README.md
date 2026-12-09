@@ -1,6 +1,8 @@
 # Phase 3.5-B — dynamic topology
 
-**Current status (B07b-0002):** 0001 historical audit and local tests/build PASS, same DLL, zero Native runs. Read [85](85-b07b-scheduler-and-pacing-contract.md) for static scheduler audit and proposed R10 pacing contract requiring explicit review. [84](84-b07b-matched-physical-comparison.md) retains historical comparisons. Matched physical and full B gates OPEN, Phase 4 blocked; no production change.
+**Current status (B09-0003 checkpoint):** B08 Checkpoint-0002 committed; see [93 — integration audit](93-b09-integration-audit.md) and [92 — bounded checkpoint](92-b08-bounded-checkpoint.md). B09-0001 inventory/layout PASS; B09-0002 relocation verified (0002a/b); 0003 local checkpoint procedure in 93. Next owner decision on distinct R01 decay evaluation, no new Native experiment yet. Generalized R01 and integrated A/B OPEN; physical HOLDs retained; D NOT RUN, Phase 4 BLOCKED, Legacy default. Historical entries below are evidence, not current instructions.
+
+**Historical status (B07b-0002):** 0001 historical audit and local tests/build PASS, same DLL, zero Native runs. Read [85](85-b07b-scheduler-and-pacing-contract.md) for static scheduler audit and proposed R10 pacing contract requiring explicit review. [84](84-b07b-matched-physical-comparison.md) retains historical comparisons. Matched physical and full B gates OPEN, Phase 4 blocked; no production change.
 
 **Historical status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
 

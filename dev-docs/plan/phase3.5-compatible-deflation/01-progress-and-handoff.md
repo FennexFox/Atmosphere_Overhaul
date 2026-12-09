@@ -1,6 +1,10 @@
 # Phase 3.5 — progress and handoff
 
-## Current status / next action (2026-12-09) — B08 bounded checkpoint
+## Current status / next action (2026-12-09) — B09 integration audit
+
+B08 Checkpoint-0002 is committed and remote-confirmed at `525b14c12e871fcf1cdedbe7d0f3a7cea1cd34af`. Read [93 — B09 integration audit](phase-b-dynamic-topology/93-b09-integration-audit.md), [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md), [master](00-master-plan.md) and [matrix](02-regression-matrix.md). B09-0001 inventory/layout PASS; B09-0002 exact admission-member relocation verified in 0002a/b (851 Python PASS / 2 skip, four managed suites, RW17 build/deploy PASS). 0003 records evidence and commits the exact cumulative layout changes locally; refresh build manifest on new HEAD, no push. Next: owner decision on proposed distinct R01 decay evaluation in 93 before any new high-pressure experiment. No new Native runs, gate changes, solver changes or production promotion. Integrated A/B OPEN, generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default, RW17 primary. Historical entries below are not current instructions.
+
+## Historical status (2026-12-09) — B08 bounded checkpoint
 
 Read [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md), [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md), [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md), [master](00-master-plan.md) and [matrix](02-regression-matrix.md). 0008a replay PASS, 600 Pa isolated transport numerical PASS / physical HOLD, generalized R01 OPEN. Prepare one exact local checkpoint of accumulated FanLong controls and R01 evidence; no new Native runs, no push. After checkpoint, owner disposition required before cap/coverage/sequencing changes. B09 audit is not gate closure. Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default, RW17 primary. Historical entries below are not current instructions.
 

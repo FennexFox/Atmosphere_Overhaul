@@ -1,14 +1,15 @@
 # Duct pressure coupling — development roadmap
 
-Status snapshot: 2026-12-09, Phase 3.5-B06 engineering evidence through 0017,
-0019 layout smoke accepted (bounded); 0020 engineering checkpoint committed locally. Owner-approved B07a diagnostic increment pending Native evidence. Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
-and [bounded checkpoint and next decision](phase3.5-compatible-deflation/phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md).
+Status snapshot: 2026-12-09, B08 Checkpoint-0002 committed; B09 integration
+audit in progress. See [current handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md),
+[bounded B08 checkpoint](phase3.5-compatible-deflation/phase-b-dynamic-topology/92-b08-bounded-checkpoint.md)
+and [B09 audit](phase3.5-compatible-deflation/phase-b-dynamic-topology/93-b09-integration-audit.md).
 E4, bounded C, B01/B02/B03a/B03b and scoped B04 SOR24 are closed. B05/B06
-bounded affine coupling, actual passive coefficient change, R10/vent convergence,
-temporal lifecycle and manufactured group-cap rollback are accepted in their
-specified scopes. R01 admission, long fan/energy, general admission, integrated
-A/B and physical accounting remain OPEN/HOLD. Powered/dynamic WeightedJacobi23
-is owner-deferred. Legacy remains default; Phase 4/5 blocked.
+bounded numerical evidence, B08 paced FanLong screens and isolated 600 Pa
+numerical/transport are accepted in their specified scopes. R01 generalized
+admission, R10/Jet/600 Pa physical HOLDs, integrated A/B and selected source/flow
+accounting remain OPEN. Powered/dynamic WeightedJacobi23 is owner-deferred.
+Legacy default; D NOT RUN, Phase 4/5 blocked.
 
 Historical Phase 2 review: Phase 2 PR #1 merged into `develop` at
 `f46bc2013edd7182094cce39f3a6e3184e088c13`; review follow-up `a592cbe0987fd58bcde69673d6852c8119452deb`
