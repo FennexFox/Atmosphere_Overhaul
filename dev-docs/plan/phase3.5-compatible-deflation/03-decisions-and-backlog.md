@@ -56,3 +56,27 @@ Separate existing receipt serialization from the fixture-bound transaction witho
 ## B06 bounded engineering checkpoint (0020)
 
 0019 layout smoke reviewed PASS. [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records the bounded checkpoint and an owner decision proposal on sequencing; no amendment is adopted. R01, long fan/energy, general admission, physical accounting and integrated approval remain open.
+
+## B07 diagnostic-only authorization
+
+Owner approved the second strategy in 82 on 2026-12-09. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Prioritize attribution of runtime/cadence cost; do not rerun unchanged FanLong or relax any screen. Optimization, physical model changes, broad new probes and source relocation remain outside this increment. R01, 0013 energy sign, full R03/R04, matched source/flow accounting, natural admission and integrated A/B remain OPEN.
+
+
+## B07c-0001 scoped implementation decision
+
+After B07a-0002, continue with allocation-only failure-message construction in epoch finite scan, no removed checks or snapshots. This is a narrowly scoped cadence-enabling trial before matched B07b comparison, not Phase 4. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md) for evidence, one-run budget and stop rules. No algorithm redesign or production promotion.
+
+
+B07c-0001 measured improvement; retain all guards. B07c-0002 read-only check trial PASS, detached Observe ownership retained. B07c-0003 uses RW17 byte-span comparison in exact checkpoint equality; no skipped checks or semantic change. See 83 for results, scope and one-run budget.
+
+## Owner platform priority (2026-12-09)
+
+RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
+
+
+**B07c-0003 review / 0004 trial (2026-12-09):** B07c-0003 bitwise checkpoint trial: numerical/physical screen PASS, median 296.521 ms (previous 291.244 ms; no demonstrated improvement). B07c-0004 removes eager indexed diagnostic construction from the choke representation guard only; one Detailed R10/40 cycles, no guard or gate change. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Matched physical comparison remains open; no further speculative micro-optimization after this concrete defect.
+
+
+**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
+
+**B07a-0003 review / B07c-0005 trial (2026-12-09):** evaluator attribution PASS, 186.595 ms median, 649 ticks/40 cycles, reference/regional and bounded physical screen PASS. Require before/after is 52.979 ms/solve (84.26% of evaluator); actual Native evaluation 0.055 ms/solve. Next typed int/bool checkpoint value comparison only, one Detailed R10/40 cycles and informational managed comparison; no skipped guard. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). All earlier HOLDs, matched physical gate and Phase 4 entry remain unchanged.

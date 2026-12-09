@@ -429,11 +429,23 @@ namespace AtmosphereOverhaul.Simulation
 
         // Explicit B04c entry. Existing C and B03b callers retain the passive
         // gate; no affine opt-in is stored on the shared Input object.
-        internal static Result SolveAffine(Input a,int rejectAfter=0)
-            => SolveCore(a,rejectAfter,true);
+        internal static Result SolveAffine(Input a,int rejectAfter=0,Action<int,long> timing=null)
+            => SolveCore(a,rejectAfter,true,timing);
 
-        private static Result SolveCore(Input a,int rejectAfter,bool affine)
+        // Optional detached timing sink: sequential, non-overlapping windows only.
+        // Stage indices are owned by the bounded B07 regression observer.
+        private static long TimingStamp(Action<int,long> timing)
+            => timing==null?0L:System.Diagnostics.Stopwatch.GetTimestamp();
+        private static long TimingMark(Action<int,long> timing,long start,int stage)
         {
+            if(timing==null)return 0L;
+            long end=System.Diagnostics.Stopwatch.GetTimestamp();
+            timing(stage,end-start);
+            return System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null)
+        {
+            long stamp=TimingStamp(timing);
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
             Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
@@ -513,6 +525,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 Need(a.Omega==null||Finite(a.Omega[c])&&a.Omega[c]>0&&a.Omega[c]<2,"invalid omega");
             }
+            stamp=TimingMark(timing,stamp,0);
             var b=new double[m,m]; result.Rows=new double[m][];
             for(int i=0;i<m;i++)
             {
@@ -534,17 +547,29 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
             foreach(double s in sums)invn=Math.Max(invn,s);
             Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            stamp=TimingMark(timing,stamp,1);
             var coarse=BuildCoarse(a,approximate);
             int[][] blockGroups=approximate?Array.ConvertAll(result.Cells,c=>new[]{c}):null;
+            stamp=TimingMark(timing,stamp,2);
             var p=(float[])a.Pressure.Clone(); var flow=Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ);
             for(int g=0;g<n;g++) Need(a.InitialFlow[g]==flow[g],"initial native flow mismatch");
+            stamp=TimingMark(timing,stamp,3);
             result.InitialResidual=Residual(a,p,flow);
+            stamp=TimingMark(timing,stamp,4);
             for(int sweep=1;sweep<=a.Sweeps;sweep++)
             {
+                stamp=TimingStamp(timing);
                 var frame=new Frame {Before=new double[m],After=new double[m],Neighbours=new double[m*4],ResidualGuardUsed=approximate};
                 if(a.Omega==null) { var q=(float[])p.Clone(); Smooth(a,p,q,slot,-1);p=q; }
-                else { Smooth(a,p,p,slot,0); Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ); Smooth(a,p,p,slot,1); }
+                else
+                {
+                    Smooth(a,p,p,slot,0); stamp=TimingMark(timing,stamp,5);
+                    Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ); stamp=TimingMark(timing,stamp,6);
+                    Smooth(a,p,p,slot,1);
+                }
+                stamp=TimingMark(timing,stamp,5);
                 flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                stamp=TimingMark(timing,stamp,6);
                 var oldBlock=approximate?(float[])p.Clone():null;
                 var residual=new double[m]; var exactR=new I[m];
                 for(int i=0;i<m;i++)
@@ -629,18 +654,24 @@ namespace AtmosphereOverhaul.Simulation
                     CheckStoredResidual(a,blockGroups,oldBlock,p,out frame.BlockResidualBefore,out frame.BlockResidualAfter,out frame.BlockResidualLimit);
                     frame.EnergyUpper=double.NaN;
                 }
+                stamp=TimingMark(timing,stamp,7);
                 frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                stamp=TimingMark(timing,stamp,8);
                 flow=frame.Flow;
                 if(coarse!=null&&(sweep%8==0||sweep==a.Sweeps))
                 {
+                    stamp=TimingStamp(timing);
                     try { flow=ApplyCoarse(a,coarse,p,flow,frame,affine); }
                     catch(InvalidOperationException ex) { throw new InvalidOperationException("GuardedPortBlock: coarse at sweep "+sweep+": "+ex.Message,ex); }
+                    stamp=TimingMark(timing,stamp,9);
                 }
                 result.Frames.Add(frame);
                 Need(rejectAfter!=sweep,"injected rejection after scratch sweep");
             }
             result.Pressure=p;result.Flow=flow;
-            result.FinalResidual=Residual(a,p,flow);return result;
+            stamp=TimingStamp(timing);
+            result.FinalResidual=Residual(a,p,flow);
+            TimingMark(timing,stamp,10);return result;
         }
     }
 }

@@ -298,6 +298,7 @@ namespace AtmosphereOverhaul.Simulation
             MemoryStream b06Buffer=null; BinaryWriter b06Proof=null;
             var b06Updates=projection?new List<string>():null;
             string b06Terminal=null;
+            B07Mark(0);
             try
             {
                 B04Need(!File.Exists(pathEvidence) && !File.Exists(pathEvidence+".tmp"),"duplicate Record evidence");
@@ -347,6 +348,7 @@ namespace AtmosphereOverhaul.Simulation
                 float nozzleRate=positive?NozzleLoadedRate(nozzle,Pressure.Read):0f;
                 if(positive)nozzleRates.Add(nozzleRate);
                 float[] effectiveRhs=positive?NozzleSourceRhs(rhs,nozzle,nozzleRate):rhs;
+                B07Mark(1);
                 string skip; var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip);
                 if(boundary) B05RequireDuctBasis(basis,skip);
                 else B04Need(basis!=null && basis.Groups.Length>0,"expected eligible support: "+skip);
@@ -451,7 +453,9 @@ namespace AtmosphereOverhaul.Simulation
                         Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=initialFlow,CoarseGroups=groups };
                     B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net);
                 }
+                B07Mark(2);
                 var result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
+                    long b07EpochStart=B07DetailStamp();
                     B04Need(GuardedSame(u.X,FaceOpenX)&&GuardedSame(u.Z,FaceOpenZ)&&GuardedSame(u.Beta,beta)&&GuardedSame(u.Rhs,effectiveRhs),"live/scratch epoch mismatch");
                     DynamicRequireUpdateState(beta,chokeCandidateStamp);
                     var baseBefore=epochAudit==null?null:(float[])rhs.Clone();
@@ -472,12 +476,16 @@ namespace AtmosphereOverhaul.Simulation
                         nozzleRates.Add(nozzleRate);
                         effectiveRhs=NozzleSourceRhs(rhs,nozzle,nozzleRate);
                     }
+                    long b07AuditStart=B07DetailStamp();
                     if(epochAudit!=null)
                         epochAudit.Add(B05EpochAudit(u,FaceOpenX,FaceOpenZ,beta,effectiveRhs,baseBefore,rhs));
+                    B07DetailElapsed(b07AuditStart,true);
                     Array.Copy(FaceOpenX,u.X,Size); Array.Copy(FaceOpenZ,u.Z,Size); Array.Copy(beta,u.Beta,Size); Array.Copy(effectiveRhs,u.Rhs,Size);
                     updatesCompleted++;
+                    B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None);
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver());
+                B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
                 B04RequireAtmosphericBasis(physicalX,physicalZ,basis,atmospheric);
@@ -532,6 +540,7 @@ namespace AtmosphereOverhaul.Simulation
                         }
                     }
                 }
+                B07Mark(4);
                 recordStarted=true;
                 if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
                 if(positive)nozzle.Rate=nozzleRate;
@@ -547,15 +556,18 @@ namespace AtmosphereOverhaul.Simulation
                     TryCaptureCoupledDiagnosticSample(run,net,Pressure.Read,exact,true,mode);
                     B04Need(run.FinalValid && run.Recorded,"invalid final diagnostics");
                 }
+                B07Mark(5);
                 B04WriteRecord(pathEvidence,run.Ordinal,serial,response,basis,result,net,atmospheric,physicalX,physicalZ,nozzleRates,terminalLaw,rhs,jetRates,epochAudit); published=true;
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
                     B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal);
                 }
+                B07Mark(6);
                 session.Complete(run);
                 if(projection) b06RecordComplete=true;
                 else { b04PendingNetwork=net; b04PendingOrdinal=run.Ordinal; b04PendingGeneration=serial; }
+                B07Mark(7);
                 return LocalAtmosphereSolverPath.CoupledRhsSor;
             }
             catch(Exception ex)

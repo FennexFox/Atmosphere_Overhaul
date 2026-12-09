@@ -305,6 +305,132 @@ internal static partial class Cases
         Check(AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},empty,none)[0].Length==4096,"joint exact cell cap");
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
     }
+    // The hot finite scan must retain shape, nonfinite and lease guards.
+    // The synthetic large arrays exercise epoch capture only, not a solve.
+    private static void EpochFiniteScan()
+    {
+        var s=Fixture();var layout=AffinePortLayout.Build(s,25);
+        var a=Grid(s,layout,true);
+        var t=new Topology {AirStamp=s.AirStamp,DuctPrepareSerial=1,
+            GrilleComponents=layout.Components,GrilleOpen=new[]{true,true,true,true}};
+        var epoch=new DynamicOperatorEpoch();
+        Check(epoch.Observe(a,t)==Change.Initial,"finite initial capture");
+        var lease=epoch.Current;
+        var arrays=new[]{a.Mask,a.X,a.Z,a.Alpha,a.Beta,a.Pn,a.Rhs,a.Omega};
+        var names=new[]{"mask","X","Z","alpha","beta","pn","rhs","omega"};
+        for(int k=0;k<arrays.Length;k++)
+        {
+            var values=arrays[k];int last=values.Length-1;float saved=values[last];
+            foreach(float bad in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity})
+            {
+                values[last]=bad;
+                Reject(()=>epoch.Observe(a,t),"DynamicOperatorEpoch: "+names[k]+" nonfinite");
+                Reject(()=>epoch.RequireCurrent(lease,a,t),"DynamicOperatorEpoch: "+names[k]+" nonfinite");
+                Check(ReferenceEquals(lease,epoch.Current),"invalid capture replaced lease");
+            }
+            values[last]=saved;
+            epoch.RequireCurrent(lease,a,t);
+            // A successful read-only check must not replace the retained
+            // detached snapshot with a view of the live input.
+            values[last]=saved==1f?2f:1f;
+            Reject(()=>epoch.RequireCurrent(lease,a,t),"unobserved operator change");
+            Check(ReferenceEquals(lease,epoch.Current),"read-only check replaced lease");
+            values[last]=saved;
+            epoch.RequireCurrent(lease,a,t);
+        }
+        // Earlier finite differences must not mask later invalid arrays.
+        a.X[6]=.75f;a.Omega[24]=float.NaN;
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"DynamicOperatorEpoch: omega nonfinite");
+        a.X[6]=1f;a.Omega[24]=0f;
+        epoch.RequireCurrent(lease,a,t);
+        var x=a.X;a.X=new float[24];
+        Reject(()=>epoch.Observe(a,t),"DynamicOperatorEpoch: X shape");
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"DynamicOperatorEpoch: X shape");
+        a.X=x;epoch.RequireCurrent(lease,a,t);
+        a.X[6]=.5f;
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"unobserved operator change");
+        Check(epoch.Observe(a,t)==Change.Atmosphere && epoch.Current.Version==2,"real change advances epoch");
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"stale lease");
+        epoch.RequireCurrent(epoch.Current,a,t);
+
+        // R10-size arrays, all finite, valid epoch shape. Observe retains
+        // detached arrays; RequireCurrent borrows only for this call.
+        // Managed allocation counter is thread-local; no timing threshold.
+        const int n=250*250;
+        a.Width=a.Height=250;
+        a.Mask=new float[n];a.X=new float[n];a.Z=new float[n];a.Alpha=new float[n];
+        a.Beta=new float[n];a.Pn=new float[n];a.Rhs=new float[n];a.Omega=new float[n];
+        a.Pressure=new float[n];
+        epoch=new DynamicOperatorEpoch();epoch.Observe(a,t);lease=epoch.Current;
+        epoch.RequireCurrent(lease,a,t); // warm up the same code path
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<4;i++)epoch.RequireCurrent(lease,a,t);
+        long bytes=GC.GetAllocatedBytesForCurrentThread()-before;
+        Console.WriteLine("B07c epoch capture allocated bytes / 4 checks: "+bytes);
+        Check(bytes<=1024L*1024,"epoch read-only check unexpectedly clones full arrays");
+        // Confirm that a newly installed snapshot is detached even after
+        // the read-only check path has run repeatedly.
+        a.Rhs[n-1]=1f;
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"unobserved operator change");
+        Check(epoch.Observe(a,t)==Change.Rhs,"changed rhs not observed");
+        lease=epoch.Current;epoch.RequireCurrent(lease,a,t);
+        a.Rhs[n-1]=2f;
+        Reject(()=>epoch.RequireCurrent(lease,a,t),"unobserved operator change");
+        a.Rhs[n-1]=1f;epoch.RequireCurrent(lease,a,t);
+    }
+    // Preserve the exact represented-coefficient guard and its failure order.
+    private static void ChokeRepresentationAllocation()
+    {
+        const int n=250*250;
+        var basis=new float[n];var multiplier=new float[n];var represented=new float[n];
+        for(int i=0;i<n;i++)
+        {
+            basis[i]=(i%7)*.25f;multiplier[i]=(i%5)*.25f;
+            represented[i]=basis[i]*multiplier[i];
+        }
+        DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented);
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<4;i++)DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented);
+        long bytes=GC.GetAllocatedBytesForCurrentThread()-before;
+        Console.WriteLine("B07c choke representation allocated bytes / 4 checks: "+bytes);
+        Check(bytes<=1024L*1024,"choke success path allocates indexed diagnostics");
+        Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(null,multiplier,represented),"choke shape");
+        Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,new float[n-1],represented),"choke shape");
+        foreach(int index in new[]{0,n/2,n-1})
+        {
+            float r=represented[index];represented[index]=r+1f;
+            Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke representation mismatch at "+index);
+            represented[index]=r;
+            foreach(float bad in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity})
+            {
+                foreach(var values in new[]{basis,multiplier,represented})
+                {
+                    float saved=values[index];values[index]=bad;
+                    Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");
+                    values[index]=saved;
+                }
+            }
+            float b=basis[index];basis[index]=-1f;
+            Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");
+            basis[index]=b;
+            float m=multiplier[index];
+            foreach(float invalid in new[]{-.25f,1.25f})
+            {
+                multiplier[index]=invalid;
+                Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");
+            }
+            multiplier[index]=m;
+        }
+        // A bad coefficient on the same row wins over a representation mismatch.
+        multiplier[0]=float.NaN;represented[0]=1f;
+        Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");
+        multiplier[0]=0f;represented[0]=0f;
+        // An earlier mismatch must still win over a later bad coefficient.
+        represented[0]=1f;basis[n-1]=float.NaN;
+        Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke representation mismatch at 0");
+        represented[0]=0f;basis[n-1]=((n-1)%7)*.25f;
+        DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented);
+    }
     private static void DynamicCases()
     {
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
@@ -317,6 +443,8 @@ internal static partial class Cases
         DynamicEvaluatorGuards();Console.WriteLine("D08 PASS");
         DynamicPolicy();Console.WriteLine("D09 PASS");
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
+        EpochFiniteScan();Console.WriteLine("B07c epoch read-only capture and allocation PASS");
+        ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
         ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
         SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");

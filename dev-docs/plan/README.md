@@ -1,7 +1,7 @@
 # Duct pressure coupling — development roadmap
 
 Status snapshot: 2026-12-09, Phase 3.5-B06 engineering evidence through 0017,
-0019 layout smoke accepted (bounded); 0020 engineering checkpoint pending. Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
+0019 layout smoke accepted (bounded); 0020 engineering checkpoint committed locally. Owner-approved B07a diagnostic increment pending Native evidence. Current work: [Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
 and [bounded checkpoint and next decision](phase3.5-compatible-deflation/phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md).
 E4, bounded C, B01/B02/B03a/B03b and scoped B04 SOR24 are closed. B05/B06
 bounded affine coupling, actual passive coefficient change, R10/vent convergence,

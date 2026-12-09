@@ -101,16 +101,16 @@ namespace AtmosphereOverhaul.Simulation
         // Explicit B04c path; the existing B03a/B03b entries remain passive.
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null)
         {
             Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
                 : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
-            return RunCore(source,topology,update,evaluate,fault,true);
+            return RunCore(source,topology,update,evaluate,fault,true,timing);
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
@@ -140,7 +140,7 @@ namespace AtmosphereOverhaul.Simulation
                 // Each call assembles its own represented block/factor and (when
                 // scheduled) projected matrix; none survive an epoch change.
                 var input=WindowInput(a,length,coarse,evaluate);
-                var solved=affine?GuardedPortBlock.SolveAffine(input):GuardedPortBlock.Solve(input);
+                var solved=affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)

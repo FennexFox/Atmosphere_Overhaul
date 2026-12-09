@@ -74,3 +74,7 @@ FanLong blindly or relax the pressure/energy/flow/temperature screens. No
 new Native runs are scheduled in 0020. After local checkpoint result and
 owner gate-strategy decision, use these docs rather than earlier pending
 launch instructions; preserve exact evidence hashes and failed outcomes.
+
+## Owner disposition (2026-12-09, after 0020)
+
+0020 local commit `da48490f48fa894080851cb531a7148abea25205` recorded; owner approved the recommended narrow diagnostic strategy. See [83](83-b07a-performance-and-cadence-attribution.md). This changes only the order of diagnosis within B, not any original acceptance criterion or Phase 4 entry.

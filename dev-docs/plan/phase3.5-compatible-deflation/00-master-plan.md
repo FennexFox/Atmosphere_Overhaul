@@ -153,3 +153,25 @@ trial or physical-model change. See [70](phase-b-dynamic-topology/70-b06-r10-rev
 **B06-0018 reviewed / 0019 pending:** [81](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md) records the verified repository inventory and current-document corrections, plus layout-only extraction of affine receipt helpers. Two bounded R10 layout smoke arms NOT RUN. Full original gate unchanged; no source-model or production-policy change.
 
 **B06-0019 reviewed / 0020 checkpoint:** [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records layout smoke PASS (rollback, 40/40 R10, 3/3 independent references), physical HOLD and local checkpoint plan. No change to original integrated B/A/D gates or Phase 4 entry; next gate strategy requires owner decision.
+
+## Owner amendment — B07 diagnostic priority (2026-12-09)
+
+Owner approved [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md)'s limited pre-Phase-4 diagnosis within B after local 0020 checkpoint. [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md) is the current contract. No formal Phase 4 entry or changes to equations, caps, schedules, ownership, dispatch or acceptance criteria. B07b matched comparisons, B07c necessary improvements only with scoped review, B08 remaining gate resolution, B09 integrated B/A review are proposed subdivisions of existing obligations, not new acceptance gates.
+
+
+B07a-0002 attribution collected; the owner approved continuing after reviewing the original objective. The first scoped B07c trial precedes B07b only to remove failure-message allocation from the epoch finite scan, with unchanged numerical and physical contract and one R10 run. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). No formal Phase 4 entry or broader optimization authorization.
+
+
+B07c-0001 measured numerical PASS and one bounded R10 physical screen PASS; no matched physical approval. B07c-0002 read-only RequireCurrent trial PASS, median 291.244 ms, physical screen PASS only. B07c-0003 byte-span checkpoint equality passed without demonstrated speedup; B07c-0004 removes eager indexed choke diagnostic construction only; see 83. All existing gates unchanged.
+
+## Owner platform priority (2026-12-09)
+
+RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
+
+
+**B07c-0003 review / 0004 trial (2026-12-09):** B07c-0003 bitwise checkpoint trial: numerical/physical screen PASS, median 296.521 ms (previous 291.244 ms; no demonstrated improvement). B07c-0004 removes eager indexed diagnostic construction from the choke representation guard only; one Detailed R10/40 cycles, no guard or gate change. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Matched physical comparison remains open; no further speculative micro-optimization after this concrete defect.
+
+
+**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
+
+**B07a-0003 review / B07c-0005 trial (2026-12-09):** evaluator attribution PASS, 186.595 ms median, 649 ticks/40 cycles, reference/regional and bounded physical screen PASS. Require before/after is 52.979 ms/solve (84.26% of evaluator); actual Native evaluation 0.055 ms/solve. Next typed int/bool checkpoint value comparison only, one Detailed R10/40 cycles and informational managed comparison; no skipped guard. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). All earlier HOLDs, matched physical gate and Phase 4 entry remain unchanged.

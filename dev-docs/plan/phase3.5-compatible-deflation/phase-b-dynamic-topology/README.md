@@ -1,6 +1,8 @@
 # Phase 3.5-B — dynamic topology
 
-**Current status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
+**Current status (B07a-0003):** B07c-0001 through 0004 measured; 0004 median 181.016 ms, bounded R10 numerical and physical screen PASS only. Targeted nested evaluator attribution next (one Detailed R10/40 cycles, NOT RUN). See [83](83-b07a-performance-and-cadence-attribution.md). Full B gate OPEN, matched physical comparison open, Phase 4 blocked.
+
+**Historical status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
 
 Historical 0017: [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
 
@@ -265,3 +267,6 @@ safety design before full-cycle baseline; C closed, relocation deferred.
 **0011a review / 0012 next:** 0011a real Jet candidate completed 40/40; independent references 3/3 PASS, terminal law PASS; local grille cooling and flow screens FAIL, no owner rejection; numerical coupling retained, physical HOLD. 0012 bounded first-solve real-pump rollback (AfterUpdate/AfterRecord) NOT RUN. Changing actual affine face/beta epoch and matched physical comparison remain OPEN. [Trial contract](65-b05c-real-jet-affine-trial.md). Cadence debt remains open.
 
 **0012a review / 0013 next:** both real-pump first-solve rollback arms PASS. Numerical and thermal/flow dispositions of 0011a unchanged. Selected coefficient/RHS evidence and one nominal R12Inlet control are next, NOT RUN. Actual nontrivial atmospheric epoch still OPEN by B06; no closure or production approval. See [65](65-b05c-real-jet-affine-trial.md).
+
+
+**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.

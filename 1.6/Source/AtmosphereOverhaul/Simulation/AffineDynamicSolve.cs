@@ -96,7 +96,8 @@ namespace AtmosphereOverhaul.Simulation
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
-            DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None)
+            DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
+            Action<int,long> evaluationTiming=null)
         {
             Need(atmosphere!=null && atmosphere.Width>=3 && atmosphere.Height>=3
                 && (long)atmosphere.Width*atmosphere.Height<=GuardedPortBlock.MaxCells,"grid bounds");
@@ -112,17 +113,30 @@ namespace AtmosphereOverhaul.Simulation
                 requireCurrent();
                 Need(snapshot.Matches(capture()),"response changed during solve");
             };
+            // Nested attribution only: six exclusive spans per successful full evaluator.
+            // Do not change require/evaluator/pressure verification order or ownership.
+            Func<long> stamp=()=>evaluationTiming==null?0L:System.Diagnostics.Stopwatch.GetTimestamp();
+            Func<long,int,long> mark=(start,stage)=>{
+                if(evaluationTiming==null)return 0L;
+                long end=System.Diagnostics.Stopwatch.GetTimestamp();
+                evaluationTiming(stage,end-start);
+                return System.Diagnostics.Stopwatch.GetTimestamp();
+            };
             Func<float[],double[]> evaluate=p=>{
-                require();
+                long evalStamp=stamp();
+                require(); evalStamp=mark(evalStamp,0);
                 // A full evaluator must write every grille (including inactive).
                 // Pass a detached pressure field; reject attempted writes to it.
                 var observed=(float[])p.Clone();
                 var full=new double[layout.FullCount];
                 for(int g=0;g<full.Length;g++)full[g]=double.NaN;
-                evaluateFull(observed,full);
+                evalStamp=mark(evalStamp,1);
+                evaluateFull(observed,full); evalStamp=mark(evalStamp,2);
                 for(int c=0;c<p.Length;c++)Need(observed[c]==p[c],"evaluator changed pressure");
-                require();
+                evalStamp=mark(evalStamp,3);
+                require(); evalStamp=mark(evalStamp,4);
                 layout.ProjectFlows(full); // finite and exact inactive zeros
+                mark(evalStamp,5);
                 return full;
             };
             var source=new GuardedPortBlock.Input {
@@ -141,7 +155,7 @@ namespace AtmosphereOverhaul.Simulation
             require();
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
-            },(p,f)=>Array.Copy(layout.ProjectFlows(evaluate(p)),f,f.Length),fault);
+            },(p,f)=>Array.Copy(layout.ProjectFlows(evaluate(p)),f,f.Length),fault,timing);
             var fullFinal=evaluate(result.Final.Pressure);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");

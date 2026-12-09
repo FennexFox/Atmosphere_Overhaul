@@ -189,6 +189,7 @@ namespace AtmosphereOverhaul.Simulation
                 private void SolveCompressible(int iterations, float acceleration, LocalAtmosphereSettings settings)
         {
             var regressionTrace = ActiveRegressionSolveTrace;
+            B07BeginTiming();
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
             using (E4Timing.Scope timing = E4Timing.Begin(E4Timing.Event.Solve))
@@ -231,6 +232,7 @@ namespace AtmosphereOverhaul.Simulation
             // the upstream deflation/packed/adaptive flags to select the coupled path.
             ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
+            B07DispatchStart();
             if (B04Requested || B05Requested || B06Requested)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
@@ -243,6 +245,7 @@ namespace AtmosphereOverhaul.Simulation
             else
                 solverPath = SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);
+            B07DispatchEnd();
             B03bObserveEnd(solverPath, beta, rhs, h, dt, toSolver, chokeK);
             MatrixTraceEndSolve(solverPath);
             if (B03bLiveOwned) B03bLiveStopAfterSolve();
@@ -262,6 +265,7 @@ namespace AtmosphereOverhaul.Simulation
                 regressionTrace.Sweeps = LastSolveSweeps;
                 regressionTrace.Completed++;
             }
+            B07EndTiming(solverPath);
         }
 
         // Keep the upstream iteration and recording sequence separate from the future
