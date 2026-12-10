@@ -1,5 +1,7 @@
 # Duct transport and accounting boundaries
 
+> B10 development delta: ordinary scheduled gas collection suppresses indirect duct drain; successful local collection consumes its pending duct queue before completion. Two isolated ordinary faults and 40 nominal collections verify that boundary, not all overlaps or full species/energy accounting. No transport-law or cap change. See [137](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md).
+
 > B09-0020/0026 update: [110](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md) records 1600 Pa and 4000 Pa nonzero tracer bridge-law checks, including 4000 Pa 40-cycle decay. First-cycle external thermal content underdelivery is retained; not full mass/energy conservation. Existing transport laws unchanged; no physical approval.
 
 > Historical B09-0017 audit: [106 — high-flow transport](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/106-b09-high-flow-transport-audit.md). 600/1600 Pa bounded Record/queue evidence; 1600 Pa SelectedV1 thermal readback but zero gas writes. 4000 Pa detached numerical witness only. Existing junction mixing, local tracer withdrawal and scalar spread have distinct accounting boundaries; no physical approval or transport-law change.

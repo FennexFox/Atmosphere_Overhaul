@@ -12,5 +12,11 @@
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicStateCheckpoint.cs" Link="Native/DynamicStateCheckpoint.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DuctPreparationIdentity.cs" Link="Native/DuctPreparationIdentity.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.DuctPreparation.cs" Link="Native/LocalAtmosphereEngine.DuctPreparation.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/LocalAtmosphereEngine.AffineOperator.cs" Link="Native/LocalAtmosphereEngine.AffineOperator.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.cs" Link="Native/GuardedPortBlock.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffinePortLayout.cs" Link="Native/AffinePortLayout.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffineDynamicSolve.cs" Link="Native/AffineDynamicSolve.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicGuardedSolve.cs" Link="Native/DynamicGuardedSolve.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicOperatorEpoch.cs" Link="Native/DynamicOperatorEpoch.cs" />
   </ItemGroup>
 </Project>

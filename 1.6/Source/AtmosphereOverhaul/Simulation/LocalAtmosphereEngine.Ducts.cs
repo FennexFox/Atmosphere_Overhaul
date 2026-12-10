@@ -19,9 +19,11 @@ namespace AtmosphereOverhaul.Simulation
 
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
-            if (!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested && !B06Requested) return PrepareDuctsCore(net, settings);
+            var dispatch=RequireAffineDispatch();
+            bool affineBudget=dispatch!=null && dispatch.RequiresPreparation;
+            if (!DynamicGuardedRequested && !affineBudget) return PrepareDuctsCore(net, settings);
             // Begin before the first Native preparation write; publish only on success.
-            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings));
+            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings), affineBudget);
         }
 
         private bool PrepareDuctsCore(DuctNetwork net, LocalAtmosphereSettings settings)

@@ -13,6 +13,28 @@ namespace AtmosphereOverhaul.Simulation
             internal long Generation;
             internal double[] FullFlow, PortUnits;
         }
+        // Record is a separate envelope from scratch. This policy is supplied
+        // by the authenticated caller, never inferred from a successful solve.
+        // It is not an authority token or a whole-step recovery certificate.
+        internal readonly struct RecordPolicy
+        {
+            private readonly double limitQ;
+            private readonly bool canPublish;
+            internal RecordPolicy(double limitQ,bool canPublish)
+            { this.limitQ=limitQ; this.canPublish=canPublish; }
+            internal void RequireLimit(double[] exact,double fPerQ)
+            {
+                Need(limitQ>0 && limitQ<=GuardedPortBlock.MaxQ && fPerQ>0 && !double.IsInfinity(fPerQ)
+                    && exact!=null && exact.Length>0,"invalid Record envelope");
+                foreach(double f in exact)
+                    Need(Math.Abs(f)/fPerQ<=limitQ,"terminal flow exceeds transport screen");
+            }
+            internal void RequirePublish(double[] exact,double fPerQ)
+            {
+                Need(canPublish,"Record not authorized");
+                RequireLimit(exact,fPerQ);
+            }
+        }
         private static void Need(bool ok,string reason)
         { if(!ok) throw new InvalidOperationException("AffineDynamicSolve: " + reason); }
 
@@ -71,6 +93,24 @@ namespace AtmosphereOverhaul.Simulation
             Need(ductEnclosures!=null && ductPartitions!=null && ductEnclosures.Length==ductPartitions.Length &&
                 atmosphericEnclosures!=null && atmosphericPartitions!=null &&
                 atmosphericEnclosures.Length==atmosphericPartitions.Length,"joint aggregate input");
+            // Both native support families must fit as one complete basis.
+            // Check declared sizes before allocating the singleton membership
+            // sets below. These are necessary resource bounds, not eligibility.
+            long groupCount=0,cellCount=0;
+            for(int family=0;family<2;family++)
+            {
+                var members=family==0?ductEnclosures:atmosphericEnclosures;
+                var proposed=family==0?ductPartitions:atmosphericPartitions;
+                for(int e=0;e<members.Length;e++)
+                {
+                    var cells=members[e];var parts=proposed[e];
+                    Need(cells!=null && cells.Length>0 && parts!=null && parts.Length>0,
+                        family==0?"empty duct partition":"empty enclosure partition");
+                    groupCount+=parts.Length;cellCount+=cells.Length;
+                    Need(groupCount<=GuardedPortBlock.MaxCoarseGroups,"aggregate group cap");
+                    Need(cellCount<=GuardedPortBlock.MaxCoarseCells,"aggregate cell cap");
+                }
+            }
             var fixedGroups=new System.Collections.Generic.List<int[]>();
             var enclosures=new System.Collections.Generic.List<int[]>();
             var partitions=new System.Collections.Generic.List<int[][]>();
@@ -99,13 +139,14 @@ namespace AtmosphereOverhaul.Simulation
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false)
         {
-            Need(atmosphere!=null && atmosphere.Width>=3 && atmosphere.Height>=3
-                && (long)atmosphere.Width*atmosphere.Height<=GuardedPortBlock.MaxCells,"grid bounds");
+            Need(atmosphere!=null,"missing input");
+            GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
             Need(generation>0 && capture!=null && requireCurrent!=null && evaluateFull!=null,"missing preparation/evaluator");
             Need(atmosphere.Ports==null && atmosphere.Y==null && atmosphere.F0==null
                 && atmosphere.InitialFlow==null && atmosphere.Evaluate==null,"ambiguous response input");
             requireCurrent();
             var response=capture();Need(response!=null,"missing response");
+            AffinePortLayout.RequireResponseBudget(response);
             var snapshot=response.Capture();
             var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
             Need(layout.Ports.Length>0,"inactive preparation must use separate dispatch");

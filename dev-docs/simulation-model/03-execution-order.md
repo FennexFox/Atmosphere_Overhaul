@@ -1,5 +1,7 @@
 # Primary execution order and time integration
 
+> B10 development delta: ordinary local/patch/gas collection retains unconsumed handles and quarantines settled failure rather than retrying partial work. Local success owns duct queue drain; save-entry rejection is not full save cancellation or recovery. The execution-order equations below remain a historical pinned model. See [137](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md).
+
 > Historical implementation delta (2026-12-08, B04 closure): B03b and B04 are bounded measurement paths after pressure setup, before gradient/transport. B04 acquires the current preparation lease, performs six updates and guarded windows, records exact final flow, then consumes the matching receipt at Finish. AfterUpdate/AfterRecord rejection restores the post-setup mutation set, not the whole step. Main-thread gas consumption remains a separate gate. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 **Implemented**, initial map for ordinary compressible primary simulation.

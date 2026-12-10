@@ -1,4 +1,4 @@
-"""Review-0002 wiring checks. Managed tests exercise the source-linked boundary."""
+"""PR4/B10 paced wiring checks; source-linked Managed tests exercise behavior."""
 import unittest
 from pathlib import Path
 
@@ -13,11 +13,24 @@ class PacedBoundaryTests(unittest.TestCase):
 
     def test_both_drain_paths_before_classification_and_launch(self):
         tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
-        self.assertLess(tick.index('b07bQuarantined'), tick.index('TryCollect(CollectFinishedTasks, B07bCollectionFailed)) return;'))
-        self.assertLess(tick.index('TryCollect(CollectFinishedTasks, B07bCollectionFailed)) return;'), tick.index('RegressionAfterSynchronization()) return;'))
-        self.assertLess(tick.index('RegressionAfterSynchronization()) return;'), tick.index('StartSimulationTask();'))
+        gate = tick.index('if (b07bPaced)')
+        wrapper = tick.index('if (!PacedRegressionBoundary.TryCollect(() => ready = b07bCycleFence.Collect(', gate)
+        defer = tick.index('B07bCollectionFailed) || !ready) return;', wrapper)
+        ordinary = tick.index('else CollectFinishedTasks();', defer)
+        classify = tick.index('RegressionAfterSynchronization()) return;', ordinary)
+        self.assertLess(tick.index('b07bQuarantined'), gate)
+        self.assertLess(gate, wrapper)
+        self.assertLess(wrapper, defer)
+        self.assertLess(defer, ordinary)
+        self.assertLess(ordinary, classify)
+        args = tick[wrapper:defer]
+        self.assertIn('simulationTask, patchSimulationTask, gasManager.B07bPendingTask, simulationException,', args)
+        self.assertIn('completedSteps, CollectFinishedTasks,', args)
+        self.assertIn('() => simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,', args)
+        self.assertIn('() => completedSteps, () => regressionLastCycleSucceeded)', args)
+        self.assertLess(tick.index('RegressionAfterSynchronization()) return;'), tick.index('StartSimulationTask(affineDispatch);'))
         collect = self.main.split('private void CollectFinishedTasks()', 1)[1].split('public override void MapComponentUpdate()', 1)[0]
-        ordered = ['CompleteScheduledBatchIfReady();', 'TickWorkers(engine);', 'CompleteFinishedPatchSimulation();', 'CompleteFinishedSimulation();']
+        ordered = ['CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);', 'TickWorkers(engine);', 'CompleteFinishedPatchSimulation();', 'CompleteFinishedSimulation();']
         self.assertEqual(sorted(collect.index(s) for s in ordered), [collect.index(s) for s in ordered])
 
     def test_finish_defers_before_owner_clear_and_lock(self):
@@ -38,11 +51,182 @@ class PacedBoundaryTests(unittest.TestCase):
 
     def test_quarantine_preserves_first_cause(self):
         q = self.reg.split('private void B07bQuarantine(', 1)[1].split('private void B07bCollectionFailed(', 1)[0]
-        self.assertLess(q.index('b07bQuarantined = true;'), q.index('b07bQuarantineFailure = failure;'))
-        self.assertLess(q.index('if (b07bQuarantineFailure != null) return;'), q.index('b07bQuarantineFailure = failure;'))
+        ordered = ['b07bQuarantined = true;', 'if (b07bQuarantineFailure != null) return;',
+                   'b07bCycleFence?.Fail(failure);',
+                   'b07bQuarantineFailure = b07bCycleFence?.Failure ?? failure;',
+                   'b07bQuarantineStage = stage;', 'Log.Error(']
+        positions = [q.index(s) for s in ordered]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('"stage=" + stage + "\\n" + b07bQuarantineFailure', q)
         self.assertNotIn('lock (', q)
         self.assertNotIn('.Wait(', q)
         self.assertIn('bootstrap-error.txt', q)
+
+    def test_fence_launch_observation_and_finish(self):
+        tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
+        ordered = ['RegressionBeforeLaunch()) return;', 'if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);',
+                   'engine.CaptureAffineDispatch();', 'PrepareTemperatureSources();', 'StartSimulationTask(affineDispatch);',
+                   'if (b07bPaced) b07bCycleFence.Launched(simulationTask);',
+                   'catch (Exception ex) when (b07bPaced)', 'B07bLaunchFailed(ex);']
+        positions = [tick.index(s) for s in ordered]
+        self.assertEqual(positions, sorted(positions))
+        obs = self.reg.split('private void B07bAfterSynchronization()', 1)[1].split('private sealed class RegressionRun', 1)[0]
+        self.assertLess(obs.index('B07bNeed(!pending,'), obs.index('File.AppendAllText('))
+        self.assertLess(obs.index('File.AppendAllText('), obs.index('b07bCycleFence.Observed();'))
+        finish = self.reg.split('private void FinishRegression(', 1)[1]
+        self.assertLess(finish.index('if (b07bPaced && completed && !b07bCycleFence.Idle)'),
+                        finish.index('regressionOwner = null;'))
+
+    def test_affine_dispatch_scope_before_graph_and_worker_mutation(self):
+        launch = self.main.split('private void StartSimulationTask(', 1)[1].split('private void RefreshWallLeak()', 1)[0]
+        ordered = ['engine.ValidateAffineDispatch(affineDispatch);', 'PrepareLocalForcings(',
+                   'engine.ValidateAffineDispatch(affineDispatch);', 'PrepareDuctLaunch();',
+                   'lock (engineLock)', 'using (engine.EnterAffineDispatch(affineDispatch))', 'engine.ApplyGroundEnergy(']
+        pos = -1
+        for token in ordered:
+            pos = launch.index(token, pos + 1)
+        sim = BASE.parent / 'Simulation'
+        duct = (sim / 'LocalAtmosphereEngine.Ducts.cs').read_text(encoding='utf-8-sig')
+        prep = duct.split('internal bool PrepareDucts(', 1)[1].split('private bool PrepareDuctsCore(', 1)[0]
+        self.assertLess(prep.index('RequireAffineDispatch()'), prep.index('PrepareDynamicDucts('))
+        self.assertIn('affineBudget);', prep)
+        solve = (sim / 'LocalAtmosphereEngine.Compressible.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(solve.index('var affineDispatch=RequireAffineDispatch();'), solve.index('bool b04JointBasis = affineDispatch!=null'))
+        self.assertLess(solve.index('affine dispatch changed during setup'), solve.index('if (affineDispatch!=null)'))
+        self.assertLess(solve.index('if (affineDispatch!=null)'), solve.index('solverPath = SolveAffineNative('))
+        record = (sim / 'LocalAtmosphereEngine.B04Affine.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(record.index('RequireAffineDispatch()!=null'), record.index('PublishAffineRecord('))
+        self.assertLess(record.index('PublishAffineRecord('), record.index('B04Need(fault!="AfterRecord"'))
+        bridge = (sim / 'LocalAtmosphereEngine.DuctPreparation.cs').read_text(encoding='utf-8-sig')
+        publish = bridge.split('private void PublishAffineRecord(', 1)[1].split('private void MarkDynamicRecorded(', 1)[0]
+        ordered = ['RequireDynamicPreparation(net);', 'policy.RequirePublish(', 'recordStarted=true;',
+                   'publishBoundaryRates?.Invoke();', 'Array.Copy(final.Pressure,', 'DuctsEndSolve(Pressure.Read);',
+                   '"Record mismatch"', 'MarkDynamicRecorded(net);']
+        positions = [publish.index(s) for s in ordered]
+        self.assertEqual(positions, sorted(positions))
+        finish = bridge.split('private void ConsumeDynamicFinish(', 1)[1]
+        self.assertLess(finish.index('RequireAffineDispatch()'), finish.index('dynamicPreparation.ConsumeFinish('))
+
+    def test_affine_record_witness_stops_and_observers(self):
+        sim = BASE.parent / 'Simulation'
+        core = (sim / 'LocalAtmosphereEngine.B04Affine.cs').read_text(encoding='utf-8-sig')
+        ordered = ['solvePolicy.StopStage==AffineRegressionStopStage.DetachedBeforeRecordScreen',
+                   'recordPolicy.RequireLimit(exact,net.FPerQ);',
+                   'solvePolicy.StopStage==AffineRegressionStopStage.DetachedAfterRecordScreen',
+                   'B04Need(!admissionWitness', 'RequireAffineDispatch()!=null', 'PublishAffineRecord(',
+                   'B04Need(fault!="AfterRecord"', 'TryCaptureCoupledDiagnosticSample(run,', 'B04WriteRecord(pathEvidence,']
+        pos = -1
+        for token in ordered:
+            pos = core.index(token, pos + 1)
+        bridge = (sim / 'LocalAtmosphereEngine.DuctPreparation.cs').read_text(encoding='utf-8-sig')
+        publish = bridge.split('private void PublishAffineRecord(', 1)[1].split('private void MarkDynamicRecorded(', 1)[0]
+        for token in ('B04', 'B05', 'B06', 'session.', 'File.', 'GuardedPortRequest('):
+            self.assertNotIn(token, publish)
+
+    def test_ordinary_scheduler_rejects_before_drain_or_replacement(self):
+        tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
+        self.assertLess(tick.index('if (ordinaryCycleFailure != null)'), tick.index('EnsureEngine();'))
+        self.assertIn('catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }', tick)
+        self.assertLess(tick.index('AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask)'), tick.index('PrepareTemperatureSources();'))
+        self.assertIn('catch (Exception ex) when (OrdinaryScheduler)', tick)
+        collect = self.main.split('private void CollectFinishedTasks()', 1)[1].split('public override void MapComponentUpdate()', 1)[0]
+        self.assertLess(collect.index('RequireOrdinaryWorkersHealthy();'), collect.index('CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);'))
+        complete = self.main.split('private void CompleteFinishedSimulation()', 1)[1].split('private void DrawActiveAtmosphereOverlays()', 1)[0]
+        self.assertLess(complete.index('RequireOrdinaryWorkersHealthy();'), complete.index('PruneApiRegions();'))
+        self.assertLess(complete.index('RequireOrdinaryWorkersHealthy();'), complete.index('completedSteps++;'))
+        patch = self.main.split('private void CompleteFinishedPatchSimulation()', 1)[1].split('private void RoutePendingAcousticResidueToPatchUnsafe()', 1)[0]
+        self.assertLess(patch.index('RequireOrdinaryWorkersHealthy();'), patch.index('gasManager.AdvanceTemporalPatchGases('))
+        fine = self.main.split('private void TickTemporalPatch(', 1)[1].split('private void CompleteFinishedPatchSimulation()', 1)[0]
+        self.assertLess(fine.index('LocalHandlesConsumed(simulationTask, patchSimulationTask)'), fine.index('patchSimulationTask = Task.Factory.StartNew'))
+        save = self.main.split('public override void ExposeData()', 1)[1].split('private void RequireOrdinaryWorkersHealthy()', 1)[0]
+        self.assertLess(save.index('if (Scribe.mode == LoadSaveMode.Saving) RequireOrdinarySaveEntry();'), save.index('base.ExposeData();'))
+        entry = self.main.split('private void RequireOrdinarySaveEntry()', 1)[1].split('private void RequireOrdinarySaveBoundary()', 1)[0]
+        self.assertIn('if (ordinaryCycleFailure != null)', entry)
+        self.assertIn('throw new InvalidOperationException("Cannot serialize quarantined atmosphere state.", ordinaryCycleFailure);', entry)
+        self.assertIn('if (ordinarySave) RequireOrdinarySaveBoundary();', save)
+        self.assertIn('catch (Exception ex) when (ordinarySave) { LatchOrdinaryCycleFailure(ex); throw; }', save)
+        latch = self.main.split('private void LatchOrdinaryCycleFailure(', 1)[1].split('private void RequireOrdinarySaveBoundary()', 1)[0]
+        self.assertIn('if (ordinaryCycleFailure == null)', latch)
+        self.assertLess(latch.index('ordinaryCycleFailure = failure;'), latch.index('Find.TickManager?.Pause();'))
+        self.assertNotIn('Wait(', latch)
+        self.assertNotIn('lock (', latch)
+        gas = (BASE.parent / 'Gases/AtmosphereGasManager.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(gas.index('if (rejectFailedWorker) AffineCycleFence.RequireSettledSuccess('), gas.index('ApplyGasBatchResult(scheduledGasTask.Result);'))
+        self.assertIn('if (scheduledGasTask != null || isSolverLaunchTick)', gas)
+
+    def test_ordinary_duct_drain_owned_by_successful_local_collection(self):
+        gas = (BASE.parent / 'Gases/AtmosphereGasManager.cs').read_text(encoding='utf-8-sig')
+        air = (BASE.parent / 'Gases/AtmosphereGasManager.AirMovers.cs').read_text(encoding='utf-8-sig')
+        batch = gas.split('internal void CompleteScheduledBatchIfReady(', 1)[1].split('public void TickGasScheduler(', 1)[0]
+        self.assertIn('bool allowDuctDrain = true', batch)
+        self.assertEqual(batch.count('ApplyPendingAirMoverGasTransfers(allowDuctDrain);'), 2)
+        self.assertNotIn('ApplyPendingAirMoverGasTransfers();', batch)
+        transfer = air.split('private void ApplyPendingAirMoverGasTransfers(', 1)[1].split('private void ExposeAirMoverGasTransfers()', 1)[0]
+        self.assertIn('bool allowDuctDrain = true', transfer)
+        self.assertEqual(transfer.count('ApplyPendingDuctGas();'), 1)
+        self.assertIn('if (allowDuctDrain) ApplyPendingDuctGas();', transfer)
+        collect = self.main.split('private void CollectFinishedTasks()', 1)[1].split('public override void MapComponentUpdate()', 1)[0]
+        self.assertIn('CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);', collect)
+        complete = self.main.split('private void CompleteFinishedSimulation()', 1)[1].split('private void DrawActiveAtmosphereOverlays()', 1)[0]
+        ordered = ['RequireOrdinaryWorkersHealthy();', 'if (gasManager.HasPendingDuctGas && gasManager.B07bPendingTask != null) return;',
+                   'CompleteAirMoverGasTransfers();', 'CompleteDuctsMainThread();',
+                   'if (OrdinaryScheduler && gasManager.HasPendingDuctGas)', 'completedSteps++;']
+        pos = -1
+        for token in ordered:
+            pos = complete.index(token, pos + 1)
+        save = self.main.split('public override void ExposeData()', 1)[1].split('private void RequireOrdinaryWorkersHealthy()', 1)[0]
+        ordered = ['simulationTask.Wait();', 'RequireOrdinaryWorkersHealthy();', 'gasTask.Wait();', 'RequireOrdinaryWorkersHealthy();',
+                   'CompleteScheduledBatchIfReady(true, allowDuctDrain: false);', 'CompleteFinishedSimulation();',
+                   'if (ordinarySave && simulationTask != null)', 'gasManager.ExposeData();']
+        pos = -1
+        for token in ordered:
+            pos = save.index(token, pos + 1)
+
+    def test_ordinary_probe_uses_actual_quarantine_boundaries(self):
+        gate = self.reg.split('private void B07bPreparePacing(', 1)[1].split('private void B07bCheckPacingSettings()', 1)[0]
+        ordered = ['RegressionAutoload.ReplayLoadReturned', 'BASE_SHA256', 'nonidle arm', 'B07bCheckPacingSettings();',
+                   'B10 fault requires exact nominal affine R10 replay', 'if (ordinaryFault)', 'b10OrdinaryFault = cycleFault',
+                   'return; // No tick hold, paced fence or paced evidence.', 'b07bCycleFence = new AffineCycleFence();']
+        pos = -1
+        for token in ordered:
+            pos = gate.index(token, pos + 1)
+        self.assertIn('(request == "Off" && ordinaryFault)', gate)
+        self.assertIn('regressionOwner == this && regressionRun != null', self.reg)
+        self.assertIn('(regressionOwner == null || B10OrdinaryFaultOwned)', self.main)
+        obs = self.reg.split('private void B10FinishOrdinaryFaultIfSettled()', 1)[1].split('private float b07bDt', 1)[0]
+        self.assertLess(obs.index('!B07bWorkersSettled'), obs.index('RequireOrdinarySaveEntry();'))
+        self.assertLess(obs.index('RequireOrdinarySaveEntry();'), obs.index('MapComponentTick();'))
+        self.assertLess(obs.index('MapComponentTick();'), obs.index('FinishRegression(false, "ordinary_quarantined"'))
+        self.assertIn('ReferenceEquals(ex.InnerException, failure)', obs)
+        self.assertNotIn('.Wait(', obs)
+        tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
+        self.assertLess(tick.index('if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }'), tick.index('EnsureEngine();'))
+        self.assertIn('B10OrdinaryFaultOwned && b10OrdinaryFault != "None" && completedSteps != regressionRun.ObservedSteps', tick)
+
+    def test_ordinary_nominal_requires_successful_owned_queue(self):
+        gate = self.reg.split('private void B07bPreparePacing(', 1)[1].split('private void B07bCheckPacingSettings()', 1)[0]
+        self.assertIn('cycleFault == "OrdinaryNominal"', gate)
+        self.assertLess(gate.index('B10 fault requires exact nominal affine R10 replay'), gate.index('b10OrdinaryFault = cycleFault == "OrdinaryNominal" ? "None"'))
+        complete = self.main.split('private void CompleteFinishedSimulation()', 1)[1].split('private void DrawActiveAtmosphereOverlays()', 1)[0]
+        ordered = ['RequireOrdinaryWorkersHealthy();', 'if (ordinaryNominal && (!OrdinaryScheduler || !gasManager.HasPendingDuctGas))',
+                   'CompleteDuctsMainThread();', 'if (OrdinaryScheduler && gasManager.HasPendingDuctGas)', 'completedSteps++;',
+                   'RaiseStepApplied(previousSynchronizedTick);', 'if (ordinaryNominal) b10OrdinaryNominalCollections++;']
+        pos = -1
+        for token in ordered:
+            pos = complete.index(token, pos + 1)
+        finish = self.reg.split('private void FinishRegression(', 1)[1]
+        self.assertLess(finish.index('b10OrdinaryNominalCollections != 40'), finish.index('regressionRun = null;'))
+        self.assertLess(finish.index('int ordinaryNominalCollections = b10OrdinaryNominalCollections;'), finish.index('B07bClearPreparedPacing();'))
+        self.assertLess(finish.index('B07bClearPreparedPacing();'), finish.index('"b10-ordinary-nominal.txt"'))
+        launcher = (BASE.parent.parent.parent.parent / 'Tests/RuntimeRegression/RunRegression.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn("if ($B10CycleFault -notin @('None','OrdinaryNominal'))", launcher)
+
+    def test_isolated_save_guard_before_collection_or_serialization(self):
+        save = self.main.split('public override void ExposeData()', 1)[1].split('public override void MapComponentTick()', 1)[0]
+        guard = save.index('if (Scribe.mode == LoadSaveMode.Saving && (b07bPaced || b07bQuarantined))')
+        self.assertLess(guard, save.index('throw new InvalidOperationException(', guard))
+        self.assertLess(save.index('throw new InvalidOperationException(', guard), save.index('base.ExposeData();'))
+        self.assertLess(guard, save.index('CompleteFinishedSimulation();'))
 
 
 if __name__ == '__main__':

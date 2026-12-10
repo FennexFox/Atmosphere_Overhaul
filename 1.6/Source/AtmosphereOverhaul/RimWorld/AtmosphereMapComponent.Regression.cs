@@ -22,12 +22,21 @@ namespace AtmosphereOverhaul.RimWorld
         // Isolated bounded pacing trials only. DoSingleTick is withheld, not blocked on
         // a worker. No simulation handle is consumed or replaced here.
         private bool b07bPaced;
+        private AffineCycleFence b07bCycleFence;
         private static bool b07bQuarantined;
         private int b07bLaunchTick = -1, b07bSynced;
         private long b07bHoldStarted;
         private string b07bPacingDirectory;
         private Exception b07bQuarantineFailure;
         private string b07bQuarantineStage;
+        // Only the exact authenticated, isolated R10 failure probe may set this.
+        private string b10CycleFault;
+        // Nonpaced, exact isolated replay only. The regression owner retains
+        // evidence ownership; the actual ordinary scheduler owns collection.
+        private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
+        private int b10OrdinaryNominalCollections;
+        private bool B10OrdinaryFaultOwned => b10OrdinaryFault != null
+            && regressionOwner == this && regressionRun != null;
 
         private static string B07bRequest(string key)
         { return Environment.GetEnvironmentVariable("AO_REGRESSION_" + key) ?? ""; }
@@ -210,7 +219,12 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(!highSeedTracer || tracer, "high seed tracer requires tracer flag");
             B07bNeed(!tracer || (request == "PreTickV1" && accounting == "SelectedV1" && b05.IsRecordEnvelope && measure == (tracerRepeat ? 40 : 1)), "tracer request scope");
             B07bNeed(accounting == "" || accounting == "Off" || (accounting == "SelectedV1" && request == "PreTickV1"), "unsupported accounting request");
-            if (request == "" || request == "Off") return;
+            string cycleFault = B07bRequest("B10_CYCLE_FAULT");
+            bool ordinaryFault = cycleFault == "OrdinaryAfterQueue" || cycleFault == "OrdinaryAfterDrain" || cycleFault == "OrdinaryNominal";
+            B07bNeed(cycleFault == "" || cycleFault == "None" ||
+                (request == "PreTickV1" && (cycleFault == "AfterQueue" || cycleFault == "AfterDrain")) ||
+                (request == "Off" && ordinaryFault), "invalid B10 cycle fault request");
+            if ((request == "" || request == "Off") && !ordinaryFault) return;
             bool affine = solver == ExperimentalDuctSolverMode.RhsOnly;
             bool jet = fixtureScenario == "R12Jet";
             bool r01Record = b05.IsRecordEnvelope;
@@ -227,7 +241,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool fanLong = fanLongCandidate || fanLongControl;
             B07bNeed(!fanLong || ((!fanLongCandidate || affine) && (accounting == "" || accounting == "Off")), "FanLong pacing excludes SelectedV1");
             B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
-            B07bNeed(request == "PreTickV1" && replay && RegressionAutoload.ReplayLoadReturned
+            B07bNeed((request == "PreTickV1" || ordinaryFault) && replay && RegressionAutoload.ReplayLoadReturned
                 && B07bRequest("OPERATION") == "run" && (fanLong || (autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
@@ -255,6 +269,23 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
                 && !gasManager.HasPendingDuctGas && regressionOwner == null, "nonidle arm");
             B07bCheckPacingSettings();
+            // This is not another solver protocol. All existing authentication,
+            // fixture identity, and conflict checks above must succeed first.
+            if (cycleFault == "AfterQueue" || cycleFault == "AfterDrain" || ordinaryFault)
+                B07bNeed(affine && fixtureScenario == "R10" && autoFixture.Name == "C"
+                    && autoFixture.DuctPressurePa == 200 && !r01Transport && !r01Record && !r01Initialization
+                    && !tracer && (accounting == "" || accounting == "Off")
+                    && B07bRequest("B05_AFFINE") == "v6-r10-aggregate" && measure == 40 && warmup == 0,
+                    "B10 fault requires exact nominal affine R10 replay");
+            if (ordinaryFault)
+            {
+                B07bNeed(ordinaryCycleFailure == null && !b07bPaced && !b07bQuarantined
+                    && !b03bLiveQuarantined, "ordinary fault probe requires healthy owner");
+                b10OrdinaryFault = cycleFault == "OrdinaryNominal" ? "None"
+                    : cycleFault == "OrdinaryAfterQueue" ? "AfterQueue" : "AfterDrain";
+                b10OrdinaryNominalCollections = 0;
+                return; // No tick hold, paced fence or paced evidence.
+            }
             b07bPacingDirectory = directory;
             File.WriteAllText(Path.Combine(directory, "b07b-ticks.csv"),
                 "beforeTick,localCompleted,gasCompleted,pendingDuctGas,holdMs\n");
@@ -269,6 +300,8 @@ namespace AtmosphereOverhaul.RimWorld
             // Exact isolated paced Legacy Jet only; no new production setting.
             if (jet && solver == ExperimentalDuctSolverMode.Legacy)
                 engine.B07bEnableLegacyJetRateAudit(directory);
+            b07bCycleFence = new AffineCycleFence();
+            b10CycleFault = cycleFault == "AfterQueue" || cycleFault == "AfterDrain" ? cycleFault : null;
             b07bPaced = true;
         }
 
@@ -276,9 +309,13 @@ namespace AtmosphereOverhaul.RimWorld
         // by settled FinishRegression under engineLock. Keep evidence files.
         private void B07bClearPreparedPacing()
         {
+            b10OrdinaryFault = null;
+            b10OrdinaryNominalCollections = 0;
             if (b07bPacingDirectory == null) return;
             engine.B07bStopLegacyJetRateAudit();
             b07bPaced = false;
+            b07bCycleFence = null;
+            b10CycleFault = null;
             b07bAuditEnabled = b07bAuditCycle = b07bAuditDrained = false;
             b07bAuditRegions = null;
             b07bAuditQueued = null;
@@ -319,6 +356,10 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 B07bNeed(owner.b07bHoldStarted == 0 || (now - owner.b07bHoldStarted) / (double)System.Diagnostics.Stopwatch.Frequency < 15d,
                     "worker hold deadline exceeded before collection");
+                // Worker is settled: preserve its actual first exception instead of
+                // replacing it with the generic pre-tick status assertion.
+                if (local != null && local.IsFaulted && owner.simulationException != null)
+                    throw owner.simulationException;
                 B07bNeed(local == null || local.Status == System.Threading.Tasks.TaskStatus.RanToCompletion,
                     "local worker fault/cancel before collection");
                 B07bNeed(gas == null || gas.Status == System.Threading.Tasks.TaskStatus.RanToCompletion,
@@ -350,15 +391,16 @@ namespace AtmosphereOverhaul.RimWorld
             b07bQuarantined = true;
             Find.TickManager?.Pause();
             if (b07bQuarantineFailure != null) return;
-            b07bQuarantineFailure = failure;
+            b07bCycleFence?.Fail(failure);
+            b07bQuarantineFailure = b07bCycleFence?.Failure ?? failure;
             b07bQuarantineStage = stage;
-            Log.Error("[AtmosphereOverhaul] B07b quarantined at " + stage + ": " + failure);
+            Log.Error("[AtmosphereOverhaul] B07b quarantined at " + stage + ": " + b07bQuarantineFailure);
             // The isolated launcher treats this marker as a failed trial even if
             // a live worker prevents a normal aborted export, or export itself fails.
             try
             {
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(b07bPacingDirectory), "bootstrap-error.txt"),
-                    "stage=" + stage + "\n" + failure, Encoding.UTF8);
+                    "stage=" + stage + "\n" + b07bQuarantineFailure, Encoding.UTF8);
             }
             catch (Exception io) { Log.Error("[AtmosphereOverhaul] B07b quarantine evidence failed: " + io); }
         }
@@ -372,10 +414,63 @@ namespace AtmosphereOverhaul.RimWorld
             FinishRegression(false, "harness_exception", true, failure, "paced_collection");
         }
 
+        private void B07bLaunchFailed(Exception failure)
+        {
+            regressionLastCycleSucceeded = false;
+            B07bQuarantine(failure, "paced_launch");
+            FinishRegression(false, "harness_exception", true, failure, "paced_launch");
+        }
+
         private void B07bFinishQuarantineIfSettled()
         {
             if (b07bQuarantined && regressionOwner == this && b07bPaced && B07bWorkersSettled)
                 FinishRegression(false, "paced_quarantined", true);
+        }
+
+        private void B10FinishOrdinaryFaultIfSettled()
+        {
+            if (!B10OrdinaryFaultOwned || ordinaryCycleFailure == null || !B07bWorkersSettled) return;
+            var failure = ordinaryCycleFailure;
+            var r = regressionRun;
+            try
+            {
+                // Exercise the same save-entry guard called before base.ExposeData.
+                // This is not a full Scribe save, cancellation or recovery test.
+                bool saveEntryRejected = false;
+                try { RequireOrdinarySaveEntry(); }
+                catch (InvalidOperationException ex)
+                { saveEntryRejected = ReferenceEquals(ex.InnerException, failure); }
+
+                var local = simulationTask;
+                var patch = patchSimulationTask;
+                var gas = gasManager.B07bPendingTask;
+                int steps = completedSteps, launch = lastSimulationLaunchTick, sync = lastSynchronizedSimulationTick;
+                bool pending = gasManager.HasPendingDuctGas;
+                // One deliberate call of the quarantined map's actual tick entry.
+                // Must return before any collection, dispatch or mutation.
+                MapComponentTick();
+                bool reentryBlocked = ReferenceEquals(local, simulationTask) && ReferenceEquals(patch, patchSimulationTask)
+                    && ReferenceEquals(gas, gasManager.B07bPendingTask) && steps == completedSteps
+                    && launch == lastSimulationLaunchTick && sync == lastSynchronizedSimulationTick
+                    && pending == gasManager.HasPendingDuctGas && ReferenceEquals(failure, ordinaryCycleFailure);
+                File.WriteAllLines(Path.Combine(r.Directory, "b10-ordinary-fault.txt"), new[] {
+                    "schema=ao.b10.ordinary-fault.v1", "fault=" + b10OrdinaryFault,
+                    "ordinaryScheduler=" + OrdinaryScheduler, "paced=" + b07bPaced,
+                    "settled=" + B07bWorkersSettled, "paused=" + (Find.TickManager != null && Find.TickManager.CurTimeSpeed == TimeSpeed.Paused),
+                    "saveEntryRejected=" + saveEntryRejected, "reentryBlocked=" + reentryBlocked,
+                    "workerCause=" + ReferenceEquals(failure, simulationException),
+                    "completedSteps=" + completedSteps, "observedSteps=" + r.ObservedSteps,
+                    "launchTick=" + lastSimulationLaunchTick, "lastSyncTick=" + lastSynchronizedSimulationTick,
+                    "pendingGas=" + gasManager.HasPendingDuctGas,
+                    "localTask=" + (simulationTask == null ? "null" : simulationTask.Status.ToString()),
+                    "patchTask=" + (patchSimulationTask == null ? "null" : patchSimulationTask.Status.ToString()),
+                    "gasTask=" + (gasManager.B07bPendingTask == null ? "null" : gasManager.B07bPendingTask.Status.ToString())
+                }, Encoding.UTF8);
+            }
+            catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] B10 ordinary probe evidence failed: " + ex); }
+            // Evidence-only cleanup. The actual ordinary failure latch and
+            // retained task handles are not cleared by regression export.
+            FinishRegression(false, "ordinary_quarantined", true, failure, "ordinary_collection");
         }
 
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
@@ -430,6 +525,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R},{9}\n",
                     ++b07bSynced, b07bLaunchTick, tick, lastCompletedSimulationElapsedGameTicks,
                     b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ, pending ? 1 : 0));
+            b07bCycleFence.Observed();
         }
 
         private sealed class RegressionRun
@@ -799,6 +895,11 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var r = regressionRun;
             if (r == null) return;
+            if (B10OrdinaryFaultOwned && !B07bWorkersSettled)
+            {
+                LatchOrdinaryCycleFailure(failure ?? new InvalidOperationException("B10 ordinary probe finish deferred: " + reason));
+                return;
+            }
             // A paced cancellation (including map removal) must not wait for a
             // worker holding engineLock. Keep ownership for settled-only cleanup.
             if (b07bPaced && !B07bWorkersSettled)
@@ -814,6 +915,29 @@ namespace AtmosphereOverhaul.RimWorld
                 stage = b07bQuarantineStage;
                 pause = true;
             }
+            if (b07bPaced && completed && !b07bCycleFence.Idle)
+            {
+                completed = false;
+                reason = "cycle_fence_incomplete";
+                failure = new InvalidOperationException("Paced completion without an idle cycle fence.");
+                stage = "paced_finish";
+                pause = true;
+            }
+            if (b07bPaced && !completed)
+                b07bCycleFence.Fail(failure ?? new InvalidOperationException("Paced run ended: " + reason));
+            bool ordinaryNominal = B10OrdinaryFaultOwned && b10OrdinaryFault == "None";
+            int ordinaryNominalCollections = b10OrdinaryNominalCollections;
+            if (ordinaryNominal && completed && (b10OrdinaryNominalCollections != 40
+                || !OrdinaryScheduler || ordinaryCycleFailure != null || simulationTask != null
+                || patchSimulationTask != null || gasManager.B07bPendingTask != null || gasManager.HasPendingDuctGas))
+            {
+                completed = false;
+                reason = "ordinary_nominal_incomplete";
+                failure = new InvalidOperationException("B10 ordinary nominal completion without 40 owned collections.");
+                stage = "ordinary_collection";
+                pause = true;
+                LatchOrdinaryCycleFailure(failure);
+            }
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
@@ -827,6 +951,24 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (pause && Find.TickManager != null) Find.TickManager.Pause();
                 int tick = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+                // Probe evidence is read only after all owned workers settled.
+                // Keep this read outside quarantine itself (no locks/waits there).
+                if (b10CycleFault != null && !completed)
+                {
+                    try { File.WriteAllLines(Path.Combine(r.Directory, "b10-cycle-fault.txt"), new[] {
+                        "schema=ao.b10.cycle-fault.v1", "fault=" + b10CycleFault,
+                        "quarantined=" + b07bQuarantined, "settled=" + B07bWorkersSettled,
+                        "firstCause=" + ReferenceEquals(failure, b07bCycleFence.Failure),
+                        "disposition=" + b07bCycleFence.Disposition(true),
+                        "completedSteps=" + completedSteps, "observedSteps=" + r.ObservedSteps,
+                        "launchTick=" + b07bLaunchTick, "lastSyncTick=" + lastSynchronizedSimulationTick,
+                        "synced=" + b07bSynced, "pendingGas=" + gasManager.HasPendingDuctGas,
+                        "localTask=" + (simulationTask == null ? "null" : simulationTask.Status.ToString()),
+                        "patchTask=" + (patchSimulationTask == null ? "null" : patchSimulationTask.Status.ToString()),
+                        "gasTask=" + (gasManager.B07bPendingTask == null ? "null" : gasManager.B07bPendingTask.Status.ToString())
+                    }, Encoding.UTF8); }
+                    catch (Exception io) { Log.Warning("[AtmosphereOverhaul] B10 fault evidence failed: " + io); }
+                }
                 // Stop run-owned capture before any fallible file write. Stopped
                 // sessions retain their evidence for export.
                 string e4Timing = null;
@@ -843,6 +985,12 @@ namespace AtmosphereOverhaul.RimWorld
                     if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
                         e4Timing = E4Timing.StopAndExport(System.IO.Directory.GetParent(r.Directory).Name, map.uniqueID);
                 }
+                if (ordinaryNominal && completed)
+                    File.WriteAllLines(Path.Combine(r.Directory, "b10-ordinary-nominal.txt"), new[] {
+                        "schema=ao.b10.ordinary-nominal.v1", "collections=" + ordinaryNominalCollections,
+                        "pendingGas=" + gasManager.HasPendingDuctGas, "localConsumed=" + (simulationTask == null),
+                        "gasConsumed=" + (gasManager.B07bPendingTask == null), "failure=" + (ordinaryCycleFailure != null)
+                    }, Encoding.UTF8);
                 if (e4Timing != null)
                     File.WriteAllText(Path.Combine(r.Directory, "e4-timing.json"), e4Timing, Encoding.UTF8);
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");

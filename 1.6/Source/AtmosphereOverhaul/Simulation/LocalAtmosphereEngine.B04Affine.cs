@@ -205,6 +205,7 @@ namespace AtmosphereOverhaul.Simulation
             bool detachedWitness=solvePolicy.DetachedWitness;
             bool highSeedTracer=solvePolicy.HighSeedTracer;
             double recordLimit=projection?.1d:boundary?solvePolicy.RecordLimitQ:B04TransportLimitQ;
+            var recordPolicy=new AffineDynamicSolve.RecordPolicy(recordLimit,!admissionWitness && (!boundary || solvePolicy.CanRecord));
             bool initialCoarse=solvePolicy.InitialCoarse;
             bool firstTransport=solvePolicy.FirstTransport;
             int updatesCompleted=0;
@@ -353,11 +354,9 @@ namespace AtmosphereOverhaul.Simulation
                         B04Need(nozzlePumps.Count==0,"unexpected nozzle");
                         if(boundary) B05RequirePreparedBoundary(net);
                     } };
-                require(); DynamicCheckChoke(beta);
-                var input=new GuardedPortBlock.Input {Width=Width,Height=Height,Sweeps=iterations,Pressure=Pressure.Read,
-                    Mask=ObstacleMask,Alpha=alpha,Beta=beta,Pn=pn,Rhs=effectiveRhs,X=FaceOpenX,Z=FaceOpenZ,Omega=omega,
-                    CoarseGroups=groups,AdditionalBlockCells=extraBlock,PressureLimitPa=pressureLimit,FlowLimitQ=flowLimit,
-                    DiscardPortStoreFloorTrial=B06FanLongTrial && B04Field("B07B_PACING","PreTickV1")};
+                require();
+                var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,effectiveRhs,omega,groups,extraBlock,
+                    pressureLimit,flowLimit,B06FanLongTrial && B04Field("B07B_PACING","PreTickV1"));
                 if(realJet)
                 {
                     jetRate=B05JetRates(input,response,jetPumps,Pressure.Read,rhs);jetRates.Add(jetRate);
@@ -412,31 +411,31 @@ namespace AtmosphereOverhaul.Simulation
                 B07Mark(2);
                 var result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
                     long b07EpochStart=B07DetailStamp();
-                    B04Need(GuardedSame(u.X,FaceOpenX)&&GuardedSame(u.Z,FaceOpenZ)&&GuardedSame(u.Beta,beta)&&GuardedSame(u.Rhs,effectiveRhs),"live/scratch epoch mismatch");
-                    DynamicRequireUpdateState(beta,chokeCandidateStamp);
-                    var baseBefore=epochAudit==null?null:(float[])rhs.Clone();
-                    var updatePressure=u.CopyPressure();
-                    if(projection)
-                        b06Updates.Add(DynamicUpdateActual(updatePressure,beta,rhs,h,dt,toSolver,k,u.CompletedSweeps,false,b06Proof));
-                    else DynamicApplyChoke(updatePressure,beta,rhs,h,dt,toSolver,k,_=>{});
-                    B04RequireAtmosphericBasis(physicalX,physicalZ,basis,atmospheric);
-                    if(B06R10Trial || B06VentAggregateTrial) B06RequireJointAggregateGroups(basis,atmospheric,run.Ordinal,groups);
-                    if(realJet)
-                    {
-                        jetRate=B05JetRates(input,response,jetPumps,updatePressure,rhs);jetRates.Add(jetRate);
-                        effectiveRhs=B05JetSourceRhs(rhs,jetPumps,jetRate);
-                    }
-                    else if(positive)
-                    {
-                        nozzleRate=NozzleLoadedRate(nozzle,updatePressure);
-                        nozzleRates.Add(nozzleRate);
-                        effectiveRhs=NozzleSourceRhs(rhs,nozzle,nozzleRate);
-                    }
-                    long b07AuditStart=B07DetailStamp();
-                    if(epochAudit!=null)
-                        epochAudit.Add(B05EpochAudit(u,FaceOpenX,FaceOpenZ,beta,effectiveRhs,baseBefore,rhs));
-                    B07DetailElapsed(b07AuditStart,true);
-                    Array.Copy(FaceOpenX,u.X,Size); Array.Copy(FaceOpenZ,u.Z,Size); Array.Copy(beta,u.Beta,Size); Array.Copy(effectiveRhs,u.Rhs,Size);
+                    float[] baseBefore=null;
+                    effectiveRhs=AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs,h,dt,toSolver,k,
+                        ()=>{ if(epochAudit!=null) baseBefore=(float[])rhs.Clone(); },
+                        projection?(Action<float[],int>)((p,sweep)=>b06Updates.Add(DynamicUpdateActual(p,beta,rhs,h,dt,toSolver,k,sweep,false,b06Proof))):null,
+                        updatePressure=>{
+                            B04RequireAtmosphericBasis(physicalX,physicalZ,basis,atmospheric);
+                            if(B06R10Trial || B06VentAggregateTrial) B06RequireJointAggregateGroups(basis,atmospheric,run.Ordinal,groups);
+                            if(realJet)
+                            {
+                                jetRate=B05JetRates(input,response,jetPumps,updatePressure,rhs);jetRates.Add(jetRate);
+                                return B05JetSourceRhs(rhs,jetPumps,jetRate);
+                            }
+                            if(positive)
+                            {
+                                nozzleRate=NozzleLoadedRate(nozzle,updatePressure);
+                                nozzleRates.Add(nozzleRate);
+                                return NozzleSourceRhs(rhs,nozzle,nozzleRate);
+                            }
+                            return effectiveRhs;
+                        },(update,nextRhs)=>{
+                            long b07AuditStart=B07DetailStamp();
+                            if(epochAudit!=null)
+                                epochAudit.Add(B05EpochAudit(update,FaceOpenX,FaceOpenZ,beta,nextRhs,baseBefore,rhs));
+                            B07DetailElapsed(b07AuditStart,true);
+                        });
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
@@ -462,10 +461,7 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     B04Need(corrections==(groups==null?0:3),"joint correction cadence");
                 }
-                B04Need(result.Generation==serial && pressureBefore.Matches() && GuardedSame(final.X,FaceOpenX)
-                    && GuardedSame(final.Z,FaceOpenZ)&&GuardedSame(final.Beta,beta)&&GuardedSame(final.Rhs,effectiveRhs),"terminal represented state");
-                var exact=new double[net.Grilles.Length]; net.EvaluateFlows(final.Pressure,exact,null);
-                B04Need(GuardedSame(exact,result.FullFlow),"terminal exact flow");
+                var exact=RequirePreparedAffineTerminal(net,result,serial,pressureBefore,beta,effectiveRhs);
                 if(projection)
                 {
                     B03bLiveCheckSample(net,final.Pressure,exact,3,iterations);
@@ -502,7 +498,7 @@ namespace AtmosphereOverhaul.Simulation
                         && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded,"high seed detached terminal scope");
                     throw new InvalidOperationException("B09 R01 high seed detached witness stop before Record");
                 }
-                foreach(double f in exact) B04Need(Math.Abs(f)/net.FPerQ<=recordLimit,"terminal flow exceeds transport screen");
+                recordPolicy.RequireLimit(exact,net.FPerQ);
                 if(solvePolicy.StopStage==AffineRegressionStopStage.DetachedAfterRecordScreen)
                     throw new InvalidOperationException("B08 R01 detached witness stop before Record");
                 float terminalLaw=positive?NozzleLoadedRate(nozzle,final.Pressure):0f;
@@ -528,14 +524,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 B07Mark(4);
                 B04Need(!admissionWitness && (!boundary || solvePolicy.CanRecord),"B08 admission witness cannot publish");
-                recordStarted=true;
-                if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
-                if(positive)nozzle.Rate=nozzleRate;
-                Array.Copy(final.Pressure,Pressure.Read,Size); Array.Copy(exact,net.Fs,exact.Length);
-                LastSolveSweeps=iterations; ductLastWasCoarse=false; DuctsEndSolve(Pressure.Read);
-                B04Need(net.Recorded && GuardedSame(net.FRecorded,exact) && GuardedSame(net.PortEvalUnits,result.PortUnits)
-                    && GuardedSame(Pressure.Read,final.Pressure),"Record mismatch");
-                MarkDynamicRecorded(net);
+                B04Need(RequireAffineDispatch()!=null,"affine Record without selected route");
+                Action publishRates=null;
+                if(realJet || positive) publishRates=()=>{
+                    if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
+                    if(positive)nozzle.Rate=nozzleRate;
+                };
+                PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted);
                 B04Need(fault!="AfterRecord","injected after Record receipt");
                 if(run.Sampled)
                 {

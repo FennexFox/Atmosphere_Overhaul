@@ -172,8 +172,126 @@ internal static partial class Cases
         a.FlowLimitQ=GuardedPortBlock.MaxQ;var p=(float[])a.Pressure.Clone();var f=(double[])a.InitialFlow.Clone();
         Reject(()=>GuardedPortBlock.SolveAffine(a,1),"injected rejection");Check(a.Pressure.SequenceEqual(p)&&a.InitialFlow.SequenceEqual(f),"rejection detached");
     }
+    private static void RejectResource(Action action,GuardedPortBlock.ResourceKind kind,long actual,long limit)
+    {
+        try { action(); }
+        catch(GuardedPortBlock.ResourceLimitException e)
+        { Check(e.Kind==kind && e.Actual==actual && e.Limit==limit,"typed resource rejection"); return; }
+        throw new Exception("resource cap accepted: "+kind);
+    }
+    private static void AffineResourceBounds()
+    {
+        GuardedPortBlock.RequireAffineGridBudget(512,512);
+        RejectResource(()=>GuardedPortBlock.RequireAffineGridBudget(int.MaxValue,int.MaxValue),
+            GuardedPortBlock.ResourceKind.GridCells,(long)int.MaxValue*int.MaxValue,GuardedPortBlock.MaxCells);
+        GuardedPortBlock.RequirePackedResponseBudget(16,16,256);
+        RejectResource(()=>GuardedPortBlock.RequireFullPortBudget(17),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,17,256),"response packing bounds");
+        Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,16,257),"response packing bounds");
+        var s=Fixture(); s.PortCells=new int[17];
+        RejectResource(()=>AffinePortLayout.Build(s,25),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        s=Fixture(); var prep=new Preparation(s);var input=DynamicGrid(s,true,false);
+        var p=(float[])input.Pressure.Clone();int updates=0,evaluations=0;
+        Action run=()=>prep.Run(input,u=>updates++,(pressure,flow)=>{evaluations++;prep.Evaluate(pressure,flow);});
+        input.CoarseGroups=Enumerable.Range(0,17).Select(i=>new[]{6}).ToArray();
+        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseGroups,17,16);
+        input.CoarseGroups=new[]{new int[4096],new[]{6}};
+        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseCells,4097,4096);
+        input.CoarseGroups=null;input.AdditionalBlockCells=Enumerable.Range(100,62).ToArray();
+        RejectResource(run,GuardedPortBlock.ResourceKind.BlockCells,65,64);
+        input.AdditionalBlockCells=null;
+        Check(updates==0 && evaluations==0 && p.SequenceEqual(input.Pressure),"resource rejection before sweep/evaluator");
+        prep.Require();prep.Owner.Reject(prep.Lease);
+        // Budget only, not an operator certificate: exact boundary counts.
+        var b=new Input {Width=70,Height=70,Ports=Enumerable.Range(71,16).ToArray(),Y=new double[16,16],F0=new double[16],InitialFlow=new double[16]};
+        b.Pressure=b.Mask=b.Alpha=b.Beta=b.Pn=b.Rhs=b.X=b.Z=new float[4900];
+        b.AdditionalBlockCells=Enumerable.Range(100,48).ToArray();
+        b.CoarseGroups=Enumerable.Range(0,16).Select(i=>Enumerable.Range(i*256,256).ToArray()).ToArray();
+        GuardedPortBlock.RequireAffineResourceBudget(b);
+        b.Ports=new int[17];
+        RejectResource(()=>GuardedPortBlock.RequireAffineResourceBudget(b),GuardedPortBlock.ResourceKind.CompactPorts,17,16);
+    }
+    private static void RejectSeed(Action action,GuardedPortBlock.SeedQuantity quantity,int index,double actual,double limit)
+    {
+        try { action(); }
+        catch(GuardedPortBlock.SeedEnvelopeException e)
+        { Check(e.Quantity==quantity && e.Index==index && e.Actual==actual && e.Limit==limit,"typed initial envelope rejection"); return; }
+        throw new Exception("seed envelope accepted: "+quantity);
+    }
+    private static void AffineSeedAdmission()
+    {
+        var s=Fixture();var a=Grid(s,AffinePortLayout.Build(s,25),true);
+        a.PressureLimitPa=2000;a.FlowLimitQ=40;
+        // Exact envelope boundaries; budget test, not an SPD certificate.
+        a.Y=new double[4,4];a.F0=new double[4];a.InitialFlow=new double[4];
+        a.Pressure[6]=2000;a.F0[0]=a.InitialFlow[0]=40;
+        Check(GuardedPortBlock.RequireAffineSeed(a,false)==GuardedPortBlock.SeedDisposition.Working,"working seed boundary");
+        a.Pressure[6]=100;a.F0[0]=a.InitialFlow[0]=100;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,false),GuardedPortBlock.SeedQuantity.FlowQ,0,100,40);
+        Check(GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly,"authorized coarse-only seed");
+        a.InitialFlow[0]=201;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,true),GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        a.InitialFlow[0]=0;a.F0[0]=201;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,true),GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        a.Pressure[6]=4000;a.F0[0]=a.InitialFlow[0]=231;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,true),GuardedPortBlock.SeedQuantity.PressurePa,6,4000,2000);
+        Reject(()=>GuardedPortBlock.RequireAffineSeed(a,false,true),"detached high seed observation scope");
+        Check(GuardedPortBlock.RequireAffineSeed(a,true,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly,"authorized high seed observation only");
+        a.Pressure[6]=4501;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,true,true),GuardedPortBlock.SeedQuantity.PressurePa,6,4501,4500);
+        a.Pressure[6]=4500;a.F0[0]=a.InitialFlow[0]=401;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,true,true),GuardedPortBlock.SeedQuantity.FlowQ,0,401,400);
+        a.F0[0]=a.InitialFlow[0]=400;
+        Check(GuardedPortBlock.RequireAffineSeed(a,true,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly,"high seed exact limits");
+        a.Pressure[6]=float.NaN;Reject(()=>GuardedPortBlock.RequireAffineSeed(a,true,true),"nonfinite initial pressure");
+        a.Pressure[6]=0;a.InitialFlow[0]=double.NaN;Reject(()=>GuardedPortBlock.RequireAffineSeed(a,true,true),"nonfinite initial flow");
+        a.InitialFlow[0]=0;a.FPerQ=0;Reject(()=>GuardedPortBlock.RequireAffineSeed(a,false),"scales");
+        // Actual adapter rejects before evaluator/update and retains the lease.
+        var prep=new Preparation(s);var input=DynamicGrid(s,true,false);
+        int evaluations=0,updates=0;
+        Action run=()=>prep.Run(input,u=>updates++,(pressure,flow)=>{evaluations++;prep.Evaluate(pressure,flow);});
+        input.Pressure[11]=2001;var before=(float[])input.Pressure.Clone();
+        RejectSeed(run,GuardedPortBlock.SeedQuantity.PressurePa,11,2001,2000);
+        Check(before.SequenceEqual(input.Pressure),"seed rejection changed pressure");
+        input.Pressure[11]=0;input.FlowLimitQ=.1;
+        RejectSeed(run,GuardedPortBlock.SeedQuantity.FlowQ,0,.25,.1);
+        Check(updates==0&&evaluations==0,"seed rejection called evaluator or update");
+        prep.Require();prep.Owner.Reject(prep.Lease);
+    }
+    private static void JointResourcePreflight()
+    {
+        var empty=new int[0][];var none=new int[0][][];
+        // Oversized singleton membership is intentionally malformed: resource
+        // rejection must happen before constructing/checking its membership set.
+        var big=new int[GuardedPortBlock.MaxCoarseCells+1];
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{big},new[]{new[]{big}},empty,none),"aggregate cell cap");
+        var parts=new int[GuardedPortBlock.MaxCoarseGroups+1][];
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1}},new[]{parts},empty,none),"aggregate group cap");
+        // Across the two support families, not just per-family counts.
+        var cells=Enumerable.Range(0,4096).ToArray();
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{cells},new[]{new[]{cells}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+    }
+    private static void AffineRecordEnvelope()
+    {
+        var p=new AffineDynamicSolve.RecordPolicy(2,true);
+        p.RequirePublish(new[]{2d,-2d,0d},1);p.RequirePublish(new[]{4d,-4d},2);
+        foreach(var limit in new[]{0d,-1d,double.NaN,double.PositiveInfinity,GuardedPortBlock.MaxQ+1})
+            Reject(()=>new AffineDynamicSolve.RecordPolicy(limit,true).RequirePublish(new[]{0d},1),"Record envelope");
+        foreach(var scale in new[]{0d,-1d,double.NaN,double.PositiveInfinity})
+            Reject(()=>p.RequirePublish(new[]{0d},scale),"Record envelope");
+        foreach(var flow in new[]{2.01,-2.01,double.NaN,double.PositiveInfinity})
+            Reject(()=>p.RequirePublish(new[]{flow},1),"transport screen");
+        var detached=new AffineDynamicSolve.RecordPolicy(2,false);
+        detached.RequireLimit(new[]{2d},1);
+        Reject(()=>detached.RequirePublish(new[]{0d},1),"not authorized");
+        Reject(()=>default(AffineDynamicSolve.RecordPolicy).RequirePublish(new[]{0d},1),"not authorized");
+    }
     public static void Main()
     {
+        AffineResourceBounds();Console.WriteLine("B10 affine resource bounds PASS");
+        AffineSeedAdmission();Console.WriteLine("B10 affine seed admission PASS");
+        JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
+        AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
         Layout();Console.WriteLine("A01 PASS");
         VerifySolve(false,false);Console.WriteLine("A02 PASS");
         VerifySolve(true,false);Console.WriteLine("A03 PASS");

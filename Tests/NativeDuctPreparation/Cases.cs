@@ -15,14 +15,58 @@ namespace AtmosphereOverhaul.Simulation
         internal double[] Ys = {1,-1,-1,1}, F0s = {0,0};
         internal double PaPerUnit=1, FPerQ=1;
         internal bool Prepared, Recorded;
+        internal double[] Fs=new double[2], FRecorded=new double[2], PortEvalUnits=new double[2];
+        internal bool HasGrilles => Grilles.Length>0;
         internal bool GrilleIsOpen(int g) => Open[g];
+        internal int Evaluations;
+        internal void EvaluateFlows(float[] p,double[] f,double[] shift)
+        {
+            Evaluations++;
+            f[0]=p[Grilles[0].Port]-p[Grilles[1].Port]; f[1]=-f[0];
+        }
     }
     public sealed partial class LocalAtmosphereEngine
     {
         private DuctNetwork Ducts;
+        private bool compressibleActive=true;
+        private int Width=5, Height=5;
+        private float[] StoredPressurePa=new float[25];
+        private int Size => Width*Height;
+        private sealed class TestPressure { internal float[] Read=new float[25]; }
+        private readonly TestPressure Pressure=new TestPressure();
+        private int LastSolveSweeps;
+        private float[] ObstacleMask=new float[25],FaceOpenX=new float[25],FaceOpenZ=new float[25];
+        private int chokeCandidateStamp=1, chokeChecks, chokeCalls;
+        // Test doubles for the existing live choke implementation only. The
+        // source-linked bridge performs the real comparison and copy ordering.
+        private void DynamicCheckChoke(float[] beta) { chokeChecks++; }
+        private bool DynamicRequireUpdateState(float[] beta,int stamp) { DynamicCheckChoke(beta); return false; }
+        private float DynamicApplyChoke(float[] p,float[] beta,float[] rhs,float h,float dt,float toSolver,float k,Action<float> observe)
+        {
+            chokeCalls++; FaceOpenX[6]=2; FaceOpenZ[6]=3; beta[6]=4; rhs[6]=5; observe(1); return 1;
+        }
+        private bool ductLastWasCoarse, corruptRecord;
+        private static bool GuardedSame<T>(T[] a,T[] b) => DynamicStateCheckpoint.Equal(a,b);
+        // Stand-in for Native DuctsEndSolve only. Actual boundary and receipt
+        // ownership run from the source-linked implementation.
+        private void DuctsEndSolve(float[] p)
+        {
+            Array.Copy(Ducts.Fs,Ducts.FRecorded,Ducts.Fs.Length);
+            for(int g=0;g<Ducts.Grilles.Length;g++) Ducts.PortEvalUnits[g]=p[Ducts.Grilles[g].Port];
+            if(corruptRecord) Ducts.FRecorded[0]+=1;
+            Ducts.Recorded=true;
+        }
         private bool DynamicGuardedRequested = true, airMoverConnectivityDirty;
         // B04 adapter request is a test double, not a second runtime dispatcher.
         private bool B04ActiveRequested, B05Requested, B06Requested;
+        private bool B04Requested => B04ActiveRequested || inactiveB04;
+        private bool inactiveB04;
+        private int ExperimentalDuctMode;
+        private object ActiveCoupledDiagnosticsIdentity, ActiveRegressionSolveTrace;
+        private readonly System.Collections.Generic.Dictionary<string,string> requests = new System.Collections.Generic.Dictionary<string,string>();
+        private string GuardedPortRequest(string key) => requests.TryGetValue(key,out var value)?value:"";
+        private bool PrepareForTest(DuctNetwork n,Func<bool> prepare)
+            => PrepareDynamicDucts(n,prepare,B04ActiveRequested || B05Requested || B06Requested);
         private int enclosureStamp=1, airMoverConnectivityStamp=1;
         private static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
         private static void Reject(Action a, string label)
@@ -30,7 +74,7 @@ namespace AtmosphereOverhaul.Simulation
             try { a(); } catch (InvalidOperationException ex) { Check(ex.Message.Contains(label), ex.Message); return; }
             throw new Exception("unexpected success: " + label);
         }
-        private bool Prepare(DuctNetwork n) => PrepareDynamicDucts(n, () => {
+        private bool Prepare(DuctNetwork n) => PrepareForTest(n, () => {
             Ducts=n; n.Prepared=true; n.Recorded=false; return true;
         });
         private void Record(DuctNetwork n) { RequireDynamicPreparation(n); n.Recorded=true; MarkDynamicRecorded(n); }
@@ -45,9 +89,9 @@ namespace AtmosphereOverhaul.Simulation
         private void PrepareFailure()
         {
             var n=new DuctNetwork(); Prepare(n);
-            Check(!PrepareDynamicDucts(n,()=>{Ducts=null;return false;}),"failed prepare");
+            Check(!PrepareForTest(n,()=>{Ducts=null;return false;}),"failed prepare");
             Reject(()=>AcquireDynamicPreparation(n),"missing current solve lease");
-            Reject(()=>PrepareDynamicDucts(n,()=>{throw new InvalidOperationException("injected prepare");}),"injected prepare");
+            Reject(()=>PrepareForTest(n,()=>{throw new InvalidOperationException("injected prepare");}),"injected prepare");
             Check(Ducts==null,"failed publication engine reference");
             Prepare(n);Check(AcquireDynamicPreparation(n)==2,"failure consumed generation");AbandonDynamicPreparation();
         }
@@ -64,11 +108,11 @@ namespace AtmosphereOverhaul.Simulation
         private void ActiveAndRecord()
         {
             var n=new DuctNetwork(); Prepare(n); AcquireDynamicPreparation(n); bool called=false;
-            Reject(()=>PrepareDynamicDucts(new DuctNetwork(),()=>{called=true;return true;}),"active transaction");
+            Reject(()=>PrepareForTest(new DuctNetwork(),()=>{called=true;return true;}),"active transaction");
             Check(!called,"prepare mutated before rejection");
             Reject(()=>MarkDynamicRecorded(n),"missing Native Record"); Record(n);
             Reject(()=>RequireDynamicPreparation(n),"invalid solve owner");
-            Reject(()=>PrepareDynamicDucts(n,()=>{called=true;return true;}),"active transaction"); Check(!called,"record replacement");
+            Reject(()=>PrepareForTest(n,()=>{called=true;return true;}),"active transaction"); Check(!called,"record replacement");
             // Models the outer rejection/quarantine after Record; no Finish permitted.
             AbandonDynamicPreparation(); Reject(()=>ConsumeDynamicFinish(n),"without Record receipt");
             Prepare(n); AcquireDynamicPreparation(n); Record(n); Finish(n);
@@ -82,6 +126,144 @@ namespace AtmosphereOverhaul.Simulation
             Prepare(n); AcquireDynamicPreparation(n); Record(n); n.Ys[0]=2;
             Reject(()=>ConsumeDynamicFinish(n),"response changed");
             Check(dynamicPreparationLease==null,"rejected receipt retained");
+        }
+        private void DispatchScope()
+        {
+            // Existing route carries no affine authority or mode pin.
+            Check(CaptureAffineDispatch()==null,"ordinary selection");
+            using(EnterAffineDispatch(null))
+            {
+                ExperimentalDuctMode=2;
+                Check(RequireAffineDispatch()==null,"ordinary mode not frozen");
+                B05Requested=true;
+                Reject(()=>RequireAffineDispatch(),"dispatch changed");
+                B05Requested=false;
+            }
+            B05Requested=true; requests["B05_AFFINE"]="v6-r10-aggregate";
+            ActiveCoupledDiagnosticsIdentity=new object(); ActiveRegressionSolveTrace=new object();
+            var selected=CaptureAffineDispatch();
+            Check(selected.RequiresPreparation && selected.JointBasis && !selected.Projection && selected.Mode==2,"active selected route");
+            Reject(()=>new LocalAtmosphereEngine().EnterAffineDispatch(selected),"dispatch changed");
+            using(EnterAffineDispatch(selected))
+            {
+                Check(ReferenceEquals(RequireAffineDispatch(),selected),"immutable selection");
+                Reject(()=>EnterAffineDispatch(selected),"overlapping");
+                ExperimentalDuctMode=1; Reject(()=>RequireAffineDispatch(),"dispatch changed"); ExperimentalDuctMode=2;
+                var old=ActiveCoupledDiagnosticsIdentity; ActiveCoupledDiagnosticsIdentity=new object();
+                Reject(()=>RequireAffineDispatch(),"dispatch changed"); ActiveCoupledDiagnosticsIdentity=old;
+                old=ActiveRegressionSolveTrace; ActiveRegressionSolveTrace=null;
+                Reject(()=>RequireAffineDispatch(),"dispatch changed"); ActiveRegressionSolveTrace=old;
+                requests["B05_AFFINE"]="v13-r01-high-seed-tracer";
+                Reject(()=>RequireAffineDispatch(),"dispatch changed"); requests["B05_AFFINE"]="v6-r10-aggregate";
+                requests["B09_TRACER_REPEAT"]="1"; Reject(()=>RequireAffineDispatch(),"dispatch changed"); requests.Remove("B09_TRACER_REPEAT");
+                var n=new DuctNetwork(); Check(Prepare(n),"prepared under scope"); AcquireDynamicPreparation(n); Record(n);
+                B05Requested=false; Reject(()=>ConsumeDynamicFinish(n),"dispatch changed");
+                Check(n.Prepared && n.Recorded && dynamicPreparationLease==null && dynamicPreparationReceipt==null,"no Finish or reusable receipt after changed authority");
+                B05Requested=true;
+            }
+            Check(affineDispatchScope==null,"scope released");
+            try { using(EnterAffineDispatch(selected)) throw new InvalidOperationException("injected"); }
+            catch(InvalidOperationException ex) { Check(ex.Message=="injected","original cause"); }
+            Check(affineDispatchScope==null,"exception releases scope");
+            B05Requested=false; inactiveB04=true; requests["B04_AFFINE"]="v1"; requests["B04_ARM"]="R09";
+            selected=CaptureAffineDispatch(); Check(!selected.RequiresPreparation && !selected.JointBasis,"inactive B04 dispatch");
+            inactiveB04=false; B04ActiveRequested=true; requests["B04_ARM"]="R06"; requests["B04_AFFINE"]="v2";
+            selected=CaptureAffineDispatch(); Check(selected.RequiresPreparation && selected.JointBasis,"joint B04 dispatch");
+            B04ActiveRequested=false; B06Requested=true;
+            selected=CaptureAffineDispatch(); Check(selected.Projection && selected.JointBasis && selected.RequiresPreparation,"projection route");
+        }
+        private void ResourcePreflight()
+        {
+            B05Requested=true;
+            var n=new DuctNetwork(); bool called=false;
+            Action prepare=()=>PrepareForTest(n,()=>{called=true;Ducts=n;n.Prepared=true;return true;});
+            n.Grilles=new DuctNetwork.GrilleSpec[17];
+            Reject(prepare,"FullGrilles");
+            Check(!called && Ducts==null && dynamicPreparationLease==null &&
+                dynamicPreparation.CurrentStage==DuctPreparationIdentity.Stage.Empty,"pre-prepare grille rejection");
+            n=new DuctNetwork(); Width=513;Height=512;
+            Reject(prepare,"GridCells");Check(!called && Ducts==null && dynamicPreparationLease==null,"pre-prepare grid rejection");
+            Width=Height=5;n.Ys=new double[5];
+            Reject(prepare,"response packing bounds");
+            Check(called && Ducts==null && dynamicPreparationLease==null &&
+                dynamicPreparation.CurrentStage==DuctPreparationIdentity.Stage.Empty,"post-prepare packing rejection");
+            n=new DuctNetwork();Check(Prepare(n),"valid prepare after detached rejection");
+            Check(AcquireDynamicPreparation(n)==1,"resource rejection consumed generation");
+            Record(n);Finish(n);
+        }
+        private void AffineRecordBridge()
+        {
+            var n=new DuctNetwork(); B05Requested=true; Check(Prepare(n),"prepare");
+            long generation=AcquireDynamicPreparation(n);
+            // Manufactured terminal operands, not an independent numerical solve.
+            // The existing AffinePortLayout suite exercises the actual kernel.
+            var final=new GuardedPortBlock.Input { Sweeps=24, Pressure=new float[25] };
+            final.Pressure[6]=1; final.Pressure[7]=-1;
+            var result=new AffineDynamicSolve.Result { Generation=generation,
+                Solve=new DynamicGuardedSolve.Result { Final=final }, FullFlow=new[]{2d,-2d}, PortUnits=new[]{1d,-1d} };
+            var exact=new[]{2d,-2d}; var policy=new AffineDynamicSolve.RecordPolicy(2,true);
+            bool started=false, rates=false;
+            Action publish=()=>PublishAffineRecord(n,result,exact,policy,24,()=>{rates=true;},ref started);
+            Action untouched=()=>Check(!started && !rates && !n.Recorded && dynamicPreparationReceipt==null
+                && LastSolveSweeps==0 && Pressure.Read[6]==0 && n.Fs[0]==0,"pre-write rejection mutated state");
+            result.Generation++; Reject(publish,"stale or repeated"); untouched(); result.Generation=generation;
+            Reject(()=>PublishAffineRecord(n,result,exact,default(AffineDynamicSolve.RecordPolicy),24,()=>{rates=true;},ref started),"not authorized"); untouched();
+            Reject(()=>PublishAffineRecord(n,result,exact,new AffineDynamicSolve.RecordPolicy(1,true),24,()=>{rates=true;},ref started),"transport screen"); untouched();
+            exact[0]=1; Reject(publish,"Record operands"); untouched(); exact[0]=2;
+            result.PortUnits[0]=0; Reject(publish,"port pressure mismatch"); untouched(); result.PortUnits[0]=1;
+            n.Ys[0]=2; Reject(publish,"response changed"); untouched(); n.Ys[0]=1;
+            publish(); Check(started && rates && n.Recorded && dynamicPreparationReceipt!=null && LastSolveSweeps==24
+                && Pressure.Read[6]==1 && n.FRecorded[0]==2,"successful Record and receipt");
+            Finish(n);
+            Check(dynamicPreparationLease==null && dynamicPreparationReceipt==null,"receipt consumed");
+            // Separate cycle, inject after first boundary write. Outer caller
+            // owns restoration; a failed helper must not mint a receipt.
+            Check(Prepare(n),"second prepare");result.Generation=AcquireDynamicPreparation(n);started=false;
+            corruptRecord=true;Reject(publish,"Record mismatch");
+            Check(started && n.Recorded && dynamicPreparationReceipt==null,"post-write fault misclassified or issued receipt");
+            AbandonDynamicPreparation();Reject(()=>ConsumeDynamicFinish(n),"without Record receipt");
+        }
+        private void AffineOperatorBridge()
+        {
+            var n=new DuctNetwork(); B05Requested=true; Check(Prepare(n),"prepare");
+            long serial=AcquireDynamicPreparation(n);
+            var alpha=new float[25];var beta=new float[25];var pn=new float[25];var rhs=new float[25];
+            var omega=new float[25];var groups=new[]{new[]{6,7}};
+            Pressure.Read[6]=1;Pressure.Read[7]=-1;
+            var a=BuildPreparedAffineInput(24,alpha,beta,pn,rhs,omega,groups,null,2000,20,false);
+            Check(chokeChecks==1 && ReferenceEquals(a.Pressure,Pressure.Read) && ReferenceEquals(a.X,FaceOpenX)
+                && ReferenceEquals(a.Z,FaceOpenZ) && ReferenceEquals(a.Beta,beta) && ReferenceEquals(a.Rhs,rhs)
+                && ReferenceEquals(a.Mask,ObstacleMask) && ReferenceEquals(a.Alpha,alpha) && ReferenceEquals(a.Pn,pn)
+                && ReferenceEquals(a.Omega,omega) && ReferenceEquals(a.CoarseGroups,groups) && a.Sweeps==24
+                && a.PressureLimitPa==2000 && a.FlowLimitQ==20,"represented input binding");
+            var u=new DynamicGuardedSolve.Update(a,4,false);u.X[6]=9;
+            Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,null,null,null),"epoch mismatch");
+            Check(chokeCalls==0 && rhs[6]==0,"mismatch mutated live fields");u.X[6]=0;
+            int stage=0;
+            var effective=AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,
+                ()=>{Check(stage++==0 && chokeCalls==0,"pre-choke order");},null,
+                p=>{Check(stage++==1 && chokeCalls==1 && p[6]==1 && rhs[6]==5,"post-choke source order");p[6]=99;
+                    var next=(float[])rhs.Clone();next[6]=8;return next;},
+                (update,next)=>{Check(stage++==2 && update.Rhs[6]==0 && next[6]==8,"audit before epoch copy");});
+            Check(stage==3 && u.X[6]==2 && u.Z[6]==3 && u.Beta[6]==4 && u.Rhs[6]==8
+                && effective[6]==8 && rhs[6]==5 && Pressure.Read[6]==1,"represented update and detached pressure");
+            a.Rhs=effective;u=new DynamicGuardedSolve.Update(a,8,false);
+            // Projection witness hook owns the same physical update and is not
+            // followed by a second ordinary choke call.
+            AdvancePreparedAffineEpoch(u,beta,rhs,effective,1,1,1,1,null,(p,sweep)=>{
+                Check(sweep==8 && p[6]==1,"projection operands");FaceOpenX[6]=6;rhs[6]=7;},null,null);
+            Check(chokeCalls==1 && u.X[6]==6 && u.Rhs[6]==7,"projection update exactly once");
+            a.Rhs=rhs;u=new DynamicGuardedSolve.Update(a,12,false);
+            Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,null,p=>{throw new InvalidOperationException("source failure");},null),"source failure");
+            Check(chokeCalls==2 && u.X[6]==6 && u.Rhs[6]==7 && rhs[6]==5,"fault before epoch copy; outer rollback required");
+            var checkpoint=new DynamicStateCheckpoint();checkpoint.ArraySlot(()=>Pressure.Read);
+            var result=new AffineDynamicSolve.Result {Generation=serial,Solve=new DynamicGuardedSolve.Result {Final=a},FullFlow=new[]{2d,-2d}};
+            result.Generation++;Reject(()=>RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs),"terminal represented state");
+            Check(n.Evaluations==0,"evaluated stale terminal");result.Generation=serial;
+            result.FullFlow[0]=3;Reject(()=>RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs),"terminal exact flow");
+            result.FullFlow[0]=2;var exact=RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs);
+            Check(exact[0]==2 && exact[1]==-2 && n.Evaluations==2 && !n.Recorded && dynamicPreparationReceipt==null,
+                "terminal comparison must not Record");AbandonDynamicPreparation();
         }
         private void LegacyNoop()
         {
@@ -207,6 +389,10 @@ namespace AtmosphereOverhaul.Simulation
             Action<LocalAtmosphereEngine>[] tests={e=>e.Normal(),e=>e.PrepareFailure(),e=>e.IdentityChange(),e=>e.ActiveAndRecord(),e=>e.FinishMismatch(),e=>e.LegacyNoop()};
             for(int i=0;i<tests.Length;i++){tests[i](new LocalAtmosphereEngine());Console.WriteLine("W"+(i+1).ToString("D2")+" PASS");}
             Console.WriteLine("6/6 B04b source-linked bridge cases passed");
+            new LocalAtmosphereEngine().ResourcePreflight();Console.WriteLine("B10 native preparation resource preflight PASS");
+            new LocalAtmosphereEngine().DispatchScope();Console.WriteLine("B10 affine dispatch scope PASS");
+            new LocalAtmosphereEngine().AffineRecordBridge();Console.WriteLine("B10 affine Record bridge PASS");
+            new LocalAtmosphereEngine().AffineOperatorBridge();Console.WriteLine("B10 affine operator bridge PASS");
             CheckpointEquality();
             CheckpointTopologyEquality();
         }

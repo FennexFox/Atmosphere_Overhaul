@@ -109,6 +109,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
                 : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
+            GuardedPortBlock.RequireAffineResourceBudget(source);
             return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed);
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
@@ -119,6 +120,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
             Need(source.Evaluate==null,"Native evaluator not supported");
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
+            if(affine)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
             var a=Detach(source);
             var t=new DynamicOperatorEpoch.Topology {
                 AirStamp=topology.AirStamp,DuctPrepareSerial=topology.DuctPrepareSerial,

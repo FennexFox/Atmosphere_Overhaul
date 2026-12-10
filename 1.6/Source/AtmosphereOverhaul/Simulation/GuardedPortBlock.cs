@@ -86,6 +86,70 @@ namespace AtmosphereOverhaul.Simulation
         private static bool Finite(double x) => !double.IsNaN(x) && !double.IsInfinity(x);
         private static void Need(bool condition, string message)
         { if (!condition) throw new InvalidOperationException("GuardedPortBlock: " + message); }
+
+        // Resource admission is a necessary, not sufficient, condition. These
+        // existing caps describe the current algorithm, not a physical domain.
+        internal enum ResourceKind { GridCells, FullGrilles, CompactPorts, BlockCells, CoarseGroups, CoarseCells }
+        internal sealed class ResourceLimitException : InvalidOperationException
+        {
+            internal readonly ResourceKind Kind;
+            internal readonly long Actual, Limit;
+            internal ResourceLimitException(ResourceKind kind,long actual,long limit)
+                : base("Affine resource cap: " + kind + " " + actual + " > " + limit)
+            { Kind=kind; Actual=actual; Limit=limit; }
+        }
+        private static void Resource(ResourceKind kind,long actual,long limit)
+        { if(actual>limit)throw new ResourceLimitException(kind,actual,limit); }
+        internal static void RequireAffineGridBudget(int width,int height)
+        {
+            Need(width>=3 && height>=3,"grid bounds");
+            Resource(ResourceKind.GridCells,(long)width*height,MaxCells);
+        }
+        internal static void RequireFullPortBudget(int count)
+        { Resource(ResourceKind.FullGrilles,count,MaxPorts); }
+        internal static void RequirePackedResponseBudget(int count,int order,int packed)
+        {
+            RequireFullPortBudget(count);
+            // A valid component partition contains each grille at most once;
+            // sum(count_c^2) <= count^2 (or one empty-response sentinel).
+            Need(count>0 && order<=count && packed<=Math.Max(1,count*count),"response packing bounds");
+        }
+        // Before Detach/epoch copies. Check exact storage shape and actual
+        // support sizes. Never omit a group or substitute a different operator.
+        internal static void RequireAffineResourceBudget(Input a)
+        {
+            Need(a!=null,"missing input");
+            RequireAffineGridBudget(a.Width,a.Height);
+            int size=a.Width*a.Height, n=a.Ports==null?0:a.Ports.Length;
+            Resource(ResourceKind.CompactPorts,n,MaxPorts);
+            Need(n>0,"port bounds");
+            foreach(var arr in new[]{a.Pressure,a.Mask,a.Alpha,a.Beta,a.Pn,a.Rhs,a.X,a.Z})
+                Need(arr!=null && arr.Length==size,"grid shape");
+            Need(a.Omega==null || a.Omega.Length==size,"omega shape");
+            Need(a.Y!=null && a.Y.GetLength(0)==n && a.Y.GetLength(1)==n &&
+                a.F0!=null && a.F0.Length==n && a.InitialFlow!=null && a.InitialFlow.Length==n,"response shape");
+            if(a.AdditionalBlockCells!=null)
+            {
+                Resource(ResourceKind.BlockCells,a.AdditionalBlockCells.Length,MaxBlockCells);
+                Need(a.AdditionalBlockCells.Length>0,"additional block support policy");
+                var cells=new HashSet<int>(a.Ports);
+                foreach(int c in a.AdditionalBlockCells)
+                    Need(cells.Add(c),"invalid additional block cell");
+                Resource(ResourceKind.BlockCells,cells.Count,MaxBlockCells);
+            }
+            if(a.CoarseGroups!=null)
+            {
+                Resource(ResourceKind.CoarseGroups,a.CoarseGroups.Length,MaxCoarseGroups);
+                Need(a.CoarseGroups.Length>0,"coarse group count");
+                long total=0;
+                foreach(var cells in a.CoarseGroups)
+                {
+                    Need(cells!=null && cells.Length>0,"empty coarse group");
+                    total+=cells.Length;
+                    Resource(ResourceKind.CoarseCells,total,MaxCoarseCells);
+                }
+            }
+        }
         // Outward binary64 interval operations. Inputs are exact represented
         // float/double values. No tolerance may turn an uncertain ascent into PASS.
         private struct I
@@ -130,13 +194,62 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<n;g++) { double v=a.F0[g]; for(int h=0;h<n;h++) v+=a.Y[g,h]*p[a.Ports[h]]; f[g]=v; }
             return f;
         }
-        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
+        private static void ObservationLimits(Input a,bool inspectSeed,bool detachedHighSeed,out double paLimit,out double qLimit)
         {
-            // The explicit detached witness can inspect a larger unaccepted seed only.
+            // The explicitly authorized witness can inspect a larger unaccepted seed only.
             // Every adopted iterate uses the ordinary configured envelope.
             Need(!detachedHighSeed || inspectSeed,"detached high seed observation scope");
-            double qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
-            double paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
+            qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
+            paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
+        }
+        internal enum SeedDisposition { Working, CoarseSeedOnly }
+        internal enum SeedQuantity { PressurePa, FlowQ }
+        internal sealed class SeedEnvelopeException : InvalidOperationException
+        {
+            internal readonly SeedQuantity Quantity;
+            internal readonly int Index;
+            internal readonly double Actual, Limit;
+            internal SeedEnvelopeException(SeedQuantity quantity,int index,double actual,double limit)
+                : base("Affine initial " + (quantity==SeedQuantity.PressurePa?"pressure envelope cell=":"working flow envelope port=")
+                    + index + " actual=" + actual.ToString("R",CultureInfo.InvariantCulture)
+                    + " limit=" + limit.ToString("R",CultureInfo.InvariantCulture))
+            { Quantity=quantity; Index=index; Actual=actual; Limit=limit; }
+        }
+        // Called after the full resource/shape preflight, under the existing
+        // owner, before Detach. Classify actual represented pressure and both
+        // supplied and affine seed flows, not fixture name or solve ordinal.
+        // initializeCoarse is caller authority, NOT inferred from magnitude.
+        // The native evaluator, exact equality, row/factor and energy guards
+        // remain mandatory in SolveCore. No scratch mutation or callback here.
+        internal static SeedDisposition RequireAffineSeed(Input a,bool initializeCoarse,bool detachedHighSeed=false)
+        {
+            Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
+            Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
+                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
+            ObservationLimits(a,initializeCoarse,detachedHighSeed,out double paLimit,out double qLimit);
+            bool working=true;
+            for(int i=0;i<a.Pressure.Length;i++)
+            {
+                double pa=Math.Abs((double)a.Pressure[i])*a.PaPerUnit;
+                Need(Finite(pa),"nonfinite initial pressure");
+                if(pa>paLimit)throw new SeedEnvelopeException(SeedQuantity.PressurePa,i,pa,paLimit);
+                if(pa>a.PressureLimitPa)working=false;
+            }
+            foreach(int c in a.Ports)Need(c>=0 && c<a.Pressure.Length,"invalid port cell");
+            var f=Affine(a,a.Pressure);
+            for(int g=0;g<f.Length;g++)
+            {
+                double nativeQ=Math.Abs(a.InitialFlow[g])/a.FPerQ, affineQ=Math.Abs(f[g])/a.FPerQ;
+                Need(Finite(nativeQ)&&Finite(affineQ),"nonfinite initial flow");
+                double q=Math.Max(nativeQ,affineQ);
+                if(q>qLimit)throw new SeedEnvelopeException(SeedQuantity.FlowQ,g,q,qLimit);
+                if(q>a.FlowLimitQ)working=false;
+            }
+            return working?SeedDisposition.Working:SeedDisposition.CoarseSeedOnly;
+        }
+        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
+        {
+            ObservationLimits(a,inspectSeed,detachedHighSeed,out double paLimit,out double qLimit);
             for(int i=0;i<p.Length;i++)
             {
                 double pa=Math.Abs((double)p[i])*a.PaPerUnit;

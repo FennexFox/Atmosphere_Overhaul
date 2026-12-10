@@ -25,6 +25,10 @@ namespace AtmosphereOverhaul.RimWorld
         private Task patchSimulationTask;
         private Exception simulationException;
         private Exception patchSimulationException;
+        // Main-thread latch. No rollback, automatic resume, or save recovery.
+        private Exception ordinaryCycleFailure;
+        private bool OrdinaryScheduler => (regressionOwner == null || B10OrdinaryFaultOwned) && !b03bLiveOwned
+            && !b03bLiveQuarantined && !b07bPaced && !b07bQuarantined;
         private bool coarseSimulationPending;
         private int completedSteps;
         private bool ambientInitialized;
@@ -194,20 +198,50 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void ExposeData()
         {
+            // Isolated paced runs must not use the save path to wait, collect,
+            // or serialize an in-flight/failed cycle. Ordinary guard is separate.
+            if (Scribe.mode == LoadSaveMode.Saving && (b07bPaced || b07bQuarantined))
+                throw new InvalidOperationException("Cannot save an armed or quarantined isolated paced regression.");
+            bool ordinarySave = Scribe.mode == LoadSaveMode.Saving && OrdinaryScheduler;
+            if (Scribe.mode == LoadSaveMode.Saving) RequireOrdinarySaveEntry();
+            if (ordinarySave) RequireOrdinarySaveBoundary();
             base.ExposeData();
             if (Scribe.mode == LoadSaveMode.LoadingVars) loadedFromSave = true;
-            if (Scribe.mode == LoadSaveMode.Saving && patchSimulationTask != null && !patchSimulationTask.IsCompleted)
+            if (Scribe.mode == LoadSaveMode.Saving && patchSimulationTask != null && (ordinarySave || !patchSimulationTask.IsCompleted))
             {
                 try { patchSimulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Patch task ended while preparing save: " + ex); }
-                CompleteFinishedPatchSimulation();
+                try { CompleteFinishedPatchSimulation(); }
+                catch (Exception ex) when (ordinarySave) { LatchOrdinaryCycleFailure(ex); throw; }
             }
-            if (Scribe.mode == LoadSaveMode.Saving && simulationTask != null && !simulationTask.IsCompleted)
+            if (Scribe.mode == LoadSaveMode.Saving && simulationTask != null && (ordinarySave || !simulationTask.IsCompleted))
             {
                 try { simulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Solver task ended while preparing save: " + ex); }
-                CompleteFinishedSimulation();
+                try
+                {
+                    if (ordinarySave)
+                    {
+                        RequireOrdinaryWorkersHealthy();
+                        // Save already waits for local work. If its duct queue is
+                        // blocked by a gas handle, settle and collect that handle
+                        // without independently draining the local queue.
+                        var gasTask = gasManager.B07bPendingTask;
+                        if (gasManager.HasPendingDuctGas && gasTask != null)
+                        {
+                            try { gasTask.Wait(); }
+                            catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Gas task ended while preparing duct save: " + ex); }
+                            RequireOrdinaryWorkersHealthy();
+                            gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false);
+                        }
+                    }
+                    CompleteFinishedSimulation();
+                    if (ordinarySave && simulationTask != null)
+                        throw new InvalidOperationException("Cannot serialize uncollected local atmosphere state.");
+                }
+                catch (Exception ex) when (ordinarySave) { LatchOrdinaryCycleFailure(ex); throw; }
             }
+            if (ordinarySave) RequireOrdinarySaveBoundary();
             float ambientWindEast = ambientWind.x;
             float ambientWindNorth = ambientWind.y;
             Scribe_Values.Look(ref ambientWindEast, "ambientWindSpeed", 0f);
@@ -241,6 +275,7 @@ namespace AtmosphereOverhaul.RimWorld
                     continuousSourcesForScribe = null;
                 }
             }
+            if (ordinarySave) RequireOrdinarySaveBoundary();
             gasManager.ExposeData();
             ExposeAirMovers();
             ExposeDucts();
@@ -300,8 +335,46 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // Read exception fields only after observing task completion. A live
+        // task is neither failed nor safe to replace. The owner retains its
+        // handle on rejection; no cleanup or drain is attempted here.
+        private void RequireOrdinaryWorkersHealthy()
+        {
+            if (ordinaryCycleFailure != null)
+                throw new InvalidOperationException("Atmosphere cycle quarantined.", ordinaryCycleFailure);
+            if (simulationTask != null && simulationTask.IsCompleted)
+                AffineCycleFence.RequireSettledSuccess(simulationTask, simulationException);
+            if (patchSimulationTask != null && patchSimulationTask.IsCompleted)
+                AffineCycleFence.RequireSettledSuccess(patchSimulationTask, patchSimulationException);
+            var gas = gasManager.B07bPendingTask;
+            if (gas != null && gas.IsCompleted) AffineCycleFence.RequireSettledSuccess(gas, null);
+        }
+
+        private void LatchOrdinaryCycleFailure(Exception failure)
+        {
+            if (ordinaryCycleFailure == null)
+            {
+                ordinaryCycleFailure = failure;
+                Log.Error("[AtmosphereOverhaul] Atmosphere cycle quarantined; state may be partial. Reload a known-good save; do not retry this cycle. " + failure);
+            }
+            Find.TickManager?.Pause();
+        }
+
+        private void RequireOrdinarySaveEntry()
+        {
+            if (ordinaryCycleFailure != null)
+                throw new InvalidOperationException("Cannot serialize quarantined atmosphere state.", ordinaryCycleFailure);
+        }
+
+        private void RequireOrdinarySaveBoundary()
+        {
+            try { RequireOrdinaryWorkersHealthy(); }
+            catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
+        }
+
         public override void MapComponentTick()
         {
+            if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }
             if (b03bLiveQuarantined || b07bQuarantined) { Find.TickManager?.Pause(); return; }
             if (b03bLiveOwned && simulationTask != null)
             {
@@ -312,11 +385,27 @@ namespace AtmosphereOverhaul.RimWorld
             EnsureEngine();
             // Either gas drain can throw after a partial storage mutation:
             // CompleteScheduledBatchIfReady and CompleteFinishedSimulation.
-            // Only the paced harness quarantines on collection failure; normal
-            // gameplay keeps its existing exception and collection behavior.
+            // Isolated abort protocols keep their existing ownership and evidence.
+            // Ordinary failures latch without retrying partially applied work.
             if (b07bPaced)
             {
-                if (!PacedRegressionBoundary.TryCollect(CollectFinishedTasks, B07bCollectionFailed)) return;
+                bool ready = false;
+                if (!PacedRegressionBoundary.TryCollect(() => ready = b07bCycleFence.Collect(
+                    simulationTask, patchSimulationTask, gasManager.B07bPendingTask, simulationException,
+                    completedSteps, CollectFinishedTasks,
+                    () => simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,
+                    () => completedSteps, () => regressionLastCycleSucceeded), B07bCollectionFailed) || !ready) return;
+            }
+            else if (OrdinaryScheduler)
+            {
+                try
+                {
+                    CollectFinishedTasks();
+                    // An authenticated failure probe must stop on the first cycle.
+                    if (B10OrdinaryFaultOwned && b10OrdinaryFault != "None" && completedSteps != regressionRun.ObservedSteps)
+                        throw new InvalidOperationException("B10 ordinary fault not reached before completion");
+                }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
             }
             else CollectFinishedTasks();
             if (regressionOwner != null && RegressionAfterSynchronization()) return;
@@ -324,10 +413,11 @@ namespace AtmosphereOverhaul.RimWorld
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
             bool simulationTick = map.IsHashIntervalTick(simulationIntervalTicks);
-            if (simulationTick && patchSimulationTask != null && !patchSimulationTask.IsCompleted)
+            if (simulationTick && (patchSimulationTask != null || (simulationTask != null && simulationTask.IsCompleted)))
                 coarseSimulationPending = true;
             TickAcousticLayer(currentTick);
-            TickTemporalPatch(currentTick, simulationTick);
+            try { TickTemporalPatch(currentTick, simulationTick); }
+            catch (Exception ex) when (OrdinaryScheduler) { LatchOrdinaryCycleFailure(ex); return; }
             if (map.IsHashIntervalTick(250)) RefreshWallLeak();
 
             if (map.IsHashIntervalTick(settings.MistPawnEffectIntervalTicks))
@@ -344,11 +434,9 @@ namespace AtmosphereOverhaul.RimWorld
             TickLocalForcings();
 
             // A task may finish after the synchronization at the top of this
-            // tick. During a regression window it must be consumed (and its
-            // completion counted) before another launch can replace its handle.
-            // Keep the normal scheduler unchanged outside the test harness.
-            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning
-                && (regressionOwner == null || (simulationTask == null && patchSimulationTask == null)))
+            // tick. Every scheduler must consume it before replacing its handle.
+            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested)
+                && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
                 RefreshRuntimeSettings();
                 if (masksDirty)
@@ -356,40 +444,62 @@ namespace AtmosphereOverhaul.RimWorld
                     RebuildObstacleMask();
                 }
                 if (regressionOwner != null && !RegressionBeforeLaunch()) return;
-                PrepareTemperatureSources();
-                if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
+                try
                 {
-                    FinishRegression(false, "temporal_global_fallback", true);
+                    if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
+                    var affineDispatch = engine.CaptureAffineDispatch();
+                    PrepareTemperatureSources();
+                    if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
+                    {
+                        FinishRegression(false, "temporal_global_fallback", true);
+                        return;
+                    }
+                    explosionSimulationRequested = false;
+                    coarseSimulationPending = false;
+                    lastSimulationLaunchTick = currentTick;
+                    StartSimulationTask(affineDispatch);
+                    if (b07bPaced) b07bCycleFence.Launched(simulationTask);
+                    if (b03bLiveOwned && B03bTransportRequested) return;
+                }
+                catch (Exception ex) when (b07bPaced)
+                {
+                    B07bLaunchFailed(ex);
                     return;
                 }
-                explosionSimulationRequested = false;
-                coarseSimulationPending = false;
-                lastSimulationLaunchTick = currentTick;
-                StartSimulationTask();
-                if (b03bLiveOwned && B03bTransportRequested) return;
+                catch (Exception ex) when (OrdinaryScheduler)
+                {
+                    LatchOrdinaryCycleFailure(ex);
+                    return;
+                }
             }
 
             if (!simulationTick && currentTick >= gasManager.NextDispatchTick)
             {
-                gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
-
-                if (UseLockFreePath)
+                try
                 {
-                    gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
-                }
-                else
-                {
-                    lock (engineLock)
+                    gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
+                    if (UseLockFreePath)
                     {
                         gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
                     }
+                    else
+                    {
+                        lock (engineLock)
+                        {
+                            gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
+                        }
+                    }
                 }
+                catch (Exception ex) when (OrdinaryScheduler) { LatchOrdinaryCycleFailure(ex); return; }
             }
         }
 
         private void CollectFinishedTasks()
         {
-            gasManager.CompleteScheduledBatchIfReady();
+            if (OrdinaryScheduler) RequireOrdinaryWorkersHealthy();
+            // Ordinary duct queues belong to successful local collection, not
+            // independent scheduled-gas/air-mover collection (even if local is busy).
+            gasManager.CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);
             gasManager.TickWorkers(engine);
             CompleteFinishedPatchSimulation();
             CompleteFinishedSimulation();
@@ -397,6 +507,12 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapComponentUpdate()
         {
+            if (ordinaryCycleFailure != null)
+            {
+                Find.TickManager?.Pause();
+                B10FinishOrdinaryFaultIfSettled();
+                return;
+            }
             if (b07bQuarantined)
             {
                 B07bFinishQuarantineIfSettled();
@@ -439,6 +555,7 @@ namespace AtmosphereOverhaul.RimWorld
             // Finish only after the existing bounded waits. If still live, the
             // isolated process remains quarantined; never force a join/export.
             B07bFinishQuarantineIfSettled();
+            B10FinishOrdinaryFaultIfSettled();
         }
 
         public void RebuildObstacleMask()
@@ -1466,7 +1583,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool injected = InjectNativeFineFault(currentTick);
             CompleteFinishedPatchSimulation();
             if (injected) ObserveNativeFineFaultCollection();
-            if (patchSimulationTask != null || (regressionOwner != null && simulationTask != null)
+            if (!AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask)
                 || regressionTemporalFault) return;
             float sunPower = ComputeCurrentSunPower();
             lock (engineLock)
@@ -1496,6 +1613,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void CompleteFinishedPatchSimulation()
         {
             if (patchSimulationTask == null || !patchSimulationTask.IsCompleted) return;
+            if (OrdinaryScheduler) RequireOrdinaryWorkersHealthy();
             if (regressionTemporalProbe && (patchSimulationException != null || patchSimulationTask.IsFaulted || patchSimulationTask.IsCanceled))
             {
                 regressionTemporalFault = true;
@@ -2383,8 +2501,9 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void StartSimulationTask()
+        private void StartSimulationTask(LocalAtmosphereEngine.AffineDispatch affineDispatch)
         {
+            engine.ValidateAffineDispatch(affineDispatch);
             simulationException = null;
             float sunPowerForCycle = pendingGroundSunPower;
             int synchronizationTick = lastSimulationLaunchTick;
@@ -2396,8 +2515,12 @@ namespace AtmosphereOverhaul.RimWorld
             EnsureLatitudeCached();
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;
             PrepareLocalForcings(synchronizationTick);
+            engine.ValidateAffineDispatch(affineDispatch);
             PrepareDuctLaunch();
             B07bCapturePreparedAmbient();
+            // Immutable launch-local copy; the worker never accesses the fence.
+            string b10FaultForCycle = b07bPaced ? b10CycleFault
+                : B10OrdinaryFaultOwned ? b10OrdinaryFault : null;
             simulationTask = Task.Factory.StartNew(() =>
             {
                 try
@@ -2405,6 +2528,7 @@ namespace AtmosphereOverhaul.RimWorld
                     using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.LocalSimulationStep))
                     {
                     lock (engineLock)
+                    using (engine.EnterAffineDispatch(affineDispatch))
                     {
 
                         if (b03bLiveOwned && (temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling))
@@ -2465,6 +2589,8 @@ namespace AtmosphereOverhaul.RimWorld
                                 B07bAuditState("beforeDuct");
                                 CompleteDuctStepUnsafe(settings);
                                 B07bAuditState("afterDuct");
+                                if (b10FaultForCycle == "AfterQueue")
+                                    throw new InvalidOperationException("B10 cycle fault: AfterQueue");
                                 if (b03bLiveOwned) B03bTransportWorkerFinished();
                             }
                         }
@@ -2558,6 +2684,13 @@ namespace AtmosphereOverhaul.RimWorld
                 else B03bLiveSynchronize();
                 return;
             }
+            if (OrdinaryScheduler)
+            {
+                RequireOrdinaryWorkersHealthy();
+                // A successful local worker may still be waiting for a gas handle
+                // to be collected. Do not count the cycle before its duct drain.
+                if (gasManager.HasPendingDuctGas && gasManager.B07bPendingTask != null) return;
+            }
             if (simulationException != null)
             {
                 Log.Error("[AtmosphereOverhaul] Local atmosphere simulation failed: " + simulationException);
@@ -2575,9 +2708,17 @@ namespace AtmosphereOverhaul.RimWorld
                 if (ApplyApiRegionHoldsUnsafe()) engine.PublishSnapshot();
             }
 
+            bool ordinaryNominal = B10OrdinaryFaultOwned && b10OrdinaryFault == "None";
+            if (ordinaryNominal && (!OrdinaryScheduler || !gasManager.HasPendingDuctGas))
+                throw new InvalidOperationException("B10 ordinary nominal expected owned duct queue.");
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
             CompleteDuctsMainThread();
+            if (OrdinaryScheduler && gasManager.HasPendingDuctGas)
+                throw new InvalidOperationException("Ordinary duct drain did not consume pending queue.");
+            if ((b07bPaced && b10CycleFault == "AfterDrain")
+                || (B10OrdinaryFaultOwned && b10OrdinaryFault == "AfterDrain"))
+                throw new InvalidOperationException("B10 cycle fault: AfterDrain");
             gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
             gasManager.AdvanceTemporalPatchGases(temporalPatchManager.PublishedSnapshot, settings, engine,
                 temporalPatchManager.LastPublishedCadenceTicks);
@@ -2597,6 +2738,7 @@ namespace AtmosphereOverhaul.RimWorld
             simulationException = null;
             SetOverlayDrawersDirty();
             RaiseStepApplied(previousSynchronizedTick);
+            if (ordinaryNominal) b10OrdinaryNominalCollections++;
         }
 
         private void DrawActiveAtmosphereOverlays()

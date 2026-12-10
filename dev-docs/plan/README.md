@@ -1,5 +1,9 @@
 # Duct pressure coupling — development roadmap
 
+**Current B10 execution-boundary checkpoint (0012r verified):** [137 — verified scope and next-agent handoff](phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md). 947 Python PASS / 2 SKIP, five managed suites, RW17 Release and 40 ordinary-owned nominal collections PASS; 0011a AfterQueue/AfterDrain containment PASS. Execution-boundary development checkpoint only, not B or production closure. Legacy default; generalized R01 and integrated A/B OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED. Older current/next/pending statements below are dated historical snapshots; 137 governs next actions.
+
+**Post-merge B10-0001 (proposed designation):** PR #4 merged at `b0434ce8`; see [126 — production admission and recovery contract](phase3.5-compatible-deflation/phase-b-dynamic-topology/126-production-admission-recovery-contract.md). Static audit and proposed design only; prior PR preparation/next-action entries are historical. No cap, default or gate change. Legacy default; generalized R01 and integrated A/B OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED.
+
 Status snapshot: B09-0026 verified; intermediate development PR preparation.
 See [current handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md)
 and [B09 PR readiness](phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).

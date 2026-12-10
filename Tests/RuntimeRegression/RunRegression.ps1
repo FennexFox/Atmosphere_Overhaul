@@ -44,6 +44,7 @@ param(
     [ValidateSet('Off','Summary','Detailed')][string]$B07Timing = 'Off',
     [switch]$B07bPacing,
     [switch]$B07bAccounting,
+    [ValidateSet('None','AfterQueue','AfterDrain','OrdinaryAfterQueue','OrdinaryAfterDrain','OrdinaryNominal')][string]$B10CycleFault = 'None',
     [switch]$CBaseSweep,
     [switch]$B05Affine,
     [switch]$B08R01Admission,
@@ -245,6 +246,7 @@ if ($B06R10ControlRows -and ($PrepareFixture -or $Fixture -ne 'C' -or $Scenario 
 if ($B06R10ControlRows -and ($env:AO_REGRESSION_B05_CONTROL_ROWS -or $env:AO_REGRESSION_B04_CONTROL_ROWS -or $env:AO_REGRESSION_B04_AFFINE)) { throw 'Conflicting inherited control request.' }
 if ($B07bAccounting -and -not $B07bPacing) { throw 'B07bAccounting requires B07bPacing.' }
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
+if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not $B05Affine -or $Solver -ne 'RhsOnly' -or $Fixture -ne 'C' -or $Scenario -ne 'R10' -or $DuctPressurePa -ne 200 -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal affine C R10 replay with matching pacing mode.' }
 if ($B07bPacing -and $B06VentAffine -eq 'FanLong') {
     # Exact B-v4 FanLong candidate request is already checked above.
     if ($B07bAccounting -or $B07Timing -ne 'Off') { throw 'Paced FanLong excludes SelectedV1 and B07Timing.' }
@@ -305,7 +307,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT')
+$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -355,6 +357,7 @@ try {
         if ($B07Timing -ne 'Off') { $launch['b07Timing'] = $B07Timing }
         if ($B07bPacing) { $launch['b07bPacing'] = 'PreTickV1' }
         if ($B07bAccounting) { $launch['b07bAccounting'] = 'SelectedV1' }
+        if ($B10CycleFault -ne 'None') { $launch['b10CycleFault'] = $B10CycleFault }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
         if ($B05Affine -and $Scenario -eq 'R10') { $launch['b06R10Affine'] = $true; $launch['b06R10Aggregate'] = $true }
@@ -397,6 +400,7 @@ try {
         $vals['E4_TIMING'] = $(if ($E4Timing) { '1' } else { '0' })
         $vals['B07_TIMING'] = $B07Timing
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
+        $vals['B10_CYCLE_FAULT'] = $B10CycleFault
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } else { 'Off' })
@@ -431,7 +435,7 @@ try {
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $progressPath = Join-Path $root 'result\progress.tsv'
         $lastProgress = ''; $lastChangeSeconds = 0.0; $nextNoticeSeconds = 15.0
-        while (-not (Test-Path -LiteralPath $result) -and ($NativeProbe -eq 'Arm' -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        while (-not (Test-Path -LiteralPath $result) -and ($NativeProbe -eq 'Arm' -or $B10CycleFault -notin @('None','OrdinaryNominal') -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
             $elapsed = $watch.Elapsed.TotalSeconds
             $line = $null
             if (Test-Path -LiteralPath $progressPath) {
@@ -453,7 +457,7 @@ try {
             }
             Start-Sleep -Milliseconds 500; $proc.Refresh()
         }
-        if ((Test-Path -LiteralPath $err) -and ($NativeProbe -ne 'Arm' -or -not (Test-Path -LiteralPath $result))) { throw "Bootstrap failed. Read $err (client left open)." }
+        if ((Test-Path -LiteralPath $err) -and ($B10CycleFault -in @('None','OrdinaryNominal')) -and ($NativeProbe -ne 'Arm' -or -not (Test-Path -LiteralPath $result))) { throw "Bootstrap failed. Read $err (client left open)." }
         if (-not (Test-Path -LiteralPath $result)) {
             $stage = if (Test-Path -LiteralPath (Join-Path $root 'autoload-dispatched.txt')) { 'explicit load dispatched' } elseif (Test-Path -LiteralPath (Join-Path $root 'autoload-requested.txt')) { 'explicit load requested' } elseif ($seed) { 'explicit load not reached' } else { 'Quicktest' }
             $why = if ($proc.HasExited) { "client exited (code $($proc.ExitCode))" } else { 'timeout; client left open' }
@@ -468,6 +472,17 @@ try {
             if (-not (Test-Path -LiteralPath $dispatched) -or (Get-Content -LiteralPath $dispatched -Raw).Trim() -ne $assembly.MVID -or -not (Test-Path -LiteralPath $confirmed) -or (Get-Content -LiteralPath $confirmed -Raw).Trim() -ne (Get-Content -LiteralPath (Join-Path $root 'baseline.txt') -Raw).Trim()) {
                 throw 'Explicit replay dispatch/loaded identity handshake missing; client left open.'
             }
+        }
+        if ($B10CycleFault -notin @('None','OrdinaryNominal')) {
+            & python (Join-Path $PSScriptRoot 'inspect_b10_cycle_fault.py') $root --fault $B10CycleFault --mvid $assembly.MVID --sha256 $assembly.SHA256
+            if ($LASTEXITCODE -ne 0) { throw "B10 failure evidence invalid. See $root (client left open)." }
+            Write-Host "Expected quarantined abort: $B10CycleFault; no completed cycle; NOT a successful solver run."
+            # Never use the nominal force-kill path for an expected failed cycle.
+            if ($CloseOnCompletion -and -not $proc.HasExited) {
+                if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) { throw "Failed client still open: $root" }
+            }
+            Write-Host "Evidence: $root\result"
+            continue
         }
         if ($failureProbe) {
             & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root

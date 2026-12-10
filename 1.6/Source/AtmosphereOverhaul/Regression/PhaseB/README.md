@@ -20,9 +20,11 @@ for current scope, not historical launch instructions.
 
 `LocalAtmosphereEngine.AffineAdmission.cs` owns the exact B04/B05/B06/B08/B09
 fixture request predicates and admission validation; this is a compiled
-partial, not an authorization boundary or production admission policy.
-Transaction state, geometry checks, Record/rollback and numeric implementation
-remain with their prior owners. See the B09 audit via the handoff above.
+partial, not production authority. B10 freezes regression dispatch in
+`Simulation/LocalAtmosphereEngine.DuctPreparation.cs` and separates the common
+live operator bridge (`LocalAtmosphereEngine.AffineOperator.cs`) and Record
+publication. The regression adapter retains fixture validation, special source
+laws, evidence and solve-local rollback. See [137](../../../../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md).
 
 B09 typed `AffineRegressionRequest` classifies the historical B05 protocol;
 `AffineRegressionSolvePolicy` carries validated per-Solve scratch/Record limits,

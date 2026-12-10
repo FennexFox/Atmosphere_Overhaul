@@ -1,0 +1,62 @@
+using System;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        // Assemble the represented live fields only under the caller's current
+        // preparation/engine ownership. Explicit limits and support come from
+        // its policy; no fixture or diagnostic authority is created here.
+        private GuardedPortBlock.Input BuildPreparedAffineInput(int iterations,
+            float[] alpha,float[] beta,float[] pn,float[] effectiveRhs,float[] omega,
+            int[][] groups,int[] extraBlock,double pressureLimit,double flowLimit,bool discardStoreFloor)
+        {
+            DynamicCheckChoke(beta);
+            return new GuardedPortBlock.Input {Width=Width,Height=Height,Sweeps=iterations,Pressure=Pressure.Read,
+                Mask=ObstacleMask,Alpha=alpha,Beta=beta,Pn=pn,Rhs=effectiveRhs,X=FaceOpenX,Z=FaceOpenZ,Omega=omega,
+                CoarseGroups=groups,AdditionalBlockCells=extraBlock,PressureLimitPa=pressureLimit,FlowLimitQ=flowLimit,
+                DiscardPortStoreFloorTrial=discardStoreFloor};
+        }
+
+        // One Native coefficient transition. The normal path uses the existing
+        // choke law; a bounded projection witness may wrap that same law with
+        // its proof writer. Source/support hooks run after choke and before
+        // publishing the represented arrays to the detached epoch. No Record,
+        // fallback, retry or rollback here: the outer transaction owns them.
+        private float[] AdvancePreparedAffineEpoch(DynamicGuardedSolve.Update u,
+            float[] beta,float[] rhs,float[] effectiveRhs,float h,float dt,float toSolver,float k,
+            Action beforeChoke,Action<float[],int> projectionChoke,
+            Func<float[],float[]> afterChoke,Action<DynamicGuardedSolve.Update,float[]> beforeCopy)
+        {
+            PreparationNeed(GuardedSame(u.X,FaceOpenX)&&GuardedSame(u.Z,FaceOpenZ)
+                &&GuardedSame(u.Beta,beta)&&GuardedSame(u.Rhs,effectiveRhs),"live/scratch epoch mismatch");
+            DynamicRequireUpdateState(beta,chokeCandidateStamp);
+            beforeChoke?.Invoke();
+            var updatePressure=u.CopyPressure();
+            if(projectionChoke!=null) projectionChoke(updatePressure,u.CompletedSweeps);
+            else DynamicApplyChoke(updatePressure,beta,rhs,h,dt,toSolver,k,_=>{});
+            var nextRhs=afterChoke==null?rhs:afterChoke(updatePressure);
+            PreparationNeed(nextRhs!=null && nextRhs.Length==Size,"invalid updated affine RHS");
+            beforeCopy?.Invoke(u,nextRhs);
+            Array.Copy(FaceOpenX,u.X,Size); Array.Copy(FaceOpenZ,u.Z,Size);
+            Array.Copy(beta,u.Beta,Size); Array.Copy(nextRhs,u.Rhs,Size);
+            return nextRhs;
+        }
+
+        // Detached solver output is not Record authority. Compare the accepted
+        // terminal represented fields with the live operands and evaluate the
+        // actual Native flow once more, before the caller's boundary-law and
+        // Record policy checks. Caller owns the immutable/support checks.
+        private double[] RequirePreparedAffineTerminal(DuctNetwork net,AffineDynamicSolve.Result result,
+            long serial,DynamicStateCheckpoint pressureBefore,float[] beta,float[] effectiveRhs)
+        {
+            var final=result.Solve.Final;
+            PreparationNeed(result.Generation==serial && pressureBefore.Matches() && GuardedSame(final.X,FaceOpenX)
+                && GuardedSame(final.Z,FaceOpenZ)&&GuardedSame(final.Beta,beta)&&GuardedSame(final.Rhs,effectiveRhs),
+                "terminal represented state");
+            var exact=new double[net.Grilles.Length]; net.EvaluateFlows(final.Pressure,exact,null);
+            PreparationNeed(GuardedSame(exact,result.FullFlow),"terminal exact flow");
+            return exact;
+        }
+    }
+}

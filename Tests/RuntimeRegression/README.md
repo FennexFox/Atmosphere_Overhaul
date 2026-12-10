@@ -15,7 +15,7 @@ For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
 
 ## Current bounded integration checkpoint
 
-See [B09 PR readiness](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) and the canonical handoff for the current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport have separate rights and must retain their original receipts. Ordinary Legacy and inactive R09 plus active Legacy R10 were rechecked on the same DLL in 0026. This is not general no-duct or arbitrary-map admission.
+See [B10 execution boundary](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) and the canonical handoff for current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport retain separate rights and original receipts. B10 cycle fault selectors are isolated authenticated replay only: AfterQueue/AfterDrain use PreTickV1; OrdinaryAfterQueue/OrdinaryAfterDrain/OrdinaryNominal use the actual ordinary collection branch without pacing. These are containment/ownership checks, not whole-step recovery, full save cancellation or arbitrary-map admission. On expected abort, retain original evidence; do not retry or save partial state.
 
 ## Local verification / first run (Windows, RimWorld 1.7)
 
@@ -296,10 +296,10 @@ interfaces. Native AO source remains authoritative for engine behavior.
 
 ### Aborted windows and asynchronous task completion
 
-During a regression window, a completed but not yet synchronized local task
-(or patch task) prevents another launch. The ordinary scheduler is unchanged
-outside the harness. This prevents the launch state machine from receiving
-a new launch before it observes the previous completion.
+A completed but not yet consumed local or patch task prevents another
+launch, now also outside the harness (B10). Ordinary collection rejects
+settled worker failures, latches quarantine, and owns successful duct drain
+before completion. Historical regression paths retain their scoped abort contracts.
 
 First isolated Fixture A smoke run: 2 recorded cycles of 100, 3 completed
 coupled solves, 9 accepted coarse corrections, zero reported solve failures.

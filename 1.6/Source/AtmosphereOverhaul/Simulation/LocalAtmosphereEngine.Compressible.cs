@@ -207,10 +207,11 @@ namespace AtmosphereOverhaul.Simulation
             float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            var affineDispatch=RequireAffineDispatch();
             // The R01 witness must not fall back to an ordinary measured solve.
             if(regressionTrace!=null && B08R01HighPressureTrial) B04Need(B05Requested,"R01 trial requires active affine diagnostics");
             // B04-v2 reuses A's eligibility predicate with the actual pre-vent faces.
-            bool b04JointBasis = B06Requested || B05Requested || (B04ActiveRequested && (B04Field("B04_AFFINE", "v2") || B06VentTrial));
+            bool b04JointBasis = affineDispatch!=null && affineDispatch.JointBasis;
             float[] b04PhysicalX = b04JointBasis ? (float[])FaceOpenX.Clone() : null;
             float[] b04PhysicalZ = b04JointBasis ? (float[])FaceOpenZ.Clone() : null;
             RuntimeAtmosphericBeforeVent();
@@ -230,12 +231,14 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceBeginSolve();
             FrozenPressureBegin(dt, acceleration, h, toSolver, standard);
 
-            // Sample the development switch once at the solve boundary. Never change
-            // the upstream deflation/packed/adaptive flags to select the coupled path.
-            ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
+            // Ordinary selection keeps its existing solve-boundary mode sample.
+            // The selected affine route must agree with its launch and setup.
+            var currentAffine=RequireAffineDispatch();
+            PreparationNeed(affineDispatch==null ? currentAffine==null : affineDispatch.Matches(currentAffine),"affine dispatch changed during setup");
+            ExperimentalDuctSolverMode ductMode = affineDispatch==null ? ExperimentalDuctMode : (ExperimentalDuctSolverMode)affineDispatch.Mode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
             B07DispatchStart();
-            if (B04Requested || B05Requested || B06Requested)
+            if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
             else if (DynamicGuardedRequested)

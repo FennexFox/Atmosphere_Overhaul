@@ -14,7 +14,7 @@ The [simulation model](dev-docs/simulation-model/README.md) documents pinned
 source-derived equations, and [runtime validation](dev-docs/simulation-validation/README.md)
 documents the evidence contract. Bounded numerical, transport and dispatch
 regressions are not production approval. See the
-[current B09 integration checkpoint](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) and
-[PR #4 review dispositions](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/125-pr4-consolidated-review-closure.md).
+[current B10 execution-boundary checkpoint](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) and
+[PR #4 historical review dispositions](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/125-pr4-consolidated-review-closure.md).
 Legacy remains default; generalized R01, integrated A/B, arbitrary-map admission,
 fallback and physical accounting remain open; D NOT RUN and Phase 4 BLOCKED.

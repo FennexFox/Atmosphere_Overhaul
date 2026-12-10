@@ -49,7 +49,26 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertLess(adapter.index('B05Validate(iterations,settings,mode)'), adapter.index('AffineRegressionSolvePolicy.ForValidatedScope('))
         self.assertLess(adapter.index('"fault ordinal"'), adapter.index('AffineRegressionSolvePolicy.ForValidatedScope('))
         self.assertLess(adapter.index('B08WriteInitialAdmission('), adapter.index('input.FlowLimitQ=solvePolicy.ScratchLimitQ;'))
-        self.assertLess(adapter.index('solvePolicy.CanRecord'), adapter.index('recordStarted=true;'))
+        # Follow the explicit policy into the shared Record boundary. Merely
+        # finding a policy reference before a write is not sufficient.
+        construct = 'new AffineDynamicSolve.RecordPolicy(recordLimit,!admissionWitness && (!boundary || solvePolicy.CanRecord))'
+        guard = 'B04Need(!admissionWitness && (!boundary || solvePolicy.CanRecord)'
+        call = 'PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted);'
+        ordered = ('AffineRegressionSolvePolicy.ForValidatedScope(', construct, guard, call)
+        pos = [adapter.index(s) for s in ordered]
+        self.assertEqual(pos, sorted(pos))
+        self.assertEqual(adapter.count('PublishAffineRecord('), 1)
+        self.assertNotIn('recordStarted=true;', adapter)
+        bridge = (SOURCE / 'Simulation/LocalAtmosphereEngine.DuctPreparation.cs').read_text(encoding='utf-8-sig')
+        publish = bridge.split('private void PublishAffineRecord(', 1)[1].split('private void MarkDynamicRecorded(', 1)[0]
+        ordered = ('RequireDynamicPreparation(net);', 'policy.RequirePublish(exact,net.FPerQ);',
+                   'recordStarted=true;', 'publishBoundaryRates?.Invoke();',
+                   'Array.Copy(final.Pressure,', 'DuctsEndSolve(Pressure.Read);', 'MarkDynamicRecorded(net);')
+        pos = [publish.index(s) for s in ordered]
+        self.assertEqual(pos, sorted(pos))
+        common = (SOURCE / 'Simulation/AffineDynamicSolve.cs').read_text(encoding='utf-8-sig')
+        require = common.split('internal void RequirePublish(', 1)[1].split('private static void Need(', 1)[0]
+        self.assertLess(require.index('Need(canPublish,'), require.index('RequireLimit(exact,fPerQ);'))
         self.assertIn('CanRecord => StopStage==AffineRegressionStopStage.ConditionalRecord', policy)
         self.assertNotIn('GuardedPortRequest(', policy)
 
@@ -68,6 +87,27 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertIn('if(solvePolicy.CanRecord)', evidence)
         self.assertIn('if(solvePolicy.CheckInitialCoarse)', evidence)
         self.assertIn('if(solvePolicy.HighSeedTracer)', evidence)
+
+    def test_common_live_operator_bridge(self):
+        adapter = (SOURCE / 'Simulation/LocalAtmosphereEngine.B04Affine.cs').read_text(encoding='utf-8-sig')
+        bridge = (SOURCE / 'Simulation/LocalAtmosphereEngine.AffineOperator.cs').read_text(encoding='utf-8-sig')
+        for token in ('B04', 'B05', 'B06', 'GuardedPortRequest(', 'session.', 'File.'):
+            self.assertNotIn(token, bridge)
+        for token in ('BuildPreparedAffineInput(', 'AdvancePreparedAffineEpoch(', 'RequirePreparedAffineTerminal('):
+            self.assertEqual(adapter.count(token), 1)
+        ordered = ('BuildPreparedAffineInput(', 'AffineDynamicSolve.Run(', 'AdvancePreparedAffineEpoch(',
+                   'RequirePreparedAffineTerminal(', 'recordPolicy.RequireLimit(', 'PublishAffineRecord(')
+        pos = [adapter.index(token) for token in ordered]
+        self.assertEqual(pos, sorted(pos))
+        update = bridge.split('private float[] AdvancePreparedAffineEpoch(', 1)[1].split('private double[] RequirePreparedAffineTerminal(', 1)[0]
+        ordered = ('live/scratch epoch mismatch', 'DynamicRequireUpdateState(', 'beforeChoke?.Invoke()',
+                   'u.CopyPressure()', 'DynamicApplyChoke(', 'afterChoke(updatePressure)', 'beforeCopy?.Invoke(',
+                   'Array.Copy(FaceOpenX,', 'Array.Copy(nextRhs,u.Rhs,Size)')
+        pos = [update.index(token) for token in ordered]
+        self.assertEqual(pos, sorted(pos))
+        self.assertNotIn('DynamicApplyChoke(', adapter)
+        self.assertNotIn('DuctsEndSolve(', bridge)
+        self.assertNotIn('MarkDynamicRecorded(', bridge)
 
     def test_reusable_cores_stay_in_simulation(self):
         for filename in ('AffineDynamicSolve', 'AffinePortLayout', 'GuardedPortBlock',

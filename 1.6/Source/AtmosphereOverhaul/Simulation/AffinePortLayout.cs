@@ -23,13 +23,20 @@ namespace AtmosphereOverhaul.Simulation
         { if(!ok) throw new InvalidOperationException("AffinePortLayout: " + reason); }
         private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
 
+        internal static void RequireResponseBudget(DuctPreparationIdentity.Response source)
+        {
+            Need(source!=null && source.PortCells!=null && source.PortCells.Length>0,"port bound");
+            GuardedPortBlock.RequireFullPortBudget(source.PortCells.Length);
+            Need(source.Order!=null && source.Y!=null,"response component shape");
+            GuardedPortBlock.RequirePackedResponseBudget(source.PortCells.Length,source.Order.Length,source.Y.Length);
+        }
+
         // Native DuctNetwork stores component-local square blocks, including
         // closed connected grilles. Disconnected grilles are not in Order.
         // The constructor allocates a single zero Y sentinel for zero blocks.
         internal static AffinePortLayout Build(DuctPreparationIdentity.Response source,int gridSize)
         {
-            Need(source!=null && source.PortCells!=null && source.PortCells.Length>0
-                && source.PortCells.Length<=GuardedPortBlock.MaxPorts,"port bound");
+            RequireResponseBudget(source);
             Need(gridSize>0 && gridSize<=GuardedPortBlock.MaxCells,"grid bound");
             var s=source.Capture(); int n=s.PortCells.Length, nc=s.Counts.Length;
             var ids=new HashSet<int>(); var seen=new bool[n];
