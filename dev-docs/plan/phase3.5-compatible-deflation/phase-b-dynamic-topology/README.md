@@ -1,5 +1,11 @@
 # Phase 3.5-B — dynamic topology
 
+**Current B10-0039 (0038 verified; numerical investigation checkpoint prepared):** [163 — original gate reconciliation](163-b10-gate-reconciliation.md). Archive replay confirmed staged numerical HOLD; exporter runtime NOT RUN. No further seed/omega trials or promotion. Original B gates remain OPEN, physical HOLD, Legacy default, D NOT RUN, Phase 4 BLOCKED. Owner decision required before new convergence implementation; no new Native run. Earlier current/next statements are historical.
+
+**Current B10-0034 (0033 reviewed; guarded detached candidate prepared):** [158 — guarded no-coarse schedule](158-b10-guarded-no-coarse-schedule.md). Explicit relaxation epoch, source-linked archived-input qualification NOT RUN; no game dispatch or production authorization. Existing HOLDs and OPEN gates unchanged; D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next statements historical.
+
+**Current B10-0033 (0032 witness collected; detached schedule screen complete):** [157 — no-coarse schedule sensitivity](157-b10-no-coarse-schedule-screen.md). First solve has one unchanged epoch; 23 high-omega sweeps followed by one unit-weight sweep passes all five existing reference screens only on the archived first input. Next: source-linked guarded schedule test before any isolated Native candidate; no production change, no seed search. Numerical/physical HOLD, selected accounting, generalized R01, integrated A/B and production authorization OPEN; D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next statements historical.
+
 **Current B10-0031 (checkpoint prepared; 0030 Native structural PASS / numerical HOLD):** [155 — independent dispatch checkpoint](155-b10-independent-dispatch-checkpoint.md). No more seed search or unchanged replay; first-solve flow reference defect is dominated by atmospheric nonport residual. Active no-coarse execution observed, qualification OPEN; selected accounting, generalized R01, integrated A/B and production authorization OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next statements historical.
 
 **Current B10-0030 (prepared; 0029 Native FAIL):** [154 — lower-seed active-port no-coarse](154-b10-low-seed-no-coarse.md). 200/200 Pa rejected before Record; 20/20 Pa separate bounded witness NOT RUN. No cap/production change; physical HOLD, generalized R01, selected accounting, integrated A/B, active no-coarse and production authorization OPEN; D NOT RUN, Phase 4 BLOCKED, Legacy default. Older current/next statements historical.
@@ -389,3 +395,9 @@ B10-0025: [direct terminal reference and residual gate audit](149-b10-direct-ref
 B10-0026: [inactive selection and accounting gap](150-b10-inactive-selection-and-accounting-gap.md) prepared; 0025 direct reference 27/27 reported PASS. No B/D approval.
 
 B10-0027: [ordinary selected accounting](151-b10-ordinary-selected-accounting.md) prepared; 0026 inactive R09 PASS. No B/D approval.
+
+**B10-0035 update:** 0034 guarded archived-input PASS; bounded staged Native qualification prepared, NOT RUN. See [159](159-b10-staged-no-coarse-native.md). Historical no-coarse numerical/physical HOLD and all remaining B/D/release gates are unchanged.
+
+**B10-0037 update:** 0036 Native FAIL after 1/40 cycles; first receipt reference PASS; second solve rejected solely for balanced nonzero F0. Align isolated staged entry with existing closed passive component balance, all other constraints unchanged. Prepared, NOT RUN; see [161](161-b10-staged-balanced-intercept.md). Existing B/D gates and Legacy default unchanged.
+
+**Current B10-0038:** [162 — staged Native evidence checkpoint](162-b10-staged-native-checkpoint.md). 0037 40/40 actual no-coarse cycles; run export identity absent, archive recheck and run-owned snapshot repair prepared. Independent 1/20/40 reference PASS/FAIL/FAIL; staged qualification HOLD. No new Native runs, no solver change; next assess original B gate boundary before further numerical work. Existing 200 Pa FAIL, physical HOLD, selected accounting/generalized R01/integrated A/B/production OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next statements historical.

@@ -45,6 +45,7 @@ param(
     [switch]$B07bPacing,
     [switch]$B07bAccounting,
     [switch]$B10SelectedAccounting,
+    [switch]$B10StagedNoCoarse,
     [ValidateSet('None','AfterQueue','AfterDrain','OrdinaryAfterQueue','OrdinaryAfterDrain','OrdinaryNominal','OrdinaryUnsupported','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')][string]$B10CycleFault = 'None',
     [switch]$CBaseSweep,
     [switch]$B05Affine,
@@ -250,6 +251,7 @@ if ($B10SelectedAccounting -and ($B07bPacing -or $B07bAccounting -or $B10CycleFa
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
 $b10Direct = $B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')
 $b10NoCoarseLow = $Scenario -eq 'R10OpenPassive' -and $B10CycleFault -eq 'OrdinaryDirect' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20
+if ($B10StagedNoCoarse -and (-not $b10NoCoarseLow -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'Staged no-coarse requires exact ordinary 20 Pa C replay.' }
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10R01Direct = $B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -eq 'R10' -and $DuctPressurePa -in @(600,1600,4000)
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
@@ -318,7 +320,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT')
+$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -370,6 +372,7 @@ try {
         if ($B07bAccounting) { $launch['b07bAccounting'] = 'SelectedV1' }
         if ($B10SelectedAccounting) { $launch['b07bAccounting'] = 'SelectedOrdinaryV1' }
         if ($B10CycleFault -ne 'None') { $launch['b10CycleFault'] = $B10CycleFault }
+        if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
         if ($B05Affine -and $Scenario -eq 'R10') { $launch['b06R10Affine'] = $true; $launch['b06R10Aggregate'] = $true }
@@ -413,6 +416,7 @@ try {
         $vals['B07_TIMING'] = $B07Timing
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
         $vals['B10_CYCLE_FAULT'] = $B10CycleFault
+        $vals['B10_SCHEDULE'] = $(if ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })

@@ -1,0 +1,17 @@
+# B10-0035 — bounded staged no-coarse Native qualification
+
+Status: implementation prepared; Native NOT RUN. Read [158](158-b10-guarded-no-coarse-schedule.md), [157](157-b10-no-coarse-schedule-screen.md), [matrix](../02-regression-matrix.md).
+
+## Accepted 0034 evidence
+
+`AO-phase35-b10-0034-20261210T231509Z-b51fab19.zip`, SHA256 `e96c209e18f6d9e6b93a74678641681b7b00e705b2f89698e7e9a0667e9bbe88`; CRC, 44 manifest payloads and 17 LF-normalized Git postimages independently verified. Python and nine managed suites, RW17 build/deploy reported PASS; 68.177 s inclusive. DLL SHA256 `2D49BDCF6D37944C215DBAA1E296AD101D1EF4AD18E87C45493E929E6F78B34C`, MVID `fc6d5207-7e09-43af-a143-53e05549e756`. Single represented archived input passes all unchanged reference screens: RMS/max pressure error 0.450419/7.359847 Pa, RMS/max residual 0.01833753/0.4118721 Pa, flow error 0.04568553 Q. No Native qualification; no further detached omega search.
+
+## Isolated admission and evidence
+
+Explicit `-B10StagedNoCoarse` requires authenticated existing ordinary C v1 R10OpenPassive 20/20 Pa, SOR24, zero warmup, 40 measured cycles, Profile Off. Launcher and game both validate the request; the existing fixture and conflict gates remain. Old launch requests use ExistingMap; no production policy change. No new support eligibility, no omission of actual coarse groups, no fan/sky/nozzle/extra block, no initial-coarse authority. Reuse the same guarded detached numerical kernel, actual Native preparation/evaluator/rollback/Record and queue path. Reject if actual support is not empty or the exact passive two-port domain is absent. The final relaxation transition is explicit, including simultaneous coefficient/RHS change. All existing Scratch/Record bounds and guards unchanged. No automatic fallback or retry.
+
+Each successful synchronized cycle records the actual staged schedule only after the transaction confirms its result identity and six transitions with Relaxation only on the final one. Selected terminal receipts (1/20/40) include transition versions/flags, original full represented arrays and Record. Reuse historical no-coarse structural and queue/drain validator and independent sparse reference screen, adding staged launch/run/receipt validation. No baseline replay; 0030/0032 are retained. First-solve full window capture remains on the historical ExistingMap path only. New managed route equivalence check reuses pinned 0032 archive. If candidate fails, preserve evidence and stop; do not tune further without specific decision. A bounded PASS is not generalized R01, physical acceptance or production promotion.
+
+One Native arm x40 cycles, 960 sweeps, selected references 1/20/40; existing nine managed suites including pinned archived-input test, full Python suite, one RW17 build/deploy. Estimate 120–175 s from 0032 119.277 s and 0034 68.177 s (new Native route cost unmeasured). No commit/push. Preserve 200 Pa FAIL, original 20 Pa numerical HOLD, selected accounting OPEN, generalized R01 OPEN, integrated A/B OPEN, production unapproved, D NOT RUN, Phase 4 BLOCKED, Legacy default.
+
+**B10-0036 update:** 0035 Native FAIL after 1/40 cycles; first actual terminal store matches managed and passes independent reference, second solve rejected by compound scope guard. Diagnostic-only replay prepared, NOT RUN; see [160](160-b10-staged-admission-rejection.md). No admission or numerical policy change. Existing B/D gates and Legacy default unchanged.

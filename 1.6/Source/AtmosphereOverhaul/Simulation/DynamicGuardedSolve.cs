@@ -8,6 +8,7 @@ namespace AtmosphereOverhaul.Simulation
     internal static class DynamicGuardedSolve
     {
         internal enum Fault { None, AfterUpdate, AfterWindow, BeforeReturn }
+        internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100 }
 
         internal sealed class Update
         {
@@ -36,6 +37,8 @@ namespace AtmosphereOverhaul.Simulation
             internal int FirstSweep, LastSweep;
             internal long Epoch;
             internal GuardedPortBlock.Result Solve;
+            // Selected regression witness only: detached operands, never reused by the solver.
+            internal GuardedPortBlock.Input CapturedInput;
         }
         internal sealed class Result
         {
@@ -43,6 +46,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly List<Transition> Transitions = new List<Transition>();
             internal GuardedPortBlock.Input Final;
             internal long FinalEpoch;
+            internal NumericalSchedule Schedule;
         }
         private static void Need(bool ok, string reason)
         {
@@ -106,8 +110,13 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false)
         {
+            if(stagedNoCoarse)
+            {
+                Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly && !initializeCoarse && !detachedHighSeed,"staged no-coarse seed authority");
+                return RunBoundedNoCoarseSchedule(source,topology,update,evaluate,fault,timing,captureWindows);
+            }
             Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
@@ -118,7 +127,84 @@ namespace AtmosphereOverhaul.Simulation
                 Need(!initializeCoarse && !detachedHighSeed,"ambiguous initial seed authority");
                 initializeCoarse=SelectInitialCoarse(source,topology,seedPolicy,out detachedHighSeed);
             }
-            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed);
+            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed,captureWindows);
+        }
+        // B10-0034: detached entry for the archived witness test. The isolated
+        // Native route shares the bounded kernel through RunAffine (0035).
+        // This detached entry itself grants no Record or Native authority.
+        internal static Result RunDetachedNoCoarseSchedule(GuardedPortBlock.Input source,
+            DynamicOperatorEpoch.Topology topology, Action<Update> update,
+            Action<float[],double[]> evaluate, Fault fault=Fault.None)
+            => RunBoundedNoCoarseSchedule(source,topology,update,evaluate,fault,null,true);
+
+        // Same detached numerical kernel for the explicitly admitted isolated Native witness.
+        private static Result RunBoundedNoCoarseSchedule(GuardedPortBlock.Input source,
+            DynamicOperatorEpoch.Topology topology, Action<Update> update, Action<float[],double[]> evaluate,
+            Fault fault,Action<int,long> timing,bool captureWindows)
+        {
+            // Report every rejected clause. B10-0037 aligns the two-port
+            // intercept predicate with the existing closed passive layout
+            // balance contract; nonzero inertial memory is not an active fan.
+            const string scope="bounded no-coarse schedule scope: ";
+            Need(source!=null,scope+"source missing");
+            List<string> rejected=null;
+            void Reject(string detail)
+            {
+                if(rejected==null)rejected=new List<string>();
+                rejected.Add(detail);
+            }
+            if(!source.CertifyCombinedDominance)Reject("combined certificate");
+            if(source.Width!=250 || source.Height!=250)
+                Reject("geometry="+source.Width+"x"+source.Height);
+            if(source.Sweeps!=24 || source.Omega==null || source.JacobiWeight!=1f)
+                Reject("method sweeps="+source.Sweeps+" omegaPresent="+(source.Omega!=null)
+                    +" jacobiWeight="+source.JacobiWeight.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+            if(source.Ports==null || source.Ports.Length!=2 || source.Ports[0]!=2578 || source.Ports[1]!=2585)
+                Reject("ports="+ScopeVector(source.Ports));
+            if(!BalancedNoCoarseIntercept(source.F0))
+                Reject("F0="+ScopeVector(source.F0));
+            if(source.CoarseGroups!=null || source.AdditionalBlockCells!=null)
+                Reject("support coarse="+(source.CoarseGroups==null?-1:source.CoarseGroups.Length)
+                    +" additional="+(source.AdditionalBlockCells==null?-1:source.AdditionalBlockCells.Length));
+            if(source.DiscardPortStoreFloorTrial || source.AllowCertifiedExtendedBacktrack)
+                Reject("guard flags discard="+source.DiscardPortStoreFloorTrial
+                    +" backtrack="+source.AllowCertifiedExtendedBacktrack);
+            if(source.PressureLimitPa!=GuardedPortBlock.MaxPa || source.FlowLimitQ!=20d)
+                Reject("envelope Pa="+source.PressureLimitPa.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                    +" Q="+source.FlowLimitQ.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+            if(topology==null)Reject("topology missing");
+            if(topology!=null && (topology.GrilleOpen==null || topology.GrilleOpen.Length!=2 || !topology.GrilleOpen[0] || !topology.GrilleOpen[1]))
+                Reject("open="+ScopeVector(topology.GrilleOpen));
+            if(topology!=null && (topology.GrilleComponents==null || topology.GrilleComponents.Length!=2 || topology.GrilleComponents[0]!=topology.GrilleComponents[1]))
+                Reject("components="+ScopeVector(topology.GrilleComponents));
+            if(evaluate==null)Reject("evaluator missing");
+            if(rejected!=null)Need(false,scope+string.Join("; ",rejected));
+            GuardedPortBlock.RequireAffineResourceBudget(source);
+            return RunCore(source,topology,update,evaluate,fault,true,timing:timing,captureWindows:captureWindows,
+                schedule:NumericalSchedule.DetachedNoCoarse192Then100);
+        }
+        // Same balance tolerance as AffineDynamicSolve.RequirePassiveLayout
+        // for this exact two-port, single closed component. Native admission
+        // still checks the prepared layout independently before this kernel.
+        private static bool BalancedNoCoarseIntercept(double[] f0)
+        {
+            if(f0==null || f0.Length!=2)return false;
+            double a=f0[0],b=f0[1];
+            if(double.IsNaN(a) || double.IsInfinity(a) ||
+                double.IsNaN(b) || double.IsInfinity(b))return false;
+            return Math.Abs(a+b)<=1e-10*Math.Max(1d,Math.Max(Math.Abs(a),Math.Abs(b)));
+        }
+        // Only used when the isolated staged entry rejects. Bound diagnostic
+        // size even for a malformed caller, preserve round-trip double values.
+        private static string ScopeVector<T>(T[] values)
+        {
+            if(values==null)return "null";
+            if(values.Length>2)return "length="+values.Length;
+            var text=new string[values.Length];
+            for(int i=0;i<values.Length;i++)
+                text[i]=values[i] is double d ? d.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                    : Convert.ToString(values[i],System.Globalization.CultureInfo.InvariantCulture);
+            return "["+string.Join(",",text)+"]";
         }
         // Select initialization from represented state, not cycle ordinal.
         // The caller has already granted a bounded seed inspection policy.
@@ -147,7 +233,8 @@ namespace AtmosphereOverhaul.Simulation
             return true;
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
+            NumericalSchedule schedule=NumericalSchedule.ExistingMap)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
@@ -155,14 +242,21 @@ namespace AtmosphereOverhaul.Simulation
             Need(source.Evaluate==null,"Native evaluator not supported");
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
             if(affine)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
+            Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
+                && source.Omega!=null && source.Ports.Length==2 && source.CoarseGroups==null
+                && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
             var a=Detach(source);
+            bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
+            Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+            if(staged)
+                for(int i=0;i<a.Omega.Length;i++)a.Omega[i]=1.92f;
             var t=new DynamicOperatorEpoch.Topology {
                 AirStamp=topology.AirStamp,DuctPrepareSerial=topology.DuctPrepareSerial,
                 GrilleComponents=Copy(topology.GrilleComponents),GrilleOpen=Copy(topology.GrilleOpen)
             };
             var epoch=new DynamicOperatorEpoch();
             epoch.Observe(a,t);
-            var result=new Result();
+            var result=new Result {Schedule=schedule};
             int total=a.Sweeps,done=0;
             while(done<total)
             {
@@ -181,13 +275,14 @@ namespace AtmosphereOverhaul.Simulation
                 bool initialCoarse=initializeCoarse && done==0;
                 Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
                 var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
+                var captured=captureWindows?Detach(input):null;
                 var solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
                     affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)
                     Need((solved.Frames[i].CoarseRows!=null)==(coarse && i==length-1),"coarse cadence mismatch");
-                result.Windows.Add(new Window {FirstSweep=done+1,LastSweep=end,Epoch=lease.Version,Solve=solved});
+                result.Windows.Add(new Window {FirstSweep=done+1,LastSweep=end,Epoch=lease.Version,Solve=solved,CapturedInput=captured});
                 a.Pressure=solved.Pressure; a.InitialFlow=solved.Flow;
                 done=end;
                 if(fault==Fault.AfterWindow && done>=8)throw new InvalidOperationException("DynamicGuardedSolve: injected after window");
@@ -199,8 +294,19 @@ namespace AtmosphereOverhaul.Simulation
                     // operator used by subsequent sweeps or the final result.
                     a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
                     if(fault==Fault.AfterUpdate)throw new InvalidOperationException("DynamicGuardedSolve: injected after update");
+                    // Install a NEW owned map before observing a relaxation change.
+                    // Never mutate an array belonging to an accepted epoch/lease.
+                    bool finalRelaxation=staged && u.IsFinal;
+                    if(finalRelaxation)
+                    {
+                        a.Omega=new float[a.Omega.Length];
+                        for(int i=0;i<a.Omega.Length;i++)a.Omega[i]=1f;
+                    }
                     var change=epoch.Observe(a,t);
-                    Need((change & ~(DynamicOperatorEpoch.Change.Atmosphere|DynamicOperatorEpoch.Change.Rhs))==0,"unsupported update domain");
+                    var allowed=DynamicOperatorEpoch.Change.Atmosphere|DynamicOperatorEpoch.Change.Rhs;
+                    if(finalRelaxation)allowed|=DynamicOperatorEpoch.Change.Relaxation;
+                    Need((change & ~allowed)==0 &&
+                        ((change & DynamicOperatorEpoch.Change.Relaxation)!=0)==finalRelaxation,"unsupported update domain");
                     result.Transitions.Add(new Transition {CompletedSweeps=done,IsFinal=u.IsFinal,
                         BeforeEpoch=lease.Version,AfterEpoch=epoch.Current.Version,Change=change});
                     // Pressure and Y/F0/ports are unchanged here, so exact affine

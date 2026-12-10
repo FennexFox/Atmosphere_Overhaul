@@ -1,6 +1,6 @@
 # B10-0031 — bounded independent-dispatch engineering checkpoint
 
-Status: 0030 evidence reviewed; checkpoint documentation and exact local commit verification prepared, NOT RUN. This is not B closure, production authorization, or PR readiness. Read [126](126-production-admission-recovery-contract.md), [137](137-b10-execution-boundary-checkpoint.md), [149](149-b10-direct-reference-and-gate-audit.md), [153](153-b10-active-port-no-coarse.md), [154](154-b10-low-seed-no-coarse.md) and [matrix](../02-regression-matrix.md).
+Status: 0030 evidence reviewed; checkpoint local commit and rebuild PASS in 0031a. See [156](156-b10-no-coarse-window-witness.md) for observed checkpoint identity and next selected witness. This is not B closure, production authorization, or PR readiness. Read [126](126-production-admission-recovery-contract.md), [137](137-b10-execution-boundary-checkpoint.md), [149](149-b10-direct-reference-and-gate-audit.md), [153](153-b10-active-port-no-coarse.md), [154](154-b10-low-seed-no-coarse.md) and [matrix](../02-regression-matrix.md).
 
 ## 0030 observed
 

@@ -43,6 +43,46 @@ namespace AtmosphereOverhaul.Simulation
                         if(g!=0)b.Append(','); var cells=basis.Groups[g].Cells; MatrixTraceArray(b,cells.Length,i=>cells[i]);
                     }
                     b.Append(']');
+                    if(result.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100)
+                    {
+                        b.Append(",\"numericalSchedule\":\"DetachedNoCoarse192Then100\",\"scheduleTransitions\":[");
+                        for(int j=0;j<result.Solve.Transitions.Count;j++)
+                        {
+                            var t=result.Solve.Transitions[j]; if(j!=0)b.Append(',');
+                            b.Append("{\"sweep\":").Append(t.CompletedSweeps).Append(",\"before\":").Append(t.BeforeEpoch)
+                                .Append(",\"after\":").Append(t.AfterEpoch).Append(",\"change\":").Append((int)t.Change).Append('}');
+                        }
+                        b.Append(']');
+                    }
+                    // Only the selected first passive no-coarse solve opts in.
+                    // Serialize the actual detached input before each window and its output.
+                    if(result.Solve.Windows[0].CapturedInput!=null)
+                    {
+                        B04FieldArray(b,"omega",a.Omega);
+                        b.Append(",\"windowWitness\":[");
+                        for(int j=0;j<result.Solve.Windows.Count;j++)
+                        {
+                            var window=result.Solve.Windows[j]; var input=window.CapturedInput;
+                            if(j!=0)b.Append(',');
+                            b.Append("{\"first\":").Append(window.FirstSweep).Append(",\"last\":").Append(window.LastSweep)
+                                .Append(",\"epoch\":").Append(window.Epoch);
+                            B04IntArray(b,"ports",input.Ports);
+                            B04FieldArray(b,"pressureIn",input.Pressure); B04FieldArray(b,"pressureOut",window.Solve.Pressure);
+                            B04FieldArray(b,"x",input.X); B04FieldArray(b,"z",input.Z);
+                            B04FieldArray(b,"beta",input.Beta); B04FieldArray(b,"rhs",input.Rhs);
+                            B04DoubleArray(b,"flowIn",input.InitialFlow); B04DoubleArray(b,"flowOut",window.Solve.Flow);
+                            b.Append('}');
+                        }
+                        b.Append(']').Append(",\"epochTransitions\":[");
+                        for(int j=0;j<result.Solve.Transitions.Count;j++)
+                        {
+                            var t=result.Solve.Transitions[j]; if(j!=0)b.Append(',');
+                            b.Append("{\"sweep\":").Append(t.CompletedSweeps).Append(",\"before\":").Append(t.BeforeEpoch)
+                                .Append(",\"after\":").Append(t.AfterEpoch).Append(",\"change\":").Append((int)t.Change)
+                                .Append(",\"final\":").Append(t.IsFinal?"true":"false").Append('}');
+                        }
+                        b.Append(']');
+                    }
                     if(dispatch.JetCandidate)
                     {
                         // The historical independent nonlinear reference
