@@ -152,26 +152,26 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Unsupported isolated stiffness experiment.");
                 }
                 fixtureScenario = Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") ?? "Default";
-                string b05Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE");
-                bool b05Zero = b05Protocol == "v2-zero";
-                bool b05Positive = b05Protocol == "v3-source";
-                bool b05Jet = b05Protocol == "v4-jet";
-                bool b09HighSeed = b05Protocol == "v12-r01-high-seed-detached";
-                bool b08Admission = b05Protocol == "v7-r01-admission" || b05Protocol == "v8-r01-detached" || b09HighSeed;
-                bool b09HighSeedTracer = b05Protocol == "v13-r01-high-seed-tracer";
-                bool b09Record = b05Protocol == "v11-r01-record-envelope" || b09HighSeedTracer;
-                bool b09Tracer = B07bRequest("B09_TRACER") == "1";
-                bool b09Repeat = B07bRequest("B09_TRACER_REPEAT") == "1";
+                var b05 = B05RegressionRequest;
+                bool b05Zero = b05.IsZero;
+                bool b05Positive = b05.IsSource;
+                bool b05Jet = b05.IsJet;
+                bool b09HighSeed = b05.IsHighSeedDetached;
+                bool b08Admission = b05.IsAdmission;
+                bool b09HighSeedTracer = b05.IsHighSeedTracer;
+                bool b09Record = b05.IsRecordEnvelope;
+                bool b09Tracer = b05.Tracer;
+                bool b09Repeat = b05.Repeat;
                 if (b09Repeat && (!b09HighSeedTracer || !b09Tracer)) throw new InvalidOperationException("Repeat tracer scope.");
                 if ((b09Tracer && !b09Record) || (b09HighSeedTracer && !b09Tracer)) throw new InvalidOperationException("Tracer requires record-envelope protocol.");
-                bool b08Transport = b05Protocol == "v9-r01-first-transport" || b05Protocol == "v10-r01-initial-coarse" || b09Record;
-                bool b06R10 = b05Protocol == "v6-r10-aggregate" || b08Admission || b08Transport;
-                bool b05Affine = b05Protocol == "v1" || b05Zero || b05Positive || b05Jet || b06R10;
+                bool b08Transport = b05.IsTransport;
+                bool b06R10 = b05.IsR10;
+                bool b05Affine = b05.IsAffine;
                 string b05JetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
                 if (!string.IsNullOrEmpty(b05JetFault) && (!b05Jet || !FixtureRealJet
                     || (b05JetFault!="AfterUpdate" && b05JetFault!="AfterRecord")))
                     throw new InvalidOperationException("Unsupported isolated B05 jet fault.");
-                if (!string.IsNullOrEmpty(b05Protocol) && !b05Affine)
+                if (b05.Kind == AffineRegressionProtocol.Unknown)
                     throw new InvalidOperationException("Unknown B05 affine protocol.");
                 if (b05Affine && (!preparedReplay || autoFixture.Name != "C" || !(b06R10 ? fixtureScenario=="R10" : b05Jet ? FixtureRealJet : b05Zero ? fixtureScenario=="R12Zero" : b05Positive ? fixtureScenario=="R12Inlet" || fixtureScenario=="R12Outlet" : FixtureSky)
                     || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off

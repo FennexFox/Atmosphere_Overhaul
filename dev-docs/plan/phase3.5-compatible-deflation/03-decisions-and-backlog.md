@@ -1,5 +1,9 @@
 # Phase 3.5 — decisions and deferred work
 
+## Current B09 disposition
+
+See [116](phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) for current next-agent instructions. The decisions and next actions below describe their dated snapshots. The owner-approved minimal A-first exploration succeeded for the isolated pressure cases (600/1600/4000 Pa); do not extend it to higher pressures or infer production coverage. Historical caps are experiment bounds, not intrinsically physical thresholds. Keep numerical/transaction guards and existing physical restrictions; distinguish comparison to Legacy from truth. Production arbitrary-map admission, fallback and general initialization are the next separate work unit; full accounting, integrated A/B, generalized R01 and D remain unresolved. Powered/dynamic WeightedJacobi23 and source relocation remain deferred. Do not transfer B obligations to D or start Phase 4.
+
 | Decision | Disposition / reason |
 | --- | --- |
 | Atmospheric correction | Restricted isolated nonducted supports; actual float32 storage energy guard; no blanket legacy deflation. [A design](phase-a-atmospheric-correction/design/01-phase35-a-design.md) |

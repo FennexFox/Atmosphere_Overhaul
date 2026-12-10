@@ -79,9 +79,9 @@ namespace AtmosphereOverhaul.Simulation
         // from ordinary MatrixTrace or a transport-authorizing Record.
         private void B08WriteInitialAdmission(long ordinal,long generation,DuctNetwork net,
             DuctPreparationIdentity.Response response,GuardedPortBlock.Input input,double[] initialFlow,
-            double recordLimit,float dt)
+            AffineRegressionSolvePolicy solvePolicy,float dt)
         {
-            B04Need(B08R01Trial && ordinal==1 && !net.Recorded && dynamicPreparationReceipt==null,
+            B04Need(solvePolicy.AdmissionWitness && ordinal==1 && !net.Recorded && dynamicPreparationReceipt==null,
                 "B08 R01 witness outside initial preparation");
             var layout=AffinePortLayout.Build(response,Size);
             var p=(float[])input.Pressure.Clone(); var observed=(float[])p.Clone();
@@ -99,7 +99,7 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"recorded\":false,\"transportAuthorized\":false");
             B04Number(b,"paPerUnit",layout.PaPerUnit); B04Number(b,"fPerQ",layout.FPerQ);
             B04Number(b,"dt",dt); B04Number(b,"pressureLimitPa",input.PressureLimitPa);
-            B04Number(b,"flowLimitQ",input.FlowLimitQ); B04Number(b,"recordLimitQ",recordLimit);
+            B04Number(b,"flowLimitQ",input.FlowLimitQ); B04Number(b,"recordLimitQ",solvePolicy.RecordLimitQ);
             B04IntArray(b,"portCells",layout.Ports); B04IntArray(b,"activeGrilles",layout.ActiveGrilles);
             B04IntArray(b,"components",layout.Components); B04DoubleArray(b,"f0",layout.F0);
             int count=layout.Ports.Length;
@@ -168,13 +168,13 @@ namespace AtmosphereOverhaul.Simulation
         // Detached R01 result: never a Record receipt or handoff.
         private void B08WriteDetachedTerminal(long ordinal,long generation,DuctNetwork net,
             DuctPreparationIdentity.Response response,AffineDynamicSolve.Result answer,double[] exact,
-            double recordLimit,float dt)
+            AffineRegressionSolvePolicy solvePolicy,float dt)
         {
             var f=answer.Solve.Final;
             var layout=AffinePortLayout.Build(response,Size);
-            B04Need(B08R01DetachedTrial && ordinal==1 && answer.Generation==generation
-                && !net.Recorded && dynamicPreparationReceipt==null && f.FlowLimitQ==(B09R01HighSeedTrial?B09HighSeedScratchQ:B08DetachedFlowLimitQ)
-                && f.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ
+            B04Need(solvePolicy.DetachedWitness && ordinal==1 && answer.Generation==generation
+                && !net.Recorded && dynamicPreparationReceipt==null && f.FlowLimitQ==solvePolicy.ScratchLimitQ
+                && f.PressureLimitPa==B05PressureLimitPa && solvePolicy.RecordLimitQ==B05RecordLimitQ
                 && f.AdditionalBlockCells==null && !f.DiscardPortStoreFloorTrial
                 && GuardedSame(layout.ProjectFlows(exact),f.InitialFlow),"B08 detached terminal scope");
             var b=B04Header("ao.b04.detached.v1",ordinal).Append(",\"generation\":").Append(generation)
@@ -183,8 +183,8 @@ namespace AtmosphereOverhaul.Simulation
                 .Append(",\"finalEpoch\":").Append(answer.Solve.FinalEpoch);
             B04Number(b,"paPerUnit",layout.PaPerUnit); B04Number(b,"fPerQ",layout.FPerQ);
             B04Number(b,"dt",dt); B04Number(b,"pressureLimitPa",f.PressureLimitPa);
-            B04Number(b,"flowLimitQ",f.FlowLimitQ); B04Number(b,"recordLimitQ",recordLimit);
-            if(B09R01HighSeedTrial)
+            B04Number(b,"flowLimitQ",f.FlowLimitQ); B04Number(b,"recordLimitQ",solvePolicy.RecordLimitQ);
+            if(solvePolicy.HighSeedWitness)
             {
                 var first=answer.Solve.Windows[0].Solve;
                 B04Need(first.InitialCoarseApplied,"high seed initial coarse receipt");
@@ -227,7 +227,7 @@ namespace AtmosphereOverhaul.Simulation
                 B04Need(!frame.BlockSkippedEnergy,"B08 detached unexpected block discard");
                 if(frame.ResidualGuardUsed)
                 {
-                    B04Need(B09R01HighSeedTrial,"detached residual guard scope");
+                    B04Need(solvePolicy.HighSeedWitness,"detached residual guard scope");
                     B04Number(b,"blockResidualBefore",frame.BlockResidualBefore);
                     B04Number(b,"blockResidualAfter",frame.BlockResidualAfter);
                     B04Number(b,"blockResidualLimit",frame.BlockResidualLimit);
@@ -263,19 +263,19 @@ namespace AtmosphereOverhaul.Simulation
         private void B04WriteRecord(string path,long ordinal,long generation,DuctPreparationIdentity.Response s,
             CoupledCoarseSystem basis,AffineDynamicSolve.Result answer,DuctNetwork net,
             RestrictedAtmosphericSupport.Decision[] atmospheric,float[] physicalX,float[] physicalZ,
-            List<float> nozzleRates,float terminalLaw,float[] baseRhs,List<float[]> jetRates,List<string> epochAudit)
+            List<float> nozzleRates,float terminalLaw,float[] baseRhs,List<float[]> jetRates,List<string> epochAudit,AffineRegressionSolvePolicy solvePolicy)
         {
             var b=B04Header("ao.b04.record.v1",ordinal).Append(",\"generation\":").Append(generation)
                 .Append(",\"width\":").Append(Width).Append(",\"height\":").Append(Height).Append(",\"airStamp\":").Append(s.AirStamp)
                 .Append(",\"finalEpoch\":").Append(answer.Solve.FinalEpoch).Append(",\"sweeps\":24,\"coarse\":")
                 .Append(basis!=null || (atmospheric!=null && atmospheric.Length>0)?"true":"false");
             B04Number(b,"paPerUnit",s.PaPerUnit); B04Number(b,"fPerQ",s.FPerQ);
-            if(B05Trial)
+            if(solvePolicy.CanRecord)
             {
                 B04Number(b,"pressureLimitPa",answer.Solve.Final.PressureLimitPa); B04Number(b,"flowLimitQ",answer.Solve.Final.FlowLimitQ);
-                B04Number(b,"recordLimitQ",B05ActiveRecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
+                B04Number(b,"recordLimitQ",solvePolicy.RecordLimitQ); B04Number(b,"ambientPa",AmbientSurfacePressurePa);
                 B04Number(b,"dt",net.LastDt);
-                if(B09R01InitializationTrial)
+                if(solvePolicy.CheckInitialCoarse)
                 {
                     var first=answer.Solve.Windows[0].Solve;
                     b.Append(",\"initialCoarseApplied\":").Append(first.InitialCoarseApplied?"true":"false");
@@ -284,7 +284,7 @@ namespace AtmosphereOverhaul.Simulation
                         B04Number(b,"seedMaxPa",first.SeedMaxPa); B04Number(b,"seedMaxQ",first.SeedMaxQ);
                         B04Number(b,"initialCoarseEnergyUpper",first.InitialCoarseEnergyUpper);
                         B04Number(b,"initialCoarseMaxPa",first.InitialMaxPa); B04Number(b,"initialCoarseMaxQ",first.InitialMaxQ);
-                        if(B09R01HighSeedTracerTrial)
+                        if(solvePolicy.HighSeedTracer)
                         {
                             B04Number(b,"seedLimitPa",4500d); B04Number(b,"seedLimitQ",400d);
                             b.Append(",\"initialCoarseResidualGuard\":").Append(first.InitialCoarseResidualGuard?"true":"false");
@@ -409,7 +409,7 @@ namespace AtmosphereOverhaul.Simulation
                     B04Number(b,"blockSkipResidualFloor",f.BlockSkipResidualFloor);
                     b.Append(",\"blockUnchanged\":true");
                 }
-                if(f.ResidualGuardUsed) { if(B09R01HighSeedTracerTrial) B04Number(b,"blockResidualBefore",f.BlockResidualBefore); B04Number(b,"blockResidualAfter",f.BlockResidualAfter); B04Number(b,"blockResidualLimit",f.BlockResidualLimit); }
+                if(f.ResidualGuardUsed) { if(solvePolicy.HighSeedTracer) B04Number(b,"blockResidualBefore",f.BlockResidualBefore); B04Number(b,"blockResidualAfter",f.BlockResidualAfter); B04Number(b,"blockResidualLimit",f.BlockResidualLimit); }
                 if(f.CoarseRows!=null) {
                     if(atmospheric!=null) b.Append(",\"jointRows\":").Append(f.CoarseRows.Length);
                     if(B06VentAggregateTrial) b.Append(",\"jointGroups\":").Append(f.CoarseShift.Length);
@@ -424,7 +424,7 @@ namespace AtmosphereOverhaul.Simulation
                         B04Number(b,"coarseSkippedEnergyUpper",f.CoarseSkippedEnergyUpper);
                         b.Append(",\"coarseUnchanged\":true");
                     }
-                    if(f.ResidualGuardUsed) { if(B09R01HighSeedTracerTrial) B04Number(b,"coarseResidualBefore",f.CoarseResidualBefore); B04Number(b,"coarseResidualAfter",f.CoarseResidualAfter); B04Number(b,"coarseResidualLimit",f.CoarseResidualLimit); }
+                    if(f.ResidualGuardUsed) { if(solvePolicy.HighSeedTracer) B04Number(b,"coarseResidualBefore",f.CoarseResidualBefore); B04Number(b,"coarseResidualAfter",f.CoarseResidualAfter); B04Number(b,"coarseResidualLimit",f.CoarseResidualLimit); }
                 }
                 b.Append('}');
             }

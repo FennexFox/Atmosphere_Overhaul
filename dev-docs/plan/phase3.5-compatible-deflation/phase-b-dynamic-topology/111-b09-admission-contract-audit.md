@@ -1,0 +1,61 @@
+# B09-0022 — regression admission contract audit
+
+## Checkpoint and scope
+
+0021a `AO-phase35-b09-0021a-20261209T231502Z-4c7ee6c9.zip`, SHA256 `0c3790a95d3728c5ec007dd0903e8d423d23cc1913e6b8142f7e66bedf60376f`; CRC and all seven manifest entries checked. Commit `9d72d4ee6558694792544da6f978dc017e9da616` (parent `d10b54c0b67e07f1b1ea2f15595c4902acb4aa96`), 36 paths; RW17 build/deploy PASS, identical 0020 DLL SHA256 `D1EFCF89DF219C38095B1D8420CC401BAEBFD911CF96F36F2EAF8142616C3694`, MVID `36090f29-b99e-483f-8678-56de1847d4da`. 30.803 s, no Native. Previous 878 Python PASS/2 SKIP and four managed suites reused. Submitted status: 79 tracked generated changes, 181 untracked generated paths; no non-generated changes. Read [110](110-b09-high-pressure-checkpoint.md), [93](93-b09-integration-audit.md), [94](94-b09-r01-decay-contract.md), [95](95-b09-high-pressure-feasibility.md), [106](106-b09-high-flow-transport-audit.md), [109](109-b09-4000-repeat-decay.md), [matrix](../02-regression-matrix.md).
+
+High-pressure feasibility exploration is closed for the tested fixture, not production admission or formal R01 acceptance. No further high-pressure escalation. Integrated A/B and generalized R01 OPEN; physical HOLDs retained; D NOT RUN, Phase 4 BLOCKED, Legacy default. RW17 primary; no C# relocation, generated-file cleanup, new transport algorithm, or powered dynamic WeightedJacobi23. This increment documents the current contract only. No change to source, numerical limits, publication authority, coverage or evidence formats.
+
+## Current ownership and duplication
+
+| Location (1.6/Source/AtmosphereOverhaul unless noted) | Existing responsibility | Required boundary |
+| --- | --- | --- |
+| `Tests/RuntimeRegression/RunRegression.ps1` (keys/vals) | Validates switches, maps protocol and tracer flags, sets and restores environment | Launcher stays regression-only; contract compatibility test, not runtime authority |
+| `RimWorld/AtmosphereMapComponent.Regression.cs` (pacing/accounting request, request JSON) | Reinterprets v9–v13 and tracer flags, validates PreTickV1/SelectedV1 and measures | Same canonical protocol classification as solver; preserve exact historical receipt keys |
+| `Regression/PhaseB/LocalAtmosphereEngine.AffineAdmission.cs` | String predicates, marker/base/fixture/geometry/settings checks, limit selection | Regression policy and validation; a parsed request is not permission |
+| `Simulation/LocalAtmosphereEngine.Compressible.cs` (setup and dispatch) | Samples request, chooses joint basis, prevents ordinary measured fallback for R01 | Keep inactive/no-duct dispatch and fail-closed regression request |
+| `Simulation/LocalAtmosphereEngine.B05Affine.cs` | Prepared topology and basis witnesses | Retain fixture assertions in regression policy; do not promote exact cells/35-cell basis to production rules |
+| `Simulation/LocalAtmosphereEngine.B04Affine.cs` (SolveAffineNativeCore) | Validates scope, lease/checkpoint, sets envelope, initial coarse, terminal stop, Record, rollback | Consume explicit policy rather than interpreting protocol strings mid-transaction |
+| `Regression/PhaseB/LocalAtmosphereEngine.AffineEvidence.cs` | Header protocol IDs, initial/terminal witnesses, residual and Record receipts | Preserve receipt schemas, priorities and original limit observations; evidence never grants publication |
+| `Simulation/GuardedPortBlock.cs`, `DynamicGuardedSolve.cs`, `AffineDynamicSolve.cs` | Numeric input guards, seed observation, initial/scheduled coarse, window/epoch checks | Keep invariants and exact arithmetic; future seed envelope as typed input, not protocol-specific names |
+
+`B05Requested` requires diagnostics identity but this identity alone is not proof of isolation. Existing `B05Validate` also checks marker, base SHA, fixture, run operation, settings, schedules and conflicting requests. `GuardedPortRequest` reads `AO_REGRESSION_*` from the process environment. The map pacing layer and evidence writers duplicate protocol decoding. The current `detachedHighSeed` parameter is misleading: it is true for v12 detached and the first v13 actual transport Solve. Rename/separate numerical seed permission from publication only after behavior-equivalence verification. Do not equate a high seed with authorization to Record.
+
+## Frozen behavior baseline (R01 family)
+
+All rows use accepted pressure 2000 Pa and existing 24-sweep SOR/4-choke/8-coarse schedule when a solve is attempted. Rows with no actual Record retain a nominal record screen for historical evidence, not publication permission. Seed inspection limits below apply to unaccepted initial iterate, not the stored physical state or gameplay cap. Q denotes the existing flow unit.
+
+| Request | Seed setting Pa | MEASURE | Pacing / accounting | Initial coarse | Seed inspection Pa/Q | Accepted Scratch Q | Record Q | Publication / stop |
+| --- | ---: | ---: | --- | --- | --- | --- | ---: | --- |
+| v7-r01-admission | 600 | 40 | Off / Off | no | admission capture only | 20 (observed contract) | 6 | stop before sweep, ordinal 1 |
+| v8-r01-detached | 600 | 40 | Off / Off | no | ordinary 2000/64 | 64 first | 6 | detached terminal receipt, then original 6Q check and stop, ordinal 1 |
+| v9-r01-first-transport | 600 | 40 | PreTickV1 / Off | no | ordinary 2000/64 first, 2000/20 later | 64 first, 20 later | 6 | conditional Record |
+| v10-r01-initial-coarse | 600 | 40 | PreTickV1 / Off | first | 2000/200 first, ordinary 2000/20 later | 20 | 6 | conditional Record |
+| v11-r01-record-envelope | 1600 | 40 | PreTickV1 / SelectedV1 | first | 2000/200 first, ordinary 2000/20 later | 20 | 20 | conditional Record |
+| v11 + tracer | 1600 | 1 | PreTickV1 / SelectedV1 | first | 2000/200 | 20 | 20 | conditional Record, one injection |
+| v12-r01-high-seed-detached | 4000 | 40 | Off / Off | first | 4500/400 | 40 | 6 (not applied to terminal witness) | detached terminal stop before Record screen, ordinal 1 |
+| v13-r01-high-seed-tracer | 4000 | 1 | PreTickV1 / SelectedV1 | first | 4500/400 | 40 | 40 | conditional Record, one injection |
+| v13 + tracer repeat | 4000 | 40 | PreTickV1 / SelectedV1 | first | 4500/400 first, ordinary 2000/40 later | 40 | 40 | conditional Record, one injection |
+
+`MEASURE` is requested harness setting, not number of completed cycles for detached rows. v7 stops before Solve; v8 may fail the terminal screen rather than reach the deliberate stop; preserve that distinction. v13 requires `B09_TRACER=1`; repeat requires v13 plus tracer. Existing runtime ordinal bound for general B05 is <=40, and v13 single explicitly requires ordinal 1; do not silently tighten other historical guards in equivalence refactor. Tracer single injection/measure are also enforced in the map/harness path. Record-cap checks, exact evaluation, nozzle/Jet terminal-law checks, preparation receipt ownership and rollback remain prerequisites; table does not imply automatic success. v12 writes the original 20Q admission receipt before overriding local input to 40Q; v8 before overriding to 64Q. Preserve those values and receipt ordering. R01 uses exact C/R10, two floor grilles cells 2578/2585, one 8-node component, no fans/skies/nozzles; original fixture geometry and base identity remain unchanged.
+
+Other arms not in this table: B04 v1/v2 and B06 vent/fan protocols, B05 v1/v2/v3/v4, v6 R10 and B06 projection. Keep all existing checks, fault scopes, pressure limits (B04 500 or 2000 Pa), transport screens (B04 4Q, projection .1Q), fixed omega, FanLong recovery and inactive R09 untouched in first consolidation. Do not replace the R10 or Jet physical HOLD with a numerical PASS.
+
+## Limit classification and disposition
+
+| Class | Current examples | Disposition |
+| --- | --- | --- |
+| Experiment execution envelope | 500/2000 Pa, 20/40/64Q, 6/20/40Q Record, initial 200Q or 4500 Pa/400Q | Preserve exact historical behavior in refactor; no claim of physical necessity. 2000/200 are also core configuration limits today; later general policy must explicitly deal with both layers. |
+| Fixture / evidence scope | C SHA, 250x250, port coordinates, one 35-cell duct group, measure, timing, 1% decay, original R10 physical screen | Keep for historical reproducibility; not production criteria; diagnostic screen not formal approval. |
+| Numerical validity | finite arrays, response shape/sign/dominance, exact energy or bounded-roundoff raw residual guards, coefficient and preparation identities, terminal evaluator agreement | Retain; any generalization needs proof/test, not removal to fit a fixture. |
+| Physical/model policy | choke/throttle, terminal nozzle law, available tracer and carry, accepted queue/transport | Keep existing model; distinguish from empirical execution caps. Preserve observed temperature-content difference and incomplete full accounting. |
+| Resource / implementation | MaxCells=262144, MaxPorts=16, MaxBlockCells=64, MaxCoarseGroups=16, MaxCoarseCells=4096, core Sweeps<=64 | Current implementation bounds, not universal gameplay restrictions. Reject unsupported configuration safely until cost/coverage and fallback assessed. |
+
+## Next implementation contract (proposed, not implemented)
+
+1. Introduce a small typed immutable regression request classification (one protocol discriminant plus tracer/repeat mode). Parse exact existing string values; preserve raw IDs for historical output. Reuse it in map and solver instead of chained family booleans. No new protocols, reflection or generalized plugin framework. Unknown/invalid requests do not gain capabilities. Existing marker and validation checks remain; decoding is not authorization. Preserve original field lookup semantics for legacy paths and keep existing dispatch precedence.
+2. Derive an immutable per-Solve policy only after successful scope validation and ordinal assignment. Fields: stop stage (pre-sweep / detached terminal with historical screen / detached terminal before screen / conditional Record), accepted pressure and Scratch/Record envelopes, initial-coarse flag, optional unaccepted seed envelope, evidence profile. Independent publication permission checked before any live mutation or Record; no witness path can publish. Keep original 20Q admission receipt and local override ordering; preserve exception/receipt distinctions. Do not combine this with a numeric kernel change. Existing cap constants stay fixed in this structural increment.
+3. Test classification across all recognized protocol strings, absent/unknown strings, tracer/repeat combinations and first/later ordinals; compare rows above and source preconditions. Negative tests: v12 never publishes, v13 without tracer or repeat without v13 rejected, no diagnostics/marker, competing requests, incorrect ordinal; verify historical schema keys and request strings, source pins, and no unintended dispatch. Managed numerical regression + full Python + RW17 build/deploy mandatory on source change. Select representative Native tests only where refactor affects runtime authorization (one detached witness and one existing paced actual transport, plus ordinary no-duct/Legacy control as needed); count and justify before execution. Existing evidence replay alone cannot prove runtime behavior.
+4. After equivalence, separately design production admission based on actual operator/topology, numerical validity, resource budget and transactional state rather than fixture identity. Determine a safe unsupported-state/recovery path; rollback alone is not recovery, Legacy is not an assumed safe oracle. General initialization must choose based on state and cost, not a hard-coded first experimental ordinal. Never use diagnostics, environment flags or fixture marker as gameplay permission. Address arbitrary-map coverage, changed epochs, selected vs full accounting, R10/Jet and performance before gate disposition. Any scope/limit or coverage amendment requires explicit evidence and owner disposition.
+
+0022 execution is documentation and pinned-source audit only; no new Native run, build, deployment or commit. The submitted checkpoint pins are checked against both HEAD and worktree before the patch. This is a targeted audit, not a whole-repository reachability proof. Keep historical validators and their source pins intact; do not delete v7–v13 schemas to reduce code size.

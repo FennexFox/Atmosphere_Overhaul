@@ -1,11 +1,13 @@
 # AO simulation model — source-derived technical reference
 
 Status: historical source-derived model reference (Phase 3.5-0, 2026-12-06).
-Bounded C, B03b, B04 inter-step SOR24 and B05/B06 engineering evidence have since
-been verified in their respective scopes; see [B06 gate review](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md)
-and [current plan](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Bounded C, B03b, B04, B05/B06 and B08/B09 evidence have since been
+verified in their specified scopes. See [current handoff](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [B09 checkpoint](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).
 Pinned reconstructions below remain the reference for the original equations,
-not a current implementation status or a replacement physical model.
+not a current implementation status or a replacement physical model. Dated
+implementation deltas in these chapters are historical; do not use them as
+current run instructions. No general physical or production approval.
 
 ## Scope and provenance
 

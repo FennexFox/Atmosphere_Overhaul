@@ -1,6 +1,6 @@
 # Numerical and physical verification specification
 
-> Current implementation delta (2026-12-08, B04 closure): The original schema/tier proposal remains historical. B03b has separate bounded binary evidence and B04 has selected full-row references, exact Record/Finish queue and post-setup rollback evidence. Neither is a completed general stage-budget sidecar. Actual changing affine epochs, excluded boundary cases and physical accounting remain open. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
+> Historical implementation delta (2026-12-08, B04 closure): The original schema/tier proposal remains historical. B03b has separate bounded binary evidence and B04 has selected full-row references, exact Record/Finish queue and post-setup rollback evidence. Neither is a completed general stage-budget sidecar. Actual changing affine epochs, excluded boundary cases and physical accounting remain open. See [B04 closure / B05 entry](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) and [current gates](../plan/phase3.5-compatible-deflation/02-regression-matrix.md).
 
 Status: **Proposed** Phase 3.5 contract, not implemented native telemetry.
 The static model study is closed for the bounded duct solver scope.

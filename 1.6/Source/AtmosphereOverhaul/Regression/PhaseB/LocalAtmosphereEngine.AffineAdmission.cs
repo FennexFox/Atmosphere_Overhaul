@@ -97,28 +97,27 @@ namespace AtmosphereOverhaul.Simulation
 
         // B05 boundary and pressure-only nozzle admission. The shared affine transaction remains in
         // SolveAffineNativeCore; no separate sweep, epoch, Record or rollback.
-        private static bool B05ZeroTrial => B04Field("B05_AFFINE","v2-zero");
-        private static bool B05PositiveTrial => B04Field("B05_AFFINE","v3-source");
-        private static bool B05JetTrial => B04Field("B05_AFFINE","v4-jet");
-        private static bool B05NozzleTrial => B05ZeroTrial || B05PositiveTrial || B05JetTrial;
-        private static bool B09R01HighSeedTrial => B04Field("B05_AFFINE","v12-r01-high-seed-detached");
-        private const double B09HighSeedScratchQ=40d;
-        private static bool B08R01DetachedTrial => B04Field("B05_AFFINE","v8-r01-detached") || B09R01HighSeedTrial;
-        private static bool B08R01Trial => B04Field("B05_AFFINE","v7-r01-admission") || B08R01DetachedTrial;
-        // Owner-approved first-solve diagnostic only; never a live admission cap.
-        private const double B08DetachedFlowLimitQ=64d;
-        private static bool B09R01TracerRepeatTrial => B04Field("B09_TRACER_REPEAT","1");
-        private static bool B09R01TracerTrial => B04Field("B09_TRACER","1");
-        private static bool B09R01HighSeedTracerTrial => B04Field("B05_AFFINE","v13-r01-high-seed-tracer");
-        private static bool B09R01RecordTrial => B04Field("B05_AFFINE","v11-r01-record-envelope") || B09R01HighSeedTracerTrial;
-        private static bool B09R01InitializationTrial => B04Field("B05_AFFINE","v10-r01-initial-coarse") || B09R01RecordTrial;
-        private static bool B08R01TransportTrial => B04Field("B05_AFFINE","v9-r01-first-transport") || B09R01InitializationTrial;
-        private static bool B08R01HighPressureTrial => B08R01Trial || B08R01TransportTrial;
-        private static bool B06R10Trial => B04Field("B05_AFFINE","v6-r10-aggregate") || B08R01HighPressureTrial;
-        private static bool B05Trial => B04Field("B05_AFFINE","v1") || B05NozzleTrial || B06R10Trial;
+        private static AffineRegressionRequest B05Request => AffineRegressionRequest.Parse(
+            GuardedPortRequest("B05_AFFINE"), GuardedPortRequest("B09_TRACER"), GuardedPortRequest("B09_TRACER_REPEAT"));
+        private static bool B05ZeroTrial => B05Request.IsZero;
+        private static bool B05PositiveTrial => B05Request.IsSource;
+        private static bool B05JetTrial => B05Request.IsJet;
+        private static bool B05NozzleTrial => B05Request.IsNozzle;
+        private static bool B09R01HighSeedTrial => B05Request.IsHighSeedDetached;
+        private const double B09HighSeedScratchQ=AffineRegressionSolvePolicy.HighScratchQ;
+        private static bool B08R01DetachedTrial => B05Request.IsDetached;
+        private static bool B08R01Trial => B05Request.IsAdmission;
+        private static bool B09R01TracerRepeatTrial => B05Request.Repeat;
+        private static bool B09R01TracerTrial => B05Request.Tracer;
+        private static bool B09R01HighSeedTracerTrial => B05Request.IsHighSeedTracer;
+        private static bool B09R01RecordTrial => B05Request.IsRecordEnvelope;
+        private static bool B09R01InitializationTrial => B05Request.IsInitialization;
+        private static bool B08R01TransportTrial => B05Request.IsTransport;
+        private static bool B08R01HighPressureTrial => B05Request.IsHighPressure;
+        private static bool B06R10Trial => B05Request.IsR10;
+        private static bool B05Trial => B05Request.IsAffine;
         private bool B05Requested => B05Trial && ActiveCoupledDiagnosticsIdentity!=null;
-        private const double B05PressureLimitPa=GuardedPortBlock.MaxPa, B05FlowLimitQ=20d, B05RecordLimitQ=6d;
-        private static double B05ActiveRecordLimitQ => B09R01HighSeedTracerTrial ? B09HighSeedScratchQ : B09R01RecordTrial ? B05FlowLimitQ : B05RecordLimitQ;
+        private const double B05PressureLimitPa=GuardedPortBlock.MaxPa, B05FlowLimitQ=AffineRegressionSolvePolicy.EntryScratchQ, B05RecordLimitQ=AffineRegressionSolvePolicy.HistoricalRecordQ;
         private void B05Validate(int iterations,LocalAtmosphereSettings settings,ExperimentalDuctSolverMode mode)
         {
             string root=B04Root(); string arm=GuardedPortRequest("SCENARIO");

@@ -13,6 +13,10 @@ The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
 For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
 
+## Current bounded integration checkpoint
+
+See [B09 PR readiness](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) and the canonical handoff for the current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport have separate rights and must retain their original receipts. Ordinary Legacy and inactive R09 plus active Legacy R10 were rechecked on the same DLL in 0026. This is not general no-duct or arbitrary-map admission.
+
 ## Local verification / first run (Windows, RimWorld 1.7)
 
 From the Atmosphere_Overhaul repository root, with the game closed:
@@ -22,7 +26,7 @@ dotnet run --project Tests/RuntimeRegression/RuntimeRegression.Tests.csproj -c R
 dotnet run --project Tests/CoupledPressure/CoupledPressure.Tests.csproj -c Release
 python Tests/RuntimeRegression/test_inspect_run.py
 python Tests/CoupledPressure/test_check_diagnostics.py
-..\AO_DevTools\BuildAndDeploy.ps1
+..\AO_DevTools\BuildAndDeploy.ps1 -RepoRoot (Get-Location).Path
 # Prepare a fixture once. Record the directory printed by the launcher.
 .\Tests\RuntimeRegression\RunRegression.ps1 -PrepareFixture -Fixture A -CloseOnCompletion
 # Run it in a separate client using that directory, not an earlier raw base.

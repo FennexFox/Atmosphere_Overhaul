@@ -12,6 +12,8 @@ For the duct-pressure numerical work, start with the
 [Phase 3.5 handoff](dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
 The [simulation model](dev-docs/simulation-model/README.md) documents pinned
 source-derived equations, and [runtime validation](dev-docs/simulation-validation/README.md)
-documents the evidence contract. Bounded B03b, B04 and B05/B06 SOR24 evidence is not production approval.
-See the [current B06 checkpoint and gate disposition](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md);
-R01 admission, long fan and physical accounting remain open; Legacy remains default.
+documents the evidence contract. Bounded numerical, transport and dispatch
+regressions are not production approval. See the
+[current B09 integration checkpoint](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).
+Legacy remains default; generalized R01, integrated A/B, arbitrary-map admission,
+fallback and physical accounting remain open; D NOT RUN and Phase 4 BLOCKED.

@@ -1,8 +1,10 @@
 # Phase 3.5 — regression matrix and original implementation gates
 
-**B09-0020 evidence:** 4000 Pa isolated 40-cycle numerical, terminal decay diagnostic and selected bridge-law PASS; see [110](phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md). Generalized R01 and integrated A/B remain OPEN; historical normal-trajectory screen HOLD, D NOT RUN. No gate amendment.
+**B09-0027 disposition:** [116](phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) records verified policy refactor and same-binary Legacy/inactive controls, without amending any original gate. The 600/1600/4000 Pa isolated R01 decay diagnostics are positive, not generalized R01 or physical acceptance. A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. All earlier snapshots below are historical.
 
-**B09-0011:** [99](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md) records 600 Pa initial-coarse Native PASS within bounded scope; [100](phase-b-dynamic-topology/100-b09-record-envelope-audit.md) audits experimental Record ceiling and proposes isolated 1600 Pa scope, not yet approved. Existing physical HOLDs and original gate coverage retained.
+**B09-0020 evidence (historical):** 4000 Pa isolated 40-cycle numerical, terminal decay diagnostic and selected bridge-law PASS; see [110](phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md). Generalized R01 and integrated A/B remain OPEN; historical normal-trajectory screen HOLD, D NOT RUN. No gate amendment.
+
+**B09-0011 (historical, before 1600 Pa authorization):** [99](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md) records 600 Pa initial-coarse Native PASS within bounded scope; [100](phase-b-dynamic-topology/100-b09-record-envelope-audit.md) audits experimental Record ceiling and proposes isolated 1600 Pa scope, not yet approved. Existing physical HOLDs and original gate coverage retained.
 
 Status: current disposition and preserved original staged gate contract.
 Use [Phase 3 historical matrix](../phase2-native-duct-pressure/02-regression.md)

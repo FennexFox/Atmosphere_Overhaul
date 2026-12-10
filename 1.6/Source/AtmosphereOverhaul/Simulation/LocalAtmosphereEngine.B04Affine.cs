@@ -168,7 +168,6 @@ namespace AtmosphereOverhaul.Simulation
             bool joint=projection || boundary || B06VentTrial || B04Field("B04_AFFINE","v2");
             double pressureLimit=projection?2000d:boundary?B05PressureLimitPa:B04PressureLimitPa;
             double flowLimit=projection?.1d:boundary?B05FlowLimitQ:B04FlowLimitQ;
-            double recordLimit=projection?.1d:boundary?B05ActiveRecordLimitQ:B04TransportLimitQ;
             B04Need(joint ? physicalX!=null && physicalZ!=null : physicalX==null && physicalZ==null,"physical face capture policy");
             if (!boundary && B04Field("B04_ARM","R09"))
             {
@@ -195,15 +194,18 @@ namespace AtmosphereOverhaul.Simulation
             List<float[]> faultProposals=null;
             bool inject=!string.IsNullOrEmpty(fault);
             bool overflowRequested=boundary && B06R10Trial && B04Field("B06_AGGREGATE_OVERFLOW","1");
-            bool admissionWitness=boundary && B08R01Trial;
-            bool detachedWitness=admissionWitness && B08R01DetachedTrial;
-            bool highSeedWitness=detachedWitness && B09R01HighSeedTrial;
-            bool highSeedTracer=boundary && B09R01HighSeedTracerTrial;
-            B04Need(!highSeedTracer || ((run.Ordinal==1 || B09R01TracerRepeatTrial) && !admissionWitness && B09R01TracerTrial && B08R01TransportTrial),"high seed tracer ordinal/scope");
-            bool initialCoarse=boundary && (B09R01InitializationTrial || highSeedWitness) && run.Ordinal==1;
-            bool firstTransport=boundary && B08R01TransportTrial && !B09R01InitializationTrial && run.Ordinal==1;
+            var request=boundary ? B05Request : default(AffineRegressionRequest);
+            B04Need(!request.IsHighSeedTracer || ((run.Ordinal==1 || request.Repeat) && !request.IsAdmission && request.Tracer && request.IsTransport),"high seed tracer ordinal/scope");
             int[][] overflowOriginal=null,overflowProposal=null;
-            B04Need(!(inject || overflowRequested || admissionWitness) || run.Ordinal==1,"fault ordinal");
+            B04Need(!(inject || overflowRequested || request.IsAdmission) || run.Ordinal==1,"fault ordinal");
+            var solvePolicy=boundary ? AffineRegressionSolvePolicy.ForValidatedScope(request,run.Ordinal)
+                : default(AffineRegressionSolvePolicy);
+            bool admissionWitness=solvePolicy.AdmissionWitness;
+            bool detachedWitness=solvePolicy.DetachedWitness;
+            bool highSeedTracer=solvePolicy.HighSeedTracer;
+            double recordLimit=projection?.1d:boundary?solvePolicy.RecordLimitQ:B04TransportLimitQ;
+            bool initialCoarse=solvePolicy.InitialCoarse;
+            bool firstTransport=solvePolicy.FirstTransport;
             int updatesCompleted=0;
             var pressureBefore=new DynamicStateCheckpoint();
             pressureBefore.ArraySlot(()=>Pressure.Read); pressureBefore.ArraySlot(()=>Pressure.Write);
@@ -377,9 +379,9 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     // Record the original 20Q initial contract before any trial override.
                     require();
-                    B08WriteInitialAdmission(run.Ordinal,serial,net,response,input,initialFlow,recordLimit,dt);
+                    B08WriteInitialAdmission(run.Ordinal,serial,net,response,input,initialFlow,solvePolicy,dt);
                     require();
-                    if(!detachedWitness)
+                    if(solvePolicy.StopStage==AffineRegressionStopStage.BeforeSweep)
                         throw new InvalidOperationException("B08 R01 admission witness stop before sweep");
                     B04Need(run.Ordinal==1 && input.FlowLimitQ==B05FlowLimitQ
                         && input.PressureLimitPa==B05PressureLimitPa && recordLimit==B05RecordLimitQ
@@ -387,7 +389,7 @@ namespace AtmosphereOverhaul.Simulation
                         "B08 detached scope/entry");
                     // Only this local Input is changed. Run copies it into the guarded
                     // detached solver/epoch. All other guards and live settings stay unchanged.
-                    input.FlowLimitQ=highSeedWitness?B09HighSeedScratchQ:B08DetachedFlowLimitQ;
+                    input.FlowLimitQ=solvePolicy.ScratchLimitQ;
                 }
                 if(highSeedTracer)
                 {
@@ -395,7 +397,7 @@ namespace AtmosphereOverhaul.Simulation
                         && recordLimit==B09HighSeedScratchQ && !recordStarted && !published && !net.Recorded
                         && dynamicPreparationReceipt==null && B04Field("B07B_PACING","PreTickV1")
                         && B04Field("B07B_ACCOUNTING","SelectedV1"),"high seed tracer scope/entry");
-                    input.FlowLimitQ=B09HighSeedScratchQ;
+                    input.FlowLimitQ=solvePolicy.ScratchLimitQ;
                 }
                 if(firstTransport)
                 {
@@ -403,7 +405,7 @@ namespace AtmosphereOverhaul.Simulation
                         && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded
                         && dynamicPreparationReceipt==null && B04Field("B07B_PACING","PreTickV1"),
                         "B08 first transport scope/entry");
-                    input.FlowLimitQ=B08DetachedFlowLimitQ;
+                    input.FlowLimitQ=solvePolicy.ScratchLimitQ;
                 }
                 B07Mark(2);
                 var result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
@@ -436,7 +438,7 @@ namespace AtmosphereOverhaul.Simulation
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:highSeedWitness || (highSeedTracer && initialCoarse));
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:solvePolicy.HighSeedEnvelope);
                 B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
@@ -474,32 +476,32 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     // Export the rejected candidate before applying the unchanged terminal
                     // flow screen. A screen failure is NOT the expected diagnostic stop.
-                    B08WriteDetachedTerminal(run.Ordinal,serial,net,response,result,exact,recordLimit,dt);
+                    B08WriteDetachedTerminal(run.Ordinal,serial,net,response,result,exact,solvePolicy,dt);
                     require();
                     B04Need(pressureBefore.Matches() && !net.Recorded && dynamicPreparationReceipt==null
                         && !recordStarted && !published,"B08 detached terminal changed live pressure/Record");
                 }
-                if(B09R01InitializationTrial || highSeedWitness)
+                if(solvePolicy.CheckInitialCoarse)
                 {
                     int initialized=0;
                     foreach(var window in result.Solve.Windows) if(window.Solve.InitialCoarseApplied) initialized++;
                     B04Need(initialized==(initialCoarse?1:0) && result.Solve.Windows[0].Solve.InitialCoarseApplied==initialCoarse,
                         "R01 initial coarse cadence");
                 }
-                if(B08R01TransportTrial)
-                    B04Need(final.FlowLimitQ==(highSeedTracer?B09HighSeedScratchQ:firstTransport?B08DetachedFlowLimitQ:B05FlowLimitQ)
-                        && final.PressureLimitPa==B05PressureLimitPa && recordLimit==B05ActiveRecordLimitQ,
+                if(solvePolicy.Transport)
+                    B04Need(final.FlowLimitQ==solvePolicy.ScratchLimitQ
+                        && final.PressureLimitPa==B05PressureLimitPa && recordLimit==solvePolicy.RecordLimitQ,
                         "B08 first-only terminal policy");
                 // This distinct numerical witness has no Record authorization.
                 // Stop before the Record-only limit, not by raising that limit.
-                if(highSeedWitness)
+                if(solvePolicy.StopStage==AffineRegressionStopStage.DetachedBeforeRecordScreen)
                 {
                     B04Need(final.FlowLimitQ==B09HighSeedScratchQ && final.PressureLimitPa==B05PressureLimitPa
                         && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded,"high seed detached terminal scope");
                     throw new InvalidOperationException("B09 R01 high seed detached witness stop before Record");
                 }
                 foreach(double f in exact) B04Need(Math.Abs(f)/net.FPerQ<=recordLimit,"terminal flow exceeds transport screen");
-                if(admissionWitness)
+                if(solvePolicy.StopStage==AffineRegressionStopStage.DetachedAfterRecordScreen)
                     throw new InvalidOperationException("B08 R01 detached witness stop before Record");
                 float terminalLaw=positive?NozzleLoadedRate(nozzle,final.Pressure):0f;
                 B04Need(!positive || (nozzleRates.Count==7 && Math.Abs(terminalLaw-nozzleRate)<=B05RateDefectLimit
@@ -523,7 +525,7 @@ namespace AtmosphereOverhaul.Simulation
                     }
                 }
                 B07Mark(4);
-                B04Need(!admissionWitness,"B08 admission witness cannot publish");
+                B04Need(!admissionWitness && (!boundary || solvePolicy.CanRecord),"B08 admission witness cannot publish");
                 recordStarted=true;
                 if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
                 if(positive)nozzle.Rate=nozzleRate;
@@ -540,7 +542,7 @@ namespace AtmosphereOverhaul.Simulation
                     B04Need(run.FinalValid && run.Recorded,"invalid final diagnostics");
                 }
                 B07Mark(5);
-                B04WriteRecord(pathEvidence,run.Ordinal,serial,response,basis,result,net,atmospheric,physicalX,physicalZ,nozzleRates,terminalLaw,rhs,jetRates,epochAudit); published=true;
+                B04WriteRecord(pathEvidence,run.Ordinal,serial,response,basis,result,net,atmospheric,physicalX,physicalZ,nozzleRates,terminalLaw,rhs,jetRates,epochAudit,solvePolicy); published=true;
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
