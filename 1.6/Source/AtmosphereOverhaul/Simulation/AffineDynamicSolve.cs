@@ -1,0 +1,170 @@
+using System;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    // B04c: detached adapter for one immutable preparation. Native callers
+    // must supply a live lease check and response capture under engine ownership.
+    // This returns Record inputs only; no pressure write, Record, Finish or fallback.
+    internal static class AffineDynamicSolve
+    {
+        internal sealed class Result
+        {
+            internal DynamicGuardedSolve.Result Solve;
+            internal long Generation;
+            internal double[] FullFlow, PortUnits;
+        }
+        private static void Need(bool ok,string reason)
+        { if(!ok) throw new InvalidOperationException("AffineDynamicSolve: " + reason); }
+
+        // B06: assemble complete disjoint native aggregate indicators for already
+        // eligible atmospheric enclosures. The native classifier still owns all
+        // physical/roof/storage/port/nozzle eligibility, and the operator owns
+        // row validity. No new geometry, pressure writes, or partial fallback.
+        // Preserve native ordering and return detached arrays. Empty output is
+        // normalized to null by the caller (no coarse correction).
+        internal static int[][] BuildAggregateBasis(int size,int[][] ductGroups,
+            int[][] enclosures,int[][][] partitions)
+        {
+            Need(size>0 && size<=GuardedPortBlock.MaxCells && ductGroups!=null &&
+                enclosures!=null && partitions!=null && enclosures.Length==partitions.Length,
+                "aggregate basis input");
+            var joined=new System.Collections.Generic.List<int[]>();
+            var owned=new System.Collections.Generic.HashSet<int>();
+            Action<int[]> add=cells=>{
+                Need(cells!=null && cells.Length>0,"empty aggregate group");
+                Need(joined.Count<GuardedPortBlock.MaxCoarseGroups,"aggregate group cap");
+                Need(cells.Length<=GuardedPortBlock.MaxCoarseCells-owned.Count,"aggregate cell cap");
+                foreach(int c in cells)
+                    Need(c>=0 && c<size && owned.Add(c),"invalid or overlapping aggregate cell");
+                joined.Add((int[])cells.Clone());
+            };
+            foreach(var cells in ductGroups)add(cells);
+            for(int e=0;e<enclosures.Length;e++)
+            {
+                var cells=enclosures[e];var partition=partitions[e];
+                Need(cells!=null && cells.Length>0 && partition!=null && partition.Length>0,
+                    "empty enclosure partition");
+                Need(cells.Length<=GuardedPortBlock.MaxCoarseCells-owned.Count,"aggregate cell cap");
+                var remaining=new System.Collections.Generic.HashSet<int>();
+                foreach(int c in cells)
+                    Need(c>=0 && c<size && !owned.Contains(c) && remaining.Add(c),
+                        "invalid or overlapping enclosure cell");
+                foreach(var group in partition)
+                {
+                    Need(group!=null && group.Length>0,"empty aggregate group");
+                    foreach(int c in group)Need(remaining.Remove(c),"aggregate outside enclosure or duplicate");
+                    add(group);
+                }
+                Need(remaining.Count==0,"incomplete aggregate partition");
+            }
+            return joined.ToArray();
+        }
+
+        // B06: generic ordering policy for already admitted complete enclosure
+        // supports. Keep unsplit duct indicators in their original order, then
+        // split duct indicators in native aggregate order, then atmospheric
+        // indicators. Partition eligibility is still a Native caller decision.
+        // This helper cannot silently omit groups to fit the existing caps.
+        internal static int[][] BuildJointAggregateBasis(int size,int[][] ductEnclosures,
+            int[][][] ductPartitions,int[][] atmosphericEnclosures,int[][][] atmosphericPartitions)
+        {
+            Need(ductEnclosures!=null && ductPartitions!=null && ductEnclosures.Length==ductPartitions.Length &&
+                atmosphericEnclosures!=null && atmosphericPartitions!=null &&
+                atmosphericEnclosures.Length==atmosphericPartitions.Length,"joint aggregate input");
+            var fixedGroups=new System.Collections.Generic.List<int[]>();
+            var enclosures=new System.Collections.Generic.List<int[]>();
+            var partitions=new System.Collections.Generic.List<int[][]>();
+            for(int e=0;e<ductEnclosures.Length;e++)
+            {
+                int[] cells=ductEnclosures[e]; int[][] parts=ductPartitions[e];
+                Need(cells!=null && cells.Length>0 && parts!=null && parts.Length>0,"empty duct partition");
+                if(parts.Length==1)
+                {
+                    var remaining=new System.Collections.Generic.HashSet<int>(cells);
+                    Need(remaining.Count==cells.Length && parts[0]!=null && parts[0].Length==cells.Length,
+                        "invalid singleton duct partition");
+                    foreach(int c in parts[0]) Need(remaining.Remove(c),"invalid singleton duct partition");
+                    Need(remaining.Count==0,"invalid singleton duct partition");
+                    fixedGroups.Add(cells);
+                }
+                else { enclosures.Add(cells); partitions.Add(parts); }
+            }
+            enclosures.AddRange(atmosphericEnclosures); partitions.AddRange(atmosphericPartitions);
+            return BuildAggregateBasis(size,fixedGroups.ToArray(),enclosures.ToArray(),partitions.ToArray());
+        }
+
+        internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
+            Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
+            Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
+            DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
+            Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        {
+            Need(atmosphere!=null && atmosphere.Width>=3 && atmosphere.Height>=3
+                && (long)atmosphere.Width*atmosphere.Height<=GuardedPortBlock.MaxCells,"grid bounds");
+            Need(generation>0 && capture!=null && requireCurrent!=null && evaluateFull!=null,"missing preparation/evaluator");
+            Need(atmosphere.Ports==null && atmosphere.Y==null && atmosphere.F0==null
+                && atmosphere.InitialFlow==null && atmosphere.Evaluate==null,"ambiguous response input");
+            requireCurrent();
+            var response=capture();Need(response!=null,"missing response");
+            var snapshot=response.Capture();
+            var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
+            Need(layout.Ports.Length>0,"inactive preparation must use separate dispatch");
+            Action require=()=>{
+                requireCurrent();
+                Need(snapshot.Matches(capture()),"response changed during solve");
+            };
+            // Nested attribution only: six exclusive spans per successful full evaluator.
+            // Do not change require/evaluator/pressure verification order or ownership.
+            Func<long> stamp=()=>evaluationTiming==null?0L:System.Diagnostics.Stopwatch.GetTimestamp();
+            Func<long,int,long> mark=(start,stage)=>{
+                if(evaluationTiming==null)return 0L;
+                long end=System.Diagnostics.Stopwatch.GetTimestamp();
+                evaluationTiming(stage,end-start);
+                return System.Diagnostics.Stopwatch.GetTimestamp();
+            };
+            double[] evaluate(float[] p, out double[] compact)
+            {
+                long evalStamp=stamp();
+                require(); evalStamp=mark(evalStamp,0);
+                // A full evaluator must write every grille (including inactive).
+                // Pass a detached pressure field; reject attempted writes to it.
+                var observed=(float[])p.Clone();
+                var full=new double[layout.FullCount];
+                for(int g=0;g<full.Length;g++)full[g]=double.NaN;
+                evalStamp=mark(evalStamp,1);
+                evaluateFull(observed,full); evalStamp=mark(evalStamp,2);
+                for(int c=0;c<p.Length;c++)Need(observed[c]==p[c],"evaluator changed pressure");
+                evalStamp=mark(evalStamp,3);
+                require(); evalStamp=mark(evalStamp,4);
+                compact=layout.ProjectFlows(full); // finite and exact inactive zeros
+                mark(evalStamp,5);
+                return full;
+            }
+            var source=new GuardedPortBlock.Input {
+                Width=atmosphere.Width,Height=atmosphere.Height,Sweeps=atmosphere.Sweeps,
+                Pressure=atmosphere.Pressure,Mask=atmosphere.Mask,X=atmosphere.X,Z=atmosphere.Z,
+                Alpha=atmosphere.Alpha,Beta=atmosphere.Beta,Pn=atmosphere.Pn,Rhs=atmosphere.Rhs,
+                Omega=atmosphere.Omega,JacobiWeight=atmosphere.JacobiWeight,
+                CoarseGroups=atmosphere.CoarseGroups,AdditionalBlockCells=atmosphere.AdditionalBlockCells,PressureLimitPa=atmosphere.PressureLimitPa,
+                FlowLimitQ=atmosphere.FlowLimitQ,Ports=layout.Ports,Y=layout.Y,F0=layout.F0,
+                PaPerUnit=layout.PaPerUnit,FPerQ=layout.FPerQ,CertifyCombinedDominance=true,
+                DiscardPortStoreFloorTrial=atmosphere.DiscardPortStoreFloorTrial,
+                InitialFlow=layout.ProjectFlows(initialFullFlow)
+            };
+            var open=new bool[layout.Ports.Length];for(int i=0;i<open.Length;i++)open[i]=true;
+            var topology=new DynamicOperatorEpoch.Topology {AirStamp=snapshot.AirStamp,
+                DuctPrepareSerial=generation,GrilleComponents=layout.Components,GrilleOpen=open};
+            require();
+            var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
+                require();update?.Invoke(u);require();
+            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed);
+            var fullFinal=evaluate(result.Final.Pressure,out _);
+            var expanded=layout.ExpandFlows(result.Final.InitialFlow);
+            for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");
+            var units=new double[layout.FullCount];
+            for(int g=0;g<units.Length;g++)units[g]=result.Final.Pressure[snapshot.PortCells[g]];
+            require();
+            return new Result {Solve=result,Generation=generation,FullFlow=fullFinal,PortUnits=units};
+        }
+    }
+}

@@ -13,13 +13,39 @@ namespace AtmosphereOverhaul.Simulation
         {
             if(a==null||b==null)return a==b;
             if(a.Length!=b.Length)return false;
-            for(int i=0;i<a.Length;i++)
+            // Compare the actual byte representation using the RW17 CoreCLR
+            // memory comparison path. Unlike floating-point value equality this
+            // distinguishes signed zero and NaN payloads. No copies or unsafe code.
+            if(typeof(T)==typeof(float))
             {
-                if(typeof(T)==typeof(float))
-                { if(BitConverter.SingleToInt32Bits((float)(object)a[i])!=BitConverter.SingleToInt32Bits((float)(object)b[i]))return false; }
-                else if(typeof(T)==typeof(double))
-                { if(BitConverter.DoubleToInt64Bits((double)(object)a[i])!=BitConverter.DoubleToInt64Bits((double)(object)b[i]))return false; }
-                else if(!EqualityComparer<T>.Default.Equals(a[i],b[i]))return false;
+                var x=(float[])(object)a; var y=(float[])(object)b;
+                return System.MemoryExtensions.SequenceEqual<byte>(
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<float>)x),
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<float>)y));
+            }
+            else if(typeof(T)==typeof(double))
+            {
+                var x=(double[])(object)a; var y=(double[])(object)b;
+                return System.MemoryExtensions.SequenceEqual<byte>(
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<double>)x),
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<double>)y));
+            }
+            else if(typeof(T)==typeof(int))
+            {
+                return System.MemoryExtensions.SequenceEqual<int>(
+                    (ReadOnlySpan<int>)(int[])(object)a,(ReadOnlySpan<int>)(int[])(object)b);
+            }
+            else if(typeof(T)==typeof(bool))
+            {
+                // Value equality, not a new raw-byte contract for bool.
+                return System.MemoryExtensions.SequenceEqual<bool>(
+                    (ReadOnlySpan<bool>)(bool[])(object)a,(ReadOnlySpan<bool>)(bool[])(object)b);
+            }
+            else
+            {
+                var comparer=EqualityComparer<T>.Default;
+                for(int i=0;i<a.Length;i++)
+                    if(!comparer.Equals(a[i],b[i]))return false;
             }
             return true;
         }

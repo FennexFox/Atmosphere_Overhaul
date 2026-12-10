@@ -48,7 +48,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] alpha,float[] beta,float[] pn,float[] rhs)
         {
             // Candidate has its own wire and never starts a MatrixTrace observer.
-            if (DynamicGuardedRequested) return;
+            if (DynamicGuardedRequested || B06Requested) return;
             // Save initialization / unarmed solves are intentionally excluded.
             if (B03bLiveOwned) B03bNeed(GuardedPortRequest("B03B_LIVE")=="1" && GuardedPortRequest("B03B_OBSERVE")=="1"
                 && matrixTraceSolve!=null && AmbientSurfacePressurePa==B03bLiveAmbientPa,"live observation ownership");

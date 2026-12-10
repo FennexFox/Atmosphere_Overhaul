@@ -62,6 +62,18 @@ acceptance thresholds using controlled Phase 3/3.5 measurements; no fabricated
 fixed speedup target. Reject or revert changes with unexplained numerical or
 performance regression. Phase 5 begins only after reviewed results.
 
-Current dependency (2026-12-08): bounded B03b closure does not satisfy the
-original Phase 3.5 B/D gates. B04–B06 and D are outstanding; no Phase 4 or
-upstream production promotion is authorized. See the [current Phase 3.5 handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Current dependency (2026-12-09): bounded B03b/B04 and B05/B06 engineering
+evidence does not satisfy the original integrated Phase 3.5 gates. Actual
+passive in-solve affine coefficient change is verified (B06-0002); R01
+admission, full R03/R04, general admission and selected source/flow accounting
+remain OPEN/HOLD. Powered/dynamic WeightedJacobi23 remains owner-deferred.
+Cadence confounds the physical comparisons, but no formal Phase 4 entry or
+upstream production promotion is authorized. See the [current handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+
+Owner approved a narrow B07 diagnostic increment within Phase B (2026-12-09); see [83](../phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). This is not entry to Phase 4 and does not authorize optimization or change acceptance criteria.
+
+## Owner platform priority and B07 follow-up (2026-12-09)
+
+RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
+
+B07c is a narrow cadence-enabling exception authorized within Phase B, not Phase 4 entry. Treat E4 priorities as historical; re-baseline the accepted integrated path before selecting Phase 4 hot loops. Prefer measured removal of redundant work and standard CoreCLR memory APIs first; assess existing Packed SOR reuse, then portable SIMD, then hardware-specific intrinsics or Waylith.Jobs only if measurements justify them and the ownership, dependency and numerical contracts remain valid. GPU/solver redesign is not implicitly authorized. No new Phase B prerequisite.

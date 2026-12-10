@@ -25,7 +25,11 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
-        private bool FixtureNozzle { get { return fixtureScenario.StartsWith("R12", StringComparison.Ordinal); } }
+        private bool FixtureRealJet { get { return fixtureScenario == "R12Jet"; } }
+        private bool FixtureNozzle { get { return !FixtureRealJet && fixtureScenario.StartsWith("R12", StringComparison.Ordinal); } }
+        private Thing fixtureRealJet;
+        private readonly List<string> fixtureJetWindowRows = new List<string>(), fixtureJetSourceRows = new List<string>();
+        private readonly List<string> fixtureJetSyncThermalRows = new List<string>();
         private readonly List<string> fixtureScenarioRows = new List<string>(), fixtureThermoRows = new List<string>();
         private IntVec3 fixtureOrigin;
         private readonly List<string> fixtureRows = new List<string>();
@@ -148,10 +152,61 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Unsupported isolated stiffness experiment.");
                 }
                 fixtureScenario = Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") ?? "Default";
-                if (!new[] { "Default", "R09", "R10", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero" }.Contains(fixtureScenario)
-                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || solver == ExperimentalDuctSolverMode.RhsOnly)))
+                var b05 = B05RegressionRequest;
+                bool b05Zero = b05.IsZero;
+                bool b05Positive = b05.IsSource;
+                bool b05Jet = b05.IsJet;
+                bool b09HighSeed = b05.IsHighSeedDetached;
+                bool b08Admission = b05.IsAdmission;
+                bool b09HighSeedTracer = b05.IsHighSeedTracer;
+                bool b09Record = b05.IsRecordEnvelope;
+                bool b09Tracer = b05.Tracer;
+                bool b09Repeat = b05.Repeat;
+                if (b09Repeat && (!b09HighSeedTracer || !b09Tracer)) throw new InvalidOperationException("Repeat tracer scope.");
+                if ((b09Tracer && !b09Record) || (b09HighSeedTracer && !b09Tracer)) throw new InvalidOperationException("Tracer requires record-envelope protocol.");
+                bool b08Transport = b05.IsTransport;
+                bool b06R10 = b05.IsR10;
+                bool b05Affine = b05.IsAffine;
+                string b05JetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
+                if (!string.IsNullOrEmpty(b05JetFault) && (!b05Jet || !FixtureRealJet
+                    || (b05JetFault!="AfterUpdate" && b05JetFault!="AfterRecord")))
+                    throw new InvalidOperationException("Unsupported isolated B05 jet fault.");
+                if (b05.Kind == AffineRegressionProtocol.Unknown)
+                    throw new InvalidOperationException("Unknown B05 affine protocol.");
+                if (b05Affine && (!preparedReplay || autoFixture.Name != "C" || !(b06R10 ? fixtureScenario=="R10" : b05Jet ? FixtureRealJet : b05Zero ? fixtureScenario=="R12Zero" : b05Positive ? fixtureScenario=="R12Inlet" || fixtureScenario=="R12Outlet" : FixtureSky)
+                    || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
+                    || warmup != 0 || measure != (b09Tracer && !b09Repeat ? 1 : 40) || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "0"))
+                    throw new InvalidOperationException("Unsupported isolated B05 affine boundary trial.");
+                if ((b08Admission || b08Transport) && (!replay || autoFixture.DuctPressurePa != ((b09HighSeed || b09HighSeedTracer) ? 4000 : b09Record ? 1600 : 600) || autoFixture.LobePressureDifferencePa != 200
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07B_PACING") != (b08Transport ? "PreTickV1" : "Off")
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07B_ACCOUNTING") != (b09Record ? "SelectedV1" : "Off")
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B07_TIMING") != "Off"
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_B06_AGGREGATE_OVERFLOW") != "0"
+                    || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"))
+                    throw new InvalidOperationException("Unsupported isolated R01 admission witness.");
+                if (FixtureRealJet)
+                {
+                    if (!preparedReplay || !replay || autoFixture.Name != "C" || (b05Affine && !b05Jet)
+                        || solver != (b05Jet ? ExperimentalDuctSolverMode.RhsOnly : ExperimentalDuctSolverMode.Legacy) || profile != LocalAtmosphereProfileMode.Off
+                        || warmup != 0 || measure != 40 || autoFixture.RoomWidth != 12 || autoFixture.RoomHeight != 12
+                        || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1
+                        || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
+                        || regressionJacobiSweeps != 0 || stiffnessDivisor != 1
+                        || Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") != "None"
+                        || !string.Equals(Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"),
+                            "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Real jet requires exact C v1 Legacy or v4-jet SOR24 window.");
+                    foreach (string flag in new[] { "MATRIX_TRACE", "FROZEN_PRESSURE", "FROZEN_COUPLED", "FROZEN_POST_SMOOTH", "FROZEN_TERMINAL_PROJECTION", "ATMOSPHERIC_CORRECTION", "VENT_TRANSITION", "MULTI_AGGREGATE", "TEMPORAL_PROBE", "E4_TIMING", "C_BASE_SWEEP", "GUARDED_PORT", "B03B_OBSERVE", "B03B_MANUFACTURED", "B03B_LIVE", "B03B_TRANSPORT", "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT" })
+                        if (Environment.GetEnvironmentVariable("AO_REGRESSION_"+flag) != "0")
+                            throw new InvalidOperationException("Conflicting real jet control flag: "+flag);
+                    foreach (string flag in new[] { "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_CONTROL_ROWS", "B05_CONTROL_ROWS" })
+                        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AO_REGRESSION_"+flag)))
+                            throw new InvalidOperationException("Conflicting real jet control protocol: "+flag);
+                }
+                if (!new[] { "Default", "R09", "R10", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero", "R12Jet" }.Contains(fixtureScenario)
+                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine))))
                     throw new InvalidOperationException("Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.");
-                if (fixtureScenario != "Default" && !FixtureInactive && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
+                if (fixtureScenario != "Default" && !FixtureInactive && !b05Affine && !FixtureRealJet && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
                     throw new InvalidOperationException("R10–R12 require Profile Off, MatrixTrace and at most 40 cycles.");
                 if (FixtureInactive && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                     throw new InvalidOperationException("R09 uses dispatch evidence, not matrix trace.");
@@ -276,9 +331,15 @@ namespace AtmosphereOverhaul.RimWorld
                     Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Prepared fixture identity/hash mismatch.");
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
+                B07bNeed(B07bRequest("TEMPORAL_PROBE") != "1"
+                    || B07bRequest("B07B_PACING") == "" || B07bRequest("B07B_PACING") == "Off",
+                    "temporal probe conflicts with pacing");
                 ConfigureNativeProbe(result, solver, profile, warmup, measure);
                 EnableRegressionTemporalProbe();
-                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") == "1") B03bLiveArm(autoFixture, result);
+                string b06Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B06_PROJECTION");
+                if (!string.IsNullOrEmpty(b06Protocol) && (b06Protocol != "v1" || !preparedReplay || !replay))
+                    throw new InvalidOperationException("Unsupported isolated B06 projection request.");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B03B_LIVE") == "1" || b06Protocol == "v1") B03bLiveArm(autoFixture, result);
                 InitializeFixtureAir(autoFixture, false);
                 if (b03bLiveOwned) B03bLiveSeedReady();
                 WriteFixtureDescription(autoFixture);
@@ -307,6 +368,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
                 PrepareNativeArmProbe(result);
+                B07bPreparePacing(result, replay, solver, profile, warmup, measure);
                 if (!ArmRegressionWindow(profile, warmup, measure, result))
                 {
                     if (nativeProbe == "Arm") nativeProbeArmRejected = true;
@@ -323,6 +385,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (b03bLiveOwned) b03bLiveQuarantined = true;
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
+                else B07bClearPreparedPacing(); // No worker launched: undo partial arm.
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 regressionJacobiSweeps = 0;
                 regressionTemporalProbe = false;
@@ -455,6 +518,7 @@ namespace AtmosphereOverhaul.RimWorld
                         wallPos.GetThingList(map).Single(t => t.Spawned && t.def.defName == "Wall").Destroy(DestroyMode.Vanish);
                     }
                 }
+                if (!neutral && FixtureRealJet) SpawnFixtureRealJet(f);
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
                 RefreshWallLeak();
                 ObserveNativeWallLeak("initial", 0);
@@ -807,6 +871,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);
             if (f.MultiDuctRoom) CaptureFixtureFan(cycle);
             if (fixtureScenario != "Default") CaptureAdvancedScenario(cycle);
+            if (FixtureRealJet) CaptureFixtureRealJet(cycle);
             var labels = f.Ports().ToDictionary(p => FixtureIndex(p.Value), p => p.Key);
             for (int g = 0; g < ductNetwork.Grilles.Length; g++)
             {
@@ -881,6 +946,106 @@ namespace AtmosphereOverhaul.RimWorld
             fixtureScenarioRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10}", cycle, Find.TickManager.TicksGame,
                 fixtureScenario, engine.IsSealedComponent(room) ? 1 : 0, engine.ComponentCellCount(room), open, net.Skies.Length, sky, q, net.NodeCount, net.ComponentCount));
         }
+        // 0009: one real shipped turbojet, without altering its Def, tick or rate law.
+        // Only the isolated prepared C replay enters here. West wall replacement
+        // preserves the 35-cell room and leaves the existing east duct untouched.
+        private void SpawnFixtureRealJet(RegressionFixture f)
+        {
+            var def = DefDatabase<ThingDef>.GetNamed("AO_Turbojet");
+            var props = def.GetCompProperties<CompProperties_PairedJet>();
+            if (props == null || def.size.x != 3 || def.size.z != 3 || props.inletSize.x != 1 || props.inletSize.z != 1
+                || props.inletOffset.x != 0 || props.inletOffset.z != -2 || props.outletSize.x != 3 || props.outletSize.z != 13
+                || props.outletOffset.x != 0 || props.outletOffset.z != 7)
+                throw new InvalidOperationException("Unexpected installed turbojet geometry.");
+            var center = FixturePosition(new RegressionFixture.Cell(1, 5));
+            var expectedWalls = new HashSet<IntVec3>(Enumerable.Range(4,3).Select(z => FixturePosition(new RegressionFixture.Cell(2,z))));
+            var actualBody = new HashSet<IntVec3>(GenAdj.OccupiedRect(center, Rot4.West, def.size));
+            var expectedBody = new HashSet<IntVec3>(Enumerable.Range(0,3).SelectMany(x => Enumerable.Range(4,3).Select(z => FixturePosition(new RegressionFixture.Cell(x,z)))));
+            if (!actualBody.SetEquals(expectedBody) || actualBody.Any(c => !c.InBounds(map)))
+                throw new InvalidOperationException("Real jet body outside expected footprint.");
+            var replace = new List<Thing>();
+            foreach (var c in actualBody)
+            {
+                if (expectedWalls.Contains(c))
+                {
+                    var old = c.GetThingList(map).Single(t => t.Spawned && t.def.defName == "Wall");
+                    replace.Add(old);
+                    if (c.GetThingList(map).Any(t => t != old && (t is Building || t is Pawn)))
+                        throw new InvalidOperationException("Real jet wall replacement is obstructed.");
+                }
+                else if (c.Impassable(map) || c.GetThingList(map).Any(t => t is Building || t is Pawn))
+                    throw new InvalidOperationException("Real jet exterior body is obstructed; no clearance edits allowed.");
+            }
+            foreach (var t in replace) t.Destroy(DestroyMode.Vanish);
+            fixtureRealJet = ThingMaker.MakeThing(def, def.MadeFromStuff ? DefDatabase<ThingDef>.GetNamed("Steel") : null);
+            GenSpawn.Spawn(fixtureRealJet, center, map, Rot4.West, WipeMode.Vanish);
+            if (fixtureRealJet is Building building && building.Faction != Faction.OfPlayer) building.SetFaction(Faction.OfPlayer);
+            var jet = fixtureRealJet.TryGetComp<CompPairedJet>();
+            var fuel = fixtureRealJet.TryGetComp<CompRefuelable>();
+            if (jet == null || fuel == null) throw new InvalidOperationException("Missing real jet components.");
+            fuel.Refuel(500f);
+            jet.SetPower(0.001f); // deliberately low-power transport compatibility control, not a full-power claim
+            fixtureJetWindowRows.Clear(); fixtureJetSourceRows.Clear();
+            fixtureJetSyncThermalRows.Clear();
+            fixtureJetSyncThermalRows.Add("cycle,gameTick,cell,temperatureC,moisture,storedGaugePa");
+            fixtureJetWindowRows.Add("cycle,gameTick,ownerId,centerX,centerZ,width,height,power,fuel,registered,prepared,sources,pumps,elapsedGameTicks,dt,acceleration,substeps,gasQueuePending,running,flamedOut");
+            fixtureJetSourceRows.Add("cycle,gameTick,index,inlet,outlet,commandCount,commandTicks,nominalVolumes,requestedRate,rate,head,sweptPerPa,pinInlet,pinOutlet,pinInletPressure,pinOutletPressure,footprint,weights,scaledVolumes,acceptedVolumes,acceptedWater,speed,dirX,dirZ,path");
+        }
+
+        private void CaptureFixtureRealJet(int cycle)
+        {
+            // Capture read-only synchronized room state before checking command ownership.
+            // Preserve the last completed solve even when its owner check fails.
+            int syncTick=Find.TickManager.TicksGame;
+            foreach(int c in autoFixture.DuctRoom.Select(FixtureIndex).OrderBy(i=>i))
+                fixtureJetSyncThermalRows.Add(string.Format(Inv,"{0},{1},{2},{3:R},{4:R},{5:R}",cycle,syncTick,c,
+                    engine.GetTemperature(c),engine.Moisture.Read[c],engine.StoredPressureAt(c)));
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-sync-thermal.csv"),fixtureJetSyncThermalRows);
+            if (fixtureRealJet == null || !fixtureRealJet.Spawned || fixtureRealJet.Map != map
+                || fixtureRealJet.Rotation != Rot4.West || !engine.CompressibleActive)
+                throw new InvalidOperationException("Real jet owner/pressure mode changed.");
+            var jet = fixtureRealJet.TryGetComp<CompPairedJet>();
+            var fuel = fixtureRealJet.TryGetComp<CompRefuelable>();
+            if (jet == null || fuel == null || jet.Power != 0.001f || airMovers.Any(m => m.Owner != fixtureRealJet))
+            {
+                var foreign=airMovers.Where(m=>m.Owner!=fixtureRealJet).Select(m=>
+                    "id="+m.Id+",key="+m.Key+",owner="+(m.Owner==null?"null":m.Owner.def.defName+":"+m.Owner.thingIDNumber)
+                    +",validUntil="+m.ValidUntilTick.ToString("R",Inv));
+                throw new InvalidOperationException("Unexpected real jet command/owner: cycle="+cycle+", tick="+syncTick
+                    +", jetMissing="+(jet==null)+", fuelMissing="+(fuel==null)+", expectedPower=0.001, actualPower="
+                    +(jet==null?"null":jet.Power.ToString("R",Inv))+", registered="+airMovers.Count
+                    +", foreign=["+string.Join(";",foreign)+"]");
+            }
+            int tick = Find.TickManager.TicksGame;
+            // Capture only after the actual worker and ordinary main-thread handoff.
+            // Pump state objects are retained in nozzlePumpStates after the engine clears its list.
+            int n = cycle == 0 ? 0 : nozzleSources.Count;
+            int pumps = cycle == 0 ? 0 : nozzlePumpStates.Count;
+            if (n != pumps) throw new InvalidOperationException("Real jet source/pump membership differs.");
+            fixtureJetWindowRows.Add(string.Format(Inv,"{0},{1},{2},{3},{4},{5},{6},{7:R},{8:R},{9},{10},{11},{12},{13},{14:R},{15:R},{16},{17},{18},{19}",
+                cycle,tick,fixtureRealJet.thingIDNumber,fixtureRealJet.Position.x,fixtureRealJet.Position.z,engine.Width,engine.Height,
+                jet.Power,fuel.Fuel,airMovers.Count,cycle==0?0:preparedAirMovers.Length,n,pumps,cycle==0?0:lastCompletedSimulationElapsedGameTicks,
+                settings.TimeStep,settings.PressureAccelerationScale,cycle==0?0:jetTransport.LastSubsteps,cycle==0?0:completedAirMoverTransfers.Count,
+                cycle>0&&jet.IsRunning?1:0,jet.FlamedOut?1:0));
+            for (int i=0; i<n; i++)
+            {
+                var s=nozzleSources[i]; var p=nozzlePumpStates[i];
+                if(s.Inlet!=p.Inlet || s.Outlet!=p.Outlet) throw new InvalidOperationException("Real jet source/pump endpoints differ.");
+                var commands=preparedAirMovers.Where(c=>c.Inlet==s.Inlet&&c.Outlet==s.Outlet&&c.Settings.ConditionExhaust).ToArray();
+                double ticks=0d,nominal=0d;
+                foreach(var c in commands) { ticks+=c.ElapsedTicks; nominal+=(double)c.Settings.CubicMetresPerTick*c.ElapsedTicks/c.Settings.AirColumnHeightMetres; }
+                string fp=p.InletCells==null?"":string.Join(";",p.InletCells);
+                string weights=p.InletWeights==null?"":string.Join(";",p.InletWeights.Select(v=>v.ToString("R",Inv)));
+                string path=s.Path==null?"":string.Join(";",s.Path);
+                fixtureJetSourceRows.Add(string.Format(Inv,"{0},{1},{2},{3},{4},{5},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12},{13},{14:R},{15:R},{16},{17},{18:R},{19:R},{20:R},{21:R},{22:R},{23:R},{24}",
+                    cycle,tick,i,p.Inlet,p.Outlet,commands.Length,ticks,nominal,p.Requested,p.Rate,p.Head,p.SweptPerPa,
+                    p.PinInlet?1:0,p.PinOutlet?1:0,p.PinInletPressure,p.PinOutletPressure,fp,weights,s.Volumes,s.AcceptedVolumes,s.AcceptedWater,s.Speed,s.Direction.x,s.Direction.y,path));
+            }
+            // Write the completed prefix now, so a later abort retains actual data.
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-window.csv"),fixtureJetWindowRows);
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-control.csv"),fixtureJetSourceRows);
+        }
+
         // Pressure-only manufactured nozzle. This exercises the actual native
         // edge/footprint solver and basis exclusion, NOT jet building power,
         // source transport, pinned-room mass transfer, or full thermodynamics.

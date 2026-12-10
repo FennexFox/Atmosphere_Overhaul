@@ -19,6 +19,13 @@ namespace AtmosphereOverhaul.Simulation
 
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
+            if (!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested && !B06Requested) return PrepareDuctsCore(net, settings);
+            // Begin before the first Native preparation write; publish only on success.
+            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings));
+        }
+
+        private bool PrepareDuctsCore(DuctNetwork net, LocalAtmosphereSettings settings)
+        {
             Ducts = null;
             if (net == null || !compressibleActive || !net.HasGrilles || StoredPressurePa == null) return false;
             float dt = Math.Max(1e-4f, settings.TimeStep);
@@ -38,10 +45,15 @@ namespace AtmosphereOverhaul.Simulation
             net.PrepareStep(StoredPressurePa, AmbientSurfacePressurePa, Temperature.Read, VelocityX.Read, VelocityZ.Read,
                 ObstacleMask, dt, paPerUnit, fPerQ, settings.AmbientTemperatureCelsius);
             if (net.Prepared) Ducts = net;
+            if (B05Requested && B05JetTrial) B05ObserveJetPreparedThermal(net);
             return Ducts != null;
         }
 
-        internal void ClearDucts() { Ducts = null; }
+        internal void ClearDucts() { AbandonDynamicPreparation(); Ducts = null; }
+
+        // Normal completion detaches the engine reference but retains the
+        // exact Record receipt until FinishDucts consumes it.
+        internal void DetachDuctsForFinish() { Ducts = null; }
 
         private void EnsureDuctScratch(int grilles)
         {
@@ -129,6 +141,30 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // B05c-0011: read-only diagnostic for the isolated v4-jet trial. Retire
+        // with fixture-only probes; no production thermal or cadence changes.
+        private int[] b05JetThermalCells;
+        private double[] b05JetPreparedT;
+        private double[] B05JetThermalField(Func<int,double> read)
+        {
+            var values=new double[b05JetThermalCells.Length];
+            for(int i=0;i<values.Length;i++) values[i]=read(b05JetThermalCells[i]);
+            return values;
+        }
+        private void B05ObserveJetPreparedThermal(DuctNetwork net)
+        {
+            b05JetThermalCells=null; b05JetPreparedT=null;
+            if(!net.Prepared || nozzlePumps.Count==0) return;
+            int inside=nozzlePumps[0].Inlet+4;
+            if(inside<0 || inside>=Size || enclosureOf==null) return;
+            int e=enclosureOf[inside];
+            if(e<=0 || enclosureCount[e]!=35) return;
+            b05JetThermalCells=new int[35];
+            Array.Copy(enclosureCells,enclosureStart[e],b05JetThermalCells,0,35);
+            Array.Sort(b05JetThermalCells);
+            b05JetPreparedT=B05JetThermalField(c=>Temperature.Read[c]);
+        }
+
         private readonly double[][] ductFields = new double[4][];
         private readonly double[][] ductSource = new double[4][], ductOut = new double[4][];
         private readonly double[] ductSkySource = new double[4];
@@ -142,6 +178,7 @@ namespace AtmosphereOverhaul.Simulation
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.FinishDucts))
             {
             if (net == null) return 0;
+            ConsumeDynamicFinish(net);
             net.FinishStep(AmbientSurfacePressurePa);
             if (!net.Recorded) return 0;
             double dt = net.LastDt;
@@ -167,6 +204,10 @@ namespace AtmosphereOverhaul.Simulation
             ductSkySource[1] = RelativeHumidityToAbsoluteVapor(ambientT, Mathf.Clamp01(settings.AmbientRelativeHumidity), settings);
             ductSkySource[2] = 0;
             ductSkySource[3] = settings.OxygenPercent;
+            bool b05Thermal = B05JetTrial && ReferenceEquals(net,b04PendingNetwork)
+                && b05JetThermalCells!=null && b05JetPreparedT!=null;
+            double[] b05BeforeDuct = b05Thermal ? B05JetThermalField(c=>Temperature.Read[c]) : null;
+            double[] b05NodeBefore = b05Thermal ? (double[])net.NodeT.Clone() : null;
             int substeps = net.Substeps(net.ChainQ, net.GrilleQ, net.NodeAmount, dt, net.SkyQ);
             if (B03bLiveOwned) B03bTransportBeforeAdvect(net, settings, dt, substeps);
             net.Advect(ductFields, 4, ductSource, ductOut, net.ChainQ, net.GrilleQ, net.NodeAmount, dt, substeps, net.SkyQ, ductSkySource);
@@ -174,11 +215,17 @@ namespace AtmosphereOverhaul.Simulation
 
             EnsureEnclosures();
             ductMeanCount = 0;
+            var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bDuctAuditOwner(this);
             for (int g = 0; g < m; g++)
             {
                 double q = net.GrilleQ[g];
                 int c = net.Grilles[g].Port;
-                if (q == 0 || (uint)c >= (uint)Size || ObstacleMask[c] <= 0f) continue;
+                if (q == 0 || (uint)c >= (uint)Size || ObstacleMask[c] <= 0f)
+                {
+                    if (b07bAudit != null)
+                        for (int k = 0; k < 2; k++) b07bAudit.B07bAuditThermal(g, k, false, ductSource[k][g], ductOut[k][g], 0, 0);
+                    continue;
+                }
                 double v = Math.Abs(q) * dt;
                 int encl = enclosureOf != null ? enclosureOf[c] : 0;
                 int meanSlot = encl > 0 ? DuctEnclosureMeans(encl) : -1;
@@ -188,7 +235,10 @@ namespace AtmosphereOverhaul.Simulation
                     double delta, target;
                     if (q < 0) { target = ductOut[k][g] / v; delta = v * (target - mean); }
                     else { target = mean; delta = v * (mean - DuctField(k, c)); }
-                    if (delta != 0) DuctSpread(c, encl, k, delta, target);
+                    double accepted = 0;
+                    bool audit = b07bAudit != null && k < 2;
+                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit, out accepted);
+                    if (audit) b07bAudit.B07bAuditThermal(g, k, true, ductSource[k][g], ductOut[k][g], delta, accepted);
                 }
                 touched?.Add(c);
             }
@@ -254,6 +304,21 @@ namespace AtmosphereOverhaul.Simulation
                 VelocityZ.Read[c] += impulse.y;
             }
             net.Publish();
+            if(b05Thermal)
+            {
+                var b=B04Header("ao.b04.jet-thermal.v1",b04PendingOrdinal).Append(",\"generation\":").Append(b04PendingGeneration);
+                B04IntArray(b,"cells",b05JetThermalCells);
+                B04DoubleArray(b,"preparedT",b05JetPreparedT);
+                B04DoubleArray(b,"beforeDuctT",b05BeforeDuct);
+                B04DoubleArray(b,"afterDuctT",B05JetThermalField(c=>Temperature.Read[c]));
+                B04DoubleArray(b,"nodeBeforeT",b05NodeBefore); B04DoubleArray(b,"nodeAfterT",net.NodeT);
+                B04Vector(b,"portCells",m,g=>net.Grilles[g].Port);
+                B04Vector(b,"sourceT",m,g=>ductSource[0][g]); B04Vector(b,"outTemperatureContent",m,g=>ductOut[0][g]);
+                B04Vector(b,"grilleQ",m,g=>net.GrilleQ[g]); B04Number(b,"dt",dt);
+                B04Number(b,"ambientT",ambientT);
+                GuardedWriteEvidence(B04Path("jet-thermal",b04PendingOrdinal),b.Append('}').ToString());
+                b05JetThermalCells=null; b05JetPreparedT=null;
+            }
             return substeps;
             }
         }
@@ -321,8 +386,9 @@ namespace AtmosphereOverhaul.Simulation
             return slot;
         }
 
-                private void DuctSpread(int c, int encl, int k, double content, double target)
+                private void DuctSpread(int c, int encl, int k, double content, double target, bool audit, out double accepted)
         {
+            accepted = 0;
             if (ductSpreadQueue == null || ductSpreadQueue.Length != Size) { ductSpreadQueue = new int[Size]; ductSpreadStamp = new int[Size]; ductSpreadMark = 0; }
             if (++ductSpreadMark == int.MaxValue) { Array.Clear(ductSpreadStamp, 0, Size); ductSpreadMark = 1; }
             int head = 0, tail = 0;
@@ -334,7 +400,12 @@ namespace AtmosphereOverhaul.Simulation
                 double a = DuctCellAmount(i), x = DuctField(k, i);
                 double room = a * (target - x);
                 double take = remaining > 0 ? Math.Min(remaining, Math.Max(0, room)) : Math.Max(remaining, Math.Min(0, room));
-                if (take != 0) { DuctSetField(k, i, x + take / a); remaining -= take; }
+                if (take != 0)
+                {
+                    DuctSetField(k, i, x + take / a);
+                    if (audit) accepted += a * (DuctField(k, i) - x);
+                    remaining -= take;
+                }
                 if (tail >= DuctSpreadCells) continue;
                 int xx = i % Width, zz = i / Width;
                 if (xx + 1 < Width) DuctSpreadVisit(i + 1, FaceOpenX[i], encl, ref tail);
@@ -349,7 +420,9 @@ namespace AtmosphereOverhaul.Simulation
             for (int n = 0; n < count; n++)
             {
                 int i = enclosureCells[start + n];
-                DuctSetField(k, i, DuctField(k, i) + remaining / w);
+                double before = DuctField(k, i);
+                DuctSetField(k, i, before + remaining / w);
+                if (audit) accepted += DuctCellAmount(i) * (DuctField(k, i) - before);
             }
         }
 

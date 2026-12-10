@@ -1,0 +1,13 @@
+# PR #4 — queued evidence and gas publication boundary
+
+Review-0005 PASS: 102/102 manifest, 28/28 postimages, Python 899 PASS / 2 SKIP, five Managed suites, B06Projection expected stop and Legacy Jet 40/40. RW17 MVID `faba266e-5bce-470e-82b8-8c6d3dbcedff`. PR comment 7573166237 records scope and limits.
+
+## Disposition and scope
+
+Two non-inline findings describe the same failure after `PendingGas.Add`: a receipt exception leaves the matching affine pending marker and interrupts worker finalization; an unpaced collector may drain a failed cycle's published gas batch. Their proposed fixes (finish and drain vs withhold the batch) conflict. Adopt fail-closed **isolated evidence handoff**, not a production transaction. Once FinishDucts has completed, write the two applicable receipts before making this exact gas record visible. No filesystem I/O under GasLock; normal no-observer path keeps its direct Add. The `enqueue` receipt is now a staged intent until Add succeeds; completed run status and drain evidence remain necessary. A failed attempt may retain partial receipts, but cannot be certified complete. A failed receipt never publishes this gas record and never removes older independent records. Retire only the matching affine handoff marker on success or failure, even if the earlier accounting receipt throws. Do not swallow/retry the original exception or claim pressure/thermal rollback.
+
+The existing worker-fault/failed-cycle disposition remains; do not force snapshot publication or further physical finalization after a failed evidence handoff. This deliberately does not implement the review's suggestion to finish the cycle despite the failed write: publishing a pressure/thermal snapshot while its gas batch is withheld would not establish a completed physical cycle. This is not general recovery, nor a change to gas drain after a separate already-published batch fails. Previously accepted batches remain intact. Paced quarantine and unpaced failed-run handling remain unchanged.
+
+## Verification
+
+Source-linked Managed `EvidenceQueuePublication` tests receipt failure, successful order, publication failure, original exception identity, marker retirement, and preservation of an older queue entry. Python checks actual runtime wiring; use UTF-8 explicitly. Native replay: existing unpaced R11Open 40 cycles, and previously approved paced v13 tracer single cycle; both pressure reference gates and successful Record/queue evidence must pass. No new pressure exploration, actual native I/O fault injection, numerical limits or physical approval. Remaining review-body findings still open. Legacy default; Integrated A/B and generalized R01 OPEN; physical HOLD; Phase D NOT RUN; Phase 4 BLOCKED. No commit/push.

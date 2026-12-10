@@ -34,14 +34,14 @@ namespace AtmosphereOverhaul.Simulation
             internal int Width, Height;
             internal float[] Mask, X, Z, Alpha, Beta, Pn, Rhs, Omega;
             internal float JacobiWeight;
-            internal int[] Ports, GrilleComponents;
+            internal int[] Ports, GrilleComponents, AdditionalBlockCells;
             internal bool[] GrilleOpen;
             internal double[,] Y;
             internal double[] F0;
             internal int[][] Groups;
             internal long AirStamp, DuctPrepareSerial;
             internal double PaPerUnit, FPerQ, PressureLimitPa, FlowLimitQ;
-            internal bool CertifyCombinedDominance;
+            internal bool CertifyCombinedDominance, DiscardPortStoreFloorTrial;
         }
 
         private Snapshot current;
@@ -52,11 +52,15 @@ namespace AtmosphereOverhaul.Simulation
             if (!ok) throw new InvalidOperationException("DynamicOperatorEpoch: " + reason);
         }
         private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
-        private static float[] Floats(float[] a, int n, string name)
+        private static float[] Floats(float[] a, int n, string name, bool detach)
         {
             Need(a != null && a.Length == n, name + " shape");
-            var copy = (float[])a.Clone();
-            foreach (float v in copy) Need(Finite(v), name + " nonfinite");
+            var copy = detach ? (float[])a.Clone() : a;
+            // Construct the diagnostic only on failure. The successful scan
+            // still checks every value, in order. The non-detached view
+            // is only used synchronously by RequireCurrent under single ownership.
+            foreach (float v in copy)
+                if (!Finite(v)) Need(false, name + " nonfinite");
             return copy;
         }
         private static T[] Copy<T>(T[] a, int n, string name)
@@ -64,7 +68,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(a != null && a.Length == n, name + " shape");
             return (T[])a.Clone();
         }
-        private static Snapshot Capture(GuardedPortBlock.Input a, Topology t)
+        private static Snapshot Capture(GuardedPortBlock.Input a, Topology t, bool detachFloats = true)
         {
             Need(a != null && t != null && a.Width >= 3 && a.Height >= 3 &&
                  (long)a.Width * a.Height <= GuardedPortBlock.MaxCells, "grid shape");
@@ -74,22 +78,29 @@ namespace AtmosphereOverhaul.Simulation
             Need(GuardedPortBlock.ValidJacobiWeight(a), "invalid Jacobi weight");
             var s = new Snapshot {
                 Width = a.Width, Height = a.Height,
-                Mask = Floats(a.Mask, n, "mask"), X = Floats(a.X, n, "X"), Z = Floats(a.Z, n, "Z"),
-                Alpha = Floats(a.Alpha, n, "alpha"), Beta = Floats(a.Beta, n, "beta"),
-                Pn = Floats(a.Pn, n, "pn"), Rhs = Floats(a.Rhs, n, "rhs"),
-                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega"), JacobiWeight = a.JacobiWeight,
+                Mask = Floats(a.Mask, n, "mask", detachFloats), X = Floats(a.X, n, "X", detachFloats), Z = Floats(a.Z, n, "Z", detachFloats),
+                Alpha = Floats(a.Alpha, n, "alpha", detachFloats), Beta = Floats(a.Beta, n, "beta", detachFloats),
+                Pn = Floats(a.Pn, n, "pn", detachFloats), Rhs = Floats(a.Rhs, n, "rhs", detachFloats),
+                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega", detachFloats), JacobiWeight = a.JacobiWeight,
                 Ports = Copy(a.Ports, m, "ports"), Y = (double[,])a.Y.Clone(), F0 = Copy(a.F0, m, "F0"),
                 GrilleComponents = Copy(t.GrilleComponents, m, "grille components"),
                 GrilleOpen = Copy(t.GrilleOpen, m, "grille open"),
                 AirStamp = t.AirStamp, DuctPrepareSerial = t.DuctPrepareSerial,
                 PaPerUnit = a.PaPerUnit, FPerQ = a.FPerQ, PressureLimitPa = a.PressureLimitPa,
-                FlowLimitQ = a.FlowLimitQ, CertifyCombinedDominance = a.CertifyCombinedDominance
+                FlowLimitQ = a.FlowLimitQ, CertifyCombinedDominance = a.CertifyCombinedDominance,
+                DiscardPortStoreFloorTrial = a.DiscardPortStoreFloorTrial
             };
             foreach (int p in s.Ports) Need(p >= 0 && p < n, "port index");
             foreach (double v in s.Y) Need(Finite(v), "Y nonfinite");
             foreach (double v in s.F0) Need(Finite(v), "F0 nonfinite");
             foreach (double v in new[] { s.PaPerUnit, s.FPerQ, s.PressureLimitPa, s.FlowLimitQ })
                 Need(Finite(v) && v > 0, "scale/limit");
+            if (a.AdditionalBlockCells != null)
+            {
+                Need(a.AdditionalBlockCells.Length > 0 && a.AdditionalBlockCells.Length <= GuardedPortBlock.MaxBlockCells, "block support shape");
+                s.AdditionalBlockCells = (int[])a.AdditionalBlockCells.Clone();
+                foreach (int c in s.AdditionalBlockCells) Need(c >= 0 && c < n, "block cell index");
+            }
             if (a.CoarseGroups != null)
             {
                 s.Groups = new int[a.CoarseGroups.Length][];
@@ -135,12 +146,13 @@ namespace AtmosphereOverhaul.Simulation
                 c |= Change.Atmosphere;
             if (!Same(a.Pn,b.Pn) || !Same(a.Rhs,b.Rhs)) c |= Change.Rhs;
             if (!Same(a.Ports,b.Ports) || !SameMatrix(a.Y,b.Y) || !Same(a.F0,b.F0)) c |= Change.Response;
-            if (!SameGroups(a.Groups,b.Groups)) c |= Change.Support;
+            if (!SameGroups(a.Groups,b.Groups) || !Same(a.AdditionalBlockCells,b.AdditionalBlockCells)) c |= Change.Support;
             if (a.AirStamp != b.AirStamp || a.DuctPrepareSerial != b.DuctPrepareSerial ||
                 !Same(a.GrilleComponents,b.GrilleComponents) || !Same(a.GrilleOpen,b.GrilleOpen)) c |= Change.Topology;
             if (!Same(a.Omega,b.Omega) || a.JacobiWeight != b.JacobiWeight) c |= Change.Relaxation;
             if (a.PaPerUnit != b.PaPerUnit || a.FPerQ != b.FPerQ || a.PressureLimitPa != b.PressureLimitPa ||
-                a.FlowLimitQ != b.FlowLimitQ || a.CertifyCombinedDominance != b.CertifyCombinedDominance) c |= Change.Configuration;
+                a.FlowLimitQ != b.FlowLimitQ || a.CertifyCombinedDominance != b.CertifyCombinedDominance ||
+                a.DiscardPortStoreFloorTrial != b.DiscardPortStoreFloorTrial) c |= Change.Configuration;
             return c;
         }
 
@@ -165,7 +177,10 @@ namespace AtmosphereOverhaul.Simulation
         internal void RequireCurrent(Lease lease, GuardedPortBlock.Input a, Topology t)
         {
             Need(lease != null && ReferenceEquals(lease,Current), "stale lease");
-            Need(Difference(current,Capture(a,t)) == Change.None, "unobserved operator change");
+            // Never publish this temporary view. Observe still captures detached
+            // arrays before installing a lease. No mutation is permitted during
+            // validation/comparison (existing single-owner transaction contract).
+            Need(Difference(current,Capture(a,t,detachFloats:false)) == Change.None, "unobserved operator change");
         }
 
         // Diagnostic for the BeginChoke/EnsureChokeCandidates reset hypothesis.
@@ -179,7 +194,8 @@ namespace AtmosphereOverhaul.Simulation
             {
                 float b = basis[i], m = multiplier[i], r = represented[i];
                 Need(Finite(b) && b >= 0 && Finite(m) && m >= 0 && m <= 1 && Finite(r), "choke coefficient");
-                Need(r == b * m, "choke representation mismatch at " + i);
+                // Do not construct an indexed diagnostic on successful rows.
+                if (r != b * m) Need(false, "choke representation mismatch at " + i);
             }
         }
     }

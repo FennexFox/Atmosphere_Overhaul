@@ -1,6 +1,8 @@
 # B04 standalone agent handoff — after B03b closure
 
-Date: 2026-12-08. This is the authoritative next-agent entry guide. No prior
+> Historical B04 entry contract, superseded for current work by [59 — B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). The old branch and commands below are historical replay instructions only.
+
+Date: 2026-12-08. This was the B04 entry guide at that checkpoint. No prior
 chat, patch download or earlier experimental next-action instruction is needed
 to understand the retained implementation. Raw evidence ZIPs are external
 archives; obtain the identified files if independent historical replay is

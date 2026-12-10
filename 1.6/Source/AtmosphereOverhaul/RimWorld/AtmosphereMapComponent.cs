@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AtmosphereOverhaul.Gases;
+using AtmosphereOverhaul.Debugging;
 using RimWorld;
 using AtmosphereOverhaul.Simulation;
 using AtmosphereOverhaul.Simulation.Global;
@@ -301,7 +302,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapComponentTick()
         {
-            if (b03bLiveQuarantined) { Find.TickManager?.Pause(); return; }
+            if (b03bLiveQuarantined || b07bQuarantined) { Find.TickManager?.Pause(); return; }
             if (b03bLiveOwned && simulationTask != null)
             {
                 CompleteFinishedSimulation();
@@ -309,10 +310,15 @@ namespace AtmosphereOverhaul.RimWorld
                 return;
             }
             EnsureEngine();
-            gasManager.CompleteScheduledBatchIfReady();
-            gasManager.TickWorkers(engine);
-            CompleteFinishedPatchSimulation();
-            CompleteFinishedSimulation();
+            // Either gas drain can throw after a partial storage mutation:
+            // CompleteScheduledBatchIfReady and CompleteFinishedSimulation.
+            // Only the paced harness quarantines on collection failure; normal
+            // gameplay keeps its existing exception and collection behavior.
+            if (b07bPaced)
+            {
+                if (!PacedRegressionBoundary.TryCollect(CollectFinishedTasks, B07bCollectionFailed)) return;
+            }
+            else CollectFinishedTasks();
             if (regressionOwner != null && RegressionAfterSynchronization()) return;
 
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
@@ -381,8 +387,21 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        private void CollectFinishedTasks()
+        {
+            gasManager.CompleteScheduledBatchIfReady();
+            gasManager.TickWorkers(engine);
+            CompleteFinishedPatchSimulation();
+            CompleteFinishedSimulation();
+        }
+
         public override void MapComponentUpdate()
         {
+            if (b07bQuarantined)
+            {
+                B07bFinishQuarantineIfSettled();
+                return;
+            }
             TryAutoRegression();
         }
 
@@ -417,6 +436,9 @@ namespace AtmosphereOverhaul.RimWorld
                 try { patchSimulationTask.Wait(250); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Temporal patch task ended during map removal: " + ex); }
             }
+            // Finish only after the existing bounded waits. If still live, the
+            // isolated process remains quarantined; never force a join/export.
+            B07bFinishQuarantineIfSettled();
         }
 
         public void RebuildObstacleMask()
@@ -2375,6 +2397,7 @@ namespace AtmosphereOverhaul.RimWorld
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;
             PrepareLocalForcings(synchronizationTick);
             PrepareDuctLaunch();
+            B07bCapturePreparedAmbient();
             simulationTask = Task.Factory.StartNew(() =>
             {
                 try
@@ -2392,14 +2415,22 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         else
                         {
+                            B07bAuditSources("prepared");
+                            B07bAuditUse("ground", elapsedTicksForCycle, sunPowerForCycle);
                             engine.ApplyGroundEnergy(pendingTemperatureDeltas, pendingMoistureDeltas, settings, sunPowerForCycle);
+                            B07bAuditSources("afterGround");
                             LocalForcing.BeforeStep(engine, preparedBeams, preparedBeamCount, pendingTemperatureDeltas, elapsedTicksForCycle);
+                            B07bAuditSources("afterForcing");
                             temporalPatchManager.ExcludeOwnedSources(pendingTemperatureDeltas,
                                 pendingMoistureDeltas, pendingDivergenceDeltas,
                                 pendingExplosionVelocityX, pendingExplosionVelocityZ);
+                            B07bAuditSources("appliedInput");
+                            B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
+                            B07bAuditState("beforeSources");
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);
                             engine.ApplyDivergenceDeltas(pendingDivergenceDeltas);
+                            B07bAuditState("afterSources");
                             if (temporalPatchManager.Active)
                             {
                                 engine.AdvanceProvisional(settings);
@@ -2424,11 +2455,16 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyFixtureNozzleUnsafe();
                                 if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
+                                B07bAuditUse("projection", elapsedTicksForCycle, sunPowerForCycle);
                                 engine.ProjectAndFinalize(settings);
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
+                                B07bAuditState("beforeWall");
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
+                                B07bAuditState("afterWall");
                                 CompleteJetTransportUnsafe(settings);
+                                B07bAuditState("beforeDuct");
                                 CompleteDuctStepUnsafe(settings);
+                                B07bAuditState("afterDuct");
                                 if (b03bLiveOwned) B03bTransportWorkerFinished();
                             }
                         }
@@ -2511,7 +2547,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void CompleteFinishedSimulation()
         {
-            if (simulationTask == null || !simulationTask.IsCompleted)
+            if (b07bQuarantined || simulationTask == null || !simulationTask.IsCompleted)
             {
                 return;
             }

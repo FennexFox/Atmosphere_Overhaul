@@ -19,6 +19,419 @@ namespace AtmosphereOverhaul.RimWorld
         private RegressionRun regressionRun;
         private bool regressionLastCycleSucceeded;
 
+        // Isolated bounded pacing trials only. DoSingleTick is withheld, not blocked on
+        // a worker. No simulation handle is consumed or replaced here.
+        private bool b07bPaced;
+        private static bool b07bQuarantined;
+        private int b07bLaunchTick = -1, b07bSynced;
+        private long b07bHoldStarted;
+        private string b07bPacingDirectory;
+        private Exception b07bQuarantineFailure;
+        private string b07bQuarantineStage;
+
+        private static string B07bRequest(string key)
+        { return Environment.GetEnvironmentVariable("AO_REGRESSION_" + key) ?? ""; }
+
+        private static AffineRegressionRequest B05RegressionRequest => AffineRegressionRequest.Parse(
+            B07bRequest("B05_AFFINE"), B07bRequest("B09_TRACER"), B07bRequest("B09_TRACER_REPEAT"));
+
+        private static void B07bNeed(bool ok, string reason)
+        { if (!ok) throw new InvalidOperationException("B07b pacing: " + reason); }
+
+        // Selected R10 accounting, only after the authenticated PreTickV1 arm.
+        // Raw array digests use little-endian IEEE binary32 in map-index order.
+        private int[][] b07bAuditRegions;
+        private DuctGasStep b07bAuditQueued;
+        private bool b07bAuditEnabled, b07bAuditDrained, b07bAuditCycle;
+        private bool b09TracerArmed, b09TracerSeeded;
+        internal bool B09TracerArmed => b09TracerArmed;
+        internal bool B09TracerRepeat => b09TracerArmed && B05RegressionRequest.Repeat;
+        internal bool B09TracerSeedPending => b09TracerArmed && !b09TracerSeeded;
+        private static readonly string[] B07bAuditRegionNames = { "ductRoom", "A", "B", "corridor" };
+        private int[] B07bAuditIndices(IEnumerable<RegressionFixture.Cell> cells)
+        {
+            var indices = new List<int>();
+            foreach (var cell in cells) indices.Add(FixtureIndex(cell));
+            indices.Sort();
+            B07bNeed(indices.Count > 0, "empty accounting region");
+            return indices.ToArray();
+        }
+        private void B07bInitAccounting()
+        {
+            B07bNeed(BitConverter.IsLittleEndian, "accounting requires little endian");
+            b07bAuditRegions = new[] { B07bAuditIndices(autoFixture.DuctRoom), B07bAuditIndices(autoFixture.A),
+                B07bAuditIndices(autoFixture.B), B07bAuditIndices(autoFixture.Corridor) };
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-sources.csv"),
+                "cycle,launchTick,stage,field,sha256,cells,total,ductRoom,A,B,corridor\n");
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-state.csv"),
+                "cycle,launchTick,stage,region,cells,gaugePaSum,tempCSum,moistureSum\n");
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-use.csv"),
+                "cycle,launchTick,stage,elapsedTicks,dt,ambientPa,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pressureAcceleration,sunPower,beamCount,shaftCount,airMoverCount\n");
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-queue.csv"),
+                "cycle,launchTick,stage,port,dt,substeps,standardFlow,portAbsPa,nodeAmountSum,speciesCount\n");
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-thermal.csv"),
+                "cycle,launchTick,port,field,eligible,sourceValue,outContent,proposedContent,acceptedContent\n");
+            File.WriteAllText(Path.Combine(b07bPacingDirectory, "b07b-gas.csv"),
+                "cycle,launchTick,stage,species64,port,cell,requested,before,after\n");
+        }
+        private void B07bAuditRow(string file, string format, params object[] values)
+        {
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, file),
+                (b07bSynced + 1).ToString(CultureInfo.InvariantCulture) + "," + b07bLaunchTick.ToString(CultureInfo.InvariantCulture)
+                + "," + string.Format(CultureInfo.InvariantCulture, format, values) + "\n");
+        }
+        private static void B07bAuditFinite(double value)
+        { B07bNeed(!double.IsNaN(value) && !double.IsInfinity(value), "nonfinite accounting value"); }
+        private void B07bAuditArray(string stage, string field, float[] values)
+        {
+            B07bNeed(values != null && values.Length == engine.Size, "source array shape");
+            double total = 0;
+            foreach (float value in values) { B07bAuditFinite(value); total += value; }
+            var bytes = new byte[checked(values.Length * sizeof(float))];
+            Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
+            string digest;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                digest = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            var sums = new double[4];
+            for (int r = 0; r < sums.Length; r++) foreach (int i in b07bAuditRegions[r]) sums[r] += values[i];
+            B07bAuditRow("b07b-sources.csv", "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R}",
+                stage, field, digest, values.Length, total, sums[0], sums[1], sums[2], sums[3]);
+        }
+        private void B07bAuditSources(string stage)
+        {
+            if (!b07bAuditCycle) return;
+            B07bAuditArray(stage, "temperature", pendingTemperatureDeltas);
+            B07bAuditArray(stage, "moisture", pendingMoistureDeltas);
+            B07bAuditArray(stage, "divergence", pendingDivergenceDeltas);
+        }
+        private void B07bAuditState(string stage)
+        {
+            if (!b07bAuditCycle) return;
+            for (int r = 0; r < b07bAuditRegions.Length; r++)
+            {
+                double p = 0, t = 0, m = 0;
+                foreach (int i in b07bAuditRegions[r])
+                {
+                    double pi = engine.StoredPressureAt(i), ti = engine.Temperature.Read[i], mi = engine.Moisture.Read[i];
+                    B07bAuditFinite(pi); B07bAuditFinite(ti); B07bAuditFinite(mi);
+                    p += pi; t += ti; m += mi;
+                }
+                B07bAuditRow("b07b-state.csv", "{0},{1},{2},{3:R},{4:R},{5:R}", stage, B07bAuditRegionNames[r],
+                    b07bAuditRegions[r].Length, p, t, m);
+            }
+        }
+        private void B07bAuditUse(string stage, int elapsed, float sun)
+        {
+            if (!b07bAuditCycle) return;
+            B07bAuditRow("b07b-use.csv", "{0},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10},{11},{12}",
+                stage, elapsed, settings.TimeStep, engine.AmbientSurfacePressurePa, settings.AmbientTemperatureCelsius,
+                settings.AmbientRelativeHumidity, settings.AmbientWindSpeed, settings.AmbientWindNorthSpeed,
+                settings.PressureAccelerationScale, sun, preparedBeamCount, preparedShaftCount, preparedAirMovers.Length);
+        }
+        private void B07bAuditQueue(string stage, DuctGasStep step, int speciesCount)
+        {
+            B07bNeed(step != null && step.GrilleQ.Length == 2 && step.PortAbs.Length == 2 && step.Dt > 0 && step.Substeps > 0,
+                "unexpected queue shape");
+            double amount = 0;
+            foreach (double value in step.Amount) { B07bAuditFinite(value); amount += value; }
+            for (int g = 0; g < step.GrilleQ.Length; g++)
+                B07bAuditRow("b07b-queue.csv", "{0},{1},{2:R},{3},{4:R},{5:R},{6:R},{7}", stage, g,
+                    step.Dt, step.Substeps, step.GrilleQ[g], step.PortAbs[g], amount, speciesCount);
+        }
+        private void B07bAuditEnqueue(DuctGasStep step)
+        {
+            if (!b07bAuditCycle) return;
+            B07bNeed(b07bAuditQueued == null && !b07bAuditDrained, "duplicate queue publication");
+            B07bAuditQueue("enqueue", step, -1);
+            b07bAuditQueued = step;
+        }
+        internal static AtmosphereMapComponent B07bDuctAuditOwner(LocalAtmosphereEngine candidate)
+        {
+            var owner = regressionOwner;
+            if (owner == null || !owner.b07bAuditCycle) return null;
+            B07bNeed(ReferenceEquals(owner.engine, candidate), "duct engine identity");
+            return owner;
+        }
+        internal void B07bAuditThermal(int port, int field, bool eligible, double source, double output,
+            double proposed, double accepted)
+        {
+            B07bAuditFinite(source); B07bAuditFinite(output); B07bAuditFinite(proposed); B07bAuditFinite(accepted);
+            B07bAuditRow("b07b-thermal.csv", "{0},{1},{2},{3:R},{4:R},{5:R},{6:R}", port, field == 0 ? "temperature" : "moisture",
+                eligible ? 1 : 0, source, output, proposed, accepted);
+        }
+        internal static AtmosphereMapComponent B07bGasAuditOwner(AtmosphereOverhaul.Gases.AtmosphereGasManager manager)
+        {
+            var owner = regressionOwner;
+            if (owner == null || !owner.b07bAuditCycle) return null;
+            B07bNeed(ReferenceEquals(owner.gasManager, manager), "gas manager identity");
+            return owner;
+        }
+        internal void B07bAuditDrain(DuctGasStep step, bool completed, int speciesCount)
+        {
+            B07bNeed(ReferenceEquals(step, b07bAuditQueued) && !b07bAuditDrained, "queue identity or duplicate drain");
+            B07bAuditQueue(completed ? "drained" : "drainBegin", step, speciesCount);
+            if (completed) b07bAuditDrained = true;
+        }
+        internal void B07bAuditGas(DuctGasStep step, string stage, string species, int port, int cell,
+            double requested, float before, float after)
+        {
+            B07bNeed(ReferenceEquals(step, b07bAuditQueued) && !b07bAuditDrained, "gas write outside matching queue");
+            B07bAuditFinite(requested); B07bAuditFinite(before); B07bAuditFinite(after);
+            B07bAuditRow("b07b-gas.csv", "{0},{1},{2},{3},{4:R},{5:R},{6:R}", stage,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(species)), port, cell, requested, before, after);
+        }
+
+        // Bounded tracer control only, attached to the already authenticated queue.
+        internal void B09TracerReceipt(DuctGasStep step, string stage, int index, int cell, params double[] values)
+        {
+            B07bNeed(b09TracerArmed && b07bAuditCycle && ReferenceEquals(step, b07bAuditQueued)
+                && !b07bAuditDrained && (b07bSynced == 0 || B09TracerRepeat) && values.Length == 8, "tracer receipt scope");
+            foreach (double v in values) B07bAuditFinite(v);
+            B07bAuditRow("b09-tracer.csv", "{0},{1},{2},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R}",
+                stage, index, cell, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
+        }
+        internal void B09TracerSeedOnce(DuctGasStep step)
+        {
+            B07bNeed(b09TracerArmed && b07bAuditCycle && ReferenceEquals(step, b07bAuditQueued)
+                && !b07bAuditDrained && b07bSynced == 0 && !b09TracerSeeded, "tracer seed scope");
+            b09TracerSeeded = true;
+        }
+
+        private void B07bPreparePacing(string directory, bool replay, ExperimentalDuctSolverMode solver,
+            LocalAtmosphereProfileMode profile, int warmup, int measure)
+        {
+            string request = B07bRequest("B07B_PACING");
+            string accounting = B07bRequest("B07B_ACCOUNTING");
+            var b05 = B05RegressionRequest;
+            bool tracer = b05.Tracer;
+            bool highSeedTracer = b05.IsHighSeedTracer;
+            bool tracerRepeat = b05.Repeat;
+            B07bNeed(!tracerRepeat || (highSeedTracer && tracer), "repeat tracer scope");
+            B07bNeed(!highSeedTracer || tracer, "high seed tracer requires tracer flag");
+            B07bNeed(!tracer || (request == "PreTickV1" && accounting == "SelectedV1" && b05.IsRecordEnvelope && measure == (tracerRepeat ? 40 : 1)), "tracer request scope");
+            B07bNeed(accounting == "" || accounting == "Off" || (accounting == "SelectedV1" && request == "PreTickV1"), "unsupported accounting request");
+            if (request == "" || request == "Off") return;
+            bool affine = solver == ExperimentalDuctSolverMode.RhsOnly;
+            bool jet = fixtureScenario == "R12Jet";
+            bool r01Record = b05.IsRecordEnvelope;
+            bool r01Initialization = b05.IsInitialization;
+            bool r01Transport = b05.IsTransport;
+            B07bNeed(!r01Transport || (affine && fixtureScenario == "R10" && autoFixture.Name == "C"
+                && (r01Record ? accounting == "SelectedV1" : (accounting == "" || accounting == "Off"))), "R01 pacing scope");
+            bool fanLongCandidate = fixtureScenario == "Default" && autoFixture.Name == "B"
+                && B07bRequest("B04_AFFINE") == "v3-b06-vent" && B07bRequest("B04_ARM") == "FanLong";
+            // Only the exact ordinary FanLong controls, not another affine protocol.
+            bool fanLongControl = fixtureScenario == "Default" && autoFixture.Name == "B"
+                && (solver == ExperimentalDuctSolverMode.Legacy || solver == ExperimentalDuctSolverMode.CoupledCoarse)
+                && B07bRequest("B04_AFFINE") == "" && B07bRequest("B04_ARM") == "";
+            bool fanLong = fanLongCandidate || fanLongControl;
+            B07bNeed(!fanLong || ((!fanLongCandidate || affine) && (accounting == "" || accounting == "Off")), "FanLong pacing excludes SelectedV1");
+            B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
+            B07bNeed(request == "PreTickV1" && replay && RegressionAutoload.ReplayLoadReturned
+                && B07bRequest("OPERATION") == "run" && (fanLong || (autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)))
+                && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
+                && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
+                && autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200) && autoFixture.LobePressureDifferencePa == 200
+                && string.Equals(B07bRequest("BASE_SHA256"), fanLong ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
+                && b05.Kind == (affine && !fanLong ? (jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
+                && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
+                && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
+                && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
+                && B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0"
+                && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
+                && B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1"
+                && regressionJacobiSweeps == 0 && B07bRequest("STIFFNESS_DIVISOR") == "0"
+                && !b03bLiveOwned && !regressionTemporalProbe && !temporalPatchManager.Active
+                && !temporalPatchManager.UseGlobalSubcycling, "unsupported replay request");
+            foreach (string flag in new[] { "TEMPORAL_PROBE", "FROZEN_PRESSURE", "FROZEN_COUPLED", "FROZEN_POST_SMOOTH",
+                "FROZEN_TERMINAL_PROJECTION", "ATMOSPHERIC_CORRECTION", "VENT_TRANSITION", "MULTI_AGGREGATE", "E4_TIMING",
+                "C_BASE_SWEEP", "GUARDED_PORT", "B03B_OBSERVE", "B03B_MANUFACTURED", "B03B_LIVE", "B03B_TRANSPORT",
+                "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT", "B06_AGGREGATE_OVERFLOW" })
+                B07bNeed(B07bRequest(flag) == "0", "conflicting flag " + flag);
+            B07bNeed(fanLongCandidate || (B07bRequest("B04_AFFINE") == "" && B07bRequest("B04_ARM") == ""), "conflicting affine protocol");
+            foreach (string flag in new[] { "B04_FAULT", "B04_CONTROL_ROWS", "B06_PROJECTION", "B05_JET_FAULT" })
+                B07bNeed(B07bRequest(flag) == "", "conflicting protocol " + flag);
+            B07bNeed(simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
+                && !gasManager.HasPendingDuctGas && regressionOwner == null, "nonidle arm");
+            B07bCheckPacingSettings();
+            b07bPacingDirectory = directory;
+            File.WriteAllText(Path.Combine(directory, "b07b-ticks.csv"),
+                "beforeTick,localCompleted,gasCompleted,pendingDuctGas,holdMs\n");
+            File.WriteAllText(Path.Combine(directory, "b07b-cycles.csv"),
+                "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
+            b07bAuditEnabled = accounting == "SelectedV1";
+            if (b07bAuditEnabled) B07bInitAccounting();
+            b09TracerArmed = tracer;
+            b09TracerSeeded = false;
+            if (tracer) File.WriteAllText(Path.Combine(directory, "b09-tracer.csv"),
+                "cycle,launchTick,stage,index,cell,a,b,c,d,e,f,g,h\n");
+            // Exact isolated paced Legacy Jet only; no new production setting.
+            if (jet && solver == ExperimentalDuctSolverMode.Legacy)
+                engine.B07bEnableLegacyJetRateAudit(directory);
+            b07bPaced = true;
+        }
+
+        // Called only before ownership is published (idle arm failure), or
+        // by settled FinishRegression under engineLock. Keep evidence files.
+        private void B07bClearPreparedPacing()
+        {
+            if (b07bPacingDirectory == null) return;
+            engine.B07bStopLegacyJetRateAudit();
+            b07bPaced = false;
+            b07bAuditEnabled = b07bAuditCycle = b07bAuditDrained = false;
+            b07bAuditRegions = null;
+            b07bAuditQueued = null;
+            b09TracerArmed = b09TracerSeeded = false;
+            b07bLaunchTick = -1;
+            b07bSynced = 0;
+            b07bHoldStarted = 0;
+            b07bPacingDirectory = null;
+        }
+
+        private void B07bCheckPacingSettings()
+        {
+            B07bNeed(AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 && settings.PressureIterations == 24
+                && settings.CompressibleSolver >= .5f && settings.CompressibleAdaptive < .5f && settings.TimeStep == .2f
+                && !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling, "clock or solver settings changed");
+        }
+
+        internal static bool B07bHoldGameplayTick(TickManager manager)
+        {
+            if (b07bQuarantined) { manager.Pause(); return true; }
+            var owner = regressionOwner;
+            if (owner == null || !owner.b07bPaced) return false;
+            try
+            {
+                B07bNeed(Find.CurrentMap == owner.map && Find.Maps != null && Find.Maps.Count == 1,
+                    "map changed while paced");
+                B07bNeed(owner.patchSimulationTask == null, "unexpected temporal task");
+                var local = owner.simulationTask;
+                var gas = owner.gasManager.B07bPendingTask;
+                long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool busy = (local != null && !local.IsCompleted) || (gas != null && !gas.IsCompleted);
+                if (busy)
+                {
+                    if (owner.b07bHoldStarted == 0) owner.b07bHoldStarted = now;
+                    B07bNeed((now - owner.b07bHoldStarted) / (double)System.Diagnostics.Stopwatch.Frequency < 15d,
+                        "worker still live after 15 seconds of tick hold");
+                    return true;
+                }
+                B07bNeed(owner.b07bHoldStarted == 0 || (now - owner.b07bHoldStarted) / (double)System.Diagnostics.Stopwatch.Frequency < 15d,
+                    "worker hold deadline exceeded before collection");
+                B07bNeed(local == null || local.Status == System.Threading.Tasks.TaskStatus.RanToCompletion,
+                    "local worker fault/cancel before collection");
+                B07bNeed(gas == null || gas.Status == System.Threading.Tasks.TaskStatus.RanToCompletion,
+                    "gas worker fault/cancel before collection");
+                B07bNeed(owner.simulationException == null, "local worker exception");
+                double ms = owner.b07bHoldStarted == 0 ? 0d :
+                    (now - owner.b07bHoldStarted) * 1000d / System.Diagnostics.Stopwatch.Frequency;
+                owner.b07bHoldStarted = 0;
+                File.AppendAllText(Path.Combine(owner.b07bPacingDirectory, "b07b-ticks.csv"),
+                    string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R}\n", manager.TicksGame,
+                        local == null ? 0 : 1, gas == null ? 0 : 1, owner.gasManager.HasPendingDuctGas ? 1 : 0, ms));
+                return false;
+            }
+            catch (Exception ex)
+            {
+                // A live worker may still own engineLock/GasLock. Never call
+                // FinishRegression, wait, restore or consume from this path.
+                owner.B07bQuarantine(ex, "tick_gate");
+                return true;
+            }
+        }
+
+        private bool B07bWorkersSettled => PacedRegressionBoundary.WorkersSettled(
+            simulationTask, patchSimulationTask, gasManager.B07bPendingTask);
+
+        private void B07bQuarantine(Exception failure, string stage)
+        {
+            // Main thread, first failure wins. Do not inspect engine or queue state.
+            b07bQuarantined = true;
+            Find.TickManager?.Pause();
+            if (b07bQuarantineFailure != null) return;
+            b07bQuarantineFailure = failure;
+            b07bQuarantineStage = stage;
+            Log.Error("[AtmosphereOverhaul] B07b quarantined at " + stage + ": " + failure);
+            // The isolated launcher treats this marker as a failed trial even if
+            // a live worker prevents a normal aborted export, or export itself fails.
+            try
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(b07bPacingDirectory), "bootstrap-error.txt"),
+                    "stage=" + stage + "\n" + failure, Encoding.UTF8);
+            }
+            catch (Exception io) { Log.Error("[AtmosphereOverhaul] B07b quarantine evidence failed: " + io); }
+        }
+
+        private void B07bCollectionFailed(Exception failure)
+        {
+            regressionLastCycleSucceeded = false;
+            B07bQuarantine(failure, "paced_collection");
+            // No completion classification, queue replay, or new launch. A settled
+            // worker permits the ordinary failed export; otherwise defer cleanup.
+            FinishRegression(false, "harness_exception", true, failure, "paced_collection");
+        }
+
+        private void B07bFinishQuarantineIfSettled()
+        {
+            if (b07bQuarantined && regressionOwner == this && b07bPaced && B07bWorkersSettled)
+                FinishRegression(false, "paced_quarantined", true);
+        }
+
+        private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
+        private void B07bBeforeLaunch()
+        {
+            if (!b07bPaced) return;
+            B07bCheckPacingSettings();
+            int tick = Find.TickManager.TicksGame;
+            B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
+                && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,
+                "unexpected launch or unconsumed handle");
+            B07bNeed(b07bLaunchTick < 0 || (tick == b07bLaunchTick + 6 && lastSynchronizedSimulationTick == b07bLaunchTick),
+                "launch spacing/previous launch mismatch");
+            if (b07bAuditEnabled)
+            {
+                B07bNeed(!b07bAuditCycle && b07bAuditQueued == null, "previous accounting cycle not consumed");
+                b07bAuditDrained = false;
+                b07bAuditCycle = true;
+            }
+            b07bLaunchTick = tick;
+            b07bDt = settings.TimeStep;
+        }
+
+        private void B07bCapturePreparedAmbient()
+        {
+            if (!b07bPaced) return;
+            // Preparation refreshes weather fields. Capture the actual launch
+            // values, not the previous cycle's settings.
+            b07bTemp = settings.AmbientTemperatureCelsius;
+            b07bHumidity = settings.AmbientRelativeHumidity;
+            b07bWindX = settings.AmbientWindSpeed;
+            b07bWindZ = settings.AmbientWindNorthSpeed;
+        }
+
+        private void B07bAfterSynchronization()
+        {
+            if (!b07bPaced) return;
+            int tick = Find.TickManager.TicksGame;
+            B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick && tick == b07bLaunchTick + 1
+                && lastCompletedSimulationElapsedGameTicks == 6 && simulationTask == null && gasManager.B07bPendingTask == null,
+                "synchronization/elapsed tick mismatch");
+            bool pending = gasManager.HasPendingDuctGas;
+            B07bNeed(!pending, "duct gas queue not drained at synchronization");
+            if (b07bAuditEnabled)
+            {
+                B07bNeed(b07bAuditCycle && b07bAuditQueued != null && b07bAuditDrained, "missing selected accounting receipt");
+                B07bNeed(!b09TracerArmed || b09TracerSeeded, "missing tracer seed");
+                b07bAuditCycle = false;
+                b07bAuditQueued = null;
+            }
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b07b-cycles.csv"),
+                string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R},{9}\n",
+                    ++b07bSynced, b07bLaunchTick, tick, lastCompletedSimulationElapsedGameTicks,
+                    b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ, pending ? 1 : 0));
+        }
+
         private sealed class RegressionRun
         {
             internal RegressionWindow Window;
@@ -33,13 +446,14 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
+            internal bool SelectedAccounting;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
         {
-            if (!Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
+            if (b07bQuarantined || !Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
                 || Find.CurrentMap != map || Find.Maps == null || Find.Maps.Count != 1 || engine == null)
             {
                 Log.Warning("[AtmosphereOverhaul] Regression requires developer mode, a paused disposable save, and exactly one loaded map.");
@@ -76,7 +490,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -114,6 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (delta == 0) return false;
                 r.ObservedSteps = completedSteps;
                 if (delta != 1) { FinishRegression(false, "completion_count_changed", true); return true; }
+                if (regressionLastCycleSucceeded) B07bAfterSynchronization();
                 int previousMeasured = r.Window.MeasuredCompleted;
                 var transition = r.Window.AfterCompletion(regressionLastCycleSucceeded);
                 if (autoFixture != null && r.Profile == LocalAtmosphereProfileMode.Off && r.Window.MeasuredCompleted > previousMeasured)
@@ -164,6 +579,7 @@ namespace AtmosphereOverhaul.RimWorld
                 bool first = !r.Window.Started;
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
                 else if (first) WriteRegressionProgress(r, "warmup");
+                B07bBeforeLaunch();
                 return true;
             }
             catch (Exception ex)
@@ -383,9 +799,26 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var r = regressionRun;
             if (r == null) return;
+            // A paced cancellation (including map removal) must not wait for a
+            // worker holding engineLock. Keep ownership for settled-only cleanup.
+            if (b07bPaced && !B07bWorkersSettled)
+            {
+                B07bQuarantine(failure ?? new InvalidOperationException("Paced finish deferred: " + reason),
+                    stage ?? reason);
+                return;
+            }
+            if (b07bPaced && b07bQuarantineFailure != null)
+            {
+                completed = false;
+                failure = b07bQuarantineFailure;
+                stage = b07bQuarantineStage;
+                pause = true;
+            }
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
+            if (b07bPaced && !completed) b07bQuarantined = true;
+            b07bPaced = false;
             if (b03bLiveOwned) b03bLiveQuarantined = true;
             if (r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace)
                 r.Engine.ActiveRegressionSolveTrace = null;
@@ -399,6 +832,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string e4Timing = null;
                 lock (engineLock)
                 {
+                    B07bClearPreparedPacing();
                     r.Engine.StopCoupledDiagnostics();
                     if (r.MatrixTrace) r.Engine.StopMatrixTrace();
                     if (r.FrozenPressure) r.Engine.StopFrozenPressure();
@@ -510,6 +944,34 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B06_PROJECTION") == "v1") b.Append(",\"b06Projection\":true");
+                if (Environment.GetEnvironmentVariable("AO_REGRESSION_B04_AFFINE") == "v3-b06-vent")
+                {
+                    string arm = Environment.GetEnvironmentVariable("AO_REGRESSION_B04_ARM");
+                    if (arm == "Closed" || arm == "Open" || arm == "Cycle" || arm == "FanRamp" || arm == "OpenAggregate" || arm == "CycleAggregate" || arm == "FanLong")
+                        b.Append(",\"b06VentAffine\":\"").Append(arm).Append("\"");
+                }
+                var b05 = B05RegressionRequest;
+                if (b05.IsAffine) b.Append(",\"b05Affine\":true");
+                if (b05.IsR10) b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
+                if (b05.IsAdmission) b.Append(",\"b08R01Admission\":true");
+                if (b05.IsDetached) b.Append(",\"b08R01Detached\":true");
+                if (b05.IsTransport) b.Append(",\"b08R01Transport\":true");
+                if (b05.IsInitialization) b.Append(",\"b09R01Initialization\":true");
+                if (b05.IsHighSeedDetached) b.Append(",\"b09R01HighSeedDetached\":true");
+                if (b05.IsRecordEnvelope) b.Append(",\"b09R01RecordEnvelope\":true");
+                if (r.SelectedAccounting) b.Append(",\"b07bAccounting\":\"SelectedV1\"");
+                if (!string.IsNullOrEmpty(r.Engine.B07TimingCaptureId))
+                    b.Append(",\"b07TimingCaptureId\":\"").Append(r.Engine.B07TimingCaptureId).Append('"');
+                if (b05.IsHighSeedTracer) b.Append(",\"b09R01HighSeedTracer\":true");
+                if (b05.Tracer) b.Append(",\"b09TracerControl\":true");
+                if (b05.Repeat) b.Append(",\"b09TracerRepeat\":true");
+                if (b05.IsJet) b.Append(",\"b05Jet\":true");
+                string jetFault = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT");
+                if (b05.IsJet && (jetFault=="AfterUpdate" || jetFault=="AfterRecord"))
+                    b.Append(",\"b05JetFault\":\"").Append(jetFault).Append("\"");
+                if (b05.IsZero) b.Append(",\"b05Zero\":true");
+                if (b05.IsSource) b.Append(",\"b05Positive\":true");
                 if (r.FrozenPressure) b.Append(",\"frozenPressure\":true");
                 if (r.FrozenCoupled) b.Append(",\"frozenCoupled\":true");
                 if (r.RuntimeAtmospheric || (r.FrozenCoupled && r.Engine.FrozenAtmosphericCorrectionRequested))

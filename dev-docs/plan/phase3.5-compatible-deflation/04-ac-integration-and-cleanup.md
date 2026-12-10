@@ -1,5 +1,7 @@
 # Phase 3.5 — A/C consolidation and pre-merge cleanup
 
+> Historical pre-merge snapshot. B04 has since been implemented within bounded SOR24 scope; use the [current handoff](01-progress-and-handoff.md) for next action. A integrated acceptance remains OPEN.
+
 Date: 2026-12-08. Reviewed remote baseline
 `a7d382eb3684911c60eeefe24aeeca0dce3cc62b` (B03b closure already present).
 This increment is a documentation consolidation and source-layout cleanup,

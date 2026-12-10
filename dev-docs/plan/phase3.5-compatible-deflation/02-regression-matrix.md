@@ -1,5 +1,11 @@
 # Phase 3.5 — regression matrix and original implementation gates
 
+**B09-0027 disposition:** [116](phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) records verified policy refactor and same-binary Legacy/inactive controls, without amending any original gate. The 600/1600/4000 Pa isolated R01 decay diagnostics are positive, not generalized R01 or physical acceptance. A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. All earlier snapshots below are historical.
+
+**B09-0020 evidence (historical):** 4000 Pa isolated 40-cycle numerical, terminal decay diagnostic and selected bridge-law PASS; see [110](phase-b-dynamic-topology/110-b09-high-pressure-checkpoint.md). Generalized R01 and integrated A/B remain OPEN; historical normal-trajectory screen HOLD, D NOT RUN. No gate amendment.
+
+**B09-0011 (historical, before 1600 Pa authorization):** [99](phase-b-dynamic-topology/99-b09-native-initial-coarse-trial.md) records 600 Pa initial-coarse Native PASS within bounded scope; [100](phase-b-dynamic-topology/100-b09-record-envelope-audit.md) audits experimental Record ceiling and proposes isolated 1600 Pa scope, not yet approved. Existing physical HOLDs and original gate coverage retained.
+
 Status: current disposition and preserved original staged gate contract.
 Use [Phase 3 historical matrix](../phase2-native-duct-pressure/02-regression.md)
 and [Phase 3 closure](../phase3-runtime-regression/06-validation-closure.md)
@@ -26,14 +32,34 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 | B03b nominal no-op | 2/2 coarse-ON, epoch 1 and bitwise fixed reference | [39](phase-b-dynamic-topology/39-b03b-nominal-no-op-verification.md) |
 | B03b cleanup / closure | 0041 six-arm replay PASS; 0042 removal/relocation six-arm replay PASS, no numerical differences; bounded B03b CLOSED | [42](phase-b-dynamic-topology/42-b03b-regression-isolation.md), [43](phase-b-dynamic-topology/43-b03b-closure.md) |
 | A/C pre-merge layout and harness cleanup | 0046 PASS: A runtime/frozen, C no-coarse SOR/Jacobi, B03b nominal two-arm unchanged; no new integrated acceptance | [04](04-ac-integration-and-cleanup.md) |
-| B04–B06 dynamic topology / excluded conditions | NOT RUN; B03b is fixed topology and passive, not original B matrix acceptance | Original B gate below |
+| B04 preparation, ordered affine port response, bounded skew, dynamic windows | Managed PASS; actual B-v4 nonzero F0, generation, support changes and final Record/Finish queue PASS in scoped SOR24 | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 R05/R06/R07/R08 | 0015 fixed165 SOR24 160/160 cycles; 24/24 independent reference samples PASS; R08 fan stopped; v1/earlier failures retained | [57](phase-b-dynamic-topology/57-b04d-native-sor-review-and-joint-basis.md), [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 R09 | 0010a v1 inactive Legacy dispatch 40/40 PASS; not rerun on 0015/0016 | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B06 R09 same-binary inactive sentinel | 0006 PASS: 80/80, PackedSor24 both arms, 40/40 inactive receipts, no active Record/queue, physical screen PASS; not bitwise physical equivalence | [70](phase-b-dynamic-topology/70-b06-r10-review-and-r09-sentinel.md) |
+| B04 Native rollback | 0016 R06 AfterUpdate and AfterRecord 2/2 PASS; post-setup ownership scope only, no full-step gas rollback claim | [58](phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md) |
+| B04 powered/dynamic WeightedJacobi23 | HOLD/NOT RUN, owner-deferred in 0018; offline 9/24 is not Native evidence; passive and managed support unchanged | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
+| B04 actual in-solve changing affine coefficients | Historical 0015 epoch 1, not live nontrivial proof; B06-0002 bounded passive actual X transition PASS (see separate B06 row), no simultaneous nonzero F0/sky/nozzle claim | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
+| B04 scoped closure / B05–B06 | SOR inter-step work accepted under owner scope amendment; 0019 closure committed `3fb1da7`; B05a controls collected; B05a/b scoped closure PASS (0004/0005 same binary); B05c bounded numerical/rollback PASS with Jet physical HOLD; B06 in progress, full B gate OPEN | [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md) |
+| B05b shared Sky/Open SOR24 trial | 0002 80/80 cycles, Sky 3/3 and trajectory PASS; Open 2/3 and trajectory HOLD, first flow error 4.338 Q; 0003 extended block first reference PASS but 9/40 abort before Record (energy guard); 0004 Open 40/40, reference 3/3 and trajectory PASS; 0005 Sky 3/3 and R05 6/6 reference, 80/80 cycles and unchanged trajectory screens PASS; R05 residual max .994569/1 Pa; bounded B05a/b closed | [62](phase-b-dynamic-topology/62-b05b-sky-open-first-trial.md), [63](phase-b-dynamic-topology/63-b05b-open-implicit-block.md) |
+| B05c R12Zero shared affine | 0007 bounded 36-cell implicit block 40/40, independent references 3/3 and trajectory PASS; zero rate exact, epoch 1; positive nozzle 0008 80/80, 6/6 references PASS, changing RHS observed; 0009 actual Jet Legacy collected; 0011a real Jet 40/40, 3/3 independent references PASS, thermal/flow HOLD; 0012a bounded rollback PASS; historical actual coefficient gate resolved in B06-0002 passive scope | [64](phase-b-dynamic-topology/64-b05c-nozzle-integration-plan.md) |
+| B05a matched boundary/nozzle controls | 10/10 arms, 400/400 cycles; observation only; R11 references computed | [60](phase-b-dynamic-topology/60-b05a-boundary-controls.md) |
+| B06 passive actual in-solve coefficient gate | 0002 PASS: actual X update 6/6, epoch 7, unscaled RMS/max .053473/3.159871 Pa, drift .001157, restored terminal and zero-cycle pretransport Record; nonzero F0/sky/nozzle simultaneous transitions not covered | [66](phase-b-dynamic-topology/66-b06-affine-coefficient-projection.md) |
+| B06 R10 integrated nonselected-region regression | 0003/0003a controls collected; 0004 regional HOLD; 0005 aggregate basis numerical PASS, trajectory HOLD (corridor min 16.922798 C); generalized basis policy OPEN | [70](phase-b-dynamic-topology/70-b06-r10-review-and-r09-sentinel.md) |
+| B06 bounded aggregate assembly | 0007 PASS: 40/40 ordered partitions match 0005, managed cap/membership tests PASS, 3/3 reference and regional gates PASS; general Native dispatch OPEN | [71](phase-b-dynamic-topology/71-b06-aggregate-assembly-contract.md) |
+| B06 historical B v3 defect mechanism on B v4 | 0008 diagnostic PASS (Legacy open amplified 74/120; closed and CoupledCoarse open zero). 0009 closed/fan ramp PASS, Open/Cycle reference HOLD (22/24 overall; all trajectory screens PASS). 0010 bounded refined open/cycle PASS (12/12 direct references, both trajectory screens); general policy OPEN | [72](phase-b-dynamic-topology/72-b06-b-vent-controls.md), [73](phase-b-dynamic-topology/73-b06-b-vent-affine.md), [74](phase-b-dynamic-topology/74-b06-b-vent-aggregate.md) |
+| B06 R13 affine temporal | 0008 ordinary R09/R10 Legacy/CoupledCoarse compatibility evidence; 0016 isolated R10 lifecycle/numerical PASS, physical HOLD; separate physical accounting and R09 explicit affine sentinel temporal OPEN | [78](phase-b-dynamic-topology/78-b06-r10-temporal.md) |
+| B06 R01 / long R03–R04 | 0011 six controls complete; 600 Pa scratch and 1600 Pa terminal flow exceed candidate screens; R01 admission OPEN; 0012 pressure guard HOLD; 0013 225/350, ordinary block energy certification rejection at solve 226, 7/7 prefix references PASS, thermal FAIL, no failure snapshot; 0014 build FAIL CS0136; 0014a 239/350, pressure cap rejected solve 240; live direct reference max 2000.192554 Pa exceeds unchanged 2000 Pa cap; thermal FAIL; 0013 ordinary block energy sign unclassified; long diagnostic replay closed, R03/R04 HOLD. 0015 build FAIL (missing helpers); 0015a repair, both Native arms 80/80, 80/80 ordered partitions and 9/9 direct references PASS; R10 thermal HOLD (16.829 C), vent screen PASS; 0016 exact R10 temporal affine lifecycle/numerical PASS, physical HOLD; 0017 manufactured group-cap rollback PASS (13 to 17 groups, unchanged 495 cells, zero cycles, restored owned checkpoint and retired lease); ordinary R10 40/40, ordered groups 40/40, 3/3 sparse references PASS, thermal HOLD (16.829 C) | [75](phase-b-dynamic-topology/75-b06-remaining-controls.md) |
+| B06 Native group-cap rollback | 0017 manufactured 17 groups / same 495 cells rejected by actual cap, owned rollback PASS; normal R10 40/40 numerical PASS, physical HOLD | [79](phase-b-dynamic-topology/79-b06-aggregate-overflow.md) |
 | D physical accounting / consolidated R01–R14 | NOT RUN as integrated candidate | Original D gate below |
 | Phase 4 entry | BLOCKED; performance attribution is not production readiness | [Phase 4](../phase4-performance-optimization/00-master-plan.md) |
 
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The
-controlled R01 high-pressure decay test remains mandatory.
+controlled R01 high-pressure decay test remains mandatory. The 0018 scope
+amendment defers powered/dynamic WeightedJacobi23 qualification only; the
+SOR critical path must still satisfy every applicable B/D scenario gate.
+Actual nontrivial live affine epoch change remains mandatory by B06.
 
 
 ## C — robust base coupling independent of coarse eligibility
@@ -154,3 +180,112 @@ The earlier divisor 1 no-coarse failures remain FAIL. Integrated R14-C
 passes; the managed reference checks above also passed. C is complete
 within the agreed frozen passive scope. Actual Native sky/open/nozzle,
 dynamic topology, generalized R01 and production gates remain B/D or later.
+
+**0011a review / 0012 next:** 0011a real Jet candidate completed 40/40; independent references 3/3 PASS, terminal law PASS; local grille cooling and flow screens FAIL, no owner rejection; numerical coupling retained, physical HOLD. 0012 bounded first-solve real-pump rollback (AfterUpdate/AfterRecord) NOT RUN. Changing actual affine face/beta epoch and matched physical comparison remain OPEN. [Trial contract](phase-b-dynamic-topology/65-b05c-real-jet-affine-trial.md). Cadence debt remains open.
+
+**0012a review / 0013 next:** both real-pump first-solve rollback arms PASS. Numerical and thermal/flow dispositions of 0011a unchanged. Selected coefficient/RHS evidence and one nominal R12Inlet control are next, NOT RUN. Actual nontrivial atmospheric epoch still OPEN by B06; no closure or production approval. See [65](phase-b-dynamic-topology/65-b05c-real-jet-affine-trial.md).
+
+**0013 reviewed / B06-0001:** nominal RHS control PASS (126 RHS-only, 114 no-op, no atmospheric tracker masks; 18 independent row receipts). Actual atmospheric coefficient coverage OPEN. Jet trajectory HOLD unchanged. See [66](phase-b-dynamic-topology/66-b06-affine-coefficient-projection.md). No new Native trial in preflight.
+
+**B06-0002:** 0001 preflight PASS; one isolated low-pressure affine projection (first solve only) authorized, Native NOT RUN. Actual coefficient change and numerical quality remain OPEN; zero completed cycles/no transport required. See [66](phase-b-dynamic-topology/66-b06-affine-coefficient-projection.md). Jet trajectory HOLD unchanged.
+
+**0002 reviewed / 0003a next:** passive actual X coefficient witness accepted within its declared comparison limits. Remaining generalized R01–R04, B-v3 defect replay, R09/R10/R13/R14 dispositions, integrated A/B/D and Jet physical comparison are OPEN.
+
+**B06-0003a reviewed / 0004 next:** R10 Legacy and CoupledCoarse controls accepted as evidence, not a physical PASS. One bounded affine R10 SOR24 candidate; direct and selected-region numerical screens and separate trajectory screen frozen in [68](phase-b-dynamic-topology/68-b06-r10-affine-candidate.md). Native NOT RUN. Other integrated and Jet physical gates unchanged.
+
+**B06-0004 reviewed / 0005 next:** R10 40/40, direct reference and
+trajectory screen PASS; regional convergence HOLD. The enclosure-only
+indicator misses the lobe differential mode. Reuse the existing native
+aggregate partition (13 disjoint groups, 495 cells, unchanged caps) in one
+bounded R10 SOR24 trial; no threshold/sweep changes. Frozen terminal-row
+screen supports the choice, not Native approval. See
+[69](phase-b-dynamic-topology/69-b06-r10-aggregate-refinement.md).
+Remaining integration and Jet physical HOLD unchanged.
+
+**B06-0005 reviewed / 0006 next:** R10 native aggregate basis 40/40,
+reference and regional screens PASS (maximum pressure RMS error .019005 Pa;
+A/B/corridor RMS .00363369/.00363368/.00000479835), trajectory HOLD at
+cycle 39–40 (min 16.922798 C, unchanged 17 C floor). Preserve all screens.
+Same 495 cells, 13 groups, 120 coarse corrections, no discarded trials.
+R09 inactive dispatch sentinel is independently actionable; no new R10
+trial or physical-model change. See [70](phase-b-dynamic-topology/70-b06-r10-review-and-r09-sentinel.md).
+
+**B06-0011:** [75](phase-b-dynamic-topology/75-b06-remaining-controls.md) records 0010 acceptance and remaining high-pressure/long fan control protocol. Native NOT RUN; no candidate admission or physical approval.
+
+**B06-0012:** [76](phase-b-dynamic-topology/76-b06-long-fan-affine.md) records both aborted bounded long fan trials and 0014 dual failure diagnostic; R01 high-pressure admission OPEN, no cap change.
+
+**B06-0016/0017 update:** [78](phase-b-dynamic-topology/78-b06-r10-temporal.md) bounded R10 affine temporal lifecycle/numerical PASS, physical HOLD; [79](phase-b-dynamic-topology/79-b06-aggregate-overflow.md) explicit detached 17-group/495-cell overflow rollback and ordinary R10 numerical regression PASS; physical HOLD. General arbitrary-map admission and Native cell-cap qualification OPEN; no production promotion.
+
+**B06-0018 reviewed / 0019 pending:** historical 0017 rollback, common and numerical validators replay PASS; physical HOLD. Repository review and layout-only smoke protocol in [81](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md). No new scenario approval or gate amendment.
+
+**B06-0019 reviewed / 0020 checkpoint:** [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records layout smoke PASS (rollback, 40/40 R10, 3/3 independent references), physical HOLD and local checkpoint plan. No change to original integrated B/A/D gates or Phase 4 entry; next gate strategy requires owner decision.
+
+**B07a diagnostic increment (owner-approved, 2026-12-09):** [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md) records 0001a four-arm timing PASS, both affine numerical PASS / physical HOLD; 0002 two-arm guarded-window attribution collected, numerical PASS / physical HOLD. B07c-0001 allocation-only trial collected, numerical PASS and bounded physical screen PASS; prior HOLD and matched physical gate remain open. B07c-0002 read-only check allocation trial PASS (bounded R10 screen PASS only); B07c-0003 byte-span checkpoint trial PASS (bounded R10 only, no demonstrated speedup); B07c-0004 choke diagnostic trial NOT RUN; no existing gate disposition changes. Legacy default; Phase D/4/5 entry requirements unchanged.
+
+
+**B07c-0003 review / 0004 trial (2026-12-09):** B07c-0003 bitwise checkpoint trial: numerical/physical screen PASS, median 296.521 ms (previous 291.244 ms; no demonstrated improvement). B07c-0004 removes eager indexed diagnostic construction from the choke representation guard only; one Detailed R10/40 cycles, no guard or gate change. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Matched physical comparison remains open; no further speculative micro-optimization after this concrete defect.
+
+
+**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
+
+**B07a-0003 review / B07c-0005 trial (2026-12-09):** evaluator attribution PASS, 186.595 ms median, 649 ticks/40 cycles, reference/regional and bounded physical screen PASS. Require before/after is 52.979 ms/solve (84.26% of evaluator); actual Native evaluation 0.055 ms/solve. Next typed int/bool checkpoint value comparison only, one Detailed R10/40 cycles and informational managed comparison; no skipped guard. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). All earlier HOLDs, matched physical gate and Phase 4 entry remain unchanged.
+
+## B07c-0005 review / B07b-0001 (2026-12-09)
+
+B07c-0005 40/40 R10 reference/regional and bounded physical screen PASS; B07b-0001 historical cadence audit collected (5 prior runs, zero new runs); matched physical comparison and selected source/flow accounting OPEN. No changed gate, tolerance, or prior HOLD. See [84](phase-b-dynamic-topology/84-b07b-matched-physical-comparison.md).
+
+## B07b-0002 scheduler audit (2026-12-09)
+
+0001 local verification PASS, 769 Python PASS / 2 Skip, unchanged DLL, 0 Native launches. Static audit and proposed R10 pacing contract in [85](phase-b-dynamic-topology/85-b07b-scheduler-and-pacing-contract.md). Explicit review required before harness implementation and Native runs; no scheduler or physics changes in this increment. Matched physical and selected source/flow gates remain OPEN.
+
+B07b-0003 pacing pilot: NOT RUN. Same-clock and gas completion vector check only; physical accounting remains OPEN even if clocks match. See Phase B 85.
+
+**B07b-0003 review / 0004 offline audit (2026-12-09):** B07b-0003: PreTickV1 clock pilot PASS (3 x 40 cycles, launches 6..240, sync 7..241). Affine versus Legacy uncoupled-region mean gauge differences <= 1.372 Pa and mean temperature differences < 0.000229 C over all 41 recorded samples; ductRoom versus CoupledCoarse mean gauge differences < 0.014 Pa. These are descriptive matched observations, not new tolerances. Full applied source history, same-tick visibility and accepted transport accounting OPEN; retain original physical HOLDs. See [86](phase-b-dynamic-topology/86-b07b-matched-observations-and-source-accounting.md). No Phase 4 entry. Next: bounded selected source/transport instrumentation, not another unchanged Native run.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](phase-b-dynamic-topology/87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
+
+
+**B07b-0006:** R10 selected evidence collected, full physical accounting HOLD retained; no repeated R10. Exact paced R12Jet Legacy/v4-jet two-arm pilot (80 cycles, NOT RUN), see `phase-b-dynamic-topology/88-b07b-paced-actual-jet.md` and `87-b07b-selected-accounting.md` in Phase B. No production change, no Phase 4 entry.
+
+**B07b-0006 review / 0007:** paced Jet clock and candidate reference PASS; both temperature screens HOLD, Affine flow screen now within limit. Legacy 20/40 positive rates (all even cycles zero), Affine 40/40; accepted 1.483532 vs 2.550973 cell-volumes. Identical observed command history does not establish complete source/transport equivalence. Next one bounded Legacy loaded-rate witness, 40 cycles, NOT RUN: [89](phase-b-dynamic-topology/89-b07b-legacy-jet-rate-witness.md). No production algorithm edit, no physical HOLD release, no Phase 4 entry.
+
+**B07b-0007 review / B08-0001:** Legacy terminal rate law inconsistent in all 40 paced Jet cycles after final coarse correction (36 pumps); normalized recorded command histories match 40/40. Jet/R10 physical HOLDs retained; no upstream Legacy fix or new Jet experiment. Next exact B v4 FanLong candidate with PreTickV1, 350 cycles max, one Native arm, unchanged limits and original failure witness. See [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+### B08-0002 — bounded FanLong storage-floor recovery
+
+See [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md) for B08-0001a reviewed failure and exact witness, and the scoped opt-in recovery plan. 210/350; exact positive rounded block energy at storage floor; previous pressure/physical HOLDs unchanged. One paced FanLong candidate, no controls, no production/default/cap changes. R01 and integrated gates remain OPEN.
+
+**B08-0003 review / 0004 next:** paced FanLong controls 2 x 350 PASS, historical candidate reused; all screens/fan gates PASS, bathroom Legacy difference 54.008 Pa (not exact equivalence). Full physical accounting and previous HOLDs retained. No further unchanged FanLong. Generalized R01 historical control admission audit (0004a: raw replay conditional on exact original availability, otherwise historical summary only), 0 Native runs, no cap or solver changes: [91-b08-r01-admission-audit.md](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+**B08-0004a reviewed / 0005 next:** historical FanLong replay PASS; R01 raw original absent, no new R01 evidence. One exact 600 Pa C-v1 R10 pre-sweep witness with unconditional rollback and zero completed cycles; unchanged caps, no Record/transport, no candidate admission. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+**B08-0005 reviewed / 0006 next:** original R01 0011 recovered and audited (160 historical cycles); actual 600 Pa prepared initial Native/Affine/stored flow 47.00848 Q exceeds 20Q scratch, pressure within 2000 Pa; rollback PASS, zero sweeps/cycles. Extend isolated witness with frozen represented rows and independent sparse reference, no cap or solver changes, no Record/transport. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). Owner approval required before live admission policy changes. A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+**B08-0006 reviewed / 0007 owner-approved next:** frozen initial 600 Pa reference 4.590013 Q, max 63.5552 Pa, seed 47.00848 Q. Owner approved only explicit first-solve detached v8 diagnostic scratch 64Q, live 20Q/2000Pa/6Q unchanged, 24 sweeps maximum, mandatory rollback before Record/transport, zero completed cycles, no auto widening. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+**B08-0007 reviewed / 0008 owner-approved next:** detached SOR24 600 Pa terminal 4.589122 Q, reference screens and rollback PASS, no changed epochs or transport. Explicit v9 isolated 40-cycle paced transport only: first Solve 64Q, subsequent 20Q, unchanged 2000Pa/6Q/energy guards, actual cap receipts. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
+
+**B08-0008a reviewed / bounded checkpoint:** full common CLI replay PASS, 40/40 original cycles, 960 sweep frames, three independent references and regional screens PASS; first 64Q then 39 x 20Q, terminal <=6Q. Original physical screen HOLD (600 Pa seed and first 4.589Q grille flow); no changed epochs or production admission. Generalized R01 remains mandatory and OPEN (1600/4000 Pa unqualified); no gate waiver, no Phase D/4 entry. See [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md).
+
+## B09-0004 owner-approved evaluation distinction
+
+[94](phase-b-dynamic-topology/94-b09-r01-decay-contract.md) defines R01-specific decay observables and offline replay. Existing R10 screen HOLD is preserved for 600 Pa; no new R01 numerical acceptance thresholds or physical PASS, no cap or coverage change. Generalized R01, integrated A/B and selected accounting remain OPEN; D NOT RUN, Phase 4 BLOCKED.
+
+## B09-0005 reviewed decay evidence
+
+[94](phase-b-dynamic-topology/94-b09-r01-decay-contract.md) records 200 historical
+cycles and the separate seed witness. The 600 Pa candidate exhibits strong
+terminal-series decay; no same-run pre-sweep endpoint pair, matched controls,
+full transport ledger or general admission. Proposed retrospective diagnostic
+screen is not an amended gate. Original 600 Pa R10 physical HOLD retained.
+1600/4000 Pa unqualified; owner coverage disposition required. No new Native
+run, no cap or formal gate change. Integrated A/B OPEN, D NOT RUN, Phase 4
+BLOCKED.
+
+## B09-0006 owner strategy
+
+[95](phase-b-dynamic-topology/95-b09-high-pressure-feasibility.md): explore
+minimal A with existing model/time integration first, conditional B if major
+redesign is necessary. Existing R01 coverage and limits remain binding; no
+new acceptance thresholds, cap changes or Native launches. 0007 offline
+reference and initial-iterate feasibility before any new trial request.

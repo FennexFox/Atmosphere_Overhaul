@@ -1,5 +1,7 @@
 # B03b repository documentation and cleanup audit — 0043
 
+> Historical audit at the B03b boundary; subsequent B04 scope and audit are recorded in [59](59-b04-closure-and-b05-handoff.md).
+
 ## Audit scope and method
 
 Review source: `B03b-closure-review-20261208-122818.zip`, actual developer

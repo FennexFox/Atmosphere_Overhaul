@@ -24,9 +24,10 @@ profiler recording/export with ring wraparound, and reset generation isolation.
 Fault injection deliberately makes mock flow response inconsistent to exercise defensive code. These tests do
 **not** run the real atmospheric sweeps, native duct response construction,
 connectivity rebuild, native recording internals, transport or full engine.
-The original five C# groups passed on the developer machine; the review
-follow-up adds two groups and must be re-run locally (no .NET SDK in the
-patch preparation environment).
+Historical Phase 2 review: the seven groups passed on the developer machine
+(see [roadmap](../../dev-docs/plan/README.md)). Re-run this harness on current
+source when changing the linked methods; the Phase 3.5-B04 acceptance tests
+are separate and do not substitute for this suite.
 
 The original v4 NumPy reference checks are preserved, independent of C#:
 

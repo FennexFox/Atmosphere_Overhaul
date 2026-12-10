@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
 using AtmosphereOverhaul.Debugging;
 using Transition = AtmosphereOverhaul.Debugging.RegressionWindow.Transition;
 
@@ -240,9 +242,130 @@ internal static class WindowTests
         }
     }
 
+    private static void PacedCollectionFailure()
+    {
+        var original = new IOException("take receipt failed after debit");
+        int debit = 0, later = 0, failed = 0;
+        var window = new RegressionWindow(0, 1);
+        window.BeforeLaunch();
+        bool collected = PacedRegressionBoundary.TryCollect(() =>
+        {
+            debit++;
+            throw original;
+        }, ex =>
+        {
+            Check(ReferenceEquals(ex, original));
+            failed++;
+        });
+        if (collected) { later++; window.AfterCompletion(true); }
+        Check(!collected && debit == 1 && later == 0 && failed == 1 && window.MeasuredCompleted == 0);
+        Check(PacedRegressionBoundary.TryCollect(() => later++, ex => { throw new Exception("Unexpected failure", ex); }));
+        Check(later == 1 && failed == 1);
+    }
+
+    private static void PacedWorkersNeverWait()
+    {
+        // Uncompleted TCS tasks cannot finish until this same thread sets them.
+        // A wait here would hang the suite; every live handle independently blocks export.
+        var local = new TaskCompletionSource<bool>();
+        var patch = new TaskCompletionSource<bool>();
+        var gas = new TaskCompletionSource<bool>();
+        Check(!PacedRegressionBoundary.WorkersSettled(local.Task, null, null));
+        Check(!PacedRegressionBoundary.WorkersSettled(null, patch.Task, null));
+        Check(!PacedRegressionBoundary.WorkersSettled(null, null, gas.Task));
+        local.SetResult(true); patch.SetCanceled();
+        Check(!PacedRegressionBoundary.WorkersSettled(local.Task, patch.Task, gas.Task));
+        gas.SetException(new IOException("worker failed"));
+        var observed = gas.Task.Exception;
+        Check(observed != null && PacedRegressionBoundary.WorkersSettled(local.Task, patch.Task, gas.Task));
+        Check(PacedRegressionBoundary.WorkersSettled(null, null, null));
+    }
+
+    private static void EvidencePublicationOwnership()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ao-evidence-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string prior = Path.Combine(root, "prior.json");
+            File.WriteAllText(prior, "original"); File.WriteAllText(prior + ".tmp", "unowned temp");
+            var publication = new RegressionEvidencePublication();
+            string fresh = Path.Combine(root, "new.bin");
+            publication.WriteNew(fresh, stream => stream.WriteByte(42));
+            bool rejected = false;
+            try { publication.WriteNew(prior, stream => stream.WriteByte(99)); }
+            catch (IOException) { rejected = true; }
+            Check(rejected && File.ReadAllText(prior) == "original");
+            var errors = new List<Exception>(); publication.Rollback(errors);
+            Check(errors.Count == 0 && !File.Exists(fresh) && File.ReadAllText(prior) == "original"
+                && File.ReadAllText(prior + ".tmp") == "unowned temp" && Directory.GetFiles(root).Length == 2);
+            var failed = new RegressionEvidencePublication();
+            var original = new IOException("partial binary write"); rejected = false;
+            try { failed.WriteNew(fresh, stream => { stream.WriteByte(1); throw original; }); }
+            catch (IOException ex) { rejected = ReferenceEquals(ex, original); }
+            failed.Rollback(errors);
+            Check(rejected && errors.Count == 0 && !File.Exists(fresh) && Directory.GetFiles(root).Length == 2);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private static void EvidencePrefixReplacement()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ao-prefix-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string path = Path.Combine(root, "jet.csv");
+            RegressionEvidencePublication.ReplaceLines(path, new[] { "cycle,value", "0,1" });
+            byte[] before = File.ReadAllBytes(path);
+            var original = new IOException("partial replacement write"); bool rejected = false;
+            try { RegressionEvidencePublication.ReplacePrefix(path, stream => { stream.WriteByte(1); throw original; }); }
+            catch (IOException ex) { rejected = ReferenceEquals(ex, original); }
+            Check(rejected && File.ReadAllBytes(path).SequenceEqual(before) && Directory.GetFiles(root).Length == 1);
+            RegressionEvidencePublication.ReplaceLines(path, new[] { "cycle,value", "0,1", "1,2" });
+            Check(File.ReadAllLines(path).SequenceEqual(new[] { "cycle,value", "0,1", "1,2" }) && Directory.GetFiles(root).Length == 1);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private static void EvidenceQueuePublication()
+    {
+        var queue = new List<object>();
+        var prior = new object(); var current = new object();
+        queue.Add(prior);
+        var error = new IOException("receipt failed after partial write");
+        bool retired = false; bool caught = false;
+        int receiptAttempts = 0; int publishes = 0;
+        try
+        {
+            RegressionEvidencePublication.PublishQueuedStep(
+                () => { receiptAttempts++; Check(queue.Count == 1); throw error; },
+                () => { publishes++; queue.Add(current); },
+                () => retired = true);
+        }
+        catch (IOException ex) { caught = ReferenceEquals(ex, error); }
+        Check(caught && retired && receiptAttempts == 1 && publishes == 0);
+        Check(queue.Count == 1 && ReferenceEquals(queue[0], prior));
+        retired = false;
+        RegressionEvidencePublication.PublishQueuedStep(
+            () => { receiptAttempts++; Check(queue.Count == 1 && !retired); },
+            () => { publishes++; queue.Add(current); },
+            () => retired = true);
+        Check(retired && receiptAttempts == 2 && publishes == 1);
+        Check(queue.Count == 2 && ReferenceEquals(queue[1], current));
+        retired = false; caught = false;
+        try
+        {
+            RegressionEvidencePublication.PublishQueuedStep(
+                () => { }, () => { throw error; }, () => retired = true);
+        }
+        catch (IOException ex) { caught = ReferenceEquals(ex, error); }
+        Check(caught && retired && queue.Count == 2);
+    }
+
     private static int Main()
     {
-        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, FanSchedule, VentSchedule };
+        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, FanSchedule, VentSchedule, PacedCollectionFailure, PacedWorkersNeverWait, EvidencePublicationOwnership, EvidencePrefixReplacement, EvidenceQueuePublication };
         foreach (var test in cases) { test(); Console.WriteLine("PASS " + test.Method.Name); }
         Console.WriteLine(cases.Length + "/" + cases.Length + " regression window groups passed");
         return 0;

@@ -157,7 +157,8 @@ namespace AtmosphereOverhaul.Debugging
         [HarmonyPriority(Priority.First)]
         private static bool Prefix(TickManager __instance)
         {
-            return !RegressionAutoload.HoldGameplayTick(__instance);
+            return !RegressionAutoload.HoldGameplayTick(__instance)
+                && !AtmosphereMapComponent.B07bHoldGameplayTick(__instance);
         }
     }
 }

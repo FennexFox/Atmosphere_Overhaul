@@ -15,12 +15,22 @@ namespace AtmosphereOverhaul.RimWorld
         private void EnableRegressionTemporalProbe()
         {
             if (Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "1") return;
+            string affineProtocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B05_AFFINE");
+            bool affineTemporal = affineProtocol == "v6-r10-aggregate"
+                && fixtureScenario == "R10" && Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly"
+                && Environment.GetEnvironmentVariable("AO_REGRESSION_MEASURE") == "40"
+                && Environment.GetEnvironmentVariable("AO_REGRESSION_NATIVE_PROBE") == "None"
+                && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "0"
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AO_REGRESSION_B05_JET_FAULT"))
+                && string.Equals(Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"),
+                    "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase);
             if (autoFixture == null || autoFixture.Name != "C"
                 || (fixtureScenario != "R09" && fixtureScenario != "R10")
                 || Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION") != "run"
                 || Environment.GetEnvironmentVariable("AO_REGRESSION_SAVE_BASE") != "0"
                 || Environment.GetEnvironmentVariable("AO_REGRESSION_PROFILE") != "Off"
-                || Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly"
+                || (Environment.GetEnvironmentVariable("AO_REGRESSION_SOLVER") == "RhsOnly" && !affineTemporal)
+                || (!string.IsNullOrEmpty(affineProtocol) && !affineTemporal)
                 || regressionJacobiSweeps != 0
                 || ReadRegressionInt("AO_REGRESSION_MEASURE", 2, 40) < 2
                 || ReadRegressionInt("AO_REGRESSION_WARMUP", 0, 0) != 0

@@ -59,7 +59,9 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=Copy(a.InitialFlow), PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
-                CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g))
+                DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g)),
+                AdditionalBlockCells=Copy(a.AdditionalBlockCells)
             };
         }
         // Only the window length and execution of an already eligible coarse
@@ -73,7 +75,8 @@ namespace AtmosphereOverhaul.Simulation
                 InitialFlow=a.InitialFlow, PaPerUnit=a.PaPerUnit, FPerQ=a.FPerQ,
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
-                CoarseGroups=coarse?a.CoarseGroups:null, Evaluate=evaluate
+                DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                CoarseGroups=coarse?a.CoarseGroups:null, AdditionalBlockCells=a.AdditionalBlockCells, Evaluate=evaluate
             };
         }
         private static bool UpdateAt(int done,int total)
@@ -87,7 +90,7 @@ namespace AtmosphereOverhaul.Simulation
         // if scheduled). The final update is moved before the last sweep.
         internal static Result Run(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Fault fault=Fault.None)
-            => RunCore(source,topology,update,null,fault);
+            => RunCore(source,topology,update,null,fault,false);
 
         // Native adapter owns all external mutation and rollback; the evaluator
         // is observational and the original B03a entry remains detached-only.
@@ -95,12 +98,24 @@ namespace AtmosphereOverhaul.Simulation
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None)
         {
             Need(evaluate!=null,"missing Native evaluator");
-            return RunCore(source,topology,update,evaluate,fault);
+            return RunCore(source,topology,update,evaluate,fault,false);
+        }
+        // Explicit B04c path; the existing B03a/B03b entries remain passive.
+        // Affine policy is immutable for the whole schedule, not a mutable Input flag.
+        internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        {
+            Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
+            Need(evaluate!=null,"missing affine evaluator");
+            Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
+                : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
+            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed);
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
         {
             Need(source!=null && topology!=null,"missing input");
+            Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
             Need(source.Evaluate==null,"Native evaluator not supported");
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
@@ -127,7 +142,11 @@ namespace AtmosphereOverhaul.Simulation
                 // exactly global 8/16/final, with no extra correction at updates.
                 // Each call assembles its own represented block/factor and (when
                 // scheduled) projected matrix; none survive an epoch change.
-                var solved=GuardedPortBlock.Solve(WindowInput(a,length,coarse,evaluate));
+                bool initialCoarse=initializeCoarse && done==0;
+                Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
+                var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
+                var solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
+                    affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)
@@ -149,7 +168,7 @@ namespace AtmosphereOverhaul.Simulation
                     result.Transitions.Add(new Transition {CompletedSweeps=done,IsFinal=u.IsFinal,
                         BeforeEpoch=lease.Version,AfterEpoch=epoch.Current.Version,Change=change});
                     // Pressure and Y/F0/ports are unchanged here, so exact affine
-                    // flow from the preceding solve remains valid. The next C
+                    // flow from the preceding solve remains valid. The next
                     // window independently checks it and recomputes residual.
                 }
             }

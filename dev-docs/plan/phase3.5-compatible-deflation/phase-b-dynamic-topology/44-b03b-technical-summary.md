@@ -1,5 +1,7 @@
 # B03b technical summary — current retained implementation
 
+> Retained B03b-specific implementation summary. For the B04 extension and current next action see [59](59-b04-closure-and-b05-handoff.md); the old B04 handoff is a historical reproduction reference.
+
 Companion to the [closure](43-b03b-closure.md) and [B04 handoff](45-b04-handoff.md).
 The following describes the reviewed 0042 source tree, not the production
 default. The shared C# tree is `1.6/Source/AtmosphereOverhaul/`; RW17 consumes

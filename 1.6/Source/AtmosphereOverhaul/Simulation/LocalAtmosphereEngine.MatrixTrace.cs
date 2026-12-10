@@ -21,11 +21,16 @@ namespace AtmosphereOverhaul.Simulation
             internal bool Enabled = true;
             internal string LastError;
             internal bool CBaseSweep;
+            internal string ControlRoot, ControlMarkerError;
+            internal bool ControlMarkerExists, ControlMarkerValid;
             internal int[] CBaseCells, CBaseHalo;
             internal string CBaseBefore, CBaseAfter;
             internal Dictionary<string, int[]> Regions;
             internal readonly List<string> Corrections = new List<string>();
             internal readonly List<string> Solves = new List<string>();
+            internal List<string> B04ControlRows;
+            internal List<string> B05ControlRows;
+            internal List<string> B06R10ControlRows;
         }
 
         private sealed class MatrixTraceCorrection
@@ -40,6 +45,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             matrixTrace = new MatrixTraceSession { StartTick = tick, Regions = regions,
                 CBaseSweep = Environment.GetEnvironmentVariable("AO_REGRESSION_C_BASE_SWEEP") == "1" };
+            // This session is created on the map thread before its first worker.
+            PrepareControlMarker(matrixTrace);
         }
 
         internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }
@@ -61,6 +68,15 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceString(b, s.LastError);
             b.Append(",\"corrections\":[").Append(string.Join(",", s.Corrections)).Append("],\"solveEnds\":[")
                 .Append(string.Join(",", s.Solves)).Append(']');
+            if (s.B04ControlRows != null)
+                b.Append(",\"b04ControlRows\":{\"schema\":\"ao.b04.control-rows.v1\",\"samples\":[")
+                    .Append(string.Join(",", s.B04ControlRows)).Append("]}");
+            if (s.B05ControlRows != null)
+                b.Append(",\"b05ControlRows\":{\"schema\":\"ao.b05.control-rows.v1\",\"samples\":[")
+                    .Append(string.Join(",", s.B05ControlRows)).Append("]}");
+            if (s.B06R10ControlRows != null)
+                b.Append(",\"b06R10ControlRows\":{\"schema\":\"ao.b06.r10-control-rows.v1\",\"samples\":[")
+                    .Append(string.Join(",", s.B06R10ControlRows)).Append("]}");
             if (s.CBaseSweep)
             {
                 b.Append(",\"baseSweep\":{\"schema\":\"ao.c.base-sweep.v1\",\"before\":")
@@ -315,6 +331,11 @@ namespace AtmosphereOverhaul.Simulation
                         if (ExperimentalMultiAggregateBasis)
                         {
                             b.Append(",\"basisIndex\":").Append(i).Append(",\"aggregate\":").Append(group.Aggregate);
+                            b.Append(",\"cellIds\":"); MatrixTraceArray(b, group.Cells.Length, k => group.Cells[k]);
+                        }
+                        else if (B04ControlSelected(session.SolvesStarted) || B05ControlSelected(session.SolvesStarted)
+                            || B06R10ControlSelected(session.SolvesStarted))
+                        {
                             b.Append(",\"cellIds\":"); MatrixTraceArray(b, group.Cells.Length, k => group.Cells[k]);
                         }
                         b.Append('}');

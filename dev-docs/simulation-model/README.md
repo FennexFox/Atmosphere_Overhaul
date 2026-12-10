@@ -1,11 +1,13 @@
 # AO simulation model — source-derived technical reference
 
 Status: historical source-derived model reference (Phase 3.5-0, 2026-12-06).
-The bounded native B03b candidate and cleanup have since been verified; see
-[technical implementation delta](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/44-b03b-technical-summary.md)
-and [current plan](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Bounded C, B03b, B04, B05/B06 and B08/B09 evidence have since been
+verified in their specified scopes. See [current handoff](../plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [B09 checkpoint](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).
 Pinned reconstructions below remain the reference for the original equations,
-not a current implementation status or a replacement physical model.
+not a current implementation status or a replacement physical model. Dated
+implementation deltas in these chapters are historical; do not use them as
+current run instructions. No general physical or production approval.
 
 ## Scope and provenance
 
@@ -68,7 +70,7 @@ Sixth increment completes a scoped local producer inventory, audit
 disposition, verification specification and restricted A design.
 Full planetary physics, shader parity, exhaustive producer/call-site
 audits and generated backend parity remain deferred. At that static milestone, Native capture, source-linked checks and live
-baseline were NOT RUN. Subsequent A/C/B03b evidence is recorded in the current
+baseline were NOT RUN. Subsequent A/C/B03b/B04/B05/B06 evidence is recorded in the current
 Phase 3.5 plan; no blanket physical conservation claim follows.
 
 ## Central distinction

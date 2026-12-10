@@ -1,5 +1,7 @@
 # B03b closure report — 2026-12-08 (0043)
 
+> Historical B03b closure snapshot. For subsequent B04 disposition and current next work see [59](59-b04-closure-and-b05-handoff.md).
+
 **Disposition: CLOSED within the bounded B03b verification contract.** This
 accepts the measured candidate and cleanup, not the original whole B gate,
 production deployment, a physical-model correction, or Phase 4 entry. Commit

@@ -13,6 +13,10 @@ The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
 For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
 
+## Current bounded integration checkpoint
+
+See [B09 PR readiness](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) and the canonical handoff for the current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport have separate rights and must retain their original receipts. Ordinary Legacy and inactive R09 plus active Legacy R10 were rechecked on the same DLL in 0026. This is not general no-duct or arbitrary-map admission.
+
 ## Local verification / first run (Windows, RimWorld 1.7)
 
 From the Atmosphere_Overhaul repository root, with the game closed:
@@ -22,7 +26,7 @@ dotnet run --project Tests/RuntimeRegression/RuntimeRegression.Tests.csproj -c R
 dotnet run --project Tests/CoupledPressure/CoupledPressure.Tests.csproj -c Release
 python Tests/RuntimeRegression/test_inspect_run.py
 python Tests/CoupledPressure/test_check_diagnostics.py
-..\AO_DevTools\BuildAndDeploy.ps1
+..\AO_DevTools\BuildAndDeploy.ps1 -RepoRoot (Get-Location).Path
 # Prepare a fixture once. Record the directory printed by the launcher.
 .\Tests\RuntimeRegression\RunRegression.ps1 -PrepareFixture -Fixture A -CloseOnCompletion
 # Run it in a separate client using that directory, not an earlier raw base.
@@ -572,7 +576,7 @@ normal save. The detached manufactured Native probe is retired; its inspector
 and synthetic controls are historical offline tools, not a runnable Native mode.
 The `B03B_MANUFACTURED` protocol field is reserved and explicitly set to zero.
 
-### Current B03b commands (bounded closure)
+### Historical B03b commands (bounded closure)
 
 Use the [B04 handoff](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/45-b04-handoff.md)
 for the exact fixture identity, build checks, managed/Python suites and modes.
@@ -583,6 +587,29 @@ pin amendment is documented in [EXPORT.md](EXPORT.md).
 Other pin or branch changes require an explicit verification protocol.
 Do not run on an ordinary save.
 All six post-cleanup Native arms passed; historical archive readers are retained.
+
+## Phase 3.5-B04 scoped acceptance (0018)
+
+See [B04 closure and B05 entry](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md)
+and [0017 evidence identities and replay commands](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/58-b04d-sor-acceptance-and-handoff.md).
+The B04 Native adapter is fixture-bound and SOR24-only. RhsOnly is a diagnostic
+carrier, not the actual numerical method; do not pass its historical v1/v2
+flags to an arbitrary map or reuse them for R11/R12. R09 Legacy is historical
+0010a evidence; B04 active reference and rollback readers are retained in
+`inspect_b04_candidate.py`, `audit_b04d_reference.py`, `check_b04_rollback.py`.
+Powered weighted qualification is owner-deferred; B05/B06 use separate
+explicit protocols. Keep old B03b collector pins unchanged.
+
+## Current Phase 3.5-B06 maintenance
+
+Use the [current handoff](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [gate/layout review](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
+`RhsOnly` remains an explicit isolated carrier, not production selection.
+Retain B05/B06 independent readers and historical schemas. B06 actual
+coefficient projection, R10 and vent aggregation, temporal compatibility and
+manufactured group-cap rollback have bounded evidence; high pressure and long
+fan are OPEN/HOLD. `test_phase35_b_layout.py` checks evidence partial ownership;
+actual RW17 build and layout smoke are separate from source-linked tests.
 
 ## Phase 3.5-A/C retained regression entry points
 
@@ -596,3 +623,16 @@ rerun of the original full matrix. `test_phase35_ac_layout.py` checks the
 relocated file ownership, source-linked paths and B03b collector pin.
 All six 0046 Native layout smoke arms passed; the A/C integration audit
 records the evidence and the CoupledPressure harness-only fix.
+
+### B07a bounded R10 timing (diagnostic only)
+
+See `dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md`. `-B07Timing Summary` records pressure setup/dispatch/finish for the exact C-v1 R10 40-cycle protocol. `Detailed` is affine-only and adds sequential spans and nested epoch timing. Existing evidence and numerical gates remain active. `b07-timing.csv` at the isolated root is separate from physical evidence. PR4 Review-0009 writes v2 timing/core/evaluation headers with the same capture GUID, bound to `result/run.json` (`b07TimingCaptureId`). The reader still supports historical v1 headers, explicitly `HISTORICAL_UNBOUND`; mixed v1/v2 or mismatched capture identity is rejected. Never interpret timings as physical acceptance or retroactive archive authentication.
+
+## B07c-0005 review / B07b-0001 (2026-12-09)
+
+B07b historical cadence screen: `inspect_b07_cadence.py --baseline <B07a-0001a ZIP> --candidate <B07c-0005 ZIP> --output <JSON>`. Read-only full manifest, R10 run/fixture/DLL identity, complete aligned trajectory/thermo/flow/scenario rows and actual before/after samples at game ticks 120/240/260. No interpolation, mass-conservation or matched-gate claim. See [84](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/84-b07b-matched-physical-comparison.md).
+
+### B07b PreTickV1 pacing pilot
+Opt-in `-B07bPacing` only for pinned C v1 R10/SOR24/40, timing Off, exact existing control/candidate flags. Existing replay tick prefix withholds next tick while local/gas tasks are live; never consumes handles or blocks on workers. `result/b07b-ticks.csv` and `b07b-cycles.csv` validated by `inspect_b07b_pacing.py`. Clock match only, not full source or gas ledger. See dev-docs Phase B 85.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
