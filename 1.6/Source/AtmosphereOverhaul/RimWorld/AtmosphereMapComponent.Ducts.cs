@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AtmosphereOverhaul.Buildings;
+using AtmosphereOverhaul.Debugging;
 using AtmosphereOverhaul.Simulation;
 using UnityEngine;
 using Verse;
@@ -417,9 +418,22 @@ namespace AtmosphereOverhaul.RimWorld
                 int c = net.Grilles[g].Port;
                 record.PortAbs[g] = (uint)c < (uint)engine.Size ? Math.Max(1000f, ambient + engine.StoredPressureAt(c)) : DuctNetwork.Pstd;
             }
-            lock (net.GasLock) net.PendingGas.Add(record);
-            B07bAuditEnqueue(record);
-            engine.B04CaptureQueuedTransport(net, substeps);
+            // Normal gameplay retains its original queue path. In the isolated
+            // evidence path, make the batch visible only after both receipts
+            // succeed. Do not hold GasLock during filesystem I/O.
+            if (!b07bAuditCycle && !engine.B04HasPendingTransport)
+            {
+                lock (net.GasLock) net.PendingGas.Add(record);
+                return;
+            }
+            RegressionEvidencePublication.PublishQueuedStep(
+                () =>
+                {
+                    B07bAuditEnqueue(record);
+                    engine.B04CaptureQueuedTransport(net, substeps);
+                },
+                () => { lock (net.GasLock) net.PendingGas.Add(record); },
+                () => engine.B04RetireQueuedTransport(net));
         }
 
         private void CompleteDuctsMainThread()

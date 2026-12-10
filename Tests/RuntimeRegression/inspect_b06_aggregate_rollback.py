@@ -61,7 +61,7 @@ def check(root):
     files=[p.name for p in r.iterdir() if p.name.startswith(('b04-','b05-','b06-'))]
     out=validate(read(root/'launcher.json'),read(r/'run.json'),read(r/'evidence.json'),
         read(r/'b06-r10-reject-0001.json'),files,root.name)
-    for name in ('trajectory.csv','scenario.csv','flows.csv','topology.csv','fan.csv'):
+    for name in ('trajectory.csv','scenario.csv','flows.csv','topology.csv','fan.csv','thermo.csv'):
         f=r/name
         if not f.exists():continue
         with f.open(encoding='utf-8-sig',newline='') as stream:

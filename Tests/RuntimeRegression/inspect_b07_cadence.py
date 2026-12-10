@@ -60,6 +60,7 @@ def table(z, name, keys, fields, ticks=None):
         key = row[key_field] if key_field else 'scenario'
         need(0 <= c <= 40 and (key in keys[1] if keys else True), 'unexpected row: ' + name)
         need((c, key) not in rows, 'duplicate row: ' + name)
+        if keys is None: need(row.get('scenario')=='R10','scenario row identity')
         values = {f: float(row[f]) for f in fields}
         need(all(math.isfinite(v) for v in values.values()), 'nonfinite: ' + name)
         rows[c, key] = dict(gameTick=t, **values)
@@ -127,7 +128,7 @@ def load_run(z, arm, assembly):
                              for k in REGIONS}, ports={k: f[c, k] for k in sorted(PORTS)})
     return dict(runId=rid, solver=arm['solver'], mode=arm['mode'], assembly=assembly,
                 physical=arm['physical'], measuredTicks=arm['measuredTicks'], sampleTicks=ticks,
-                initial=sample(0), cycle40=sample(40), fixture=fixture,
+                initial=sample(0), initialScenario=s[0,'scenario'], cycle40=sample(40), fixture=fixture,
                 targets={str(target): dict(exact=ticks[lo] == ticks[hi],
                                            before=sample(lo), after=sample(hi))
                          for target in TARGET_TICKS for lo, hi in [brackets(ticks, target)]})
@@ -155,7 +156,7 @@ def inspect(baseline, candidate):
     c, trial = inspect_archive(candidate, TRIAL_ARMS)
     runs = {**controls, 'affine-optimized': trial['affine-detail']}
     first = runs['legacy']
-    need(all(r['initial'] == first['initial'] and r['fixture'] == first['fixture'] for r in runs.values()),
+    need(all(r['initial'] == first['initial'] and r['initialScenario']==first['initialScenario'] and r['fixture'] == first['fixture'] for r in runs.values()),
          'initial recorded states differ')
     common = sorted(set.intersection(*(set(r['sampleTicks']) for r in runs.values())))
     return dict(schema='ao.b07.r10-historical-cadence.v1',

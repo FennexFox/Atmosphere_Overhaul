@@ -9,6 +9,17 @@ SPECIES = 'AO_BlindSmoke'
 def close(a, b):
     return math.isclose(a, b, rel_tol=2e-9, abs_tol=2e-8)
 
+def enqueue_by_port(queue):
+    entries=[r for r in queue if r['stage']=='enqueue']
+    result={int(r['port']):r for r in entries}
+    need(len(entries)==len(result)==2 and set(result)=={0,1}, 'duplicate/missing enqueue ports')
+    return result
+
+def thermal_series(accounting, port, field):
+    ts=sorted((r for r in accounting['thermalContent'] if str(r['port'])==port and r['field']==field), key=lambda r:r['cycle'])
+    need([r['cycle'] for r in ts]==list(range(1,41)), 'repeat thermal coverage')
+    return [r['proposedContent']-r['acceptedContent'] for r in ts]
+
 def validate(tracer, queue, gas, record, queued, launch_tick, *, high_seed_tracer=False):
     import numpy as np
     table = {}
@@ -28,7 +39,7 @@ def validate(tracer, queue, gas, record, queued, launch_tick, *, high_seed_trace
     need(seed[:3] == (0, 100, 100) and 100 <= seed[3] <= 255 and seed[4:] == (1,0,0,0), 'bridge seed')
     cap = seed[3]
     ports = [get('port', i, c) for i,c in enumerate((2578,2585))]
-    qrows = {int(r['port']):r for r in queue if r['stage']=='enqueue'}
+    qrows = enqueue_by_port(queue)
     need(set(qrows)=={0,1} and record['portCells']==[2578,2585], 'port identity')
     for i, p in enumerate(ports):
         q=qrows[i]
@@ -120,7 +131,7 @@ def validate_followup(tracer, queue, gas, record, queued, cycle, launch_tick):
     def integer(v): return v>=0 and v.is_integer()
     cells=(2578,2585)
     ports=[get('port',i,c) for i,c in enumerate(cells)]
-    qrows={int(r['port']):r for r in queue if r['stage']=='enqueue'}
+    qrows=enqueue_by_port(queue)
     need(set(qrows)=={0,1} and record['portCells']==list(cells) and len(queued['grilleQ'])==2,'repeat queue identity')
     n=len(queued['nodeAmount']); need(n==8 and not queued['skyQ'],'repeat passive node shape')
     before=[]; after=[]; amounts=[]
@@ -214,8 +225,7 @@ def inspect_repeat(root, clock, accounting):
     thermal={}
     for port in ('0','1'):
         for field in ('temperature','moisture'):
-            ts=[r for r in accounting['thermalContent'] if str(r['port'])==port and r['field']==field];need(len(ts)==40,'repeat thermal coverage')
-            residual=[r['proposedContent']-r['acceptedContent'] for r in ts]
+            residual=thermal_series(accounting,port,field)
             thermal[port+'/'+field]=dict(signedUnapplied=sum(residual),absoluteUnapplied=sum(map(abs,residual)),maxAbsUnapplied=max(map(abs,residual)),unappliedByCycle=residual)
     intercycle=[]
     prev_ports=[(first['donorAfter'],first['takeCarry'],0),(first['receiverAfter'],0,first['giveCarry'])]

@@ -106,6 +106,20 @@ internal static partial class Cases
         // Rejection is not a way around the pressure envelope. The rejected
         // 1.0-cell trial is below 2 Pa; make the 2.0-cell initial state invalid.
         a.PressureLimitPa=1.99;Reject(()=>GuardedPortBlock.SolveAffine(a),"pressure envelope");
+        // Isolate the rejected trial: the fine state is inside the bound,
+        // the rounded positive-energy coarse proposal moves cell 6 above it.
+        float ulp=1f/8388608f;
+        a.Pressure[6]=1f+ulp; a.Pressure[7]=1f;
+        a.Pn[6]=1f+2*ulp; a.Pn[7]=1f; a.Rhs[6]=-ulp; a.Rhs[7]=ulp;
+        a.PressureLimitPa=1f+ulp; a.CoarseGroups=null;
+        var boundedFine=GuardedPortBlock.SolveAffine(a);
+        Check(boundedFine.Pressure.SequenceEqual(a.Pressure),"fine-only pressure unchanged in trial test");
+        a.CoarseGroups=new[]{new[]{6,7}};
+        a.PressureLimitPa=2; var discarded=GuardedPortBlock.SolveAffine(a);
+        Check(discarded.Frames.Single().CoarseSkippedEnergy,"trial-only positive energy discard");
+        a.PressureLimitPa=1f+ulp;
+        Reject(()=>GuardedPortBlock.SolveAffine(a),"pressure envelope");
+        Console.WriteLine("PR4 trial-only coarse pressure envelope PASS");
     }
     private static void SkewCases()
     {

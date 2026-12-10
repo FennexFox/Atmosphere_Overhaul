@@ -141,7 +141,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('archive',type=Path);p.add_argument('--output',type=Path)
     a=p.parse_args(); result=audit(a.archive); payload=json.dumps(result,indent=2,allow_nan=False)
-    if a.output: a.output.write_text(payload+'\n',encoding='utf-8')
+    if a.output:
+        need(a.output.resolve()!=a.archive.resolve() and not (a.output.exists() and a.output.samefile(a.archive)), 'report output aliases evidence archive')
+        a.output.write_text(payload+'\n',encoding='utf-8')
     else: print(payload)
 
 if __name__=='__main__':main()

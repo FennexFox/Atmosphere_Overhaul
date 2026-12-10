@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import numpy as np
 from inspect_b08_r01_admission import check as check_admission, equal, need, numbers, read
-from inspect_b08_r01_frozen import frozen
+from inspect_b08_r01_frozen import frozen, passive_reference_input
 from audit_b04d_reference import reference
 
 # Existing R10 direct-reference screen, used descriptively for this isolated R01 solve.
@@ -64,8 +64,10 @@ def terminal(seed,t,high_seed=False):
     for f in frames:
         raw=f['residualGuard']
         need(type(raw) is bool and (high_seed or not raw),'unexpected non-symmetric block policy')
-        if high_seed and not any(change):
-            need(raw==initial_raw,'fixed epoch residual mode mismatch')
+        if high_seed:
+            need(seed['y'][1]==seed['y'][2] or raw,'skew response requires raw frame certificate')
+            if f['sweep']<=4 or not any(change):
+                need(raw is initial_raw,'initial/unchanged epoch residual mode mismatch')
         raw_frames+=int(raw)
         for k,lim in (('maxPa',2000),('maxQ',scratch)):
             need(type(f[k]) in (int,float) and math.isfinite(f[k]) and 0<=f[k]<=lim,'observed envelope '+k)
@@ -89,7 +91,7 @@ def terminal(seed,t,high_seed=False):
     need(native==frames[-1]['flow'],'terminal frame flow mismatch')
     max_pa=max(map(abs,p))*t['paPerUnit'];max_q=max(map(abs,native))/t['fPerQ']
     need(max_pa<=2000 and max_q<=(scratch if high_seed else 6),'detached terminal envelope')
-    a=dict(t,open=[1,1],counts=[2],order=[0,1],starts=[0],offsets=[0],packedY=y)
+    a=passive_reference_input(t,native)
     ref=reference(a,a,250,250)
     need(all(math.isfinite(v) for v in ref.values()),'nonfinite reference')
     within=all(0<=ref[k]<=lim for k,lim in REFERENCE_LIMITS.items())

@@ -626,7 +626,7 @@ records the evidence and the CoupledPressure harness-only fix.
 
 ### B07a bounded R10 timing (diagnostic only)
 
-See `dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md`. `-B07Timing Summary` records pressure setup/dispatch/finish for the exact C-v1 R10 40-cycle protocol. `Detailed` is affine-only and adds sequential spans and nested epoch timing. Existing evidence and numerical gates remain active. `b07-timing.csv` at the isolated root is separate from historical schemas. Never interpret timings as physical acceptance.
+See `dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md`. `-B07Timing Summary` records pressure setup/dispatch/finish for the exact C-v1 R10 40-cycle protocol. `Detailed` is affine-only and adds sequential spans and nested epoch timing. Existing evidence and numerical gates remain active. `b07-timing.csv` at the isolated root is separate from physical evidence. PR4 Review-0009 writes v2 timing/core/evaluation headers with the same capture GUID, bound to `result/run.json` (`b07TimingCaptureId`). The reader still supports historical v1 headers, explicitly `HISTORICAL_UNBOUND`; mixed v1/v2 or mismatched capture identity is rejected. Never interpret timings as physical acceptance or retroactive archive authentication.
 
 ## B07c-0005 review / B07b-0001 (2026-12-09)
 

@@ -240,6 +240,32 @@ internal static partial class Cases
         Check(epoch.Observe(a,topology)==Change.Configuration,"port floor policy epoch");
         Console.WriteLine("B08 ordinary port store-floor policy PASS");
     }
+    // A large-scale row must not lend its float store tolerance to a small
+    // independent row. A real positive rounded energy on the first two rows
+    // masks a useful correction on cell 18 under the old global-floor test.
+    private static void RowLocalStoreFloor()
+    {
+        foreach(bool extended in new[]{true,false})
+        {
+            int n=extended?1:3;
+            var a=new Input {Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],
+                Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],X=new float[25],Z=new float[25],
+                Ports=extended?new[]{6}:new[]{6,7,18},AdditionalBlockCells=extended?new[]{7,18}:null,
+                Y=new double[n,n],F0=new double[n],InitialFlow=new double[n],
+                PaPerUnit=1900,FPerQ=.101325,CertifyCombinedDominance=true,DiscardPortStoreFloorTrial=!extended};
+            a.Pressure[6]=a.Pressure[7]=1f;a.Mask[6]=a.Mask[7]=a.Mask[18]=1f;
+            a.Alpha[6]=a.Alpha[7]=.001f;a.X[6]=1f;a.Alpha[18]=3e-10f;
+            a.Rhs[6]=.0010000778129324317f;a.Rhs[7]=.0010000159963965416f;
+            // With cell 18 already solved, the legitimate existing discard still works.
+            var solved=GuardedPortBlock.SolveAffine(a);
+            Check(solved.Frames.Single().BlockSkippedEnergy && solved.Pressure.SequenceEqual(a.Pressure),
+                "row-local solved-row control");
+            a.Rhs[18]=1e-12f;
+            var old=(float[])a.Pressure.Clone();
+            Reject(()=>GuardedPortBlock.SolveAffine(a),extended?"uncertified stored extended block energy":"uncertified stored block energy");
+            Check(a.Pressure.SequenceEqual(old),"rejected row-local trial changed caller stores");
+        }
+    }
     // Shared-inlet response: exact three-cell principal block with nonzero
     // affine forcing. B=[[5,-3,-1],[-3,4,0],[-1,0,2]], p0=[1,2,3].
     private static void SharedInletCompliance()
@@ -462,6 +488,7 @@ internal static partial class Cases
         ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
         ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
+        RowLocalStoreFloor();Console.WriteLine("PR4 row-local store-floor mixed-scale cases PASS");
         SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");
         AggregateBasisPartition();Console.WriteLine("B06 aggregate partition PASS");
         AggregateBasisBounds();Console.WriteLine("B06 aggregate caps PASS");

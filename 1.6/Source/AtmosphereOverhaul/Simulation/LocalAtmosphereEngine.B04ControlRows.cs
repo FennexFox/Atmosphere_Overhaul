@@ -28,9 +28,24 @@ namespace AtmosphereOverhaul.Simulation
                 && (ordinal == 1 || ordinal == 20 || ordinal == 40);
         }
 
+        private static void PrepareControlMarker(MatrixTraceSession session)
+        {
+            bool b05 = GuardedPortRequest("B05_CONTROL_ROWS") == "v1" || GuardedPortRequest("B05_CONTROL_ROWS") == "v2-r10";
+            if (!b05 && GuardedPortRequest("B04_CONTROL_ROWS") != "v1") return;
+            session.ControlRoot = GuardedPortRequest("ROOT");
+            if (string.IsNullOrEmpty(session.ControlRoot)) return;
+            try
+            {
+                string marker = Path.Combine(session.ControlRoot, "ao-regression.marker");
+                session.ControlMarkerExists = File.Exists(marker);
+                session.ControlMarkerValid = b05 && session.ControlMarkerExists && File.ReadAllText(marker).Trim() == "ao-regression-v1";
+            }
+            catch (Exception ex) { session.ControlMarkerError = ex.ToString(); }
+        }
+
         // Separate control-only request. Do not reuse the B04 candidate flag,
         // numerical envelope, relaxation policy or historical wire schema.
-        private void B05RequireControlScope(DuctNetwork net, bool after, bool r10)
+        private void B05RequireControlScope(DuctNetwork net, bool after, bool r10, MatrixTraceSession session)
         {
             string scenario = GuardedPortRequest("SCENARIO");
             bool sky = scenario == "R11Sky" || scenario == "R11Open";
@@ -42,7 +57,7 @@ namespace AtmosphereOverhaul.Simulation
                 && B04Field("STIFFNESS_DIVISOR", "0") && B04Field("JACOBI_SWEEPS", "0")
                 && B04Field("NATIVE_PROBE", "None")
                 && string.Equals(GuardedPortRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && File.ReadAllText(Path.Combine(GuardedPortRequest("ROOT"), "ao-regression.marker")).Trim() == "ao-regression-v1",
+                && session.ControlMarkerValid,
                 "B05 control fixture scope");
             foreach (string flag in new[]{"FROZEN_PRESSURE", "FROZEN_COUPLED", "FROZEN_POST_SMOOTH",
                 "FROZEN_TERMINAL_PROJECTION", "ATMOSPHERIC_CORRECTION", "VENT_TRANSITION", "MULTI_AGGREGATE",
@@ -138,6 +153,7 @@ namespace AtmosphereOverhaul.Simulation
             try
             {
                 string root = GuardedPortRequest("ROOT");
+                DynamicNeed(session.ControlMarkerError == null, "control marker setup: " + session.ControlMarkerError);
                 DynamicNeed(run != null && run.Ordinal == session.SolvesStarted && sor && iterations == 24
                     && mode == ExperimentalDuctSolverMode.CoupledCoarse && UseEnclosureDeflation
                     && !ExperimentalMultiAggregateBasis && !DynamicGuardedRequested && !FrozenPostSmoothActive
@@ -147,8 +163,8 @@ namespace AtmosphereOverhaul.Simulation
                     && GuardedPortRequest("WARMUP") == "0" && GuardedPortRequest("MEASURE") == "40"
                     && GuardedPortRequest("MATRIX_TRACE") == "1" && GuardedPortRequest("GUARDED_PORT") == "0"
                     && GuardedPortRequest("B03B_LIVE") == "0" && !string.IsNullOrEmpty(root)
-                    && File.Exists(Path.Combine(root, "ao-regression.marker")), "B04 control observation scope");
-                if (b05 || r10) B05RequireControlScope(net, after, r10);
+                    && root == session.ControlRoot && session.ControlMarkerExists, "B04 control observation scope");
+                if (b05 || r10) B05RequireControlScope(net, after, r10, session);
                 else DynamicNeed(net != null && net.Prepared && net.Recorded == after && net.Skies.Length == 0
                     && nozzlePumps.Count == 0 && net.RegressionImpedanceDivisor == 1
                     && Size <= GuardedPortBlock.MaxCells, "B04 control preparation");

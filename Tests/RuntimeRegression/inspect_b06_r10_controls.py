@@ -7,6 +7,7 @@ from pathlib import Path
 from audit_b06_projection import row_math
 from inspect_affine_epoch import need, read
 import numpy as np
+from review_observation_checks import window
 
 SAVE = '66b7e4f32d1ccbb551b5ee71f099701c84c7a99950fea5e7654b037592af0b5d'
 SELECTED = (1, 20, 40)
@@ -70,7 +71,7 @@ def summarize(root, solver):
         need(e['sweeps']==24 and e['path'] in (('Sor','PackedSor') if solver=='Legacy' else ('CoupledCoarseSor',)), 'actual dispatch')
         need(e['activeSkyPorts']==0 and e['nozzles']==[] and set(e['regionResiduals'])==set(REGIONS),'regional evidence')
         for q in e['regionResiduals'].values():
-            need(q['nonfiniteCells']==0 and all(math.isfinite(q[k]) for k in ('rms','maxAbsResidual','signedSum','meanAbsolutePressurePa')), 'regional residual')
+            need(q['nonfiniteCells']==0 and all(math.isfinite(q[k]) for k in ('rms','maxAbsResidual','signedSum','meanAbsolutePressurePa')) and q['rms']>=0 and q['maxAbsResidual']>=0, 'regional residual')
     out=dict(disposition='CONTROL_COLLECTED_NOT_CANDIDATE_PASS',scenario='R10',solver=solver,cycles=40,startTick=run['startTick'],endTick=run['endTick'],regionResiduals={name:{'maxRms':max(e['regionResiduals'][name]['rms'] for e in ends),'maxAbs':max(e['regionResiduals'][name]['maxAbsResidual'] for e in ends)} for name in REGIONS},references=[])
     with (r/'trajectory.csv').open(encoding='utf-8-sig',newline='') as f:
         rows=list(csv.DictReader(f))
@@ -85,7 +86,7 @@ def summarize(root, solver):
             c=int(x['cycle']); t=int(x['gameTick']); need(ticks.setdefault(c,t)==t,'region tick mismatch')
         out['trajectory'][name]=dict(initialMeanGaugePa=values['meanGaugePa'][0],finalMeanGaugePa=values['meanGaugePa'][-1],peakAbsGaugePa=max(map(abs,values['minGaugePa']+values['maxGaugePa'])),minTempC=min(values['minTempC']),maxTempC=max(values['maxTempC']),maxWindMps=max(values['maxWindMps']))
     out['trajectoryTicks']=[ticks[i] for i in range(41)]
-    need(all(b>a for a,b in zip(out['trajectoryTicks'],out['trajectoryTicks'][1:])),'non-increasing trajectory ticks')
+    window(out['trajectoryTicks'],run)
     if solver=='CoupledCoarse':
         payload=trace['b06R10ControlRows'];need(payload['schema']=='ao.b06.r10-control-rows.v1','control row schema')
         samples=payload['samples'];need(len(samples)==6,'selected row coverage')

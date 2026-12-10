@@ -37,7 +37,8 @@ def validate(run, launch, evidence, reject, files, fault, mvid, head, sha, run_i
     for k,v in dict(completedCoupledSolves=0, failedCoupledSolves=1, sampledSolves=0,
                     invalidSamples=0, recordedSamples=0, retainedSamples=0).items():
         need(type(summary.get(k)) is int and summary[k]==v, 'diagnostic '+k)
-    need(evidence['samples']==[] and all(v==0 for v in summary['coarseOutcomes'].values()), 'published diagnostics')
+    outcomes=summary['coarseOutcomes']
+    need(evidence['samples']==[] and set(outcomes)=={'Accepted','Rejected','Skipped','AlreadyConverged','Error'} and all(type(v) is int and v==0 for v in outcomes.values()), 'published diagnostics')
     need(set(files)=={'b04-reject-0001.json'}, 'unexpected Record/queue/rejection or temporary evidence')
     after_record=fault=='AfterRecord'
     expected=dict(schema='ao.b04.rejection.v1', assemblyMvid=mvid, runId=run_id, arm='R06',

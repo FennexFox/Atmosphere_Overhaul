@@ -21,6 +21,7 @@ def need(ok, reason):
 def rows(path):
     with path.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
+        need(reader.fieldnames is not None and len(set(reader.fieldnames)) == len(reader.fieldnames), "missing/duplicate CSV headers " + path.name)
         result = list(reader)
         need(all(None not in r and all(v is not None for v in r.values()) for r in result), "malformed CSV " + path.name)
         return result
@@ -67,6 +68,7 @@ def validate(tables, clock):
         for g in ("0", "1"):
             q = numbers(queue[c, "enqueue", g], qkeys)
             need(q["dt"] > 0 and q["substeps"] > 0 and q["substeps"].is_integer() and q["portAbsPa"] >= 1000 and q["nodeAmountSum"] > 0, "queue values")
+            need(math.isclose(q["dt"], float(use[c, "projection"]["dt"]), rel_tol=1e-7, abs_tol=0.), "queue/projection dt mismatch")
             need(all(numbers(queue[c, s, g], qkeys) == q for s in QUEUE_STAGES[1:]), "queue receipt mismatch")
     thermal = index(tables["thermal"], launches, ("port", "field"), [(str(g), f) for g in range(2) for f in FIELDS[:2]])
     for (c, g, f), r in thermal.items():
@@ -98,6 +100,8 @@ def validate(tables, clock):
             visits[c].add(species)
         else:
             need(stage in ("take", "give") and species in visits[c] and r["port"] in ("0", "1") and 0 <= int(r["cell"]) < 62500 and v["requested"] > 0, "gas write identity")
+            if stage == "take":
+                need(float(queue[c, "enqueue", r["port"]]["standardFlow"]) > 0, "gas take without intake")
             key = (c, species, stage, r["port"])
             need(key not in write_keys, "duplicate gas write")
             write_keys.add(key)

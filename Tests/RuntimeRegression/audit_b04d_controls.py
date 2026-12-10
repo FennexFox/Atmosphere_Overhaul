@@ -66,8 +66,11 @@ def rational_response(y, f0, before, after):
     return abs(skew), max(sum(abs(v) for v in row) for row in k), min(sum(row) for row in h)
 
 
-def run_review(path):
-    with zipfile.ZipFile(path) as z:
+def run_review(path, expected_digest=None):
+    snapshot=Path(path).read_bytes()
+    archive_sha256=digest(snapshot)
+    if expected_digest is not None: need(archive_sha256==expected_digest,'unexpected 0006 archive identity')
+    with zipfile.ZipFile(io.BytesIO(snapshot)) as z:
         outer_count = verify_files(z, read_json(z,'manifest.json'), name_key='name')
         completed = read_json(z,'completed.json')
         expected = {f'R{i:02}-{m}-{s}' for i in range(5,10) for m in (['SOR24'] if i==9 else ['SOR24','UnitJacobi23']) for s in ['Legacy','CoupledCoarse']}
@@ -139,13 +142,12 @@ def run_review(path):
                     need(summary['completedCoupledSolves']==40 and summary['coarseOutcomes']['Accepted']==120 and summary['invalidSamples']==0 and len(samples)==5,'coupled evidence')
                     a.update(max_projected_residual_after=summary['maxAcceptedProjectedResidualAfter'],sampled_full_cell_rms=max(v['finalCellResidual']['rms'] for v in samples),sampled_group_rms=max(g['rms'] for v in samples for g in v['finalGroupResiduals']),residual_sample_solves=[v['solve'] for v in samples])
                 arms[label]=a
-        return dict(schema='ao.b04d-control-review.v1', archive_sha256=digest(Path(path).read_bytes()), outer_files=outer_count,inner_files=inner_files,arms=arms,asymmetric_solves=sum(a.get('asymmetric_solves',0) for a in arms.values()),nonzero_f0_solves=sum(a.get('nonzero_f0_solves',0) for a in arms.values()), exact_duct_energy_identities=sum(a.get('exact_duct_energy_identities',0) for a in arms.values()), disposition='CONTROLS ONLY; native affine candidate blocked; no physical approval')
+        return dict(schema='ao.b04d-control-review.v1', archive_sha256=archive_sha256, outer_files=outer_count,inner_files=inner_files,arms=arms,asymmetric_solves=sum(a.get('asymmetric_solves',0) for a in arms.values()),nonzero_f0_solves=sum(a.get('nonzero_f0_solves',0) for a in arms.values()), exact_duct_energy_identities=sum(a.get('exact_duct_energy_identities',0) for a in arms.values()), disposition='CONTROLS ONLY; native affine candidate blocked; no physical approval')
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('archive',type=Path);p.add_argument('--output',type=Path,required=True);args=p.parse_args()
-    need(digest(args.archive.read_bytes())==ARCHIVE,'unexpected 0006 archive identity')
-    report=run_review(args.archive)
+    report=run_review(args.archive, expected_digest=ARCHIVE)
     need(report['asymmetric_solves']==243 and report['nonzero_f0_solves']==636 and report['exact_duct_energy_identities']==1920,'review totals differ')
     args.output.write_text(json.dumps(report,indent=2,sort_keys=True,allow_nan=False)+'\n',encoding='utf-8')
     print('18/18 control arms, 640 traced solves, 243 asymmetric, 636 nonzero F0; 1920 exact duct energy identities. Candidate NOT RUN.')

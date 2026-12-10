@@ -7,6 +7,7 @@ import json
 import math
 import struct
 from pathlib import Path
+from review_observation_checks import samples, window, port_cells, TRAJECTORY, B_REGIONS
 
 ARMS={'Closed':('0:0','0:0'),'Open':('0:1','0:0'),
       'Cycle':('0:0,10:1,30:0','0:0'),'FanRamp':('0:0','0:0,8:10,16:50,24:100,32:0'),
@@ -114,6 +115,9 @@ def fan_long_report(fans,tr,flows):
     # Match the requested schedule and report signed passive flow separately
     # from the fan's head/flow. Physical response remains a separate gate.
     need([int(r['cycle']) for r in fans]==list(range(351)), 'long fan coverage')
+    ticks=samples(tr,350,'region',B_REGIONS,TRAJECTORY)
+    need(samples(flows,350,'port',PORTS,('standardVolumeFlow',))==ticks and [int(r['gameTick']) for r in fans]==ticks,'fan/trajectory/flow clocks')
+    port_cells(flows,PORTS)
     keys=('sampledSpeed','spinFraction','fanHeadPa','fanWatts','fanFlowM3s','chainStandardFlow')
     need(all(all(math.isfinite(float(r[k])) for k in keys) for r in fans),'nonfinite fan state')
     need(all(0<=float(r['spinFraction'])<=1 and float(r['fanHeadPa'])>=0 and float(r['fanWatts'])>=0 for r in fans),'invalid fan state')
@@ -152,7 +156,9 @@ def check(root,arm):
     f=rows(d/'flows.csv');tr=rows(d/'trajectory.csv');vents=rows(d/'vent.csv');top=rows(d/'topology.csv');fans=rows(d/'fan.csv');
     need(len(f)==4*(n+1) and {(int(x['cycle']),x['port']) for x in f}=={(i,k) for i in range(n+1) for k in PORTS},'flow coverage')
     need(len(tr)==4*(n+1) and {(int(x['cycle']),x['region']) for x in tr}=={(i,k) for i in range(n+1) for k in ('ductRoom','A','B','bathroom')},'trajectory coverage')
-    for data in (vents,top,fans):need([int(t['cycle']) for t in data]==list(range(n+1)),'topology/fan coverage')
+    ticks=samples(tr,n,'region',B_REGIONS,TRAJECTORY);window(ticks,r)
+    need(samples(f,n,'port',PORTS,('standardVolumeFlow',))==ticks,'flow/trajectory clocks');port_cells(f,PORTS)
+    for data in (vents,top,fans):need([int(t['cycle']) for t in data]==list(range(n+1)) and [int(t['gameTick']) for t in data]==ticks,'topology/fan coverage/clocks')
     if arm=='FanLong':fan_report=fan_long_report(fans,tr,f)
     elif arm!='FanRamp':need(all(float(t[k])==0 for t in fans for k in ('sampledSpeed','spinFraction','fanHeadPa','fanWatts')),'fan stopped witness')
     else:need(any(float(t['spinFraction'])>0 and float(t['fanWatts'])>0 for t in fans[25:33]),'active fan witness')
@@ -171,7 +177,7 @@ def check(root,arm):
         need(vector(s['recordedFlow'],4) and s['recordedFlow']==s['exactFlow'] and all(close(a,b) for a,b in zip(packed_flow(s),s['recordedFlow'])),'exact Record')
         check_frames(s,count,flow_limit=40);skips+=sum('coarseSkippedEnergyUpper' in fr for fr in s['frames']);over+=sum(fr['maxPa']>500 for fr in s['frames'])
         need(vector(q['grilleQ'],4) and all(a==b/s['fPerQ'] for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=4,'queue flow')
-        need(type(q['substeps']) is int and q['substeps']>0 and finite(q['dt']) and q['dt']>0 and vector(q['chainQ'],len(q['chainQ'])) and len(q['nodeAmount'])==42 and all(finite(v) and v>0 for v in q['nodeAmount']),'gas batch')
+        need(type(q['substeps']) is int and q['substeps']>0 and finite(q['dt']) and q['dt']>0 and vector(q['chainQ'],1 if arm=='FanLong' else len(q['chainQ'])) and len(q['nodeAmount'])==42 and all(finite(v) and v>0 for v in q['nodeAmount']),'gas batch')
         measured={int(t['z'])*250+int(t['x']):float(t['standardVolumeFlow']) for t in f if int(t['cycle'])==i};need(set(measured)==set(PORTS.values()) and all(close(measured[c],v) for c,v in zip(s['portCells'],q['grilleQ'])),'completed flow ownership')
         need(int(top[i]['ductNodes'])==42 and int(top[i]['ductComponents'])==1 and int(top[i]['grilleOpen'])==1 and int(top[i]['doorOpen'])==0,'topology ownership')
         if i in selected:

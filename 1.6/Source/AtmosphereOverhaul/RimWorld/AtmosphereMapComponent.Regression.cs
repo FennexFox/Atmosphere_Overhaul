@@ -26,6 +26,8 @@ namespace AtmosphereOverhaul.RimWorld
         private int b07bLaunchTick = -1, b07bSynced;
         private long b07bHoldStarted;
         private string b07bPacingDirectory;
+        private Exception b07bQuarantineFailure;
+        private string b07bQuarantineStage;
 
         private static string B07bRequest(string key)
         { return Environment.GetEnvironmentVariable("AO_REGRESSION_" + key) ?? ""; }
@@ -140,8 +142,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (!b07bAuditCycle) return;
             B07bNeed(b07bAuditQueued == null && !b07bAuditDrained, "duplicate queue publication");
-            b07bAuditQueued = step;
             B07bAuditQueue("enqueue", step, -1);
+            b07bAuditQueued = step;
         }
         internal static AtmosphereMapComponent B07bDuctAuditOwner(LocalAtmosphereEngine candidate)
         {
@@ -270,6 +272,23 @@ namespace AtmosphereOverhaul.RimWorld
             b07bPaced = true;
         }
 
+        // Called only before ownership is published (idle arm failure), or
+        // by settled FinishRegression under engineLock. Keep evidence files.
+        private void B07bClearPreparedPacing()
+        {
+            if (b07bPacingDirectory == null) return;
+            engine.B07bStopLegacyJetRateAudit();
+            b07bPaced = false;
+            b07bAuditEnabled = b07bAuditCycle = b07bAuditDrained = false;
+            b07bAuditRegions = null;
+            b07bAuditQueued = null;
+            b09TracerArmed = b09TracerSeeded = false;
+            b07bLaunchTick = -1;
+            b07bSynced = 0;
+            b07bHoldStarted = 0;
+            b07bPacingDirectory = null;
+        }
+
         private void B07bCheckPacingSettings()
         {
             B07bNeed(AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 && settings.PressureIterations == 24
@@ -317,13 +336,46 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 // A live worker may still own engineLock/GasLock. Never call
                 // FinishRegression, wait, restore or consume from this path.
-                b07bQuarantined = true;
-                manager.Pause();
-                try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(owner.b07bPacingDirectory), "bootstrap-error.txt"), ex.ToString()); }
-                catch (Exception io) { Log.Error("[AtmosphereOverhaul] B07b quarantine evidence failed: " + io); }
-                Log.Error("[AtmosphereOverhaul] B07b tick gate quarantined: " + ex);
+                owner.B07bQuarantine(ex, "tick_gate");
                 return true;
             }
+        }
+
+        private bool B07bWorkersSettled => PacedRegressionBoundary.WorkersSettled(
+            simulationTask, patchSimulationTask, gasManager.B07bPendingTask);
+
+        private void B07bQuarantine(Exception failure, string stage)
+        {
+            // Main thread, first failure wins. Do not inspect engine or queue state.
+            b07bQuarantined = true;
+            Find.TickManager?.Pause();
+            if (b07bQuarantineFailure != null) return;
+            b07bQuarantineFailure = failure;
+            b07bQuarantineStage = stage;
+            Log.Error("[AtmosphereOverhaul] B07b quarantined at " + stage + ": " + failure);
+            // The isolated launcher treats this marker as a failed trial even if
+            // a live worker prevents a normal aborted export, or export itself fails.
+            try
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(b07bPacingDirectory), "bootstrap-error.txt"),
+                    "stage=" + stage + "\n" + failure, Encoding.UTF8);
+            }
+            catch (Exception io) { Log.Error("[AtmosphereOverhaul] B07b quarantine evidence failed: " + io); }
+        }
+
+        private void B07bCollectionFailed(Exception failure)
+        {
+            regressionLastCycleSucceeded = false;
+            B07bQuarantine(failure, "paced_collection");
+            // No completion classification, queue replay, or new launch. A settled
+            // worker permits the ordinary failed export; otherwise defer cleanup.
+            FinishRegression(false, "harness_exception", true, failure, "paced_collection");
+        }
+
+        private void B07bFinishQuarantineIfSettled()
+        {
+            if (b07bQuarantined && regressionOwner == this && b07bPaced && B07bWorkersSettled)
+                FinishRegression(false, "paced_quarantined", true);
         }
 
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
@@ -345,6 +397,13 @@ namespace AtmosphereOverhaul.RimWorld
             }
             b07bLaunchTick = tick;
             b07bDt = settings.TimeStep;
+        }
+
+        private void B07bCapturePreparedAmbient()
+        {
+            if (!b07bPaced) return;
+            // Preparation refreshes weather fields. Capture the actual launch
+            // values, not the previous cycle's settings.
             b07bTemp = settings.AmbientTemperatureCelsius;
             b07bHumidity = settings.AmbientRelativeHumidity;
             b07bWindX = settings.AmbientWindSpeed;
@@ -387,13 +446,14 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
+            internal bool SelectedAccounting;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
 
         internal bool ArmRegressionWindow(LocalAtmosphereProfileMode profile, int warmup, int measure, string outputDirectory = null)
         {
-            if (!Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
+            if (b07bQuarantined || !Prefs.DevMode || Find.TickManager == null || Find.TickManager.CurTimeSpeed != TimeSpeed.Paused
                 || Find.CurrentMap != map || Find.Maps == null || Find.Maps.Count != 1 || engine == null)
             {
                 Log.Warning("[AtmosphereOverhaul] Regression requires developer mode, a paused disposable save, and exactly one loaded map.");
@@ -430,7 +490,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -739,6 +799,21 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var r = regressionRun;
             if (r == null) return;
+            // A paced cancellation (including map removal) must not wait for a
+            // worker holding engineLock. Keep ownership for settled-only cleanup.
+            if (b07bPaced && !B07bWorkersSettled)
+            {
+                B07bQuarantine(failure ?? new InvalidOperationException("Paced finish deferred: " + reason),
+                    stage ?? reason);
+                return;
+            }
+            if (b07bPaced && b07bQuarantineFailure != null)
+            {
+                completed = false;
+                failure = b07bQuarantineFailure;
+                stage = b07bQuarantineStage;
+                pause = true;
+            }
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
@@ -757,6 +832,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string e4Timing = null;
                 lock (engineLock)
                 {
+                    B07bClearPreparedPacing();
                     r.Engine.StopCoupledDiagnostics();
                     if (r.MatrixTrace) r.Engine.StopMatrixTrace();
                     if (r.FrozenPressure) r.Engine.StopFrozenPressure();
@@ -883,7 +959,10 @@ namespace AtmosphereOverhaul.RimWorld
                 if (b05.IsTransport) b.Append(",\"b08R01Transport\":true");
                 if (b05.IsInitialization) b.Append(",\"b09R01Initialization\":true");
                 if (b05.IsHighSeedDetached) b.Append(",\"b09R01HighSeedDetached\":true");
-                if (b05.IsRecordEnvelope) b.Append(",\"b09R01RecordEnvelope\":true,\"b07bAccounting\":\"SelectedV1\"");
+                if (b05.IsRecordEnvelope) b.Append(",\"b09R01RecordEnvelope\":true");
+                if (r.SelectedAccounting) b.Append(",\"b07bAccounting\":\"SelectedV1\"");
+                if (!string.IsNullOrEmpty(r.Engine.B07TimingCaptureId))
+                    b.Append(",\"b07TimingCaptureId\":\"").Append(r.Engine.B07TimingCaptureId).Append('"');
                 if (b05.IsHighSeedTracer) b.Append(",\"b09R01HighSeedTracer\":true");
                 if (b05.Tracer) b.Append(",\"b09TracerControl\":true");
                 if (b05.Repeat) b.Append(",\"b09TracerRepeat\":true");

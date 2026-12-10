@@ -40,6 +40,7 @@ def inspect_rows(rows, controls, cycles=40, pumps=36):
     results = []
     for cycle in range(1, cycles + 1):
         summaries = []
+        entry_identity = None
         for stage, sweep in stages:
             actual, law, defects, heads = [], [], [], []
             for j in range(pumps):
@@ -51,6 +52,9 @@ def inspect_rows(rows, controls, cycles=40, pumps=36):
                 need((r['inlet'], r['outlet']) == (c['inlet'], c['outlet']), 'pump identity')
                 q, h, s, a, u, pi, po, rate = (float(r[k]) for k in
                     ('requested', 'head', 'sweptPerPa', 'ambientPa', 'paPerUnit', 'loadedInlet', 'loadedOutlet', 'rate'))
+                identity=(r['path'],a,u)
+                if entry_identity is None: entry_identity=identity
+                need(identity==entry_identity, 'inconsistent solver path/pressure scales within cycle')
                 need(math.isfinite(rate) and 0 <= rate <= q, 'rate domain')
                 for k, v in (('requestedRate', q), ('head', h), ('sweptPerPa', s)):
                     need(v == float(c[k]), 'pump coefficient identity: ' + k)

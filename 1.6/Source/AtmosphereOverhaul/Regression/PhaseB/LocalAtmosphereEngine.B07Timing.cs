@@ -21,9 +21,16 @@ namespace AtmosphereOverhaul.Simulation
         {
             if (b07bLegacyJetRatePath != null || b07bLegacyJetRateCycle != 0)
                 throw new InvalidOperationException("B07b legacy rate audit already armed");
-            b07bLegacyJetRatePath = Path.Combine(directory, "b07b-legacy-rate.csv");
-            File.WriteAllText(b07bLegacyJetRatePath,
+            string path = Path.Combine(directory, "b07b-legacy-rate.csv");
+            File.WriteAllText(path,
                 "cycle,stage,sweep,path,index,inlet,outlet,requested,head,sweptPerPa,ambientPa,paPerUnit,loadedInlet,loadedOutlet,rate\n");
+            b07bLegacyJetRatePath = path;
+        }
+        internal void B07bStopLegacyJetRateAudit()
+        {
+            b07bLegacyJetRatePath = null;
+            b07bLegacyJetRateRows = null;
+            b07bLegacyJetRateCycle = 0;
         }
         private void B07bLegacyJetRateBegin(int iterations, LocalAtmosphereSolverPath path)
         {
@@ -75,7 +82,8 @@ namespace AtmosphereOverhaul.Simulation
         }
         private B07Sample b07Current;
         private List<B07Sample> b07Samples;
-        private string b07Root;
+        private string b07Root, b07CaptureId;
+        internal string B07TimingCaptureId => b07CaptureId;
         private bool b07ObserverFailed;
         private static bool B07Field(string key,string value) => Environment.GetEnvironmentVariable("AO_REGRESSION_"+key)==value;
         private void B07BeginTiming()
@@ -100,6 +108,7 @@ namespace AtmosphereOverhaul.Simulation
                    !(affine || control) || (B07TimingMode=="Detailed" && !affine) || string.IsNullOrEmpty(root) ||
                    !File.Exists(System.IO.Path.Combine(root,"ao-regression.marker"))) return;
                 b07Root=root;
+                b07CaptureId=Guid.NewGuid().ToString("N");
                 b07Samples=new List<B07Sample>(40);
             }
             b07Current=new B07Sample { Marks=B07TimingMode=="Detailed"?new long[8]:null, Start=Stopwatch.GetTimestamp() };
@@ -146,9 +155,9 @@ namespace AtmosphereOverhaul.Simulation
             try
             {
                 var b=new StringBuilder();
-                b.Append("ao.b07.r10-timing.v1,").Append(B07TimingMode).Append(',')
+                b.Append("ao.b07.r10-timing.v2,").Append(B07TimingMode).Append(',')
                     .Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
-                B07Number(b,Stopwatch.Frequency);b.Append('\n');
+                B07Number(b,Stopwatch.Frequency); b.Append(',').Append(b07CaptureId);b.Append('\n');
                 b.Append("solve,path,sweeps,total,setup,dispatch,finish,admission,lease,assembly,affineRun,terminal,record,evidence,complete,dispatchRemainder,epoch,epochAudit\n");
                 for(int i=0;i<b07Samples.Count;i++)
                 {
@@ -167,8 +176,8 @@ namespace AtmosphereOverhaul.Simulation
                 File.WriteAllText(file+".tmp",b.ToString());File.Move(file+".tmp",file);
                 if(B07TimingMode=="Detailed")
                 {
-                    b.Clear(); b.Append("ao.b07.r10-core.v1,").Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
-                    B07Number(b,Stopwatch.Frequency); b.Append('\n');
+                    b.Clear(); b.Append("ao.b07.r10-core.v2,").Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
+                    B07Number(b,Stopwatch.Frequency); b.Append(',').Append(b07CaptureId); b.Append('\n');
                     b.Append("solve,stage,count,ticks\n");
                     for(int i=0;i<b07Samples.Count;i++)
                     {
@@ -181,8 +190,8 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     file=System.IO.Path.Combine(b07Root,"b07-core.csv");
                     File.WriteAllText(file+".tmp",b.ToString());File.Move(file+".tmp",file);
-                    b.Clear(); b.Append("ao.b07.r10-evaluation.v1,").Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
-                    B07Number(b,Stopwatch.Frequency); b.Append('\n');
+                    b.Clear(); b.Append("ao.b07.r10-evaluation.v2,").Append(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
+                    B07Number(b,Stopwatch.Frequency); b.Append(',').Append(b07CaptureId); b.Append('\n');
                     b.Append("solve,stage,count,ticks\n");
                     for(int i=0;i<b07Samples.Count;i++)
                     {

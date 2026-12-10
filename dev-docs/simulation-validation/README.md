@@ -22,7 +22,9 @@ instrumentation introduced in R13 has native runtime evidence for the
 controlled probe; see [R13 runtime results](../plan/phase3-runtime-regression/05-temporal-validation.md).
 A successful evidence validator does not prove the physics.
 
-## Current bounded affine validation (B09-0026)
+## Current bounded affine validation (PR #4 review)
+
+See [125](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/125-pr4-consolidated-review-closure.md) for review dispositions and verification status. B07 timing v2 binds the three captures to the run; historical v1 remains explicitly unbound.
 
 See [116](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) for actual high-pressure, policy, evidence ownership and dispatch results. `Regression/PhaseB` holds typed request/classification, per-Solve policy, admission and evidence partials; not a separate compiled assembly or production authorization. Preserve the independent historical readers, source pins and wire schemas. Selected transport readback does not prove complete accounting. Legacy default; general admission/fallback OPEN.
 

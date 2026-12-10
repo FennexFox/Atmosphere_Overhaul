@@ -19,7 +19,7 @@ class R01Audit(unittest.TestCase):
                 z.writestr(n,'{}')
         o=io.BytesIO()
         with zipfile.ZipFile(o,'w') as z:z.writestr('inner.zip',b.getvalue())
-        with zipfile.ZipFile(o) as z:self.assertEqual(list(archive_traces(z)),[({},{},{})])
+        with zipfile.ZipFile(o) as z:self.assertEqual(list(archive_traces(z)),[({},{},{},None)])
     def test_missing_identity(self):
         b=io.BytesIO()
         with zipfile.ZipFile(b,'w') as z:z.writestr('result/matrix-trace.json','{}')

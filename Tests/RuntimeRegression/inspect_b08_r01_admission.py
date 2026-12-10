@@ -18,6 +18,15 @@ def need(ok, reason):
 def equal(obj, expected):
     for key, value in expected.items():
         need(key in obj and obj[key] == value, 'identity/field '+key)
+        actual=obj[key]
+        if type(value) is bool:
+            need(type(actual) is bool, 'boolean field '+key)
+        elif type(value) is int:
+            numeric = key.endswith(('Pa','Q'))
+            need(type(actual) in (int,float) if numeric else type(actual) is int,
+                 'numeric field '+key if numeric else 'integer field '+key)
+        elif isinstance(value,list) and all(type(x) is int for x in value):
+            need(isinstance(actual,list) and all(type(x) is int for x in actual),'integer array '+key)
 
 
 def read(path):
@@ -36,8 +45,8 @@ def classify(w):
     for key in ('paPerUnit','fPerQ','dt'):
         need(type(w[key]) in (int,float) and math.isfinite(w[key]) and w[key]>0, 'positive finite '+key)
     need(abs(w['dt']-.2)<1e-7,'expected timestep')
-    ports=w['portCells'];need(ports==[2578,2585] or ports==[2585,2578],'exact port cells')
-    need(w['activeGrilles']==([0,1] if ports==[2578,2585] else [1,0]) and w['components']==[0,0],'exact active passive layout')
+    ports=w['portCells'];need(isinstance(ports,list) and all(type(x) is int for x in ports) and (ports==[2578,2585] or ports==[2585,2578]),'exact port cells')
+    equal(w,dict(activeGrilles=[0,1] if ports==[2578,2585] else [1,0],components=[0,0]))
     p=numbers(w,'pressure',62500);y=numbers(w,'y',4);f0=numbers(w,'f0',2)
     native=numbers(w,'nativeFlow',2);stored=numbers(w,'storedFlow',2)
     pa=[abs(v)*w['paPerUnit'] for v in p];affine=[]
@@ -77,13 +86,16 @@ def validate(launch,run,evidence,w,reject,files,run_id,detached=False,high_seed=
     need(str(launch.get('baseSaveSha256','')).lower()==SAVE,'fixture SHA256')
     need(not any(launch.get(k) or run.get(k) for k in ('temporalProbe','b05Jet','b05JetFault','b04Affine','b06VentAffine','b06Projection','b06R10ControlRows','jacobiSweeps','stiffnessDivisor','multiAggregate','guardedPortBlock','dynamicPort','b06AggregateOverflow','b07Timing','b07bPacing','b07bAccounting')),'conflicting probe')
     equal(run,dict(schema='ao.regression-window.v1',status='aborted',reason='simulation_failed',solver='RhsOnly',scenario='R10',profile='Off',assemblyMvid=mvid,warmupTarget=0,warmupCompleted=0,measurementTarget=40,measurementCompleted=0,pressureIterations=24,jacobiConfigured=False,intervalTicks=6,b05Affine=True,b06R10Affine=True,b06R10Aggregate=True,b08R01Admission=True))
+    need(type(run['mapId']) is int and type(run['startTick']) is int and type(run['endTick']) is int,'run integer identity')
     equal(evidence,dict(schema='ao.coupled-diagnostics.v1',enabled=False,mapId=run['mapId'],startGameTick=run['startTick'],exportGameTick=run['endTick']))
     need(launch.get("b08R01Detached",False) is detached and run.get("b08R01Detached",False) is detached,"detached request identity")
     need(not high_seed or detached,"high seed must be detached")
     need(launch.get("b09R01HighSeedDetached",False) is high_seed and run.get("b09R01HighSeedDetached",False) is high_seed,"high seed identity")
     need(not any(a.get(k) for a in (launch,run) for k in ("b08R01Transport","b09R01Initialization","b09R01RecordEnvelope")),"transport protocol conflict")
     summary=evidence['summary'];equal(summary,dict(completedCoupledSolves=0,failedCoupledSolves=1,sampledSolves=0,invalidSamples=0,recordedSamples=0,retainedSamples=0))
-    need(evidence['samples']==[] and all(v==0 for v in summary['coarseOutcomes'].values()),'unexpected sample')
+    outcomes=summary['coarseOutcomes']
+    need(evidence['samples']==[] and set(outcomes)=={'Accepted','Rejected','Skipped','AlreadyConverged','Error'}
+         and all(type(v) is int and v==0 for v in outcomes.values()),'unexpected sample')
     expected={'b06-r10-admission-0001.json','b06-r10-reject-0001.json'}
     if detached: expected.add('b06-r10-detached-0001.json')
     need(set(files)==expected,'unexpected record/queue/temporary evidence')

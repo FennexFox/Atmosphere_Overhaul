@@ -6,6 +6,7 @@ import json
 import sys
 import struct
 from pathlib import Path
+from review_observation_checks import samples, window, TRAJECTORY, C_REGIONS
 from inspect_b04_candidate import need, read, finite, vector, ints, close, packed_flow, check_atmospheric_support, FIELDS
 
 SELECTED=(1,20,40)
@@ -215,7 +216,9 @@ def check(root,arm,reference=False):
                 v=solve_reference(s,s,w,h); v['solve']=i; v['withinGate']=all(v[k]<=limit for k,limit in zip(REFERENCE_KEYS,REFERENCE_LIMITS[arm])) and (not (positive or jet) or v['rateError']<=2e-5); refs.append(v)
         else: need('pressure' not in s,'unexpected reference array')
     need(not (positive or jet) or positive_seen,'positive pump never achieved rate')
-    t=rows(result/'trajectory.csv'); metrics={'maxGaugePa':max(max(abs(float(r['minGaugePa'])),abs(float(r['maxGaugePa']))) for r in t),'maxWindMps':max(float(r['maxWindMps']) for r in t),'minTempC':min(float(r['minTempC']) for r in t),'maxTempC':max(float(r['maxTempC']) for r in t),'maxGrilleQ':max(abs(float(r['standardVolumeFlow'])) for r in flow),'maxSkyQ':max_sky}
+    t=rows(result/'trajectory.csv'); ticks=samples(t,40,'region',C_REGIONS,TRAJECTORY);window(ticks,run)
+    need(samples(flow,40,'port',('inside','outside'),('standardVolumeFlow',))==ticks,'flow/trajectory clocks')
+    metrics={'maxGaugePa':max(max(abs(float(r['minGaugePa'])),abs(float(r['maxGaugePa']))) for r in t),'maxWindMps':max(float(r['maxWindMps']) for r in t),'minTempC':min(float(r['minTempC']) for r in t),'maxTempC':max(float(r['maxTempC']) for r in t),'maxGrilleQ':max(abs(float(r['standardVolumeFlow'])) for r in flow),'maxSkyQ':max_sky}
     need(all(finite(v) for v in metrics.values()),'nonfinite trajectory')
     physical=(metrics['maxGaugePa']<=800 and metrics['maxWindMps']<=8 and metrics['minTempC']>=17 and metrics['maxTempC']<=25 and metrics['maxGrilleQ']<=(2.5 if positive or jet else 2)) if nozzle else (metrics['maxGaugePa']<=1800 and metrics['maxWindMps']<=8 and metrics['minTempC']>=(17 if arm=='R11Sky' else 12) and metrics['maxTempC']<=25 and max(metrics['maxGrilleQ'],max_sky)<=2)
     return dict(arm=arm,cycles=40,structural='PASS',terminalEpochs=epochs,groups=all_groups,physicalScreens=metrics,physicalWithinGate=physical,reference=refs,referenceWithinGate=all(r['withinGate'] for r in refs) if reference else None,disposition='TRIAL_COLLECTED_NOT_QUALITY_PASS')

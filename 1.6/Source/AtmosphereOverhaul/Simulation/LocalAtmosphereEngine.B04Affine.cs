@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Collections.Generic;
 using AtmosphereOverhaul.RimWorld;
+using AtmosphereOverhaul.Debugging;
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -219,6 +220,7 @@ namespace AtmosphereOverhaul.Simulation
             MemoryStream b06Buffer=null; BinaryWriter b06Proof=null;
             var b06Updates=projection?new List<string>():null;
             string b06Terminal=null;
+            var b06Publication=projection?new RegressionEvidencePublication():null;
             B07Mark(0);
             try
             {
@@ -546,7 +548,7 @@ namespace AtmosphereOverhaul.Simulation
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
-                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal);
+                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal,b06Publication);
                 }
                 B07Mark(6);
                 session.Complete(run);
@@ -596,9 +598,9 @@ namespace AtmosphereOverhaul.Simulation
                 if(faultMembership) for(int j=0;j<faultPumps.Length;j++)
                     faultMembership &= ReferenceEquals(faultPumps[j],nozzlePumps[j]);
                 if(jetFault) restored=restored && faultMembership && DynamicStateCheckpoint.Equal(faultBefore,faultAfter);
+                if(projection) b06Publication.Rollback(errors);
                 try {
                     if(published && File.Exists(pathEvidence)) File.Delete(pathEvidence);
-                    if(projection) B06DeleteWitness(run.Ordinal);
                     var b=B04Header("ao.b04.rejection.v1",run.Ordinal).Append(",\"generation\":").Append(serial)
                         .Append(",\"recordStarted\":").Append(recordStarted?"true":"false")
                         .Append(",\"ownedRestored\":").Append(restored?"true":"false").Append(",\"reason\":");

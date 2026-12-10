@@ -65,16 +65,21 @@ def validate(launch, run, evidence, reject, files, fault, run_id):
     need(reject['reason'].splitlines()[0]==reason,'expected fault not reached')
     outlets=reject['jetOutlets']; n=len(OUTLETS)
     need(outlets==OUTLETS,'actual 36 outlet membership/order')
-    def vector(key, row=None):
-        v=reject[key] if row is None else row
+    def vector(key, v):
         need(isinstance(v,list) and len(v)==n and all(type(x) in (int,float) and math.isfinite(x) for x in v),key)
-        return v
-    requested=vector('jetRequested'); need(all(x>0 for x in requested),'positive demand')
-    before,at,after=(vector(k) for k in ('jetRatesBefore','jetRatesAtFault','jetRatesAfter'))
+        try:
+            result=[struct.unpack("<f", bits(x))[0] for x in v]
+        except (OverflowError, struct.error) as exc:
+            raise ValueError("invalid binary32 "+key) from exc
+        need(all(math.isfinite(x) for x in result),key)
+        return result
+    requested=vector('jetRequested',reject['jetRequested']); need(all(x>0 for x in requested),'positive demand')
+    before,at,after=(vector(k,reject[k]) for k in ('jetRatesBefore','jetRatesAtFault','jetRatesAfter'))
     history=reject['jetRateProposals']
     need(isinstance(history,list) and len(history)==(7 if record else 2),'proposal coverage')
+    history=[vector("proposal",h) for h in history]
     for h in history:
-        need(all(0<=x<=q for x,q in zip(vector('proposal',h),requested)),'proposal domain')
+        need(all(0<=x<=q for x,q in zip(h,requested)),'proposal domain')
     need(any(x>0 for x in history[-1]),'no positive proposal at fault')
     need(all(bits(x)==bits(0.) for x in before+after),'zero rates restored bitwise')
     expected=history[-1] if record else before
@@ -93,7 +98,7 @@ def check(root, fault):
     out=validate(read(root/'launcher.json'),read(r/'run.json'),read(r/'evidence.json'),
         read(r/'b05-reject-0001.json'),[p.name for p in r.glob('b05-*')],fault,root.name)
     # A synchronized seed row may exist; a measured transport row must not.
-    for name in ('jet-window.csv','jet-sync-thermal.csv','jet-control.csv','trajectory.csv','scenario.csv','flows.csv'):
+    for name in ('jet-window.csv','jet-sync-thermal.csv','jet-control.csv','trajectory.csv','scenario.csv','flows.csv','thermo.csv'):
         f=r/name
         if not f.exists():
             continue

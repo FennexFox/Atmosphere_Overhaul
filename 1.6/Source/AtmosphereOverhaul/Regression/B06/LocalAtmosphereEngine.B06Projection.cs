@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Collections.Generic;
 using AtmosphereOverhaul.RimWorld;
+using AtmosphereOverhaul.Debugging;
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -41,12 +42,7 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<net.Grilles.Length;g++)B04Need(net.GrilleIsOpen(g) && net.Grilles[g].Floor && net.GrilleComponent[g]==0,"B06 grille");
         }
         private static string B06BinaryPath(long ordinal) => Path.ChangeExtension(B04Path("choke",ordinal),".bin");
-        private static void B06DeleteWitness(long ordinal)
-        {
-            foreach(string path in new[]{B06BinaryPath(ordinal),B04Path("windows",ordinal)})
-            { if(File.Exists(path))File.Delete(path); if(File.Exists(path+".tmp"))File.Delete(path+".tmp"); }
-        }
-        private void B06WriteWitness(long ordinal,AffineDynamicSolve.Result answer,DuctNetwork net,MemoryStream raw,List<string> updates,string terminal)
+        private void B06WriteWitness(long ordinal,AffineDynamicSolve.Result answer,DuctNetwork net,MemoryStream raw,List<string> updates,string terminal,RegressionEvidencePublication publication)
         {
             B04Need(updates.Count==6 && !string.IsNullOrEmpty(terminal),"B06 witness coverage");
             var b=B04Header("ao.b04.windows.v1",ordinal).Append(",\"generation\":").Append(answer.Generation)
@@ -78,8 +74,12 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append("]}");
             }
             b.Append("]}"); string path=B06BinaryPath(ordinal);
-            using(var stream=new FileStream(path+".tmp",FileMode.CreateNew,FileAccess.Write)) { raw.Position=0; raw.CopyTo(stream); }
-            File.Move(path+".tmp",path); GuardedWriteEvidence(B04Path("windows",ordinal),b.ToString());
+            publication.WriteNew(path,stream=> { raw.Position=0; raw.CopyTo(stream); });
+            publication.WriteNew(B04Path("windows",ordinal),stream=>
+            {
+                byte[] bytes=new UTF8Encoding(false).GetBytes(b.ToString());
+                stream.Write(bytes,0,bytes.Length);
+            });
         }
         private void B06StopAfterRecord()
         {

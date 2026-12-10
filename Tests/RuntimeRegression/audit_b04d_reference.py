@@ -85,6 +85,22 @@ def reference(a,b,w,h):
     if out['ref_res_max_pa']>1e-8: raise ValueError('direct reference residual')
     return out
 
+def require_coverage(results):
+    keys=[(r['scenario'],r['solve']) for r in results]
+    expected={(arm,i) for arm in LIMITS for i in SELECTED}
+    if len(keys)!=len(expected) or set(keys)!=expected:
+        raise ValueError('scenario/solve coverage')
+
+
+def control_pairs(samples):
+    if len(samples)!=2*len(SELECTED): raise ValueError('control sample coverage')
+    pairs=list(zip(samples[::2],samples[1::2]))
+    for a,b in pairs:
+        if a['stage']!='setup' or b['stage']!='recorded' or a['solve']!=b['solve']:
+            raise ValueError('control setup/recorded solve identity')
+    return pairs
+
+
 def main():
     path,kind=sys.argv[1:3]; results=[]
     if kind not in ('control','candidate'): raise ValueError('mode')
@@ -96,15 +112,18 @@ def main():
                 r=json.loads(q.read('manifest.json'))['runs'][0];prefix=r['runId']+'/result/'
                 if kind=='control':
                     t=json.loads(q.read(prefix+'matrix-trace.json').decode('utf-8-sig'));w,h=t['width'],t['height']
-                    samples=t['b04ControlRows']['samples']; pairs=list(zip(samples[::2],samples[1::2]))
+                    if 'b04ControlRows' not in t: raise ValueError('missing control rows: '+n)
+                    pairs=control_pairs(t['b04ControlRows']['samples'])
                     for a,b in pairs:
                         out=reference(a,b,w,h);out['groups']=len(next(v for v in t['corrections'] if v['solve']==a['solve'])['groups']);results.append(dict(scenario=arm,solve=a['solve'],**out))
                 else:
                     for i in SELECTED:
-                        a=json.loads(q.read(prefix+f'b04-record-{i:04d}.json').decode('utf-8-sig')); out=reference(a,a,a['width'],a['height']);keys=('control_error_rms_pa','control_error_max_pa','control_res_rms_pa','control_res_max_pa','control_flow_error_q');out['within_pretrial_reference_limits']=all(out[k]<=lim for k,lim in zip(keys,LIMITS[arm]));results.append(dict(scenario=arm,solve=i,**out))
+                        a=json.loads(q.read(prefix+f'b04-record-{i:04d}.json').decode('utf-8-sig'))
+                        if a['solve']!=i or a['arm']!=arm: raise ValueError('candidate receipt identity')
+                        out=reference(a,a,a['width'],a['height']);keys=('control_error_rms_pa','control_error_max_pa','control_res_rms_pa','control_res_max_pa','control_flow_error_q');out['within_pretrial_reference_limits']=all(out[k]<=lim for k,lim in zip(keys,LIMITS[arm]));results.append(dict(scenario=arm,solve=i,**out))
+    require_coverage(results)
     print(json.dumps(results,indent=2,allow_nan=False))
-    if kind=='control' and len(results)!=24: raise ValueError('control coverage')
-    if kind=='candidate' and (len(results)!=24 or not all(r['within_pretrial_reference_limits'] for r in results)): return 1
+    if kind=='candidate' and not all(r['within_pretrial_reference_limits'] for r in results): return 1
     return 0
 
 if __name__=='__main__': raise SystemExit(main())

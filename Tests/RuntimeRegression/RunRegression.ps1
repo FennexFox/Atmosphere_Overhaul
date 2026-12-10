@@ -71,6 +71,7 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
+if ($B07bPacing -and $TemporalProbe) { throw 'B07bPacing conflicts with TemporalProbe.' }
 if ($E4Timing -and ($PrepareFixture -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $TemporalProbe -or $NativeProbe -ne 'None')) { throw 'E4Timing requires a bounded numerical measurement without temporal/native probes.' }
 if ($CloseOnValidationFailure -and (-not $CloseOnCompletion -or $PrepareFixture -or $NativeProbe -ne 'None')) { throw 'CloseOnValidationFailure requires CloseOnCompletion and an ordinary measurement.' }
 if ($MatrixTrace -and ($PrepareFixture -or $Profile -ne 'Off' -or $Solver -eq 'RhsOnly')) { throw 'MatrixTrace requires a measurement run, Profile Off, and Legacy or CoupledCoarse.' }

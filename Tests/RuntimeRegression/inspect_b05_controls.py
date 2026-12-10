@@ -54,6 +54,7 @@ def check(root,arm,solver):
     launch=read(root/'launcher.json'); r=root/'result'; run=read(r/'run.json'); trace=read(r/'matrix-trace.json')
     need(launch['operation']=='run' and launch['fixture']=='C' and launch['scenario']==arm and launch['solver']==solver and launch['gameVersion']=='1.7.5028 rev893' and launch['baseSaveSha256'].lower()==FIXTURE_SHA and launch['matrixTrace'] is True,'launch scope')
     need((launch['roomWidth'],launch['roomHeight'],launch['corridorLength'],launch['corridorWidth'],launch['ductPressurePa'],launch['lobePressureDifferencePa'],launch['warmup'],launch['measure'],launch['profile'])==(12,12,9,1,200,200,0,40,'Off'),'fixture geometry/settings')
+    need(run['scenario']==arm and run['solver']==solver,'run scenario/solver identity')
     need(run['status']=='completed' and run['reason']=='target_reached' and run['measurementCompleted']==run['measurementTarget']==40 and run['pressureIterations']==24 and run['jacobiConfigured'] is False,'completion/method')
     need(trace['schema']=='ao.coarse-matrix-trace.v1' and trace['assemblyMvid']==run['assemblyMvid']==launch['assemblyMvid'] and trace['solvesStarted']==40 and trace['errors']==0,'trace identity/error')
     need('b04ControlRows' not in trace,'unexpected B04 trace')

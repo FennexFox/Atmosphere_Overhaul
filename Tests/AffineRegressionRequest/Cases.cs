@@ -3,8 +3,9 @@ using AtmosphereOverhaul.Simulation;
 
 internal static class Cases
 {
+    private static string context;
     private static void Need(bool ok, string reason)
-    { if (!ok) throw new InvalidOperationException(reason); }
+    { if (!ok) throw new InvalidOperationException(reason + " [" + context + "]"); }
 
     public static void Main()
     {
@@ -15,6 +16,8 @@ internal static class Cases
         foreach (string t in flags)
         foreach (string r in flags)
         {
+            context=$"protocol={p ?? "<null>"}, tracer={t ?? "<null>"}, repeat={r ?? "<null>"}";
+            string requestContext=context;
             bool zero=p=="v2-zero", positive=p=="v3-source", jet=p=="v4-jet";
             bool high=p=="v12-r01-high-seed-detached", highTracer=p=="v13-r01-high-seed-tracer";
             bool detached=p=="v8-r01-detached" || high;
@@ -35,6 +38,7 @@ internal static class Cases
             Need(valid==((!a.Repeat || (a.IsHighSeedTracer && a.Tracer)) && (!a.Tracer || a.IsRecordEnvelope) && (!a.IsHighSeedTracer || a.Tracer)), "flag guard equivalence");
             foreach (long ordinal in new long[]{0,1,2,40,41})
             {
+                context=requestContext+", ordinal="+ordinal;
                 bool allowed=affine && valid && ordinal>=1 && ordinal<=40 && (!admission || ordinal==1)
                     && (!highTracer || ordinal==1 || r=="1");
                 AffineRegressionSolvePolicy policy=default(AffineRegressionSolvePolicy);
@@ -57,11 +61,11 @@ internal static class Cases
                     Need(policy.ScratchLimitQ==(high||highTracer?40d:detached||first?64d:20d)
                         && policy.RecordLimitQ==(highTracer?40d:record?20d:6d),"envelopes");
                 }
-                else Need(!policy.CanRecord,"default policy fail closed");
                 policyCount++;
             }
             count++;
         }
+        context="coverage/default policy";
         Need(count==648 && policyCount==3240,"coverage count");
         Need(!default(AffineRegressionSolvePolicy).CanRecord,"default publication denied");
         Console.WriteLine("PASS: " + count + " B05 protocol/flag combinations; " + policyCount + " per-Solve combinations");

@@ -1,5 +1,7 @@
 # B09-0027 — bounded integration PR readiness and next-agent handoff
 
+**Current PR #4 review:** [125 — consolidated review closure](125-pr4-consolidated-review-closure.md) contains the full disposition ledger, bounded final verification and conditional commit contract. Review-0008 passed; check actual 0009 evidence and Git before merge. The 0027 checkpoint below is historical. No original acceptance gate changed.
+
 Status: intermediate develop PR preparation, pending local checkpoint commit and
 same-binary verification. This is not Phase 3.5 closure or production approval.
 
@@ -94,3 +96,19 @@ no automatic push, merge or production enablement. If post-commit verification
 fails, preserve evidence and report the new HEAD; do not reset automatically.
 Final remote diff/CI/review and merge decision are separate. This is an
 intermediate engineering PR, not a release, full Phase B acceptance or gate waiver.
+
+PR #4 review is in progress; see [117](117-pr4-evidence-review.md) for the first
+evidence-integrity batch and pending runtime/other findings. Do not treat the
+pre-review checkpoint as merge approval.
+
+PR #4 Review-0003: see [119](119-pr4-row-local-store-floor.md) for the row-local discard correction and pending bounded replays. Review-0002 passed normal runtime controls; live failure injection was not run. All inline findings have a disposition; non-inline findings still require review. Do not merge before the local fixes are verified and pushed.
+
+Review-0004 prepares the bounded pacing arm and launch metadata corrections; see [120](120-pr4-pacing-arm-and-metadata.md). Review-0003 passed owner-side old-core reproduction, five Managed suites, R11Open and FanLong. No merge until remaining review findings are dispositioned and fixes pushed.
+
+Review-0004a passed the existing bounded pacing controls and launch/use identity; see [120](120-pr4-pacing-arm-and-metadata.md) and PR comment 7573016598. Review-0005 addresses regression evidence file ownership and prefix publication; see [121](121-pr4-evidence-file-publication.md). Queue failure semantics and remaining review-body findings remain open.
+
+Review-0005 passed existing B06/Jet controls and Managed file-publication checks (PR comment 7573166237). Review-0006 addresses the isolated gas queue/receipt publication boundary; see [122](122-pr4-queue-publication.md). Other non-inline review findings remain open.
+
+Review-0006 passed bounded normal controls and Managed queue publication (PR comment 7573928198). Review-0007 addresses evidence reader identity/domain/coverage; see [123](123-pr4-reader-integrity.md). Other non-inline findings remain open; no production or merge approval.
+
+Review-0007 passed reader integrity and five historical replays (PR comment 7574057857). Review-0008 addresses standalone observation coverage, identity and domain checks; see [124](124-pr4-observation-integrity.md). Remaining review-body findings still require disposition.

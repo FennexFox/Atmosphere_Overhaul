@@ -28,6 +28,10 @@ class Tests(unittest.TestCase):
         return [run,launch,evidence,reject,['b04-reject-0001.json'],fault,mvid,head,sha,run_id]
     def test_update(self): self.assertEqual(validate(*self.args('AfterUpdate'))['updatesCompleted'],1)
     def test_record(self): self.assertEqual(validate(*self.args())['stageAtFault'],'Recorded')
+    def test_missing_or_boolean_outcomes(self):
+        for outcomes in ({},dict(Accepted=False,Rejected=0,Skipped=0,AlreadyConverged=0,Error=0)):
+            a=self.args();a[2]['summary']['coarseOutcomes']=outcomes
+            with self.assertRaisesRegex(ValueError,'published diagnostics'):validate(*a)
     def test_wrong_stage(self):
         a=self.args();a[3]['stageAtFault']='Solving'
         with self.assertRaises(ValueError): validate(*a)

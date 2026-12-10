@@ -10,14 +10,17 @@ class Cases(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)/'run'; self.result=self.root/'result';self.result.mkdir(parents=True)
         self.write(self.root/'launcher.json',{'assemblyMvid':'test','solver':'RhsOnly'})
-        self.write(self.result/'run.json',dict(assemblyMvid='test',status='completed',reason='target_reached',measurementCompleted=40,measurementTarget=40,pressureIterations=24,jacobiConfigured=False))
+        self.write(self.result/'run.json',dict(assemblyMvid='test',status='completed',reason='target_reached',measurementCompleted=40,measurementTarget=40,pressureIterations=24,jacobiConfigured=False,armTick=1,startTick=2,endTick=41))
         self.write(self.result/'evidence.json',{})
         topo=[];flows=[];traj=[];names=('inside','outside','insideA','insideB');cells=[6,7,8,11]
+        flows.extend(dict(cycle=0,gameTick=1,port=name,x=c%5,z=c//5,standardVolumeFlow=0) for name,c in zip(names,cells))
+        for i in range(41):
+            for region in ('ductRoom','A','B','bathroom'):
+                traj.append(dict(cycle=i,gameTick=i+1,region=region,meanGaugePa=0,minGaugePa=-1,maxGaugePa=1,maxWindMps=.01,minTempC=20,maxTempC=21))
         for i in range(1,41):
             op=0 if 11<=i<=30 else 1;common=dict(assemblyMvid='test',runId='run',arm='R06',solve=i,generation=i)
             topo.append(dict(cycle=i,doorOpen=0,grillePort='insideA',grilleOpen=op,**{n+'Component':0 for n in names}))
-            for name,c,f in zip(names,cells,(.1,-.1,0,0)): flows.append(dict(cycle=i,port=name,x=c%5,z=c//5,standardVolumeFlow=f))
-            traj.append(dict(minGaugePa=-1,maxGaugePa=1,maxWindMps=.01,minTempC=20,maxTempC=21))
+            for name,c,f in zip(names,cells,(.1,-.1,0,0)): flows.append(dict(cycle=i,gameTick=i+1,port=name,x=c%5,z=c//5,standardVolumeFlow=f))
             s=dict(common,schema='ao.b04.record.v1',width=5,height=5,airStamp=1,sweeps=24,coarse=True,paPerUnit=1,fPerQ=1,portIds=[10,11,12,13],portCells=cells,components=[0]*4,order=list(range(4)),counts=[4],starts=[0],offsets=[0],open=[1,1,op,1],packedY=[0]*16,f0=[.1,-.1,0,0],recordedFlow=[.1,-.1,0,0],exactFlow=[.1,-.1,0,0],recordedPressure=[0]*4,portGroup=[0,-1,1,2],groups=[dict(component=j+1,cells=[c]) for j,c in enumerate((6,8,11))],updates=[[j,1,1] for j in (4,8,12,16,20,23)],frames=[dict(sweep=j,epoch=1,coarse=j in (8,16,24),residualGuard=False,maxPa=1,maxQ=.1,blockEnergyUpper=0,coarseEnergyUpper=0) for j in range(1,25)],initialResidual=[4,0,0],finalResidual=[4,0,0],finalEpoch=1)
             if i in SELECTED:
                 s.update({k:[0]*25 for k in FIELDS});s['mask']=[int(c in cells) for c in range(25)]
@@ -32,6 +35,15 @@ class Cases(unittest.TestCase):
     def change(self,name,func):
         p=self.result/name;s=json.loads(p.read_text());func(s);self.write(p,s)
     def test_good(self): self.assertEqual(check(self.root,'R06')['recordedAndQueued'],40)
+    def test_missing_trajectory_row(self):
+        p=self.result/'trajectory.csv'; lines=p.read_text(encoding='utf-8').splitlines()
+        p.write_text('\n'.join(lines[:-1])+'\n',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'observation coverage'):check(self.root,'R06')
+    def test_nonfinite_trajectory_row(self):
+        p=self.result/'trajectory.csv'; lines=p.read_text(encoding='utf-8').splitlines()
+        lines[-1]=lines[-1].replace('0.01','nan')
+        p.write_text('\n'.join(lines)+'\n',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'nonfinite observation'):check(self.root,'R06')
     def joint(self):
         for i in range(1,41):
             def record(s):

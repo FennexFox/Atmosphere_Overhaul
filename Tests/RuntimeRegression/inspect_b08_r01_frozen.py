@@ -9,6 +9,13 @@ from inspect_b08_r01_admission import check as check_admission, classify, need, 
 from audit_b04d_reference import reference
 
 
+def passive_reference_input(w, flow):
+    """Only represented passive operands; never dispatch the pump reference."""
+    fields=('pressure','mask','x','z','alpha','beta','pn','rhs','portCells','f0','paPerUnit','fPerQ')
+    a={k:w[k] for k in fields}
+    return dict(a,open=[1,1],counts=[2],order=[0,1],starts=[0],offsets=[0],packedY=w['y'],exactFlow=flow)
+
+
 def frozen(w,high_seed=False):
     initial=classify(w)
     need(w.get('operatorWitnessVersion')==1,'frozen operator version')
@@ -34,7 +41,7 @@ def frozen(w,high_seed=False):
     need(all(v==0 for v in w['f0']) and all(w['mask'][i]>0 for i in w['portCells']),'passive active ports')
     need(not initial['affineMismatchPorts'] and all(initial['storedNativeExactlyEqual']),'seed response mismatch')
     # Exact passive active layout maps directly into the established reference format.
-    a=dict(w,open=[1,1],counts=[2],order=[0,1],starts=[0],offsets=[0],packedY=w['y'],exactFlow=w['nativeFlow'])
+    a=passive_reference_input(w,w['nativeFlow'])
     r=reference(a,a,width,height)
     # "control" in the common reference API is the seed here, not a terminal sample.
     r={k.replace('control_','seed_'):v for k,v in r.items()}

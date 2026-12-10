@@ -18,6 +18,7 @@ def read_rows(path):
 def validate_ticks(ticks, cycles, arm, end, count=40, *, tracer_control=False, tracer_repeat=False):
     need(not tracer_repeat or tracer_control, "repeat pacing scope")
     need(count in ((40,) if tracer_repeat else (1,) if tracer_control else (40,350)), "unsupported pacing length")
+    need(type(arm) is int and type(end) is int and 0 < end-arm <= 6*count+1, "invalid pre-tick window")
     expected = list(range(arm, end))
     need([int(x['beforeTick']) for x in ticks] == expected, 'pre-tick coverage')
     need(len(cycles) == count and [int(x['cycle']) for x in cycles] == list(range(1, count+1)), 'cycle coverage')
@@ -51,7 +52,7 @@ def inspect(root, scenario="R10", *, tracer_control=False, tracer_repeat=False):
     need(type(tracer_control) is bool and all(a.get('b09TracerControl',False) is tracer_control for a in (run,launch)) and (not tracer_control or (scenario=='R10' and all(a.get('b09R01RecordEnvelope') is True for a in (run,launch)))), 'tracer pacing identity')
     need(type(tracer_repeat) is bool and (not tracer_repeat or (tracer_control and all(a.get("b09R01HighSeedTracer") is True for a in (run,launch)))) and all(a.get("b09TracerRepeat",False) is tracer_repeat for a in (run,launch)), "repeat tracer pacing identity")
     count=1 if tracer_control and not tracer_repeat else 40
-    need(run['status']=='completed' and run['measurementCompleted']==count and run['intervalTicks']==6, 'incomplete run')
+    need(run['status']=='completed' and run['reason']=='target_reached' and run['measurementTarget']==run['measurementCompleted']==count and run['intervalTicks']==6, 'incomplete run')
     out=validate_ticks(read_rows(r/'b07b-ticks.csv'),read_rows(r/'b07b-cycles.csv'),run['armTick'],run['endTick'],count,tracer_control=tracer_control,tracer_repeat=tracer_repeat)
     need(run['startTick']==out['launchTicks'][0], 'measurement start')
     regions={'ductRoom','A','B','corridor'}

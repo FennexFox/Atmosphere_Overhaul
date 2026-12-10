@@ -37,8 +37,8 @@ def observations(root,solver):
             c=int(row['cycle']); k=row[key] if key else ''
             need(0<=c<=350 and k in ids and (c,k) not in seen and int(row['gameTick'])==ticks[c],'coverage '+name)
             v={f:float(row[f]) for f in fields};need(all(math.isfinite(x) for x in v.values()),'nonfinite '+name)
-            if name=='flows.csv':need(v['z']*250+v['x']==PORTS[k],'port identity')
-            if name=='topology.csv':need(row['grillePort']=='insideA' and all(v[f]==x for f,x in dict(doorOpen=0,grilleOpen=1,ductConnected=1,ductNodes=42,ductComponents=1).items()),'topology')
+            if name=='flows.csv':need((v['x'],v['z'])==(PORTS[k]%250,PORTS[k]//250),'port identity')
+            if name=='topology.csv':need(row['grillePort']=='insideA' and all(v[f]==x for f,x in dict(doorOpen=0,roomSealed=1,grilleOpen=1,ductConnected=1,ductNodes=42,ductComponents=1).items()),'topology')
             if name=='vent.csv':need(v['commandOpen']==v['actualOpen']==0 and v['portCells']==15,'closed vent')
             if name=='trajectory.csv':need(v['cells']>0 and v['minGaugePa']<=v['meanGaugePa']<=v['maxGaugePa'] and v['minTempC']<=v['maxTempC'] and v['maxWindMps']>=0,'trajectory ordering')
             seen[c,k]=v

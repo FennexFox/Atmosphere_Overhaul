@@ -89,9 +89,18 @@ class TestVentCandidate(unittest.TestCase):
             c=next((c for a,b,c in LONG_STAGES if a<i<=b),0)
             fans.append(dict(cycle=i,gameTick=i*26,commandPercent=c,sampledSpeed=c/100,spinFraction=c/100,fanHeadPa=c*c/30,fanWatts=10 if c else 0,fanFlowM3s=-.02 if c else 0,chainStandardFlow=-.03))
             for r in ('ductRoom','A','B','bathroom'):
-                tr.append(dict(cycle=i,region=r,meanGaugePa=-c,minGaugePa=-c,maxGaugePa=-c,maxWindMps=.1,minTempC=19,maxTempC=21))
-            for p in ('inside','outside','insideA','insideB'):flows.append(dict(cycle=i,port=p,standardVolumeFlow=-.03))
+                tr.append(dict(cycle=i,gameTick=i*26,region=r,meanGaugePa=-c,minGaugePa=-c,maxGaugePa=-c,maxWindMps=.1,minTempC=19,maxTempC=21))
+            for p,cell in {'inside':2346,'outside':2355,'insideA':4846,'insideB':7346}.items():flows.append(dict(cycle=i,gameTick=i*26,port=p,x=cell%250,z=cell//250,standardVolumeFlow=-.03))
         self.assertTrue(fan_long_report(fans,tr,flows)['fanResponseWithinGate'])
+        fans[50]['gameTick']+=1
+        with self.assertRaisesRegex(ValueError,'clocks'):fan_long_report(fans,tr,flows)
+        fans[50]['gameTick']-=1
+        flows[-1]['x']+=250;flows[-1]['z']-=1
+        with self.assertRaisesRegex(ValueError,'label/cell'):fan_long_report(fans,tr,flows)
+        flows[-1]['x']-=250;flows[-1]['z']+=1
+        tr[-1]['maxWindMps']=float('nan')
+        with self.assertRaisesRegex(ValueError,'nonfinite'):fan_long_report(fans,tr,flows)
+        tr[-1]['maxWindMps']=.1
         fans[350]['spinFraction']=.02
         self.assertFalse(fan_long_report(fans,tr,flows)['fanResponseWithinGate'])
         fans[51]['commandPercent']=0

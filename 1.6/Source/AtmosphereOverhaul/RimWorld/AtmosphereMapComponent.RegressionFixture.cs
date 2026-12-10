@@ -331,6 +331,9 @@ namespace AtmosphereOverhaul.RimWorld
                     Environment.GetEnvironmentVariable("AO_REGRESSION_BASE_SHA256"), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Prepared fixture identity/hash mismatch.");
                 fixtureOrigin = new IntVec3(saved.OriginX, 0, saved.OriginZ);
+                B07bNeed(B07bRequest("TEMPORAL_PROBE") != "1"
+                    || B07bRequest("B07B_PACING") == "" || B07bRequest("B07B_PACING") == "Off",
+                    "temporal probe conflicts with pacing");
                 ConfigureNativeProbe(result, solver, profile, warmup, measure);
                 EnableRegressionTemporalProbe();
                 string b06Protocol = Environment.GetEnvironmentVariable("AO_REGRESSION_B06_PROJECTION");
@@ -382,6 +385,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (b03bLiveOwned) b03bLiveQuarantined = true;
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);
                 if (regressionOwner == this) FinishRegression(false, "bootstrap_failed", true);
+                else B07bClearPreparedPacing(); // No worker launched: undo partial arm.
                 autoFixture = null; fixtureRows.Clear(); fixtureFlowRows.Clear(); ClearFixtureFan();
                 regressionJacobiSweeps = 0;
                 regressionTemporalProbe = false;
@@ -996,7 +1000,7 @@ namespace AtmosphereOverhaul.RimWorld
             foreach(int c in autoFixture.DuctRoom.Select(FixtureIndex).OrderBy(i=>i))
                 fixtureJetSyncThermalRows.Add(string.Format(Inv,"{0},{1},{2},{3:R},{4:R},{5:R}",cycle,syncTick,c,
                     engine.GetTemperature(c),engine.Moisture.Read[c],engine.StoredPressureAt(c)));
-            File.WriteAllLines(Path.Combine(autoRegressionRoot,"result","jet-sync-thermal.csv"),fixtureJetSyncThermalRows,Encoding.UTF8);
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-sync-thermal.csv"),fixtureJetSyncThermalRows);
             if (fixtureRealJet == null || !fixtureRealJet.Spawned || fixtureRealJet.Map != map
                 || fixtureRealJet.Rotation != Rot4.West || !engine.CompressibleActive)
                 throw new InvalidOperationException("Real jet owner/pressure mode changed.");
@@ -1038,8 +1042,8 @@ namespace AtmosphereOverhaul.RimWorld
                     p.PinInlet?1:0,p.PinOutlet?1:0,p.PinInletPressure,p.PinOutletPressure,fp,weights,s.Volumes,s.AcceptedVolumes,s.AcceptedWater,s.Speed,s.Direction.x,s.Direction.y,path));
             }
             // Write the completed prefix now, so a later abort retains actual data.
-            File.WriteAllLines(Path.Combine(autoRegressionRoot,"result","jet-window.csv"),fixtureJetWindowRows,Encoding.UTF8);
-            File.WriteAllLines(Path.Combine(autoRegressionRoot,"result","jet-control.csv"),fixtureJetSourceRows,Encoding.UTF8);
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-window.csv"),fixtureJetWindowRows);
+            RegressionEvidencePublication.ReplaceLines(Path.Combine(autoRegressionRoot,"result","jet-control.csv"),fixtureJetSourceRows);
         }
 
         // Pressure-only manufactured nozzle. This exercises the actual native

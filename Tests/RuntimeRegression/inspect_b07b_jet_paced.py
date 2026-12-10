@@ -28,6 +28,7 @@ def collect(root, candidate):
     need(launch['solver']==run['solver']==('RhsOnly' if candidate else 'Legacy')
          and not launch.get('b07bAccounting') and not launch.get('matrixTrace')
          and launch.get('b05Affine',False) is candidate, 'Jet pacing identity')
+    need(isinstance(launch.get('assemblyMvid'),str) and bool(launch['assemblyMvid']) and launch['assemblyMvid'].lower()==str(run.get('assemblyMvid','')).lower(), 'Jet loaded assembly identity')
     clock=inspect(root,'R12Jet')
     jet=verify(directory,run,fixture,dict(enumerate([clock['armTick'],*clock['syncTicks']])))
     history=commands(directory)

@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="WindowTests.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Debugging/RegressionEvidencePublication.cs" Link="Native/RegressionEvidencePublication.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Debugging/PacedRegressionBoundary.cs" Link="Native/PacedRegressionBoundary.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Debugging/RegressionWindow.cs" Link="Native/RegressionWindow.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Debugging/RegressionFixture.cs" Link="Native/RegressionFixture.cs" />
   </ItemGroup>

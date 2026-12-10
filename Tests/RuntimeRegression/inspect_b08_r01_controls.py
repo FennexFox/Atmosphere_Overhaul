@@ -68,16 +68,27 @@ def archive_traces(z, depth=0):
             launcher = prefix + 'launcher.json'
             run = prefix + 'result/run.json'
             need(launcher in names and run in names, 'missing trace identity: ' + n)
-            yield tuple(json.loads(z.read(k).decode('utf-8-sig')) for k in (launcher, run, n))
+            fixture=prefix+'result/fixture.json'
+            yield (*[json.loads(z.read(k).decode('utf-8-sig')) for k in (launcher, run, n)],
+                   json.loads(z.read(fixture).decode('utf-8-sig')) if fixture in names else None)
         elif n.lower().endswith('.zip'):
             with zipfile.ZipFile(io.BytesIO(z.read(n))) as inner:
                 yield from archive_traces(inner, depth+1)
 
 
+def require_seed_identity(launch, fixture):
+    need(isinstance(fixture,dict) and fixture.get('schema')=='ao.regression-fixture.v1'
+         and fixture.get('fixture')=='C' and type(fixture.get('roomGaugePa')) is int
+         and fixture['roomGaugePa']==launch['ductPressurePa']
+         and type(fixture.get('lobePressureDifferencePa')) is int
+         and fixture['lobePressureDifferencePa']==launch['lobePressureDifferencePa'],
+         'R01 runtime fixture seed identity')
+
+
 def review(path):
     arms = {}
     with zipfile.ZipFile(path) as z:
-        for l, r, trace in archive_traces(z):
+        for l, r, trace, fixture in archive_traces(z):
             if l.get('fixture') != 'C' or l.get('ductPressurePa') not in (600,1600):
                 continue
             seed, solver = l['ductPressurePa'], l['solver']
@@ -88,6 +99,7 @@ def review(path):
             need(all(l.get(k)==v for k,v in expected.items()), 'R01 launcher contract')
             need(l['baseSaveSha256'].lower()==SAVE and l['assemblyMvid'].lower()==MVID and l['assemblySha256'].lower()==DLL, 'R01 historical identity')
             need(r['status']=='completed' and r['measurementCompleted']==40 and r['pressureIterations']==24 and r['assemblyMvid'].lower()==MVID, 'R01 completion')
+            require_seed_identity(l,fixture)
             key = str(seed)+'-'+solver
             need(key not in arms, 'duplicate '+key)
             arms[key] = stages(trace,solver,r)

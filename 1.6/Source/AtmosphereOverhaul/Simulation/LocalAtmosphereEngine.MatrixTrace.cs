@@ -21,6 +21,8 @@ namespace AtmosphereOverhaul.Simulation
             internal bool Enabled = true;
             internal string LastError;
             internal bool CBaseSweep;
+            internal string ControlRoot, ControlMarkerError;
+            internal bool ControlMarkerExists, ControlMarkerValid;
             internal int[] CBaseCells, CBaseHalo;
             internal string CBaseBefore, CBaseAfter;
             internal Dictionary<string, int[]> Regions;
@@ -43,6 +45,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             matrixTrace = new MatrixTraceSession { StartTick = tick, Regions = regions,
                 CBaseSweep = Environment.GetEnvironmentVariable("AO_REGRESSION_C_BASE_SWEEP") == "1" };
+            // This session is created on the map thread before its first worker.
+            PrepareControlMarker(matrixTrace);
         }
 
         internal void StopMatrixTrace() { if (matrixTrace != null) matrixTrace.Enabled = false; }

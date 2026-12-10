@@ -31,8 +31,9 @@ class ProjectionRows(unittest.TestCase):
             protocol='b06-v1-projection',arm='Default',solve=1,generation=1,ambientPa=2000,sweeps=24,coarse=True,
             epochAudit=audits,epochChangeMask=[1,0,0,0,0,0],updates=updates,frames=frames,finalEpoch=2)
     def test_row_witness(self):
-        from audit_b06_projection import audit_projection
-        r=audit_projection(self.fixture());self.assertEqual(r['disposition'],'ROW_WITNESS_ONLY_NOT_B06_ACCEPTANCE');self.assertLess(r['terminal']['unscaled']['maxPa'],1e-6)
+        from audit_b06_projection import audit_projection, row_math
+        r=self.fixture();self.assertLess(row_math(r)['unscaled']['maxPa'],1e-6)
+        with self.assertRaisesRegex(ValueError,'projection fixture grid/ports'):audit_projection(r)
     def test_wrong_protocol(self):
         from audit_b06_projection import audit_projection
         r=self.fixture();r['protocol']='b05-v3-source'

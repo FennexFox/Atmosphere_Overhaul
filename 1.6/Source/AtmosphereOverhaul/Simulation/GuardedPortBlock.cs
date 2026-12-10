@@ -197,11 +197,13 @@ namespace AtmosphereOverhaul.Simulation
         // Evaluate raw local equations on the actual float stores. For coarse
         // use the projected residual, not the full field norm. The scale is the
         // sum of absolute terms in each projected row, including affine forcing.
-        private static double LocalResidual(Input a,float[] p,int[][] groups,out double scale)
+        private static double LocalResidual(Input a,float[] p,int[][] groups,out double scale,
+            double[] rowResiduals=null,double[] rowScales=null)
         {
             double max=0;scale=0;
-            foreach(var group in groups)
+            for(int i=0;i<groups.Length;i++)
             {
+                var group=groups[i];
                 double sum=0,magnitude=0;
                 foreach(int c in group)
                 {
@@ -223,7 +225,10 @@ namespace AtmosphereOverhaul.Simulation
                     sum+=r;
                 }
                 Need(Finite(sum)&&Finite(magnitude),"nonfinite local raw residual");
-                max=Math.Max(max,Math.Abs(sum));scale=Math.Max(scale,magnitude);
+                double residual=Math.Abs(sum);
+                if(rowResiduals!=null)rowResiduals[i]=residual;
+                if(rowScales!=null)rowScales[i]=magnitude;
+                max=Math.Max(max,residual);scale=Math.Max(scale,magnitude);
             }
             return max;
         }
@@ -648,21 +653,30 @@ namespace AtmosphereOverhaul.Simulation
                         // binary32 storage floor. Do not publish an ascent or
                         // silently skip a material unresolved block residual.
                         var groups=Array.ConvertAll(result.Cells,c=>new[]{c});
+                        // Keep residual and term scale paired for each singleton block row.
+                        // Global maxima remain diagnostics only, never the discard predicate.
+                        var r0=new double[m];var r1=new double[m];
+                        var scale0=new double[m];var scale1=new double[m];
                         double s0,s1;
-                        double before=LocalResidual(a,p,groups,out s0);
+                        double before=LocalResidual(a,p,groups,out s0,r0,scale0);
                         double trial;
                         try
                         {
                             for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.After[i];
                             Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
-                            trial=LocalResidual(a,p,groups,out s1);
+                            trial=LocalResidual(a,p,groups,out s1,r1,scale1);
                         }
                         finally
                         {
                             for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.Before[i];
                         }
                         double floor=(8d/16777216d)*Math.Max(s0,s1);
-                        bool atFloor=Finite(floor)&&before<=floor&&trial<=floor;
+                        bool atFloor=true;
+                        for(int i=0;i<m;i++)
+                        {
+                            double rowFloor=(8d/16777216d)*Math.Max(scale0[i],scale1[i]);
+                            if(!Finite(rowFloor)||r0[i]>rowFloor||r1[i]>rowFloor)atFloor=false;
+                        }
                         if(a.AdditionalBlockCells!=null)
                             Need(atFloor,
                                 "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m

@@ -57,6 +57,14 @@ class HistoricalCadenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse(self.rows(), list(range(41)))
 
+    def test_scenario_identity(self):
+        lines=['cycle,gameTick,scenario,roomSealed']+[f'{i},{i+1},R10,1' for i in range(41)]
+        for scenario in ('R10','R12Jet'):
+            changed=lines[:-1]+[lines[-1].replace('R10',scenario)]
+            with self.make_archive({'x': ('\n'.join(changed)+'\n').encode()}) as z:
+                if scenario=='R10': self.assertEqual(table(z,'x',None,('roomSealed',))[0][40,'scenario']['roomSealed'],1)
+                else:
+                    with self.assertRaisesRegex(ValueError,'scenario row identity'):table(z,'x',None,('roomSealed',))
     def test_invalid_csv(self):
         base = self.rows()
         for rows in (base[:-1], base + [base[-1]],

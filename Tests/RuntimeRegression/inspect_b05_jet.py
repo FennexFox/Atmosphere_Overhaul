@@ -120,6 +120,7 @@ def verify(directory, run, fixture, ticks):
          and run['status']=='completed' and run['measurementCompleted']==run['measurementTarget']==40
          and run['warmupTarget']==run['warmupCompleted']==0 and set(ticks)==set(range(41)),
          'control dispatch contract')
+    need(all(ticks[i]>ticks[i-1] for i in range(1,41)),'non-increasing Jet completion ticks')
     out=verify_rows(rows(directory/'jet-window.csv'),rows(directory/'jet-control.csv'),ticks,fixture)
     if candidate:
         from inspect_b05_candidate import check

@@ -9,6 +9,7 @@ import zipfile
 from inspect_b07b_pacing import inspect, compare, need
 
 LABELS = ('legacy', 'coarse', 'affine')
+SOLVERS = {'legacy':'Legacy','coarse':'CoupledCoarse','affine':'RhsOnly'}
 REGIONS = ('A', 'B', 'corridor', 'ductRoom')
 METRICS = {'trajectory.csv': ('meanGaugePa', 'minGaugePa', 'maxGaugePa', 'minTempC', 'maxTempC', 'maxWindMps'),
            'thermo.csv': ('meanTempC', 'idealDryMassProxyKg'),
@@ -49,6 +50,13 @@ def describe(arms):
                              'descriptive differences, no new acceptance thresholds or gate changes'])
 
 
+def require_arm_identity(label, rid, seen, launcher, run, assembly):
+    need(isinstance(rid,str) and bool(rid) and rid not in seen,'duplicate/missing arm run ID')
+    need(launcher['solver']==run['solver']==SOLVERS[label], 'arm solver identity '+label)
+    need(launcher['assemblyMvid'].lower()==run['assemblyMvid'].lower()==assembly['MVID'].lower(), 'loaded assembly identity '+label)
+    seen.add(rid)
+
+
 def verify_archive(path, expected_sha):
     actual = hashlib.sha256(path.read_bytes()).hexdigest()
     need(actual == expected_sha.lower(), 'evidence archive SHA256 mismatch')
@@ -65,7 +73,7 @@ def verify_archive(path, expected_sha):
              and result['managedPass'] and result['pythonPass'] and result['buildDeployPass']
              and not result['commitCreated'], 'pilot result')
         need([a['label'] for a in result['arms']] == list(LABELS), 'arm order')
-        arms = {}
+        arms = {}; seen = set()
         for a in result['arms']:
             label = a['label']; need(a['pacing']=='PASS' and a['cycles']==40 and a['producerTicks']==240 and len(a['runIds'])==1, 'arm result')
             rid = a['runIds'][0]; prefix = 'runs/'+rid+'/'
@@ -78,6 +86,8 @@ def verify_archive(path, expected_sha):
             launcher=json.loads((root/'launcher.json').read_text(encoding='utf-8-sig'))
             need(launcher['assemblySha256'].lower()==result['assembly']['SHA256'].lower()
                  and launcher['assemblyMvid'].lower()==result['assembly']['MVID'].lower(), 'assembly identity')
+            run=json.loads((root/'result/run.json').read_text(encoding='utf-8-sig'))
+            require_arm_identity(label,rid,seen,launcher,run,result['assembly'])
             need(launcher['baseSaveSha256'].lower()=='66b7e4f32d1ccbb551b5ee71f099701c84c7a99950fea5e7654b037592af0b5d', 'fixture identity')
             arms[label] = inspect(root)
             need(arms[label] == json.loads(z.read(label+'-pacing.json')), 'stored pacing differs from raw evidence')

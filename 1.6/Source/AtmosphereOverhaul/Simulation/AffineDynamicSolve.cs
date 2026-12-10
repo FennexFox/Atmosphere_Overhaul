@@ -122,7 +122,8 @@ namespace AtmosphereOverhaul.Simulation
                 evaluationTiming(stage,end-start);
                 return System.Diagnostics.Stopwatch.GetTimestamp();
             };
-            Func<float[],double[]> evaluate=p=>{
+            double[] evaluate(float[] p, out double[] compact)
+            {
                 long evalStamp=stamp();
                 require(); evalStamp=mark(evalStamp,0);
                 // A full evaluator must write every grille (including inactive).
@@ -135,10 +136,10 @@ namespace AtmosphereOverhaul.Simulation
                 for(int c=0;c<p.Length;c++)Need(observed[c]==p[c],"evaluator changed pressure");
                 evalStamp=mark(evalStamp,3);
                 require(); evalStamp=mark(evalStamp,4);
-                layout.ProjectFlows(full); // finite and exact inactive zeros
+                compact=layout.ProjectFlows(full); // finite and exact inactive zeros
                 mark(evalStamp,5);
                 return full;
-            };
+            }
             var source=new GuardedPortBlock.Input {
                 Width=atmosphere.Width,Height=atmosphere.Height,Sweeps=atmosphere.Sweeps,
                 Pressure=atmosphere.Pressure,Mask=atmosphere.Mask,X=atmosphere.X,Z=atmosphere.Z,
@@ -156,8 +157,8 @@ namespace AtmosphereOverhaul.Simulation
             require();
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
-            },(p,f)=>Array.Copy(layout.ProjectFlows(evaluate(p)),f,f.Length),fault,timing,initializeCoarse,detachedHighSeed);
-            var fullFinal=evaluate(result.Final.Pressure);
+            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed);
+            var fullFinal=evaluate(result.Final.Pressure,out _);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");
             var units=new double[layout.FullCount];

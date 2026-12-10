@@ -4,8 +4,10 @@ import csv
 import json
 from pathlib import Path
 import statistics
+import re
 
 SCHEMA = 'ao.b07.r10-timing.v1'
+BOUND_SCHEMA = 'ao.b07.r10-timing.v2'
 FIELDS = ('solve,path,sweeps,total,setup,dispatch,finish,admission,lease,assembly,'
           'affineRun,terminal,record,evidence,complete,dispatchRemainder,epoch,epochAudit').split(',')
 SPANS = FIELDS[7:16]
@@ -53,6 +55,27 @@ def inspect_rows(rows, mode, solver, frequency):
                 perSolveMs=[{k:v[k]*1000/frequency for k in keys} for v in samples])
 
 
+def timing_identity(header, launch, run):
+    need(len(header) in (4,5) and header[1]==launch.get('b07Timing') and
+         header[2].lower()==run['assemblyMvid'].lower(),'timing header identity')
+    if header[0]==SCHEMA:
+        need(len(header)==4 and 'b07TimingCaptureId' not in run,'legacy timing header identity')
+        return None
+    need(header[0]==BOUND_SCHEMA and len(header)==5 and re.fullmatch(r'[0-9a-f]{32}',header[4]) is not None
+         and run.get('b07TimingCaptureId')==header[4],'timing capture identity')
+    return header[4]
+
+
+def nested_identity(header, outer, common, kind):
+    capture=common['captureId']
+    version='v2' if capture is not None else 'v1'
+    expected=['ao.b07.r10-'+kind+'.'+version,outer[2],outer[3]]
+    if capture is not None: expected.append(capture)
+    need(header==expected and outer[0]==common['schema'] and outer[4:]==expected[3:]
+         and outer[2].lower()==common['assemblyMvid'].lower() and int(outer[3])==common['frequency'],kind+' capture identity')
+    return expected[0]
+
+
 def inspect(root):
     launch = read(root/'launcher.json'); run = read(root/'result/run.json')
     need(launch.get('scenario') == run.get('scenario') == 'R10' and launch.get('fixture') == 'C', 'scenario')
@@ -60,9 +83,11 @@ def inspect(root):
     need(launch.get('solver') == run.get('solver') and launch['assemblyMvid'].lower() == run['assemblyMvid'].lower(), 'run identity')
     with (root/'b07-timing.csv').open(encoding='utf-8-sig', newline='') as f:
         data = list(csv.reader(f))
-    need(len(data) >= 2 and len(data[0]) == 4 and data[0][0] == SCHEMA and data[0][1] == launch.get('b07Timing') and data[0][2].lower() == run['assemblyMvid'].lower(), 'timing header identity')
+    need(len(data)>=2,'timing header missing')
+    capture=timing_identity(data[0],launch,run)
     need(data[1] == FIELDS, 'timing field schema')
     result = inspect_rows(data[2:], data[0][1], run['solver'], int(data[0][3]))
+    result.update(schema=data[0][0],captureId=capture,captureIdentity='BOUND_TO_RUN' if capture is not None else 'HISTORICAL_UNBOUND')
     elapsed = run['endTick']-run['startTick']
     need(type(elapsed) is int and elapsed > 0, 'elapsed tick range')
     with (root/'result/trajectory.csv').open(encoding='utf-8-sig', newline='') as f:
@@ -70,7 +95,7 @@ def inspect(root):
         for row in csv.DictReader(f):
             cycle, tick = int(row['cycle']), int(row['gameTick'])
             need(ticks.setdefault(cycle,tick) == tick, 'cycle tick disagreement')
-    need(set(ticks) == set(range(41)) and ticks[40] == run['endTick'], 'trajectory tick coverage')
+    need(set(ticks) == set(range(41)) and ticks[0] == run['armTick'] and ticks[40] == run['endTick'], 'trajectory tick coverage')
     deltas = [ticks[i]-ticks[i-1] for i in range(1,41)]
     need(all(v > 0 for v in deltas), 'non-increasing cadence')
     result.update(runId=root.name, assemblyMvid=run['assemblyMvid'], elapsedMeasuredTicks=elapsed,
@@ -111,14 +136,15 @@ def inspect_core(root):
         outer=list(csv.reader(f))
     with (root/'b07-core.csv').open(encoding='utf-8-sig',newline='') as f:
         data=list(csv.reader(f))
-    need(len(data)>=2 and data[0]==['ao.b07.r10-core.v1',outer[0][2],outer[0][3]],'core identity')
+    need(len(data)>=2,'core header missing')
+    schema=nested_identity(data[0],outer[0],common,'core')
     need(data[1]==['solve','stage','count','ticks'],'core schema')
     raw=inspect_core_rows(data[2:],outer[2:]); frequency=common['frequency']
     stats={}
     for k in raw[0]:
         v=sorted(s[k]*1000/frequency for s in raw)
         stats[k]=dict(totalMs=sum(v),medianMs=statistics.median(v),p95Ms=v[37],maxMs=v[-1])
-    return dict(schema='ao.b07.r10-core.v1',runId=common['runId'],assemblyMvid=common['assemblyMvid'],
+    return dict(schema=schema,captureId=common['captureId'],captureIdentity=common['captureIdentity'],runId=common['runId'],assemblyMvid=common['assemblyMvid'],
                 frequency=frequency,stageStats=stats,countsPerSolve=dict(zip(CORE_STAGES,CORE_COUNTS)),
                 disposition='CORE_TIMING_COLLECTED_NOT_APPROVAL')
 
@@ -154,14 +180,15 @@ def inspect_evaluation(root, skipped_coarse):
         outer=list(csv.reader(f))
     with (root/'b07-evaluation.csv').open(encoding='utf-8-sig',newline='') as f:
         data=list(csv.reader(f))
-    need(len(data)>=2 and data[0]==['ao.b07.r10-evaluation.v1',outer[0][2],outer[0][3]],'evaluation identity')
+    need(len(data)>=2,'evaluation header missing')
+    schema=nested_identity(data[0],outer[0],common,'evaluation')
     need(data[1]==['solve','stage','count','ticks'],'evaluation schema')
     raw,calls=inspect_evaluation_rows(data[2:],outer[2:],skipped_coarse)
     stats={}
     for k in raw[0]:
         v=sorted(s[k]*1000/common['frequency'] for s in raw)
         stats[k]=dict(totalMs=sum(v),medianMs=statistics.median(v),p95Ms=v[37],maxMs=v[-1])
-    return dict(schema='ao.b07.r10-evaluation.v1',runId=common['runId'],assemblyMvid=common['assemblyMvid'],
+    return dict(schema=schema,captureId=common['captureId'],captureIdentity=common['captureIdentity'],runId=common['runId'],assemblyMvid=common['assemblyMvid'],
                 frequency=common['frequency'],stageStats=stats,callsPerSolve=calls,
                 disposition='NESTED_EVALUATOR_ATTRIBUTION_NOT_ADDITIVE_TO_CORE_OR_APPROVAL')
 

@@ -445,8 +445,19 @@ namespace AtmosphereOverhaul.Simulation
             GuardedWriteEvidence(path,b.Append('}').ToString());
         }
 
-        // Called only after actual FinishDucts and gas batch enqueue. This is
-        // pressure-to-transport handoff evidence, not a gas-consumption ledger.
+        internal bool B04HasPendingTransport => b04PendingNetwork != null;
+
+        // Only retire the marker belonging to this network's current attempt.
+        // Do not make an unrelated pending handoff disappear on mismatch.
+        internal void B04RetireQueuedTransport(DuctNetwork net)
+        {
+            if (!ReferenceEquals(net, b04PendingNetwork)) return;
+            b04PendingNetwork=null; b04PendingOrdinal=b04PendingGeneration=0;
+        }
+
+        // Called after actual FinishDucts, before exposing the gas batch to a
+        // consumer. A completed run also requires successful queue publication.
+        // This is handoff evidence, not a gas-consumption ledger.
         internal void B04CaptureQueuedTransport(DuctNetwork net,int substeps)
         {
             if(b04PendingNetwork==null)return;
@@ -472,7 +483,6 @@ namespace AtmosphereOverhaul.Simulation
                 b.Append(",\"skyId\":").Append(net.Skies[0].Id).Append(",\"skyGrille\":").Append(net.SkyGrille[0]);
             }
             GuardedWriteEvidence(B04Path("queued",b04PendingOrdinal),b.Append('}').ToString());
-            b04PendingNetwork=null; b04PendingOrdinal=b04PendingGeneration=0;
         }
     }
 }

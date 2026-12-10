@@ -70,6 +70,7 @@ def audit_projection(r):
     receipt=check_selected(r)
     need(any(t['mask'] & 1 for t in receipt),'no actual atmospheric coefficient change')
     need(all(a['baseRhs']==a['rhs'] for a in r['epochAudit']), 'passive RHS receipts differ')
+    need(r.get('width')==r.get('height')==250 and sorted(r.get('portCells',[]))==[2578,2585], 'projection fixture grid/ports')
     return dict(disposition='ROW_WITNESS_ONLY_NOT_B06_ACCEPTANCE',transitions=receipt,terminal=row_math(r))
 
 

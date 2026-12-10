@@ -120,6 +120,24 @@ def scratch_limit(i,enabled):
     return 64 if enabled and i==1 else 20
 
 
+def check_certificate_modes(s, initial_raw=None):
+    skew=s['packedY'][1]!=s['packedY'][2]
+    for f in s['frames']:
+        raw=f['residualGuard']
+        need(type(raw) is bool and (not skew or raw), 'skew response requires raw frame certificate')
+        if initial_raw is not None and (f['sweep']<=4 or not any(s['epochChangeMask'])):
+            need(raw is initial_raw,'initial/unchanged epoch frame mode')
+
+
+def check_record_pressure(s):
+    # Native Observe multiplies stored float pressure by the double Pa scale;
+    # both are serialized with round-trip formatting. Do not relax the hard cap.
+    pa=max(abs(v)*s['paPerUnit'] for v in s['recordedPressure'])
+    observed=s['frames'][-1]['maxPa']
+    need(finite(pa) and pa<=s['pressureLimitPa'],'actual Record pressure envelope')
+    need(finite(observed) and pa<=observed+1e-12*max(1.,observed),'actual Record exceeds observed terminal maximum')
+
+
 def check_initial_coarse(s,i,enabled,high_seed_tracer=False):
     if not enabled:
         need('initialCoarseApplied' not in s,'unexpected initialization evidence')
@@ -141,8 +159,8 @@ def check_initial_coarse(s,i,enabled,high_seed_tracer=False):
             residual_receipt(s,'initialCoarseResidual','initialCoarseEnergyUpper')
         else:
             need(finite(s.get('initialCoarseEnergyUpper')) and s['initialCoarseEnergyUpper']<=0, 'high seed energy certificate')
+        check_certificate_modes(s,raw)
         for f in s['frames']:
-            need(type(f['residualGuard']) is bool and (any(s['epochChangeMask']) or f['residualGuard'] is raw),'high seed frame mode')
             if f['residualGuard']:
                 residual_receipt(f,'blockResidual','blockEnergyUpper')
                 if f['coarse']: residual_receipt(f,'coarseResidual','coarseEnergyUpper')
@@ -151,6 +169,12 @@ def check_initial_coarse(s,i,enabled,high_seed_tracer=False):
     need(all(finite(s.get(k)) for k in keys),'initial coarse finite evidence')
     need(0<=s['seedMaxPa']<=2000 and 20<s['seedMaxQ']<=200,'initial unaccepted seed envelope')
     need(s['initialCoarseEnergyUpper']<=0 and 0<=s['initialCoarseMaxPa']<=2000 and 0<=s['initialCoarseMaxQ']<=20,'initial proposal certificate')
+
+
+def check_observations(tr,flows):
+    need(all(math.isfinite(float(t[k])) for t in tr for k in ('minGaugePa','maxGaugePa','maxWindMps','minTempC','maxTempC')),'nonfinite trajectory observation')
+    ports={'inside':(78,10),'outside':(85,10)}
+    need(all((int(t['x']),int(t['z']))==ports[t['port']] and math.isfinite(float(t['standardVolumeFlow'])) for t in flows),'flow label/cell or nonfinite flow')
 
 
 def check(root,reference=True,*,r01_transport=False,r01_initialization=False,r01_record_envelope=False,tracer_control=False,high_seed_tracer=False,tracer_repeat=False):
@@ -195,6 +219,7 @@ def check(root,reference=True,*,r01_transport=False,r01_initialization=False,r01
          and {(int(t['cycle']),t['region']) for t in tr}=={(i,k) for i in range(count_cycles+1) for k in REGIONS}
          and {(int(t['cycle']),t['port']) for t in flows}=={(i,k) for i in range(count_cycles+1) for k in ('inside','outside')}
          and {int(t['cycle']) for t in sc}==set(range(count_cycles+1)),'trajectory coverage')
+    check_observations(tr,flows)
     ticks={int(t['cycle']):int(t['gameTick']) for t in sc}
     need(all(ticks[i]<ticks[i+1] for i in range(count_cycles)) and all(int(t['gameTick'])==ticks[int(t['cycle'])] for t in flows+tr),'synchronized trajectory ticks')
     refs=[]; masks=[]; skipped=0
@@ -208,6 +233,7 @@ def check(root,reference=True,*,r01_transport=False,r01_initialization=False,r01
         scratch=40 if high_seed_tracer else scratch_limit(i,r01_transport and not r01_initialization)
         need(s['width']==s['height']==250 and s['sweeps']==24 and s['airStamp']>=0 and s['pressureLimitPa']==2000 and s['flowLimitQ']==scratch and s['recordLimitQ']==record_limit and all(finite(s[k]) and s[k]>0 for k in ('paPerUnit','fPerQ','ambientPa','dt')),'solver policy')
         check_frames(s,count,flow_limit=scratch); ms=check_masks(s); masks.extend(ms)
+        check_certificate_modes(s); check_record_pressure(s)
         if tracer_repeat and i>1:
             need(not any(k in s for k in ('seedLimitPa','seedLimitQ','initialCoarseResidualGuard','initialCoarseResidualBefore','initialCoarseResidualAfter','initialCoarseResidualLimit')), 'repeated enlarged seed evidence')
             from inspect_b08_r01_detached import residual_receipt
@@ -216,7 +242,7 @@ def check(root,reference=True,*,r01_transport=False,r01_initialization=False,r01
                     residual_receipt(frame,'blockResidual','blockEnergyUpper')
                     if frame['coarse']: residual_receipt(frame,'coarseResidual','coarseEnergyUpper')
         skipped+=sum('coarseSkippedEnergyUpper' in f for f in s['frames'])
-        need(q['skyQ']==[] and q['dt']==s['dt'] and type(q['substeps']) is int and q['substeps']>0 and len(q['nodeAmount'])==8 and all(finite(v) and v>0 for v in q['nodeAmount']) and all(finite(v) for v in q['chainQ']),'Finish/queue state')
+        need(q['skyQ']==[] and q['dt']==s['dt'] and type(q['substeps']) is int and q['substeps']>0 and len(q['nodeAmount'])==8 and all(finite(v) and v>0 for v in q['nodeAmount']) and isinstance(q['chainQ'],list) and len(q['chainQ'])==0,'Finish/queue state')
         need(len(q['grilleQ'])==2 and all(close(a,b/s['fPerQ']) for a,b in zip(q['grilleQ'],s['recordedFlow'])) and max(map(abs,q['grilleQ']))<=record_limit,'Record to Finish')
         f={int(x['z'])*250+int(x['x']):float(x['standardVolumeFlow']) for x in flows if int(x['cycle'])==i}
         need(set(f)=={2578,2585} and all(close(f[c],q['grilleQ'][j]) for j,c in enumerate(s['portCells'])),'Finish to synchronized flow')

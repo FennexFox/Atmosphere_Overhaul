@@ -69,6 +69,7 @@ def check_selected(record):
     need(type(w) is int and type(h) is int and w >= 3 and h >= 3 and w*h <= 262144,
          'grid shape')
     n = w*h
+    passive = record.get('arm') in ('R11Sky', 'R11Open', 'R12Zero', 'R10')
     if record.get('arm') in ('R12Inlet', 'R12Outlet', 'R12Jet'):
         need('baseRhs' in record, 'missing separate terminal base RHS')
     arrays = {key: record.get('baseRhs', record['rhs']) if key == 'baseRhs' else record[key]
@@ -76,6 +77,8 @@ def check_selected(record):
     for key, values in arrays.items():
         need(isinstance(values, list) and len(values) == n, 'terminal row shape ' + key)
     arrays = {key: list(map(f32, values)) for key, values in arrays.items()}
+    if passive:
+        need(arrays['rhs'] == arrays['baseRhs'], 'passive terminal RHS identity')
     # Start at independently captured terminal full rows. Undo each sparse
     # update, checking complete-array hashes at BOTH boundaries. This detects
     # omissions, duplicates, stale terminal rows and discontinuities even
@@ -105,6 +108,9 @@ def check_selected(record):
                 last = cell
             need(digest(row) == item['beforeSha256'], 'before hash %s/%d' % (key, a['sweep']))
             row_counts[key] = len(delta)
+        if passive:
+            need(a['rhs'] == a['baseRhs'] and arrays['rhs'] == arrays['baseRhs'],
+                 'passive RHS receipt identity at %d' % a['sweep'])
         observed = ATMOSPHERE * int(any(row_counts[k] for k in ('x', 'z', 'beta')))
         observed |= RHS * int(row_counts['rhs'] != 0)
         need(masks[i] == observed, 'actual rows vs tracker mask at %d' % a['sweep'])

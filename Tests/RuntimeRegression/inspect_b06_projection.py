@@ -31,6 +31,20 @@ def identity(root, launch, run, record, windows, stop, quarantine):
     need(windows.get('generation') == record.get('generation') == 1,'receipt generation')
 
 
+def read_witness(path):
+    from inspect_b03b_observation import CAP
+    with path.open("rb") as stream:
+        data=stream.read(CAP+5)
+    need(len(data)<=CAP+4, "projection witness size")
+    return data
+
+def check_skip_ports(frame, post, header_ports):
+    expected=[post[sorted(header_ports).index(c)] for c in header_ports]
+    need(frame["coarsePorts"]==expected, "coarse skip changed port pressures")
+
+def check_units(record, header):
+    need(record["paPerUnit"]==header["pa"] and record["fPerQ"]==header["fq"], "binary/Record unit scales")
+
 def replay(data, record, evidence, launch, run_id):
     from inspect_b03b_observation import Reader, read_header, read_state, state_equal, mismatch, residual, f32
     from inspect_b03b_candidate import read_event, verify_update_json, guard_field, scaled_residual, row, check_port_frame, check_coarse, affine, same
@@ -39,6 +53,7 @@ def replay(data, record, evidence, launch, run_id):
     r=Reader(data[4:]); h=read_header(r,candidate=True); n=h['n']
     need(h['runId']==run_id and h['mvid'].lower()==launch['assemblyMvid'].lower() and h['sweeps']==24 and h['resetVersion']==2 and h['width']==h['height']==250,'binary identity')
     need((h['h'],h['dt'],h['toPa'],h['k'],h['ambient'],h['discharge'],h['pa'],h['fq'],h['ports'])==(1.,f32(.2),12.000000953674316,f32(.4),2000.,f32(.42),12.,.101325,[2578,2585]),'historical stimulus scales')
+    check_units(record,h)
     need(list(h['F0'])==[0.,0.] and h['Y'][1]==h['Y'][2],'passive symmetric response')
     count=r.i32(); need(0<count<=16,'coarse group count'); groups=[list(r.ints(4096)) for _ in range(count)]
     expected=[g['cells'] for g in record['groups']]+[g['cells'] for g in record.get('atmosphericGroups',[])]
@@ -64,6 +79,7 @@ def replay(data, record, evidence, launch, run_id):
                 cr=frame['coarseRows']; need([(a[0],a[1]) for a in cr]==[(c,g) for g,cells in enumerate(groups) for c in cells],'coarse membership')
                 need(all(a[2:11]==row(h,s,a[0])[1:] for a in cr),'current coarse rows')
                 if frame['coarseSkipped']:
+                    check_skip_ports(frame,post,h['ports'])
                     need(all(a[11]==a[12] for a in cr) and all(v==0 for v in frame['coarseShift']) and frame['coarseFlow']==frame['flow'],'coarse skip changed state'); skips.append(sweep)
                 else:
                     # Use the existing exact-rational passive correction checker.
@@ -102,7 +118,7 @@ def inspect(root):
     need(not list(result.glob('b06-queued-*')) and not list(result.glob('b06-rejection-*')) and not (result/'b03b-live-rejection.txt').exists(),'unexpected transport or rejection')
     need(len(list(result.glob('b06-record-*')))==1,'one Record only')
     row_review=audit_projection(record)
-    binary=replay((result/'b06-choke-0001.bin').read_bytes(),record,windows,launch,root.name)
+    binary=replay(read_witness(result/'b06-choke-0001.bin'),record,windows,launch,root.name)
     return dict(disposition='B06_PROJECTION_REPLAYED_PENDING_REVIEW',rowWitness=row_review,binary=binary,completedCycles=0,transportAuthorized=False)
 
 

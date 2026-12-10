@@ -7,6 +7,7 @@ import math
 import sys
 import struct
 from pathlib import Path
+from review_observation_checks import samples, window, TRAJECTORY, C_REGIONS, B_REGIONS
 
 SELECTED = (1,10,11,30,31,40)
 FIXED_OMEGA = struct.unpack("<f",struct.pack("<f",1.65))[0]
@@ -156,8 +157,12 @@ def check(root,arm,joint=False,source_envelope=False,fixed_omega=False):
     cap,wind,lo,hi,flow=LIMITS[arm]
     if source_envelope: cap=pressure_cap
     with (result/'trajectory.csv').open(encoding='utf-8-sig',newline='') as f: rows=list(csv.DictReader(f))
+    ticks=samples(rows,40,'region',C_REGIONS if arm=='R09' else B_REGIONS,TRAJECTORY);window(ticks,run)
     metrics={'maxGaugePa':max(max(abs(float(r['minGaugePa'])),abs(float(r['maxGaugePa']))) for r in rows),'maxWindMps':max(float(r['maxWindMps']) for r in rows),'minTempC':min(float(r['minTempC']) for r in rows),'maxTempC':max(float(r['maxTempC']) for r in rows)}
-    with (result/'flows.csv').open(encoding='utf-8-sig',newline='') as f: metrics['maxTransportQ']=max(abs(float(r['standardVolumeFlow'])) for r in csv.DictReader(f))
+    with (result/'flows.csv').open(encoding='utf-8-sig',newline='') as f: observations=list(csv.DictReader(f))
+    ports=('inside','outside') if arm=='R09' else ('inside','outside','insideA','insideB')
+    need(samples(observations,40,'port',ports,('standardVolumeFlow',))==ticks,'flow/trajectory clocks')
+    metrics['maxTransportQ']=max(abs(float(r['standardVolumeFlow'])) for r in observations)
     need(all(finite(v) for v in metrics.values()) and metrics['maxGaugePa']<=cap and metrics['maxWindMps']<=wind and metrics['minTempC']>=lo and metrics['maxTempC']<=hi and metrics['maxTransportQ']<=flow,'physical review envelope: '+str(metrics))
     return {'arm':arm,'cycles':40,'recordedAndQueued':0 if arm=='R09' else 40,'physicalScreens':metrics,'skippedCoarseEnergyTrials':skipped_coarse,
             'pressureLimitPa':pressure_cap,'fixedOmega':FIXED_OMEGA if fixed_omega else None,'framesOverFirstTrial500Pa':over_first_trial_frames,
