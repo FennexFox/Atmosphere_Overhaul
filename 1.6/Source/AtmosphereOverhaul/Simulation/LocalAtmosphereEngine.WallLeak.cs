@@ -1,4 +1,5 @@
 using AtmosphereOverhaul.RimWorld;
+using System.Text;
 using UnityEngine;
 
 namespace AtmosphereOverhaul.Simulation
@@ -21,24 +22,67 @@ namespace AtmosphereOverhaul.Simulation
         private float[] wallLeakVolume;
         private bool wallLeakAny;
 
-                private void AddWallLeakSources(LocalAtmosphereSettings settings)
+        // Regression-only receipt buffer. The ordinary wall arithmetic below is
+        // unchanged; no per-pair file IO and no allocation on unobserved maps.
+        private sealed class SelectedWallAudit
         {
-            if (!wallLeakAny || wallLeakVolume == null) return;
+            private readonly AtmosphereMapComponent owner;
+            private readonly StringBuilder rows = new StringBuilder();
+            private int count;
+
+            internal SelectedWallAudit(AtmosphereMapComponent owner) { this.owner = owner; }
+            internal void Record(string kind, int pair, int cell, float proposal,
+                float before, float after, float pending = 0f, float denominator = 0f, float mask = 0f)
+            {
+                owner.B10WallAuditLine(rows, kind, pair, cell, proposal, before, after, pending, denominator, mask);
+                count++;
+            }
+            internal void Complete(string kind, int elapsed)
+            {
+                owner.B10WallAuditLine(rows, kind, count, -1, elapsed, 0f, 0f, 0f, 0f, 0f);
+                owner.B10AppendWallAudit(rows);
+            }
+        }
+
+        private SelectedWallAudit BeginSelectedWallAudit()
+        {
+            var owner = AtmosphereMapComponent.B10WallAuditOwner(this);
+            return owner == null ? null : new SelectedWallAudit(owner);
+        }
+
+        private void AddWallLeakSources(LocalAtmosphereSettings settings)
+        {
+            var audit = BeginSelectedWallAudit();
+            if (!wallLeakAny || wallLeakVolume == null)
+            {
+                audit?.Complete("consumeEnd", 0);
+                return;
+            }
             float denominator = settings.TimeStep * settings.PressureAccelerationScale;
             for (int i = 0; i < Size; i++)
             {
                 float v = wallLeakVolume[i];
                 if (v == 0f) continue;
+                float before = audit == null ? 0f : externalDivergence[i];
                 if (denominator > 0f && ObstacleMask[i] > 0f) externalDivergence[i] += v / denominator / ObstacleMask[i];
                 wallLeakVolume[i] = 0f;
+                if (audit != null)
+                    audit.Record("consume", -1, i, denominator > 0f && ObstacleMask[i] > 0f
+                        ? v / denominator / ObstacleMask[i] : 0f, before, externalDivergence[i], v, denominator, ObstacleMask[i]);
             }
             wallLeakAny = false;
+            audit?.Complete("consumeEnd", 0);
         }
 
         public void ApplyWallLeakage(int elapsedTicks)
         {
+            var audit = BeginSelectedWallAudit();
             WallLeakPairs pairs = WallLeak;
-            if (pairs == null || pairs.Count == 0 || elapsedTicks <= 0) return;
+            if (pairs == null || pairs.Count == 0 || elapsedTicks <= 0)
+            {
+                audit?.Complete("produceEnd", elapsedTicks);
+                return;
+            }
             float[] t = Temperature.Read, vapor = Moisture.Read, stored = StoredPressurePa;
             float heatStep = WallLeakHeatPerTick * elapsedTicks;
             float airStep = WallLeakAirPerTick * elapsedTicks;
@@ -58,7 +102,10 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         if (compressibleActive && RoofMask[a] > 0.5f) NoteThermalExpansion(a, dt);
                         if (compressibleActive && RoofMask[b] > 0.5f) NoteThermalExpansion(b, -dt);
+                        float beforeA = audit == null ? 0f : t[a], beforeB = audit == null ? 0f : t[b];
                         t[a] += dt; t[b] -= dt;
+                        audit?.Record("heat", n, a, dt, beforeA, t[a]);
+                        audit?.Record("heat", n, b, -dt, beforeB, t[b]);
                     }
                 }
 
@@ -67,16 +114,28 @@ namespace AtmosphereOverhaul.Simulation
                 float flow = Mathf.Min(WallLeakMaxFractionPerStep, ga * airStep) * (stored[a] - stored[b]);
                 if (flow == 0f) continue;
                 if (wallLeakVolume == null || wallLeakVolume.Length != Size) wallLeakVolume = new float[Size];
+                float volumeA = audit == null ? 0f : wallLeakVolume[a], volumeB = audit == null ? 0f : wallLeakVolume[b];
                 wallLeakVolume[a] -= flow / standard;
                 wallLeakVolume[b] += flow / standard;
+                audit?.Record("volume", n, a, -flow / standard, volumeA, wallLeakVolume[a]);
+                audit?.Record("volume", n, b, flow / standard, volumeB, wallLeakVolume[b]);
                 wallLeakAny = true;
                 int from = flow > 0f ? a : b, to = flow > 0f ? b : a;
                 float share = Mathf.Min(1f, Mathf.Abs(flow) / standard);
                 float carried = vapor[from] * share;
+                float vaporFrom = audit == null ? 0f : vapor[from], vaporTo = audit == null ? 0f : vapor[to];
                 vapor[from] -= carried; vapor[to] += carried;
+                audit?.Record("vapor", n, from, -carried, vaporFrom, vapor[from]);
+                audit?.Record("vapor", n, to, carried, vaporTo, vapor[to]);
                 int dOxygen = Oxygen.Read[from] - Oxygen.Read[to];
-                if (dOxygen != 0) AddOxygenPercent(to, dOxygen * share);
+                if (dOxygen != 0)
+                {
+                    float oxygenBefore = audit == null ? 0f : Oxygen.Read[to];
+                    AddOxygenPercent(to, dOxygen * share);
+                    audit?.Record("oxygen", n, to, dOxygen * share, oxygenBefore, Oxygen.Read[to]);
+                }
             }
+            audit?.Complete("produceEnd", elapsedTicks);
         }
     }
 }

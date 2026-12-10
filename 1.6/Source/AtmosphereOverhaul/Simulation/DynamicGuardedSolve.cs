@@ -60,6 +60,7 @@ namespace AtmosphereOverhaul.Simulation
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
                 DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                AllowCertifiedExtendedBacktrack=a.AllowCertifiedExtendedBacktrack,
                 CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g)),
                 AdditionalBlockCells=Copy(a.AdditionalBlockCells)
             };
@@ -76,6 +77,7 @@ namespace AtmosphereOverhaul.Simulation
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
                 DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                AllowCertifiedExtendedBacktrack=a.AllowCertifiedExtendedBacktrack,
                 CoarseGroups=coarse?a.CoarseGroups:null, AdditionalBlockCells=a.AdditionalBlockCells, Evaluate=evaluate
             };
         }
@@ -103,14 +105,46 @@ namespace AtmosphereOverhaul.Simulation
         // Explicit B04c path; the existing B03a/B03b entries remain passive.
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
             Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
                 : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
             GuardedPortBlock.RequireAffineResourceBudget(source);
+            if(seedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            {
+                Need(!initializeCoarse && !detachedHighSeed,"ambiguous initial seed authority");
+                initializeCoarse=SelectInitialCoarse(source,topology,seedPolicy,out detachedHighSeed);
+            }
             return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed);
+        }
+        // Select initialization from represented state, not cycle ordinal.
+        // The caller has already granted a bounded seed inspection policy.
+        // Resource/shape checks precede this; the unchanged core certifies all
+        // matrix, evaluator, initial correction and accepted-iterate conditions.
+        internal static bool SelectInitialCoarse(GuardedPortBlock.Input source,DynamicOperatorEpoch.Topology topology,
+            GuardedPortBlock.SeedPolicy policy,out bool high)
+        {
+            high=false;
+            Need(policy==GuardedPortBlock.SeedPolicy.InitialCoarse || policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse,
+                "invalid initial seed policy");
+            var disposition=GuardedPortBlock.RequireAffineSeed(source,true,policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse);
+            if(disposition==GuardedPortBlock.SeedDisposition.Working)return false;
+            Need(topology!=null && topology.GrilleComponents!=null && topology.GrilleComponents.Length==2
+                && topology.GrilleComponents[0]==topology.GrilleComponents[1]
+                && source.Ports.Length==2 && source.Ports[0]!=source.Ports[1] && source.F0[0]==0d && source.F0[1]==0d
+                && source.Omega!=null && source.Sweeps==24 && source.CoarseGroups!=null && source.AdditionalBlockCells==null
+                && !source.DiscardPortStoreFloorTrial && !source.AllowCertifiedExtendedBacktrack,"initial coarse passive two-port scope");
+            if(policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse)
+            {
+                // Use the stricter ordinary seed path whenever it suffices.
+                try { GuardedPortBlock.RequireAffineSeed(source,true); }
+                catch(GuardedPortBlock.SeedEnvelopeException) { high=true; }
+                Need(!high || (source.PressureLimitPa==GuardedPortBlock.MaxPa && source.FlowLimitQ==40d),"high seed working envelope");
+            }
+            return true;
         }
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)

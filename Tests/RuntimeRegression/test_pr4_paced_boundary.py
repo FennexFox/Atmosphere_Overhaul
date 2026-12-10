@@ -28,7 +28,7 @@ class PacedBoundaryTests(unittest.TestCase):
         self.assertIn('completedSteps, CollectFinishedTasks,', args)
         self.assertIn('() => simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,', args)
         self.assertIn('() => completedSteps, () => regressionLastCycleSucceeded)', args)
-        self.assertLess(tick.index('RegressionAfterSynchronization()) return;'), tick.index('StartSimulationTask(affineDispatch);'))
+        self.assertLess(tick.index('RegressionAfterSynchronization()) return;'), tick.index('StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);'))
         collect = self.main.split('private void CollectFinishedTasks()', 1)[1].split('public override void MapComponentUpdate()', 1)[0]
         ordered = ['CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);', 'TickWorkers(engine);', 'CompleteFinishedPatchSimulation();', 'CompleteFinishedSimulation();']
         self.assertEqual(sorted(collect.index(s) for s in ordered), [collect.index(s) for s in ordered])
@@ -65,7 +65,7 @@ class PacedBoundaryTests(unittest.TestCase):
     def test_fence_launch_observation_and_finish(self):
         tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
         ordered = ['RegressionBeforeLaunch()) return;', 'if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);',
-                   'engine.CaptureAffineDispatch();', 'PrepareTemperatureSources();', 'StartSimulationTask(affineDispatch);',
+                   'engine.CaptureAffineDispatch();', 'PrepareTemperatureSources();', 'StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);',
                    'if (b07bPaced) b07bCycleFence.Launched(simulationTask);',
                    'catch (Exception ex) when (b07bPaced)', 'B07bLaunchFailed(ex);']
         positions = [tick.index(s) for s in ordered]
@@ -76,6 +76,27 @@ class PacedBoundaryTests(unittest.TestCase):
         finish = self.reg.split('private void FinishRegression(', 1)[1]
         self.assertLess(finish.index('if (b07bPaced && completed && !b07bCycleFence.Idle)'),
                         finish.index('regressionOwner = null;'))
+
+    def test_production_candidate_observation_has_no_execution_grant(self):
+        tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
+        self.assertLess(tick.index('ObserveProductionAffineCandidate("registry",false);'), tick.index('PrepareTemperatureSources();'))
+        launch = self.main.split('private void StartSimulationTask(', 1)[1]
+        self.assertLess(tick.index('RebuildDuctNetwork();'), tick.index('ObserveProductionAffineCandidate("graph",true);'))
+        self.assertLess(tick.index('ObserveProductionAffineCandidate("graph",true);'), tick.index('PrepareTemperatureSources();'))
+        observe = self.main.split('private void ObserveProductionAffineCandidate(', 1)[1].split('private bool RejectIndependentPreflight(', 1)[0]
+        self.assertLess(observe.index('if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;'), observe.index('AssessProductionAffineCandidate(true,graphBuilt)'))
+        self.assertLess(tick.index('if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)'), tick.index('engine.CaptureIndependentPassiveDispatch('))
+        self.assertLess(tick.index('RejectIndependentPreflight(registry,"registry")'), tick.index('RebuildDuctNetwork();'))
+        self.assertLess(tick.index('RejectIndependentPreflight(graph,"graph")'), tick.index('engine.BindIndependentPassiveGraph('))
+        self.assertLess(tick.index('engine.BindIndependentPassiveGraph('), tick.index('PrepareTemperatureSources();'))
+        self.assertLess(launch.index('!ReferenceEquals(affineDispatch.Graph,ductNetwork)'), launch.index('PrepareDuctLaunch();'))
+        self.assertLess(launch.index('!ReferenceEquals(affineDispatch.Graph,preparedDucts)'), launch.index('simulationTask = Task.Factory.StartNew'))
+        self.assertNotIn('EnterAffineDispatch(', observe)
+        self.assertNotIn('ExperimentalDuctMode', observe)
+        assess = self.main.split('private AffineCycleAdmission.TopologyDecision AssessProductionAffineCandidate(', 1)[1].split('private void ObserveProductionAffineCandidate(', 1)[0]
+        for source in ('ductNodes','ductGrilles','ductFans','ductCowls','net.GrilleComponent','ProductionAffineScheduleEligible'):
+            self.assertIn(source, assess)
+        self.assertNotIn('Environment.GetEnvironmentVariable', assess)
 
     def test_affine_dispatch_scope_before_graph_and_worker_mutation(self):
         launch = self.main.split('private void StartSimulationTask(', 1)[1].split('private void RefreshWallLeak()', 1)[0]
@@ -185,7 +206,7 @@ class PacedBoundaryTests(unittest.TestCase):
     def test_ordinary_probe_uses_actual_quarantine_boundaries(self):
         gate = self.reg.split('private void B07bPreparePacing(', 1)[1].split('private void B07bCheckPacingSettings()', 1)[0]
         ordered = ['RegressionAutoload.ReplayLoadReturned', 'BASE_SHA256', 'nonidle arm', 'B07bCheckPacingSettings();',
-                   'B10 fault requires exact nominal affine R10 replay', 'if (ordinaryFault)', 'b10OrdinaryFault = cycleFault',
+                   'B10 fault requires exact admitted ordinary replay', 'if (ordinaryFault)', 'b10OrdinaryFault = cycleFault',
                    'return; // No tick hold, paced fence or paced evidence.', 'b07bCycleFence = new AffineCycleFence();']
         pos = -1
         for token in ordered:
@@ -205,21 +226,57 @@ class PacedBoundaryTests(unittest.TestCase):
 
     def test_ordinary_nominal_requires_successful_owned_queue(self):
         gate = self.reg.split('private void B07bPreparePacing(', 1)[1].split('private void B07bCheckPacingSettings()', 1)[0]
-        self.assertIn('cycleFault == "OrdinaryNominal"', gate)
-        self.assertLess(gate.index('B10 fault requires exact nominal affine R10 replay'), gate.index('b10OrdinaryFault = cycleFault == "OrdinaryNominal" ? "None"'))
+        self.assertIn('cycleFault == "OrdinaryNominal" && solver == ExperimentalDuctSolverMode.Legacy', gate)
+        self.assertIn('b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);', gate)
+        self.assertLess(gate.index('B10 fault requires exact admitted ordinary replay'), gate.index('b10OrdinaryFault = cycleFault == "OrdinaryNominal" || unsupported || direct ? "None"'))
         complete = self.main.split('private void CompleteFinishedSimulation()', 1)[1].split('private void DrawActiveAtmosphereOverlays()', 1)[0]
-        ordered = ['RequireOrdinaryWorkersHealthy();', 'if (ordinaryNominal && (!OrdinaryScheduler || !gasManager.HasPendingDuctGas))',
+        ordered = ['RequireOrdinaryWorkersHealthy();', 'bool inactiveNominal = ordinaryNominal && b10DirectAffine && FixtureInactive;', 'if (ordinaryNominal && (!OrdinaryScheduler || (!inactiveNominal && !gasManager.HasPendingDuctGas)))',
                    'CompleteDuctsMainThread();', 'if (OrdinaryScheduler && gasManager.HasPendingDuctGas)', 'completedSteps++;',
                    'RaiseStepApplied(previousSynchronizedTick);', 'if (ordinaryNominal) b10OrdinaryNominalCollections++;']
         pos = -1
         for token in ordered:
             pos = complete.index(token, pos + 1)
         finish = self.reg.split('private void FinishRegression(', 1)[1]
-        self.assertLess(finish.index('b10OrdinaryNominalCollections != 40'), finish.index('regressionRun = null;'))
+        self.assertLess(finish.index('b10OrdinaryNominalCollections != r.Window.MeasureTarget'), finish.index('regressionRun = null;'))
         self.assertLess(finish.index('int ordinaryNominalCollections = b10OrdinaryNominalCollections;'), finish.index('B07bClearPreparedPacing();'))
         self.assertLess(finish.index('B07bClearPreparedPacing();'), finish.index('"b10-ordinary-nominal.txt"'))
         launcher = (BASE.parent.parent.parent.parent / 'Tests/RuntimeRegression/RunRegression.ps1').read_text(encoding='utf-8-sig')
-        self.assertIn("if ($B10CycleFault -notin @('None','OrdinaryNominal'))", launcher)
+        self.assertIn("if ($B10CycleFault -notin @('None','OrdinaryNominal','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet'))", launcher)
+
+    def test_direct_affine_has_no_b05_diagnostic_authority(self):
+        self.assertIn('b05.Kind == (affine && !fanLong && !direct ?', self.reg)
+        self.assertIn('b10DirectAffine=direct;', self.reg)
+        self.assertIn('DirectAffine = b10DirectAffine', self.reg)
+        self.assertIn('if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy', self.reg)
+        self.assertIn('r.DirectAffine && !FixtureInactive ? path != LocalAtmosphereSolverPath.CoupledRhsSor', self.reg)
+        self.assertIn('ao.b10.independent-dispatch.v1', self.reg)
+        self.assertIn('b10DirectAffine && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null)', self.main)
+        self.assertIn('HistoricalRecordQ,!b10DirectAffine,', self.main)
+        self.assertIn('b10R01SeedPa==4000?GuardedPortBlock.SeedPolicy.HighInitialCoarse:', self.main)
+        self.assertIn('b10R01SeedPa=directR01?', self.reg)
+
+    def test_inactive_selection_is_pre_source_not_fallback(self):
+        tick = self.main.split('public override void MapComponentTick()',1)[1].split('private void CollectFinishedTasks()',1)[0]
+        self.assertLess(tick.index('inactiveSelection=b10DirectAffine'),tick.index('PrepareTemperatureSources();'))
+        self.assertIn('if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch',tick)
+        self.assertLess(tick.index('inactiveGraph=ductNetwork;'),tick.index('PrepareTemperatureSources();'))
+        launch=self.main.split('private void StartSimulationTask(',1)[1]
+        self.assertLess(launch.index('Inactive affine selection changed after source preparation.'),launch.index('PrepareDuctLaunch();'))
+        self.assertLess(launch.index('Inactive affine opening changed.'),launch.index('simulationTask = Task.Factory.StartNew'))
+        self.assertLess(launch.index('Inactive affine selection became active during preparation.'),launch.index('B07bAuditUse("projection"'))
+        self.assertIn('DirectReference = r.DirectAffine && !FixtureInactive',self.reg)
+        self.assertIn('directInactive = cycleFault == "OrdinaryDirect" && FixtureInactive',self.reg)
+
+    def test_unsupported_preflight_is_not_partial_failure(self):
+        reject = self.main.split('private bool RejectIndependentPreflight(',1)[1].split('public override void MapComponentTick()',1)[0]
+        self.assertLess(reject.index('Route.AffineCandidate) return false;'), reject.index('!B07bWorkersSettled'))
+        self.assertLess(reject.index('!B07bWorkersSettled'), reject.index('b10-preflight-rejected.txt'))
+        self.assertLess(reject.index('b10-preflight-rejected.txt'), reject.index('FinishRegression(false,"affine_preflight_rejected",true)'))
+        self.assertNotIn('LatchOrdinaryCycleFailure(',reject)
+        self.assertNotIn('StartSimulationTask(',reject)
+        self.assertNotIn('PrepareTemperatureSources(',reject)
+        launcher = (BASE.parent.parent.parent.parent / 'Tests/RuntimeRegression/RunRegression.ps1').read_text(encoding='utf-8-sig')
+        self.assertLess(launcher.index("if ($B10CycleFault -eq 'OrdinaryUnsupported') {\n            $rejected"),launcher.index("if ($B10CycleFault -notin @('None','OrdinaryNominal','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')) {"))
 
     def test_isolated_save_guard_before_collection_or_serialization(self):
         save = self.main.split('public override void ExposeData()', 1)[1].split('public override void MapComponentTick()', 1)[0]

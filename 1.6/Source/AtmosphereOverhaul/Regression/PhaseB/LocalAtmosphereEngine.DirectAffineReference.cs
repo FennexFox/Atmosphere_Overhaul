@@ -1,0 +1,71 @@
+using System;
+using System.Text;
+
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        // Regression-only observation, never a dispatch authority. A selected
+        // snapshot is consumed by the main thread only after synchronization.
+        private Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]>
+            DirectReferenceObserver(RegressionSolveTrace trace,AffineDispatch dispatch,float[] baseRhs)
+        {
+            if(trace==null || !trace.DirectReference)return null;
+            int ordinal=trace.Completed+1;
+            trace.DirectReferenceRows=null; trace.DirectReferenceError=null;
+            bool selected=dispatch.FanCandidate
+                ? ordinal==1 || ordinal==10 || ordinal==11 || ordinal==30 || ordinal==31 || ordinal==40
+                : ordinal==1 || ordinal==20 || ordinal==40;
+            if(!selected)return null;
+            return (serial,response,basis,atmospheric,result,exact)=>{
+                try
+                {
+                    var a=result.Solve.Final;
+                    var b=new StringBuilder("{\"schema\":\"ao.b10.direct-terminal.v1\",\"solve\":").Append(ordinal)
+                        .Append(",\"generation\":").Append(serial).Append(",\"width\":").Append(Width).Append(",\"height\":").Append(Height);
+                    B04Number(b,"paPerUnit",response.PaPerUnit); B04Number(b,"fPerQ",response.FPerQ);
+                    B04IntArray(b,"portCells",response.PortCells); B04IntArray(b,"order",response.Order);
+                    B04IntArray(b,"counts",response.Counts); B04IntArray(b,"starts",response.Starts); B04IntArray(b,"offsets",response.Offsets);
+                    B04Vector(b,"open",response.Open.Length,i=>response.Open[i]?1:0);
+                    B04DoubleArray(b,"packedY",response.Y); B04DoubleArray(b,"f0",response.F0);
+                    B04DoubleArray(b,"exactFlow",exact); B04DoubleArray(b,"recordedFlow",Ducts.FRecorded);
+                    B04FieldArray(b,"pressure",a.Pressure); B04FieldArray(b,"mask",a.Mask);
+                    B04FieldArray(b,"x",a.X); B04FieldArray(b,"z",a.Z); B04FieldArray(b,"alpha",a.Alpha);
+                    B04FieldArray(b,"beta",a.Beta); B04FieldArray(b,"pn",a.Pn); B04FieldArray(b,"rhs",a.Rhs);
+                    b.Append(",\"coarseGroups\":[");
+                    if(a.CoarseGroups!=null)for(int g=0;g<a.CoarseGroups.Length;g++)
+                    {
+                        if(g!=0)b.Append(','); var cells=a.CoarseGroups[g]; MatrixTraceArray(b,cells.Length,i=>cells[i]);
+                    }
+                    b.Append(']').Append(",\"ductGroups\":[");
+                    if(basis!=null)for(int g=0;g<basis.Groups.Length;g++)
+                    {
+                        if(g!=0)b.Append(','); var cells=basis.Groups[g].Cells; MatrixTraceArray(b,cells.Length,i=>cells[i]);
+                    }
+                    b.Append(']');
+                    if(dispatch.JetCandidate)
+                    {
+                        // The historical independent nonlinear reference
+                        // consumes this source-law discriminator, not an authorization.
+                        b.Append(",\"protocol\":\"b05-v4-jet\"");
+                        B04FieldArray(b,"baseRhs",baseRhs);
+                        B04Number(b,"nozzlePaPerUnit",nozzlePaPerUnit); B04Number(b,"nozzleAmbientPa",nozzleAmbientPa);
+                        b.Append(",\"nozzlePumps\":[");
+                        for(int j=0;j<nozzlePumps.Count;j++)
+                        {
+                            var pump=nozzlePumps[j]; if(j!=0)b.Append(',');
+                            b.Append("{\"inlet\":").Append(pump.Inlet).Append(",\"outlet\":").Append(pump.Outlet)
+                                .Append(",\"pinInlet\":").Append(pump.PinInlet?"true":"false").Append(",\"pinOutlet\":").Append(pump.PinOutlet?"true":"false");
+                            B04Number(b,"requested",pump.Requested); B04Number(b,"head",pump.Head);
+                            B04Number(b,"sweptPerPa",pump.SweptPerPa); B04Number(b,"rate",pump.Rate);
+                            B04IntArray(b,"footprint",pump.InletCells); B04FieldArray(b,"weights",pump.InletWeights); b.Append('}');
+                        }
+                        b.Append(']');
+                    }
+                    trace.DirectReferenceRows=b.Append('}').ToString();
+                }
+                catch(Exception ex) { trace.DirectReferenceError=ex.ToString(); }
+            };
+        }
+    }
+}

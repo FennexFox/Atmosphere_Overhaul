@@ -30,6 +30,8 @@ namespace AtmosphereOverhaul.Simulation
             internal bool CertifyCombinedDominance;
             // Opt-in only for the paced FanLong numerical recovery.
             internal bool DiscardPortStoreFloorTrial;
+            // Independent Jet only: a bounded alternate rounded scratch proposal.
+            internal bool AllowCertifiedExtendedBacktrack;
             // Optional existing native closed-component basis; only bounded R14 replay uses it.
             internal int[][] CoarseGroups;
             // Native EvaluateFlows is observational (writes only the supplied output).
@@ -42,6 +44,7 @@ namespace AtmosphereOverhaul.Simulation
             // Extended affine block only: a discarded near-store-floor trial
             // contributes exactly zero update, not an accepted uphill step.
             internal bool BlockSkippedEnergy;
+            internal double BlockDampingFactor; // zero unless a strictly descending alternative was accepted
             internal double BlockSkippedEnergyUpper, BlockSkipResidualBefore, BlockSkipResidualTrial, BlockSkipResidualFloor;
             internal double[][] CoarseRows;
             internal double[] CoarseShift, CoarseFlow, CoarsePorts;
@@ -60,7 +63,8 @@ namespace AtmosphereOverhaul.Simulation
         // no diagnostic trial may publish or change the stored-energy rule.
         internal sealed class BlockEnergyWitness
         {
-            internal int Sweep;
+            internal int Sweep, Width;
+            internal double[] RowResidualBefore, RowResidualTrial, RowScaleBefore, RowScaleTrial;
             internal int[] Ports;
             internal double[][] Rows;
             internal double[] Before, After, Neighbours, F0;
@@ -202,6 +206,7 @@ namespace AtmosphereOverhaul.Simulation
             qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
             paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
         }
+        internal enum SeedPolicy { WorkingOnly, InitialCoarse, HighInitialCoarse }
         internal enum SeedDisposition { Working, CoarseSeedOnly }
         internal enum SeedQuantity { PressurePa, FlowQ }
         internal sealed class SeedEnvelopeException : InvalidOperationException
@@ -582,6 +587,8 @@ namespace AtmosphereOverhaul.Simulation
             Need(!detachedHighSeed || (affine && initializeCoarse && a.Sweeps==4 && a.PressureLimitPa==MaxPa && a.FlowLimitQ==40d && !a.DiscardPortStoreFloorTrial),"detached high seed core scope");
             Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
             Need(!a.DiscardPortStoreFloorTrial || (affine && a.AdditionalBlockCells==null),"port store-floor policy");
+            Need(!a.AllowCertifiedExtendedBacktrack || (affine && a.AdditionalBlockCells!=null && a.Omega!=null
+                && !initializeCoarse && !detachedHighSeed && !a.DiscardPortStoreFloorTrial),"extended backtrack policy");
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
@@ -748,14 +755,19 @@ namespace AtmosphereOverhaul.Simulation
                     float q=(float)(frame.Before[i]+delta[i]);Need(Finite(q),"nonfinite port store"); frame.After[i]=q;
                     d[i]=q==frame.Before[i]?new I(0):I.Add(new I(q),new I(-frame.Before[i]));
                 }
-                I e=new I(0);
-                if(!approximate)for(int i=0;i<m;i++)
+                I StoredEnergy(I[] change)
                 {
-                    int c=result.Cells[i];I v=I.Mul(new I(Diag(a,c)),d[i]);
-                    for(int k=0;k<4;k++) {int j=slot[Neighbour(c,a.Width,k)];if(j>=0)v=I.Add(v,I.Mul(new I(-Face(a,c,k)),d[j]));}
-                    for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),d[slot[a.Ports[h]]]));
-                    e=I.Add(e,I.Mul(d[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
+                    I energy=new I(0);
+                    for(int i=0;i<m;i++)
+                    {
+                        int c=result.Cells[i];I v=I.Mul(new I(Diag(a,c)),change[i]);
+                        for(int k=0;k<4;k++) {int j=slot[Neighbour(c,a.Width,k)];if(j>=0)v=I.Add(v,I.Mul(new I(-Face(a,c,k)),change[j]));}
+                        for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),change[slot[a.Ports[h]]]));
+                        energy=I.Add(energy,I.Mul(change[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
+                    }
+                    return energy;
                 }
+                I e=approximate?new I(0):StoredEnergy(d);
                 if(!approximate)
                 {
                     Need(Finite(e.Hi),"nonfinite stored block energy");
@@ -790,13 +802,55 @@ namespace AtmosphereOverhaul.Simulation
                             double rowFloor=(8d/16777216d)*Math.Max(scale0[i],scale1[i]);
                             if(!Finite(rowFloor)||r0[i]>rowFloor||r1[i]>rowFloor)atFloor=false;
                         }
-                        if(a.AdditionalBlockCells!=null)
-                            Need(atFloor,
-                                "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
+                        // The whole-block no-op remains subject to the original row floor.
+                        // A smaller *nonzero* stored step is a different proposal, not a waiver:
+                        // certify the actual rounded delta and protect every unresolved row.
+                        if(!atFloor && a.AllowCertifiedExtendedBacktrack)
+                        {
+                            var proposed=new double[m]; var change=new I[m];
+                            var rTry=new double[m]; var scaleTry=new double[m];
+                            for(int attempt=1;attempt<=8;attempt++)
+                            {
+                                double factor=1d/(1<<attempt);
+                                for(int i=0;i<m;i++)
+                                {
+                                    float q=(float)(frame.Before[i]+factor*delta[i]);
+                                    Need(Finite(q),"nonfinite extended backtrack store"); proposed[i]=q;
+                                    change[i]=q==frame.Before[i]?new I(0):I.Add(new I(q),new I(-frame.Before[i]));
+                                }
+                                I energy=StoredEnergy(change);
+                                if(!Finite(energy.Hi) || energy.Hi>=0d)continue;
+                                bool rowsOk=true; double unused;
+                                try
+                                {
+                                    for(int i=0;i<m;i++)p[result.Cells[i]]=(float)proposed[i];
+                                    LocalResidual(a,p,groups,out unused,rTry,scaleTry);
+                                    for(int i=0;i<m;i++)
+                                    {
+                                        double rowFloor=(8d/16777216d)*Math.Max(scale0[i],scaleTry[i]);
+                                        if(!Finite(rowFloor) || (rTry[i]>rowFloor && !(rTry[i]<r0[i])))rowsOk=false;
+                                    }
+                                    if(rowsOk)Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                                }
+                                finally { for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.Before[i]; }
+                                if(!rowsOk)continue;
+                                Array.Copy(proposed,frame.After,m); e=energy; frame.BlockDampingFactor=factor; break;
+                            }
+                        }
+                        if(a.AdditionalBlockCells!=null && !atFloor && frame.BlockDampingFactor==0d)
+                        {
+                            var rejection=new InvalidOperationException("GuardedPortBlock: uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
                                 +" energyUpper="+e.Hi.ToString("R",CultureInfo.InvariantCulture)
                                 +" residualBefore="+before.ToString("R",CultureInfo.InvariantCulture)
                                 +" residualTrial="+trial.ToString("R",CultureInfo.InvariantCulture)
                                 +" storeFloor="+floor.ToString("R",CultureInfo.InvariantCulture));
+                            rejection.Data[BlockEnergyWitnessKey]=new BlockEnergyWitness {
+                                Sweep=sweep, Width=a.Width, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
+                                After=frame.After, Neighbours=frame.Neighbours, F0=a.F0, Y=a.Y, Lower=e.Lo, Upper=e.Hi,
+                                RowResidualBefore=r0, RowResidualTrial=r1, RowScaleBefore=scale0, RowScaleTrial=scale1
+                            };
+                            throw rejection;
+                        }
                         if(atFloor)
                         {
                             for(int i=0;i<m;i++)frame.After[i]=frame.Before[i];

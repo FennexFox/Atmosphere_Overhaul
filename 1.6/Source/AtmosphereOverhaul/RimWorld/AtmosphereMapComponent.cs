@@ -372,6 +372,133 @@ namespace AtmosphereOverhaul.RimWorld
             catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
         }
 
+        // A read-only candidate preflight. Use actual spawned map components,
+        // not fixture IDs, pressure seeds, environment or diagnostic flags.
+        // A positive result is not yet a production execution grant.
+        private AffineCycleAdmission.TopologyDecision AssessProductionAffineCandidate(bool optedIn, bool graphBuilt)
+        {
+            if (!optedIn)
+                return AffineCycleAdmission.AssessTopology(false,false,false,0,0,0,0,0,0,0,false,false,false);
+            int nodes=0, grilles=0, nonFloor=0, fans=0, skies=0;
+            bool allClosed=true;
+            bool known=settings!=null && engine!=null && !float.IsNaN(settings.CompressiblePressure)
+                && !float.IsInfinity(settings.CompressiblePressure);
+            if (graphBuilt)
+            {
+                // The actual graph replaces the registry count. A dirty graph
+                // that could not be rebuilt is not a trusted candidate.
+                var net=ductNetwork;
+                known &= !ductTopologyDirty;
+                if (net!=null)
+                {
+                    nodes=net.NodeCount; grilles=net.Grilles.Length;
+                    fans=net.Fans.Length; skies=net.Skies.Length;
+                    if(b10FanCandidate) for(int f=0;f<fans;f++)
+                        if(net.FanChain[f]<0 || net.FanChain[f]>=net.ChainCount
+                            || (net.FanSign[f]!=1 && net.FanSign[f]!=-1))known=false;
+                    // A cowl must map to an actual floor grille in the graph.
+                    // Opening and active response are checked after Prepare.
+                    if(b10SkyCandidate) for(int k=0;k<skies;k++)
+                    {
+                        int g=net.SkyGrille[k];
+                        if(g<0 || g>=grilles || net.SkyKey[k]<0 || !net.Grilles[g].Floor
+                            || net.Grilles[g].Port!=net.Skies[k].Duct || net.Grilles[g].Duct!=net.Skies[k].Duct
+                            || net.SkyKey[k]>=net.KeyCount || net.KeyComponent[net.SkyKey[k]]!=net.GrilleComponent[g])known=false;
+                        for(int j=0;j<k;j++)if(net.SkyGrille[j]==g)known=false;
+                    }
+                    known &= ductGrilleComps.Length==grilles;
+                    for (int g=0;g<grilles;g++)
+                    {
+                        // Same ordered component array used by PrepareDuctLaunch.
+                        var comp=g<ductGrilleComps.Length?ductGrilleComps[g]:null;
+                        if(comp==null || !comp.parent.Spawned || comp.parent.Map!=map
+                            || comp.parent.thingIDNumber!=net.Grilles[g].Id) known=false;
+                        else
+                        {
+                            float opening=comp.EffectiveOpening;
+                            if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
+                            allClosed &= opening==0f;
+                        }
+                        if (!net.Grilles[g].Floor) nonFloor++;
+                        if (net.GrilleComponent[g]<0) known=false;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var node in ductNodes)
+                    if (node.parent.Spawned && node.parent.Map==map) nodes++;
+                foreach (var grille in ductGrilles)
+                {
+                    if (!grille.parent.Spawned || grille.parent.Map!=map) continue;
+                    grilles++;
+                    float opening=grille.EffectiveOpening;
+                    if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
+                    allClosed &= opening==0f;
+                    if (!grille.parent.Position.InBounds(map) || !grille.DuctCell.InBounds(map)) known=false;
+                    if (!grille.Props.floor) nonFloor++;
+                }
+                foreach (var fan in ductFans)
+                    if (fan.parent.Spawned && fan.parent.Map==map) fans++;
+                foreach (var cowl in ductCowls)
+                    if (cowl.parent.Spawned && cowl.parent.Map==map) skies++;
+            }
+            bool temporal=temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling;
+            // Conservatively exclude any registered/pending/prepared air mover
+            // until its actual nozzle/source classification can be certified.
+            bool movers=airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0;
+            // Only the explicitly requested single-owner conditioned-exhaust candidate.
+            // Actual prepared pump footprint/return path are checked on the worker.
+            if(b10JetCandidate)
+            {
+                Thing owner=null;
+                foreach(var mover in airMovers)
+                {
+                    if(mover.Owner==null || !mover.Owner.Spawned || mover.Owner.Map!=map
+                        || !mover.Settings.ConditionExhaust || (owner!=null && owner!=mover.Owner))known=false;
+                    owner=mover.Owner;
+                }
+                foreach(var command in pendingAirMovers)if(!command.Settings.ConditionExhaust)known=false;
+                foreach(var command in preparedAirMovers)if(!command.Settings.ConditionExhaust)known=false;
+                if(owner==null)known=false;
+            }
+            return AffineCycleAdmission.AssessTopology(true,known,settings!=null && settings.CompressiblePressure>0f,
+                map.Size.x,map.Size.z,nodes,grilles,nonFloor,fans,skies,movers,temporal,
+                engine!=null && engine.ProductionAffineScheduleEligible(settings),b10SkyCandidate,b10FanCandidate,b10JetCandidate,allClosed);
+        }
+
+        // Evidence only for the authenticated independent candidate witness.
+        // The decision and immutable route are separately checked at launch.
+        private void ObserveProductionAffineCandidate(string stage,bool graphBuilt)
+        {
+            if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;
+            var decision=AssessProductionAffineCandidate(true,graphBuilt);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(regressionRun.Directory,"b10-production-topology.csv"),
+                Find.TickManager.TicksGame.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "," + stage + "," + decision.SelectedRoute + "," + decision.Reason + "\n");
+        }
+
+        // An unsupported candidate is a selection result, not an exception
+        // from a partially executed cycle. The isolated witness stops here;
+        // gameplay policy is not enabled by this development-only entry.
+        private bool RejectIndependentPreflight(AffineCycleAdmission.TopologyDecision decision,string stage)
+        {
+            if (decision.SelectedRoute == AffineCycleAdmission.Route.AffineCandidate) return false;
+            // Do not finalize an isolated run while an independent worker is live.
+            if (!B07bWorkersSettled) { coarseSimulationPending=true; return true; }
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(regressionRun.Directory,"b10-preflight-rejected.txt"),new[] {
+                "schema=ao.b10.preflight-rejected.v1", "stage="+stage,
+                "route="+decision.SelectedRoute, "reason="+decision.Reason,
+                "failure="+(ordinaryCycleFailure!=null), "completedSteps="+completedSteps,
+                "observedSteps="+regressionRun.ObservedSteps, "collections="+b10OrdinaryNominalCollections,
+                "launchTick="+lastSimulationLaunchTick, "lastSyncTick="+lastSynchronizedSimulationTick,
+                "localConsumed="+(simulationTask==null), "patchConsumed="+(patchSimulationTask==null),
+                "pendingGas="+gasManager.HasPendingDuctGas, "settled="+B07bWorkersSettled
+            });
+            FinishRegression(false,"affine_preflight_rejected",true);
+            return true;
+        }
+
         public override void MapComponentTick()
         {
             if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }
@@ -448,6 +575,46 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
                     var affineDispatch = engine.CaptureAffineDispatch();
+                    bool inactiveSelection=false;
+                    DuctNetwork inactiveGraph=null;
+                    ObserveProductionAffineCandidate("registry",false);
+                    if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)
+                    {
+                        if (b10DirectAffine && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null))
+                            throw new InvalidOperationException("Direct affine witness requires no affine protocol or coupled diagnostic session.");
+                        var registry=AssessProductionAffineCandidate(true,false);
+                        inactiveSelection=b10DirectAffine && registry.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
+                            && registry.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;
+                        if (!inactiveSelection && RejectIndependentPreflight(registry,"registry")) return;
+                        if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(registry,
+                            (int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,
+                            // Reuse the historical short B-v4 caller envelope, not a new physical limit.
+                            b10FanCandidate || b10R01SeedPa==4000?40d:AffineRegressionSolvePolicy.EntryScratchQ,
+                            b10FanCandidate?4d:b10R01SeedPa==4000?40d:b10R01SeedPa==1600?20d:AffineRegressionSolvePolicy.HistoricalRecordQ,!b10DirectAffine,
+                            b10R01SeedPa==4000?GuardedPortBlock.SeedPolicy.HighInitialCoarse:
+                                b10R01SeedPa!=0?GuardedPortBlock.SeedPolicy.InitialCoarse:GuardedPortBlock.SeedPolicy.WorkingOnly);
+                        // Rebuild/cache transfer is not a physical cycle advance. Do
+                        // not consume pending thermal/source buffers to test topology.
+                        if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
+                        ObserveProductionAffineCandidate("graph",true);
+                        var graph=AssessProductionAffineCandidate(true,true);
+                        if (inactiveSelection)
+                        {
+                            if (graph.SelectedRoute!=AffineCycleAdmission.Route.ExistingSelection
+                                || graph.Reason!=AffineCycleAdmission.TopologyReason.NoCoupling)
+                            {
+                                RejectIndependentPreflight(new AffineCycleAdmission.TopologyDecision(true,true,
+                                    AffineCycleAdmission.Eligibility.Unknown,AffineCycleAdmission.TopologyReason.UnknownTopology),"graph");
+                                return;
+                            }
+                            inactiveGraph=ductNetwork;
+                        }
+                        else
+                        {
+                            if (RejectIndependentPreflight(graph,"graph")) return;
+                            affineDispatch=engine.BindIndependentPassiveGraph(affineDispatch,graph,ductNetwork);
+                        }
+                    }
                     PrepareTemperatureSources();
                     if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
                     {
@@ -457,7 +624,7 @@ namespace AtmosphereOverhaul.RimWorld
                     explosionSimulationRequested = false;
                     coarseSimulationPending = false;
                     lastSimulationLaunchTick = currentTick;
-                    StartSimulationTask(affineDispatch);
+                    StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
                     if (b07bPaced) b07bCycleFence.Launched(simulationTask);
                     if (b03bLiveOwned && B03bTransportRequested) return;
                 }
@@ -2501,7 +2668,7 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void StartSimulationTask(LocalAtmosphereEngine.AffineDispatch affineDispatch)
+        private void StartSimulationTask(LocalAtmosphereEngine.AffineDispatch affineDispatch,bool inactiveSelection,DuctNetwork inactiveGraph)
         {
             engine.ValidateAffineDispatch(affineDispatch);
             simulationException = null;
@@ -2516,7 +2683,25 @@ namespace AtmosphereOverhaul.RimWorld
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;
             PrepareLocalForcings(synchronizationTick);
             engine.ValidateAffineDispatch(affineDispatch);
+            if (affineDispatch!=null && affineDispatch.IndependentPassive
+                && (ductTopologyDirty || !ReferenceEquals(affineDispatch.Graph,ductNetwork)))
+                throw new InvalidOperationException("Independent affine topology changed after source preparation.");
+            if(inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
+                || AssessProductionAffineCandidate(true,true).Reason!=AffineCycleAdmission.TopologyReason.NoCoupling))
+                throw new InvalidOperationException("Inactive affine selection changed after source preparation.");
             PrepareDuctLaunch();
+            if(inactiveSelection && preparedDucts!=null)
+            {
+                if(!ReferenceEquals(inactiveGraph,preparedDucts) || preparedDucts.Fans.Length!=0 || preparedDucts.Skies.Length!=0)
+                    throw new InvalidOperationException("Inactive affine prepared graph changed.");
+                foreach(float opening in preparedDucts.GrilleOpening)
+                    if(opening!=0f)throw new InvalidOperationException("Inactive affine opening changed.");
+            }
+            if (affineDispatch!=null && affineDispatch.IndependentPassive
+                && (!ReferenceEquals(affineDispatch.Graph,preparedDucts)
+                    || AssessProductionAffineCandidate(true,true).Reason!=(affineDispatch.JetCandidate ? AffineCycleAdmission.TopologyReason.JetCandidate : affineDispatch.FanCandidate ? AffineCycleAdmission.TopologyReason.FanCandidate : affineDispatch.SkyCandidate
+                        ? AffineCycleAdmission.TopologyReason.SkyCandidate : AffineCycleAdmission.TopologyReason.PassiveCandidate)))
+                throw new InvalidOperationException("Independent affine domain changed after source preparation.");
             B07bCapturePreparedAmbient();
             // Immutable launch-local copy; the worker never accesses the fence.
             string b10FaultForCycle = b07bPaced ? b10CycleFault
@@ -2579,8 +2764,15 @@ namespace AtmosphereOverhaul.RimWorld
                                 ApplyFixtureNozzleUnsafe();
                                 if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
+                                // A pre-source inactive selection is not a fallback from a
+                                // failed solve. Confirm the actual prepared response remains inactive.
+                                if(inactiveSelection && engine.Ducts!=null)
+                                    for(int g=0;g<engine.Ducts.Grilles.Length;g++)
+                                        if(engine.Ducts.GrilleIsOpen(g))
+                                            throw new InvalidOperationException("Inactive affine selection became active during preparation.");
                                 B07bAuditUse("projection", elapsedTicksForCycle, sunPowerForCycle);
                                 engine.ProjectAndFinalize(settings);
+                                B10AuditRecordedFlow();
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
                                 B07bAuditState("beforeWall");
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
@@ -2709,7 +2901,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
             bool ordinaryNominal = B10OrdinaryFaultOwned && b10OrdinaryFault == "None";
-            if (ordinaryNominal && (!OrdinaryScheduler || !gasManager.HasPendingDuctGas))
+            // Inactive R09 is a preselected noncoupled witness. It can have
+            // no external transfer and therefore no pending duct gas queue.
+            // Every active nominal witness retains the mandatory queue check.
+            bool inactiveNominal = ordinaryNominal && b10DirectAffine && FixtureInactive;
+            if (ordinaryNominal && (!OrdinaryScheduler || (!inactiveNominal && !gasManager.HasPendingDuctGas)))
                 throw new InvalidOperationException("B10 ordinary nominal expected owned duct queue.");
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
@@ -2739,6 +2935,17 @@ namespace AtmosphereOverhaul.RimWorld
             SetOverlayDrawersDirty();
             RaiseStepApplied(previousSynchronizedTick);
             if (ordinaryNominal) b10OrdinaryNominalCollections++;
+            if (ordinaryNominal && b10R01SeedPa!=0)
+                b10SeedObservations.Add(b10OrdinaryNominalCollections.ToString(System.Globalization.CultureInfo.InvariantCulture)+","+engine.LastIndependentSeedObservation);
+            if (ordinaryNominal && b10JetCandidate)
+            {
+                b10JetBacktracks.Add(string.Join(",", new[] {
+                    b10OrdinaryNominalCollections.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetBacktracks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetMaxBacktrackEnergy.ToString("R",System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetMinBacktrackFactor.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                }));
+            }
         }
 
         private void DrawActiveAtmosphereOverlays()

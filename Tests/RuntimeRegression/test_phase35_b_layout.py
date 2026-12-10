@@ -109,6 +109,107 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertNotIn('DuctsEndSolve(', bridge)
         self.assertNotIn('MarkDynamicRecorded(', bridge)
 
+    def test_prepared_passive_candidate_kernel(self):
+        adapter = (SOURCE / 'Simulation/LocalAtmosphereEngine.B04Affine.cs').read_text(encoding='utf-8-sig')
+        passive = (SOURCE / 'Simulation/LocalAtmosphereEngine.PassiveAffine.cs').read_text(encoding='utf-8-sig')
+        core = (SOURCE / 'Simulation/AffineDynamicSolve.cs').read_text(encoding='utf-8-sig')
+        # Historical names of pure source-law and checkpoint helpers are allowed;
+        # no B05 protocol/fixture admission is allowed on the independent path.
+        independent = passive
+        for helper in ('B05CaptureRealJetIdentity','B05JetRates','B05JetSourceRhs','B05JetLaw','B05RateDefectLimit', 'B05 numerical'):
+            independent = independent.replace(helper, '')
+        for token in ('B04', 'B05', 'B06', 'GuardedPortRequest(', 'session.', 'File.', 'DuctsEndSolve('):
+            self.assertNotIn(token, independent)
+        self.assertNotIn('PublishAffineRecord(', passive.split('private LocalAtmosphereSolverPath SolvePreparedPassiveTransaction(', 1)[0])
+        ordered = ('B05Validate(iterations,settings,mode)', 'AffineRegressionSolvePolicy.ForValidatedScope(',
+                   'bool passiveCandidate=', 'groups=BuildPreparedPassiveGroups(', 'result=RunPreparedPassiveAffine(',
+                   'RequirePreparedAffineTerminal(', 'recordPolicy.RequireLimit(', 'PublishAffineRecord(', 'b10-passive-kernel.csv')
+        positions = [adapter.index(token) for token in ordered]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('result=AffineDynamicSolve.Run(', adapter)
+        self.assertIn('ClassifyAtmosphericSupports(', passive)
+        self.assertIn('AffineDynamicSolve.BuildJointAggregateBasis(', passive)
+        self.assertIn('RequireDynamicPreparation(net);', passive)
+        self.assertIn('AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs', passive)
+        self.assertIn('support(); return sourceRhs==null?rhs:sourceRhs(p);', passive)
+        entry = core.split('internal static Result RunPassiveCandidate(', 1)[1].split('internal static Result Run(', 1)[0]
+        self.assertIn('requirePassive:true', entry)
+        run = core.split('internal static Result Run(', 1)[1]
+        self.assertLess(run.index('RequirePassiveLayout(snapshot,layout,skyComponents)'), run.index('DynamicGuardedSolve.RunAffine('))
+        self.assertNotIn('detachedHighSeed:', entry)
+        self.assertNotIn('initializeCoarse:', entry)
+        self.assertIn('seedPolicy:seedPolicy', entry)
+        dynamic = (SOURCE / 'Simulation/DynamicGuardedSolve.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(dynamic.index('RequireAffineResourceBudget(source);'), dynamic.index('initializeCoarse=SelectInitialCoarse('))
+        selector = dynamic.split('internal static bool SelectInitialCoarse(', 1)[1].split('private static Result RunCore(', 1)[0]
+        self.assertIn('RequireAffineSeed(source,true', selector)
+        self.assertIn('SeedDisposition.Working)return false', selector)
+        self.assertNotIn('ordinal', selector)
+
+    def test_open_boundary_complete_support(self):
+        passive = (SOURCE / 'Simulation/LocalAtmosphereEngine.PassiveAffine.cs').read_text(encoding='utf-8-sig')
+        block = passive.split('private int[] PreparedOpenBoundaryBlock(', 1)[1].split('private void RequirePreparedCandidateFan(', 1)[0]
+        for token in ('PreparedPassiveSkyComponents(net,true)', 'net.GrilleIsOpen(g)', 'enclosureOf[c]==id',
+                      '!IsSealedComponent(component)', 'Array.IndexOf(group,c)<0', 'GuardedPortBlock.MaxBlockCells',
+                      'cells.Count+1==enclosureCount[id]', 'crossing'):
+            self.assertIn(token, block)
+        tx = passive.split('private LocalAtmosphereSolverPath SolvePreparedPassiveTransaction(', 1)[1]
+        self.assertIn('skip=="no_eligible_closed_duct_component"', tx)
+        self.assertIn('groups,extraBlock,', tx)
+        self.assertIn('corrections==(groups==null?0:3)', tx)
+        self.assertIn('PreparedOpenBoundaryBlock(net,input.CoarseGroups)', passive)
+        self.assertIn('allowOpenBlock:jets==null && input.AdditionalBlockCells!=null', passive)
+
+    def test_independent_jet_source_contract(self):
+        passive = (SOURCE / 'Simulation/LocalAtmosphereEngine.PassiveAffine.cs').read_text(encoding='utf-8-sig')
+        tx = passive.split('private LocalAtmosphereSolverPath SolvePreparedPassiveTransaction(', 1)[1]
+        for token in ('PreparedJetBlock(net,jets,groups)', 'B05CaptureRealJetIdentity(immutable,pressureBefore,jets)',
+                      'input.Rhs=sourceRhs(Pressure.Read)', 'rateProposals==7', 'B05RateDefectLimit',
+                      'RequirePreparedAffineTerminal(net,result,serial,pressureBefore,beta,effectiveRhs)',
+                      'PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted)'):
+            self.assertIn(token, tx)
+        self.assertLess(tx.index('rateProposals==7'), tx.index('publishRates=()=>'))
+        self.assertLess(tx.index('publishRates=()=>'), tx.index('PublishAffineRecord('))
+        self.assertIn('PreparedJetBlock(net,jets,input.CoarseGroups)', passive)
+        self.assertIn('cells.Count+2<=GuardedPortBlock.MaxBlockCells', passive)
+
+    def test_independent_passive_transaction(self):
+        passive = (SOURCE / 'Simulation/LocalAtmosphereEngine.PassiveAffine.cs').read_text(encoding='utf-8-sig')
+        tx = passive.split('private LocalAtmosphereSolverPath SolvePreparedPassiveTransaction(', 1)[1]
+        ordered = ('authority();', 'CaptureAffinePressureCheckpoint(', 'AcquireDynamicPreparation(',
+                   'BuildCoupledCoarseSystem(', 'BuildPreparedPassiveGroups(', 'RunPreparedPassiveAffine(',
+                   'RequirePreparedAffineTerminal(', 'PublishAffineRecord(', 'observeRecord?.Invoke(')
+        pos = [tx.index(token) for token in ordered]
+        self.assertEqual(pos, sorted(pos))
+        independent = tx
+        for helper in ('B05CaptureRealJetIdentity','B05JetRates','B05JetSourceRhs','B05JetLaw','B05RateDefectLimit', 'B05 numerical'):
+            independent = independent.replace(helper, '')
+        for token in ('B04', 'B05', 'B06', 'GuardedPortRequest(', 'session.', 'File.', 'SolveLegacyCompressibleIterations('):
+            self.assertNotIn(token, independent)
+        for token in ('coefficientsBefore?.Restore()', 'pressureBefore?.Restore()', 'AbandonDynamicPreparation()'):
+            self.assertIn(token, tx)
+        dispatch = (SOURCE / 'Simulation/LocalAtmosphereEngine.Compressible.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(dispatch.index('affineDispatch.IndependentPassive'), dispatch.index('solverPath = SolveAffineNative('))
+        self.assertIn(': SolvePreparedPassiveTransaction(affineDispatch,', dispatch)
+        witness = (SOURCE / 'Regression/PhaseB/LocalAtmosphereEngine.PassiveAffineWitness.cs').read_text(encoding='utf-8-sig')
+        self.assertLess(witness.index('B05Validate('), witness.index('SolvePreparedPassiveTransaction('))
+        self.assertLess(witness.index('SolvePreparedPassiveTransaction('), witness.index('B04WriteRecord('))
+        self.assertIn('b10-independent-passive.csv', witness)
+
+    def test_direct_reference_and_no_coarse_boundary(self):
+        passive = (SOURCE / 'Simulation/LocalAtmosphereEngine.PassiveAffine.cs').read_text(encoding='utf-8-sig')
+        observer = (SOURCE / 'Regression/PhaseB/LocalAtmosphereEngine.DirectAffineReference.cs').read_text(encoding='utf-8-sig')
+        reg = (SOURCE / 'RimWorld/AtmosphereMapComponent.Regression.cs').read_text(encoding='utf-8-sig')
+        self.assertIn('basis==null && skip=="no_eligible_closed_duct_component"', passive)
+        self.assertIn('&& dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly;', passive)
+        self.assertIn('allowNoCoarse:allowNoCoarse', passive)
+        self.assertIn('if(trace==null || !trace.DirectReference)return null;', observer)
+        self.assertIn('trace.DirectReferenceRows=b.Append', observer)
+        self.assertNotIn('File.', observer)
+        self.assertNotIn('GuardedPortRequest(', observer)
+        self.assertIn('DirectReference = r.DirectAffine', reg)
+        self.assertIn('"b10-direct-terminal-"', reg)
+
     def test_reusable_cores_stay_in_simulation(self):
         for filename in ('AffineDynamicSolve', 'AffinePortLayout', 'GuardedPortBlock',
                          'DynamicOperatorEpoch', 'DynamicStateCheckpoint', 'DuctPreparationIdentity'):

@@ -133,11 +133,69 @@ namespace AtmosphereOverhaul.Simulation
             return BuildAggregateBasis(size,fixedGroups.ToArray(),enclosures.ToArray(),partitions.ToArray());
         }
 
+        // Candidate-only passive response contract. The live caller separately
+        // owns topology, actual native support, and the preparation lease.
+        // Balanced F0 is checked per component, not assumed zero or globally
+        // cancelled across unrelated networks. This is a numerical screen.
+        internal static void RequirePassiveResponse(DuctPreparationIdentity.Response response,int size,int[] skyComponents=null)
+        {
+            RequirePassiveLayout(response,AffinePortLayout.Build(response,size),skyComponents);
+        }
+        private static void RequirePassiveLayout(DuctPreparationIdentity.Response response,AffinePortLayout layout,int[] skyComponents=null)
+        {
+            Need(layout.Ports.Length>0,"passive candidate has no active ports");
+            foreach(int c in response.Components) Need(c>=0,"passive candidate disconnected grille");
+            if(skyComponents!=null) for(int i=0;i<skyComponents.Length;i++)
+                Need(skyComponents[i]>=0 && Array.IndexOf(layout.Components,skyComponents[i])>=0
+                    && Array.IndexOf(skyComponents,skyComponents[i])==i,"invalid prepared sky component");
+            for(int i=0;i<layout.Components.Length;i++)
+            {
+                int c=layout.Components[i];
+                // An actual open exterior branch exchanges volume; the closed
+                // component intercept balance does not apply to that component.
+                if(skyComponents!=null && Array.IndexOf(skyComponents,c)>=0)continue;
+                double sum=0d,scale=1d;
+                for(int j=0;j<layout.Components.Length;j++) if(layout.Components[j]==c)
+                { sum+=layout.F0[j]; scale=Math.Max(scale,Math.Abs(layout.F0[j])); }
+                Need(Math.Abs(sum)<=1e-10*scale,"passive candidate unbalanced component intercept");
+            }
+        }
+
+        // The same guarded kernel and initial-state checks as the existing
+        // affine path. The caller may admit a complete open-boundary block;
+        // bounded seed authority is supplied explicitly; no store-floor trial.
+        internal static Result RunPassiveCandidate(GuardedPortBlock.Input atmosphere,long generation,
+            Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
+            Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
+            Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false)
+        {
+            Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
+                && atmosphere.JacobiWeight==1f && !atmosphere.DiscardPortStoreFloorTrial
+                && (!atmosphere.AllowCertifiedExtendedBacktrack || allowJetBlock)
+                && !(allowOpenBlock && allowJetBlock)
+                && (allowOpenBlock || allowJetBlock
+                    ? (allowOpenBlock ? skyComponents!=null && skyComponents.Length==1 : skyComponents==null)
+                    && atmosphere.AdditionalBlockCells!=null && atmosphere.AdditionalBlockCells.Length>0
+                    && (atmosphere.CoarseGroups==null || atmosphere.CoarseGroups.Length>0)
+                    : (atmosphere.CoarseGroups!=null && atmosphere.CoarseGroups.Length>0
+                        || allowNoCoarse && atmosphere.CoarseGroups==null && skyComponents==null
+                            && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly) && atmosphere.AdditionalBlockCells==null),
+                "unsupported passive candidate numerical policy");
+            GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
+            Need(capture!=null && requireCurrent!=null && update!=null,"missing passive candidate owner");
+            Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
+                "initial seed policy requires passive closed response");
+            return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy);
+        }
+
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
-            Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+            Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
             Need(atmosphere!=null,"missing input");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
@@ -150,6 +208,7 @@ namespace AtmosphereOverhaul.Simulation
             var snapshot=response.Capture();
             var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
             Need(layout.Ports.Length>0,"inactive preparation must use separate dispatch");
+            if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents);
             Action require=()=>{
                 requireCurrent();
                 Need(snapshot.Matches(capture()),"response changed during solve");
@@ -190,6 +249,7 @@ namespace AtmosphereOverhaul.Simulation
                 FlowLimitQ=atmosphere.FlowLimitQ,Ports=layout.Ports,Y=layout.Y,F0=layout.F0,
                 PaPerUnit=layout.PaPerUnit,FPerQ=layout.FPerQ,CertifyCombinedDominance=true,
                 DiscardPortStoreFloorTrial=atmosphere.DiscardPortStoreFloorTrial,
+                AllowCertifiedExtendedBacktrack=atmosphere.AllowCertifiedExtendedBacktrack,
                 InitialFlow=layout.ProjectFlows(initialFullFlow)
             };
             var open=new bool[layout.Ports.Length];for(int i=0;i<open.Length;i++)open[i]=true;
@@ -198,7 +258,7 @@ namespace AtmosphereOverhaul.Simulation
             require();
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
-            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed);
+            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy);
             var fullFinal=evaluate(result.Final.Pressure,out _);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");

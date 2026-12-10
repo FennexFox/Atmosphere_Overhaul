@@ -17,6 +17,10 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal readonly bool RequiresPreparation, JointBasis, Projection;
             internal readonly int Mode;
+            internal readonly bool IndependentPassive, ObserveRegression, SkyCandidate, FanCandidate, JetCandidate;
+            internal readonly DuctNetwork Graph;
+            internal readonly GuardedPortBlock.SeedPolicy SeedPolicy;
+            internal readonly double PressureLimitPa, ScratchLimitQ, RecordLimitQ;
             private readonly bool b04, b05;
             private readonly object engine, diagnostic, trace;
             private readonly string protocol, arm, boundary, projection, tracer, repeat;
@@ -32,8 +36,17 @@ namespace AtmosphereOverhaul.Simulation
                 RequiresPreparation=active || b05 || b06;
                 JointBasis=b05 || b06 || (active && (protocol=="v2" || protocol=="v3-b06-vent"));
             }
+            internal AffineDispatch(object engine,int mode,double pressure,double scratch,double record,
+                bool observeRegression,DuctNetwork graph,bool skyCandidate=false,bool fanCandidate=false,bool jetCandidate=false,
+                GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            {
+                this.engine=engine; Mode=mode; IndependentPassive=true; ObserveRegression=observeRegression; SkyCandidate=skyCandidate; FanCandidate=fanCandidate; JetCandidate=jetCandidate;
+                RequiresPreparation=JointBasis=true; Graph=graph;
+                PressureLimitPa=pressure; ScratchLimitQ=scratch; RecordLimitQ=record; SeedPolicy=seedPolicy;
+            }
+            internal bool BelongsTo(object owner) => ReferenceEquals(engine,owner);
             internal bool Matches(AffineDispatch other)
-                => other!=null && ReferenceEquals(engine,other.engine)
+                => IndependentPassive || (other!=null && other.IndependentPassive) ? ReferenceEquals(this,other) : other!=null && ReferenceEquals(engine,other.engine)
                     && ReferenceEquals(diagnostic,other.diagnostic) && ReferenceEquals(trace,other.trace)
                     && Mode==other.Mode && b04==other.b04 && b05==other.b05 && Projection==other.Projection
                     && protocol==other.protocol && arm==other.arm && boundary==other.boundary
@@ -48,8 +61,48 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortRequest("B04_ARM"),GuardedPortRequest("B05_AFFINE"),
                 GuardedPortRequest("B06_PROJECTION"),GuardedPortRequest("B09_TRACER"),GuardedPortRequest("B09_TRACER_REPEAT"));
         }
+        // The caller must be the map's explicit admission owner. This route
+        // does not derive authority from diagnostic sessions or process flags.
+        internal AffineDispatch CaptureIndependentPassiveDispatch(AffineCycleAdmission.TopologyDecision decision,
+            int mode,double pressure,double scratch,double record,bool observeRegression,
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
+        {
+            PreparationNeed(decision.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate
+                && decision.Eligibility==AffineCycleAdmission.Eligibility.Supported
+                && (decision.Reason==AffineCycleAdmission.TopologyReason.PassiveCandidate
+                    || decision.Reason==AffineCycleAdmission.TopologyReason.SkyCandidate
+                    || decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate
+                    || decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate),
+                "independent passive topology not admitted");
+            PreparationNeed(decision.Reason!=AffineCycleAdmission.TopologyReason.JetCandidate || !observeRegression,
+                "jet candidate cannot use regression observer adapter");
+            PreparationNeed(pressure>0 && pressure<=GuardedPortBlock.MaxPa && scratch>0 && scratch<=GuardedPortBlock.MaxQ
+                && record>0 && record<=scratch,"invalid independent candidate envelope");
+            PreparationNeed(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!observeRegression
+                && decision.Reason==AffineCycleAdmission.TopologyReason.PassiveCandidate
+                && (seedPolicy==GuardedPortBlock.SeedPolicy.InitialCoarse || seedPolicy==GuardedPortBlock.SeedPolicy.HighInitialCoarse)),
+                "initial seed authority requires independent passive candidate");
+            return new AffineDispatch(this,mode,pressure,scratch,record,observeRegression,null,decision.Reason==AffineCycleAdmission.TopologyReason.SkyCandidate,
+                decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate,decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate,seedPolicy);
+        }
+        internal AffineDispatch BindIndependentPassiveGraph(AffineDispatch selected,
+            AffineCycleAdmission.TopologyDecision decision,DuctNetwork graph)
+        {
+            PreparationNeed(selected!=null && selected.IndependentPassive && selected.BelongsTo(this)
+                && selected.Graph==null && decision.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate
+                && decision.Eligibility==AffineCycleAdmission.Eligibility.Supported
+                && decision.Reason==(selected.JetCandidate?AffineCycleAdmission.TopologyReason.JetCandidate:selected.FanCandidate?AffineCycleAdmission.TopologyReason.FanCandidate:selected.SkyCandidate?AffineCycleAdmission.TopologyReason.SkyCandidate:AffineCycleAdmission.TopologyReason.PassiveCandidate) && graph!=null,
+                "independent passive graph not admitted");
+            return new AffineDispatch(this,selected.Mode,selected.PressureLimitPa,selected.ScratchLimitQ,
+                selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy);
+        }
         internal void ValidateAffineDispatch(AffineDispatch expected)
         {
+            if(expected!=null && expected.IndependentPassive)
+            {
+                PreparationNeed(expected.BelongsTo(this),"foreign independent affine dispatch");
+                return;
+            }
             var actual=CaptureAffineDispatch();
             PreparationNeed(expected==null ? actual==null : expected.Matches(actual),"affine dispatch changed after selection");
         }
@@ -73,6 +126,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             PreparationNeed(affineDispatchScope==null,"overlapping affine dispatch scope");
             ValidateAffineDispatch(expected);
+            PreparationNeed(expected==null || !expected.IndependentPassive || expected.Graph!=null,
+                "unbound independent affine graph");
             return affineDispatchScope=new AffineDispatchScope(this,expected);
         }
         private AffineDispatch RequireAffineDispatch()
@@ -212,6 +267,8 @@ namespace AtmosphereOverhaul.Simulation
             }
             try
             {
+                PreparationNeed(dispatch==null || !dispatch.IndependentPassive || ReferenceEquals(dispatch.Graph,net),
+                    "independent Finish graph changed");
                 PreparationNeed(net != null && net.Recorded && dynamicPreparationReceipt != null,
                     "missing Native Finish receipt");
                 dynamicPreparation.ConsumeFinish(dynamicPreparationReceipt, net, CaptureDynamicResponse(net));

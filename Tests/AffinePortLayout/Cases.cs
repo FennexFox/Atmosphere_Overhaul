@@ -258,6 +258,24 @@ internal static partial class Cases
         Check(updates==0&&evaluations==0,"seed rejection called evaluator or update");
         prep.Require();prep.Owner.Reject(prep.Lease);
     }
+    private static void StateSelectedInitialCoarse()
+    {
+        var s=Fixture();var a=Grid(s,AffinePortLayout.Build(s,25),true);
+        a.Ports=new[]{6,7};a.Y=new double[2,2];a.F0=new double[2];a.InitialFlow=new double[2];
+        a.PressureLimitPa=2000;a.FlowLimitQ=40;a.Sweeps=24;a.CoarseGroups=new[]{new[]{6,7}};
+        var topology=new DynamicOperatorEpoch.Topology {GrilleComponents=new[]{0,0},GrilleOpen=new[]{true,true}};
+        bool high;
+        Check(!DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.InitialCoarse,out high) && !high,"working state no init");
+        a.InitialFlow[0]=100;
+        Check(DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.InitialCoarse,out high) && !high,"ordinary coarse-only state");
+        a.F0[0]=.01;
+        Reject(()=>DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.InitialCoarse,out _),"initial coarse passive two-port scope");
+        a.F0[0]=0;a.Pressure[6]=4000;a.InitialFlow[0]=231;
+        RejectSeed(()=>DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.InitialCoarse,out _),GuardedPortBlock.SeedQuantity.PressurePa,6,4000,2000);
+        Check(DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.HighInitialCoarse,out high) && high,"high coarse-only state");
+        a.Pressure[6]=100;a.InitialFlow[0]=0;
+        Check(!DynamicGuardedSolve.SelectInitialCoarse(a,topology,GuardedPortBlock.SeedPolicy.HighInitialCoarse,out high) && !high,"return to working state");
+    }
     private static void JointResourcePreflight()
     {
         var empty=new int[0][];var none=new int[0][][];
@@ -286,10 +304,103 @@ internal static partial class Cases
         Reject(()=>detached.RequirePublish(new[]{0d},1),"not authorized");
         Reject(()=>default(AffineDynamicSolve.RecordPolicy).RequirePublish(new[]{0d},1),"not authorized");
     }
+    private static void PassiveCandidateKernel()
+    {
+        var s=Fixture();
+        // Remove the unbound grille; retain a closed connected grille, two
+        // components and duplicate incidence at cell 6.
+        s.PortIds=s.PortIds.Take(5).ToArray(); s.PortCells=s.PortCells.Take(5).ToArray();
+        s.Components=s.Components.Take(5).ToArray(); s.Open=s.Open.Take(5).ToArray();
+        s.F0=new[]{.25,.5,0d,-.25,-.5};
+        AffineDynamicSolve.RequirePassiveResponse(s,25);
+        var a=DynamicGrid(s,true,true); var prep=new Preparation(s);
+        var before=(float[])a.Pressure.Clone(); int updates=0,evaluations=0;
+        Action<DynamicGuardedSolve.Update> update=u=>updates++;
+        Action<float[],double[]> evaluate=(p,f)=>{ evaluations++; prep.Evaluate(p,f); };
+        Func<AffineDynamicSolve.Result> run=()=>AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,
+            ()=>prep.Response,prep.Require,NativeFlows(s,a.Pressure),update,evaluate);
+        a.Sweeps=23; Reject(()=>run(),"numerical policy"); a.Sweeps=24;
+        var groups=a.CoarseGroups; a.CoarseGroups=null; Reject(()=>run(),"numerical policy"); a.CoarseGroups=groups;
+        a.AdditionalBlockCells=new[]{11}; Reject(()=>run(),"numerical policy"); a.AdditionalBlockCells=null;
+        a.AdditionalBlockCells=new[]{11};
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,()=>prep.Response,
+            prep.Require,NativeFlows(s,a.Pressure),update,evaluate,allowOpenBlock:true),"numerical policy");
+        a.AdditionalBlockCells=null;
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,()=>prep.Response,
+            prep.Require,NativeFlows(s,a.Pressure),update,evaluate,skyComponents:new[]{s.Components[0]},allowOpenBlock:true),"numerical policy");
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,()=>prep.Response,
+            prep.Require,NativeFlows(s,a.Pressure),update,evaluate,allowJetBlock:true),"numerical policy");
+        a.AdditionalBlockCells=new[]{11};
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,()=>prep.Response,
+            prep.Require,NativeFlows(s,a.Pressure),update,evaluate,skyComponents:new[]{s.Components[0]},allowJetBlock:true),"numerical policy");
+        a.AdditionalBlockCells=null;
+        a.DiscardPortStoreFloorTrial=true; Reject(()=>run(),"numerical policy"); a.DiscardPortStoreFloorTrial=false;
+        Check(updates==0 && evaluations==0,"rejected candidate entered kernel");
+        var result=run();
+        Check(updates==6 && result.Solve.Windows.Count==7 && result.Solve.Final.Sweeps==24,"passive candidate cadence");
+        Check(result.FullFlow.SequenceEqual(NativeFlows(s,result.Solve.Final.Pressure)) && before.SequenceEqual(a.Pressure),
+            "passive candidate exact terminal / detached pressure");
+        Check(result.Solve.Windows.SelectMany(w=>w.Solve.Frames).Count(f=>f.CoarseRows!=null)==3,"passive candidate coarse cadence");
+        prep.Require(); prep.Owner.Reject(prep.Lease);
+        var noCoarse=new Preparation(s); a.CoarseGroups=null; int baseUpdates=0;
+        var baseResult=AffineDynamicSolve.RunPassiveCandidate(a,noCoarse.Lease.Generation,()=>noCoarse.Response,
+            noCoarse.Require,NativeFlows(s,a.Pressure),u=>baseUpdates++,noCoarse.Evaluate,allowNoCoarse:true);
+        Check(baseUpdates==6 && baseResult.Solve.Final.Sweeps==24 && baseResult.Solve.Windows.SelectMany(w=>w.Solve.Frames).All(f=>f.CoarseRows==null),"qualified no-coarse cadence");
+        Check(baseResult.FullFlow.SequenceEqual(NativeFlows(s,baseResult.Solve.Final.Pressure)) && before.SequenceEqual(a.Pressure),"no-coarse exact terminal and detached pressure");
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,noCoarse.Lease.Generation,()=>noCoarse.Response,
+            noCoarse.Require,NativeFlows(s,a.Pressure),u=>{},noCoarse.Evaluate,seedPolicy:GuardedPortBlock.SeedPolicy.InitialCoarse,allowNoCoarse:true),"numerical policy");
+        noCoarse.Require(); noCoarse.Owner.Reject(noCoarse.Lease); a.CoarseGroups=groups;
+        // Global cancellation is insufficient when separate components do not balance.
+        s.F0[0]+=.125; s.F0[1]-=.125;
+        Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25),"unbalanced component intercept");
+        var invalid=new Preparation(s); int rejectedUpdates=0,rejectedEvaluations=0;
+        Reject(()=>AffineDynamicSolve.RunPassiveCandidate(a,invalid.Lease.Generation,()=>invalid.Response,
+            invalid.Require,NativeFlows(s,a.Pressure),u=>rejectedUpdates++,(p,f)=>rejectedEvaluations++),
+            "unbalanced component intercept");
+        Check(rejectedUpdates==0 && rejectedEvaluations==0,"unbalanced candidate entered kernel");
+        invalid.Require(); invalid.Owner.Reject(invalid.Lease);
+        // Only the explicitly identified sky component may have nonzero
+        // aggregate intercept. Another closed component remains guarded.
+        Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25,new[]{s.Components[0]}),"unbalanced component intercept");
+        s.F0[1]+=.125;
+        AffineDynamicSolve.RequirePassiveResponse(s,25,new[]{s.Components[0]});
+        Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25,new[]{999}),"invalid prepared sky component");
+        Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25,new[]{s.Components[0],s.Components[0]}),"invalid prepared sky component");
+        s=Fixture(); Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25),"disconnected grille");
+    }
+    private static void CertifiedExtendedBacktrack()
+    {
+        var a=new Input { Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],
+            X=new float[25],Z=new float[25],Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],Omega=new float[25],
+            Ports=new[]{6,7},AdditionalBlockCells=new[]{8},Y=new double[2,2],F0=new double[2],InitialFlow=new double[2],
+            PaPerUnit=1900,FPerQ=1,CertifyCombinedDominance=true };
+        foreach(int c in new[]{6,7,8}) { a.Mask[c]=1;a.Omega[c]=1; }
+        a.X[6]=1; a.Alpha[6]=a.Alpha[7]=.001f;a.Alpha[8]=3e-10f;
+        a.Pressure[6]=a.Pressure[7]=1f;
+        a.Rhs[6]=.0010000778129324317f;a.Rhs[7]=.0010000159963965416f;a.Rhs[8]=1e-12f;
+        var before=(float[])a.Pressure.Clone();
+        bool rejected=false;
+        try { GuardedPortBlock.SolveAffine(a); }
+        catch(InvalidOperationException ex)
+        {
+            rejected=true; var w=ex.Data[GuardedPortBlock.BlockEnergyWitnessKey] as GuardedPortBlock.BlockEnergyWitness;
+            Check(w!=null && w.Width==5 && w.Upper>0 && w.RowResidualBefore[2]>(8d/16777216d)*Math.Max(w.RowScaleBefore[2],w.RowScaleTrial[2]),"row witness retains material small row");
+        }
+        Check(rejected && before.SequenceEqual(a.Pressure),"original mixed scale rejection");
+        a.AllowCertifiedExtendedBacktrack=true;
+        var result=GuardedPortBlock.SolveAffine(a);var frame=result.Frames.Single();
+        Check(frame.BlockDampingFactor==.5d && frame.EnergyUpper<0d && !frame.BlockSkippedEnergy,"certified rounded half-step");
+        Check(result.Pressure[8]>0 && result.Pressure[8]<.003333334f && before.SequenceEqual(a.Pressure),"material row progressed without caller mutation");
+        a.AdditionalBlockCells=null;
+        Reject(()=>GuardedPortBlock.SolveAffine(a),"extended backtrack policy");
+    }
     public static void Main()
     {
+        CertifiedExtendedBacktrack();Console.WriteLine("B10 certified extended backtrack PASS");
+        PassiveCandidateKernel();Console.WriteLine("B10 passive candidate kernel PASS");
         AffineResourceBounds();Console.WriteLine("B10 affine resource bounds PASS");
         AffineSeedAdmission();Console.WriteLine("B10 affine seed admission PASS");
+        StateSelectedInitialCoarse();Console.WriteLine("B10 state-selected initial coarse PASS");
         JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
         AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
         Layout();Console.WriteLine("A01 PASS");

@@ -130,6 +130,45 @@ namespace AtmosphereOverhaul.Simulation
         private void DispatchScope()
         {
             // Existing route carries no affine authority or mode pin.
+            var decision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,false,false,true);
+            var rejected=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,1,0,false,false,true);
+            Reject(()=>CaptureIndependentPassiveDispatch(rejected,2,2000,20,6,true),"topology not admitted");
+            Reject(()=>CaptureIndependentPassiveDispatch(decision,2,2000,20,21,true),"invalid independent candidate envelope");
+            var independent=CaptureIndependentPassiveDispatch(decision,2,2000,20,6,true);
+            Reject(()=>CaptureIndependentPassiveDispatch(decision,2,2000,20,6,true,GuardedPortBlock.SeedPolicy.InitialCoarse),"initial seed authority");
+            var seedDispatch=CaptureIndependentPassiveDispatch(decision,2,2000,20,6,false,GuardedPortBlock.SeedPolicy.InitialCoarse);
+            Reject(()=>EnterAffineDispatch(independent),"unbound independent");
+            var graph=new DuctNetwork();
+            var seedBound=BindIndependentPassiveGraph(seedDispatch,decision,graph);
+            Check(seedBound.SeedPolicy==GuardedPortBlock.SeedPolicy.InitialCoarse,"graph binding preserves seed policy");
+            Reject(()=>BindIndependentPassiveGraph(independent,rejected,graph),"graph not admitted");
+            var skyDecision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,1,false,false,true,true);
+            Reject(()=>BindIndependentPassiveGraph(independent,skyDecision,graph),"graph not admitted");
+            var sky=CaptureIndependentPassiveDispatch(skyDecision,2,2000,20,6,false);
+            Reject(()=>BindIndependentPassiveGraph(sky,decision,graph),"graph not admitted");
+            Check(BindIndependentPassiveGraph(sky,skyDecision,graph).SkyCandidate,"sky capability retained");
+            var fanDecision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,1,0,false,false,true,false,true);
+            Reject(()=>BindIndependentPassiveGraph(independent,fanDecision,graph),"graph not admitted");
+            var fan=CaptureIndependentPassiveDispatch(fanDecision,2,2000,40,4,false);
+            Reject(()=>BindIndependentPassiveGraph(fan,skyDecision,graph),"graph not admitted");
+            Check(BindIndependentPassiveGraph(fan,fanDecision,graph).FanCandidate,"fan capability retained");
+            var jetDecision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,true,false,true,false,false,true);
+            Reject(()=>CaptureIndependentPassiveDispatch(jetDecision,2,2000,20,6,true),"jet candidate cannot use regression observer");
+            var jet=CaptureIndependentPassiveDispatch(jetDecision,2,2000,20,6,false);
+            Reject(()=>BindIndependentPassiveGraph(jet,decision,graph),"graph not admitted");
+            Reject(()=>BindIndependentPassiveGraph(independent,jetDecision,graph),"graph not admitted");
+            Check(BindIndependentPassiveGraph(jet,jetDecision,graph).JetCandidate,"jet capability retained");
+            var bound=BindIndependentPassiveGraph(independent,decision,graph);
+            Reject(()=>new LocalAtmosphereEngine().EnterAffineDispatch(bound),"foreign independent");
+            Check(bound.IndependentPassive && bound.Graph==graph && bound.RecordLimitQ==6 && !bound.Matches(independent),"independent graph binding");
+            using(EnterAffineDispatch(bound))
+            {
+                Check(ReferenceEquals(RequireAffineDispatch(),bound),"independent scope without diagnostic session");
+                Check(Prepare(graph),"independent preparation"); AcquireDynamicPreparation(graph); Record(graph);
+                Ducts=null;
+                Reject(()=>ConsumeDynamicFinish(new DuctNetwork { Prepared=true, Recorded=true }),"independent Finish graph changed");
+                Check(dynamicPreparationLease==null && dynamicPreparationReceipt==null,"independent mismatched Finish retires receipt");
+            }
             Check(CaptureAffineDispatch()==null,"ordinary selection");
             using(EnterAffineDispatch(null))
             {

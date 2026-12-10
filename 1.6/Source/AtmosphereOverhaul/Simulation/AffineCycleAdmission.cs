@@ -1,7 +1,7 @@
 namespace AtmosphereOverhaul.Simulation
 {
-    // Detached decision contract for the future opt-in adapter. It does not
-    // select a live solver, authenticate a regression, or issue a duct lease.
+    // Candidate decision contract. Topology assessment is now used on live
+    // isolated launch selection; it never grants production execution rights.
     internal static class AffineCycleAdmission
     {
         internal enum Eligibility { Unknown, Supported, UnsupportedTopology, ResourceLimit, InvalidOperator }
@@ -17,6 +17,50 @@ namespace AtmosphereOverhaul.Simulation
             // recommendation to fall back to Legacy after a failed affine solve.
             if (!optedIn || !activeDuct) return Route.ExistingSelection;
             return eligibility == Eligibility.Supported ? Route.AffineCandidate : Route.Reject;
+        }
+
+        internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
+            NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable }
+
+        internal readonly struct TopologyDecision
+        {
+            internal readonly Route SelectedRoute;
+            internal readonly Eligibility Eligibility;
+            internal readonly TopologyReason Reason;
+            internal TopologyDecision(bool optedIn,bool potential,Eligibility eligibility,TopologyReason reason)
+            { SelectedRoute=Select(optedIn,potential,eligibility); Eligibility=eligibility; Reason=reason; }
+        }
+
+        // Pure necessary conditions, from actual registry/graph facts. An
+        // unknown coupling is treated as potential coupling, never as no duct.
+        // This is NOT a numerical/physical certificate or an execution grant.
+        internal static TopologyDecision AssessTopology(bool optedIn,bool known,bool compressible,
+            int width,int height,int nodes,int grilles,int nonFloor,int fans,int skies,
+            bool airMovers,bool temporal,bool schedule,bool allowSky=false,bool allowFan=false,bool allowJet=false,bool allClosed=false)
+        {
+            if(!optedIn)return new TopologyDecision(false,false,Eligibility.Unknown,TopologyReason.NoRequest);
+            if(!known || nodes<0 || grilles<0 || nonFloor<0 || nonFloor>grilles || fans<0 || skies<0)
+                return new TopologyDecision(true,true,Eligibility.Unknown,TopologyReason.UnknownTopology);
+            if(!compressible || grilles==0)
+                return new TopologyDecision(true,false,Eligibility.Unknown,TopologyReason.NoCoupling);
+            if(nodes==0 || width<3 || height<3)
+                return new TopologyDecision(true,true,Eligibility.Unknown,TopologyReason.UnknownTopology);
+            if((long)width*height>GuardedPortBlock.MaxCells)
+                return new TopologyDecision(true,true,Eligibility.ResourceLimit,TopologyReason.GridLimit);
+            if(grilles>GuardedPortBlock.MaxPorts)
+                return new TopologyDecision(true,true,Eligibility.ResourceLimit,TopologyReason.GrilleLimit);
+            if(nonFloor!=0)return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.NonFloorGrille);
+            if(fans!=0 && (!allowFan || fans!=1 || skies!=0))return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.FanInstalled);
+            if(skies!=0 && (!allowSky || skies>grilles))return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.SkyBranch);
+            if(airMovers && (!allowJet || fans!=0 || skies!=0))return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.AirMoverPresent);
+            if(allowJet && !airMovers)return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.JetSourceUnavailable);
+            if(temporal)return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.TemporalActive);
+            if(!schedule)return new TopologyDecision(true,true,Eligibility.InvalidOperator,TopologyReason.UnsupportedSchedule);
+            // Only a known, passive, all-closed graph is a certified inactive
+            // selection. A closed grille does not disable a cowl or source.
+            if(allClosed && fans==0 && skies==0 && !airMovers)
+                return new TopologyDecision(true,false,Eligibility.Unknown,TopologyReason.NoCoupling);
+            return new TopologyDecision(true,true,Eligibility.Supported,airMovers?TopologyReason.JetCandidate:fans!=0?TopologyReason.FanCandidate:skies==0?TopologyReason.PassiveCandidate:TopologyReason.SkyCandidate);
         }
 
         internal static Failure OnFailure(Stage stage, bool workersSettled, bool solveLocalRestored)
@@ -36,15 +80,5 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        // The caller must obtain these facts from the existing numerical
-        // certification and preparation identity owner, not from flags or
-        // evidence files. No permission to replay or complete a failed cycle.
-        internal static bool CanRecord(Route route, Stage stage, bool currentSolveLease,
-            bool acceptedOperatorAndResidual, bool exactTerminalLaw)
-            => route == Route.AffineCandidate && stage == Stage.Solve && currentSolveLease
-                && acceptedOperatorAndResidual && exactTerminalLaw;
-
-        internal static bool CanFinish(Route route, Stage stage, bool matchingUnconsumedRecord)
-            => route == Route.AffineCandidate && stage == Stage.Record && matchingUnconsumedRecord;
     }
 }

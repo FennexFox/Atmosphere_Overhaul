@@ -1,5 +1,15 @@
 # Phase 3.5-B — dynamic topology
 
+**Current B10-0031 (checkpoint prepared; 0030 Native structural PASS / numerical HOLD):** [155 — independent dispatch checkpoint](155-b10-independent-dispatch-checkpoint.md). No more seed search or unchanged replay; first-solve flow reference defect is dominated by atmospheric nonport residual. Active no-coarse execution observed, qualification OPEN; selected accounting, generalized R01, integrated A/B and production authorization OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next statements historical.
+
+**Current B10-0030 (prepared; 0029 Native FAIL):** [154 — lower-seed active-port no-coarse](154-b10-low-seed-no-coarse.md). 200/200 Pa rejected before Record; 20/20 Pa separate bounded witness NOT RUN. No cap/production change; physical HOLD, generalized R01, selected accounting, integrated A/B, active no-coarse and production authorization OPEN; D NOT RUN, Phase 4 BLOCKED, Legacy default. Older current/next statements historical.
+
+**Current B10-0029 (prepared; 0028 verified):** [153 — active passive ports without coarse support](153-b10-active-port-no-coarse.md). Wall ledger verified, new isolated no-coarse witness NOT RUN; no gate or production authorization change.
+
+**Current B10-0028 (prepared; 0027 verified):** [152 — selected wall production and delayed divergence ledger](152-b10-selected-wall-ledger.md). Ordinary direct R10 selected receipts verified, new wall ledger NOT RUN. No gate or production authorization change.
+
+**B10-0016 prepared / 0015 verified:** [140 — independent passive transaction and Legacy control](140-b10-independent-passive-execution.md). 0015 verified 40 actual passive kernel/Record receipts. Actual independent launch and generic solve-local transaction pending validation; no general production grant, cap change or physical approval. Legacy default; R01/A-B OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED.
+
 **Current B10 execution-boundary checkpoint (0012r verified):** [137 — verified scope and next-agent handoff](137-b10-execution-boundary-checkpoint.md). 947 Python PASS / 2 SKIP, five managed suites, RW17 Release and 40 ordinary-owned nominal collections PASS; 0011a AfterQueue/AfterDrain containment PASS. Execution-boundary development checkpoint only, not B or production closure. Legacy default; generalized R01 and integrated A/B OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED. Older current/next/pending statements below are dated historical snapshots; 137 governs next actions.
 
 **B10-0006 verified / 0007 prepared:** [132 — launch-owned affine dispatch](132-b10-affine-dispatch-scope.md). 938 Python PASS / 2 SKIP; five Managed suites and RW17 PASS; 40 nominal R10 cycles and one v12 detached 24-sweep witness PASS. Bind existing affine selection across launch/prepare/solve/Record/Finish; two nominal controls pending. No production authority or recovery; Legacy default, R01/A-B OPEN, physical HOLD, D NOT RUN, Phase 4 BLOCKED.
@@ -357,3 +367,25 @@ See [90](90-b08-paced-fanlong-admission.md) for B08-0001a reviewed failure and e
 **B10-0010 verified / 0011 prepared:** nonpaced nominal success PASS; reuse exact R10 fault sites on ordinary scheduler branch, test save-entry rejection and guarded tick reentry, no production or recovery approval. See [136](136-b10-ordinary-fault-probe.md).
 
 **B10-0011a verified / 0012 prepared:** ordinary AfterQueue and AfterDrain containment PASS. One final authenticated ordinary nominal R10 control, 40 cycles, to verify queue ownership success before checkpoint. See [136](136-b10-ordinary-fault-probe.md). No production admission, recovery or gate change.
+
+- B10-0016 verified; [141 — pre-source topology selection and clean rejection](141-b10-pre-source-topology-rejection.md) is the next implementation increment. Production opt-in remains closed.
+
+- B10-0017 verified; [142 — direct affine without B05 diagnostics](142-b10-direct-affine-no-b05.md) is the next implementation increment. Production opt-in remains closed.
+
+- B10-0018 verified; [143 — independent Sky candidate](143-b10-independent-sky-candidate.md) is the next increment. Production opt-in remains closed.
+
+- B10-0019 verified; [144 — independent fan and vent candidate](144-b10-independent-fan-and-vent-candidate.md) is the next increment. No B/D approval or production opt-in.
+
+- B10-0020r: 430/430 direct cycles; FanLong completes but thermal screen HOLD. See [145 — independent open-boundary candidate](145-b10-open-boundary-candidate.md). B/D gates unchanged; no public opt-in.
+
+- B10-0021: 40/40 independent R11Open direct cycles; B10-0022 adds shared-inlet Jet candidate using existing source law. See [146](146-b10-independent-jet-candidate.md). Physical HOLDs and B/D gates unchanged.
+
+- [147 — B10 certified extended Jet block proposal](147-b10-certified-extended-jet-backtrack.md)
+
+B10-0024: [state-selected R01 initialization](148-b10-state-selected-r01-initialization.md) prepared; 0023 Jet direct execution PASS, physical HOLD retained.
+
+B10-0025: [direct terminal reference and residual gate audit](149-b10-direct-reference-and-gate-audit.md) prepared; 0024 bounded state-selected seed execution PASS. No production authority or gate amendment.
+
+B10-0026: [inactive selection and accounting gap](150-b10-inactive-selection-and-accounting-gap.md) prepared; 0025 direct reference 27/27 reported PASS. No B/D approval.
+
+B10-0027: [ordinary selected accounting](151-b10-ordinary-selected-accounting.md) prepared; 0026 inactive R09 PASS. No B/D approval.

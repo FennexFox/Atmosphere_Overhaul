@@ -34,7 +34,12 @@ namespace AtmosphereOverhaul.RimWorld
         // Nonpaced, exact isolated replay only. The regression owner retains
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
+        private bool b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate;
+        private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
+        private readonly List<string> b10JetBacktracks = new List<string>();
+        private readonly List<string> b10SeedObservations = new List<string>();
+        private int b10R01SeedPa;
         private bool B10OrdinaryFaultOwned => b10OrdinaryFault != null
             && regressionOwner == this && regressionRun != null;
 
@@ -52,6 +57,7 @@ namespace AtmosphereOverhaul.RimWorld
         private int[][] b07bAuditRegions;
         private DuctGasStep b07bAuditQueued;
         private bool b07bAuditEnabled, b07bAuditDrained, b07bAuditCycle;
+        private bool b10SelectedAccounting;
         private bool b09TracerArmed, b09TracerSeeded;
         internal bool B09TracerArmed => b09TracerArmed;
         internal bool B09TracerRepeat => b09TracerArmed && B05RegressionRequest.Repeat;
@@ -147,6 +153,44 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bAuditRow("b07b-queue.csv", "{0},{1},{2:R},{3},{4:R},{5:R},{6:R},{7}", stage, g,
                     step.Dt, step.Substeps, step.GrilleQ[g], step.PortAbs[g], amount, speciesCount);
         }
+        // Read the actual accepted Record before wall/duct transport. The
+        // recorded affine flow is in solver units; FinishStep uses FPerQ.
+        private void B10AuditRecordedFlow()
+        {
+            if (!b10SelectedAccounting || !b07bAuditCycle) return;
+            var net=engine.Ducts;
+            B07bNeed(net!=null && net.Recorded && net.Grilles.Length==2
+                && net.FRecorded.Length==2 && net.FPerQ>0, "ordinary accounting missing Record");
+            B07bAuditFinite(net.FPerQ);
+            for(int g=0;g<2;g++)
+            {
+                double flow=net.FRecorded[g], q=flow/net.FPerQ;
+                B07bAuditFinite(flow); B07bAuditFinite(q);
+                B07bAuditRow("b10-record-flow.csv", "{0},{1},{2:R},{3:R},{4:R}",
+                    g,net.Grilles[g].Port,flow,net.FPerQ,q);
+            }
+        }
+        // Only the already authenticated SelectedOrdinaryV1 regression may
+        // observe wall producer/consumer boundaries. Historical paced schemas stay unchanged.
+        internal static AtmosphereMapComponent B10WallAuditOwner(LocalAtmosphereEngine candidate)
+        {
+            var owner = regressionOwner;
+            if (owner == null || !owner.b10SelectedAccounting || !owner.b07bAuditCycle) return null;
+            B07bNeed(ReferenceEquals(owner.engine, candidate), "wall engine identity");
+            return owner;
+        }
+        internal void B10WallAuditLine(StringBuilder rows, string kind, int pair, int cell,
+            float proposal, float before, float after, float pending, float denominator, float mask)
+        {
+            B07bAuditFinite(proposal); B07bAuditFinite(before); B07bAuditFinite(after);
+            B07bAuditFinite(pending); B07bAuditFinite(denominator); B07bAuditFinite(mask);
+            rows.AppendFormat(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R}\n",
+                b07bSynced + 1, b07bLaunchTick, kind, pair, cell, proposal, before, after, pending, denominator, mask);
+        }
+        internal void B10AppendWallAudit(StringBuilder rows)
+        {
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-wall-ledger.csv"), rows.ToString());
+        }
         private void B07bAuditEnqueue(DuctGasStep step)
         {
             if (!b07bAuditCycle) return;
@@ -218,9 +262,25 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(!tracerRepeat || (highSeedTracer && tracer), "repeat tracer scope");
             B07bNeed(!highSeedTracer || tracer, "high seed tracer requires tracer flag");
             B07bNeed(!tracer || (request == "PreTickV1" && accounting == "SelectedV1" && b05.IsRecordEnvelope && measure == (tracerRepeat ? 40 : 1)), "tracer request scope");
-            B07bNeed(accounting == "" || accounting == "Off" || (accounting == "SelectedV1" && request == "PreTickV1"), "unsupported accounting request");
+            bool ordinaryAccounting = accounting == "SelectedOrdinaryV1";
+            B07bNeed(accounting == "" || accounting == "Off" || (accounting == "SelectedV1" && request == "PreTickV1")
+                || (ordinaryAccounting && request == "Off"), "unsupported accounting request");
             string cycleFault = B07bRequest("B10_CYCLE_FAULT");
-            bool ordinaryFault = cycleFault == "OrdinaryAfterQueue" || cycleFault == "OrdinaryAfterDrain" || cycleFault == "OrdinaryNominal";
+            bool unsupported = cycleFault == "OrdinaryUnsupported";
+            bool skyDirect = cycleFault == "OrdinaryDirectSky";
+            bool fanDirect = cycleFault == "OrdinaryDirectFan";
+            bool fanDirectLong = fanDirect && B07bRequest("FAN_SCHEDULE") == "0:0,50:10,100:50,150:100,250:0";
+            bool jetDirect = cycleFault == "OrdinaryDirectJet";
+            bool direct = cycleFault == "OrdinaryDirect" || skyDirect || fanDirect || jetDirect;
+            bool directInactive = cycleFault == "OrdinaryDirect" && FixtureInactive;
+            bool directNoCoarse = cycleFault == "OrdinaryDirect" && FixtureNoCoarse;
+            bool directNoCoarseLow = directNoCoarse && autoFixture.DuctPressurePa == 20 && autoFixture.LobePressureDifferencePa == 20;
+            bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
+                && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
+            B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect" && fixtureScenario=="R10"
+                && autoFixture.Name=="C" && autoFixture.DuctPressurePa==200 && !tracer && !b05.IsAffine
+                && solver==ExperimentalDuctSolverMode.RhsOnly), "ordinary accounting requires exact R10 direct witness");
+            bool ordinaryFault = cycleFault == "OrdinaryAfterQueue" || cycleFault == "OrdinaryAfterDrain" || cycleFault == "OrdinaryNominal" || unsupported || direct;
             B07bNeed(cycleFault == "" || cycleFault == "None" ||
                 (request == "PreTickV1" && (cycleFault == "AfterQueue" || cycleFault == "AfterDrain")) ||
                 (request == "Off" && ordinaryFault), "invalid B10 cycle fault request");
@@ -242,17 +302,20 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(!fanLong || ((!fanLongCandidate || affine) && (accounting == "" || accounting == "Off")), "FanLong pacing excludes SelectedV1");
             B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
             B07bNeed((request == "PreTickV1" || ordinaryFault) && replay && RegressionAutoload.ReplayLoadReturned
-                && B07bRequest("OPERATION") == "run" && (fanLong || (autoFixture.Name == "C" && (fixtureScenario == "R10" || jet)))
+                && B07bRequest("OPERATION") == "run" && (fanLong || (fanDirect && autoFixture.Name == "B" && fixtureScenario == "Default") || (autoFixture.Name == "C" && (fixtureScenario == "R10" || directInactive || directNoCoarse || jet || (unsupported && fixtureScenario == "R11Sky") || (skyDirect && FixtureSky))))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
-                && autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200) && autoFixture.LobePressureDifferencePa == 200
-                && string.Equals(B07bRequest("BASE_SHA256"), fanLong ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
-                && b05.Kind == (affine && !fanLong ? (jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
+                && (directNoCoarseLow || ((directR01 || autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200)) && autoFixture.LobePressureDifferencePa == 200))
+                && string.Equals(B07bRequest("BASE_SHA256"), (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
+                && b05.Kind == (affine && !fanLong && !direct ? (unsupported ? AffineRegressionProtocol.Boundary : jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
-                && B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0"
+                && (fanDirect ? ((B07bRequest("FAN_SCHEDULE") == "0:0,8:10,16:50,24:100,32:0" && B07bRequest("VENT_SCHEDULE") == "0:0")
+                    || (B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0")
+                    || (fanDirectLong && B07bRequest("VENT_SCHEDULE") == "0:0"))
+                    : B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0")
                 && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
                 && B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1"
                 && regressionJacobiSweeps == 0 && B07bRequest("STIFFNESS_DIVISOR") == "0"
@@ -272,18 +335,41 @@ namespace AtmosphereOverhaul.RimWorld
             // This is not another solver protocol. All existing authentication,
             // fixture identity, and conflict checks above must succeed first.
             if (cycleFault == "AfterQueue" || cycleFault == "AfterDrain" || ordinaryFault)
-                B07bNeed(affine && fixtureScenario == "R10" && autoFixture.Name == "C"
-                    && autoFixture.DuctPressurePa == 200 && !r01Transport && !r01Record && !r01Initialization
-                    && !tracer && (accounting == "" || accounting == "Off")
-                    && B07bRequest("B05_AFFINE") == "v6-r10-aggregate" && measure == 40 && warmup == 0,
-                    "B10 fault requires exact nominal affine R10 replay");
+                B07bNeed((unsupported ? affine && b05.Kind == AffineRegressionProtocol.Boundary && fixtureScenario == "R11Sky"
+                    : (affine && (direct ? b05.Kind == AffineRegressionProtocol.None : B07bRequest("B05_AFFINE") == "v6-r10-aggregate")
+                    || cycleFault == "OrdinaryNominal" && solver == ExperimentalDuctSolverMode.Legacy
+                        && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && autoFixture.Name == (fanDirect ? "B" : "C")
+                    && (directNoCoarseLow || directR01 || autoFixture.DuctPressurePa == 200) && !r01Transport && !r01Record && !r01Initialization
+                    && !tracer && (accounting == "" || accounting == "Off" || ordinaryAccounting)
+                    && measure == (fanDirectLong ? 350 : 40) && warmup == 0,
+                    "B10 fault requires exact admitted ordinary replay");
             if (ordinaryFault)
             {
                 B07bNeed(ordinaryCycleFailure == null && !b07bPaced && !b07bQuarantined
                     && !b03bLiveQuarantined, "ordinary fault probe requires healthy owner");
-                b10OrdinaryFault = cycleFault == "OrdinaryNominal" ? "None"
+                b10OrdinaryFault = cycleFault == "OrdinaryNominal" || unsupported || direct ? "None"
                     : cycleFault == "OrdinaryAfterQueue" ? "AfterQueue" : "AfterDrain";
                 b10OrdinaryNominalCollections = 0;
+                b10JetBacktracks.Clear();
+                b10SeedObservations.Clear();
+                b10R01SeedPa=directR01?(int)autoFixture.DuctPressurePa:0;
+                b10DirectAffine=direct;
+                b10SkyCandidate=skyDirect;
+                b10FanCandidate=fanDirect;
+                b10JetCandidate=jetDirect;
+                b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
+                if (ordinaryAccounting)
+                {
+                    b07bPacingDirectory=directory;
+                    b10SelectedAccounting=b07bAuditEnabled=true;
+                    B07bInitAccounting();
+                    File.WriteAllText(Path.Combine(directory,"b10-accounting-cycles.csv"),
+                        "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
+                    File.WriteAllText(Path.Combine(directory,"b10-record-flow.csv"),
+                        "cycle,launchTick,port,cell,recordedFlow,fPerQ,standardFlow\n");
+                    File.WriteAllText(Path.Combine(directory,"b10-wall-ledger.csv"),
+                        "cycle,launchTick,kind,pair,cell,proposal,before,after,pending,denominator,mask\n");
+                }
                 return; // No tick hold, paced fence or paced evidence.
             }
             b07bPacingDirectory = directory;
@@ -310,6 +396,15 @@ namespace AtmosphereOverhaul.RimWorld
         private void B07bClearPreparedPacing()
         {
             b10OrdinaryFault = null;
+            b10SelectedAccounting=false;
+            b10IndependentPassiveWitness=false;
+            b10DirectAffine=false;
+            b10SkyCandidate=false;
+            b10FanCandidate=false;
+            b10JetCandidate=false;
+            b10JetBacktracks.Clear();
+            b10SeedObservations.Clear();
+            b10R01SeedPa=0;
             b10OrdinaryNominalCollections = 0;
             if (b07bPacingDirectory == null) return;
             engine.B07bStopLegacyJetRateAudit();
@@ -432,6 +527,11 @@ namespace AtmosphereOverhaul.RimWorld
             if (!B10OrdinaryFaultOwned || ordinaryCycleFailure == null || !B07bWorkersSettled) return;
             var failure = ordinaryCycleFailure;
             var r = regressionRun;
+            if(b10JetCandidate)
+            {
+                try { B10WriteExtendedBlockWitness(r.Directory,failure); }
+                catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] extended block witness export failed: "+ex); }
+            }
             try
             {
                 // Exercise the same save-entry guard called before base.ExposeData.
@@ -473,16 +573,42 @@ namespace AtmosphereOverhaul.RimWorld
             FinishRegression(false, "ordinary_quarantined", true, failure, "ordinary_collection");
         }
 
+        private static void B10WriteExtendedBlockWitness(string directory,Exception failure)
+        {
+            var w=failure.Data[GuardedPortBlock.BlockEnergyWitnessKey] as GuardedPortBlock.BlockEnergyWitness;
+            if(w==null || w.RowResidualBefore==null)return;
+            string Number(double v)=>v.ToString("R",CultureInfo.InvariantCulture);
+            var lines=new List<string>();
+            lines.Add(string.Join(",",new[]{"ao.b10.extended-block.v1",Number(w.Width),Number(w.Sweep),
+                Number(w.Rows.Length),Number(w.Ports.Length),Number(w.Lower),Number(w.Upper)}));
+            for(int i=0;i<w.Rows.Length;i++)
+            {
+                var row=new List<string>{"row"}; foreach(double v in w.Rows[i])row.Add(Number(v));
+                row.Add(Number(w.Before[i]));row.Add(Number(w.After[i]));
+                for(int k=0;k<4;k++)row.Add(Number(w.Neighbours[i*4+k]));
+                row.Add(Number(w.RowResidualBefore[i]));row.Add(Number(w.RowResidualTrial[i]));
+                row.Add(Number(w.RowScaleBefore[i]));row.Add(Number(w.RowScaleTrial[i]));
+                lines.Add(string.Join(",",row));
+            }
+            for(int g=0;g<w.Ports.Length;g++)
+            {
+                var row=new List<string>{"port",Number(w.Ports[g]),Number(w.F0[g])};
+                for(int h=0;h<w.Ports.Length;h++)row.Add(Number(w.Y[g,h]));
+                lines.Add(string.Join(",",row));
+            }
+            File.WriteAllLines(Path.Combine(directory,"b10-extended-block-rejected.csv"),lines,Encoding.UTF8);
+        }
+
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
         private void B07bBeforeLaunch()
         {
-            if (!b07bPaced) return;
+            if (!b07bPaced && !b10SelectedAccounting) return;
             B07bCheckPacingSettings();
             int tick = Find.TickManager.TicksGame;
-            B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
+            if (b07bPaced) B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
                 && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,
                 "unexpected launch or unconsumed handle");
-            B07bNeed(b07bLaunchTick < 0 || (tick == b07bLaunchTick + 6 && lastSynchronizedSimulationTick == b07bLaunchTick),
+            B07bNeed(b07bLaunchTick < 0 || ((b07bPaced ? tick == b07bLaunchTick + 6 : tick > b07bLaunchTick) && lastSynchronizedSimulationTick == b07bLaunchTick),
                 "launch spacing/previous launch mismatch");
             if (b07bAuditEnabled)
             {
@@ -496,7 +622,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B07bCapturePreparedAmbient()
         {
-            if (!b07bPaced) return;
+            if (!b07bPaced && !b10SelectedAccounting) return;
             // Preparation refreshes weather fields. Capture the actual launch
             // values, not the previous cycle's settings.
             b07bTemp = settings.AmbientTemperatureCelsius;
@@ -507,10 +633,12 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B07bAfterSynchronization()
         {
-            if (!b07bPaced) return;
+            if (!b07bPaced && !b10SelectedAccounting) return;
             int tick = Find.TickManager.TicksGame;
-            B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick && tick == b07bLaunchTick + 1
-                && lastCompletedSimulationElapsedGameTicks == 6 && simulationTask == null && gasManager.B07bPendingTask == null,
+            B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick
+                && (b07bPaced ? tick == b07bLaunchTick + 1 && lastCompletedSimulationElapsedGameTicks == 6
+                    : tick >= b07bLaunchTick && lastCompletedSimulationElapsedGameTicks > 0)
+                && simulationTask == null && gasManager.B07bPendingTask == null,
                 "synchronization/elapsed tick mismatch");
             bool pending = gasManager.HasPendingDuctGas;
             B07bNeed(!pending, "duct gas queue not drained at synchronization");
@@ -521,11 +649,11 @@ namespace AtmosphereOverhaul.RimWorld
                 b07bAuditCycle = false;
                 b07bAuditQueued = null;
             }
-            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b07b-cycles.csv"),
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10SelectedAccounting ? "b10-accounting-cycles.csv" : "b07b-cycles.csv"),
                 string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R},{9}\n",
                     ++b07bSynced, b07bLaunchTick, tick, lastCompletedSimulationElapsedGameTicks,
                     b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ, pending ? 1 : 0));
-            b07bCycleFence.Observed();
+            if (b07bPaced) b07bCycleFence.Observed();
         }
 
         private sealed class RegressionRun
@@ -542,7 +670,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool SelectedAccounting;
+            internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
@@ -586,7 +714,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir, SelectedAccounting = b07bAuditEnabled };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -772,10 +900,10 @@ namespace AtmosphereOverhaul.RimWorld
                     r.Engine.StartMatrixTrace(r.StartTick, AdvancedTraceRegions());
                     r.MatrixTrace = true;
                 }
-                if (r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
+                if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
                 {
                     r.LegacySamples = new List<string>();
-                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace();
+                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && r.Window.MeasureTarget==40 };
                     r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;
                 }
                 else
@@ -799,15 +927,27 @@ namespace AtmosphereOverhaul.RimWorld
             if (trace.Completed != cycle || r.LegacySamples.Count != cycle - 1)
                 throw new InvalidOperationException("Legacy solve count differs from synchronized cycle count.");
             var path = trace.Path;
-            if (path != LocalAtmosphereSolverPath.Sor && path != LocalAtmosphereSolverPath.PackedSor
+            if (r.DirectAffine && !FixtureInactive ? path != LocalAtmosphereSolverPath.CoupledRhsSor
+                : path != LocalAtmosphereSolverPath.Sor && path != LocalAtmosphereSolverPath.PackedSor
                 && path != LocalAtmosphereSolverPath.AdaptiveSor && path != LocalAtmosphereSolverPath.Jacobi)
-                throw new InvalidOperationException("Unexpected Legacy pressure solver dispatch: " + path);
+                throw new InvalidOperationException("Unexpected pressure solver dispatch: " + path);
             int minSweeps = Math.Max(1, r.StartContext.CompressibleMinSweeps);
             int maxSweeps = Math.Max(minSweeps, r.StartContext.CompressibleMaxSweeps);
             if (path == LocalAtmosphereSolverPath.AdaptiveSor
                 ? trace.Sweeps < minSweeps || trace.Sweeps > maxSweeps
                 : trace.Sweeps <= 0 || trace.Sweeps != r.StartContext.PressureIterations)
                 throw new InvalidOperationException("Unexpected Legacy sweep count: " + trace.Sweeps);
+            if (trace.DirectReference)
+            {
+                if(trace.DirectReferenceError!=null) throw new InvalidOperationException("Direct reference evidence: "+trace.DirectReferenceError);
+                bool selected=b10FanCandidate
+                    ? cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40
+                    : cycle==1 || cycle==20 || cycle==40;
+                if(selected!=(trace.DirectReferenceRows!=null))throw new InvalidOperationException("Direct reference selection mismatch.");
+                if(selected) System.IO.File.WriteAllText(System.IO.Path.Combine(r.Directory,
+                    "b10-direct-terminal-"+cycle.ToString("D4",CultureInfo.InvariantCulture)+".json"),trace.DirectReferenceRows);
+                trace.DirectReferenceRows=null;
+            }
             r.LegacySamples.Add(string.Format(CultureInfo.InvariantCulture,
                 "{{\"cycle\":{0},\"gameTick\":{1},\"path\":\"{2}\",\"sweeps\":{3}}}",
                 cycle, Find.TickManager.TicksGame, path, trace.Sweeps));
@@ -818,11 +958,11 @@ namespace AtmosphereOverhaul.RimWorld
             // Only synchronized samples are exported, even on an abort with
             // an in-flight worker. Never label these as coupled residuals.
             return string.Format(CultureInfo.InvariantCulture,
-                "{{\"schema\":\"ao.legacy-regression.v1\",\"mapId\":{0},\"startGameTick\":{1},\"exportGameTick\":{2},"
+                "{{\"schema\":\"{7}\",\"mapId\":{0},\"startGameTick\":{1},\"exportGameTick\":{2},"
                 + "\"completedSolves\":{3},\"minAdaptiveSweeps\":{4},\"maxAdaptiveSweeps\":{5},\"samples\":[{6}]}}",
                 map.uniqueID, r.StartTick, tick, r.LegacySamples.Count,
                 r.StartContext.CompressibleMinSweeps, r.StartContext.CompressibleMaxSweeps,
-                string.Join(",", r.LegacySamples));
+                string.Join(",", r.LegacySamples), r.DirectAffine ? "ao.b10.independent-dispatch.v1" : "ao.legacy-regression.v1");
         }
 
         // Append-only milestone log, outside solver/profiler scopes. Retain the
@@ -927,13 +1067,13 @@ namespace AtmosphereOverhaul.RimWorld
                 b07bCycleFence.Fail(failure ?? new InvalidOperationException("Paced run ended: " + reason));
             bool ordinaryNominal = B10OrdinaryFaultOwned && b10OrdinaryFault == "None";
             int ordinaryNominalCollections = b10OrdinaryNominalCollections;
-            if (ordinaryNominal && completed && (b10OrdinaryNominalCollections != 40
+            if (ordinaryNominal && completed && (b10OrdinaryNominalCollections != r.Window.MeasureTarget
                 || !OrdinaryScheduler || ordinaryCycleFailure != null || simulationTask != null
                 || patchSimulationTask != null || gasManager.B07bPendingTask != null || gasManager.HasPendingDuctGas))
             {
                 completed = false;
                 reason = "ordinary_nominal_incomplete";
-                failure = new InvalidOperationException("B10 ordinary nominal completion without 40 owned collections.");
+                failure = new InvalidOperationException("B10 ordinary nominal completion without target owned collections.");
                 stage = "ordinary_collection";
                 pause = true;
                 LatchOrdinaryCycleFailure(failure);
@@ -971,6 +1111,16 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 // Stop run-owned capture before any fallible file write. Stopped
                 // sessions retain their evidence for export.
+                if(b10R01SeedPa!=0)
+                {
+                    try { File.WriteAllLines(Path.Combine(r.Directory,"b10-r01-seeds.csv"),b10SeedObservations,Encoding.UTF8); }
+                    catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] R01 seed export failed: "+ex); }
+                }
+                if(b10JetCandidate)
+                {
+                    try { File.WriteAllLines(Path.Combine(r.Directory,"b10-jet-backtracks.csv"),b10JetBacktracks,Encoding.UTF8); }
+                    catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] Jet backtrack export failed: "+ex); }
+                }
                 string e4Timing = null;
                 lock (engineLock)
                 {
@@ -1100,6 +1250,7 @@ namespace AtmosphereOverhaul.RimWorld
                         b.Append(",\"b06VentAffine\":\"").Append(arm).Append("\"");
                 }
                 var b05 = B05RegressionRequest;
+                if (r.DirectAffine) b.Append(",\"b10DirectAffine\":true");
                 if (b05.IsAffine) b.Append(",\"b05Affine\":true");
                 if (b05.IsR10) b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");
                 if (b05.IsAdmission) b.Append(",\"b08R01Admission\":true");
@@ -1108,7 +1259,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (b05.IsInitialization) b.Append(",\"b09R01Initialization\":true");
                 if (b05.IsHighSeedDetached) b.Append(",\"b09R01HighSeedDetached\":true");
                 if (b05.IsRecordEnvelope) b.Append(",\"b09R01RecordEnvelope\":true");
-                if (r.SelectedAccounting) b.Append(",\"b07bAccounting\":\"SelectedV1\"");
+                if (r.SelectedAccounting) b.Append(",\"b07bAccounting\":\"").Append(r.OrdinarySelectedAccounting?"SelectedOrdinaryV1":"SelectedV1").Append('"');
                 if (!string.IsNullOrEmpty(r.Engine.B07TimingCaptureId))
                     b.Append(",\"b07TimingCaptureId\":\"").Append(r.Engine.B07TimingCaptureId).Append('"');
                 if (b05.IsHighSeedTracer) b.Append(",\"b09R01HighSeedTracer\":true");

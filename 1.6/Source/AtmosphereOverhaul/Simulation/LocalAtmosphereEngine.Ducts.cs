@@ -20,6 +20,8 @@ namespace AtmosphereOverhaul.Simulation
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
             var dispatch=RequireAffineDispatch();
+            PreparationNeed(dispatch==null || !dispatch.IndependentPassive || ReferenceEquals(dispatch.Graph,net),
+                "independent preparation graph changed");
             bool affineBudget=dispatch!=null && dispatch.RequiresPreparation;
             if (!DynamicGuardedRequested && !affineBudget) return PrepareDuctsCore(net, settings);
             // Begin before the first Native preparation write; publish only on success.

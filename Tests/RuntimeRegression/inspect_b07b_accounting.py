@@ -45,8 +45,10 @@ def index(data, launches, keys, expected):
     return indexed
 
 
-def validate(tables, clock):
+def validate(tables, clock, *, ordinary_elapsed=None):
     launches = clock["launchTicks"]
+    elapsed = [6]*len(launches) if ordinary_elapsed is None else ordinary_elapsed
+    need(len(elapsed)==len(launches) and all(type(n) is int and n>0 for n in elapsed), "accounting elapsed scope")
     counts = {r: int(v["cells"]) for r, v in clock["initialState"]["trajectory.csv"].items()}
     need(set(counts) == set(REGIONS), "region identity")
     sources = index(tables["sources"], launches, ("stage", "field"), [(s, f) for s in SOURCE_STAGES for f in FIELDS])
@@ -60,7 +62,7 @@ def validate(tables, clock):
     use = index(tables["use"], launches, ("stage",), [(s,) for s in USE_STAGES])
     for r in use.values():
         v = numbers(r, ("dt", "ambientPa", "ambientTempC", "ambientHumidity", "ambientWindX", "ambientWindZ", "pressureAcceleration", "sunPower"))
-        need(int(r["elapsedTicks"]) == 6 and abs(v["dt"]-.2) < 1e-7 and v["ambientPa"] > 0, "settings at use")
+        need(int(r["elapsedTicks"]) == elapsed[int(r["cycle"])-1] and abs(v["dt"]-.2) < 1e-7 and v["ambientPa"] > 0, "settings at use")
         need(all(int(r[k]) >= 0 for k in ("beamCount", "shaftCount", "airMoverCount")), "command count")
     queue = index(tables["queue"], launches, ("stage", "port"), [(s, str(g)) for s in QUEUE_STAGES for g in range(2)])
     qkeys = ("dt", "substeps", "standardFlow", "portAbsPa", "nodeAmountSum")

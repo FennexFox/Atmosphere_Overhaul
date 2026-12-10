@@ -366,8 +366,8 @@ internal static class WindowTests
     private static int Main()
     {
         Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, FanSchedule, VentSchedule, PacedCollectionFailure, PacedWorkersNeverWait, EvidencePublicationOwnership, EvidencePrefixReplacement, EvidenceQueuePublication,
-            AffineCycleAdmissionTests.Selection, AffineCycleAdmissionTests.FailureBoundary,
-            AffineCycleAdmissionTests.PublicationBoundary, AffineCycleFenceTests.CycleFenceNominal, AffineCycleFenceTests.CycleFencePreflight, AffineCycleFenceTests.CycleFenceFailures, AffineCycleFenceTests.SchedulerHandleAndFailureBoundary };
+            AffineCycleAdmissionTests.Selection, AffineCycleAdmissionTests.TopologyPreflight, AffineCycleAdmissionTests.FailureBoundary,
+            AffineCycleFenceTests.CycleFenceNominal, AffineCycleFenceTests.CycleFencePreflight, AffineCycleFenceTests.CycleFenceFailures, AffineCycleFenceTests.SchedulerHandleAndFailureBoundary };
         foreach (var test in cases) { test(); Console.WriteLine("PASS " + test.Method.Name); }
         Console.WriteLine(cases.Length + "/" + cases.Length + " regression window groups passed");
         return 0;

@@ -49,6 +49,15 @@ namespace AtmosphereOverhaul.Simulation
             return sorOmegaMap;
         }
 
+        internal bool ProductionAffineScheduleEligible(LocalAtmosphereSettings s)
+        {
+            return s!=null && s.PressureIterations==24 && !float.IsNaN(s.CompressibleSolver)
+                && !float.IsInfinity(s.CompressibleSolver) && s.CompressibleSolver>=.5f
+                && !float.IsNaN(s.CompressibleAdaptive) && !float.IsInfinity(s.CompressibleAdaptive)
+                && s.CompressibleAdaptive<.5f && UseEnclosureDeflation && ChokeEvery==4 && DeflationEvery==8
+                && !ExperimentalMultiAggregateBasis && !FrozenPostSmoothActive;
+        }
+
         private float[] sorRowDelta;
         private const float ChokeSettledChange = 0.02f;
                 internal int LastSolveSweeps;
@@ -183,6 +192,9 @@ namespace AtmosphereOverhaul.Simulation
             internal int Completed;
             internal LocalAtmosphereSolverPath Path;
             internal int Sweeps;
+            internal bool DirectReference;
+            internal string DirectReferenceRows;
+            internal string DirectReferenceError;
         }
         internal volatile RegressionSolveTrace ActiveRegressionSolveTrace;
 
@@ -238,7 +250,12 @@ namespace AtmosphereOverhaul.Simulation
             ExperimentalDuctSolverMode ductMode = affineDispatch==null ? ExperimentalDuctMode : (ExperimentalDuctSolverMode)affineDispatch.Mode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
             B07DispatchStart();
-            if (affineDispatch!=null)
+            if (affineDispatch!=null && affineDispatch.IndependentPassive)
+                solverPath = affineDispatch.ObserveRegression
+                    ? SolveIndependentPassiveWitness(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,ductMode,b04PhysicalX,b04PhysicalZ)
+                    : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
+                        observeRecord: DirectReferenceObserver(regressionTrace,affineDispatch,rhs));
+            else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
             else if (DynamicGuardedRequested)

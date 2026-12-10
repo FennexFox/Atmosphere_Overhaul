@@ -25,6 +25,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
+        private bool FixtureNoCoarse { get { return fixtureScenario == "R10OpenPassive"; } }
         private bool FixtureRealJet { get { return fixtureScenario == "R12Jet"; } }
         private bool FixtureNozzle { get { return !FixtureRealJet && fixtureScenario.StartsWith("R12", StringComparison.Ordinal); } }
         private Thing fixtureRealJet;
@@ -184,10 +185,12 @@ namespace AtmosphereOverhaul.RimWorld
                     || Environment.GetEnvironmentVariable("AO_REGRESSION_B06_AGGREGATE_OVERFLOW") != "0"
                     || Environment.GetEnvironmentVariable("AO_REGRESSION_TEMPORAL_PROBE") != "0"))
                     throw new InvalidOperationException("Unsupported isolated R01 admission witness.");
+                bool directJet = B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectJet" && FixtureRealJet
+                    && b05.Kind == AffineRegressionProtocol.None && !b05.Tracer && !b05.Repeat;
                 if (FixtureRealJet)
                 {
                     if (!preparedReplay || !replay || autoFixture.Name != "C" || (b05Affine && !b05Jet)
-                        || solver != (b05Jet ? ExperimentalDuctSolverMode.RhsOnly : ExperimentalDuctSolverMode.Legacy) || profile != LocalAtmosphereProfileMode.Off
+                        || solver != (b05Jet || directJet ? ExperimentalDuctSolverMode.RhsOnly : ExperimentalDuctSolverMode.Legacy) || profile != LocalAtmosphereProfileMode.Off
                         || warmup != 0 || measure != 40 || autoFixture.RoomWidth != 12 || autoFixture.RoomHeight != 12
                         || autoFixture.CorridorLength != 9 || autoFixture.CorridorWidth != 1
                         || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
@@ -203,10 +206,23 @@ namespace AtmosphereOverhaul.RimWorld
                         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AO_REGRESSION_"+flag)))
                             throw new InvalidOperationException("Conflicting real jet control protocol: "+flag);
                 }
-                if (!new[] { "Default", "R09", "R10", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero", "R12Jet" }.Contains(fixtureScenario)
-                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine))))
+                // Only a provisional bootstrap classification. The full replay,
+                // conflict and idle-owner authorization runs in B07bPreparePacing.
+                bool b10Direct = ((B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect" && (fixtureScenario == "R10" || FixtureInactive || FixtureNoCoarse))
+                    || (B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectSky" && FixtureSky) || directJet) && solver == ExperimentalDuctSolverMode.RhsOnly
+                    && b05.Kind == AffineRegressionProtocol.None && !b05.Tracer && !b05.Repeat;
+                if (!new[] { "Default", "R09", "R10", "R10OpenPassive", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero", "R12Jet" }.Contains(fixtureScenario)
+                    || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine && !b10Direct))))
                     throw new InvalidOperationException("Advanced scenarios require a prepared C replay and Legacy or CoupledCoarse.");
-                if (fixtureScenario != "Default" && !FixtureInactive && !b05Affine && !FixtureRealJet && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
+                if (FixtureNoCoarse && (!b10Direct || !preparedReplay || !replay || autoFixture.Name != "C"
+                    || !((autoFixture.DuctPressurePa == 200 && autoFixture.LobePressureDifferencePa == 200)
+                        || (autoFixture.DuctPressurePa == 20 && autoFixture.LobePressureDifferencePa == 20))
+                    || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 40
+                    || regressionJacobiSweeps != 0 || B07bRequest("MATRIX_TRACE") != "0"
+                    || B07bRequest("B07B_PACING") != "Off" || B07bRequest("B07B_ACCOUNTING") != "Off"
+                    || !string.Equals(B07bRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Open passive fixture requires exact isolated ordinary C v1 replay.");
+                if (fixtureScenario != "Default" && !FixtureInactive && !b05Affine && !b10Direct && !FixtureRealJet && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
                     throw new InvalidOperationException("R10–R12 require Profile Off, MatrixTrace and at most 40 cycles.");
                 if (FixtureInactive && Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") == "1")
                     throw new InvalidOperationException("R09 uses dispatch evidence, not matrix trace.");
@@ -361,7 +377,8 @@ namespace AtmosphereOverhaul.RimWorld
                 fixtureScenarioRows.Clear(); fixtureThermoRows.Clear();
                 if (fixtureScenario != "Default")
                 {
-                    fixtureScenarioRows.Add("cycle,gameTick,scenario,roomSealed,roomCells,openGrilles,skyPorts,activeSkyPorts,skyStandardFlow,ductNodes,ductComponents");
+                    fixtureScenarioRows.Add("cycle,gameTick,scenario,roomSealed,roomCells,openGrilles,skyPorts,activeSkyPorts,skyStandardFlow,ductNodes,ductComponents"
+                        + (FixtureNoCoarse ? ",ductGroups,jointGroups,corrections,initialCoarse" : ""));
                     fixtureThermoRows.Add("cycle,gameTick,region,cells,ambientPa,meanTempC,idealDryMassProxyKg");
                 }
                 fixtureRows.Add("cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps");
@@ -519,6 +536,7 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 }
                 if (!neutral && FixtureRealJet) SpawnFixtureRealJet(f);
+                if (!neutral && FixtureNoCoarse) OpenPassiveFixtureEnclosures();
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
                 RefreshWallLeak();
                 ObserveNativeWallLeak("initial", 0);
@@ -563,6 +581,26 @@ namespace AtmosphereOverhaul.RimWorld
                 engine.PublishSnapshot();
             }
             SetOverlayDrawersDirty();
+        }
+        // Exact C v1 replay only: physically open the observed enclosed supports.
+        // All targets checked before any mutation; no arbitrary search, no coarse
+        // suppression, no changes to the existing topology classifiers.
+        private void OpenPassiveFixtureEnclosures()
+        {
+            if (map.Size.x != 250 || map.Size.z != 250 || fixtureOrigin.x != 71 || fixtureOrigin.z != 5)
+                throw new InvalidOperationException("Open passive fixture map/origin mismatch.");
+            var positions = new[] { new IntVec3(73,0,10), new IntVec3(73,0,23),
+                new IntVec3(107,0,23), new IntVec3(90,0,22), new IntVec3(13,0,10) };
+            var walls = new List<Thing>();
+            for (int i = 0; i < positions.Length; i++)
+            {
+                var candidates = positions[i].GetThingList(map).Where(t => t.Spawned && t is Building
+                    && t.def.passability == Traversability.Impassable).ToArray();
+                if (candidates.Length != 1 || (i < 4 && candidates[0].def.defName != "Wall"))
+                    throw new InvalidOperationException("Open passive fixture target mismatch: " + positions[i]);
+                walls.Add(candidates[0]);
+            }
+            foreach (var wall in walls) wall.Destroy(DestroyMode.Vanish);
         }
         private void ValidateFixtureBuildings(RegressionFixture f)
         {
@@ -620,7 +658,7 @@ namespace AtmosphereOverhaul.RimWorld
             int room = engine.AirMoverComponentOf(inside);
             int exterior = engine.AirMoverComponentOf(outside);
             if (engine.IsSealedComponent(exterior) || exterior <= 0 ||
-                ((f.Partitioned && fixtureDoorOpen) || FixtureOpen ? (room != exterior || engine.IsSealedComponent(room)) :
+                ((f.Partitioned && fixtureDoorOpen) || FixtureOpen || FixtureNoCoarse ? (room != exterior || engine.IsSealedComponent(room)) :
                     (!engine.IsSealedComponent(room) || engine.ComponentCellCount(room) != f.DuctRoom.Count)))
                 throw new InvalidOperationException("Fixture duct room/exterior topology invalid.");
             if (f.Partitioned && (GetFixtureDoor().Open != fixtureDoorOpen ||
@@ -681,9 +719,13 @@ namespace AtmosphereOverhaul.RimWorld
                     if (f.DuctRoom.Contains(c)) continue;
                     int k = engine.AirMoverComponentOf(FixtureIndex(c));
                     if (comp < 0) comp = k;
-                    if (k != comp || k == room || !engine.IsSealedComponent(k)) throw new InvalidOperationException("A/B/corridor must be one sealed, unducted region.");
+                    if (FixtureNoCoarse ? k != exterior : k != comp || k == room || !engine.IsSealedComponent(k))
+                        throw new InvalidOperationException("A/B/corridor connectivity differs from the fixture contract.");
                 }
-                if (engine.ComponentCellCount(comp) != f.A.Count + f.B.Count + f.Corridor.Count) throw new InvalidOperationException("Unexpected non-duct region extent.");
+                if (!FixtureNoCoarse && engine.ComponentCellCount(comp) != f.A.Count + f.B.Count + f.Corridor.Count)
+                    throw new InvalidOperationException("Unexpected non-duct region extent.");
+                if (FixtureNoCoarse && engine.AirMoverComponentOf(10 * map.Size.x + 14) != exterior)
+                    throw new InvalidOperationException("Open passive incidental enclosure remains disconnected.");
             }
         }
         private void ValidateSeparateFixtureRoom(HashSet<RegressionFixture.Cell> cells, RegressionFixture.Cell port, HashSet<int> components)
@@ -944,7 +986,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (FixtureInactive && cycle > 0 && net.GrilleQ.Any(v => Math.Abs(v) > 1e-9))
                 throw new InvalidOperationException("Inactive duct has nonzero flow.");
             fixtureScenarioRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10}", cycle, Find.TickManager.TicksGame,
-                fixtureScenario, engine.IsSealedComponent(room) ? 1 : 0, engine.ComponentCellCount(room), open, net.Skies.Length, sky, q, net.NodeCount, net.ComponentCount));
+                fixtureScenario, engine.IsSealedComponent(room) ? 1 : 0, engine.ComponentCellCount(room), open, net.Skies.Length, sky, q, net.NodeCount, net.ComponentCount)
+                + (FixtureNoCoarse ? (cycle == 0 ? ",-1,-1,-1,-1" : string.Format(Inv, ",{0},{1},{2},{3}",
+                    engine.LastIndependentDuctGroups, engine.LastIndependentJointGroups,
+                    engine.LastIndependentCoarseCorrections, engine.LastIndependentInitialCoarse ? 1 : 0)) : ""));
         }
         // 0009: one real shipped turbojet, without altering its Def, tick or rate law.
         // Only the isolated prepared C replay enters here. West wall replacement
