@@ -267,7 +267,8 @@ namespace AtmosphereOverhaul.Simulation
                     ? SolveIndependentPassiveWitness(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,ductMode,b04PhysicalX,b04PhysicalZ)
                     : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
                         observeRecord: DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
-                        captureWindows: !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference && regressionTrace.Completed==0,
+                        // The selected Record observer also gates capture at solves 1, 20 and 40.
+                        captureWindows: !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
                         stagedNoCoarse:stagedNoCoarse);
             else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,

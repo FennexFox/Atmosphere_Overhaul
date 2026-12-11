@@ -54,7 +54,7 @@ namespace AtmosphereOverhaul.Simulation
                         }
                         b.Append(']');
                     }
-                    // Only the selected first passive no-coarse solve opts in.
+                    // Only selected passive no-coarse solves opt in.
                     // Serialize the actual detached input before each window and its output.
                     if(result.Solve.Windows[0].CapturedInput!=null)
                     {

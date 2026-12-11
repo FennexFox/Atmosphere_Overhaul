@@ -15,6 +15,8 @@ internal static class Cases
     {
         try
         {
+            if (args.Length == 3 && args[0] == "--fixed-krylov")
+                return FixedKrylov.Run(args[1], args[2]);
             Need(args.Length==2,"arguments: pinned witness JSON, output JSON");
             using var doc=JsonDocument.Parse(File.ReadAllBytes(args[0]));
             var a=doc.RootElement; var windows=a.GetProperty("windowWitness"); var first=windows[0];

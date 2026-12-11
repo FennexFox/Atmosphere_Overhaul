@@ -10,10 +10,10 @@ def need(ok, message):
     if not ok:
         raise ValueError(message)
 
-def verify(a):
+def verify(a, expected_solve=1):
     import numpy as np
     n = a['width']*a['height']
-    need(a['schema']=='ao.b10.direct-terminal.v1' and a['solve']==1
+    need(a['schema']=='ao.b10.direct-terminal.v1' and a['solve']==expected_solve
          and not a['coarseGroups'] and not a['ductGroups'] and a['open']==[1,1]
          and a['portCells']==[2578,2585] and (a['width'],a['height'])==(250,250)
          and a['order']==[0,1] and a['counts']==[2] and a['starts']==[0] and a['offsets']==[0]
