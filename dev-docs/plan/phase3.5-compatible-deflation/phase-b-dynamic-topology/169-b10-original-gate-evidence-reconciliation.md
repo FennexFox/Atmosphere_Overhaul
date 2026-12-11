@@ -69,6 +69,20 @@ The key distinctions are:
 - **Physical acceptance:** numerical reference or fan response success does not close pressure, flow, temperature, energy, or integrated nonregression HOLDs. Preserve the recorded thermal and transient concerns.
 - **Recovery:** local solve rollback or isolated quarantine is not full-cycle restoration. Unsupported-before-mutation, solve-local restored, partial/unknown after mutation, and unsettled worker outcomes remain distinct; no same-cycle fallback/retry is authorized by [126](126-production-admission-recovery-contract.md).
 
+## Generalized R01 and production entry
+
+The historical affine terminal inside-minus-outside pressure series support decay on the tested C-v1 layouts. The following figures use the first actual terminal difference and the largest absolute difference among the last five solves. The nominal seed is a fixture setting. A room-mean gauge series samples a different quantity.
+
+| Seed | First terminal difference | Largest absolute difference in final five | Historical source |
+| --- | ---: | ---: | --- |
+| 600 Pa | 58.574 Pa | 0.12164 Pa | [94](94-b09-r01-decay-contract.md) |
+| 1600 Pa | 157.147 Pa | 0.22753 Pa | [102](102-b09-4000-fixed-operator-feasibility.md) |
+| 4000 Pa | 515.620 Pa | 0.43825 Pa | [110](110-b09-high-pressure-checkpoint.md) |
+
+At 1600 Pa, the series reached −37.979 Pa before settling. At 4000 Pa, it reached −4.821 Pa. The 1% tail screen was retrospective. Numerical admission needs a supported state and a safe rejection for unsupported initial or late seeds. Physical acceptance still needs a disposition for the original transient screens and source/transport coverage under comparable forcing. The 20/200 Pa open-room studies in [168](168-b10-fixed-operator-convergence.md) have different boundaries from this sealed-room R01 contract.
+
+The current managed budget caps include 262144 grid cells, 16 compact ports, 64 block cells, 16 coarse groups and 4096 coarse support cells. These bound selected allocations. Input shape, actual response and port layout, operator margins, seed pressure and flow, topology identity and the owner at Record and Finish each need separate checks. The tested Krylov shortcut requires a bipartite graph and positive pivots. The 36-step fixed-budget experiment brings additional grid-sized workspace and elapsed time. Neither the existing caps nor these two seed runs establish a gameplay time or memory budget. Before cycle mutation an unsupported domain can be rejected. After partial transport or an unsettled worker, quarantine contains the fault. Recovery requires a separately demonstrated whole-cycle restoration or safe ownership boundary. [126](126-production-admission-recovery-contract.md)
+
 ## Execution boundary
 
 Documentation and offline raw-receipt audit only. No Native replay, fan/R01 rerun, build, or test suite was run for this reconciliation. No runtime, numerical, physical, resource-bound, eligibility, or recovery policy changed. Do not interpret this document as B10 candidate acceptance, production enablement, or a gate waiver. Preserve historical failures, bounded PASS claims, and their separate raw-evidence limits.
