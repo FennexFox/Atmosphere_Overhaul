@@ -476,6 +476,7 @@ namespace AtmosphereOverhaul.RimWorld
                 sources[n].Speed *= Mathf.Sqrt(fraction);
             }
             jetTransport.Advance(engine, stepSettings, sources, false);
+            B10AppendJetSourceLaw(stepSettings);
             engine.ClearNozzlePumps();
             for (int n = 0; n < sources.Count; n++) NoteJet(sources[n].Inlet, 0, 0, 0, 0, 0f, sources[n].AcceptedVolumes);
             UpdateSealedRooms(sources);

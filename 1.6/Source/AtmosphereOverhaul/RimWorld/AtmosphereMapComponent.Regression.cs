@@ -58,6 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
         private DuctGasStep b07bAuditQueued;
         private bool b07bAuditEnabled, b07bAuditDrained, b07bAuditCycle;
         private bool b10SelectedAccounting;
+        private bool b10JetStageCycle;
         private bool b09TracerArmed, b09TracerSeeded;
         internal bool B09TracerArmed => b09TracerArmed;
         internal bool B09TracerRepeat => b09TracerArmed && B05RegressionRequest.Repeat;
@@ -191,8 +192,65 @@ namespace AtmosphereOverhaul.RimWorld
         {
             File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-wall-ledger.csv"), rows.ToString());
         }
-        // SelectedOrdinaryV1 only. All fields are native binary32 readbacks;
-        // null pending/step arrays represent the not-yet-allocated zero state.
+        // Separate source-stage owner: the existing wall and duct accounting
+        // authorities remain restricted to SelectedOrdinaryV1 R10.
+        internal static AtmosphereMapComponent B10SourceAuditOwner(LocalAtmosphereEngine candidate)
+        {
+            var owner = regressionOwner;
+            if (owner == null || !(owner.b10SelectedAccounting && owner.b07bAuditCycle
+                || owner.b10JetCandidate && owner.b10JetStageCycle)) return null;
+            B07bNeed(ReferenceEquals(owner.engine, candidate), "source stage engine identity");
+            return owner;
+        }
+        // Exact authenticated C-v1 real-Jet arm only. Cover the sealed room
+        // and all possible westward path cells on the three exhaust rows.
+        // Offline verification checks actual pump footprints and paths.
+        private void B10InitJetStages(string directory)
+        {
+            var center = FixturePosition(new RegressionFixture.Cell(1, 5));
+            B07bNeed(engine.Width == 250 && engine.Height == 250 && center.x == 72 && center.z == 10,
+                "Jet stage fixture identity");
+            var room = B07bAuditIndices(autoFixture.DuctRoom);
+            var exhaust = new List<int>();
+            for (int z = center.z - 1; z <= center.z + 1; z++)
+                for (int x = 1; x <= center.x - 2; x++) exhaust.Add(z * engine.Width + x);
+            B07bNeed(room.Length == 35 && exhaust.Count == 210, "Jet stage support");
+            b07bAuditRegions = new[] { room, exhaust.ToArray() };
+            b07bPacingDirectory = directory;
+            File.WriteAllText(Path.Combine(directory, "b10-jet-source-stages.csv"),
+                "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2,vx,vz\n");
+            File.WriteAllText(Path.Combine(directory, "b10-jet-stage-cycles.csv"),
+                "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
+            File.WriteAllText(Path.Combine(directory, "b10-jet-source-law.csv"),
+                "cycle,launchTick,index,inlet,outlet,requestedRate,rate,requestedVolume,scaledVolume,acceptedVolume,sourceTempC,scaledWater,acceptedWater,speed,dt,acceleration,minimumTempC\n");
+        }
+        // Observe the grouped source and accepted transfer before clearing the
+        // pump objects or requested-volume scratch. No new transport law.
+        private void B10AppendJetSourceLaw(LocalAtmosphereSettings stepSettings)
+        {
+            if (!b10JetStageCycle) return;
+            B07bNeed(b10JetCandidate && nozzleSources.Count == nozzlePumpStates.Count
+                && nozzleSources.Count == requestedVolumesScratch.Count, "Jet source law membership");
+            var rows = new StringBuilder();
+            for (int n = 0; n < nozzleSources.Count; n++)
+            {
+                var s = nozzleSources[n]; var p = nozzlePumpStates[n];
+                B07bNeed(s.Inlet == p.Inlet && s.Outlet == p.Outlet, "Jet source law endpoint");
+                foreach (float v in new[] { p.Requested, p.Rate, requestedVolumesScratch[n], s.Volumes,
+                    s.AcceptedVolumes, s.Temperature, s.Water, s.AcceptedWater, s.Speed,
+                    stepSettings.TimeStep, stepSettings.PressureAccelerationScale, stepSettings.MinimumTemperatureCelsius })
+                    B07bAuditFinite(v);
+                rows.AppendFormat(CultureInfo.InvariantCulture,
+                    "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R},{15:R},{16:R}\n",
+                    b07bSynced + 1, b07bLaunchTick, n, s.Inlet, s.Outlet, p.Requested, p.Rate,
+                    requestedVolumesScratch[n], s.Volumes, s.AcceptedVolumes, s.Temperature, s.Water,
+                    s.AcceptedWater, s.Speed, stepSettings.TimeStep, stepSettings.PressureAccelerationScale,
+                    stepSettings.MinimumTemperatureCelsius);
+            }
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-jet-source-law.csv"), rows.ToString());
+        }
+        // Selected R10 or exact independent Jet. Null pending/step arrays
+        // represent not-yet-allocated zero state. Historical R10 schema stays intact.
         internal void B10AppendSourceStage(string stage, float[] divergence, float[] pending,
             float[] heat, Func<int, float> aux0 = null, Func<int, float> aux1 = null, float aux2 = 0f)
         {
@@ -208,11 +266,18 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bAuditFinite(d); B07bAuditFinite(v); B07bAuditFinite(h); B07bAuditFinite(mask);
                     B07bAuditFinite(t); B07bAuditFinite(m); B07bAuditFinite(p);
                     rows.AppendFormat(CultureInfo.InvariantCulture,
-                        "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}\n",
-                        b07bSynced + 1, b07bLaunchTick, stage, B07bAuditRegionNames[r], i,
+                        "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}",
+                        b07bSynced + 1, b07bLaunchTick, stage, b10JetStageCycle && r == 1 ? "exhaustPath" : B07bAuditRegionNames[r], i,
                         mask, d, v, h, t, m, p, a, b, aux2);
+                    if (b10JetStageCycle)
+                    {
+                        float vx = engine.VelocityX.Read[i], vz = engine.VelocityZ.Read[i];
+                        B07bAuditFinite(vx); B07bAuditFinite(vz);
+                        rows.AppendFormat(CultureInfo.InvariantCulture, ",{0:R},{1:R}", vx, vz);
+                    }
+                    rows.Append('\n');
                 }
-            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-source-stages.csv"), rows.ToString());
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10JetStageCycle ? "b10-jet-source-stages.csv" : "b10-source-stages.csv"), rows.ToString());
         }
         private void B07bAuditEnqueue(DuctGasStep step)
         {
@@ -384,6 +449,7 @@ namespace AtmosphereOverhaul.RimWorld
                 b10SkyCandidate=skyDirect;
                 b10FanCandidate=fanDirect;
                 b10JetCandidate=jetDirect;
+                if (jetDirect) B10InitJetStages(directory);
                 b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
                 if (ordinaryAccounting)
                 {
@@ -426,6 +492,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             b10OrdinaryFault = null;
             b10SelectedAccounting=false;
+            b10JetStageCycle=false;
             b10IndependentPassiveWitness=false;
             b10DirectAffine=false;
             b10StagedNoCoarse=false;
@@ -632,7 +699,7 @@ namespace AtmosphereOverhaul.RimWorld
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
         private void B07bBeforeLaunch()
         {
-            if (!b07bPaced && !b10SelectedAccounting) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
             B07bCheckPacingSettings();
             int tick = Find.TickManager.TicksGame;
             if (b07bPaced) B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
@@ -646,13 +713,18 @@ namespace AtmosphereOverhaul.RimWorld
                 b07bAuditDrained = false;
                 b07bAuditCycle = true;
             }
+            if (b10JetCandidate)
+            {
+                B07bNeed(!b10JetStageCycle, "previous Jet stage cycle not consumed");
+                b10JetStageCycle = true;
+            }
             b07bLaunchTick = tick;
             b07bDt = settings.TimeStep;
         }
 
         private void B07bCapturePreparedAmbient()
         {
-            if (!b07bPaced && !b10SelectedAccounting) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
             // Preparation refreshes weather fields. Capture the actual launch
             // values, not the previous cycle's settings.
             b07bTemp = settings.AmbientTemperatureCelsius;
@@ -663,7 +735,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B07bAfterSynchronization()
         {
-            if (!b07bPaced && !b10SelectedAccounting) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
             int tick = Find.TickManager.TicksGame;
             B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick
                 && (b07bPaced ? tick == b07bLaunchTick + 1 && lastCompletedSimulationElapsedGameTicks == 6
@@ -679,7 +751,13 @@ namespace AtmosphereOverhaul.RimWorld
                 b07bAuditCycle = false;
                 b07bAuditQueued = null;
             }
-            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10SelectedAccounting ? "b10-accounting-cycles.csv" : "b07b-cycles.csv"),
+            if (b10JetCandidate)
+            {
+                B07bNeed(b10JetStageCycle, "missing Jet stage cycle");
+                b10JetStageCycle = false;
+            }
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10JetCandidate ? "b10-jet-stage-cycles.csv"
+                : b10SelectedAccounting ? "b10-accounting-cycles.csv" : "b07b-cycles.csv"),
                 string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R},{9}\n",
                     ++b07bSynced, b07bLaunchTick, tick, lastCompletedSimulationElapsedGameTicks,
                     b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ, pending ? 1 : 0));

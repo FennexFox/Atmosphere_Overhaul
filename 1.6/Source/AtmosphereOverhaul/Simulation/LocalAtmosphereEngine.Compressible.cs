@@ -234,7 +234,7 @@ namespace AtmosphereOverhaul.Simulation
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
-            var sourceAudit = AtmosphereMapComponent.B10WallAuditOwner(this);
+            var sourceAudit = AtmosphereMapComponent.B10SourceAuditOwner(this);
             if (sourceAudit != null)
             {
                 var vx = VelocityX.Read; var vz = VelocityZ.Read;
@@ -458,7 +458,7 @@ namespace AtmosphereOverhaul.Simulation
 
             float exponent = 0.4f * Mathf.Max(0f, settings.CompressibleAdiabaticFactor);
             float[] heat = thermalStep;
-            var sourceAudit = AtmosphereMapComponent.B10WallAuditOwner(this);
+            var sourceAudit = AtmosphereMapComponent.B10SourceAuditOwner(this);
             sourceAudit?.B10AppendSourceStage("beforeStorage", externalDivergence, thermalExpansion, heat,
                 i => SourceRisePa(i, reference), i => standard, exponent);
 

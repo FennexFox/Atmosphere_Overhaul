@@ -2736,7 +2736,7 @@ namespace AtmosphereOverhaul.RimWorld
                             B07bAuditSources("appliedInput");
                             B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
                             B07bAuditState("beforeSources");
-                            if (b10SelectedAccounting) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
+                            if (b10SelectedAccounting || b10JetStageCycle) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
                             engine.B10CaptureSourceStage("afterTemperature");
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);
@@ -2805,6 +2805,7 @@ namespace AtmosphereOverhaul.RimWorld
                         ApplyTargetWindSourcesAfterSolverUnsafe();
                         LocalForcing.AfterSolve(engine, settings, preparedVortices, preparedVortexCount, preparedBeams, preparedBeamCount, elapsedTicksForCycle);
                         LocalForcing.ApplyShafts(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle);
+                        if (b10JetStageCycle) engine.B10CaptureSourceStage("afterForcing");
                         temporalPatchManager.RebaseAfterGlobalProjection(engine, synchronizationTick);
                         engine.PublishSnapshot();
                         temporalPatchManager.AfterGlobalSnapshotPublished();

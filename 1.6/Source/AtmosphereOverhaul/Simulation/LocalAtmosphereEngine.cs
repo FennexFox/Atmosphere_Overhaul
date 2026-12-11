@@ -240,17 +240,17 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        // Observation only; existing owner authenticates the exact isolated R10 arm.
+        // Observation only; the source-stage owner authenticates the exact isolated arm.
         internal void B10CaptureSourceStage(string stage)
         {
-            AtmosphereMapComponent.B10WallAuditOwner(this)?.B10AppendSourceStage(stage,
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage(stage,
                 externalDivergence, thermalExpansion, thermalStep);
         }
         internal void B10CaptureSourceInputs(float[] temperature, float[] moisture, float[] input)
         {
-            AtmosphereMapComponent.B10WallAuditOwner(this)?.B10AppendSourceStage("input",
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage("input",
                 externalDivergence, thermalExpansion, thermalStep, i => temperature[i], i => moisture[i]);
-            AtmosphereMapComponent.B10WallAuditOwner(this)?.B10AppendSourceStage("divInput",
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage("divInput",
                 externalDivergence, thermalExpansion, thermalStep, i => input[i]);
         }
 
