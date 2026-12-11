@@ -234,6 +234,15 @@ namespace AtmosphereOverhaul.Simulation
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
+            var sourceAudit = AtmosphereMapComponent.B10WallAuditOwner(this);
+            if (sourceAudit != null)
+            {
+                var vx = VelocityX.Read; var vz = VelocityZ.Read;
+                sourceAudit.B10AppendSourceStage("rhs", externalDivergence, thermalExpansion, thermalStep,
+                    i => rhs[i], i => i % Width == 0 || i % Width == Width - 1 || i < Width || i >= Size - Width ? 0f :
+                        0.5f * (vx[i] + vx[i + 1]) * FaceOpenX[i] - 0.5f * (vx[i - 1] + vx[i]) * FaceOpenX[i - 1]
+                        + 0.5f * (vz[i] + vz[i + Width]) * FaceOpenZ[i] - 0.5f * (vz[i - Width] + vz[i]) * FaceOpenZ[i - Width], h);
+            }
             ApplySkyChoke(beta);
             float chokeK = (1f / toSolver) / (alphaBase * standard);
 
@@ -449,6 +458,9 @@ namespace AtmosphereOverhaul.Simulation
 
             float exponent = 0.4f * Mathf.Max(0f, settings.CompressibleAdiabaticFactor);
             float[] heat = thermalStep;
+            var sourceAudit = AtmosphereMapComponent.B10WallAuditOwner(this);
+            sourceAudit?.B10AppendSourceStage("beforeStorage", externalDivergence, thermalExpansion, heat,
+                i => SourceRisePa(i, reference), i => standard, exponent);
 
             if (storeBefore == null || storeBefore.Length != Size) storeBefore = new float[Size];
             float[] beforeField = storeBefore;
@@ -484,7 +496,9 @@ namespace AtmosphereOverhaul.Simulation
                     adiabaticDelta[i] = delta;
                 }
             });
+            sourceAudit?.B10AppendSourceStage("afterLocalAdiabatic", externalDivergence, thermalExpansion, heat, aux2: reference);
             if (exponent > 0f) ConserveAdiabaticHeat(beforeField, heat, standard, reference);
+            B10CaptureSourceStage("afterAdiabaticCorrection");
             if (heat != null) Array.Clear(heat, 0, heat.Length);
             if (sourceVolumeAny) { Array.Clear(sourceVolumeByComponent, 0, sourceVolumeByComponent.Length); sourceVolumeAny = false; }
         }

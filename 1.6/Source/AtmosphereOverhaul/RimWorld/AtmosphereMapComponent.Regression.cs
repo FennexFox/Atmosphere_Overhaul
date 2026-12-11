@@ -191,6 +191,29 @@ namespace AtmosphereOverhaul.RimWorld
         {
             File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-wall-ledger.csv"), rows.ToString());
         }
+        // SelectedOrdinaryV1 only. All fields are native binary32 readbacks;
+        // null pending/step arrays represent the not-yet-allocated zero state.
+        internal void B10AppendSourceStage(string stage, float[] divergence, float[] pending,
+            float[] heat, Func<int, float> aux0 = null, Func<int, float> aux1 = null, float aux2 = 0f)
+        {
+            var rows = new StringBuilder();
+            for (int r = 0; r < b07bAuditRegions.Length; r++)
+                foreach (int i in b07bAuditRegions[r])
+                {
+                    float a = aux0 == null ? 0f : aux0(i), b = aux1 == null ? 0f : aux1(i);
+                    float d = divergence[i], v = pending == null ? 0f : pending[i];
+                    float h = heat == null ? 0f : heat[i], mask = engine.ObstacleMask[i];
+                    float t = engine.Temperature.Read[i], m = engine.Moisture.Read[i], p = engine.StoredPressureAt(i);
+                    B07bAuditFinite(a); B07bAuditFinite(b); B07bAuditFinite(aux2);
+                    B07bAuditFinite(d); B07bAuditFinite(v); B07bAuditFinite(h); B07bAuditFinite(mask);
+                    B07bAuditFinite(t); B07bAuditFinite(m); B07bAuditFinite(p);
+                    rows.AppendFormat(CultureInfo.InvariantCulture,
+                        "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}\n",
+                        b07bSynced + 1, b07bLaunchTick, stage, B07bAuditRegionNames[r], i,
+                        mask, d, v, h, t, m, p, a, b, aux2);
+                }
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-source-stages.csv"), rows.ToString());
+        }
         private void B07bAuditEnqueue(DuctGasStep step)
         {
             if (!b07bAuditCycle) return;
@@ -371,6 +394,8 @@ namespace AtmosphereOverhaul.RimWorld
                         "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
                     File.WriteAllText(Path.Combine(directory,"b10-record-flow.csv"),
                         "cycle,launchTick,port,cell,recordedFlow,fPerQ,standardFlow\n");
+                    File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),
+                        "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n");
                     File.WriteAllText(Path.Combine(directory,"b10-wall-ledger.csv"),
                         "cycle,launchTick,kind,pair,cell,proposal,before,after,pending,denominator,mask\n");
                 }

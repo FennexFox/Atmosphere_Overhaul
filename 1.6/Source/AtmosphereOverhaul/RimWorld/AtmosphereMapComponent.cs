@@ -2736,9 +2736,13 @@ namespace AtmosphereOverhaul.RimWorld
                             B07bAuditSources("appliedInput");
                             B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
                             B07bAuditState("beforeSources");
+                            if (b10SelectedAccounting) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
+                            engine.B10CaptureSourceStage("afterTemperature");
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);
+                            engine.B10CaptureSourceStage("afterMoisture");
                             engine.ApplyDivergenceDeltas(pendingDivergenceDeltas);
+                            engine.B10CaptureSourceStage("afterOverwrite");
                             B07bAuditState("afterSources");
                             if (temporalPatchManager.Active)
                             {
@@ -2758,10 +2762,14 @@ namespace AtmosphereOverhaul.RimWorld
                             else
                             {
                                 engine.AdvanceProvisional(settings);
+                                engine.B10CaptureSourceStage("afterProvisional");
                                 ApplyAirMoversUnsafe(settings, 1f);
+                                engine.B10CaptureSourceStage("afterMovers");
                                 LocalForcing.ShaftVolumeSources(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle, 1f);
+                                engine.B10CaptureSourceStage("afterShafts");
                                 ApplyJetTransportUnsafe(settings, 1f);
                                 ApplyFixtureNozzleUnsafe();
+                                engine.B10CaptureSourceStage("afterJetSetup");
                                 if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
                                 // A pre-source inactive selection is not a fallback from a
@@ -2775,12 +2783,16 @@ namespace AtmosphereOverhaul.RimWorld
                                 B10AuditRecordedFlow();
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
                                 B07bAuditState("beforeWall");
+                                engine.B10CaptureSourceStage("afterProjection");
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
                                 B07bAuditState("afterWall");
+                                engine.B10CaptureSourceStage("afterWallTransport");
                                 CompleteJetTransportUnsafe(settings);
+                                engine.B10CaptureSourceStage("afterJetTransport");
                                 B07bAuditState("beforeDuct");
                                 CompleteDuctStepUnsafe(settings);
                                 B07bAuditState("afterDuct");
+                                engine.B10CaptureSourceStage("afterDuctTransport");
                                 if (b10FaultForCycle == "AfterQueue")
                                     throw new InvalidOperationException("B10 cycle fault: AfterQueue");
                                 if (b03bLiveOwned) B03bTransportWorkerFinished();
