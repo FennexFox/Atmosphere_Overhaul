@@ -2,6 +2,35 @@
 
 The room minimum of **5.9011 °C** occurred at the inside duct grille (78,10) at cycle 40. The historical B10-0025 minimum was 6.0255 °C at the same cell and cycle. Duct transport directly cooled that grille. The coldest actual Jet inlet-footprint cell reached 14.1018 °C, primarily through provisional scalar evolution. Jet transport warmed the exhaust and made zero temperature change in the 35 room cells. These are stage observations for one Native Jet arm. Physical HOLD and the selected-accounting gate remain open. See [166](166-b10-selected-source-stage-ledger.md), [164](164-b10-owner-approved-convergence-and-gate-plan.md), and [163](163-b10-gate-reconciliation.md).
 
+## Isolated follow-up: both Jet ports and DuctSpread targets
+
+A later isolated run `20261211_112837_990_304c1ec4cfa241bf9397542dc1d55f66` repeated the 1.7 C-v1 R12Jet arm at 40 cycles. `inspect_jet_stages.py inspect` passed with disposition `JET_SELECTED_STAGE_OBSERVATIONS_PHYSICAL_HOLD`: 215,600 rows (245 selected cells × 22 stages × 40 cycles), 1,440 grouped source records, and 56 actual touched cells. The synchronized room minimum was **5.7071724 °C** at cycle 40, cell 2578 = (78,10), the inside duct grille. In that cycle it was 7.0779133 °C after projection/Jet transport and 5.7071724 °C after duct transport. This remains selected stage attribution, not a physical or candidate pass. No additional Native run was made for this follow-up.
+
+The run identity was checked against the AO_DevTools `build-success.json`: game `1.7.5028 rev893`, fixture C, `R12Jet`, `RhsOnly`, profile Off, 40 measurements, 24 pressure iterations; DLL SHA-256 `0D82B048D46393AEDE5E4C2AC3413BCBD7631DDE929528762A7CCA8EFF3A2757`, MVID `1619302f-8e09-4470-827f-d9b42069220e`. Both AO_DevTools source snapshots for the edited observer files are byte-identical to the current worktree files.
+
+An independent receipt audit covered all 80 `b10-jet-duct-temperature.csv` rows: one row for each of two ports on each of 40 cycles. Port 0 is cell 2578 and recorded 39 inward flows and 1 outward; port 1 is cell 2585 and recorded 39 outward flows and 1 inward. For every row, the captured `sourceTempC` exactly matched `portBeforeTempC`. The recorded `targetTempC` exactly matched the branch passed to `DuctSpread`: for inward flow, `outTemperatureContent / (abs(flow) × dt)`; for outward flow, `enclosureMeanTempC`. `proposedContent` matched the corresponding source equation exactly. The observed `acceptedContent` differed from `proposedContent` by at most `3.33e-6` native content units. This audit makes the source-versus-target difference explicit: across the receipts, target minus local source temperature ranged from −8.7086 to +3.0084 °C; the port 0 mean was −4.6400 °C and port 1 mean was +0.0752 °C. The check validates the recorded formulas and joins only; it is not a whole-room conservation proof.
+
+## Follow-up artifact hashes
+
+The archive is preserved in Downloads as `AO-phase35-b10-0043-jet-followup-20261211T022837Z-304c1ec4.zip`. Its ZIP CRC and all 50 payload hashes were verified after creation.
+
+| Artifact | SHA-256 | Recorded result |
+| --- | --- | --- |
+| Follow-up ZIP | `61f505f9abf86c1286f5440217a274e10c8e859780b1940c749a03259c38e01c` | 50 payloads; CRC and payload manifest verified. Contains the raw run output, manifests, matching source snapshots, inspector, and reports. |
+| AO_DevTools `build-success.json` | `058801dc63df966d4f4655b6ab83b62523438f87085c26a45a7c0e76aba046e1` | Assembly SHA and MVID match the run. |
+| Native `build-manifest.json` | `e1ba7677a7c448114976338e51a1616ea7cb96542cf1d32170a3d7012b54a624` | Packaged with the exact build identity. |
+| Jet stage report | `841ba66deb4838f3b54007a2d41c01d670c9ebef472d8657b5e80016e2cd48cb` | 215,600 selected stage rows; `JET_SELECTED_STAGE_OBSERVATIONS_PHYSICAL_HOLD`. |
+| Duct temperature receipt audit | `a595179d6ef4b4ba7e2c5ea9bbb64c4409fa423205f0d5f1aeedb56ca09b488c` | 80 port receipts and both branch formulas checked. |
+| `AtmosphereMapComponent.Regression.cs` | `4df9324f75f0984114eda6e2e4d7f07853aba2609a1265e43b6da772f2fefe2f` | Worktree and AO_DevTools source snapshot match. |
+| `LocalAtmosphereEngine.Ducts.cs` | `ac6010486e916d256780af80ae9729e6cd1b4036284e33c1ab7f509e44d6ea22` | Worktree and AO_DevTools source snapshot match. |
+
+Extract the ZIP to `$evidence` and rerun the offline checks from a repository checkout:
+
+```powershell
+python "$evidence/tools/inspect_jet_stages.py" inspect "$evidence/native" . "$evidence/build/build-success.json" "$evidence/reports/jet-stage-report.json"
+python "$evidence/tools/audit_duct_receipts.py" "$evidence/native" "$evidence/build/build-success.json" "$evidence/reports/duct-temperature-audit.json"
+```
+
 ## Artifact identity
 
 | Artifact | SHA-256 | Recorded result |

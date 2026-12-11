@@ -223,6 +223,24 @@ namespace AtmosphereOverhaul.RimWorld
                 "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
             File.WriteAllText(Path.Combine(directory, "b10-jet-source-law.csv"),
                 "cycle,launchTick,index,inlet,outlet,requestedRate,rate,requestedVolume,scaledVolume,acceptedVolume,sourceTempC,scaledWater,acceptedWater,speed,dt,acceleration,minimumTempC\n");
+            File.WriteAllText(Path.Combine(directory, "b10-jet-duct-temperature.csv"),
+                "cycle,launchTick,port,cell,standardFlow,dt,sourceTempC,outTemperatureContent,enclosureMeanTempC,targetTempC,proposedContent,acceptedContent,portBeforeTempC,portAfterTempC\n");
+        }
+        internal static AtmosphereMapComponent B10JetStageOwner(LocalAtmosphereEngine candidate)
+        {
+            var owner = regressionOwner;
+            if (owner == null || !owner.b10JetStageCycle) return null;
+            B07bNeed(owner.b10JetCandidate && ReferenceEquals(owner.engine, candidate), "Jet duct stage owner");
+            return owner;
+        }
+        internal void B10AppendJetDuctTemperature(int port, int cell, double flow, double dt, double source,
+            double output, double mean, double target, double proposed, double accepted, double before, double after)
+        {
+            foreach (double value in new[] { flow, dt, source, output, mean, target, proposed, accepted, before, after })
+                B07bAuditFinite(value);
+            B07bAuditRow("b10-jet-duct-temperature.csv",
+                "{0},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R}",
+                port, cell, flow, dt, source, output, mean, target, proposed, accepted, before, after);
         }
         // Observe the grouped source and accepted transfer before clearing the
         // pump objects or requested-volume scratch. No new transport law.

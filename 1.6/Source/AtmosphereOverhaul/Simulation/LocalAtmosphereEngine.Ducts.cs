@@ -220,6 +220,7 @@ namespace AtmosphereOverhaul.Simulation
             EnsureEnclosures();
             ductMeanCount = 0;
             var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bDuctAuditOwner(this);
+            var jetAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B10JetStageOwner(this);
             for (int g = 0; g < m; g++)
             {
                 double q = net.GrilleQ[g];
@@ -241,8 +242,13 @@ namespace AtmosphereOverhaul.Simulation
                     else { target = mean; delta = v * (mean - DuctField(k, c)); }
                     double accepted = 0;
                     bool audit = b07bAudit != null && k < 2;
-                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit, out accepted);
+                    bool auditJetTemperature = jetAudit != null && k == 0;
+                    double before = auditJetTemperature ? t[c] : 0;
+                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit || auditJetTemperature, out accepted);
                     if (audit) b07bAudit.B07bAuditThermal(g, k, true, ductSource[k][g], ductOut[k][g], delta, accepted);
+                    if (auditJetTemperature)
+                        jetAudit.B10AppendJetDuctTemperature(g, c, q, dt, ductSource[k][g], ductOut[k][g], mean,
+                            target, delta, accepted, before, t[c]);
                 }
                 touched?.Add(c);
             }
