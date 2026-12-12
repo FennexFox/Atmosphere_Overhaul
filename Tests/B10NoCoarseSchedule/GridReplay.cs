@@ -40,6 +40,8 @@ internal static class GridReplay
             AirStamp = 1, DuctPrepareSerial = 1, GrilleComponents = Read<int[]>("components"),
             GrilleOpen = Enumerable.Repeat(true, ports.Length).ToArray()
         };
+        if (raw.TryGetProperty("r01SeedPa", out var seed))
+            return SeedReplay.Run(a, topology, raw, seed.GetInt32(), output);
         var initial = a.Pressure;
         var initialFlow = a.InitialFlow;
         var epoch = new DynamicOperatorEpoch();

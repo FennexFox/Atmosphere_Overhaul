@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0053 · 2026-12-13**
+**Live snapshot · B10-0054 · 2026-12-13**
 
 Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -23,7 +23,7 @@ Branch `feat/phase35-production-admission`. The five bounded screen dispositions
 
 ## Open work by dependency
 
-- **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. R01 needs an owner decision on guarded initialization before the first GMRES correction. Do not expand the raw seed limits. Preserve SOR24 as reference. PCG comparison closed.
+- **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. Prefer direct detached seed correction without preliminary coarse. Await approval before extending the live regression entry. Keep working and Record guards. Preserve SOR24 as reference. PCG comparison closed.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 
