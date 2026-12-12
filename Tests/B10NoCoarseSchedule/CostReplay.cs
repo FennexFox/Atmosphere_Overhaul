@@ -17,7 +17,8 @@ internal static class CostReplay
     private static readonly int[] Distributed = { 6, 6, 6, 6, 6, 3, 3 };
     private static readonly int[] AfterWarmStart = { 0, 6, 6, 6, 6, 6, 6 };
 
-    private sealed record Schedule(string Name, int[] Steps, bool Balance = false, bool Sparse = false, bool WarmStart = false);
+    private sealed record Schedule(string Name, int[] Steps, bool Balance = false, bool Sparse = false,
+        bool WarmStart = false, bool Pcg = false);
 
     private static readonly Schedule[] Schedules = {
         new("sor24", new int[Ends.Length]),
@@ -171,7 +172,7 @@ internal static class CostReplay
                     if (reuseScratch && sharedScratch == null)
                         sharedScratch = new GridOnlyGmres.Scratch(a.Mask.Length);
                     factor = GridOnlyGmres.Create(a, epoch, lease, topology,
-                        schedule.Balance, schedule.Sparse, sharedScratch);
+                        schedule.Balance, schedule.Sparse, sharedScratch, pcg:schedule.Pcg);
                     factorTime += Stamp.Now() - beforeFactor;
                     work.Factors++;
                     work.SetupProducts += factor.SetupProducts;
@@ -186,8 +187,8 @@ internal static class CostReplay
                 foreach (var checkpoint in correction.Checkpoints)
                 {
                     int steps = checkpoint.KrylovSteps - lastStep;
-                    work.DotProducts += (steps + 1) * (steps + 1);
-                    work.AxpyUpdates += steps * (steps + 2);
+                    work.DotProducts += schedule.Pcg ? 2*steps : (steps + 1) * (steps + 1);
+                    work.AxpyUpdates += schedule.Pcg ? 3*steps-1 : steps * (steps + 2);
                     lastStep = checkpoint.KrylovSteps;
                 }
                 work.KrylovSteps += lastStep;
@@ -259,7 +260,7 @@ internal static class CostReplay
                 work.CoarseOpportunities == 3, "replay work differs from its schedule");
         Require(work.KrylovSteps == schedule.Steps.Sum() && work.Restarts == restarts &&
                 work.FullProducts == work.KrylovSteps + 2 * restarts &&
-                work.GridSolves == work.KrylovSteps + restarts &&
+                work.GridSolves == work.KrylovSteps + (schedule.Pcg ? 0 : restarts) &&
                 work.ProjectionProducts == (schedule.Balance ? 2 * work.GridSolves : 0) &&
                 work.SetupProducts == (schedule.Balance ? fixture.Seed.CoarseGroups.Length * work.Factors : 0),
                 "Krylov work differs from its schedule");
@@ -401,6 +402,33 @@ internal static class CostReplay
                 samplesMs = results[i].Select(r => (double)r.Total.Ticks * 1000 / Stopwatch.Frequency).ToArray()
             }).ToArray()
         };
+    }
+
+    internal static int CompareKrylov(string path,string output)
+    {
+        var fixture=new Fixture(path);
+        var schedules=new[]{Schedules[0],Schedules[4],Schedules[4] with {Name="pcg36Sor10",Pcg=true}};
+        object RunPair(bool changed)
+        {
+            var checks=schedules.Select(s=>Execute(fixture,changed,s,true)).ToArray();
+            VerifySourceControl(fixture,changed,checks[0]);
+            for(int i=0;i<checks.Length;i++) Validate(fixture,changed,schedules[i],checks[i]);
+            var results=schedules.Select(_=>new Result[Samples]).ToArray();
+            for(int round=-Warmups;round<Samples;round++)
+                for(int j=0;j<schedules.Length;j++)
+                {
+                    int i=(round+Warmups+j)%schedules.Length;
+                    var r=Execute(fixture,changed,schedules[i],true);
+                    for(int w=0;w<Ends.Length;w++) RequireEquivalent(r.Windows[w],checks[i].Windows[w]);
+                    if(round>=0) results[i][round]=r with { Windows=null,Final=null,Work=null };
+                }
+            return schedules.Select((s,i)=>new {s.Name,checks[i].Work,
+                total=Summarize(results[i],r=>r.Total),setup=Summarize(results[i],r=>r.Factor),
+                correction=Summarize(results[i],r=>r.Gmres)}).ToArray();
+        }
+        File.WriteAllText(output,JsonSerializer.Serialize(new {RunId,ArchiveSha,Warmups,Samples,
+            fixedRows=RunPair(false), sixChanges=RunPair(true)},new JsonSerializerOptions {IncludeFields=true}));
+        return 0;
     }
 
     internal static int Run(string path, string output)

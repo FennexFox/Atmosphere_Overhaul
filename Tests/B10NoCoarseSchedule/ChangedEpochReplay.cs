@@ -107,7 +107,8 @@ internal static class ChangedEpochReplay
                     (Ends[i] is 8 or 16 or 24 ? 1 : 0), "SOR24 archived coarse correction mismatch");
         }
 
-        TrialResult Trial(string label, int[] steps, bool shorten, bool balance = false, bool reuseScratch = false)
+        TrialResult Trial(string label, int[] steps, bool shorten, bool balance = false, bool reuseScratch = false,
+            bool pcg = false)
         {
             var summaries = new List<object>();
             var pressures = new List<float[]>();
@@ -147,7 +148,7 @@ internal static class ChangedEpochReplay
                         if (factor == null)
                         {
                             factor = GridOnlyGmres.Create(input, epoch, epoch.Current, topology,
-                                balance, reusableScratch: sharedScratch);
+                                balance, reusableScratch: sharedScratch, pcg: pcg);
                             built++;
                         }
                         var correction = factor.Correct(input, topology, steps[i]);
@@ -198,6 +199,8 @@ internal static class ChangedEpochReplay
                 "control" => Trial(arm, new int[7], false),
                 "balanced36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true),
                 "predict36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true),
+                "pcg36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true, true, true),
+                "pcg36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true, true, true),
                 _ => throw new ArgumentException("Unknown feedback schedule")
             };
             File.WriteAllText(output, JsonSerializer.Serialize(adaptive.Report));

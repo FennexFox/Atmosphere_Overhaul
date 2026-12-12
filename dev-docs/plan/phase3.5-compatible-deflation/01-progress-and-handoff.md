@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0047 · 2026-12-12**
+**Live snapshot · B10-0048 · 2026-12-12**
 
 Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -23,7 +23,7 @@ Branch `feat/phase35-production-admission`. The five bounded screen dispositions
 
 ## Open work by dependency
 
-- **Convergence research.** Compare schedule costs and accuracy using the existing guards. Keep SOR24 as reference. Owner approval is required for production selection.
+- **Owner decision pending.** [180](phase-b-dynamic-topology/180-b10-pcg-decision.md) completes the approved PCG comparison. Recommend the SOR4 predictor with grid IC-GMRES and eligible sparse balancing for a single integration path. PCG saved memory but missed the .02 feedback probe (.02276). No production selection. Keep SOR24 as reference. Test honest live work counters and callback/containment before transport qualification. Do not repeat the fixed-row study.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 

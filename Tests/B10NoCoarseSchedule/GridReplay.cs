@@ -45,6 +45,8 @@ internal static class GridReplay
         var epoch = new DynamicOperatorEpoch();
         GuardedPortBlock.RequireAffineResourceBudget(a);
         epoch.Observe(a, topology);
+        if (raw.TryGetProperty("compareKrylov", out var compare) && compare.GetBoolean())
+            return Compare(a, topology, epoch, output);
         var timer = Stopwatch.StartNew();
         var factor = GridOnlyGmres.Create(a, epoch, epoch.Current, topology);
         var setupMs = timer.Elapsed.TotalMilliseconds;
@@ -111,6 +113,59 @@ internal static class GridReplay
         }
         File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed, predictor },
             new JsonSerializerOptions { IncludeFields = true }));
+        return 0;
+    }
+
+    // Match the existing checkpoint screens outside the timed section in Python.
+    // Each observation includes a new factor and workspace, even for a short solve.
+    private static int Compare(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology topology,
+        DynamicOperatorEpoch epoch, string output)
+    {
+        var initial = a.Pressure;
+        var initialFlow = a.InitialFlow;
+        var reports = new System.Collections.Generic.List<object>();
+        foreach (int budget in new[] { 6, 12, 24, 36 })
+        {
+            const int samples = 5;
+            int arms = budget > 12 ? 3 : 2;
+            var times = new double[arms,samples];
+            var bytes = new long[arms,samples];
+            var setup = new double[arms,samples];
+            var results = new GridOnlyGmres.Correction[arms];
+            for (int round=-2; round<samples; round++)
+            for (int order=0; order<arms; order++)
+            {
+                int arm=(round+2+order)%arms;
+                a.Pressure=initial;
+                a.InitialFlow=initialFlow;
+                long memory=GC.GetAllocatedBytesForCurrentThread();
+                long start=Stopwatch.GetTimestamp();
+                var solver=GridOnlyGmres.Create(a,epoch,epoch.Current,topology,pcg:arm!=0);
+                long built=Stopwatch.GetTimestamp();
+                var result=solver.Correct(a,topology,budget,arm==2 ? budget : 12);
+                long finish=Stopwatch.GetTimestamp();
+                if (round<0) continue;
+                bytes[arm,round]=GC.GetAllocatedBytesForCurrentThread()-memory;
+                times[arm,round]=Stopwatch.GetElapsedTime(start,finish).TotalMilliseconds;
+                setup[arm,round]=Stopwatch.GetElapsedTime(start,built).TotalMilliseconds;
+                if (round>0 && (!result.Pressure.SequenceEqual(results[arm].Pressure) ||
+                                !result.Flow.SequenceEqual(results[arm].Flow)))
+                    throw new InvalidDataException("Nonrepeatable correction");
+                results[arm]=result;
+            }
+            for (int arm=0;arm<arms;arm++)
+            {
+                var r=results[arm];
+                var ids=Enumerable.Range(0,samples);
+                reports.Add(new { method=arm==0?"gmres":arm==1?"pcg":"pcgContinuous", budget, r.Pressure, r.Flow,
+                    steps=r.Checkpoints.LastOrDefault()?.KrylovSteps ?? 0, r.MatrixProducts,
+                    r.PreconditionerApplications, r.ProjectionProducts,
+                    ms=ids.Select(i=>times[arm,i]).Order().ElementAt(samples/2),
+                    setupMs=ids.Select(i=>setup[arm,i]).Order().ElementAt(samples/2),
+                    allocated=ids.Select(i=>bytes[arm,i]).Order().ElementAt(samples/2) });
+            }
+        }
+        File.WriteAllText(output,JsonSerializer.Serialize(reports));
         return 0;
     }
 }

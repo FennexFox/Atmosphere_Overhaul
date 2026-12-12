@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using AtmosphereOverhaul.Simulation;
 
-// Test-only restarted, left-preconditioned GMRES. The preconditioner is IC(0)
-// of the atmospheric grid operator A. The matrix product always uses the raw
-// affine operator A + S Y S^T, including nonsymmetric Y and repeated port cells.
-internal sealed class GridOnlyGmres
+// Test-only restarted corrections with atmospheric grid IC(0). GMRES uses
+// the raw affine operator A + S Y S^T. PCG uses a certified symmetric operator
+// for the correction and shares the raw residual and flow checkpoints.
+internal sealed partial class GridOnlyGmres
 {
     // One synchronous solve lane may share these buffers across factor rebuilds.
     // The operator-dependent factor arrays remain owned by each factor instance.
@@ -19,6 +19,7 @@ internal sealed class GridOnlyGmres
         internal readonly double[] X, Work;
         internal double[,] Hessenberg;
         internal double[] Cosine, Sine, G, Y;
+        internal double[] Residual, Preconditioned, Direction;
 
         internal Scratch(int length)
         {
@@ -49,6 +50,14 @@ internal sealed class GridOnlyGmres
 
         internal double[][] Vectors => basis;
         internal double[] Basis(int index) => basis[index];
+
+        internal void EnsurePcgCapacity()
+        {
+            if (Residual != null) return;
+            Preconditioned = new double[length];
+            Direction = new double[length];
+            Residual = new double[length];
+        }
     }
 
     internal sealed class Checkpoint
@@ -74,7 +83,7 @@ internal sealed class GridOnlyGmres
 
     private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
         DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse,
-        Scratch reusableScratch)
+        Scratch reusableScratch, bool pcg)
     {
         this.epoch = epoch;
         width = a.Width;
@@ -105,6 +114,11 @@ internal sealed class GridOnlyGmres
             if (!Finite(p) || p <= 0d) throw new InvalidOperationException("Invalid grid IC pivot at " + c);
             pivot[c] = Math.Sqrt(p);
         }
+        if (pcg)
+        {
+            symmetricResponse = CreateSymmetricResponse(a.Y);
+            RequirePositiveRowMargins(a);
+        }
         if (balance && a.CoarseGroups != null)
             coarse = new CoarseProjection(a, this, sparse);
     }
@@ -120,20 +134,20 @@ internal sealed class GridOnlyGmres
 
     internal static GridOnlyGmres Create(GuardedPortBlock.Input input, DynamicOperatorEpoch epoch,
         DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true,
-        bool sparse = true, Scratch reusableScratch = null)
+        bool sparse = true, Scratch reusableScratch = null, bool pcg = false)
     {
         Need(input != null && epoch != null && lease != null && topology != null, "missing factor input/epoch");
-        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse, reusableScratch);
+        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse, reusableScratch, pcg);
     }
 
-    // A fixed work budget is split into restart blocks of at most 12 steps.
+    // Only the frozen PCG comparison requests an uninterrupted block above 12 steps.
     // Every block recomputes the true residual from the rounded float pressure,
     // then applies pressure and affine-flow guards before continuing.
     internal Correction Correct(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
         int budget, int restart = 12)
     {
         epoch.RequireCurrent(lease, input, topology);
-        Need(budget > 0 && budget <= 36 && restart > 0 && restart <= 12, "Krylov budget/restart bounds");
+        Need(budget > 0 && budget <= 36 && restart > 0 && restart <= (symmetricResponse == null ? 12 : 36), "Krylov budget/restart bounds");
         GuardedPortBlock.RequireAffineResourceBudget(input);
         // The lease covers grid coefficients and support. The current pressure is checked below.
 
@@ -153,6 +167,12 @@ internal sealed class GridOnlyGmres
         var x = scratch.X;
         for (int c = 0; c < n; c++) x[c] = stored[c];
         var result = new Correction();
+        if (symmetricResponse != null)
+        {
+            flow = CorrectPcg(input, budget, restart, scratch, flow, result);
+            return Publish(input, topology, scratch, flow, result);
+        }
+
         var work = scratch.Work;
         int steps = 0;
         while (steps < budget)
@@ -242,19 +262,34 @@ internal sealed class GridOnlyGmres
             }
             for (int i = 0; i < used; i++) Axpy(x, y[i], basis[i]);
 
-            // Native pressure stores are float32. Each restart is an explicit
-            // checkpoint, so the next residual uses this rounded pressure.
-            for (int c = 0; c < n; c++) stored[c] = (float)x[c];
-            foreach (int c in cells) x[c] = stored[c];
-            flow = EvaluateFlow(input, stored);
-            Checkpoint checkpoint = GuardCheckpoint(input, stored, flow);
-            checkpoint.KrylovSteps = steps;
-            ResidualMetrics(input, x, work, result, out checkpoint.RmsScaledResidualPa,
-                out checkpoint.MaxScaledResidualPa);
-            result.Checkpoints.Add(checkpoint);
+            flow = StoreCheckpoint(input, scratch, steps, result);
         }
 
+        return Publish(input, topology, scratch, flow, result);
+    }
+
+    private double[] StoreCheckpoint(GuardedPortBlock.Input input, Scratch scratch, int steps, Correction result)
+    {
+        // Native pressure stores are float32. The next block starts from the
+        // rounded pressure and its true residual under the raw operator.
+        float[] stored = scratch.Stored;
+        double[] x = scratch.X;
+        for (int c = 0; c < stored.Length; c++) stored[c] = (float)x[c];
+        foreach (int c in cells) x[c] = stored[c];
+        double[] flow = EvaluateFlow(input, stored);
+        Checkpoint checkpoint = GuardCheckpoint(input, stored, flow);
+        checkpoint.KrylovSteps = steps;
+        ResidualMetrics(input, x, scratch.Work, result, out checkpoint.RmsScaledResidualPa,
+            out checkpoint.MaxScaledResidualPa);
+        result.Checkpoints.Add(checkpoint);
+        return flow;
+    }
+
+    private Correction Publish(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
+        Scratch scratch, double[] flow, Correction result)
+    {
         epoch.RequireCurrent(lease, input, topology);
+        float[] stored = scratch.Stored;
         GuardCheckpoint(input, stored, flow);
         input.Pressure = reusableScratch == null ? stored : (float[])stored.Clone();
         input.InitialFlow = flow;
@@ -314,20 +349,21 @@ internal sealed class GridOnlyGmres
         return new Checkpoint { MaxPressurePa = maxPa, MaxFlowQ = maxQ };
     }
 
-    private void Apply(GuardedPortBlock.Input a, double[] x, double[] result)
+    private void Apply(GuardedPortBlock.Input a, double[] x, double[] result, bool symmetric = false)
     {
         Array.Clear(result);
-        ApplyRows(a, x, result, cells);
+        ApplyRows(a, x, result, cells, symmetric);
     }
 
-    private void ApplyRows(GuardedPortBlock.Input a, double[] x, double[] result, int[] rows)
+    private void ApplyRows(GuardedPortBlock.Input a, double[] x, double[] result, int[] rows, bool symmetric = false)
     {
         foreach (int c in rows)
             result[c] = diagonal[c] * x[c] - (double)a.X[c - 1] * x[c - 1] - (double)a.X[c] * x[c + 1]
                 - (double)a.Z[c - a.Width] * x[c - a.Width] - (double)a.Z[c] * x[c + a.Width];
+        double[,] response = symmetric ? symmetricResponse : a.Y;
         for (int g = 0; g < a.Ports.Length; g++)
             for (int h = 0; h < a.Ports.Length; h++)
-                result[a.Ports[g]] += a.Y[g, h] * x[a.Ports[h]];
+                result[a.Ports[g]] += response[g, h] * x[a.Ports[h]];
     }
 
     private readonly CoarseProjection coarse;
@@ -341,7 +377,7 @@ internal sealed class GridOnlyGmres
     private sealed class CoarseProjection
     {
         private readonly int[][] groups;
-        private readonly double[,] lu;
+        private readonly double[,] factor;
         private readonly int[] pivots;
         internal readonly double[] Field, Product;
         internal readonly int[] Rows;
@@ -371,29 +407,36 @@ internal sealed class GridOnlyGmres
             Field = new double[a.Pressure.Length];
             Product = new double[Field.Length];
             int count = groups.Length;
-            lu = new double[count, count];
-            pivots = new int[count];
+            factor = new double[count, count];
+            bool symmetric = solver.symmetricResponse != null;
             for (int j = 0; j < count; j++)
             {
                 foreach (int cell in groups[j]) Field[cell] = 1;
-                solver.ApplyRows(a, Field, Product, Rows);
+                solver.ApplyRows(a, Field, Product, Rows, symmetric);
                 foreach (int cell in groups[j]) Field[cell] = 0;
                 for (int i = 0; i < count; i++)
-                    foreach (int cell in groups[i]) lu[i,j] += Product[cell];
+                    foreach (int cell in groups[i]) factor[i,j] += Product[cell];
             }
+            if (symmetric)
+            {
+                FactorCoarseCholesky(factor);
+                return;
+            }
+
+            pivots = new int[count];
             for (int k = 0; k < count; k++)
             {
                 int pivot = k;
                 for (int i = k + 1; i < count; i++)
-                    if (Math.Abs(lu[i,k]) > Math.Abs(lu[pivot,k])) pivot = i;
+                    if (Math.Abs(factor[i,k]) > Math.Abs(factor[pivot,k])) pivot = i;
                 pivots[k] = pivot;
-                Need(Finite(lu[pivot,k]) && lu[pivot,k] != 0, "singular coarse pivot");
+                Need(Finite(factor[pivot,k]) && factor[pivot,k] != 0, "singular coarse pivot");
                 for (int j = 0; j < count; j++)
-                    (lu[k,j], lu[pivot,j]) = (lu[pivot,j], lu[k,j]);
+                    (factor[k,j], factor[pivot,j]) = (factor[pivot,j], factor[k,j]);
                 for (int i = k + 1; i < count; i++)
                 {
-                    lu[i,k] /= lu[k,k];
-                    for (int j = k + 1; j < count; j++) lu[i,j] -= lu[i,k] * lu[k,j];
+                    factor[i,k] /= factor[k,k];
+                    for (int j = k + 1; j < count; j++) factor[i,j] -= factor[i,k] * factor[k,j];
                 }
             }
         }
@@ -403,14 +446,19 @@ internal sealed class GridOnlyGmres
             var q = new double[groups.Length];
             for (int i = 0; i < groups.Length; i++)
                 foreach (int cell in groups[i]) q[i] += v[cell];
+            if (pivots == null)
+            {
+                SolveCoarseCholesky(factor, q);
+                return q;
+            }
             for (int i = 0; i < groups.Length; i++)
                 (q[i], q[pivots[i]]) = (q[pivots[i]], q[i]);
             for (int i = 0; i < q.Length; i++)
-                for (int j = 0; j < i; j++) q[i] -= lu[i,j] * q[j];
+                for (int j = 0; j < i; j++) q[i] -= factor[i,j] * q[j];
             for (int i = q.Length - 1; i >= 0; i--)
             {
-                for (int j = i + 1; j < q.Length; j++) q[i] -= lu[i,j] * q[j];
-                q[i] /= lu[i,i];
+                for (int j = i + 1; j < q.Length; j++) q[i] -= factor[i,j] * q[j];
+                q[i] /= factor[i,i];
             }
             return q;
         }
@@ -430,7 +478,7 @@ internal sealed class GridOnlyGmres
             q = coarse.Solve(v);
             foreach (int c in coarse.Rows) coarse.Field[c] = 0;
             coarse.Add(coarse.Field, q);
-            ApplyRows(a, coarse.Field, coarse.Product, coarse.Rows);
+            ApplyRows(a, coarse.Field, coarse.Product, coarse.Rows, symmetricResponse != null);
             result.ProjectionProducts++;
             foreach (int c in coarse.Rows) v[c] -= coarse.Product[c];
         }
@@ -443,7 +491,7 @@ internal sealed class GridOnlyGmres
         }
         if (coarse != null)
         {
-            ApplyRows(a, v, coarse.Product, coarse.Rows);
+            ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);
             result.ProjectionProducts++;
             coarse.Add(v, q, coarse.Solve(coarse.Product));
         }

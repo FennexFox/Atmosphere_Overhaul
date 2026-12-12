@@ -21,6 +21,8 @@ internal static class Cases
                 return GridReplay.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--cost-replay")
                 return CostReplay.Run(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--krylov-cost")
+                return CostReplay.CompareKrylov(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--choke-oracle")
                 return ChokeOracle.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--effects")

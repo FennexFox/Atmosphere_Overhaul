@@ -100,7 +100,7 @@ def assemble(a):
     return c, idx, grid, op, b-incidence@f, ports, y, f
 
 
-def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit):
+def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit, compare_krylov=False):
     components = np.full(len(a["open"]), -1)
     for group, (size, first) in enumerate(zip(a["counts"], a["starts"])):
         components[a["order"][first:first+size]] = group
@@ -112,7 +112,7 @@ def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit):
     p[cells] = start
     data.update(ports=cells[ports].tolist(), response=y.tolist(), offset=f.tolist(), start=p.tolist(),
                 components=components[np.flatnonzero(a["open"])].tolist(),
-                flowLimitQ=scratch_limit, budget=budget)
+                flowLimitQ=scratch_limit, budget=budget, compareKrylov=compare_krylov)
     dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)/"input.json"
@@ -122,7 +122,7 @@ def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit):
         return json.loads(output.read_text(encoding="utf-8"))
 
 
-def compare(label, a, managed=False):
+def compare(label, a, managed=False, compare_krylov=False):
     c, idx, grid, op, b, ports, y, f = assemble(a)
     diag = grid.diagonal()
     pa, fq = a["paPerUnit"], a["fPerQ"]
@@ -173,6 +173,25 @@ def compare(label, a, managed=False):
     sym = (op+op.T)*0.5
     margin = min(2*sym.diagonal()-np.asarray(abs(sym).sum(axis=1)).ravel())
     skew = abs(op-op.T).max()
+    scene = label.split("/")[1]
+    limits = {"R10": tuple(R10_LIMITS[k] for k in REFERENCE_KEYS),
+              "Default": tuple(VENT_LIMITS[k] for k in REFERENCE_KEYS),
+              "R11Sky": REFERENCE_LIMITS["R11Sky"],
+              "R10OpenPassive": REFERENCE_LIMITS["R11Open"]}[scene]
+    if compare_krylov:
+        trials = managed_replay(a,start,c,ports,y,f,36,40 if scene=="Default" else 20,True)
+        need([(t["method"],t["budget"]) for t in trials] ==
+             [(m,k) for k in (6,12,24,36) for m in ("gmres","pcg","pcgContinuous")
+              if m!="pcgContinuous" or k>12],"comparison coverage")
+        for t in trials:
+            stored = np.asarray(t.pop("Pressure"),np.float32)[c].astype(float)
+            need(t["steps"] == t["budget"] and np.allclose(flow(stored),np.asarray(t["Flow"])/fq,
+                 atol=1e-10,rtol=1e-10),"comparison work or raw flow")
+            scores = t["scores"] = score(stored)
+            t["passed"] = bool(all(v<=limit for v,limit in zip(scores[:5],limits))
+                               and (not groups or scores[5]<=PROJECTED_LIMIT)
+                               and max(abs(flow(stored))) <= (4 if scene=="Default" else 6))
+        return dict(label=label, seed=seed, skew=skew, margin=margin, trials=trials)
     parity = (c%a["width"] + c//a["width"])%2
     begin = perf_counter()
     factor = ic0(grid, parity)
@@ -234,12 +253,6 @@ def compare(label, a, managed=False):
                 need(info >= 0 and np.isfinite(p).all(), "breakdown")
                 trials.append(dict(pre=pre, method=method, steps=budget, scores=score(p), calls=calls,
                                    peakPaQ=peak, ms=ms))
-    scene = label.split("/")[1]
-    limits = {"R10": tuple(R10_LIMITS[k] for k in REFERENCE_KEYS),
-              "Default": tuple(VENT_LIMITS[k] for k in REFERENCE_KEYS),
-              "R11Sky": REFERENCE_LIMITS["R11Sky"],
-              "R10OpenPassive": REFERENCE_LIMITS["R11Open"]}[scene]
-
     def check_scores(scores):
         need(all(v <= limit for v,limit in zip(scores[:5],limits)), label+" reference error")
         need(not groups or scores[5] <= PROJECTED_LIMIT, label+" projected residual")
@@ -277,7 +290,14 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--managed", action="store_true")
+    parser.add_argument("--compare-krylov", action="store_true")
     args = parser.parse_args()
+    if args.compare_krylov:
+        reports = [compare(label,a,compare_krylov=True) for label,a in receipts(args.folder)
+                   if label.startswith("0044/") or label.endswith("/setup-frozen") and "/4000/" not in label]
+        need(len({r["label"] for r in reports})==len(reports)==14,"managed comparison coverage")
+        args.output.write_text(json.dumps(reports,allow_nan=False),encoding="utf-8")
+        raise SystemExit
     reports = [compare(label, a, args.managed) for label,a in receipts(args.folder)]
     need(len({r["label"] for r in reports}) == len(reports) == 33 and
          {r["ports"] for r in reports} >= {1,2,4}, "receipt coverage")

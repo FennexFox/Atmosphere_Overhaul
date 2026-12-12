@@ -286,7 +286,8 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
         result["peakPa"] = max(float(np.max(np.abs(w["pressureOut"])))*header["pa"] for w in windows)
         result["peakQ"] = max(max(map(abs,w["flowOut"]))/header["fq"] for w in trial["windows"])
         need((result["steps"],result["guardedSweeps"]) == {
-            "control":(0,24), "balanced36Sor7":(36,7), "predict36Sor10":(36,10)}[arm], "work count")
+            "control":(0,24), "balanced36Sor7":(36,7), "predict36Sor10":(36,10),
+            "pcg36Sor7":(36,7), "pcg36Sor10":(36,10)}[arm], "work count")
         result["reference"] = [entry["nativeOut"] for entry in compare(dict(data,windows=windows))]
         if endpoints is not None:
             result["firstFaces"] = face_probe(inputs,inputs[0][1],windows[0]["pressureOut"])
@@ -295,16 +296,19 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
     return result
 
 
-def compare_feedback(data, inputs, engine=None, effects=False):
+def compare_feedback(data, inputs, engine=None, effects=False, pcg=False):
     # Test each branch against the independent solution of its own rows.
     # Reset to the original pre-choke state for every arm.
     endpoints = []
     initial = direct_path(data, inputs, inputs[0][1], endpoints)
-    results = [feedback(data,inputs,arm,endpoints,engine,effects) for arm in ("control","balanced36Sor7","predict36Sor10")]
+    arms = ["control","balanced36Sor7","predict36Sor10"]
+    if pcg:
+        arms.extend(("pcg36Sor7","pcg36Sor10"))
+    results = [feedback(data,inputs,arm,endpoints,engine,effects) for arm in arms]
     if effects:
-        need(len(endpoints)==4,"missing stationary endpoint")
+        need(len(endpoints)==len(arms)+1,"missing stationary endpoint")
         initial["effects"] = component_effects(inputs,engine,*endpoints[0])
-    if len(endpoints) == 4:
+    if len(endpoints) == len(arms)+1:
         for (p,state), result in zip(endpoints[1:], results):
             delta = np.abs(p.astype(float)-endpoints[0][0])*inputs[0][0]["pa"]
             if effects:
@@ -324,8 +328,11 @@ if __name__ == '__main__':
     parser.add_argument('--compare-feedback', type=Path)
     parser.add_argument('--engine', type=Path, nargs=2, metavar=('AO_DLL','GAME_DIR'))
     parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--pcg', action='store_true')
     parser.add_argument('--transport-control',type=Path)
     args = parser.parse_args()
+    if args.pcg and not args.compare_feedback:
+        parser.error("--pcg requires --compare-feedback")
     if args.effects and not args.engine:
         parser.error("--effects requires --engine")
     if args.transport_control and not args.effects:
@@ -335,7 +342,7 @@ if __name__ == '__main__':
     inputs = [] if args.feedback_output or args.compare_feedback else None
     data = archived_windows(args.archive, inputs)
     if args.compare_feedback:
-        report = compare_feedback(data,inputs,args.engine,args.effects)
+        report = compare_feedback(data,inputs,args.engine,args.effects,args.pcg)
         if args.transport_control:
             report["nativeControl"] = transport_control(args.transport_control,args.engine)
         args.compare_feedback.write_text(json.dumps(report,allow_nan=False,indent=2),encoding="utf-8")
