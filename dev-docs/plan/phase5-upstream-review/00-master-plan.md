@@ -44,10 +44,5 @@ content. All claimed pass results must have evidence; explicitly list blocked
 or untested cases. Resolve release/default-switch decisions separately with
 maintainer approval. Open upstream PR or publish only on explicit instruction.
 
-Current dependency (2026-12-09): bounded B03b/B04 and B05/B06 engineering
-evidence does not satisfy the original integrated Phase 3.5 gates. Actual
-passive in-solve affine coefficient change is verified (B06-0002); R01
-admission, full R03/R04, general admission and selected source/flow accounting
-remain OPEN/HOLD. Powered/dynamic WeightedJacobi23 remains owner-deferred.
-Cadence confounds the physical comparisons, but no formal Phase 4 entry or
-upstream production promotion is authorized. See the [current handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md).
+Check upstream dependencies in the [live handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [acceptance contract](../phase3.5-compatible-deflation/02-regression-matrix.md).

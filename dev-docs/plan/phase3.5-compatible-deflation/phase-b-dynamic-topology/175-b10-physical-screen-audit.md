@@ -1,5 +1,7 @@
 # B10 — Phase B physical screen audit
 
+> **Disposition recorded 2026-12-12.** The owner approved all five limited reclassifications. [03 — approved scope](../03-decisions-and-backlog.md#physical-screen-dispositions) governs their use. The audit below preserves the proposal and evidence as submitted.
+
 The original Phase B gate requires **no unexplained large transients** and **complete source/flow accounting for selected fixtures**. It calls for thresholds set from matched pre-change baselines and reference scale before candidate trials. The empirical screens below remain part of each historical experiment. Their applicability to a different fixture, load, or producer clock needs its own evidence. The audit proposes dispositions for owner review. Phase B remains open. [Original Phase B matrix](../02-regression-matrix.md#b--dynamic-and-excluded-conditions) · [Owner-approved scope](164-b10-owner-approved-convergence-and-gate-plan.md)
 
 ## Jet
