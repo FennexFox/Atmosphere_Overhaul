@@ -6,7 +6,7 @@
 
 Do not require preliminary coarse correction solely because of large raw flow. All three raw states reach the existing working envelope on the first stored six-step GMRES correction. WorkingOnly rejects two on flow and 4000 Pa on pressure first. Rejection does not predict divergence here. No universal raw bound follows.
 
-Pending owner approval under the supported-domain rule in AGENTS.md, allow detached seed inspection only on the three isolated R01 regression cases (2000 Pa / 200 Q, or 4500 Pa / 400 Q for the high case). Preserve topology, resource, finite, operator and flow checks. Require the first stored correction to clear working limits before SOR or UpdateChoke. Reject failures without publication, retry or solver switch. Preserve Record limits. Verify live feedback, signed decay, rollback and accepted transport. Retaining WorkingOnly leaves all three starts unsupported.
+Approved and exercised in [187](187-b10-immediate-r01-native.md). Allow detached seed inspection only on the three isolated R01 regression cases (2000 Pa / 200 Q, or 4500 Pa / 400 Q for the high case). Preserve topology, resource, finite, operator and flow checks. Require the first stored correction to clear working limits before SOR or UpdateChoke. Reject failures without publication, retry or solver switch. Preserve Record limits. Verify live feedback, signed decay, rollback and accepted transport. Retaining WorkingOnly leaves all three starts unsupported.
 
 ## Method
 

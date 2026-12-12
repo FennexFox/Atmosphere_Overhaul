@@ -390,14 +390,16 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             B07bNeed(immediateFault=="" || (immediate && (immediateFault=="AfterUpdate" || immediateFault=="AfterRecord")),
                 "invalid immediate fault");
-            bool immediateAccounting=immediate && directNoCoarseLow && immediateFault=="";
-            B07bNeed(stagedRequest == "" || stagedRequest == "Off" || ((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting) && request == "Off"), "staged schedule requires exact low-seed ordinary no-coarse");
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
                 && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
+            bool immediateAccounting=immediate && (directNoCoarseLow || directR01) && immediateFault=="";
+            B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
+                (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
+                || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
-                && solver==ExperimentalDuctSolverMode.RhsOnly), "ordinary accounting requires exact R10 or Immediate 20 Pa direct witness");
+                && solver==ExperimentalDuctSolverMode.RhsOnly), "ordinary accounting requires exact R10 or Immediate direct witness");
             bool ordinaryFault = cycleFault == "OrdinaryAfterQueue" || cycleFault == "OrdinaryAfterDrain" || cycleFault == "OrdinaryNominal" || unsupported || direct;
             B07bNeed(cycleFault == "" || cycleFault == "None" ||
                 (request == "PreTickV1" && (cycleFault == "AfterQueue" || cycleFault == "AfterDrain")) ||

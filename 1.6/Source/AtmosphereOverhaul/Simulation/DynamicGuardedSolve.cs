@@ -122,9 +122,8 @@ namespace AtmosphereOverhaul.Simulation
             if(immediate)
             {
 #if AO_B10_GMRES
-                Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows &&
-                    seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,"immediate schedule conflict");
-                return RunImmediate(source,topology,update,evaluate,fault,timing);
+                Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows,"immediate schedule conflict");
+                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy);
 #else
                 throw new InvalidOperationException("immediate unavailable in this build");
 #endif
@@ -252,26 +251,30 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_GMRES
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
+            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
                 !source.AllowCertifiedExtendedBacktrack && !source.DiscardPortStoreFloorTrial &&
                 update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
-            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres);
+            // Reuse the two-port envelope classifier without applying its SOR initializer.
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectInitialCoarse(source,topology,entry,out _))
+                entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
+            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry);
         }
 #endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
-            NumericalSchedule schedule=NumericalSchedule.ExistingMap)
+            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
             Need(source.Evaluate==null,"Native evaluator not supported");
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
-            if(affine)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
+            if(affine && entry==GuardedPortBlock.SeedPolicy.WorkingOnly)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
             Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
                 && source.Omega!=null && source.Ports.Length==2 && source.CoarseGroups==null
                 && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
@@ -313,7 +316,7 @@ namespace AtmosphereOverhaul.Simulation
                         factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch);
                         result.FactorBuilds++;
                     }
-                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3);
+                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
                     result.KrylovSteps+=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
                     var independent=new double[a.Ports.Length];
                     for(int g=0;g<independent.Length;g++) independent[g]=double.NaN;

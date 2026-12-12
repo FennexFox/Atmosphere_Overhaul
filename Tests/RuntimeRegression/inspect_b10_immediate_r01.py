@@ -1,0 +1,181 @@
+"""Inspect one 40-cycle R01 Immediate run. Decay diagnostics do not grant physical acceptance."""
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+
+from inspect_advanced import verify_scenario_rows
+from inspect_b06_r10_candidate import (REGIONS, SAVE, SELECTED, check_observations,
+                                       quality, regional_math)
+from inspect_b10_accounting import inspect as accounting, need, rows
+from inspect_b10_cycle_fault import obj, read
+from inspect_b10_no_coarse import PORTS, join_record_flows
+
+# Detached seed Pa/Q, working Q and Record Q. Working pressure remains 2000 Pa.
+LIMITS = {600: (2000, 200, 20, 6), 1600: (2000, 200, 20, 20), 4000: (4500, 400, 40, 40)}
+WORK = ('factorBuilds', 'krylovSteps', 'fullProducts', 'gridSolves', 'projectionProducts', 'sweeps')
+
+
+def seed_receipts(lines, seed):
+    pa, q, scratch, record = LIMITS[seed]
+    result = []
+    for c, row in enumerate(csv.reader(lines), 1):
+        need(len(row) == 11 and row[:3] == [str(c), 'ImmediateDetached', '0'], 'detached seed identity')
+        raw_pa, raw_q, first_pa, first_q, *policy = map(float, row[3:])
+        need(policy == [2000, scratch, record, 3], 'working/Record policy or coarse cadence')
+        raw_limits = (pa, q) if c == 1 else (2000, scratch)
+        need(0 <= raw_pa <= raw_limits[0] and 0 <= raw_q <= raw_limits[1]
+             and 0 <= first_pa <= 2000 and 0 <= first_q <= scratch,
+             'detached or first stored correction envelope')
+        result.append(dict(rawMaxPa=raw_pa, rawMaxQ=raw_q, firstGMRESMaxPa=first_pa, firstGMRESMaxQ=first_q))
+    need(len(result) == 40, 'seed coverage')
+    return result
+
+
+def decay(series):
+    signed = [s['deltaPa'] for s in series]
+    values = list(map(abs, signed))
+    initial = series[0]['initialDeltaPa']
+    negative = [d for d in signed if d < 0]
+    for s, v in zip(series, values):
+        s['absOverInitial'] = v/initial if initial > 0 else 'NOT_DEFINED'
+        s['absOverFirst'] = v/values[0] if values[0] else 'NOT_DEFINED'
+    return dict(initialPa=initial, firstPa=signed[0], lastPa=signed[-1], maxAbsPa=max(values),
+                maxAdjacentIncreasePa=max([0.] + [b-a for a, b in zip(values, values[1:])]),
+                maxReboundPa=max([0.] + [v-min(values[:i]) for i, v in enumerate(values) if i]),
+                negativeCount=len(negative), negativeMinPa=min(negative, default=None),
+                negativeMaxPa=max(negative, default=None),
+                signReversals=sum(a*b < 0 for a, b in zip(signed, signed[1:])),
+                lastFiveMaxAbsPa=max(values[-5:]),
+                tailOverFirst=max(values[-5:])/values[0] if values[0] else 'NOT_DEFINED')
+
+
+def terminal(sample, flow, receipt, clock, seed):
+    c = sample['cycle']
+    need(sample['numericalSchedule'] == 'ImmediateGmres' and sample['sweeps'] == 7
+         and all(type(sample[k]) is int and sample[k] >= 0 for k in (*WORK, 'epoch', 'coarseSkips'))
+         and 1 <= sample['factorBuilds'] <= 7 and sample['krylovSteps'] <= 36
+         and sample['coarseSkips'] <= 3, 'Immediate work receipt')
+    ports = {p['cell']: p for p in sample['ports']}
+    need(len(sample['ports']) == 2 and ports.keys() == PORTS.keys(), 'terminal cells')
+    out = dict(cycle=c, gameTick=sample['gameTick'], dt=float(clock['dt']), elapsedTicks=int(clock['elapsedTicks']),
+               launchTick=int(clock['launchTick']), epoch=sample['epoch'], coarseSkips=sample['coarseSkips'], **receipt)
+    for cell, name in PORTS.items():
+        p = ports[cell]
+        tick, sync_q = flow[c, cell]
+        need(all(math.isfinite(p[k]) for k in ('initialPa', 'terminalPa', 'exactQ', 'recordedQ'))
+             and abs(p['initialPa']) <= LIMITS[seed][0] and abs(p['terminalPa']) <= 2000
+             and abs(p['recordedQ']) <= LIMITS[seed][3], 'port limits')
+        need(tick == sample['gameTick'] and p['exactQ'] == p['recordedQ'] == sync_q,
+             'terminal exact / Record / synchronized flow')
+        out[name] = dict(p, synchronizedQ=sync_q, mismatchQ=p['recordedQ']-p['exactQ'])
+    out['initialDeltaPa'] = out['inside']['initialPa']-out['outside']['initialPa']
+    out['deltaPa'] = out['inside']['terminalPa']-out['outside']['terminalPa']
+    out['deltaTimesInsideQ'] = out['deltaPa']*out['inside']['exactQ']
+    return out
+
+
+def reference_sample(result, sample):
+    from audit_b04d_reference import reference
+    c = sample['cycle']
+    a = obj(result/f'b10-direct-terminal-{c:04d}.json')
+    need(a['schema'] == 'ao.b10.direct-terminal.v1' and a['solve'] == c and a['width'] == a['height'] == 250
+         and len(a['portCells']) == 2 and set(a['portCells']) == set(PORTS) and a['open'] == [1, 1]
+         and not a.get('nozzlePumps') and a['exactFlow'] == a['recordedFlow'] and a['fPerQ'] > 0
+         and a['paPerUnit'] > 0, 'selected R10 terminal identity')
+    for g, cell in enumerate(a['portCells']):
+        p = sample[PORTS[cell]]
+        need(a['recordedFlow'][g]/a['fPerQ'] == p['recordedQ']
+             and a['pressure'][cell]*a['paPerUnit'] == p['terminalPa']
+             and a['pn'][cell]*a['paPerUnit'] == p['initialPa'], 'selected terminal receipt join')
+    return dict(solve=c, terminal=dict(reference=reference(a, a, 250, 250)), regional=regional_math(a))
+
+
+def temperature_stages(result, clocks):
+    # Track the same cell across stages, rather than subtracting unrelated minima.
+    stages = ('input', 'beforeStorage', 'afterLocalAdiabatic', 'afterAdiabaticCorrection',
+              'afterProjection', 'afterWallTransport', 'afterJetTransport', 'afterDuctTransport')
+    by_cycle = {c: {stage: {} for stage in stages} for c in range(1,41)}
+    with (result/'b10-source-stages.csv').open(encoding='utf-8-sig',newline='') as stream:
+        for row in csv.DictReader(stream):
+            if row['region'] != 'ductRoom' or row['stage'] not in stages:
+                continue
+            c, cell, value = int(row['cycle']), int(row['cell']), float(row['tempC'])
+            table = by_cycle[c][row['stage']]
+            need(cell not in table and math.isfinite(value) and
+                 int(row['launchTick']) == int(clocks[c-1]['launchTick']), 'temperature receipt')
+            table[cell] = value
+    cells = by_cycle[1]['input'].keys()
+    need(len(cells)==35 and 2578 in cells and 2585 not in cells and
+         all(t.keys()==cells for cycle in by_cycle.values() for t in cycle.values()), 'temperature membership')
+    out = {}
+    for c in (1,40):
+        cell = min(cells, key=by_cycle[c]['afterDuctTransport'].get)
+        out[str(c)] = dict(cell=cell, values={stage: by_cycle[c][stage][cell] for stage in stages})
+    final = out['40']['cell']
+    out['finalCellChanges'] = {b: math.fsum(v[b][final]-v[a][final] for v in by_cycle.values())
+                               for a,b in zip(stages,stages[1:])}
+    out['betweenCycles'] = math.fsum(by_cycle[c]['input'][final]-by_cycle[c-1]['afterDuctTransport'][final]
+                                    for c in range(2,41))
+    return out
+
+
+def inspect(root):
+    result = root/'result'
+    launch, run, trace = obj(root/'launcher.json'), obj(result/'run.json'), obj(result/'evidence.json')
+    seed = launch['ductPressurePa']
+    need(seed in LIMITS and launch['fixture'] == 'C' and launch['lobePressureDifferencePa'] == 200
+         and launch['baseSaveSha256'].lower() == SAVE and launch['b10CycleFault'] == 'OrdinaryDirect'
+         and launch['assemblyMvid'].lower() == run['assemblyMvid'].lower() and not launch['matrixTrace']
+         and not launch.get('b10ImmediateFault') and not launch.get('b07bPacing')
+         and all(x['scenario'] == 'R10' and x['solver'] == 'RhsOnly' and x['profile'] == 'Off'
+                 and x['b10Schedule'] == 'ImmediateGmres' and x['b07bAccounting'] == 'SelectedOrdinaryV1'
+                 and not x.get('b05Affine') for x in (launch, run)), 'R01 Immediate request')
+    need(run['b10DirectAffine'] is True and not run.get('temporalProbe') and not run['jacobiConfigured']
+         and run['pressureIterations'] == 24 and run['status'] == 'completed' and run['reason'] == 'target_reached'
+         and run['measurementTarget'] == run['measurementCompleted'] == launch['measure'] == 40
+         and run['warmupTarget'] == run['warmupCompleted'] == launch['warmup'] == 0
+         and trace['schema'] == 'ao.b10.independent-dispatch.v1' and trace['completedSolves'] == 40, 'completion')
+    need(dict(line.split('=', 1) for line in read(result/'b10-ordinary-nominal.txt').splitlines()) ==
+         dict(schema='ao.b10.ordinary-nominal.v1', collections='40', pendingGas='False',
+              localConsumed='True', gasConsumed='True', failure='False'), 'queue/drain completion')
+    selected = accounting(root, trace, run)
+    clocks = rows(result/'b10-accounting-cycles.csv')
+    seeds = seed_receipts(read(result/'b10-r01-seeds.csv').splitlines(), seed)
+    tr, flows = rows(result/'trajectory.csv'), rows(result/'flows.csv')
+    check_observations(tr, flows)
+    initial_tick = next(int(r['gameTick']) for r in tr if r['cycle'] == '0')
+    need(initial_tick <= run['startTick'], 'initial observation after launch')
+    ticks = {0: initial_tick, **{s['cycle']: s['gameTick'] for s in trace['samples']}}
+    need(not verify_scenario_rows(result, 'R10', ticks), 'synchronized R10 topology')
+    need(len(tr) == 164 and {(int(r['cycle']), r['region']) for r in tr} ==
+         {(c, reg) for c in range(41) for reg in REGIONS}
+         and all(int(r['gameTick']) == ticks[int(r['cycle'])] for r in tr+flows), 'trajectory coverage')
+    flow = {(int(r['cycle']), int(r['z'])*250+int(r['x'])):
+            (int(r['gameTick']), float(r['standardVolumeFlow'])) for r in flows}
+    need(len(flow) == len(flows) == 82 and all(flow[0, p][1] == 0 for p in PORTS), 'grille coverage')
+    join_record_flows(rows(result/'b10-record-flow.csv'), flow)
+    series = [terminal(s, flow, r, k, seed) for s, r, k in zip(trace['samples'], seeds, clocks)]
+    thermal = temperature_stages(result, clocks)
+    refs = [reference_sample(result, series[c-1]) for c in SELECTED]
+    metrics = dict(maxGaugePa=max(abs(float(t[k])) for t in tr for k in ('minGaugePa', 'maxGaugePa')),
+                   maxWindMps=max(float(t['maxWindMps']) for t in tr), minTempC=min(float(t['minTempC']) for t in tr),
+                   maxTempC=max(float(t['maxTempC']) for t in tr), maxGrilleQ=max(abs(q) for _, q in flow.values()))
+    room = sorted((r for r in tr if r['region'] == 'ductRoom'), key=lambda r: int(r['cycle']))
+    return dict(ductPressurePa=seed, assemblyMvid=run['assemblyMvid'], assemblySha256=launch['assemblySha256'],
+                revision=launch['revision'], work={k: sum(s[k] for s in trace['samples']) for k in WORK},
+                decay=decay(series), temperatureStages=thermal, series=series, synchronizedRoom=room, references=refs, metrics=metrics,
+                screens=quality(refs, metrics), selected=selected, physicalDisposition='HOLD')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    report = inspect(args.root)
+    args.output.write_text(json.dumps(report, indent=2, allow_nan=False)+'\n', encoding='utf-8')
+    print(report['screens'], report['decay'])
+    need(report['screens']['referenceWithinGate'] and report['screens']['regionalWithinGate'],
+         'selected numerical screen')

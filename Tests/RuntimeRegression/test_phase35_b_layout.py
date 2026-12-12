@@ -166,7 +166,10 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         for token in ('PreparedJetBlock(net,jets,groups)', 'B05CaptureRealJetIdentity(immutable,pressureBefore,jets)',
                       'input.Rhs=sourceRhs(Pressure.Read)', 'rateProposals==7', 'B05RateDefectLimit',
                       'RequirePreparedAffineTerminal(net,result,serial,pressureBefore,beta,effectiveRhs)',
-                      'int recordSweeps=iterations;', 'immediateTrace==null || (passiveNoDuctBasis',
+                      'int recordSweeps=iterations;', 'immediateTrace==null || (!dispatch.ObserveRegression',
+                      'immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate',
+                      '!dispatch.FanCandidate && jets==null :', 'passiveNoDuctBasis && groups==null',
+                      'immediateR01 && immediateTrace.Completed>0 ? GuardedPortBlock.SeedPolicy.WorkingOnly',
                       '!dispatch.FanCandidate && jets==null',
                       'PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted)'):
             self.assertIn(token, tx)

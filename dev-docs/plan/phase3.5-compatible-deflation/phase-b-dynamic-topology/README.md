@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| How does Immediate respond to three live R01 starts? | [187](187-b10-immediate-r01-native.md) | Signed decay, transport and physical HOLD |
 | Does Immediate need preliminary coarse correction? | [186](186-b10-immediate-r01-entry.md) | Paired frozen R01 seed and working limits |
 | What reached the grilles and what blocks high seeds? | [185](185-b10-immediate-transport.md) | Selected content and R01 seed evidence |
 | Which schedule enters integration? | [184](184-b10-immediate.md) | [Historical Predictor](181-b10-predictor-integration.md) and [Native comparison](183-b10-native-predictor.md) |

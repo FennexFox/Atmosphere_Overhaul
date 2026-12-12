@@ -155,11 +155,7 @@ internal sealed partial class GridOnlyGmres
     // Every block recomputes the true residual from the rounded float pressure,
     // then applies pressure and affine-flow guards before continuing.
     internal Correction Correct(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
-        int budget, int restart = 12
-#if AO_B10_SEED_REPLAY
-        , bool inspectDetachedSeed = false
-#endif
-        )
+        int budget, int restart = 12, GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
     {
         epoch.RequireCurrent(lease, input, topology);
         Need(budget > 0 && budget <= 36 && restart > 0 && restart <= (symmetricResponse == null ? 12 : 36), "Krylov budget/restart bounds");
@@ -177,17 +173,15 @@ internal sealed partial class GridOnlyGmres
         Need(input.InitialFlow != null && input.InitialFlow.Length == flow.Length, "flow shape");
         for (int g = 0; g < flow.Length; g++)
             Need(input.InitialFlow[g] == flow[g], "initial affine flow mismatch at port=" + g);
-#if AO_B10_SEED_REPLAY
-        // Frozen R01 experiment only. The first stored correction and all
-        // subsequent iterates still have to clear the original working guards.
-        if (inspectDetachedSeed)
+        // Only the detached entry may inspect a high seed. Every stored
+        // correction still goes through the ordinary GuardCheckpoint.
+        if (entry != GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
-            Need(budget == 6 && restart == 12 && symmetricResponse == null, "seed diagnostic scope");
-            Need(GuardedPortBlock.RequireAffineSeed(GuardView(input, stored, flow), true, input.FlowLimitQ == 40)
-                == GuardedPortBlock.SeedDisposition.CoarseSeedOnly, "expected out-of-work seed");
+            Need(budget == 6 && restart == 12 && symmetricResponse == null, "detached seed scope");
+            Need(DynamicGuardedSolve.SelectInitialCoarse(input, topology, entry, out _),
+                "expected out-of-work seed");
         }
         else
-#endif
             GuardCheckpoint(input, stored, flow);
 
         var x = scratch.X;

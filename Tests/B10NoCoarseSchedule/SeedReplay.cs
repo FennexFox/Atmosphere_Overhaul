@@ -64,6 +64,38 @@ internal static class SeedReplay
         Need(adopted.Max(Math.Abs)/a.FPerQ==first.InitialMaxQ &&
              initialized.Max(v=>Math.Abs((double)v))*a.PaPerUnit==first.InitialMaxPa, "initial checkpoint");
 
+        var policy=high ? Block.SeedPolicy.HighInitialCoarse : Block.SeedPolicy.InitialCoarse;
+        // A high raw input never grants flow publication or a second relaxed
+        // window. Force the first stored correction over a tighter test limit.
+        void ExpectRejection(Block.SeedPolicy entry,Block.SeedQuantity quantity)
+        {
+            var original=(float[])a.Pressure.Clone();
+            var originalFlow=(double[])a.InitialFlow.Clone();
+            int updates=0;
+            try
+            {
+                DynamicGuardedSolve.RunImmediate(a,topology,u=>updates++,Evaluate,entry:entry);
+                throw new InvalidDataException("Immediate accepted an out-of-domain state");
+            }
+            catch(Block.SeedEnvelopeException e)
+            {
+                Need(e.Quantity==quantity && updates==0 && a.Pressure.SequenceEqual(original) &&
+                     a.InitialFlow.SequenceEqual(originalFlow),"rejection mutated the seed or reached Choke");
+            }
+        }
+        ExpectRejection(Block.SeedPolicy.WorkingOnly,high ? Block.SeedQuantity.PressurePa : Block.SeedQuantity.FlowQ);
+        if(high)
+            ExpectRejection(Block.SeedPolicy.InitialCoarse,Block.SeedQuantity.PressurePa);
+        else
+        {
+            double limit=a.FlowLimitQ;
+            a.FlowLimitQ=1d;
+            try { ExpectRejection(policy,Block.SeedQuantity.FlowQ); }
+            finally { a.FlowLimitQ=limit; }
+        }
+        var rawIntegrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate,entry:policy);
+        Need(rawIntegrated.FinalEpoch==1 && rawIntegrated.FactorBuilds==1 && rawIntegrated.Final.Sweeps==7 &&
+             rawIntegrated.Windows.All(w=>!w.Solve.InitialCoarseApplied),"direct integration");
         a.Pressure=initialized;
         a.InitialFlow=adopted;
         var integrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate);
@@ -86,7 +118,7 @@ internal static class SeedReplay
                 reusableScratch:new GridOnlyGmres.Scratch(start.Length));
             for(int i=0;i<7;i++)
             {
-                var corrected=solver.Correct(a,topology,i<5?6:3,inspectDetachedSeed:!coarse && i==0);
+                var corrected=solver.Correct(a,topology,i<5?6:3,entry:!coarse && i==0 ? policy : Block.SeedPolicy.WorkingOnly);
                 var check=corrected.Checkpoints.Single();
                 var independent=new double[2];
                 Evaluate(a.Pressure,independent);
@@ -101,10 +133,9 @@ internal static class SeedReplay
                 a.Evaluate=Evaluate;
                 var sweep=Block.SolveAffine(a);
                 var frame=sweep.Frames.Single();
-                if(coarse)
                 {
                     timer.Stop();
-                    var expected=integrated.Windows[i].Solve;
+                    var expected=(coarse ? integrated : rawIntegrated).Windows[i].Solve;
                     Need(expected.Pressure.SequenceEqual(sweep.Pressure) && expected.Flow.SequenceEqual(sweep.Flow)
                          && expected.Frames.Single().CoarseSkippedEnergy==frame.CoarseSkippedEnergy,"schedule mismatch");
                     timer.Start();

@@ -358,8 +358,11 @@ namespace AtmosphereOverhaul.Simulation
                 var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
-                PreparationNeed(immediateTrace==null || (passiveNoDuctBasis && groups==null && !dispatch.ObserveRegression &&
-                    iterations==24 && !captureWindows && !stagedNoCoarse),"immediate no-coarse support unavailable");
+                bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
+                PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
+                    (immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate &&
+                        !dispatch.FanCandidate && jets==null :
+                        passiveNoDuctBasis && groups==null)),"immediate support unavailable");
                 PreparationNeed(!stagedNoCoarse || (passiveNoDuctBasis && groups==null && !dispatch.ObserveRegression),"staged no-coarse support unavailable");
                 var extraBlock=jetBlock?PreparedJetBlock(net,jets,groups):openBoundary?PreparedOpenBoundaryBlock(net,groups):null;
                 observeSupport?.Invoke(basis,atmospheric,groups);
@@ -382,8 +385,16 @@ namespace AtmosphereOverhaul.Simulation
                     };
                     input.Rhs=sourceRhs(Pressure.Read);
                 }
+                // Later cycles must already satisfy the working envelope.
+                var entry=immediateR01 && immediateTrace.Completed>0 ? GuardedPortBlock.SeedPolicy.WorkingOnly : dispatch.SeedPolicy;
+                double rawPa=0,rawQ=0;
+                if(immediateR01)
+                {
+                    foreach(float v in input.Pressure) rawPa=Math.Max(rawPa,Math.Abs((double)v)*net.PaPerUnit);
+                    foreach(double v in net.Fs) rawQ=Math.Max(rawQ,Math.Abs(v)/net.FPerQ);
+                }
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
-                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,dispatch.SeedPolicy,passiveNoDuctBasis,
+                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace);
                 require();
                 int recordSweeps=iterations;
@@ -461,6 +472,24 @@ namespace AtmosphereOverhaul.Simulation
                     immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         ",\"numericalSchedule\":\"ImmediateGmres\",\"factorBuilds\":{0},\"krylovSteps\":{1},\"fullProducts\":{2},\"gridSolves\":{3},\"projectionProducts\":{4}",
                         work.FactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);
+                    if(immediateR01)
+                    {
+                        int skips=0;
+                        foreach(var window in work.Windows)
+                            foreach(var frame in window.Solve.Frames) if(frame.CoarseSkippedEnergy) skips++;
+                        var culture=System.Globalization.CultureInfo.InvariantCulture;
+                        immediateTrace.ImmediateWork+=",\"epoch\":"+work.FinalEpoch+",\"coarseSkips\":"+skips+",\"ports\":[";
+                        for(int g=0;g<net.Grilles.Length;g++)
+                        {
+                            int cell=net.Grilles[g].Port;
+                            if(g>0) immediateTrace.ImmediateWork+=",";
+                            immediateTrace.ImmediateWork+=string.Format(culture,
+                                "{{\"cell\":{0},\"initialPa\":{1:R},\"terminalPa\":{2:R},\"exactQ\":{3:R},\"recordedQ\":{4:R}}}",
+                                cell,(double)pn[cell]*net.PaPerUnit,(double)work.Final.Pressure[cell]*net.PaPerUnit,
+                                exact[g]/net.FPerQ,net.FRecorded[g]/net.FPerQ);
+                        }
+                        immediateTrace.ImmediateWork+="]";
+                    }
                 }
 #endif
                 LastIndependentDuctGroups=basis==null?0:basis.Groups.Length;
@@ -472,9 +501,9 @@ namespace AtmosphereOverhaul.Simulation
                     var first=result.Solve.Windows[0].Solve;
                     var culture=System.Globalization.CultureInfo.InvariantCulture;
                     LastIndependentSeedObservation=string.Join(",",new[]{
-                        dispatch.SeedPolicy.ToString(),first.InitialCoarseApplied?"1":"0",
-                        (first.InitialCoarseApplied?first.SeedMaxPa:first.InitialMaxPa).ToString("R",culture),
-                        (first.InitialCoarseApplied?first.SeedMaxQ:first.InitialMaxQ).ToString("R",culture),
+                        (immediateR01?"ImmediateDetached":dispatch.SeedPolicy.ToString()),first.InitialCoarseApplied?"1":"0",
+                        (immediateR01?rawPa:first.InitialCoarseApplied?first.SeedMaxPa:first.InitialMaxPa).ToString("R",culture),
+                        (immediateR01?rawQ:first.InitialCoarseApplied?first.SeedMaxQ:first.InitialMaxQ).ToString("R",culture),
                         first.InitialMaxPa.ToString("R",culture),first.InitialMaxQ.ToString("R",culture),
                         dispatch.PressureLimitPa.ToString("R",culture),dispatch.ScratchLimitQ.ToString("R",culture),
                         dispatch.RecordLimitQ.ToString("R",culture),corrections.ToString(culture)
