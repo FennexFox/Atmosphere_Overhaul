@@ -8,6 +8,49 @@ using AtmosphereOverhaul.Simulation;
 // affine operator A + S Y S^T, including nonsymmetric Y and repeated port cells.
 internal sealed class GridOnlyGmres
 {
+    // One synchronous solve lane may share these buffers across factor rebuilds.
+    // The operator-dependent factor arrays remain owned by each factor instance.
+    internal sealed class Scratch
+    {
+        private readonly int length;
+        private int capacity;
+        private double[][] basis = Array.Empty<double[]>();
+        internal readonly float[] Stored;
+        internal readonly double[] X, Work;
+        internal double[,] Hessenberg;
+        internal double[] Cosine, Sine, G, Y;
+
+        internal Scratch(int length)
+        {
+            Need(length > 0, "scratch grid length");
+            this.length = length;
+            Stored = new float[length];
+            X = new double[length];
+            Work = new double[length];
+        }
+
+        internal bool Fits(int requestedLength) => length == requestedLength;
+
+        internal void EnsureKrylovCapacity(int steps)
+        {
+            Need(steps > 0 && steps <= 12, "scratch restart bound");
+            if (capacity >= steps) return;
+            var next = new double[steps + 1][];
+            Array.Copy(basis, next, basis.Length);
+            for (int i = basis.Length; i < next.Length; i++) next[i] = new double[length];
+            basis = next;
+            Hessenberg = new double[steps + 1, steps];
+            Cosine = new double[steps];
+            Sine = new double[steps];
+            G = new double[steps + 1];
+            Y = new double[steps];
+            capacity = steps;
+        }
+
+        internal double[][] Vectors => basis;
+        internal double[] Basis(int index) => basis[index];
+    }
+
     internal sealed class Checkpoint
     {
         public int KrylovSteps;
@@ -27,9 +70,11 @@ internal sealed class GridOnlyGmres
     private readonly int[] cells;
     private readonly double[] diagonal, pivot, left, down;
     private readonly DynamicOperatorEpoch.Lease lease;
+    private readonly Scratch reusableScratch;
 
     private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
-        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse)
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse,
+        Scratch reusableScratch)
     {
         this.epoch = epoch;
         width = a.Width;
@@ -39,6 +84,8 @@ internal sealed class GridOnlyGmres
         ValidateGrid(a);
 
         int n = checked(a.Width * a.Height);
+        Need(reusableScratch == null || reusableScratch.Fits(n), "scratch grid shape mismatch");
+        this.reusableScratch = reusableScratch;
         cells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
         Need(cells.Length > 0, "empty active grid");
         diagonal = new double[n];
@@ -72,10 +119,11 @@ internal sealed class GridOnlyGmres
             && c % a.Width < a.Width - 1 && a.Mask[c] > 0f;
 
     internal static GridOnlyGmres Create(GuardedPortBlock.Input input, DynamicOperatorEpoch epoch,
-        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true, bool sparse = true)
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true,
+        bool sparse = true, Scratch reusableScratch = null)
     {
         Need(input != null && epoch != null && lease != null && topology != null, "missing factor input/epoch");
-        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse);
+        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse, reusableScratch);
     }
 
     // A fixed work budget is split into restart blocks of at most 12 steps.
@@ -89,7 +137,11 @@ internal sealed class GridOnlyGmres
         GuardedPortBlock.RequireAffineResourceBudget(input);
         // The lease covers grid coefficients and support. The current pressure is checked below.
 
-        float[] stored = (float[])input.Pressure.Clone();
+        int n = checked(input.Width * input.Height);
+        Scratch scratch = reusableScratch ?? new Scratch(n);
+        Need(scratch.Fits(n), "scratch grid shape mismatch");
+        Array.Copy(input.Pressure, scratch.Stored, n);
+        float[] stored = scratch.Stored;
         for (int c = 0; c < stored.Length; c++)
             if (!IsActive(input, c)) Need(stored[c] == 0f, "fixed pressure changed");
         double[] flow = EvaluateFlow(input, stored);
@@ -98,15 +150,17 @@ internal sealed class GridOnlyGmres
             Need(input.InitialFlow[g] == flow[g], "initial affine flow mismatch at port=" + g);
         GuardCheckpoint(input, stored, flow);
 
-        int n = checked(input.Width * input.Height);
-        var x = Array.ConvertAll(stored, v => (double)v);
+        var x = scratch.X;
+        for (int c = 0; c < n; c++) x[c] = stored[c];
         var result = new Correction();
-        var work = new double[n];
+        var work = scratch.Work;
         int steps = 0;
         while (steps < budget)
         {
             int cycle = Math.Min(restart, budget - steps);
-            var r = new double[n];
+            scratch.EnsureKrylovCapacity(cycle);
+            var r = scratch.Basis(0);
+            Array.Clear(r);
             Apply(input, x, work);
             result.MatrixProducts++;
             foreach (int c in cells)
@@ -119,12 +173,11 @@ internal sealed class GridOnlyGmres
             Need(Finite(beta), "nonfinite preconditioned residual");
             foreach (int c in cells) r[c] /= beta;
 
-            var basis = new double[cycle + 1][];
-            basis[0] = r;
-            var h = new double[cycle + 1, cycle];
-            var cosine = new double[cycle];
-            var sine = new double[cycle];
-            var gvec = new double[cycle + 1];
+            var basis = scratch.Vectors;
+            var h = scratch.Hessenberg;
+            var cosine = scratch.Cosine;
+            var sine = scratch.Sine;
+            var gvec = scratch.G;
             gvec[0] = beta;
             int used = 0;
 
@@ -154,7 +207,8 @@ internal sealed class GridOnlyGmres
                 if (!breakdown)
                 {
                     foreach (int c in cells) work[c] /= nextNorm;
-                    basis[j + 1] = (double[])work.Clone();
+                    var next = scratch.Basis(j + 1);
+                    Array.Copy(work, next, n);
                 }
 
                 for (int i = 0; i < j; i++)
@@ -177,7 +231,7 @@ internal sealed class GridOnlyGmres
             }
 
             Need(used > 0, "empty Arnoldi restart");
-            var y = new double[used];
+            var y = scratch.Y;
             for (int i = used - 1; i >= 0; i--)
             {
                 double value = gvec[i];
@@ -202,7 +256,7 @@ internal sealed class GridOnlyGmres
 
         epoch.RequireCurrent(lease, input, topology);
         GuardCheckpoint(input, stored, flow);
-        input.Pressure = stored;
+        input.Pressure = reusableScratch == null ? stored : (float[])stored.Clone();
         input.InitialFlow = flow;
         result.Pressure = (float[])stored.Clone();
         result.Flow = (double[])flow.Clone();

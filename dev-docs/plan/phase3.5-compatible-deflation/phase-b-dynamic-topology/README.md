@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does the pressure branch affect the game? | [178](178-b10-branch-effects.md) and [179](179-b10-scratch-cost.md) | [Historical transport control](29-b03b-native-transport-verification.md) |
 | How do pressure feedback and cost affect solver selection? | [176](176-b10-feedback-branches.md) and [177](177-b10-managed-cost.md) | Original comparison [171](171-b10-general-convergence.md), managed validation [173](173-b10-managed-convergence.md), pinned dynamic archive [174](174-b10-changed-epoch-replay.md) |
 | Which obligations remain after historical controls? | [172](172-b10-duct-mixing-and-remaining-gates.md) | Original scope [163](163-b10-gate-reconciliation.md), owner direction [164](164-b10-owner-approved-convergence-and-gate-plan.md), passive geometry and raw evidence [169](169-b10-original-gate-evidence-reconciliation.md) |
 | Which physical screens apply? | [175](175-b10-physical-screen-audit.md) and [approved dispositions](../03-decisions-and-backlog.md#physical-screen-dispositions) | Threshold origins [64](64-b05c-nozzle-integration-plan.md) [65](65-b05c-real-jet-affine-trial.md) [68](68-b06-r10-affine-candidate.md) [73](73-b06-b-vent-affine.md) [76](76-b06-long-fan-affine.md) [94](94-b09-r01-decay-contract.md) |

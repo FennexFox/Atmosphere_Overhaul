@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using AtmosphereOverhaul.Simulation;
 using Block = AtmosphereOverhaul.Simulation.GuardedPortBlock;
@@ -11,12 +12,22 @@ internal static class ChangedEpochReplay
 {
     private static readonly int[] Ends = { 4, 8, 12, 16, 20, 23, 24 };
 
+    private sealed class TrialResult
+    {
+        internal object Report;
+        internal float[][] Pressure;
+        internal double[][] Flow;
+        internal bool[] CoarseSkipped;
+    }
+
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }
 
     private static T[] Field<T>(JsonElement data, string key) => data.GetProperty(key).Deserialize<T[]>();
+    private static bool BitwiseEqual<T>(T[] a, T[] b) where T : unmanaged
+        => MemoryMarshal.AsBytes(a.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.AsSpan()));
 
     internal static int Run(string path, string output, bool feedback = false, string arm = "balanced36Sor7")
     {
@@ -96,11 +107,15 @@ internal static class ChangedEpochReplay
                     (Ends[i] is 8 or 16 or 24 ? 1 : 0), "SOR24 archived coarse correction mismatch");
         }
 
-        object Trial(string label, int[] steps, bool shorten, bool balance = false)
+        TrialResult Trial(string label, int[] steps, bool shorten, bool balance = false, bool reuseScratch = false)
         {
             var summaries = new List<object>();
+            var pressures = new List<float[]>();
+            var flows = new List<double[]>();
+            var coarseSkips = new List<bool>();
             var epoch = new DynamicOperatorEpoch();
             GridOnlyGmres factor = null;
+            GridOnlyGmres.Scratch sharedScratch = reuseScratch ? new GridOnlyGmres.Scratch(mask.Length) : null;
             float[] p = nativeIn[0];
             double[] flow = initialFlow;
             int staleRejections = 0, built = 0, sweeps = 0;
@@ -131,7 +146,8 @@ internal static class ChangedEpochReplay
                     {
                         if (factor == null)
                         {
-                            factor = GridOnlyGmres.Create(input, epoch, epoch.Current, topology, balance);
+                            factor = GridOnlyGmres.Create(input, epoch, epoch.Current, topology,
+                                balance, reusableScratch: sharedScratch);
                             built++;
                         }
                         var correction = factor.Correct(input, topology, steps[i]);
@@ -148,6 +164,9 @@ internal static class ChangedEpochReplay
                     if (coarse) coarseAt.Add(last);
                     p = solved.Pressure;
                     flow = solved.Flow;
+                    pressures.Add((float[])p.Clone());
+                    flows.Add((double[])flow.Clone());
+                    coarseSkips.Add(coarse && solved.Frames[count-1].CoarseSkippedEnergy);
                     if (feedback)
                     {
                         Console.WriteLine(JsonSerializer.Serialize(p));
@@ -166,8 +185,11 @@ internal static class ChangedEpochReplay
                 }
             }
             catch (InvalidOperationException error) { rejection = error.Message; }
-            return new { label, windows=summaries, elapsedMs=timer.Elapsed.TotalMilliseconds, issuedKrylovSteps,
-                built, staleRejections, guardedSweeps=sweeps, coarseAt, rejection };
+            return new TrialResult {
+                Report = new { label, windows=summaries, elapsedMs=timer.Elapsed.TotalMilliseconds, issuedKrylovSteps,
+                    built, staleRejections, guardedSweeps=sweeps, coarseAt, rejection, scratchReuse = reuseScratch },
+                Pressure = pressures.ToArray(), Flow = flows.ToArray(), CoarseSkipped = coarseSkips.ToArray()
+            };
         }
 
         if (feedback)
@@ -178,18 +200,27 @@ internal static class ChangedEpochReplay
                 "predict36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true),
                 _ => throw new ArgumentException("Unknown feedback schedule")
             };
-            File.WriteAllText(output, JsonSerializer.Serialize(adaptive));
+            File.WriteAllText(output, JsonSerializer.Serialize(adaptive.Report));
             return 0;
         }
-        var trials = new[] {
-            Trial("starter36Sor24", new[] { 36, 0, 0, 0, 0, 0, 0 }, false),
-            Trial("windowGmres17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true),
-            Trial("windowGmres36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true),
-            Trial("balanced17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true, true),
-            Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true)
-        };
+        var starter = Trial("starter36Sor24", new[] { 36, 0, 0, 0, 0, 0, 0 }, false);
+        var window17 = Trial("windowGmres17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true);
+        var window36 = Trial("windowGmres36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true);
+        var balanced17 = Trial("balanced17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true, true);
+        var balanced36 = Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true);
+        var balanced36Reuse = Trial("balanced36Sor7ScratchReuse", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true, true);
+        Require(balanced36.Pressure.Length == Ends.Length && balanced36Reuse.Pressure.Length == Ends.Length &&
+                balanced36.Flow.Length == Ends.Length && balanced36Reuse.Flow.Length == Ends.Length,
+                "scratch reuse window count");
+        for (int i = 0; i < Ends.Length; i++)
+            Require(BitwiseEqual(balanced36.Pressure[i], balanced36Reuse.Pressure[i]) &&
+                    BitwiseEqual(balanced36.Flow[i], balanced36Reuse.Flow[i]) &&
+                    balanced36.CoarseSkipped[i] == balanced36Reuse.CoarseSkipped[i],
+                    "scratch reuse changed a pressure, flow or coarse decision at window " + Ends[i]);
+        var trials = new[] { starter.Report, window17.Report, window36.Report, balanced17.Report,
+            balanced36.Report, balanced36Reuse.Report };
         File.WriteAllText(output, JsonSerializer.Serialize(new { runId=raw.GetProperty("runId").GetString(),
-            archiveSha=raw.GetProperty("archiveSha").GetString(), baselineMatches=true,
+            archiveSha=raw.GetProperty("archiveSha").GetString(), baselineMatches=true, scratchReuseBitwiseEqual=true,
             baselineElapsedMs=baselineTimer.Elapsed.TotalMilliseconds, trials }));
         return 0;
     }

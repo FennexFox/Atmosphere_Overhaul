@@ -139,7 +139,7 @@ internal static class CostReplay
             CoarseGroups = !coarse ? null : detach ? Array.ConvertAll(a.CoarseGroups, Copy) : a.CoarseGroups
         };
 
-    private static Result Execute(Fixture fixture, bool changed, Schedule schedule)
+    private static Result Execute(Fixture fixture, bool changed, Schedule schedule, bool reuseScratch = false)
     {
         Stamp start = Stamp.Now(), factorTime = default, gmresTime = default, guardTime = default;
         Block.RequireAffineSeed(fixture.Seed, false);
@@ -154,6 +154,7 @@ internal static class CostReplay
         var windows = new Block.Result[Ends.Length];
         var work = new Work();
         GridOnlyGmres factor = null;
+        GridOnlyGmres.Scratch sharedScratch = null;
         int done = 0;
         for (int i = 0; i < Ends.Length; i++)
         {
@@ -167,7 +168,10 @@ internal static class CostReplay
                 if (factor == null)
                 {
                     Stamp beforeFactor = Stamp.Now();
-                    factor = GridOnlyGmres.Create(a, epoch, lease, topology, schedule.Balance, schedule.Sparse);
+                    if (reuseScratch && sharedScratch == null)
+                        sharedScratch = new GridOnlyGmres.Scratch(a.Mask.Length);
+                    factor = GridOnlyGmres.Create(a, epoch, lease, topology,
+                        schedule.Balance, schedule.Sparse, sharedScratch);
                     factorTime += Stamp.Now() - beforeFactor;
                     work.Factors++;
                     work.SetupProducts += factor.SetupProducts;
@@ -324,6 +328,46 @@ internal static class CostReplay
         };
     }
 
+    private static object CompareScratchReuse(Fixture fixture, bool changed, Schedule schedule)
+    {
+        // The paired arms differ only in whether
+        // their managed Krylov scratch lives for one correction or the full run.
+        var freshCheck = Execute(fixture, changed, schedule);
+        var reusedCheck = Execute(fixture, changed, schedule, reuseScratch: true);
+        Validate(fixture, changed, schedule, freshCheck);
+        Validate(fixture, changed, schedule, reusedCheck);
+        for (int w = 0; w < Ends.Length; w++)
+            RequireEquivalent(freshCheck.Windows[w], reusedCheck.Windows[w]);
+
+        var results = new[] { new Result[Samples], new Result[Samples] };
+        for (int round = -Warmups; round < Samples; round++)
+            for (int offset = 0; offset < 2; offset++)
+            {
+                int arm = (round + Warmups + offset) % 2;
+                var result = Execute(fixture, changed, schedule, reuseScratch: arm == 1);
+                if (round >= 0)
+                    results[arm][round] = result with { Windows = null, Final = null, Work = null };
+            }
+
+        long[] freshBytes = results[0].Select(r => r.Total.Bytes).Order().ToArray();
+        long[] reusedBytes = results[1].Select(r => r.Total.Bytes).Order().ToArray();
+        return new {
+            schedule = schedule.Name,
+            windowsBitwiseEqual = true,
+            freshPerCorrection = new {
+                total = Summarize(results[0], r => r.Total),
+                factor = Summarize(results[0], r => r.Factor),
+                gmres = Summarize(results[0], r => r.Gmres)
+            },
+            sharedAcrossWindowsAndEpochs = new {
+                total = Summarize(results[1], r => r.Total),
+                factor = Summarize(results[1], r => r.Factor),
+                gmres = Summarize(results[1], r => r.Gmres)
+            },
+            medianTotalAllocatedBytesSaved = freshBytes[Samples / 2] - reusedBytes[Samples / 2]
+        };
+    }
+
     private static object Compare(Fixture fixture, bool changed)
     {
         var checks = Schedules.Select(schedule => Execute(fixture, changed, schedule)).ToArray();
@@ -347,6 +391,8 @@ internal static class CostReplay
         return new {
             scenario = changed ? "sixArchivedChanges" : "fixedFirstOperator",
             baselineMatchesSource = true, denseSparseBitwiseWindows = true,
+            scratchReuse = CompareScratchReuse(fixture, changed, Schedules[3]),
+            predictorReuse = CompareScratchReuse(fixture, changed, Schedules[4]),
             schedules = Schedules.Select((schedule, i) => new {
                 schedule.Name, stepsByWindow = schedule.Steps, work = work[i],
                 total = Summarize(results[i], r => r.Total), ownershipAndBarriers = Summarize(results[i], r => r.Barriers),

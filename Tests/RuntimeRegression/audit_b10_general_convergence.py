@@ -255,12 +255,14 @@ def compare(label, a, managed=False):
         check_scores(replay["scores"])
         record_limit = 4 if scene == "Default" else 6
         need(max(abs(flow(stored))) <= record_limit, "terminal magnitude")
-        if replay["distributed"]:
-            arm = replay["distributed"]
+        for key, sweeps in (("distributed",7),("predictor",10)):
+            arm = replay[key]
+            if not arm:
+                continue
             short = np.asarray(arm.pop("pressure"),np.float32)[c].astype(float)
             need(np.allclose(flow(short),np.asarray(arm["flow"])/fq,atol=1e-10,rtol=1e-10), "short flow")
             if arm["rejection"] is None:
-                need(arm["sweeps"] == 7, "short schedule coverage")
+                need(arm["sweeps"] == sweeps and arm["steps"]==36, "short schedule coverage")
                 arm["scores"] = score(short)
                 check_scores(arm["scores"])
                 need(max(abs(flow(short))) <= record_limit, "guarded terminal magnitude")

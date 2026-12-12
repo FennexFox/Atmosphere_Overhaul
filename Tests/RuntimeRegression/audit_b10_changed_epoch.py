@@ -140,25 +140,94 @@ def direct_path(data, inputs, state, endpoints):
                             flowQ=((np.asarray(a["f0"])+y@direct[ports])/a["fPerQ"]).tolist(),
                             pressureSha=hashlib.sha256(p.tobytes()).hexdigest()))
         if all(state[k] == after[k] for k in state):
-            endpoints.append(p.astype(float)*header["pa"])
+            endpoints.append((p, state))
             return dict(stationary=True, history=history, faces=face_probe(inputs,state,p))
         state = after
     return dict(stationary=False, history=history)
 
 
-def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None):
+def component_header(inputs):
+    h, state, x, z, t = inputs[0]
+    wire = bytearray(struct.pack("<iii6f", h["width"], h["height"], h["encStamp"],
+                                *(h[k] for k in ("ambient","discharge","h","dt","toPa","k"))))
+    for v in (h["mask"], h["roof"], h["bx"], h["bz"], h["bs"], state["rhs"], x, z, t):
+        wire.extend(v.tobytes())
+    wire.extend(np.asarray(h["enc"], dtype="<i4").tobytes())
+    wire.extend(h["holes"])
+    return wire
+
+
+def component_effects(inputs, engine, pressure, state, native=()):
+    h = inputs[0][0]
+    wire = component_header(inputs)
+    wire.extend(struct.pack("<2i2d4d", *h["ports"], h["pa"], h["fq"], *h["Y"]))
+    wire.extend(h["pn"].tobytes())
+    wire.extend(pressure.tobytes())
+    for key in ("X","Z","beta","mx","mz","ms"):
+        wire.extend(state[key].tobytes())
+    wire.append(bool(native))
+    for values in native:
+        wire.extend(values.tobytes())
+    dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
+    run = subprocess.run(["dotnet",str(dll),"--effects",*engine], input=wire, check=True, stdout=subprocess.PIPE)
+    from screen_b03b_pretransport import HOLD
+    result = json.loads(run.stdout)
+    expected = np.reshape(h["Y"],(2,2)) @ np.asarray(pressure,dtype=float)[h["ports"]]/h["fq"]
+    need(result["substeps"]==1 and np.allclose(result["q"],expected,rtol=1e-12,atol=1e-12),
+         "component flow identity")
+    v, out = result["volume"]
+    need(v>0 and v==-out and result["outlet"][0]==0,"passive transfer")
+    mixed = (HOLD*result["nodeT"]+v*result["inletT"])/(HOLD+v)
+    need(abs(result["outlet"][1]-mixed*v)<1e-12,"one-key outlet content")
+    return result
+
+
+def transport_control(root, engine):
+    """Positive control with its own 0029 pressure, velocity and accepted fields."""
+    from inspect_b03b_transport import canonical, REFERENCE, wire, before_advection
+    from inspect_b03b_observation import Reader, read_header, read_state
+    from inspect_b03b_candidate import read_event
+    rid = "20261208_104455_551_91b1e62c9482446db4113d5c8127f019"
+    mid = "e0684e99-1dd0-46cd-a4b2-3bfbf25978bf"
+    raw = (root/"b03b-candidate.bin").read_bytes()
+    need(canonical(raw,rid,mid,True)==REFERENCE["RhsOnly"],"0029 canonical control")
+    r = Reader(raw)
+    h = read_header(r,candidate=True)
+    n = h["n"]
+    need(r.i32()==1 and len(r.ints(4096))==35,"0029 coarse group")
+    state = read_state(r,n)
+    r.vec("f",n)
+    r.vec("d",2)
+    for end in (4,8,12,16,20,23):
+        _,state,_ = read_event(r,h,state,end,False)
+    pos = r.f.tell()
+    p,_,_ = read_event(r,h,state,24,True)
+    r.f.seek(pos+6)
+    need(r.vec("f",n)==p,"0029 terminal")
+    inputs = [(h,state,r.vec("f",n),r.vec("f",n),r.vec("f",n))]
+    final = (root/"b03b-transport-final.bin").read_bytes()
+    before = (root/"b03b-transport-before.bin").read_bytes()
+    need(hashlib.sha256(final).hexdigest()=="5bf5aad45ae6271ee572a00dd5ef7f5137de23b1b90c9a525fff741a9edcc564"
+         and hashlib.sha256(before).hexdigest()=="9e1fb4d2021ca4f22cae54dd52023aea13f29b7831aea0bf2bec65fbf38b1e72",
+         "0029 transport pins")
+    b = before_advection(before,rid,mid)
+    f = wire(final,3,rid,mid)
+    need(f.i32()==n and f.f32()==120,"0029 final shape")
+    f.f32()
+    gauge,mask,x,z,t = [f.vec("f",n) for _ in range(5)]
+    need(mask==h["mask"],"0029 mask")
+    result = component_effects(inputs,engine,p,state,(gauge,x,z,t))
+    need(result["q"]==b["grilleQ"] and result["substeps"]==b["steps"],"0029 finish")
+    return result
+
+
+def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, effects=False):
     """Return the candidate pressure to the verified binary32 choke law."""
     dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
     windows = []
     state = inputs[0][1]
     if engine:
-        h, _, x, z, t = inputs[0]
-        wire = bytearray(struct.pack("<iii6f", h["width"], h["height"], h["encStamp"],
-                                    *(h[k] for k in ("ambient","discharge","h","dt","toPa","k"))))
-        for v in (h["mask"], h["roof"], h["bx"], h["bz"], h["bs"], state["rhs"], x, z, t):
-            wire.extend(v.tobytes())
-        wire.extend(np.asarray(h["enc"], dtype="<i4").tobytes())
-        wire.extend(h["holes"])
+        wire = component_header(inputs)
     with tempfile.TemporaryDirectory() as tmp:
         fixture, output = Path(tmp)/"fixture.json", Path(tmp)/"trial.json"
         fixture.write_text(json.dumps(data,allow_nan=False,default=list),encoding="utf-8")
@@ -201,6 +270,8 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None):
         if engine:
             subprocess.run(["dotnet", str(dll), "--choke-oracle", *engine], input=wire, check=True)
             result["engineSha256"] = hashlib.sha256(engine[0].read_bytes()).hexdigest()
+            if effects:
+                result["effects"] = component_effects(inputs,engine,p,state)
         for w, response in zip(windows,trial["windows"]):
             w["epoch"] = response["epoch"]
             need(w["pressureOut"]==array("f",response["pressureOut"]),"feedback accepted pressure")
@@ -224,15 +295,20 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None):
     return result
 
 
-def compare_feedback(data, inputs, engine=None):
+def compare_feedback(data, inputs, engine=None, effects=False):
     # Test each branch against the independent solution of its own rows.
     # Reset to the original pre-choke state for every arm.
     endpoints = []
     initial = direct_path(data, inputs, inputs[0][1], endpoints)
-    results = [feedback(data,inputs,arm,endpoints,engine) for arm in ("control","balanced36Sor7","predict36Sor10")]
+    results = [feedback(data,inputs,arm,endpoints,engine,effects) for arm in ("control","balanced36Sor7","predict36Sor10")]
+    if effects:
+        need(len(endpoints)==4,"missing stationary endpoint")
+        initial["effects"] = component_effects(inputs,engine,*endpoints[0])
     if len(endpoints) == 4:
-        for p, result in zip(endpoints[1:], results):
-            delta = np.abs(p-endpoints[0])
+        for (p,state), result in zip(endpoints[1:], results):
+            delta = np.abs(p.astype(float)-endpoints[0][0])*inputs[0][0]["pa"]
+            if effects:
+                result["directContinuation"]["effects"] = component_effects(inputs,engine,p,state)
             result["stationaryVsCold"] = dict(maxPa=float(delta.max()), cell=int(delta.argmax()),
                                               differentCells=int(np.count_nonzero(delta)))
     return dict(initialDirect=initial, arms=results)
@@ -247,13 +323,22 @@ if __name__ == '__main__':
     parser.add_argument('--feedback-output', type=Path)
     parser.add_argument('--compare-feedback', type=Path)
     parser.add_argument('--engine', type=Path, nargs=2, metavar=('AO_DLL','GAME_DIR'))
+    parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--transport-control',type=Path)
     args = parser.parse_args()
+    if args.effects and not args.engine:
+        parser.error("--effects requires --engine")
+    if args.transport_control and not args.effects:
+        parser.error("--transport-control requires --effects")
     if args.engine and not args.compare_feedback:
         parser.error("--engine requires --compare-feedback")
     inputs = [] if args.feedback_output or args.compare_feedback else None
     data = archived_windows(args.archive, inputs)
     if args.compare_feedback:
-        args.compare_feedback.write_text(json.dumps(compare_feedback(data,inputs,args.engine),allow_nan=False,indent=2),encoding="utf-8")
+        report = compare_feedback(data,inputs,args.engine,args.effects)
+        if args.transport_control:
+            report["nativeControl"] = transport_control(args.transport_control,args.engine)
+        args.compare_feedback.write_text(json.dumps(report,allow_nan=False,indent=2),encoding="utf-8")
     if args.feedback_output:
         args.feedback_output.write_text(json.dumps(feedback(data,inputs),allow_nan=False,indent=2),encoding="utf-8")
     if args.fixture:

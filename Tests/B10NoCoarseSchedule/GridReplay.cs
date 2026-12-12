@@ -62,7 +62,7 @@ internal static class GridReplay
             if (!Same(result.Pressure, dense.Pressure) || !Same(result.Flow, dense.Flow))
                 throw new InvalidDataException("Projection support changed the correction.");
         }
-        object distributed = null;
+        object distributed = null, predictor = null;
         if (raw.TryGetProperty("omega", out var omega))
         {
             a.Pressure = initial;
@@ -76,27 +76,40 @@ internal static class GridReplay
                     for (int h = 0; h < ports.Length; h++) flow[g] += y[g,h]*pressure[ports[h]];
                 }
             };
-            epoch.Observe(a, topology);
-            factor = GridOnlyGmres.Create(a, epoch, epoch.Current, topology);
-            int sweeps = 0;
-            string rejection = null;
-            timer.Restart();
-            try
+            object Schedule(int[] counts)
             {
-                foreach (int count in new[] { 6, 6, 6, 6, 6, 3, 3 })
+                a.Pressure = initial;
+                a.InitialFlow = initialFlow;
+                epoch.Observe(a, topology);
+                var scratch = new GridOnlyGmres.Scratch(initial.Length);
+                var solver = GridOnlyGmres.Create(a, epoch, epoch.Current, topology, reusableScratch:scratch);
+                int sweeps = 0, steps = 0;
+                string rejection = null;
+                timer.Restart();
+                try
                 {
-                    factor.Correct(a, topology, count);
-                    var guarded = GuardedPortBlock.SolveAffine(a);
-                    a.Pressure = guarded.Pressure;
-                    a.InitialFlow = guarded.Flow;
-                    sweeps++;
+                    foreach (int count in counts)
+                    {
+                        if (count > 0)
+                        {
+                            var correction = solver.Correct(a, topology, count);
+                            steps += correction.Checkpoints.LastOrDefault()?.KrylovSteps ?? 0;
+                        }
+                        a.Sweeps = count == 0 ? 4 : 1;
+                        var guarded = GuardedPortBlock.SolveAffine(a);
+                        a.Pressure = guarded.Pressure;
+                        a.InitialFlow = guarded.Flow;
+                        sweeps += guarded.Frames.Count;
+                    }
                 }
+                catch (InvalidOperationException error) { rejection = error.Message; }
+                return new { sweeps, steps, rejection, pressure = a.Pressure, flow = a.InitialFlow,
+                    elapsedMs = timer.Elapsed.TotalMilliseconds };
             }
-            catch (InvalidOperationException error) { rejection = error.Message; }
-            distributed = new { sweeps, rejection, pressure = a.Pressure, flow = a.InitialFlow,
-                elapsedMs = timer.Elapsed.TotalMilliseconds };
+            distributed = Schedule(new[] { 6, 6, 6, 6, 6, 3, 3 });
+            predictor = Schedule(new[] { 0, 6, 6, 6, 6, 6, 6 });
         }
-        File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed },
+        File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed, predictor },
             new JsonSerializerOptions { IncludeFields = true }));
         return 0;
     }
