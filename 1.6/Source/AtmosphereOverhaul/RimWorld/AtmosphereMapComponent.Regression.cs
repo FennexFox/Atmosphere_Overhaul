@@ -193,7 +193,7 @@ namespace AtmosphereOverhaul.RimWorld
             File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-wall-ledger.csv"), rows.ToString());
         }
         // Separate source-stage owner: the existing wall and duct accounting
-        // authorities remain restricted to SelectedOrdinaryV1 R10.
+        // authorities remain restricted to authenticated SelectedOrdinaryV1 runs.
         internal static AtmosphereMapComponent B10SourceAuditOwner(LocalAtmosphereEngine candidate)
         {
             var owner = regressionOwner;
@@ -390,12 +390,14 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             B07bNeed(immediateFault=="" || (immediate && (immediateFault=="AfterUpdate" || immediateFault=="AfterRecord")),
                 "invalid immediate fault");
-            B07bNeed(stagedRequest == "" || stagedRequest == "Off" || ((stagedNoCoarse || immediate) && directNoCoarseLow && !ordinaryAccounting && request == "Off"), "staged schedule requires exact low-seed ordinary no-coarse");
+            bool immediateAccounting=immediate && directNoCoarseLow && immediateFault=="";
+            B07bNeed(stagedRequest == "" || stagedRequest == "Off" || ((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting) && request == "Off"), "staged schedule requires exact low-seed ordinary no-coarse");
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
                 && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
-            B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect" && fixtureScenario=="R10"
-                && autoFixture.Name=="C" && autoFixture.DuctPressurePa==200 && !tracer && !b05.IsAffine
-                && solver==ExperimentalDuctSolverMode.RhsOnly), "ordinary accounting requires exact R10 direct witness");
+            B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
+                && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
+                && autoFixture.Name=="C" && !tracer && !b05.IsAffine
+                && solver==ExperimentalDuctSolverMode.RhsOnly), "ordinary accounting requires exact R10 or Immediate 20 Pa direct witness");
             bool ordinaryFault = cycleFault == "OrdinaryAfterQueue" || cycleFault == "OrdinaryAfterDrain" || cycleFault == "OrdinaryNominal" || unsupported || direct;
             B07bNeed(cycleFault == "" || cycleFault == "None" ||
                 (request == "PreTickV1" && (cycleFault == "AfterQueue" || cycleFault == "AfterDrain")) ||

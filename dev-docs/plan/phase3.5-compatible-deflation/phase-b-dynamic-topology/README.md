@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What reached the grilles and what blocks high seeds? | [185](185-b10-immediate-transport.md) | Selected content and R01 seed evidence |
 | Which schedule enters integration? | [184](184-b10-immediate.md) | [Historical Predictor](181-b10-predictor-integration.md) and [Native comparison](183-b10-native-predictor.md) |
 | Is restoring symmetry for PCG worth it? | [180](180-b10-pcg-decision.md) | [Original roundoff decision](54-b04d-bounded-response-roundoff.md), [feedback and accepted effects](178-b10-branch-effects.md) |
 | Does the pressure branch affect the game? | [178](178-b10-branch-effects.md) and [179](179-b10-scratch-cost.md) | [Historical transport control](29-b03b-native-transport-verification.md) |

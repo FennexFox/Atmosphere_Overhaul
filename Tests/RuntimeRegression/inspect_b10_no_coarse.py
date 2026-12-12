@@ -59,16 +59,29 @@ def admitted_seed(duct, lobe):
     return (duct, lobe) in ((200, 200), (20, 20))
 
 
+def join_record_flows(records, by_cycle):
+    seen = set()
+    for row in records:
+        key = int(row['cycle']), int(row['cell'])
+        need(key in by_cycle and key not in seen and key[0] > 0 and
+             float(row['standardFlow']) == by_cycle[key][1], 'Record / synchronized grille flow')
+        seen.add(key)
+    need(seen == {key for key in by_cycle if key[0] > 0}, 'Record coverage')
+
+
 def inspect(root):
     result = root / 'result'
     def load(p): return json.loads(p.read_text(encoding='utf-8-sig'))
     launch, run, evidence = load(root/'launcher.json'), load(result/'run.json'), load(result/'evidence.json')
+    accounting = launch.get('b07bAccounting') == 'SelectedOrdinaryV1'
+    need(launch.get('b07bAccounting') == run.get('b07bAccounting') and
+         (not accounting or launch.get('b10Schedule') == 'ImmediateGmres'), 'accounting scope')
     need(launch['fixture']=='C' and launch['scenario']==run['scenario']==SCENARIO
          and launch['solver']==run['solver']=='RhsOnly' and launch['profile']==run['profile']=='Off'
          and launch['baseSaveSha256'].lower()=='66b7e4f32d1ccbb551b5ee71f099701c84c7a99950fea5e7654b037592af0b5d'
          and admitted_seed(launch['ductPressurePa'], launch['lobePressureDifferencePa'])
          and launch['b10CycleFault']=='OrdinaryDirect' and not launch['matrixTrace']
-         and not launch.get('b07bPacing') and not launch.get('b07bAccounting') and not launch.get('b05Affine')
+         and not launch.get('b07bPacing') and (accounting or not launch.get('b07bAccounting')) and not launch.get('b05Affine')
          and run['b10DirectAffine'] is True and not run.get('b05Affine') and not run.get('temporalProbe')
          and run['status']=='completed' and run['reason']=='target_reached'
          and run['measurementCompleted']==run['measurementTarget']==launch['measure']==40
@@ -88,6 +101,10 @@ def inspect(root):
         report['numericalSchedule'] = 'ImmediateGmres'
         report['work'] = {k:sum(s[k] for s in evidence['samples']) for k in
                           ('factorBuilds','krylovSteps','fullProducts','gridSolves','projectionProducts','sweeps')}
+    if accounting:
+        from inspect_b10_accounting import inspect as selected
+        report['selected'] = selected(root, evidence, run)
+        join_record_flows(rows(result/'b10-record-flow.csv'), by_cycle)
     refs=[]
     from audit_b04d_reference import reference
     from inspect_b05_candidate import REFERENCE_KEYS, REFERENCE_LIMITS

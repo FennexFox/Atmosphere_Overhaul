@@ -1,5 +1,5 @@
 import unittest
-from inspect_b10_no_coarse import verify, SCENARIO, admitted_seed
+from inspect_b10_no_coarse import verify, SCENARIO, admitted_seed, join_record_flows
 
 
 def fixture():
@@ -32,6 +32,16 @@ class NoCoarseWitnessTests(unittest.TestCase):
         for field,value in [('sweeps',24),('factorBuilds',0),('krylovSteps',37),
                             ('gridSolves',None),('projectionProducts',1),('numericalSchedule','ExistingMap')]:
             with self.assertRaises(ValueError): verify(a,b,[dict(c[0],**{field:value})]+c[1:],True)
+
+    def test_record_join(self):
+        _, by_cycle = verify(*fixture())
+        records = [dict(cycle=c, cell=p, standardFlow=q)
+                   for (c,p),(_,q) in by_cycle.items() if c]
+        join_record_flows(records[::-1], by_cycle)
+        for bad in (records[:-1], records + records[:1],
+                    [dict(records[0], standardFlow=-1)] + records[1:]):
+            with self.assertRaises(ValueError):
+                join_record_flows(bad, by_cycle)
 
     def test_nominal(self):
         report,_=verify(*fixture());self.assertEqual(report['noJointCoarseCycles'],40)

@@ -219,7 +219,10 @@ namespace AtmosphereOverhaul.RimWorld
                         || (autoFixture.DuctPressurePa == 20 && autoFixture.LobePressureDifferencePa == 20))
                     || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 40
                     || regressionJacobiSweeps != 0 || B07bRequest("MATRIX_TRACE") != "0"
-                    || B07bRequest("B07B_PACING") != "Off" || B07bRequest("B07B_ACCOUNTING") != "Off"
+                    || B07bRequest("B07B_PACING") != "Off"
+                    || (B07bRequest("B07B_ACCOUNTING") != "Off" && !(B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1"
+                        && B07bRequest("B10_SCHEDULE") == "ImmediateGmres" && B07bRequest("B10_IMMEDIATE_FAULT") == ""
+                        && autoFixture.DuctPressurePa == 20 && autoFixture.LobePressureDifferencePa == 20))
                     || !string.Equals(B07bRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Open passive fixture requires exact isolated ordinary C v1 replay.");
                 if (fixtureScenario != "Default" && !FixtureInactive && !b05Affine && !b10Direct && !FixtureRealJet && (profile != LocalAtmosphereProfileMode.Off || Environment.GetEnvironmentVariable("AO_REGRESSION_MATRIX_TRACE") != "1" || measure > 40))
