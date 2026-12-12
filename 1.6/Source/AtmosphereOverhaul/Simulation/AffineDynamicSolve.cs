@@ -168,7 +168,7 @@ namespace AtmosphereOverhaul.Simulation
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool predictor=false)
         {
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && !atmosphere.DiscardPortStoreFloorTrial
@@ -188,7 +188,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,predictor:predictor);
         }
 
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
@@ -196,7 +196,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool predictor=false)
         {
             Need(atmosphere!=null,"missing input");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
@@ -209,6 +209,7 @@ namespace AtmosphereOverhaul.Simulation
             var snapshot=response.Capture();
             var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
             Need(layout.Ports.Length>0,"inactive preparation must use separate dispatch");
+            Need(!predictor || (requirePassive && skyComponents==null && atmosphere.AdditionalBlockCells==null),"predictor requires closed passive layout");
             if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents);
             Action require=()=>{
                 requireCurrent();
@@ -259,7 +260,7 @@ namespace AtmosphereOverhaul.Simulation
             require();
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
-            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy,captureWindows,stagedNoCoarse);
+            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy,captureWindows,stagedNoCoarse,predictor);
             var fullFinal=evaluate(result.Final.Pressure,out _);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");

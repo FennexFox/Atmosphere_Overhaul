@@ -5,9 +5,11 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);AO_B10_GMRES</DefineConstants>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../B10NoCoarseSchedule/GeneralizedGmres.cs" Link="GeneralizedGmres.cs" />
     <Compile Include="Cases.cs" />
     <Compile Include="DynamicCases.cs" />
     <Compile Include="SkewCases.cs" />

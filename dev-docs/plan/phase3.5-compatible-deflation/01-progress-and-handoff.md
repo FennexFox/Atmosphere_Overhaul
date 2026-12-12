@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0049 · 2026-12-12**
+**Live snapshot · B10-0050 · 2026-12-12**
 
 Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -23,7 +23,7 @@ Branch `feat/phase35-production-admission`. The five bounded screen dispositions
 
 ## Open work by dependency
 
-- **Integration.** Qualify [181](phase-b-dynamic-topology/181-b10-predictor-integration.md) in bounded RW1.7 dispatch with actual work counters, Record, rollback and accepted transport. Keep SOR24 as reference. PCG comparison closed.
+- **Integration.** [182](phase-b-dynamic-topology/182-b10-passive-predictor.md) passed managed passive full-flow checks with and without coarse groups. Next connect explicit regression selection through Compressible and PassiveAffine in bounded RW1.7 dispatch with actual work counters, Record, rollback and accepted transport. Keep SOR24 as reference. PCG comparison closed.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 

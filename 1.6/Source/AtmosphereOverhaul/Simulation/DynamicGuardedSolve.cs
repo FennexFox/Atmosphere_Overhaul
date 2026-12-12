@@ -117,8 +117,18 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool predictor=false)
         {
+            if(predictor)
+            {
+#if AO_B10_GMRES
+                Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows &&
+                    seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,"predictor schedule conflict");
+                return RunPredictor(source,topology,update,evaluate,fault,timing);
+#else
+                throw new InvalidOperationException("predictor unavailable in this build");
+#endif
+            }
             if(stagedNoCoarse)
             {
                 Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly && !initializeCoarse && !detachedHighSeed,"staged no-coarse seed authority");
@@ -242,14 +252,14 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_GMRES
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunPredictor(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null)
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
                 !source.AllowCertifiedExtendedBacktrack && !source.DiscardPortStoreFloorTrial &&
                 update!=null && evaluate!=null,"predictor requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
-            return RunCore(source,topology,update,evaluate,fault,true,schedule:NumericalSchedule.PredictorGmres);
+            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.PredictorGmres);
         }
 #endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,

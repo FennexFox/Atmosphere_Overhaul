@@ -342,6 +342,24 @@ internal static partial class Cases
             "passive candidate exact terminal / detached pressure");
         Check(result.Solve.Windows.SelectMany(w=>w.Solve.Frames).Count(f=>f.CoarseRows!=null)==3,"passive candidate coarse cadence");
         prep.Require(); prep.Owner.Reject(prep.Lease);
+        var owner=new Preparation(s);
+        int predictorUpdates=0;
+        Func<bool,AffineDynamicSolve.Result> predict=staged=>AffineDynamicSolve.RunPassiveCandidate(a,owner.Lease.Generation,
+            ()=>owner.Response,owner.Require,NativeFlows(s,a.Pressure),u=>predictorUpdates++,owner.Evaluate,
+            allowNoCoarse:true,stagedNoCoarse:staged,predictor:true);
+        foreach(bool coarse in new[]{true,false})
+        {
+            a.CoarseGroups=coarse?groups:null;
+            predictorUpdates=0;
+            if(!coarse) Reject(()=>predict(true),"predictor schedule conflict");
+            var predicted=predict(false);
+            Check(predictorUpdates==6 && predicted.Solve.Final.Sweeps==10 &&
+                predicted.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.PredictorGmres &&
+                predicted.Solve.FactorBuilds>0 && predicted.Solve.KrylovSteps>0,"predictor work");
+            Check(predicted.FullFlow.SequenceEqual(NativeFlows(s,predicted.Solve.Final.Pressure)) &&
+                before.SequenceEqual(a.Pressure),"predictor terminal flow and detached pressure");
+        }
+        owner.Require(); owner.Owner.Reject(owner.Lease);
         var noCoarse=new Preparation(s); a.CoarseGroups=null; int baseUpdates=0;
         var baseResult=AffineDynamicSolve.RunPassiveCandidate(a,noCoarse.Lease.Generation,()=>noCoarse.Response,
             noCoarse.Require,NativeFlows(s,a.Pressure),u=>baseUpdates++,noCoarse.Evaluate,allowNoCoarse:true);
