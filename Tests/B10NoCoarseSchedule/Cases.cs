@@ -19,8 +19,12 @@ internal static class Cases
                 return FixedKrylov.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--grid-replay")
                 return GridReplay.Run(args[1], args[2]);
-            if (args.Length == 3 && args[0] == "--feedback-epoch")
-                return ChangedEpochReplay.Run(args[1], args[2], feedback: true);
+            if (args.Length == 3 && args[0] == "--cost-replay")
+                return CostReplay.Run(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--choke-oracle")
+                return ChokeOracle.Run(args[1], args[2]);
+            if (args.Length is 3 or 4 && args[0] == "--feedback-epoch")
+                return ChangedEpochReplay.Run(args[1], args[2], feedback: true, arm: args.Length == 4 ? args[3] : "balanced36Sor7");
             if (args.Length == 3 && args[0] == "--changed-epoch")
                 return ChangedEpochReplay.Run(args[1], args[2]);
             Need(args.Length==2,"arguments: pinned witness JSON, output JSON");

@@ -18,7 +18,7 @@ internal static class ChangedEpochReplay
 
     private static T[] Field<T>(JsonElement data, string key) => data.GetProperty(key).Deserialize<T[]>();
 
-    internal static int Run(string path, string output, bool feedback = false)
+    internal static int Run(string path, string output, bool feedback = false, string arm = "balanced36Sor7")
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
         var raw = document.RootElement;
@@ -134,10 +134,11 @@ internal static class ChangedEpochReplay
                             factor = GridOnlyGmres.Create(input, epoch, epoch.Current, topology, balance);
                             built++;
                         }
-                        issuedKrylovSteps += steps[i];
-                        factor.Correct(input, topology, steps[i]);
+                        var correction = factor.Correct(input, topology, steps[i]);
+                        if (correction.Checkpoints.Count > 0)
+                            issuedKrylovSteps += correction.Checkpoints[^1].KrylovSteps;
                     }
-                    int count = shorten ? 1 : last - (i == 0 ? 0 : Ends[i-1]);
+                    int count = shorten && steps[i] > 0 ? 1 : last - (i == 0 ? 0 : Ends[i-1]);
                     var guard = Input(i, input.Pressure, input.InitialFlow, count, coarse ? groups : null, Evaluate);
                     var solved = Block.SolveAffine(guard);
                     epoch.RequireCurrent(epoch.Current, input, topology);
@@ -171,7 +172,12 @@ internal static class ChangedEpochReplay
 
         if (feedback)
         {
-            var adaptive = Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true);
+            var adaptive = arm switch {
+                "control" => Trial(arm, new int[7], false),
+                "balanced36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true),
+                "predict36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true),
+                _ => throw new ArgumentException("Unknown feedback schedule")
+            };
             File.WriteAllText(output, JsonSerializer.Serialize(adaptive));
             return 0;
         }

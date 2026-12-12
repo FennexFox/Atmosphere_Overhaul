@@ -19,7 +19,7 @@ internal sealed class GridOnlyGmres
     {
         public float[] Pressure;
         public double[] Flow;
-        public int MatrixProducts, PreconditionerApplications;
+        public int MatrixProducts, ProjectionProducts, PreconditionerApplications;
         public readonly List<Checkpoint> Checkpoints = new();
     }
 
@@ -29,7 +29,7 @@ internal sealed class GridOnlyGmres
     private readonly DynamicOperatorEpoch.Lease lease;
 
     private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
-        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance)
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse)
     {
         this.epoch = epoch;
         width = a.Width;
@@ -59,7 +59,7 @@ internal sealed class GridOnlyGmres
             pivot[c] = Math.Sqrt(p);
         }
         if (balance && a.CoarseGroups != null)
-            coarse = new CoarseProjection(a, this);
+            coarse = new CoarseProjection(a, this, sparse);
     }
 
     private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
@@ -72,10 +72,10 @@ internal sealed class GridOnlyGmres
             && c % a.Width < a.Width - 1 && a.Mask[c] > 0f;
 
     internal static GridOnlyGmres Create(GuardedPortBlock.Input input, DynamicOperatorEpoch epoch,
-        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true)
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true, bool sparse = true)
     {
         Need(input != null && epoch != null && lease != null && topology != null, "missing factor input/epoch");
-        return new GridOnlyGmres(input, epoch, lease, topology, balance);
+        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse);
     }
 
     // A fixed work budget is split into restart blocks of at most 12 steps.
@@ -263,7 +263,12 @@ internal sealed class GridOnlyGmres
     private void Apply(GuardedPortBlock.Input a, double[] x, double[] result)
     {
         Array.Clear(result);
-        foreach (int c in cells)
+        ApplyRows(a, x, result, cells);
+    }
+
+    private void ApplyRows(GuardedPortBlock.Input a, double[] x, double[] result, int[] rows)
+    {
+        foreach (int c in rows)
             result[c] = diagonal[c] * x[c] - (double)a.X[c - 1] * x[c - 1] - (double)a.X[c] * x[c + 1]
                 - (double)a.Z[c - a.Width] * x[c - a.Width] - (double)a.Z[c] * x[c + a.Width];
         for (int g = 0; g < a.Ports.Length; g++)
@@ -273,23 +278,42 @@ internal sealed class GridOnlyGmres
 
     private readonly CoarseProjection coarse;
 
-    // E = Z^T B Z. A bounded dense LU uses the actual response, including
-    // skew. This replay spends two stencil products per application to avoid
-    // storing full-grid response columns. No pressure is published here.
+    internal int ProjectionRows => coarse?.Rows.Length ?? 0;
+    internal int SetupProducts => coarse?.GroupCount ?? 0;
+
+    // BZ is supported on groups, their one-face neighbours and the port
+    // rows. Z^T B needs just the group rows. Use their union for both
+    // products so the original per-row arithmetic and port order are exact.
     private sealed class CoarseProjection
     {
         private readonly int[][] groups;
         private readonly double[,] lu;
         private readonly int[] pivots;
         internal readonly double[] Field, Product;
+        internal readonly int[] Rows;
+        internal int GroupCount => groups.Length;
 
-        internal CoarseProjection(GuardedPortBlock.Input a, GridOnlyGmres solver)
+        internal CoarseProjection(GuardedPortBlock.Input a, GridOnlyGmres solver, bool sparse)
         {
             groups = a.CoarseGroups.Select(g => (int[])g.Clone()).ToArray();
             var used = new HashSet<int>();
             foreach (int[] group in groups)
                 foreach (int cell in group)
                     Need(IsActive(a, cell) && used.Add(cell), "invalid coarse partition");
+            if (sparse)
+            {
+                foreach (int[] group in groups)
+                    foreach (int cell in group)
+                    {
+                        if (IsActive(a, cell - 1)) used.Add(cell - 1);
+                        if (IsActive(a, cell + 1)) used.Add(cell + 1);
+                        if (IsActive(a, cell - a.Width)) used.Add(cell - a.Width);
+                        if (IsActive(a, cell + a.Width)) used.Add(cell + a.Width);
+                    }
+                used.UnionWith(a.Ports);
+                Rows = used.ToArray();
+            }
+            else Rows = solver.cells;
             Field = new double[a.Pressure.Length];
             Product = new double[Field.Length];
             int count = groups.Length;
@@ -297,9 +321,9 @@ internal sealed class GridOnlyGmres
             pivots = new int[count];
             for (int j = 0; j < count; j++)
             {
-                Array.Clear(Field);
                 foreach (int cell in groups[j]) Field[cell] = 1;
-                solver.Apply(a, Field, Product);
+                solver.ApplyRows(a, Field, Product, Rows);
+                foreach (int cell in groups[j]) Field[cell] = 0;
                 for (int i = 0; i < count; i++)
                     foreach (int cell in groups[i]) lu[i,j] += Product[cell];
             }
@@ -350,11 +374,11 @@ internal sealed class GridOnlyGmres
         if (coarse != null)
         {
             q = coarse.Solve(v);
-            Array.Clear(coarse.Field);
+            foreach (int c in coarse.Rows) coarse.Field[c] = 0;
             coarse.Add(coarse.Field, q);
-            Apply(a, coarse.Field, coarse.Product);
-            result.MatrixProducts++;
-            Axpy(v, -1, coarse.Product);
+            ApplyRows(a, coarse.Field, coarse.Product, coarse.Rows);
+            result.ProjectionProducts++;
+            foreach (int c in coarse.Rows) v[c] -= coarse.Product[c];
         }
         foreach (int c in cells)
             v[c] = (v[c] - left[c] * v[c - 1] - down[c] * v[c - width]) / pivot[c];
@@ -365,8 +389,8 @@ internal sealed class GridOnlyGmres
         }
         if (coarse != null)
         {
-            Apply(a, v, coarse.Product);
-            result.MatrixProducts++;
+            ApplyRows(a, v, coarse.Product, coarse.Rows);
+            result.ProjectionProducts++;
             coarse.Add(v, q, coarse.Solve(coarse.Product));
         }
     }

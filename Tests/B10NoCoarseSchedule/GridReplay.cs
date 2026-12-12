@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using AtmosphereOverhaul.Simulation;
 
@@ -50,6 +51,17 @@ internal static class GridReplay
         timer.Restart();
         var result = factor.Correct(a, topology, Read<int>("budget"));
         var solveMs = timer.Elapsed.TotalMilliseconds;
+        if (groups.Length > 0)
+        {
+            a.Pressure = initial;
+            a.InitialFlow = initialFlow;
+            var dense = GridOnlyGmres.Create(a, epoch, epoch.Current, topology, sparse:false)
+                .Correct(a, topology, Read<int>("budget"));
+            static bool Same<T>(T[] a, T[] b) where T : unmanaged =>
+                MemoryMarshal.AsBytes(a.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.AsSpan()));
+            if (!Same(result.Pressure, dense.Pressure) || !Same(result.Flow, dense.Flow))
+                throw new InvalidDataException("Projection support changed the correction.");
+        }
         object distributed = null;
         if (raw.TryGetProperty("omega", out var omega))
         {

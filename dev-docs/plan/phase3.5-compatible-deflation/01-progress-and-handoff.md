@@ -1,8 +1,8 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0045 · 2026-12-12**
+**Live snapshot · B10-0046 · 2026-12-12**
 
-Branch `feat/phase35-production-admission`. Last solver research commit `538c4a5`. The owner subsequently approved the five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions). This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
+Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
 ## Resume
 
@@ -16,14 +16,14 @@ Branch `feat/phase35-production-admission`. Last solver research commit `538c4a5
 | --- | --- |
 | A, E4, C | Bounded A investigations, E4 measurement and frozen passive C complete. Integrated A/B OPEN. Preserve A eligibility, stored-energy and regional checks. |
 | B numerical | Active-port no-coarse structure PASS, general numerical qualification HOLD. ExistingMap and staged failures stand. The specialized 0044 solver passed bounded 20/200 Pa tests. Generalized grid IC-GMRES passed 14 fixed managed comparisons. No new Native candidate run or production selection. [168](phase-b-dynamic-topology/168-b10-fixed-operator-convergence.md) [173](phase-b-dynamic-topology/173-b10-managed-convergence.md) |
-| Dynamic operator | Historical affine control reproduced six changes. Forcing that sequence caused guarded coarse skips. Candidate-pressure replay passed projection screens with **zero** changes. Candidate-driven live epoch coverage OPEN. [174](phase-b-dynamic-topology/174-b10-changed-epoch-replay.md) |
+| Dynamic operator | [176](phase-b-dynamic-topology/176-b10-feedback-branches.md) reproduced six predictor-driven updates and zero immediate updates against the RW1.7 component. Two stationary fields differ by up to 460.81 Pa despite equal terminal flows. [177](phase-b-dynamic-topology/177-b10-managed-cost.md) measured about twice SOR24 cost with six archived changes. Live schedule and production selection OPEN. |
 | R01–R04 | Generalized R01 OPEN. Reuse 600/1600/4000 Pa receipts. R02 has six historical passive controls (600 cycles). Independent two- and three-room qualification OPEN. Paced R03/R04 coverage accepted within its recorded scope. [169](phase-b-dynamic-topology/169-b10-original-gate-evidence-reconciliation.md) [175](phase-b-dynamic-topology/175-b10-physical-screen-audit.md) |
 | Physical quality and selected accounting | Partial, overall HOLD. R10 wall and temperature-source contributions and Jet grille writes measured. Local mixing, incoming-air history, material unmatched forcing and outstanding selected source/flow joins still need disposition. [170](phase-b-dynamic-topology/170-b10-r10-content.md) [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md) |
 | Production | Unapproved. Legacy default. Bounded dispatch and containment only. Resource eligibility, safe recovery and physical quality remain separate. D NOT RUN. Phase 4 BLOCKED. [126](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) [137](phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) |
 
 ## Open work by dependency
 
-- **Convergence research.** Review the single candidate and work budget against [171](phase-b-dynamic-topology/171-b10-general-convergence.md)–[174](phase-b-dynamic-topology/174-b10-changed-epoch-replay.md). Establish a pressure-driven changing case and honest work counters before a targeted Native projection. Keep the existing SOR24 reference. The production algorithm requires a separate owner decision.
+- **Convergence research.** Determine the accepted local effect of the two pressure histories and bound scratch reuse and callback cost before recommending a schedule. Preserve the SOR24 reference and separate work receipts. A targeted live projection must verify guard and lease behavior. Owner approval is required for production selection.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 
