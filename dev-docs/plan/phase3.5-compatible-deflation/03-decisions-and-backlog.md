@@ -76,6 +76,9 @@ The following decisions describe their original validation scope. See [historica
 4. Consider support classification caching only with validated operator/topology invalidation.
 5. Generalized terminal correction and Jacobi extension only if explicitly promoted and revalidated.
 6. Dense solve optimization only if larger measured workloads justify it.
+7. **Deferred proposal — reuse duct LDLᵀ for symmetric response assembly.** Independent of PCG and outside the GMRES integration path. In [DuctNetwork.cs](../../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs), use the final post-throttle Factorise result (order, lv, diag). The forward loop of Solve already gives V = L⁻¹CG in key storage for open positive-conductance ports. Compute one triangle of Y = G − VᵀD⁻¹V per component and mirror after unit scaling for bitwise symmetry. Preserve inactive zeros, full Ys layout and full solves for F0s, throttle prediction and FinishStep. No new factorization.
+   - Profile response assembly first. For m active ports on n component keys, replacing m global backward traversals and indexed reads with m(m+1)/2 weighted dots of length n costs O(nm²) work and about 8nm scratch bytes for dense V plus a reusable scaled column. Compare against actual sparse fill, zero skips, component slicing overhead and whole-step time. Many ports on sparse networks may lose.
+   - Require independent checks of PSD, expected conservation and null modes, structural zeros, diagonal cancellation and flow agreement with direct solves, including shared keys, closed ports and throttled branches. The existing 1e-300 pivot floor makes positive stored pivots insufficient evidence. Keep asymmetry guards until downstream paths are verified. No change to acceptance.
 
 Inherited physical-model changes remain out of scope unless required by an existing gate or separately approved. See original gate contract and simulation model reference.
 
