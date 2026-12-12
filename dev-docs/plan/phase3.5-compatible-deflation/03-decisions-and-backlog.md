@@ -6,6 +6,7 @@ Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
 - **Research authorization.** Review selected accounting and original R01–R04 coverage. Compare general finite-budget methods on real inputs, then source-linked managed and only justified limited Native checks. Preserve the operator, flow law, tolerances, safety limits and physical model. [164](phase-b-dynamic-topology/164-b10-owner-approved-convergence-and-gate-plan.md)
+- **B10-0049 owner approval.** Grid IC(0)-GMRES36 with eligible balancing and ten SOR sweeps including the initial four is the sole integration candidate. The one authorized PCG42 comparison is closed. Defer structure-preserving assembly. Production activation remains unapproved. [181](phase-b-dynamic-topology/181-b10-predictor-integration.md)
 - **B10-0048 research authorization.** The owner reopened the cost/benefit of symmetry restoration for a bounded PCG comparison against GMRES. Earlier direct PCG restrictions still apply to the raw nonsymmetric operator. Investigate a symmetric correction only, preserve physical response and conservation, and measure equal-accuracy costs and pressure feedback separately. No authorization for a production solver, dual production paths or changed eligibility.
 - **Admission boundary.** Legacy remains default. Production selection and activation require separate approval. Never retry or switch to Legacy after partial mutation. The [recovery design](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) records proposals and evidence boundaries.
 
@@ -23,7 +24,7 @@ Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md
 
 ### Research proposals and rejected approaches
 
-- **Proposed, unselected.** Grid IC(0)-GMRES with balancing on eligible groups and an independently costed schedule. [171](phase-b-dynamic-topology/171-b10-general-convergence.md) [173](phase-b-dynamic-topology/173-b10-managed-convergence.md) [174](phase-b-dynamic-topology/174-b10-changed-epoch-replay.md)
+- **Earlier evidence for the approved integration candidate.** Grid IC(0)-GMRES with balancing on eligible groups and an independently costed schedule. [171](phase-b-dynamic-topology/171-b10-general-convergence.md) [173](phase-b-dynamic-topology/173-b10-managed-convergence.md) [174](phase-b-dynamic-topology/174-b10-changed-epoch-replay.md)
 - **Superseded for general use.** The staged omega trial deteriorated on later solves. The 0044 starter depends on a specific port graph. Diagonal scaling missed flow accuracy, and dropping eligible coarse support missed enclosure modes. Preserve the failed arms and the narrower successes. [162](phase-b-dynamic-topology/162-b10-staged-native-checkpoint.md) [168](phase-b-dynamic-topology/168-b10-fixed-operator-convergence.md) [171](phase-b-dynamic-topology/171-b10-general-convergence.md)
 - **Deferred.** Optimization follows numerical acceptance. See [backlog](#phase-4-optimization-backlog-not-prerequisites-to-c).
 

@@ -404,10 +404,17 @@ internal static class CostReplay
         };
     }
 
+    internal static DynamicGuardedSolve.Result RunPredictor(string path,Action<DynamicGuardedSolve.Update> refresh)
+    {
+        var fixture=new Fixture(path);
+        return DynamicGuardedSolve.RunPredictor(fixture.Seed,fixture.Topology,refresh,fixture.Evaluate);
+    }
+
     internal static int CompareKrylov(string path,string output)
     {
         var fixture=new Fixture(path);
-        var schedules=new[]{Schedules[0],Schedules[4],Schedules[4] with {Name="pcg36Sor10",Pcg=true}};
+        var schedules=new[]{Schedules[0],Schedules[4],Schedules[4] with {Name="pcg36Sor10",Pcg=true},
+            Schedules[4] with {Name="pcg42Sor10",Pcg=true,Steps=new[]{0,7,7,7,7,7,7}}};
         object RunPair(bool changed)
         {
             var checks=schedules.Select(s=>Execute(fixture,changed,s,true)).ToArray();

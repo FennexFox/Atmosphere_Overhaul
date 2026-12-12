@@ -100,7 +100,7 @@ def assemble(a):
     return c, idx, grid, op, b-incidence@f, ports, y, f
 
 
-def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit, compare_krylov=False):
+def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit, compare_krylov=False, break_even=False):
     components = np.full(len(a["open"]), -1)
     for group, (size, first) in enumerate(zip(a["counts"], a["starts"])):
         components[a["order"][first:first+size]] = group
@@ -112,7 +112,7 @@ def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit, compare_
     p[cells] = start
     data.update(ports=cells[ports].tolist(), response=y.tolist(), offset=f.tolist(), start=p.tolist(),
                 components=components[np.flatnonzero(a["open"])].tolist(),
-                flowLimitQ=scratch_limit, budget=budget, compareKrylov=compare_krylov)
+                flowLimitQ=scratch_limit, budget=budget, compareKrylov=compare_krylov, breakEven=break_even)
     dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)/"input.json"
@@ -122,7 +122,7 @@ def managed_replay(a, start, cells, ports, y, f, budget, scratch_limit, compare_
         return json.loads(output.read_text(encoding="utf-8"))
 
 
-def compare(label, a, managed=False, compare_krylov=False):
+def compare(label, a, managed=False, compare_krylov=False, break_even=False):
     c, idx, grid, op, b, ports, y, f = assemble(a)
     diag = grid.diagonal()
     pa, fq = a["paPerUnit"], a["fPerQ"]
@@ -260,7 +260,7 @@ def compare(label, a, managed=False, compare_krylov=False):
     replay = None
     if managed and (label.startswith("0044/") or label.endswith("/setup-frozen") and "/4000/" not in label):
         steps = 12 if groups else 36
-        replay = managed_replay(a,start,c,ports,y,f,steps,40 if scene == "Default" else 20)
+        replay = managed_replay(a,start,c,ports,y,f,steps,40 if scene == "Default" else 20,break_even=break_even)
         result = replay["result"]
         stored = np.asarray(result.pop("Pressure"),np.float32)[c].astype(float)
         need(np.allclose(flow(stored),np.asarray(result["Flow"])/fq,atol=1e-10,rtol=1e-10), "managed flow")
@@ -268,15 +268,19 @@ def compare(label, a, managed=False, compare_krylov=False):
         check_scores(replay["scores"])
         record_limit = 4 if scene == "Default" else 6
         need(max(abs(flow(stored))) <= record_limit, "terminal magnitude")
-        for key, sweeps in (("distributed",7),("predictor",10)):
+        for key, sweeps in (("distributed",7),("predictor",10),("pcg42",10)):
             arm = replay[key]
             if not arm:
                 continue
             short = np.asarray(arm.pop("pressure"),np.float32)[c].astype(float)
             need(np.allclose(flow(short),np.asarray(arm["flow"])/fq,atol=1e-10,rtol=1e-10), "short flow")
             if arm["rejection"] is None:
-                need(arm["sweeps"] == sweeps and arm["steps"]==36, "short schedule coverage")
+                need(arm["sweeps"] == sweeps and arm["steps"]==(42 if key=="pcg42" else 36), "short schedule coverage")
                 arm["scores"] = score(short)
+                if key=="pcg42":
+                    arm["passed"] = bool(all(v<=limit for v,limit in zip(arm["scores"][:5],limits))
+                                         and max(abs(flow(short)))<=record_limit)
+                    continue
                 check_scores(arm["scores"])
                 need(max(abs(flow(short))) <= record_limit, "guarded terminal magnitude")
         need(result["Checkpoints"][-1]["KrylovSteps"] == steps, "managed budget")

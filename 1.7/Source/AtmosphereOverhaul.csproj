@@ -21,10 +21,12 @@
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);RW17</DefineConstants>
+    <DefineConstants Condition="'$(B10PredictorIntegration)' == 'true'">$(DefineConstants);AO_B10_GMRES</DefineConstants>
     <RimWorld17Dir Condition="'$(RimWorld17Dir)' == ''">$(MSBuildThisFileDirectory)../../../../</RimWorld17Dir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(Net10RefDir)*.dll" Private="false" />
+    <Compile Condition="'$(B10PredictorIntegration)' == 'true'" Include="../../Tests/B10NoCoarseSchedule/GeneralizedGmres.cs" Link="Regression/GeneralizedGmres.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/**/*.cs" Exclude="../../1.6/Source/AtmosphereOverhaul/obj/**;../../1.6/Source/AtmosphereOverhaul/bin/**" />
     <ProjectReference Include="GlobalEngine/GlobalEngine.csproj" Aliases="Perf81" />
     <PackageReference Include="Lib.Harmony" Version="2.3.6" PrivateAssets="all" ExcludeAssets="runtime" />

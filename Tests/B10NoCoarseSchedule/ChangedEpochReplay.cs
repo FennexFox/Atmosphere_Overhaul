@@ -193,6 +193,69 @@ internal static class ChangedEpochReplay
             };
         }
 
+        object VerifyPredictor(TrialResult expected)
+        {
+            var seed=Input(0,nativeIn[0],initialFlow,24,groups,null);
+            var original=(float[])seed.Pressure.Clone();
+            int calls=0;
+            void Refresh(DynamicGuardedSolve.Update u)
+            {
+                Require(u.CompletedSweeps==calls+4 && u.IsFinal==(calls==5) &&
+                    BitwiseEqual(u.CopyPressure(),expected.Pressure[calls]),"predictor callback mismatch");
+                calls++;
+                x[calls].CopyTo(u.X,0);
+                z[calls].CopyTo(u.Z,0);
+                beta[calls].CopyTo(u.Beta,0);
+                rhs[calls].CopyTo(u.Rhs,0);
+            }
+            var actual=DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,Evaluate);
+            Require(calls==6 && actual.Windows.Count==7 && actual.Final.Sweeps==10 &&
+                actual.KrylovSteps==36 && actual.FactorBuilds==6 && actual.FinalEpoch==7 &&
+                actual.FullProducts==48 && actual.GridSolves==42 && actual.ProjectionProducts==84,
+                "predictor work receipt");
+            calls=0;
+            try
+            {
+                DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,(p,f)=>{
+                    Evaluate(p,f);
+                    if(calls==1) f[0]=double.NaN;
+                });
+                throw new Exception("invalid evaluator returned a predictor result");
+            }
+            catch(InvalidOperationException ex) when(ex.Message.Contains("predictor affine flow mismatch"))
+            {
+                Require(calls==1 && BitwiseEqual(seed.Pressure,original),"bad evaluator advanced solve");
+            }
+            for(int i=0;i<7;i++)
+            {
+                var w=actual.Windows[i];
+                var last=w.Solve.Frames.Last();
+                Require(w.FirstSweep==(i==0?1:i+4) && w.LastSweep==4+i && w.Epoch==i+1 &&
+                    BitwiseEqual(w.Solve.Pressure,expected.Pressure[i]) &&
+                    BitwiseEqual(w.Solve.Flow,expected.Flow[i]) &&
+                    (last.CoarseRows!=null)==(i==1 || i==3 || i==6) &&
+                    last.CoarseSkippedEnergy==expected.CoarseSkipped[i],"predictor window mismatch");
+            }
+            foreach(var fault in new[]{DynamicGuardedSolve.Fault.AfterUpdate,
+                DynamicGuardedSolve.Fault.AfterWindow,DynamicGuardedSolve.Fault.BeforeReturn})
+            {
+                calls=0;
+                try
+                {
+                    DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,Evaluate,fault);
+                    throw new Exception("failure returned a predictor result");
+                }
+                catch(InvalidOperationException ex) when(ex.Message.Contains("injected"))
+                {
+                    Require(calls==(fault==DynamicGuardedSolve.Fault.BeforeReturn?6:1) &&
+                        BitwiseEqual(seed.Pressure,original),"failure escaped detached boundary");
+                }
+            }
+            return new { actual.KrylovSteps, actual.FactorBuilds, actual.FullProducts, actual.GridSolves,
+                actual.ProjectionProducts, actual.Final.Sweeps, actual.FinalEpoch,
+                updates=actual.Transitions.Select(t=>t.CompletedSweeps),
+                coarse=actual.Windows.Where(w=>w.Solve.Frames.Last().CoarseRows!=null).Select(w=>w.LastSweep) };
+        }
         if (feedback)
         {
             var adaptive = arm switch {
@@ -201,12 +264,20 @@ internal static class ChangedEpochReplay
                 "predict36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true),
                 "pcg36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true, true, true),
                 "pcg36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true, true, true),
+                "pcg42Sor10" => Trial(arm, new[] { 0, 7, 7, 7, 7, 7, 7 }, true, true, true, true),
                 _ => throw new ArgumentException("Unknown feedback schedule")
             };
+            if(arm=="predict36Sor10")
+            {
+                var report=JsonSerializer.SerializeToNode(adaptive.Report);
+                report["integrated"]=JsonSerializer.SerializeToNode(VerifyPredictor(adaptive));
+                adaptive.Report=report;
+            }
             File.WriteAllText(output, JsonSerializer.Serialize(adaptive.Report));
             return 0;
         }
         var starter = Trial("starter36Sor24", new[] { 36, 0, 0, 0, 0, 0, 0 }, false);
+        VerifyPredictor(Trial("predict36Sor10",new[]{0,6,6,6,6,6,6},true,true));
         var window17 = Trial("windowGmres17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true);
         var window36 = Trial("windowGmres36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true);
         var balanced17 = Trial("balanced17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true, true);

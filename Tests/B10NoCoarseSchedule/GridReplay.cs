@@ -64,7 +64,7 @@ internal static class GridReplay
             if (!Same(result.Pressure, dense.Pressure) || !Same(result.Flow, dense.Flow))
                 throw new InvalidDataException("Projection support changed the correction.");
         }
-        object distributed = null, predictor = null;
+        object distributed = null, predictor = null, pcg42 = null;
         if (raw.TryGetProperty("omega", out var omega))
         {
             a.Pressure = initial;
@@ -78,13 +78,13 @@ internal static class GridReplay
                     for (int h = 0; h < ports.Length; h++) flow[g] += y[g,h]*pressure[ports[h]];
                 }
             };
-            object Schedule(int[] counts)
+            object Schedule(int[] counts, bool pcg=false)
             {
                 a.Pressure = initial;
                 a.InitialFlow = initialFlow;
                 epoch.Observe(a, topology);
                 var scratch = new GridOnlyGmres.Scratch(initial.Length);
-                var solver = GridOnlyGmres.Create(a, epoch, epoch.Current, topology, reusableScratch:scratch);
+                var solver = GridOnlyGmres.Create(a, epoch, epoch.Current, topology, reusableScratch:scratch,pcg:pcg);
                 int sweeps = 0, steps = 0;
                 string rejection = null;
                 timer.Restart();
@@ -109,9 +109,29 @@ internal static class GridReplay
                     elapsedMs = timer.Elapsed.TotalMilliseconds };
             }
             distributed = Schedule(new[] { 6, 6, 6, 6, 6, 3, 3 });
+            if (raw.TryGetProperty("breakEven",out var compare42) && compare42.GetBoolean())
+                pcg42 = Schedule(new[] { 0, 7, 7, 7, 7, 7, 7 }, true);
             predictor = Schedule(new[] { 0, 6, 6, 6, 6, 6, 6 });
+            var expectedPressure=a.Pressure;
+            var expectedFlow=a.InitialFlow;
+            a.Pressure=initial;
+            a.InitialFlow=initialFlow;
+            a.Sweeps=24;
+            var evaluate=a.Evaluate;
+            a.Evaluate=null;
+            int updates=0;
+            var integrated=DynamicGuardedSolve.RunPredictor(a,topology,u=>{
+                if(u.CompletedSweeps!=4+updates || u.IsFinal!=(updates==5))
+                    throw new InvalidDataException("Fixed predictor update cadence");
+                updates++;
+            },evaluate);
+            if(updates!=6 || integrated.FactorBuilds!=1 || integrated.KrylovSteps!=36 ||
+               integrated.FinalEpoch!=1 || integrated.Final.Sweeps!=10 || integrated.ProjectionProducts!=0 ||
+               !integrated.Final.Pressure.SequenceEqual(expectedPressure) ||
+               !integrated.Final.InitialFlow.SequenceEqual(expectedFlow))
+                throw new InvalidDataException("Fixed predictor mismatch");
         }
-        File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed, predictor },
+        File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed, predictor, pcg42 },
             new JsonSerializerOptions { IncludeFields = true }));
         return 0;
     }

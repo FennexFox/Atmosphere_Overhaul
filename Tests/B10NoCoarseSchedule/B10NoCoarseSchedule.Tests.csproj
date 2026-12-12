@@ -5,6 +5,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);AO_B10_GMRES;AO_B10_PCG_COMPARE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Cases.cs" />

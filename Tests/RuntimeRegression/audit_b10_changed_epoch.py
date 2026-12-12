@@ -265,10 +265,21 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
                   rejection=trial["rejection"],built=trial["built"],stale=trial["staleRejections"],
                   changes=[w["change"] for w in windows],coarseAt=trial["coarseAt"])
     result["coarseSkips"] = [w["last"] for w in trial["windows"] if w["coarseSkipped"]]
+    if arm == "predict36Sor10":
+        result["integrated"] = trial["integrated"]
+        need(result["integrated"] == dict(KrylovSteps=36,FactorBuilds=6,FullProducts=48,GridSolves=42,
+             ProjectionProducts=84,Sweeps=10,FinalEpoch=7,updates=[4,5,6,7,8,9],coarse=[5,7,10]),
+             "integrated predictor work")
     if not trial["rejection"]:
         need(len(windows)==len(trial["windows"])==7,"feedback coverage")
         if engine:
-            subprocess.run(["dotnet", str(dll), "--choke-oracle", *engine], input=wire, check=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                command = ["dotnet", str(dll), "--choke-oracle", *engine]
+                if arm == "predict36Sor10":
+                    fixture = Path(tmp)/"predictor.json"
+                    fixture.write_text(json.dumps(data,allow_nan=False,default=list),encoding="utf-8")
+                    command.append(fixture)
+                subprocess.run(command, input=wire, check=True)
             result["engineSha256"] = hashlib.sha256(engine[0].read_bytes()).hexdigest()
             if effects:
                 result["effects"] = component_effects(inputs,engine,p,state)
@@ -287,7 +298,7 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
         result["peakQ"] = max(max(map(abs,w["flowOut"]))/header["fq"] for w in trial["windows"])
         need((result["steps"],result["guardedSweeps"]) == {
             "control":(0,24), "balanced36Sor7":(36,7), "predict36Sor10":(36,10),
-            "pcg36Sor7":(36,7), "pcg36Sor10":(36,10)}[arm], "work count")
+            "pcg36Sor7":(36,7), "pcg36Sor10":(36,10), "pcg42Sor10":(42,10)}[arm], "work count")
         result["reference"] = [entry["nativeOut"] for entry in compare(dict(data,windows=windows))]
         if endpoints is not None:
             result["firstFaces"] = face_probe(inputs,inputs[0][1],windows[0]["pressureOut"])

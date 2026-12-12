@@ -19,8 +19,10 @@ internal sealed partial class GridOnlyGmres
         internal readonly double[] X, Work;
         internal double[,] Hessenberg;
         internal double[] Cosine, Sine, G, Y;
+#if AO_B10_PCG_COMPARE
         internal double[] Residual, Preconditioned, Direction;
 
+#endif
         internal Scratch(int length)
         {
             Need(length > 0, "scratch grid length");
@@ -51,6 +53,7 @@ internal sealed partial class GridOnlyGmres
         internal double[][] Vectors => basis;
         internal double[] Basis(int index) => basis[index];
 
+#if AO_B10_PCG_COMPARE
         internal void EnsurePcgCapacity()
         {
             if (Residual != null) return;
@@ -58,6 +61,7 @@ internal sealed partial class GridOnlyGmres
             Direction = new double[length];
             Residual = new double[length];
         }
+#endif
     }
 
     internal sealed class Checkpoint
@@ -72,7 +76,7 @@ internal sealed partial class GridOnlyGmres
         public float[] Pressure;
         public double[] Flow;
         public int MatrixProducts, ProjectionProducts, PreconditionerApplications;
-        public readonly List<Checkpoint> Checkpoints = new();
+        public readonly List<Checkpoint> Checkpoints = new List<Checkpoint>();
     }
 
     private readonly DynamicOperatorEpoch epoch;
@@ -80,6 +84,9 @@ internal sealed partial class GridOnlyGmres
     private readonly double[] diagonal, pivot, left, down;
     private readonly DynamicOperatorEpoch.Lease lease;
     private readonly Scratch reusableScratch;
+#if !AO_B10_PCG_COMPARE
+    private double[,] symmetricResponse => null;
+#endif
 
     private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
         DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse,
@@ -114,11 +121,15 @@ internal sealed partial class GridOnlyGmres
             if (!Finite(p) || p <= 0d) throw new InvalidOperationException("Invalid grid IC pivot at " + c);
             pivot[c] = Math.Sqrt(p);
         }
+#if AO_B10_PCG_COMPARE
         if (pcg)
         {
             symmetricResponse = CreateSymmetricResponse(a.Y);
             RequirePositiveRowMargins(a);
         }
+#else
+        Need(!pcg, "PCG comparison unavailable");
+#endif
         if (balance && a.CoarseGroups != null)
             coarse = new CoarseProjection(a, this, sparse);
     }
@@ -167,12 +178,14 @@ internal sealed partial class GridOnlyGmres
         var x = scratch.X;
         for (int c = 0; c < n; c++) x[c] = stored[c];
         var result = new Correction();
+#if AO_B10_PCG_COMPARE
         if (symmetricResponse != null)
         {
             flow = CorrectPcg(input, budget, restart, scratch, flow, result);
             return Publish(input, topology, scratch, flow, result);
         }
 
+#endif
         var work = scratch.Work;
         int steps = 0;
         while (steps < budget)
@@ -332,7 +345,7 @@ internal sealed partial class GridOnlyGmres
     }
 
     private static GuardedPortBlock.Input GuardView(GuardedPortBlock.Input a, float[] pressure, double[] flow)
-        => new() {
+        => new GuardedPortBlock.Input {
             Width = a.Width, Height = a.Height, Pressure = pressure, Mask = a.Mask, Alpha = a.Alpha,
             Beta = a.Beta, Pn = a.Pn, Rhs = a.Rhs, X = a.X, Z = a.Z, Ports = a.Ports,
             Y = a.Y, F0 = a.F0, InitialFlow = flow, PaPerUnit = a.PaPerUnit, FPerQ = a.FPerQ,
@@ -417,12 +430,14 @@ internal sealed partial class GridOnlyGmres
                 for (int i = 0; i < count; i++)
                     foreach (int cell in groups[i]) factor[i,j] += Product[cell];
             }
+#if AO_B10_PCG_COMPARE
             if (symmetric)
             {
                 FactorCoarseCholesky(factor);
                 return;
             }
 
+#endif
             pivots = new int[count];
             for (int k = 0; k < count; k++)
             {
@@ -446,11 +461,13 @@ internal sealed partial class GridOnlyGmres
             var q = new double[groups.Length];
             for (int i = 0; i < groups.Length; i++)
                 foreach (int cell in groups[i]) q[i] += v[cell];
+#if AO_B10_PCG_COMPARE
             if (pivots == null)
             {
                 SolveCoarseCholesky(factor, q);
                 return q;
             }
+#endif
             for (int i = 0; i < groups.Length; i++)
                 (q[i], q[pivots[i]]) = (q[pivots[i]], q[i]);
             for (int i = 0; i < q.Length; i++)
