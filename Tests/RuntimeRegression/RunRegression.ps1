@@ -46,6 +46,7 @@ param(
     [switch]$B07bAccounting,
     [switch]$B10SelectedAccounting,
     [switch]$B10StagedNoCoarse,
+    [switch]$B10PredictorGmres,
     [ValidateSet('None','AfterQueue','AfterDrain','OrdinaryAfterQueue','OrdinaryAfterDrain','OrdinaryNominal','OrdinaryUnsupported','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')][string]$B10CycleFault = 'None',
     [switch]$CBaseSweep,
     [switch]$B05Affine,
@@ -251,7 +252,8 @@ if ($B10SelectedAccounting -and ($B07bPacing -or $B07bAccounting -or $B10CycleFa
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
 $b10Direct = $B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')
 $b10NoCoarseLow = $Scenario -eq 'R10OpenPassive' -and $B10CycleFault -eq 'OrdinaryDirect' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20
-if ($B10StagedNoCoarse -and (-not $b10NoCoarseLow -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'Staged no-coarse requires exact ordinary 20 Pa C replay.' }
+if ($B10StagedNoCoarse -and $B10PredictorGmres) { throw 'Select one B10 schedule.' }
+if (($B10StagedNoCoarse -or $B10PredictorGmres) -and (-not $b10NoCoarseLow -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'Staged no-coarse requires exact ordinary 20 Pa C replay.' }
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10R01Direct = $B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -eq 'R10' -and $DuctPressurePa -in @(600,1600,4000)
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
@@ -372,6 +374,7 @@ try {
         if ($B07bAccounting) { $launch['b07bAccounting'] = 'SelectedV1' }
         if ($B10SelectedAccounting) { $launch['b07bAccounting'] = 'SelectedOrdinaryV1' }
         if ($B10CycleFault -ne 'None') { $launch['b10CycleFault'] = $B10CycleFault }
+        if ($B10PredictorGmres) { $launch['b10Schedule'] = 'PredictorGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
@@ -416,7 +419,7 @@ try {
         $vals['B07_TIMING'] = $B07Timing
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
         $vals['B10_CYCLE_FAULT'] = $B10CycleFault
-        $vals['B10_SCHEDULE'] = $(if ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_SCHEDULE'] = $(if ($B10PredictorGmres) { 'PredictorGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -539,8 +542,11 @@ try {
                     # Direct trace is not coupled diagnostics or a Legacy residual record.
                     $dispatch = Get-Content -LiteralPath (Join-Path $root 'result\evidence.json') -Raw | ConvertFrom-Json
                     if ($run.status -ne 'completed' -or $run.reason -ne 'target_reached' -or $run.measurementCompleted -ne $Measure -or $run.measurementTarget -ne $Measure -or -not $run.b10DirectAffine -or $run.b05Affine -or $dispatch.schema -ne 'ao.b10.independent-dispatch.v1' -or $dispatch.completedSolves -ne $Measure -or $dispatch.samples.Count -ne $Measure) { throw 'Direct affine completion/trace mismatch.' }
+                    $expectedSweeps = if ($B10PredictorGmres) { 10 } else { 24 }
+                    if ($B10PredictorGmres -and $run.b10Schedule -cne 'PredictorGmres') { throw 'Missing predictor run identity.' }
                     for ($i=0; $i -lt $Measure; $i++) {
-                        if ($dispatch.samples[$i].cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $dispatch.samples[$i].path -notin @('Sor','PackedSor') } else { $dispatch.samples[$i].path -ne 'CoupledRhsSor' }) -or $dispatch.samples[$i].sweeps -ne 24) { throw 'Direct affine dispatch mismatch.' }
+                        if ($B10PredictorGmres -and $dispatch.samples[$i].numericalSchedule -cne 'PredictorGmres') { throw 'Missing predictor sample.' }
+                        if ($dispatch.samples[$i].cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $dispatch.samples[$i].path -notin @('Sor','PackedSor') } else { $dispatch.samples[$i].path -ne 'CoupledRhsSor' }) -or $dispatch.samples[$i].sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
                     }
                     Write-Host "Direct selection: $Measure synchronized solves; no B05 evidence session."
                 } elseif ($B09R01HighSeedDetached) {

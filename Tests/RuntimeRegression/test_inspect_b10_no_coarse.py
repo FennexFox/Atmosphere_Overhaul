@@ -22,6 +22,17 @@ class NoCoarseWitnessTests(unittest.TestCase):
     def test_mixed_and_unlisted_seeds_reject(self):
         for a,b in ((200,20),(20,200),(1,1),(0,0),(40,40)):
             self.assertFalse(admitted_seed(a,b))
+    def test_predictor_receipts(self):
+        a,b,c=fixture()
+        for s in c:
+            s.update(numericalSchedule='PredictorGmres',sweeps=10,factorBuilds=6,krylovSteps=36,
+                     gridSolves=42,fullProducts=48,projectionProducts=0)
+        verify(a,b,c,True)
+        with self.assertRaises(ValueError): verify(a,b,c)
+        for field,value in [('sweeps',24),('factorBuilds',0),('krylovSteps',37),
+                            ('gridSolves',None),('projectionProducts',1),('numericalSchedule','ExistingMap')]:
+            with self.assertRaises(ValueError): verify(a,b,[dict(c[0],**{field:value})]+c[1:],True)
+
     def test_nominal(self):
         report,_=verify(*fixture());self.assertEqual(report['noJointCoarseCycles'],40)
     def test_retained_atmospheric_group_is_not_full_no_coarse(self):

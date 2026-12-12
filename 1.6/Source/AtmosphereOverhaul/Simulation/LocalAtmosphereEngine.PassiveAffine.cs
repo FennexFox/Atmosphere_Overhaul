@@ -213,7 +213,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update,float[]> beforeCopy,Action endEpoch,
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace predictorTrace=null)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -268,7 +268,7 @@ namespace AtmosphereOverhaul.Simulation
                     effectiveRhs=AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs,h,dt,toSolver,k,beforeChoke,null,
                         p=>{ support(); return sourceRhs==null?rhs:sourceRhs(p); },beforeCopy);
                     endEpoch?.Invoke();
-                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse);
+                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,predictor:predictorTrace!=null);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -309,7 +309,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] alpha,float[] beta,float[] pn,float[] rhs,float[] physicalX,float[] physicalZ,
             Action<CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],int[][]> observeSupport=null,
             Action beforeChoke=null,Action<DynamicGuardedSolve.Update,float[]> observeEpoch=null,
-            Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]> observeRecord=null,bool captureWindows=false,bool stagedNoCoarse=false)
+            Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]> observeRecord=null,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace predictorTrace=null)
         {
             var net=Ducts;
             DynamicStateCheckpoint pressureBefore=null, coefficientsBefore=null, immutable=null;
@@ -353,6 +353,8 @@ namespace AtmosphereOverhaul.Simulation
                 var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
+                PreparationNeed(predictorTrace==null || (passiveNoDuctBasis && groups==null && !dispatch.ObserveRegression &&
+                    iterations==24 && !captureWindows && !stagedNoCoarse),"predictor no-coarse support unavailable");
                 PreparationNeed(!stagedNoCoarse || (passiveNoDuctBasis && groups==null && !dispatch.ObserveRegression),"staged no-coarse support unavailable");
                 var extraBlock=jetBlock?PreparedJetBlock(net,jets,groups):openBoundary?PreparedOpenBoundaryBlock(net,groups):null;
                 observeSupport?.Invoke(basis,atmospheric,groups);
@@ -377,8 +379,21 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,dispatch.SeedPolicy,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse);
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,predictorTrace:predictorTrace);
                 require();
+                int recordSweeps=iterations;
+#if AO_B10_GMRES
+                if(predictorTrace!=null)
+                {
+                    var work=result.Solve;
+                    PreparationNeed(work.Schedule==DynamicGuardedSolve.NumericalSchedule.PredictorGmres &&
+                        work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==10 &&
+                        work.FactorBuilds>=1 && work.FactorBuilds<=6 && work.KrylovSteps>=0 && work.KrylovSteps<=36,
+                        "predictor schedule mismatch");
+                    recordSweeps=10;
+                }
+                else
+#endif
                 PreparationNeed(result.Solve.Schedule==(stagedNoCoarse?DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100:DynamicGuardedSolve.NumericalSchedule.ExistingMap),"independent schedule mismatch");
                 if(stagedNoCoarse)
                 {
@@ -418,7 +433,7 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(corrections==(groups==null?0:3),"independent coarse cadence");
                 authority();
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(dispatch.RecordLimitQ,true);
-                try { PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted); }
+                try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }
                 catch(InvalidOperationException error) when(passiveNoDuctBasis && !recordStarted)
                 {
                     var culture=System.Globalization.CultureInfo.InvariantCulture;
@@ -430,6 +445,15 @@ namespace AtmosphereOverhaul.Simulation
                         string.Join(",",Array.ConvertAll(exact,f=>(f/net.FPerQ).ToString("R",culture)))),error);
                 }
                 LastIndependentSchedule=result.Solve.Schedule;
+#if AO_B10_GMRES
+                if(predictorTrace!=null)
+                {
+                    var work=result.Solve;
+                    predictorTrace.PredictorWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        ",\"numericalSchedule\":\"PredictorGmres\",\"factorBuilds\":{0},\"krylovSteps\":{1},\"fullProducts\":{2},\"gridSolves\":{3},\"projectionProducts\":{4}",
+                        work.FactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);
+                }
+#endif
                 LastIndependentDuctGroups=basis==null?0:basis.Groups.Length;
                 LastIndependentJointGroups=groups==null?0:groups.Length;
                 LastIndependentCoarseCorrections=corrections;

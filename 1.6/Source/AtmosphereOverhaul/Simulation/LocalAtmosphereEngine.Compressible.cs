@@ -194,6 +194,8 @@ namespace AtmosphereOverhaul.Simulation
             internal int Sweeps;
             internal bool DirectReference, StagedNoCoarse;
             internal int StagedCompleted;
+            internal bool Predictor;
+            internal string PredictorWork;
             internal string DirectReferenceRows;
             internal string DirectReferenceError;
         }
@@ -202,6 +204,8 @@ namespace AtmosphereOverhaul.Simulation
                 private void SolveCompressible(int iterations, float acceleration, LocalAtmosphereSettings settings)
         {
             var regressionTrace = ActiveRegressionSolveTrace;
+            bool predictor=regressionTrace!=null && regressionTrace.Predictor;
+            if(predictor) regressionTrace.PredictorWork=null;
             bool stagedNoCoarse=regressionTrace!=null && regressionTrace.StagedNoCoarse;
             B07BeginTiming();
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
@@ -261,6 +265,8 @@ namespace AtmosphereOverhaul.Simulation
             ExperimentalDuctSolverMode ductMode = affineDispatch==null ? ExperimentalDuctMode : (ExperimentalDuctSolverMode)affineDispatch.Mode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
             B07DispatchStart();
+            PreparationNeed(!predictor || (!stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
+                affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"predictor dispatch unavailable");
             PreparationNeed(!stagedNoCoarse || (regressionTrace.DirectReference && affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"staged no-coarse dispatch unavailable");
             if (affineDispatch!=null && affineDispatch.IndependentPassive)
                 solverPath = affineDispatch.ObserveRegression
@@ -268,8 +274,8 @@ namespace AtmosphereOverhaul.Simulation
                     : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
                         observeRecord: DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
                         // The selected Record observer also gates capture at solves 1, 20 and 40.
-                        captureWindows: !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
-                        stagedNoCoarse:stagedNoCoarse);
+                        captureWindows: !predictor && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
+                        stagedNoCoarse:stagedNoCoarse,predictorTrace:predictor?regressionTrace:null);
             else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
