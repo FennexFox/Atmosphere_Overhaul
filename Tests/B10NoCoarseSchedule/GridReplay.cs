@@ -109,27 +109,27 @@ internal static class GridReplay
                     elapsedMs = timer.Elapsed.TotalMilliseconds };
             }
             distributed = Schedule(new[] { 6, 6, 6, 6, 6, 3, 3 });
+            var expectedPressure=a.Pressure;
+            var expectedFlow=a.InitialFlow;
             if (raw.TryGetProperty("breakEven",out var compare42) && compare42.GetBoolean())
                 pcg42 = Schedule(new[] { 0, 7, 7, 7, 7, 7, 7 }, true);
             predictor = Schedule(new[] { 0, 6, 6, 6, 6, 6, 6 });
-            var expectedPressure=a.Pressure;
-            var expectedFlow=a.InitialFlow;
             a.Pressure=initial;
             a.InitialFlow=initialFlow;
             a.Sweeps=24;
             var evaluate=a.Evaluate;
             a.Evaluate=null;
             int updates=0;
-            var integrated=DynamicGuardedSolve.RunPredictor(a,topology,u=>{
-                if(u.CompletedSweeps!=4+updates || u.IsFinal!=(updates==5))
-                    throw new InvalidDataException("Fixed predictor update cadence");
+            var integrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{
+                if(u.CompletedSweeps!=1+updates || u.IsFinal!=(updates==5))
+                    throw new InvalidDataException("Fixed immediate update cadence");
                 updates++;
             },evaluate);
             if(updates!=6 || integrated.FactorBuilds!=1 || integrated.KrylovSteps!=36 ||
-               integrated.FinalEpoch!=1 || integrated.Final.Sweeps!=10 || integrated.ProjectionProducts!=0 ||
+               integrated.FinalEpoch!=1 || integrated.Final.Sweeps!=7 || integrated.ProjectionProducts!=0 ||
                !integrated.Final.Pressure.SequenceEqual(expectedPressure) ||
                !integrated.Final.InitialFlow.SequenceEqual(expectedFlow))
-                throw new InvalidDataException("Fixed predictor mismatch");
+                throw new InvalidDataException("Fixed immediate mismatch");
         }
         File.WriteAllText(output, JsonSerializer.Serialize(new { setupMs, solveMs, result, distributed, predictor, pcg42 },
             new JsonSerializerOptions { IncludeFields = true }));

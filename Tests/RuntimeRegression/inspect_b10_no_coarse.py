@@ -10,7 +10,7 @@ SELECTED = (1, 20, 40)
 PORTS = {2578: 'inside', 2585: 'outside'}
 
 
-def verify(scenario, flows, samples, predictor=False):
+def verify(scenario, flows, samples, immediate=False):
     need(len(scenario) == 41 and len(samples) == 40 and len(flows) == 82, 'cycle coverage')
     by_cycle = {}
     for r in flows:
@@ -39,14 +39,14 @@ def verify(scenario, flows, samples, predictor=False):
             need((d,g,n,i) == (-1,-1,-1,-1) and q == [0,0], 'initial witness')
             continue
         s = samples[c-1]
-        need((s.get('numericalSchedule') == 'PredictorGmres') == predictor, 'predictor sample identity')
-        if predictor:
+        need((s.get('numericalSchedule') == 'ImmediateGmres') == immediate, 'immediate sample identity')
+        if immediate:
             need(g == 0 and
                  all(type(s.get(k)) is int and s[k] >= 0 for k in
                      ('factorBuilds','krylovSteps','fullProducts','gridSolves','projectionProducts')) and
                  s['projectionProducts'] == 0 and
-                 1 <= s['factorBuilds'] <= 6 and s['krylovSteps'] <= 36, 'predictor work receipt')
-        need(s['cycle'] == c and s['gameTick'] == tick and s['path'] == 'CoupledRhsSor' and s['sweeps'] == (10 if predictor else 24),
+                 1 <= s['factorBuilds'] <= 7 and s['krylovSteps'] <= 36, 'immediate work receipt')
+        need(s['cycle'] == c and s['gameTick'] == tick and s['path'] == 'CoupledRhsSor' and s['sweeps'] == (7 if immediate else 24),
              'ordinary synchronized dispatch')
         need(d == 0 and g >= 0 and n == (3 if g else 0) and i == 0, 'actual coarse cadence')
         no_joint += g == 0
@@ -80,12 +80,12 @@ def inspect(root):
     need(nominal=={'schema':'ao.b10.ordinary-nominal.v1','collections':'40','pendingGas':'False',
                    'localConsumed':'True','gasConsumed':'True','failure':'False'}, 'ordinary queue/drain completion')
     scenario, flows = rows(result/'scenario.csv'), rows(result/'flows.csv')
-    predictor = launch.get('b10Schedule') == 'PredictorGmres'
+    immediate = launch.get('b10Schedule') == 'ImmediateGmres'
     need(launch.get('b10Schedule') == run.get('b10Schedule') and
-         (not predictor or launch['ductPressurePa'] == 20), 'schedule identity')
-    report, by_cycle = verify(scenario, flows, evidence['samples'], predictor)
-    if predictor:
-        report['numericalSchedule'] = 'PredictorGmres'
+         (not immediate or launch['ductPressurePa'] == 20), 'schedule identity')
+    report, by_cycle = verify(scenario, flows, evidence['samples'], immediate)
+    if immediate:
+        report['numericalSchedule'] = 'ImmediateGmres'
         report['work'] = {k:sum(s[k] for s in evidence['samples']) for k in
                           ('factorBuilds','krylovSteps','fullProducts','gridSolves','projectionProducts','sweeps')}
     refs=[]

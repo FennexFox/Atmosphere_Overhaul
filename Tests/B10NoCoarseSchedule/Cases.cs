@@ -24,7 +24,7 @@ internal static class Cases
             if (args.Length == 3 && args[0] == "--krylov-cost")
                 return CostReplay.CompareKrylov(args[1], args[2]);
             if (args.Length is 3 or 4 && args[0] == "--choke-oracle")
-                return ChokeOracle.Run(args[1], args[2], predictorFixture:args.Length==4 ? args[3] : null);
+                return ChokeOracle.Run(args[1], args[2], immediateFixture:args.Length==4 ? args[3] : null);
             if (args.Length == 3 && args[0] == "--effects")
                 return ChokeOracle.Run(args[1], args[2], true);
             if (args.Length is 3 or 4 && args[0] == "--feedback-epoch")

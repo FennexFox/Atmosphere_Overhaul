@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
         // Nonpaced, exact isolated replay only. The regression owner retains
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
-        private bool b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Predictor;
+        private bool b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate;
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
         private readonly List<string> b10JetBacktracks = new List<string>();
@@ -383,11 +383,14 @@ namespace AtmosphereOverhaul.RimWorld
             bool directNoCoarseLow = directNoCoarse && autoFixture.DuctPressurePa == 20 && autoFixture.LobePressureDifferencePa == 20;
             string stagedRequest = B07bRequest("B10_SCHEDULE");
             bool stagedNoCoarse = stagedRequest == "DetachedNoCoarse192Then100";
-            bool predictor=false;
+            var immediateFault=B07bRequest("B10_IMMEDIATE_FAULT");
+            bool immediate=false;
 #if AO_B10_GMRES
-            predictor=stagedRequest=="PredictorGmres";
+            immediate=stagedRequest=="ImmediateGmres";
 #endif
-            B07bNeed(stagedRequest == "" || stagedRequest == "Off" || ((stagedNoCoarse || predictor) && directNoCoarseLow && !ordinaryAccounting && request == "Off"), "staged schedule requires exact low-seed ordinary no-coarse");
+            B07bNeed(immediateFault=="" || (immediate && (immediateFault=="AfterUpdate" || immediateFault=="AfterRecord")),
+                "invalid immediate fault");
+            B07bNeed(stagedRequest == "" || stagedRequest == "Off" || ((stagedNoCoarse || immediate) && directNoCoarseLow && !ordinaryAccounting && request == "Off"), "staged schedule requires exact low-seed ordinary no-coarse");
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
                 && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect" && fixtureScenario=="R10"
@@ -462,12 +465,13 @@ namespace AtmosphereOverhaul.RimWorld
                     && !b03bLiveQuarantined, "ordinary fault probe requires healthy owner");
                 b10OrdinaryFault = cycleFault == "OrdinaryNominal" || unsupported || direct ? "None"
                     : cycleFault == "OrdinaryAfterQueue" ? "AfterQueue" : "AfterDrain";
+                if(immediateFault!="") b10OrdinaryFault=immediateFault;
                 b10OrdinaryNominalCollections = 0;
                 b10JetBacktracks.Clear();
                 b10SeedObservations.Clear();
                 b10R01SeedPa=directR01?(int)autoFixture.DuctPressurePa:0;
                 b10DirectAffine=direct;
-                b10StagedNoCoarse=stagedNoCoarse; b10Predictor=predictor;
+                b10StagedNoCoarse=stagedNoCoarse; b10Immediate=immediate;
                 b10SkyCandidate=skyDirect;
                 b10FanCandidate=fanDirect;
                 b10JetCandidate=jetDirect;
@@ -517,7 +521,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10JetStageCycle=false;
             b10IndependentPassiveWitness=false;
             b10DirectAffine=false;
-            b10StagedNoCoarse=false; b10Predictor=false;
+            b10StagedNoCoarse=false; b10Immediate=false;
             b10SkyCandidate=false;
             b10FanCandidate=false;
             b10JetCandidate=false;
@@ -672,6 +676,10 @@ namespace AtmosphereOverhaul.RimWorld
                     && ReferenceEquals(gas, gasManager.B07bPendingTask) && steps == completedSteps
                     && launch == lastSimulationLaunchTick && sync == lastSynchronizedSimulationTick
                     && pending == gasManager.HasPendingDuctGas && ReferenceEquals(failure, ordinaryCycleFailure);
+#if AO_B10_GMRES
+                if(r.Immediate && r.LegacyTrace?.ImmediateRestoration!=null)
+                    File.WriteAllText(Path.Combine(r.Directory,"b10-immediate-restoration.txt"),r.LegacyTrace.ImmediateRestoration);
+#endif
                 File.WriteAllLines(Path.Combine(r.Directory, "b10-ordinary-fault.txt"), new[] {
                     "schema=ao.b10.ordinary-fault.v1", "fault=" + b10OrdinaryFault,
                     "ordinaryScheduler=" + OrdinaryScheduler, "paced=" + b07bPaced,
@@ -800,7 +808,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Predictor;
+            internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
@@ -844,7 +852,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Predictor=b10Predictor };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -1033,7 +1041,10 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
                 {
                     r.LegacySamples = new List<string>();
-                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && r.Window.MeasureTarget==40, StagedNoCoarse = r.StagedNoCoarse, Predictor=r.Predictor };
+                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && r.Window.MeasureTarget==40, StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate };
+#if AO_B10_GMRES
+                    if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
+#endif
                     r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;
                 }
                 else
@@ -1065,7 +1076,7 @@ namespace AtmosphereOverhaul.RimWorld
             int maxSweeps = Math.Max(minSweeps, r.StartContext.CompressibleMaxSweeps);
             if (path == LocalAtmosphereSolverPath.AdaptiveSor
                 ? trace.Sweeps < minSweeps || trace.Sweeps > maxSweeps
-                : trace.Sweeps <= 0 || trace.Sweeps != (r.Predictor ? 10 : r.StartContext.PressureIterations))
+                : trace.Sweeps <= 0 || trace.Sweeps != (r.Immediate ? 7 : r.StartContext.PressureIterations))
                 throw new InvalidOperationException("Unexpected Legacy sweep count: " + trace.Sweeps);
             if (trace.DirectReference)
             {
@@ -1084,10 +1095,10 @@ namespace AtmosphereOverhaul.RimWorld
                 "{{\"cycle\":{0},\"gameTick\":{1},\"path\":\"{2}\",\"sweeps\":{3}}}",
                 cycle, Find.TickManager.TicksGame, path, trace.Sweeps);
             if(trace.StagedNoCoarse) sample=sample.Substring(0,sample.Length-1)+",\"numericalSchedule\":\"DetachedNoCoarse192Then100\"}";
-            if(r.Predictor)
+            if(r.Immediate)
             {
-                if(trace.PredictorWork==null) throw new InvalidOperationException("Missing predictor receipt.");
-                sample=sample.Substring(0,sample.Length-1)+trace.PredictorWork+"}";
+                if(trace.ImmediateWork==null) throw new InvalidOperationException("Missing immediate receipt.");
+                sample=sample.Substring(0,sample.Length-1)+trace.ImmediateWork+"}";
             }
             r.LegacySamples.Add(sample);
         }
@@ -1390,7 +1401,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 var b05 = B05RegressionRequest;
                 if (r.DirectAffine) b.Append(",\"b10DirectAffine\":true");
-                if (r.Predictor) b.Append(",\"b10Schedule\":\"PredictorGmres\"");
+                if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.StagedNoCoarse) b.Append(",\"b10Schedule\":\"DetachedNoCoarse192Then100\"");
                 if (b05.IsAffine) b.Append(",\"b05Affine\":true");
                 if (b05.IsR10) b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");

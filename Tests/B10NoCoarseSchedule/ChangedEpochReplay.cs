@@ -18,6 +18,7 @@ internal static class ChangedEpochReplay
         internal float[][] Pressure;
         internal double[][] Flow;
         internal bool[] CoarseSkipped;
+        internal long[] Epochs;
     }
 
     private static void Require(bool condition, string message)
@@ -107,9 +108,19 @@ internal static class ChangedEpochReplay
                     (Ends[i] is 8 or 16 or 24 ? 1 : 0), "SOR24 archived coarse correction mismatch");
         }
 
+        // Start a detached control from the first recorded post-choke operator.
+        // No archived update is imposed after this checkpoint.
+        bool resumed=feedback && arm=="resumed36Sor7";
+        if(resumed)
+        {
+            x[0]=x[1]; z[0]=z[1]; beta[0]=beta[1]; rhs[0]=rhs[1];
+            nativeIn[0]=nativeIn[1]; initialFlow=nativeFlow[0];
+        }
+
         TrialResult Trial(string label, int[] steps, bool shorten, bool balance = false, bool reuseScratch = false,
             bool pcg = false)
         {
+            var versions = new List<long>();
             var summaries = new List<object>();
             var pressures = new List<float[]>();
             var flows = new List<double[]>();
@@ -181,6 +192,7 @@ internal static class ChangedEpochReplay
                             rhs[i+1] = Field<float>(next, "rhs");
                         }
                     }
+                    versions.Add(epoch.Current.Version);
                     summaries.Add(new { last, epoch=epoch.Current.Version, pressureOut=p, flowOut=flow,
                         coarseSkipped=coarse && solved.Frames[count-1].CoarseSkippedEnergy });
                 }
@@ -189,40 +201,40 @@ internal static class ChangedEpochReplay
             return new TrialResult {
                 Report = new { label, windows=summaries, elapsedMs=timer.Elapsed.TotalMilliseconds, issuedKrylovSteps,
                     built, staleRejections, guardedSweeps=sweeps, coarseAt, rejection, scratchReuse = reuseScratch },
-                Pressure = pressures.ToArray(), Flow = flows.ToArray(), CoarseSkipped = coarseSkips.ToArray()
+                Epochs=versions.ToArray(), Pressure = pressures.ToArray(), Flow = flows.ToArray(), CoarseSkipped = coarseSkips.ToArray()
             };
         }
 
-        object VerifyPredictor(TrialResult expected)
+        object VerifyImmediate(TrialResult expected)
         {
             var seed=Input(0,nativeIn[0],initialFlow,24,groups,null);
             var original=(float[])seed.Pressure.Clone();
             int calls=0;
             void Refresh(DynamicGuardedSolve.Update u)
             {
-                Require(u.CompletedSweeps==calls+4 && u.IsFinal==(calls==5) &&
-                    BitwiseEqual(u.CopyPressure(),expected.Pressure[calls]),"predictor callback mismatch");
+                Require(u.CompletedSweeps==calls+1 && u.IsFinal==(calls==5) &&
+                    BitwiseEqual(u.CopyPressure(),expected.Pressure[calls]),"immediate callback mismatch");
                 calls++;
                 x[calls].CopyTo(u.X,0);
                 z[calls].CopyTo(u.Z,0);
                 beta[calls].CopyTo(u.Beta,0);
                 rhs[calls].CopyTo(u.Rhs,0);
             }
-            var actual=DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,Evaluate);
-            Require(calls==6 && actual.Windows.Count==7 && actual.Final.Sweeps==10 &&
-                actual.KrylovSteps==36 && actual.FactorBuilds==6 && actual.FinalEpoch==7 &&
-                actual.FullProducts==48 && actual.GridSolves==42 && actual.ProjectionProducts==84,
-                "predictor work receipt");
+            var actual=DynamicGuardedSolve.RunImmediate(seed,topology,Refresh,Evaluate);
+            Require(calls==6 && actual.Windows.Count==7 && actual.Final.Sweeps==7 &&
+                actual.KrylovSteps==36 && actual.FactorBuilds==actual.FinalEpoch && actual.FinalEpoch==expected.Epochs.Last() &&
+                actual.FullProducts==50 && actual.GridSolves==43 && actual.ProjectionProducts==86,
+                "immediate work receipt");
             calls=0;
             try
             {
-                DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,(p,f)=>{
+                DynamicGuardedSolve.RunImmediate(seed,topology,Refresh,(p,f)=>{
                     Evaluate(p,f);
                     if(calls==1) f[0]=double.NaN;
                 });
-                throw new Exception("invalid evaluator returned a predictor result");
+                throw new Exception("invalid evaluator returned a immediate result");
             }
-            catch(InvalidOperationException ex) when(ex.Message.Contains("predictor affine flow mismatch"))
+            catch(InvalidOperationException ex) when(ex.Message.Contains("immediate affine flow mismatch"))
             {
                 Require(calls==1 && BitwiseEqual(seed.Pressure,original),"bad evaluator advanced solve");
             }
@@ -230,11 +242,11 @@ internal static class ChangedEpochReplay
             {
                 var w=actual.Windows[i];
                 var last=w.Solve.Frames.Last();
-                Require(w.FirstSweep==(i==0?1:i+4) && w.LastSweep==4+i && w.Epoch==i+1 &&
+                Require(w.FirstSweep==i+1 && w.LastSweep==1+i && w.Epoch==expected.Epochs[i] &&
                     BitwiseEqual(w.Solve.Pressure,expected.Pressure[i]) &&
                     BitwiseEqual(w.Solve.Flow,expected.Flow[i]) &&
                     (last.CoarseRows!=null)==(i==1 || i==3 || i==6) &&
-                    last.CoarseSkippedEnergy==expected.CoarseSkipped[i],"predictor window mismatch");
+                    last.CoarseSkippedEnergy==expected.CoarseSkipped[i],"immediate window mismatch");
             }
             foreach(var fault in new[]{DynamicGuardedSolve.Fault.AfterUpdate,
                 DynamicGuardedSolve.Fault.AfterWindow,DynamicGuardedSolve.Fault.BeforeReturn})
@@ -242,8 +254,8 @@ internal static class ChangedEpochReplay
                 calls=0;
                 try
                 {
-                    DynamicGuardedSolve.RunPredictor(seed,topology,Refresh,Evaluate,fault);
-                    throw new Exception("failure returned a predictor result");
+                    DynamicGuardedSolve.RunImmediate(seed,topology,Refresh,Evaluate,fault);
+                    throw new Exception("failure returned a immediate result");
                 }
                 catch(InvalidOperationException ex) when(ex.Message.Contains("injected"))
                 {
@@ -260,28 +272,28 @@ internal static class ChangedEpochReplay
         {
             var adaptive = arm switch {
                 "control" => Trial(arm, new int[7], false),
-                "balanced36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true),
+                "balanced36Sor7" or "resumed36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true),
                 "predict36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true),
                 "pcg36Sor7" => Trial(arm, new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true, true, true),
                 "pcg36Sor10" => Trial(arm, new[] { 0, 6, 6, 6, 6, 6, 6 }, true, true, true, true),
                 "pcg42Sor10" => Trial(arm, new[] { 0, 7, 7, 7, 7, 7, 7 }, true, true, true, true),
                 _ => throw new ArgumentException("Unknown feedback schedule")
             };
-            if(arm=="predict36Sor10")
+            if(arm=="balanced36Sor7" || resumed)
             {
                 var report=JsonSerializer.SerializeToNode(adaptive.Report);
-                report["integrated"]=JsonSerializer.SerializeToNode(VerifyPredictor(adaptive));
+                report["integrated"]=JsonSerializer.SerializeToNode(VerifyImmediate(adaptive));
                 adaptive.Report=report;
             }
             File.WriteAllText(output, JsonSerializer.Serialize(adaptive.Report));
             return 0;
         }
         var starter = Trial("starter36Sor24", new[] { 36, 0, 0, 0, 0, 0, 0 }, false);
-        VerifyPredictor(Trial("predict36Sor10",new[]{0,6,6,6,6,6,6},true,true));
         var window17 = Trial("windowGmres17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true);
         var window36 = Trial("windowGmres36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true);
         var balanced17 = Trial("balanced17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true, true);
         var balanced36 = Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true);
+        VerifyImmediate(balanced36);
         var balanced36Reuse = Trial("balanced36Sor7ScratchReuse", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true, true);
         Require(balanced36.Pressure.Length == Ends.Length && balanced36Reuse.Pressure.Length == Ends.Length &&
                 balanced36.Flow.Length == Ends.Length && balanced36Reuse.Flow.Length == Ends.Length,

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 // Each process owns one engine. The seventh update is a disposable probe.
 internal static class ChokeOracle
 {
-    internal static int Run(string assembly, string game, bool effects = false, string predictorFixture = null)
+    internal static int Run(string assembly, string game, bool effects = false, string immediateFixture = null)
     {
         AppDomain.CurrentDomain.AssemblyResolve += (_, request) => {
             var path = Path.Combine(game, new AssemblyName(request.Name).Name + ".dll");
@@ -206,7 +206,7 @@ internal static class ChokeOracle
         {
             var expected=Field();
             if(candidate!=null && !MemoryMarshal.AsBytes(candidate.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(expected.AsSpan())))
-                throw new InvalidDataException($"Predictor pressure at {i}");
+                throw new InvalidDataException($"Immediate pressure at {i}");
             float delta = (float)Call("UpdateChoke", candidate ?? expected, rhs, beta, h, dt, pa, k);
             if (delta != input.ReadSingle()) throw new InvalidDataException($"Change at {i}");
             foreach (string key in new[]{"FaceOpenX","FaceOpenZ","beta","rhs","chokeX","chokeZ","chokeSky"})
@@ -216,25 +216,27 @@ internal static class ChokeOracle
                     throw new InvalidDataException($"{key} at {i}");
             }
         }
-        if(predictorFixture==null)
+        if(immediateFixture==null)
             for(int i=0;i<7;i++) CheckUpdate(i,null);
         else
         {
+            bool resumed=input.ReadBoolean();
+            if(resumed) CheckUpdate(-1,null);
             int calls=0;
-            var result=CostReplay.RunPredictor(predictorFixture,u=>{
+            var result=CostReplay.RunImmediate(immediateFixture,u=>{
                 var x=(float[])Get(engine,"FaceOpenX");
                 var z=(float[])Get(engine,"FaceOpenZ");
                 if(!x.SequenceEqual(u.X) || !z.SequenceEqual(u.Z) || !rhs.SequenceEqual(u.Rhs) ||
-                    !beta.SequenceEqual(u.Beta) || u.CompletedSweeps!=4+calls || u.IsFinal!=(calls==5))
-                    throw new InvalidDataException("Predictor engine boundary mismatch");
+                    !beta.SequenceEqual(u.Beta) || u.CompletedSweeps!=1+calls || u.IsFinal!=(calls==5))
+                    throw new InvalidDataException("Immediate engine boundary mismatch");
                 CheckUpdate(calls++,u.CopyPressure());
                 x.CopyTo(u.X,0);
                 z.CopyTo(u.Z,0);
                 rhs.CopyTo(u.Rhs,0);
                 beta.CopyTo(u.Beta,0);
             });
-            if(calls!=6 || result.FinalEpoch!=7 || result.Final.Sweeps!=10 || result.KrylovSteps!=36)
-                throw new InvalidDataException("Predictor engine work mismatch");
+            if(calls!=6 || (resumed ? result.FinalEpoch<=1 : result.FinalEpoch!=1) || result.Final.Sweeps!=7 || result.KrylovSteps!=36)
+                throw new InvalidDataException("Immediate engine work mismatch");
             CheckUpdate(6,result.Final.Pressure);
         }
         if (input.BaseStream.ReadByte() != -1) throw new InvalidDataException("Trailing oracle data");

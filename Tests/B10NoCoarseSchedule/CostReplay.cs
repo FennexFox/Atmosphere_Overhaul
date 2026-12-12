@@ -404,10 +404,10 @@ internal static class CostReplay
         };
     }
 
-    internal static DynamicGuardedSolve.Result RunPredictor(string path,Action<DynamicGuardedSolve.Update> refresh)
+    internal static DynamicGuardedSolve.Result RunImmediate(string path,Action<DynamicGuardedSolve.Update> refresh)
     {
         var fixture=new Fixture(path);
-        return DynamicGuardedSolve.RunPredictor(fixture.Seed,fixture.Topology,refresh,fixture.Evaluate);
+        return DynamicGuardedSolve.RunImmediate(fixture.Seed,fixture.Topology,refresh,fixture.Evaluate);
     }
 
     internal static int CompareKrylov(string path,string output)

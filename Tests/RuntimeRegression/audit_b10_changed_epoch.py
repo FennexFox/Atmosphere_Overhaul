@@ -226,8 +226,20 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
     dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
     windows = []
     state = inputs[0][1]
+    resumed = arm == "resumed36Sor7"
     if engine:
         wire = component_header(inputs)
+        if resumed or arm == "balanced36Sor7":
+            wire.extend(struct.pack("<?", resumed))
+    if resumed:
+        seed = data["windows"][0]["pressureOut"]
+        state, delta, _ = replay(inputs[0][0], state, seed, *inputs[0][2:])
+        need(delta > 0 and all(state[k] == inputs[1][1][k] for k in ("X","Z","beta","rhs")), "resume checkpoint")
+        if engine:
+            wire.extend(array("f",seed).tobytes())
+            wire.extend(struct.pack("<f",delta))
+            for key in ("X","Z","beta","rhs","mx","mz","ms"):
+                wire.extend(state[key].tobytes())
     with tempfile.TemporaryDirectory() as tmp:
         fixture, output = Path(tmp)/"fixture.json", Path(tmp)/"trial.json"
         fixture.write_text(json.dumps(data,allow_nan=False,default=list),encoding="utf-8")
@@ -251,7 +263,7 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
                     for key in ("X", "Z", "beta", "rhs"):
                         need(after[key] == inputs[i+1][1][key], "control update " + key)
                 need(mismatch(header,after)==0, "feedback output")
-                windows.append(dict(pressureOut=p,pressureIn=windows[-1]["pressureOut"] if i else data["windows"][0]["pressureIn"],
+                windows.append(dict(pressureOut=p,pressureIn=windows[-1]["pressureOut"] if i else data["windows"][int(resumed)]["pressureIn"],
                                     last=data["windows"][i]["last"], epoch=i+1, x=state["X"],z=state["Z"],
                                     beta=state["beta"],rhs=state["rhs"],change=change))
                 if i < 6:
@@ -265,19 +277,24 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
                   rejection=trial["rejection"],built=trial["built"],stale=trial["staleRejections"],
                   changes=[w["change"] for w in windows],coarseAt=trial["coarseAt"])
     result["coarseSkips"] = [w["last"] for w in trial["windows"] if w["coarseSkipped"]]
-    if arm == "predict36Sor10":
+    if arm == "balanced36Sor7" or resumed:
+        need(trial["built"] > 1 if resumed else trial["built"] == 1, "unexpected feedback branch")
         result["integrated"] = trial["integrated"]
-        need(result["integrated"] == dict(KrylovSteps=36,FactorBuilds=6,FullProducts=48,GridSolves=42,
-             ProjectionProducts=84,Sweeps=10,FinalEpoch=7,updates=[4,5,6,7,8,9],coarse=[5,7,10]),
-             "integrated predictor work")
+        need(result["integrated"] == dict(KrylovSteps=36,FactorBuilds=trial["built"],FullProducts=50,GridSolves=43,
+             ProjectionProducts=86,Sweeps=7,FinalEpoch=trial["built"],updates=[1,2,3,4,5,6],coarse=[2,4,7]),
+             "integrated immediate work")
     if not trial["rejection"]:
         need(len(windows)==len(trial["windows"])==7,"feedback coverage")
         if engine:
             with tempfile.TemporaryDirectory() as tmp:
                 command = ["dotnet", str(dll), "--choke-oracle", *engine]
-                if arm == "predict36Sor10":
-                    fixture = Path(tmp)/"predictor.json"
-                    fixture.write_text(json.dumps(data,allow_nan=False,default=list),encoding="utf-8")
+                if arm == "balanced36Sor7" or resumed:
+                    fixture = Path(tmp)/"immediate.json"
+                    fixture_data = data
+                    if resumed:
+                        first = dict(data["windows"][1], last=4, epoch=1)
+                        fixture_data = dict(data, windows=[first, *data["windows"][1:]])
+                    fixture.write_text(json.dumps(fixture_data,allow_nan=False,default=list),encoding="utf-8")
                     command.append(fixture)
                 subprocess.run(command, input=wire, check=True)
             result["engineSha256"] = hashlib.sha256(engine[0].read_bytes()).hexdigest()
@@ -297,7 +314,7 @@ def feedback(data, inputs, arm="balanced36Sor7", endpoints=None, engine=None, ef
         result["peakPa"] = max(float(np.max(np.abs(w["pressureOut"])))*header["pa"] for w in windows)
         result["peakQ"] = max(max(map(abs,w["flowOut"]))/header["fq"] for w in trial["windows"])
         need((result["steps"],result["guardedSweeps"]) == {
-            "control":(0,24), "balanced36Sor7":(36,7), "predict36Sor10":(36,10),
+            "control":(0,24), "resumed36Sor7":(36,7), "balanced36Sor7":(36,7), "predict36Sor10":(36,10),
             "pcg36Sor7":(36,7), "pcg36Sor10":(36,10), "pcg42Sor10":(42,10)}[arm], "work count")
         result["reference"] = [entry["nativeOut"] for entry in compare(dict(data,windows=windows))]
         if endpoints is not None:
@@ -336,6 +353,7 @@ if __name__ == '__main__':
     parser.add_argument('--fixture', type=Path)
     parser.add_argument('--managed-result', type=Path)
     parser.add_argument('--feedback-output', type=Path)
+    parser.add_argument('--immediate-pair', type=Path, help='Verify cold and post-choke Immediate feedback')
     parser.add_argument('--compare-feedback', type=Path)
     parser.add_argument('--engine', type=Path, nargs=2, metavar=('AO_DLL','GAME_DIR'))
     parser.add_argument('--effects', action='store_true')
@@ -348,10 +366,15 @@ if __name__ == '__main__':
         parser.error("--effects requires --engine")
     if args.transport_control and not args.effects:
         parser.error("--transport-control requires --effects")
-    if args.engine and not args.compare_feedback:
-        parser.error("--engine requires --compare-feedback")
-    inputs = [] if args.feedback_output or args.compare_feedback else None
+    if args.engine and not (args.compare_feedback or args.immediate_pair):
+        parser.error("--engine requires --compare-feedback or --immediate-pair")
+    inputs = [] if args.feedback_output or args.compare_feedback or args.immediate_pair else None
     data = archived_windows(args.archive, inputs)
+    if args.immediate_pair:
+        pair = [feedback(data,inputs,arm,engine=args.engine,effects=args.effects)
+                for arm in ("balanced36Sor7","resumed36Sor7")]
+        args.immediate_pair.write_text(json.dumps(pair,allow_nan=False,indent=2),encoding="utf-8")
+        need(all(x["originalProjectionScreens"] for x in pair), "Immediate projection screens")
     if args.compare_feedback:
         report = compare_feedback(data,inputs,args.engine,args.effects,args.pcg)
         if args.transport_control:

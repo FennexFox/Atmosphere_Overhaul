@@ -46,7 +46,8 @@ param(
     [switch]$B07bAccounting,
     [switch]$B10SelectedAccounting,
     [switch]$B10StagedNoCoarse,
-    [switch]$B10PredictorGmres,
+    [switch]$B10ImmediateGmres,
+    [ValidateSet('None','AfterUpdate','AfterRecord')][string]$B10ImmediateFault = 'None',
     [ValidateSet('None','AfterQueue','AfterDrain','OrdinaryAfterQueue','OrdinaryAfterDrain','OrdinaryNominal','OrdinaryUnsupported','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')][string]$B10CycleFault = 'None',
     [switch]$CBaseSweep,
     [switch]$B05Affine,
@@ -252,8 +253,9 @@ if ($B10SelectedAccounting -and ($B07bPacing -or $B07bAccounting -or $B10CycleFa
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
 $b10Direct = $B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet')
 $b10NoCoarseLow = $Scenario -eq 'R10OpenPassive' -and $B10CycleFault -eq 'OrdinaryDirect' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20
-if ($B10StagedNoCoarse -and $B10PredictorGmres) { throw 'Select one B10 schedule.' }
-if (($B10StagedNoCoarse -or $B10PredictorGmres) -and (-not $b10NoCoarseLow -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'Staged no-coarse requires exact ordinary 20 Pa C replay.' }
+if ($B10ImmediateFault -ne 'None' -and -not $B10ImmediateGmres) { throw 'Immediate fault requires explicit immediate selection.' }
+if ($B10StagedNoCoarse -and $B10ImmediateGmres) { throw 'Select one B10 schedule.' }
+if (($B10StagedNoCoarse -or $B10ImmediateGmres) -and (-not $b10NoCoarseLow -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne 40 -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'Staged no-coarse requires exact ordinary 20 Pa C replay.' }
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10R01Direct = $B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -eq 'R10' -and $DuctPressurePa -in @(600,1600,4000)
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
@@ -322,7 +324,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE')
+$keys += @('B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -374,7 +376,8 @@ try {
         if ($B07bAccounting) { $launch['b07bAccounting'] = 'SelectedV1' }
         if ($B10SelectedAccounting) { $launch['b07bAccounting'] = 'SelectedOrdinaryV1' }
         if ($B10CycleFault -ne 'None') { $launch['b10CycleFault'] = $B10CycleFault }
-        if ($B10PredictorGmres) { $launch['b10Schedule'] = 'PredictorGmres' }
+        if ($B10ImmediateFault -ne 'None') { $launch['b10ImmediateFault'] = $B10ImmediateFault }
+        if ($B10ImmediateGmres) { $launch['b10Schedule'] = 'ImmediateGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
@@ -419,7 +422,8 @@ try {
         $vals['B07_TIMING'] = $B07Timing
         $vals['B07B_PACING'] = $(if ($B07bPacing) { 'PreTickV1' } else { 'Off' })
         $vals['B10_CYCLE_FAULT'] = $B10CycleFault
-        $vals['B10_SCHEDULE'] = $(if ($B10PredictorGmres) { 'PredictorGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_IMMEDIATE_FAULT'] = $(if ($B10ImmediateFault -ne 'None') { $B10ImmediateFault } else { '' })
+        $vals['B10_SCHEDULE'] = $(if ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -492,6 +496,15 @@ try {
                 throw 'Explicit replay dispatch/loaded identity handshake missing; client left open.'
             }
         }
+        if ($B10ImmediateFault -ne 'None') {
+            & python (Join-Path $PSScriptRoot 'inspect_b10_immediate_fault.py') $root $B10ImmediateFault $assembly.MVID $assembly.SHA256
+            if ($LASTEXITCODE -ne 0) { throw "Immediate failure evidence invalid. See $root (client left open)." }
+            if ($CloseOnCompletion -and -not $proc.HasExited) {
+                if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) { throw "Failed client still open: $root" }
+            }
+            Write-Host "Expected immediate quarantine: $root"
+            continue
+        }
         if ($B10CycleFault -eq 'OrdinaryUnsupported') {
             $rejected = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
             $receipt = Join-Path $root 'result\b10-preflight-rejected.txt'
@@ -542,10 +555,10 @@ try {
                     # Direct trace is not coupled diagnostics or a Legacy residual record.
                     $dispatch = Get-Content -LiteralPath (Join-Path $root 'result\evidence.json') -Raw | ConvertFrom-Json
                     if ($run.status -ne 'completed' -or $run.reason -ne 'target_reached' -or $run.measurementCompleted -ne $Measure -or $run.measurementTarget -ne $Measure -or -not $run.b10DirectAffine -or $run.b05Affine -or $dispatch.schema -ne 'ao.b10.independent-dispatch.v1' -or $dispatch.completedSolves -ne $Measure -or $dispatch.samples.Count -ne $Measure) { throw 'Direct affine completion/trace mismatch.' }
-                    $expectedSweeps = if ($B10PredictorGmres) { 10 } else { 24 }
-                    if ($B10PredictorGmres -and $run.b10Schedule -cne 'PredictorGmres') { throw 'Missing predictor run identity.' }
+                    $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
+                    if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     for ($i=0; $i -lt $Measure; $i++) {
-                        if ($B10PredictorGmres -and $dispatch.samples[$i].numericalSchedule -cne 'PredictorGmres') { throw 'Missing predictor sample.' }
+                        if ($B10ImmediateGmres -and $dispatch.samples[$i].numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
                         if ($dispatch.samples[$i].cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $dispatch.samples[$i].path -notin @('Sor','PackedSor') } else { $dispatch.samples[$i].path -ne 'CoupledRhsSor' }) -or $dispatch.samples[$i].sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
                     }
                     Write-Host "Direct selection: $Measure synchronized solves; no B05 evidence session."

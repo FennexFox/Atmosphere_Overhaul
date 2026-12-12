@@ -343,21 +343,21 @@ internal static partial class Cases
         Check(result.Solve.Windows.SelectMany(w=>w.Solve.Frames).Count(f=>f.CoarseRows!=null)==3,"passive candidate coarse cadence");
         prep.Require(); prep.Owner.Reject(prep.Lease);
         var owner=new Preparation(s);
-        int predictorUpdates=0;
+        int immediateUpdates=0;
         Func<bool,AffineDynamicSolve.Result> predict=staged=>AffineDynamicSolve.RunPassiveCandidate(a,owner.Lease.Generation,
-            ()=>owner.Response,owner.Require,NativeFlows(s,a.Pressure),u=>predictorUpdates++,owner.Evaluate,
-            allowNoCoarse:true,stagedNoCoarse:staged,predictor:true);
+            ()=>owner.Response,owner.Require,NativeFlows(s,a.Pressure),u=>immediateUpdates++,owner.Evaluate,
+            allowNoCoarse:true,stagedNoCoarse:staged,immediate:true);
         foreach(bool coarse in new[]{true,false})
         {
             a.CoarseGroups=coarse?groups:null;
-            predictorUpdates=0;
-            if(!coarse) Reject(()=>predict(true),"predictor schedule conflict");
+            immediateUpdates=0;
+            if(!coarse) Reject(()=>predict(true),"immediate schedule conflict");
             var predicted=predict(false);
-            Check(predictorUpdates==6 && predicted.Solve.Final.Sweeps==10 &&
-                predicted.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.PredictorGmres &&
-                predicted.Solve.FactorBuilds>0 && predicted.Solve.KrylovSteps>0,"predictor work");
+            Check(immediateUpdates==6 && predicted.Solve.Final.Sweeps==7 &&
+                predicted.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.ImmediateGmres &&
+                predicted.Solve.FactorBuilds>0 && predicted.Solve.KrylovSteps>0,"immediate work");
             Check(predicted.FullFlow.SequenceEqual(NativeFlows(s,predicted.Solve.Final.Pressure)) &&
-                before.SequenceEqual(a.Pressure),"predictor terminal flow and detached pressure");
+                before.SequenceEqual(a.Pressure),"immediate terminal flow and detached pressure");
         }
         owner.Require(); owner.Owner.Reject(owner.Lease);
         var noCoarse=new Preparation(s); a.CoarseGroups=null; int baseUpdates=0;

@@ -10,7 +10,7 @@ namespace AtmosphereOverhaul.Simulation
         internal enum Fault { None, AfterUpdate, AfterWindow, BeforeReturn }
         internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100
 #if AO_B10_GMRES
-            , PredictorGmres
+            , ImmediateGmres
 #endif
         }
 
@@ -117,16 +117,16 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool predictor=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false)
         {
-            if(predictor)
+            if(immediate)
             {
 #if AO_B10_GMRES
                 Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows &&
-                    seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,"predictor schedule conflict");
-                return RunPredictor(source,topology,update,evaluate,fault,timing);
+                    seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,"immediate schedule conflict");
+                return RunImmediate(source,topology,update,evaluate,fault,timing);
 #else
-                throw new InvalidOperationException("predictor unavailable in this build");
+                throw new InvalidOperationException("immediate unavailable in this build");
 #endif
             }
             if(stagedNoCoarse)
@@ -251,15 +251,15 @@ namespace AtmosphereOverhaul.Simulation
         }
 #if AO_B10_GMRES
         // Source-linked integration only. No dispatch or Record authority.
-        internal static Result RunPredictor(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
+        internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null)
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
                 !source.AllowCertifiedExtendedBacktrack && !source.DiscardPortStoreFloorTrial &&
-                update!=null && evaluate!=null,"predictor requires ordinary affine SOR seed");
+                update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
-            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.PredictorGmres);
+            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres);
         }
 #endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
@@ -278,10 +278,10 @@ namespace AtmosphereOverhaul.Simulation
             var a=Detach(source);
             bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
 #if AO_B10_GMRES
-            bool predictor=schedule==NumericalSchedule.PredictorGmres;
+            bool immediate=schedule==NumericalSchedule.ImmediateGmres;
             GridOnlyGmres factor=null;
             GridOnlyGmres.Scratch scratch=null;
-            Need(predictor || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+            Need(immediate || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #else
             Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #endif
@@ -305,7 +305,7 @@ namespace AtmosphereOverhaul.Simulation
                 var lease=epoch.Current;
                 epoch.RequireCurrent(lease,a,t);
 #if AO_B10_GMRES
-                if(predictor && done>0)
+                if(immediate)
                 {
                     if(factor==null)
                     {
@@ -313,13 +313,13 @@ namespace AtmosphereOverhaul.Simulation
                         factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch);
                         result.FactorBuilds++;
                     }
-                    var corrected=factor.Correct(a,t,6);
+                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3);
                     result.KrylovSteps+=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
                     var independent=new double[a.Ports.Length];
                     for(int g=0;g<independent.Length;g++) independent[g]=double.NaN;
                     evaluate(Copy(a.Pressure),independent);
                     for(int g=0;g<independent.Length;g++)
-                        Need(independent[g]==a.InitialFlow[g],"predictor affine flow mismatch");
+                        Need(independent[g]==a.InitialFlow[g],"immediate affine flow mismatch");
                     result.FullProducts+=corrected.MatrixProducts;
                     result.GridSolves+=corrected.PreconditionerApplications;
                     result.ProjectionProducts+=corrected.ProjectionProducts;
@@ -384,14 +384,14 @@ namespace AtmosphereOverhaul.Simulation
             var last=result.Windows[result.Windows.Count-1];
             int expectedSweeps=total;
 #if AO_B10_GMRES
-            if(predictor) expectedSweeps=10;
+            if(immediate) expectedSweeps=7;
 #endif
             Need(last.LastSweep==expectedSweeps && last.Epoch==finalLease.Version && result.Transitions.Count==6
                 && result.Transitions[result.Transitions.Count-1].IsFinal,"final epoch/cadence mismatch");
             if(fault==Fault.BeforeReturn)throw new InvalidOperationException("DynamicGuardedSolve: injected before return");
             result.Final=Detach(a);result.FinalEpoch=finalLease.Version;
 #if AO_B10_GMRES
-            if(predictor)result.Final.Sweeps=expectedSweeps;
+            if(immediate)result.Final.Sweeps=expectedSweeps;
 #endif
             return result;
         }
