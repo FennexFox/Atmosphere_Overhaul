@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AtmosphereOverhaul.Simulation;
+
+// Test-only restarted, left-preconditioned GMRES. The preconditioner is IC(0)
+// of the atmospheric grid operator A. The matrix product always uses the raw
+// affine operator A + S Y S^T, including nonsymmetric Y and repeated port cells.
+internal sealed class GridOnlyGmres
+{
+    internal sealed class Checkpoint
+    {
+        public int KrylovSteps;
+        public double MaxPressurePa, MaxFlowQ;
+        public double RmsScaledResidualPa, MaxScaledResidualPa;
+    }
+
+    internal sealed class Correction
+    {
+        public float[] Pressure;
+        public double[] Flow;
+        public int MatrixProducts, PreconditionerApplications;
+        public readonly List<Checkpoint> Checkpoints = new();
+    }
+
+    private readonly DynamicOperatorEpoch epoch;
+    private readonly int[] cells;
+    private readonly double[] diagonal, pivot, left, down;
+    private readonly DynamicOperatorEpoch.Lease lease;
+
+    private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance)
+    {
+        this.epoch = epoch;
+        width = a.Width;
+        this.lease = lease;
+        GuardedPortBlock.RequireAffineResourceBudget(a);
+        epoch.RequireCurrent(lease, a, topology);
+        ValidateGrid(a);
+
+        int n = checked(a.Width * a.Height);
+        cells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
+        Need(cells.Length > 0, "empty active grid");
+        diagonal = new double[n];
+        pivot = new double[n];
+        left = new double[n];
+        down = new double[n];
+
+        // Native float association is part of the represented diagonal. IC(0)
+        // sees A only; no port entry, including a diagonal Y entry, is read.
+        foreach (int c in cells)
+        {
+            float d = a.X[c - 1] + a.X[c] + a.Z[c - a.Width] + a.Z[c] + a.Alpha[c] + a.Beta[c];
+            diagonal[c] = d;
+            if (IsActive(a, c - 1)) left[c] = -(double)a.X[c - 1] / pivot[c - 1];
+            if (IsActive(a, c - a.Width)) down[c] = -(double)a.Z[c - a.Width] / pivot[c - a.Width];
+            double p = diagonal[c] - left[c] * left[c] - down[c] * down[c];
+            if (!Finite(p) || p <= 0d) throw new InvalidOperationException("Invalid grid IC pivot at " + c);
+            pivot[c] = Math.Sqrt(p);
+        }
+        if (balance && a.CoarseGroups != null)
+            coarse = new CoarseProjection(a, this);
+    }
+
+    private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+    private static void Need(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("GridOnlyGmres: " + message);
+    }
+    private static bool IsActive(GuardedPortBlock.Input a, int c)
+        => c >= a.Width && c < a.Width * (a.Height - 1) && c % a.Width > 0
+            && c % a.Width < a.Width - 1 && a.Mask[c] > 0f;
+
+    internal static GridOnlyGmres Create(GuardedPortBlock.Input input, DynamicOperatorEpoch epoch,
+        DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true)
+    {
+        Need(input != null && epoch != null && lease != null && topology != null, "missing factor input/epoch");
+        return new GridOnlyGmres(input, epoch, lease, topology, balance);
+    }
+
+    // A fixed work budget is split into restart blocks of at most 12 steps.
+    // Every block recomputes the true residual from the rounded float pressure,
+    // then applies pressure and affine-flow guards before continuing.
+    internal Correction Correct(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
+        int budget, int restart = 12)
+    {
+        epoch.RequireCurrent(lease, input, topology);
+        Need(budget > 0 && budget <= 36 && restart > 0 && restart <= 12, "Krylov budget/restart bounds");
+        GuardedPortBlock.RequireAffineResourceBudget(input);
+        // The lease covers grid coefficients and support. The current pressure is checked below.
+
+        float[] stored = (float[])input.Pressure.Clone();
+        for (int c = 0; c < stored.Length; c++)
+            if (!IsActive(input, c)) Need(stored[c] == 0f, "fixed pressure changed");
+        double[] flow = EvaluateFlow(input, stored);
+        Need(input.InitialFlow != null && input.InitialFlow.Length == flow.Length, "flow shape");
+        for (int g = 0; g < flow.Length; g++)
+            Need(input.InitialFlow[g] == flow[g], "initial affine flow mismatch at port=" + g);
+        GuardCheckpoint(input, stored, flow);
+
+        int n = checked(input.Width * input.Height);
+        var x = Array.ConvertAll(stored, v => (double)v);
+        var result = new Correction();
+        var work = new double[n];
+        int steps = 0;
+        while (steps < budget)
+        {
+            int cycle = Math.Min(restart, budget - steps);
+            var r = new double[n];
+            Apply(input, x, work);
+            result.MatrixProducts++;
+            foreach (int c in cells)
+                r[c] = (double)input.Rhs[c] + (double)input.Alpha[c] * input.Pn[c] - work[c];
+            for (int g = 0; g < input.Ports.Length; g++) r[input.Ports[g]] -= input.F0[g];
+            Precondition(input, r, result);
+            result.PreconditionerApplications++;
+            double beta = Norm(r);
+            if (beta == 0d) break;
+            Need(Finite(beta), "nonfinite preconditioned residual");
+            foreach (int c in cells) r[c] /= beta;
+
+            var basis = new double[cycle + 1][];
+            basis[0] = r;
+            var h = new double[cycle + 1, cycle];
+            var cosine = new double[cycle];
+            var sine = new double[cycle];
+            var gvec = new double[cycle + 1];
+            gvec[0] = beta;
+            int used = 0;
+
+            for (int j = 0; j < cycle; j++)
+            {
+                Apply(input, basis[j], work);
+                result.MatrixProducts++;
+                Precondition(input, work, result);
+                result.PreconditionerApplications++;
+                for (int i = 0; i <= j; i++)
+                {
+                    h[i, j] = Dot(work, basis[i]);
+                    Axpy(work, -h[i, j], basis[i]);
+                }
+                // A second modified-Gram-Schmidt pass limits loss of
+                // orthogonality without changing the raw operator.
+                for (int i = 0; i <= j; i++)
+                {
+                    double correction = Dot(work, basis[i]);
+                    h[i, j] += correction;
+                    Axpy(work, -correction, basis[i]);
+                }
+                double nextNorm = Norm(work);
+                Need(Finite(nextNorm), "nonfinite Arnoldi norm");
+                h[j + 1, j] = nextNorm;
+                bool breakdown = nextNorm == 0d;
+                if (!breakdown)
+                {
+                    foreach (int c in cells) work[c] /= nextNorm;
+                    basis[j + 1] = (double[])work.Clone();
+                }
+
+                for (int i = 0; i < j; i++)
+                {
+                    double top = cosine[i] * h[i, j] + sine[i] * h[i + 1, j];
+                    h[i + 1, j] = -sine[i] * h[i, j] + cosine[i] * h[i + 1, j];
+                    h[i, j] = top;
+                }
+                double scale = double.Hypot(h[j, j], h[j + 1, j]);
+                Need(Finite(scale) && scale > 0d, "Arnoldi Givens breakdown");
+                cosine[j] = h[j, j] / scale;
+                sine[j] = h[j + 1, j] / scale;
+                h[j, j] = scale;
+                h[j + 1, j] = 0d;
+                gvec[j + 1] = -sine[j] * gvec[j];
+                gvec[j] *= cosine[j];
+                used = j + 1;
+                steps++;
+                if (breakdown) break;
+            }
+
+            Need(used > 0, "empty Arnoldi restart");
+            var y = new double[used];
+            for (int i = used - 1; i >= 0; i--)
+            {
+                double value = gvec[i];
+                for (int j = i + 1; j < used; j++) value -= h[i, j] * y[j];
+                Need(Finite(h[i, i]) && h[i, i] != 0d, "singular Hessenberg factor");
+                y[i] = value / h[i, i];
+                Need(Finite(y[i]), "nonfinite Krylov correction");
+            }
+            for (int i = 0; i < used; i++) Axpy(x, y[i], basis[i]);
+
+            // Native pressure stores are float32. Each restart is an explicit
+            // checkpoint, so the next residual uses this rounded pressure.
+            for (int c = 0; c < n; c++) stored[c] = (float)x[c];
+            foreach (int c in cells) x[c] = stored[c];
+            flow = EvaluateFlow(input, stored);
+            Checkpoint checkpoint = GuardCheckpoint(input, stored, flow);
+            checkpoint.KrylovSteps = steps;
+            ResidualMetrics(input, x, work, result, out checkpoint.RmsScaledResidualPa,
+                out checkpoint.MaxScaledResidualPa);
+            result.Checkpoints.Add(checkpoint);
+        }
+
+        epoch.RequireCurrent(lease, input, topology);
+        GuardCheckpoint(input, stored, flow);
+        input.Pressure = stored;
+        input.InitialFlow = flow;
+        result.Pressure = (float[])stored.Clone();
+        result.Flow = (double[])flow.Clone();
+        return result;
+    }
+
+    private static void ValidateGrid(GuardedPortBlock.Input a)
+    {
+        Need(a != null && a.Width >= 3 && a.Height >= 3
+            && (long)a.Width * a.Height <= GuardedPortBlock.MaxCells, "grid bounds");
+        int size = checked(a.Width * a.Height);
+        foreach (var values in new[] { a.Pressure, a.Mask, a.Alpha, a.Beta, a.Pn, a.Rhs, a.X, a.Z })
+            Need(values != null && values.Length == size, "grid array shape");
+        Need(a.Ports != null && a.Ports.Length > 0 && a.Ports.Length <= GuardedPortBlock.MaxPorts
+            && a.Y != null && a.Y.GetLength(0) == a.Ports.Length && a.Y.GetLength(1) == a.Ports.Length
+            && a.F0 != null && a.F0.Length == a.Ports.Length, "affine response shape");
+        for (int c = 0; c < size; c++)
+        {
+            Need(Finite(a.Pressure[c]) && Finite(a.Mask[c]), "nonfinite field");
+            int x = c % a.Width, z = c / a.Width;
+            if (x == 0 || x == a.Width - 1 || z == 0 || z == a.Height - 1 || a.Mask[c] <= 0f)
+            {
+                Need(a.Pressure[c] == 0f, "nonzero fixed pressure cell=" + c);
+                continue;
+            }
+            Need(Finite(a.Alpha[c]) && a.Alpha[c] > 0f && Finite(a.Beta[c]) && a.Beta[c] >= 0f,
+                "invalid storage");
+            Need(Finite(a.X[c - 1]) && a.X[c - 1] >= 0f && Finite(a.X[c]) && a.X[c] >= 0f
+                && Finite(a.Z[c - a.Width]) && a.Z[c - a.Width] >= 0f && Finite(a.Z[c]) && a.Z[c] >= 0f,
+                "invalid face");
+        }
+        foreach (int port in a.Ports)
+            Need(port >= 0 && port < size && port % a.Width > 0 && port % a.Width < a.Width - 1
+                && port / a.Width > 0 && port / a.Width < a.Height - 1 && a.Mask[port] > 0f,
+                "inactive port cell=" + port);
+        foreach (double value in a.Y) Need(Finite(value), "nonfinite Y");
+        foreach (double value in a.F0) Need(Finite(value), "nonfinite F0");
+    }
+
+    private static GuardedPortBlock.Input GuardView(GuardedPortBlock.Input a, float[] pressure, double[] flow)
+        => new() {
+            Width = a.Width, Height = a.Height, Pressure = pressure, Mask = a.Mask, Alpha = a.Alpha,
+            Beta = a.Beta, Pn = a.Pn, Rhs = a.Rhs, X = a.X, Z = a.Z, Ports = a.Ports,
+            Y = a.Y, F0 = a.F0, InitialFlow = flow, PaPerUnit = a.PaPerUnit, FPerQ = a.FPerQ,
+            PressureLimitPa = a.PressureLimitPa, FlowLimitQ = a.FlowLimitQ
+        };
+
+    private static Checkpoint GuardCheckpoint(GuardedPortBlock.Input a, float[] pressure, double[] flow)
+    {
+        GuardedPortBlock.RequireAffineSeed(GuardView(a, pressure, flow), false);
+        double maxPa = 0d, maxQ = 0d;
+        foreach (float value in pressure) maxPa = Math.Max(maxPa, Math.Abs((double)value) * a.PaPerUnit);
+        foreach (double value in flow) maxQ = Math.Max(maxQ, Math.Abs(value) / a.FPerQ);
+        Need(maxPa <= a.PressureLimitPa && maxQ <= a.FlowLimitQ, "working envelope");
+        return new Checkpoint { MaxPressurePa = maxPa, MaxFlowQ = maxQ };
+    }
+
+    private void Apply(GuardedPortBlock.Input a, double[] x, double[] result)
+    {
+        Array.Clear(result);
+        foreach (int c in cells)
+            result[c] = diagonal[c] * x[c] - (double)a.X[c - 1] * x[c - 1] - (double)a.X[c] * x[c + 1]
+                - (double)a.Z[c - a.Width] * x[c - a.Width] - (double)a.Z[c] * x[c + a.Width];
+        for (int g = 0; g < a.Ports.Length; g++)
+            for (int h = 0; h < a.Ports.Length; h++)
+                result[a.Ports[g]] += a.Y[g, h] * x[a.Ports[h]];
+    }
+
+    private readonly CoarseProjection coarse;
+
+    // E = Z^T B Z. A bounded dense LU uses the actual response, including
+    // skew. This replay spends two stencil products per application to avoid
+    // storing full-grid response columns. No pressure is published here.
+    private sealed class CoarseProjection
+    {
+        private readonly int[][] groups;
+        private readonly double[,] lu;
+        private readonly int[] pivots;
+        internal readonly double[] Field, Product;
+
+        internal CoarseProjection(GuardedPortBlock.Input a, GridOnlyGmres solver)
+        {
+            groups = a.CoarseGroups.Select(g => (int[])g.Clone()).ToArray();
+            var used = new HashSet<int>();
+            foreach (int[] group in groups)
+                foreach (int cell in group)
+                    Need(IsActive(a, cell) && used.Add(cell), "invalid coarse partition");
+            Field = new double[a.Pressure.Length];
+            Product = new double[Field.Length];
+            int count = groups.Length;
+            lu = new double[count, count];
+            pivots = new int[count];
+            for (int j = 0; j < count; j++)
+            {
+                Array.Clear(Field);
+                foreach (int cell in groups[j]) Field[cell] = 1;
+                solver.Apply(a, Field, Product);
+                for (int i = 0; i < count; i++)
+                    foreach (int cell in groups[i]) lu[i,j] += Product[cell];
+            }
+            for (int k = 0; k < count; k++)
+            {
+                int pivot = k;
+                for (int i = k + 1; i < count; i++)
+                    if (Math.Abs(lu[i,k]) > Math.Abs(lu[pivot,k])) pivot = i;
+                pivots[k] = pivot;
+                Need(Finite(lu[pivot,k]) && lu[pivot,k] != 0, "singular coarse pivot");
+                for (int j = 0; j < count; j++)
+                    (lu[k,j], lu[pivot,j]) = (lu[pivot,j], lu[k,j]);
+                for (int i = k + 1; i < count; i++)
+                {
+                    lu[i,k] /= lu[k,k];
+                    for (int j = k + 1; j < count; j++) lu[i,j] -= lu[i,k] * lu[k,j];
+                }
+            }
+        }
+
+        internal double[] Solve(double[] v)
+        {
+            var q = new double[groups.Length];
+            for (int i = 0; i < groups.Length; i++)
+                foreach (int cell in groups[i]) q[i] += v[cell];
+            for (int i = 0; i < groups.Length; i++)
+                (q[i], q[pivots[i]]) = (q[pivots[i]], q[i]);
+            for (int i = 0; i < q.Length; i++)
+                for (int j = 0; j < i; j++) q[i] -= lu[i,j] * q[j];
+            for (int i = q.Length - 1; i >= 0; i--)
+            {
+                for (int j = i + 1; j < q.Length; j++) q[i] -= lu[i,j] * q[j];
+                q[i] /= lu[i,i];
+            }
+            return q;
+        }
+
+        internal void Add(double[] v, double[] q, double[] subtract = null)
+        {
+            for (int i = 0; i < groups.Length; i++)
+                foreach (int c in groups[i]) v[c] += q[i] - (subtract?[i] ?? 0d);
+        }
+    }
+
+    private void Precondition(GuardedPortBlock.Input a, double[] v, Correction result)
+    {
+        double[] q = null;
+        if (coarse != null)
+        {
+            q = coarse.Solve(v);
+            Array.Clear(coarse.Field);
+            coarse.Add(coarse.Field, q);
+            Apply(a, coarse.Field, coarse.Product);
+            result.MatrixProducts++;
+            Axpy(v, -1, coarse.Product);
+        }
+        foreach (int c in cells)
+            v[c] = (v[c] - left[c] * v[c - 1] - down[c] * v[c - width]) / pivot[c];
+        for (int row = cells.Length - 1; row >= 0; row--)
+        {
+            int c = cells[row];
+            v[c] = (v[c] - left[c + 1] * v[c + 1] - down[c + width] * v[c + width]) / pivot[c];
+        }
+        if (coarse != null)
+        {
+            Apply(a, v, coarse.Product);
+            result.MatrixProducts++;
+            coarse.Add(v, q, coarse.Solve(coarse.Product));
+        }
+    }
+
+    private readonly int width;
+
+    private double Dot(double[] x, double[] y)
+    {
+        double sum = 0d;
+        foreach (int c in cells) sum += x[c] * y[c];
+        return sum;
+    }
+    private double Norm(double[] x) => Math.Sqrt(Dot(x, x));
+    private void Axpy(double[] y, double alpha, double[] x)
+    {
+        foreach (int c in cells) y[c] += alpha * x[c];
+    }
+
+    private double[] EvaluateFlow(GuardedPortBlock.Input a, float[] pressure)
+    {
+        var flow = new double[a.Ports.Length];
+        for (int g = 0; g < a.Ports.Length; g++)
+        {
+            double value = a.F0[g];
+            for (int h = 0; h < a.Ports.Length; h++) value += a.Y[g, h] * pressure[a.Ports[h]];
+            flow[g] = value;
+        }
+        return flow;
+    }
+
+    private void ResidualMetrics(GuardedPortBlock.Input a, double[] x, double[] work,
+        Correction correction, out double rmsPa, out double maxPa)
+    {
+        Apply(a, x, work);
+        correction.MatrixProducts++;
+        double squares = 0d, max = 0d;
+        foreach (int c in cells)
+        {
+            double residual = (double)a.Rhs[c] + (double)a.Alpha[c] * a.Pn[c] - work[c];
+            for (int g = 0; g < a.Ports.Length; g++) if (a.Ports[g] == c) residual -= a.F0[g];
+            double value = Math.Abs(residual / diagonal[c]) * a.PaPerUnit;
+            squares += value * value;
+            max = Math.Max(max, value);
+        }
+        rmsPa = Math.Sqrt(squares / cells.Length);
+        maxPa = max;
+    }
+}

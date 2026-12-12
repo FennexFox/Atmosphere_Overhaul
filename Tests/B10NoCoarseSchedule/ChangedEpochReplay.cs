@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using AtmosphereOverhaul.Simulation;
+using Block = AtmosphereOverhaul.Simulation.GuardedPortBlock;
+
+internal static class ChangedEpochReplay
+{
+    private static readonly int[] Ends = { 4, 8, 12, 16, 20, 23, 24 };
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static T[] Field<T>(JsonElement data, string key) => data.GetProperty(key).Deserialize<T[]>();
+
+    internal static int Run(string path, string output, bool feedback = false)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+        var raw = document.RootElement;
+        var windows = raw.GetProperty("windows").EnumerateArray().ToArray();
+        var groups = raw.GetProperty("groups").Deserialize<int[][]>();
+        var ports = Field<int>(raw, "portCells");
+        Require(raw.GetProperty("schema").GetString() == "ao.b10.changed-epoch-replay.v1" &&
+                windows.Select(w => w.GetProperty("last").GetInt32()).SequenceEqual(Ends) &&
+                windows.Select(w => w.GetProperty("epoch").GetInt32()).SequenceEqual(Enumerable.Range(1, 7)) &&
+                ports.SequenceEqual(new[] { 2578, 2585 }) && groups.Length > 0, "B06 replay shape");
+
+        var x = windows.Select(w => Field<float>(w, "x")).ToArray();
+        var z = windows.Select(w => Field<float>(w, "z")).ToArray();
+        var beta = windows.Select(w => Field<float>(w, "beta")).ToArray();
+        var rhs = windows.Select(w => Field<float>(w, "rhs")).ToArray();
+        var nativeIn = windows.Select(w => Field<float>(w, "pressureIn")).ToArray();
+        var nativeOut = windows.Select(w => Field<float>(w, "pressureOut")).ToArray();
+        var nativeFlow = windows.Select(w => Field<double>(w, "flowOut")).ToArray();
+        var initialFlow = Field<double>(windows[0], "flowIn");
+        var mask = Field<float>(raw, "mask");
+        var alpha = Field<float>(raw, "alpha");
+        var pn = Field<float>(raw, "pn");
+        var omega = Field<float>(raw, "omega");
+        var f0 = Field<double>(raw, "f0");
+        var packed = Field<double>(raw, "packedY");
+        var y = new double[,] { { packed[0], packed[1] }, { packed[2], packed[3] } };
+        var topology = new DynamicOperatorEpoch.Topology {
+            AirStamp = raw.GetProperty("airStamp").GetInt32(),
+            DuctPrepareSerial = raw.GetProperty("generation").GetInt64(),
+            GrilleOpen = Field<int>(raw, "open").Select(v => v == 1).ToArray(),
+            GrilleComponents = Field<int>(raw, "components")
+        };
+
+        void Evaluate(float[] p, double[] f)
+        {
+            for (int g = 0; g < ports.Length; g++)
+            {
+                f[g] = f0[g];
+                for (int h = 0; h < ports.Length; h++) f[g] += y[g,h] * p[ports[h]];
+            }
+        }
+
+        Block.Input Input(int i, float[] p, double[] flow, int sweeps, int[][] support, Action<float[], double[]> evaluate)
+            => new() {
+                Width = raw.GetProperty("width").GetInt32(), Height = raw.GetProperty("height").GetInt32(),
+                PaPerUnit = raw.GetProperty("paPerUnit").GetDouble(), FPerQ = raw.GetProperty("fPerQ").GetDouble(),
+                PressureLimitPa = raw.GetProperty("pressureLimitPa").GetDouble(),
+                FlowLimitQ = raw.GetProperty("flowLimitQ").GetDouble(),
+                Pressure = p, InitialFlow = flow, Mask = mask, Alpha = alpha, Pn = pn, Omega = omega,
+                X = x[i], Z = z[i], Beta = beta[i], Rhs = rhs[i], Ports = ports, Y = y, F0 = f0,
+                Sweeps = sweeps, CoarseGroups = support, CertifyCombinedDominance = true, Evaluate = evaluate
+            };
+
+        int updates = 0;
+        var baselineTimer = Stopwatch.StartNew();
+        var baseline = DynamicGuardedSolve.RunAffine(Input(0, nativeIn[0], initialFlow, 24, groups, null), topology, u => {
+            Require(u.CompletedSweeps == Ends[updates] && u.CopyPressure().SequenceEqual(nativeIn[updates+1]),
+                    "SOR24 pressure diverged before an observed change");
+            updates++;
+            Array.Copy(x[updates], u.X, u.X.Length);
+            Array.Copy(z[updates], u.Z, u.Z.Length);
+            Array.Copy(beta[updates], u.Beta, u.Beta.Length);
+            Array.Copy(rhs[updates], u.Rhs, u.Rhs.Length);
+        }, Evaluate);
+        baselineTimer.Stop();
+        Require(updates == 6 && baseline.FinalEpoch == 7 &&
+                baseline.Transitions.All(t => t.Change == DynamicOperatorEpoch.Change.Atmosphere),
+                "SOR24 changed-epoch cadence");
+        for (int i = 0; i < windows.Length; i++)
+        {
+            var solution = baseline.Windows[i].Solve;
+            Require(solution.Pressure.SequenceEqual(nativeOut[i]) && solution.Flow.SequenceEqual(nativeFlow[i]),
+                    "SOR24 archived terminal state mismatch");
+            Require(solution.Frames.Count(f => f.CoarseRows != null && !f.CoarseSkippedEnergy) ==
+                    (Ends[i] is 8 or 16 or 24 ? 1 : 0), "SOR24 archived coarse correction mismatch");
+        }
+
+        object Trial(string label, int[] steps, bool shorten, bool balance = false)
+        {
+            var summaries = new List<object>();
+            var epoch = new DynamicOperatorEpoch();
+            GridOnlyGmres factor = null;
+            float[] p = nativeIn[0];
+            double[] flow = initialFlow;
+            int staleRejections = 0, built = 0, sweeps = 0;
+            int issuedKrylovSteps = 0;
+            var coarseAt = new List<int>();
+            var timer = Stopwatch.StartNew();
+            string rejection = null;
+            try
+            {
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    int last = Ends[i];
+                    bool coarse = last == 8 || last == 16 || last == 24;
+                    var input = Input(i, p, flow, 24, groups, Evaluate);
+                    var change = epoch.Observe(input, topology);
+                    Require((feedback && i > 0 && change == DynamicOperatorEpoch.Change.None) || change == (i == 0 ? DynamicOperatorEpoch.Change.Initial : DynamicOperatorEpoch.Change.Atmosphere),
+                            "candidate observed unexpected change");
+                    if (factor != null && change != DynamicOperatorEpoch.Change.None)
+                    {
+                        try { factor.Correct(input, topology, 1); }
+                        catch (InvalidOperationException error) when (error.Message.Contains("stale lease", StringComparison.Ordinal))
+                        { staleRejections++; }
+                        Require(staleRejections == built && ReferenceEquals(p, input.Pressure) && ReferenceEquals(flow, input.InitialFlow),
+                                "stale factor changed the input or failed to reject");
+                        factor = null;
+                    }
+                    if (steps[i] > 0)
+                    {
+                        if (factor == null)
+                        {
+                            factor = GridOnlyGmres.Create(input, epoch, epoch.Current, topology, balance);
+                            built++;
+                        }
+                        issuedKrylovSteps += steps[i];
+                        factor.Correct(input, topology, steps[i]);
+                    }
+                    int count = shorten ? 1 : last - (i == 0 ? 0 : Ends[i-1]);
+                    var guard = Input(i, input.Pressure, input.InitialFlow, count, coarse ? groups : null, Evaluate);
+                    var solved = Block.SolveAffine(guard);
+                    epoch.RequireCurrent(epoch.Current, input, topology);
+                    Require(solved.Frames.Count == count && solved.Frames.Count(f => f.CoarseRows != null) == (coarse ? 1 : 0),
+                            "candidate guarded sweep/coarse cadence");
+                    sweeps += count;
+                    if (coarse) coarseAt.Add(last);
+                    p = solved.Pressure;
+                    flow = solved.Flow;
+                    if (feedback)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(p));
+                        if (i + 1 < windows.Length)
+                        {
+                            using var update = JsonDocument.Parse(Console.ReadLine());
+                            var next = update.RootElement;
+                            x[i+1] = Field<float>(next, "x");
+                            z[i+1] = Field<float>(next, "z");
+                            beta[i+1] = Field<float>(next, "beta");
+                            rhs[i+1] = Field<float>(next, "rhs");
+                        }
+                    }
+                    summaries.Add(new { last, epoch=epoch.Current.Version, pressureOut=p, flowOut=flow,
+                        coarseSkipped=coarse && solved.Frames[count-1].CoarseSkippedEnergy });
+                }
+            }
+            catch (InvalidOperationException error) { rejection = error.Message; }
+            return new { label, windows=summaries, elapsedMs=timer.Elapsed.TotalMilliseconds, issuedKrylovSteps,
+                built, staleRejections, guardedSweeps=sweeps, coarseAt, rejection };
+        }
+
+        if (feedback)
+        {
+            var adaptive = Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true);
+            File.WriteAllText(output, JsonSerializer.Serialize(adaptive));
+            return 0;
+        }
+        var trials = new[] {
+            Trial("starter36Sor24", new[] { 36, 0, 0, 0, 0, 0, 0 }, false),
+            Trial("windowGmres17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true),
+            Trial("windowGmres36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true),
+            Trial("balanced17Sor7", new[] { 3, 3, 3, 3, 3, 1, 1 }, true, true),
+            Trial("balanced36Sor7", new[] { 6, 6, 6, 6, 6, 3, 3 }, true, true)
+        };
+        File.WriteAllText(output, JsonSerializer.Serialize(new { runId=raw.GetProperty("runId").GetString(),
+            archiveSha=raw.GetProperty("archiveSha").GetString(), baselineMatches=true,
+            baselineElapsedMs=baselineTimer.Elapsed.TotalMilliseconds, trials }));
+        return 0;
+    }
+}
