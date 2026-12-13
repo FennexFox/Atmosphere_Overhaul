@@ -75,6 +75,42 @@ namespace AtmosphereOverhaul.RimWorld
             && B07bRequest("B10_PAUSE") == "" && B07bRequest("B10_SAVE") == ""
             && B07bRequest("B07B_ACCOUNTING") == "Off" && BoundedPassiveRequest;
 
+#if AO_B10_BOUNDED
+        private void ValidateBoundedR14Replay(bool replay, ExperimentalDuctSolverMode solver,
+            LocalAtmosphereProfileMode profile, int warmup, int measure, string divisor)
+        {
+            B07bNeed(replay && B07bRequest("OPERATION") == "run" && B07bRequest("SCENARIO") == "Default"
+                && autoFixture.Name == "B" && autoFixture.GeometryVersion == 4
+                && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
+                && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
+                && autoFixture.DuctPressurePa == 1 && autoFixture.LobePressureDifferencePa == 1
+                && map.uniqueID == 0 && map.Size.x == 250 && map.Size.z == 250 && Find.TickManager.TicksGame == 1
+                && B07bRequest("BASE_SHA256").Equals(
+                    "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD", StringComparison.OrdinalIgnoreCase)
+                && solver == ExperimentalDuctSolverMode.RhsOnly && profile == LocalAtmosphereProfileMode.Off
+                && warmup == 0 && measure == 1 && (divisor == "1" || divisor == "128")
+                && regressionJacobiSweeps == 0 && B07bRequest("JACOBI_SWEEPS") == "0"
+                && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectFan"
+                && B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0"
+                && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
+                && B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1"
+                && B07bRequest("NATIVE_PROBE") == "None" && B07bRequest("B07_TIMING") == "Off"
+                && B07bRequest("B07B_PACING") == "Off" && B07bRequest("B07B_ACCOUNTING") == "Off", "bounded R14 replay");
+            foreach (string flag in new[] { "MATRIX_TRACE", "TEMPORAL_PROBE", "FROZEN_PRESSURE", "FROZEN_COUPLED",
+                "FROZEN_POST_SMOOTH", "FROZEN_TERMINAL_PROJECTION", "ATMOSPHERIC_CORRECTION", "VENT_TRANSITION",
+                "MULTI_AGGREGATE", "E4_TIMING", "C_BASE_SWEEP", "GUARDED_PORT", "B03B_OBSERVE", "B03B_MANUFACTURED",
+                "B03B_LIVE", "B03B_TRANSPORT", "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT", "DYNAMIC_PORT_COARSE",
+                "B06_AGGREGATE_OVERFLOW", "B09_TRACER", "B09_TRACER_REPEAT" })
+                B07bNeed(B07bRequest(flag) == "0", "conflicting bounded R14 flag " + flag);
+            foreach (string flag in new[] { "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_SOURCE_ENVELOPE", "B04_FIXED_OMEGA",
+                "B04_ENVELOPE_DIAG", "B04_CONTROL_ROWS", "B05_AFFINE", "B05_CONTROL_ROWS", "B05_JET_FAULT", "B06_PROJECTION",
+                "DYNAMIC_PORT_PROTOCOL", "B10_IMMEDIATE_FAULT", "B10_SPEED", "B10_PORT_FLOOR", "B10_COMPLETED_MIST",
+                "B10_MIC_INTERVAL", "B10_MIC_TIMING", "B10_PAUSE", "B10_FRAME_CLOCK", "B10_MAP_OWNER", "B10_MATCHED_R10",
+                "B10_DELIVERY", "B10_SAVE", "B10_RESUME" })
+                B07bNeed(B07bRequest(flag) == "", "conflicting bounded R14 protocol " + flag);
+        }
+#endif
+
         private bool BoundedAccountingRequest => B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1" && BoundedPassiveRequest;
 
         private bool BoundedPassiveRequest
@@ -219,10 +255,19 @@ namespace AtmosphereOverhaul.RimWorld
                 if (passiveV1 && (!preparedReplay || !replay || (autoFixture.Name != "B2" && autoFixture.Name != "B")))
                     throw new InvalidOperationException("Historical passive-v1 geometry requires an isolated prepared B2/B replay.");
                 int stiffnessDivisor = 1;
+                int boundedR14Divisor = 0;
                 string stiffnessRequest = Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR");
                 if (!string.IsNullOrEmpty(stiffnessRequest) && stiffnessRequest != "0")
                 {
                     stiffnessDivisor = ReadRegressionInt("AO_REGRESSION_STIFFNESS_DIVISOR", 1, 1024);
+#if AO_B10_BOUNDED
+                    if (B07bRequest("B10_SCHEDULE") == "BoundedInterior")
+                    {
+                        ValidateBoundedR14Replay(replay, solver, profile, warmup, measure, stiffnessRequest);
+                        boundedR14Divisor = stiffnessDivisor;
+                    }
+                    else
+#endif
                     if (!preparedReplay || !replay || !autoFixture.MultiDuctRoom || regressionJacobiSweeps != 23
                         || measure != 1 || warmup != 0
                         || ReadRegressionInt("AO_REGRESSION_DUCT_PRESSURE_PA", 1, 4000) != 1
@@ -336,7 +381,7 @@ namespace AtmosphereOverhaul.RimWorld
                     warmup != 0 || measure != 100 || regressionJacobiSweeps != 0 || stiffnessDivisor != 1 ||
                     B07bRequest("MATRIX_TRACE") != "0" || B07bRequest("B07B_PACING") != "Off"))
                     throw new InvalidOperationException("Invalid bounded R02 replay.");
-                if (!BoundedR01Replay && !BoundedR02Replay && !BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
+                if (boundedR14Divisor == 0 && !BoundedR01Replay && !BoundedR02Replay && !BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != (StagedFanReplay ? 350 : CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
@@ -524,10 +569,11 @@ namespace AtmosphereOverhaul.RimWorld
                     fixtureThermoRows.Add("cycle,gameTick,region,cells,ambientPa,meanTempC,idealDryMassProxyKg");
                 }
                 fixtureRows.Add("cycle,gameTick,region,cells,meanGaugePa,minGaugePa,maxGaugePa,minTempC,maxTempC,maxWindMps");
-                if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
+                if (profile == LocalAtmosphereProfileMode.Off && boundedR14Divisor == 0) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
                 PrepareNativeArmProbe(result);
-                B07bPreparePacing(result, replay, solver, profile, warmup, measure, saved.SaveHash);
+                B07bPreparePacing(result, replay, solver, profile, warmup, measure, saved.SaveHash, boundedR14Divisor);
+                if (boundedR14Divisor != 0) CaptureFixtureRows(0);
                 if (!ArmRegressionWindow(profile, warmup, measure, result))
                 {
                     if (nativeProbe == "Arm") nativeProbeArmRejected = true;
@@ -1100,7 +1146,7 @@ namespace AtmosphereOverhaul.RimWorld
             // the entire map or only the eligible coupled coarse groups.
             if (cycle == 0)
                 engine.RegressionGuardedRegionCells = f.Partitioned
-                    && Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1"
+                    && (BoundedR14Divisor != 0 || Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1")
                     ? f.DuctRoom.Concat(f.A).Concat(f.B).Concat(f.Bathroom).Concat(f.Corridor).Concat(f.DisjointRoom)
                         .Select(FixtureIndex).Distinct().OrderBy(i => i).ToArray() : null;
             CaptureFixtureRegion(cycle, "ductRoom", f.DuctRoom);

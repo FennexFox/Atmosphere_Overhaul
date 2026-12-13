@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does bounded R14-C reach transport within the amended limits? | [268](268-b10-bounded-r14.md) | One control and one conditional high-stiffness step. |
 | Can the map own endpoint and grille edits? | [267](267-b10-endpoint-owner.md) | Pinned live grille, four ordered ports, bounded command envelope. |
 | Can a settled independent branch resume without payment? | [266](266-b10-branch-checkpoint.md) | Bounded v5 capture and one-step restore, same-build B v4 check. |
 | Can a settled edit keep the original receiver's outstanding gas? | [265](265-b10-split-delivery.md) | Both handoffs preserved all four original balances. 66 debits and 64 credits. No new receiver. |

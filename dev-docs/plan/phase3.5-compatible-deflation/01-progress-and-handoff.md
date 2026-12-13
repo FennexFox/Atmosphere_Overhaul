@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0146 map owner verified**
+**2026-12-14 · Phase B open · B10-0147 bounded R14-C prepared**
 
 ## Current decision
 
-**Can the bounded 24-sweep candidate meet R14-C through transport?**
-[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) covered the
-map-owned endpoint edits. [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
-leaves bounded Native stiffness, wind and transport unverified.
-Do not reopen the historical Jacobi protocol. Time and storage
-adoption remain owner decisions.
+**Does the changed candidate pass R14-C through actual transport?**
+[268](phase-b-dynamic-topology/268-b10-bounded-r14.md) registers a
+separate authority, preserving [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
+and the pinned Jacobi23 protocol. Clock and save policy remain owner
+decisions.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,10 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse 244's authenticated inputs and test a stricter isolated
-   stopped-fan dispatch. Preserve the original 16 Pa, 32 Q, 5 Pa
-   regional, .05 Q final, RMS and wind screens. Budget before launch.
-   Require control success before testing 128.
+3. Follow 268. Require independent divisor 1 evidence before 128,
+   then audit both working and published flow. Stop on any failure.
+   Do not reuse the historical launch budget or relax its screens.
 
 ## Gate snapshot
 

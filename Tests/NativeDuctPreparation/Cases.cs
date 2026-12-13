@@ -281,6 +281,23 @@ namespace AtmosphereOverhaul.Simulation
                 2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,5,false,backend:bounded),"bounded backend envelope");
             Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,20,6,false,backend:bounded),"bounded backend envelope");
+            foreach(int divisor in new[]{1,128})
+            {
+                var control=CaptureIndependentPassiveDispatch(fan,rhs,16,32,.05,false,backend:bounded,isolatedDivisor:divisor);
+                var pinned=BindIndependentPassiveGraph(control,fan,graph);
+                Check(pinned.IsolatedDivisor==divisor && pinned.PressureLimitPa==16 && pinned.ScratchLimitQ==32 &&
+                    pinned.RecordLimitQ==.05 && !pinned.Powered.Active,"tighter isolated stiffness authority");
+            }
+            foreach(int divisor in new[]{-1,2,129,1024})
+                Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,16,32,.05,false,backend:bounded,
+                    isolatedDivisor:divisor),"invalid isolated stiffness");
+            Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,16,32,.05,false,backend:bounded),"bounded backend envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded,
+                isolatedDivisor:1),"bounded backend envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,
+                isolatedDivisor:128),"invalid isolated stiffness");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,16,32,.05,false,backend:bounded,
+                isolatedDivisor:128),"invalid isolated stiffness");
             var lowSeed=GuardedPortBlock.SeedPolicy.InitialCoarse;
             var highSeed=GuardedPortBlock.SeedPolicy.HighInitialCoarse;
             foreach(int seed in new[]{600,1600,4000})

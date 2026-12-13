@@ -55,6 +55,7 @@ param(
     [switch]$B10BoundedOpen,
     [switch]$B10BoundedR10,
     [switch]$B10BoundedR01,
+    [switch]$B10BoundedR14,
     [switch]$B10MapOwner,
     [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
@@ -114,7 +115,7 @@ $pinnedCoastDescriptor = 'ao.fixture-base.v5,BIndependent,12,12,9,1,66,4,1,0,250
 $independentRawSha256 = '64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18'
 $interiorVent = $B10InteriorMic -or $B10BoundedVent
 $boundedPassive = $B10BoundedOpen -or $B10BoundedR10 -or $B10BoundedR01
-$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedFanLong -or $boundedPassive -or $B10BoundedR02 -or $B10BoundedCoast
+$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedFanLong -or $boundedPassive -or $B10BoundedR02 -or $B10BoundedCoast -or $B10BoundedR14
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
@@ -146,6 +147,24 @@ if ($B10RestoreCoast) {
     $Solver = 'RhsOnly'
 } elseif ($PSBoundParameters.ContainsKey('CheckpointRun')) { throw 'CheckpointRun requires B10RestoreDelivery or B10RestoreCoast.' }
 $launchMeasure = if ($restoreCheckpoint) { 0 } else { $Measure }
+if ($B10BoundedR14) {
+    $r14Keys = @('B10BoundedR14','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
+        'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
+        'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
+        'StiffnessDivisor','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $r14Keys }).Count -or
+        -not $FixtureBase -or $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $B10CycleFault -cne 'OrdinaryDirectFan' -or
+        $Scenario -cne 'Default' -or $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or
+        $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
+        $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1 -or $StiffnessDivisor -notin @(1,128) -or
+        $FanSchedule -cne '0:0' -or $VentSchedule -cne '0:0' -or $DoorSchedule -cne '0:0' -or
+        $GrillePort -cne 'insideA' -or $GrilleSchedule -cne '0:1' -or $DuctSchedule -cne '0:1') {
+        throw 'B10BoundedR14 requires one ordinary B v4 OrdinaryDirectFan cycle at 1/1 Pa, divisor 1 or 128, and stationary default topology.'
+    }
+    if ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1) {
+        throw 'B10BoundedR14 rejects inherited regression settings.'
+    }
+}
 if ($B10BoundedCoast) {
     $coastKeys = @('B10BoundedCoast','B10SaveCoast','B10MapOwner','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
@@ -667,6 +686,9 @@ if ($B10BoundedCoast -and $descriptor -cne $pinnedCoastDescriptor) {
 if ($B10BoundedFanLong -and $descriptor -cne $pinnedBv4Descriptor) {
     throw 'B10BoundedFanLong requires the pinned B v4 fixture.'
 }
+if ($B10BoundedR14 -and $descriptor -cne $pinnedBv4Descriptor) {
+    throw 'B10BoundedR14 requires the pinned B v4 fixture.'
+}
 if (($interiorVent -or $B10BoundedPowered -or $B10FrameClock) -and -not $independentFixture -and $descriptor -cne $pinnedBv4Descriptor) {
     throw 'B10InteriorMic requires the pinned B v4 VentCycle fixture.'
 }
@@ -739,7 +761,7 @@ $b06TemporalAffine = $TemporalProbe -and $B05Affine -and $Solver -eq 'RhsOnly' -
 if ($TemporalProbe -and ($PrepareFixture -or -not $FixtureBase -or $Fixture -ne 'C' -or $Scenario -notin @('R09','R10') -or $Profile -ne 'Off' -or ($Solver -eq 'RhsOnly' -and -not $b06TemporalAffine) -or ($B05Affine -and -not $b06TemporalAffine) -or $Warmup -ne 0 -or $Measure -lt 2 -or $Measure -gt 40 -or $JacobiSweeps -gt 0 -or $StiffnessDivisor -gt 0)) {
     throw 'TemporalProbe requires ordinary prepared C R09/R10 or exact isolated B06 R10 affine 40-cycle request.'
 }
-if ($PSBoundParameters.ContainsKey('StiffnessDivisor')) {
+if ($PSBoundParameters.ContainsKey('StiffnessDivisor') -and -not $B10BoundedR14) {
     if ($PrepareFixture -or $Fixture -notin @('B','B2') -or $Scenario -ne 'Default' -or $JacobiSweeps -ne 23 -or $Measure -ne 1 -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1') {
         throw 'StiffnessDivisor requires a prepared B/B2, JacobiSweeps 23, Measure 1, both pressure seeds 1 Pa, stopped fan, and stationary default topology.'
     }
@@ -786,8 +808,8 @@ if (-not $immediateProjection -and ($B10StagedNoCoarse -or $B10ImmediateGmres) -
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or ($B10SelectedAccounting -and -not ($immediateAccounting -or $B10BoundedOpen)) -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'
-$b10ExpectedMeasure = $(if ($b10FanDirectLong) { 350 } elseif ($B10BoundedCoast) { 150 } elseif ($b10R02V1Direct) { 100 } else { 40 })
-if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest -or $B10BoundedCoast) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule, exact Immediate B-v4 R05-R08 request, and no B06 protocol.' }
+$b10ExpectedMeasure = $(if ($B10BoundedR14) { 1 } elseif ($b10FanDirectLong) { 350 } elseif ($B10BoundedCoast) { 150 } elseif ($b10R02V1Direct) { 100 } else { 40 })
+if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest -or $B10BoundedCoast -or $B10BoundedR14) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule or a pinned B10 replay, and no B06 protocol.' }
 if ($b10Direct) {
     $directHash = if ($b10FanDirect) { $pinnedBv4Descriptor.Split(',')[-1] }
         elseif ($b10R02V1Direct) {
@@ -796,14 +818,14 @@ if ($b10Direct) {
         } else { '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' }
     # BIndependent is authenticated against its v5 preparation and actual save above.
     if ($B05Affine -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or
-        $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($LobePressureDifferencePa -ne 200 -and -not $b10NoCoarseLow) -or
+        $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($LobePressureDifferencePa -ne 200 -and -not ($b10NoCoarseLow -or $B10BoundedR14)) -or
         (-not $independentFixture -and $fields[12] -ne $directHash)) {
         throw 'Direct affine requires exact prepared fixture without B05 or matrix trace.'
     }
 }
 $expectedDirectFixture = if ($b10FanDirect) { if ($independentFixture) { 'BIndependent' } else { 'B' } }
     elseif ($b10R02V1Direct) { $Fixture } else { 'C' }
-if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not (($B05Affine -and $Solver -eq 'RhsOnly') -or ($B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -and $Solver -eq 'RhsOnly' -and -not $B05Affine -and -not $MatrixTrace) -or ($B10CycleFault -eq 'OrdinaryNominal' -and $Solver -eq 'Legacy' -and -not $B05Affine -and $MatrixTrace)) -or $Fixture -ne $expectedDirectFixture -or $Scenario -ne $(if ($b10R02V1Direct -or $b10FanDirect) { 'Default' } elseif ($B10CycleFault -eq 'OrdinaryUnsupported') { 'R11Sky' } elseif ($B10CycleFault -eq 'OrdinaryDirectJet') { 'R12Jet' } elseif ($B10CycleFault -eq 'OrdinaryDirectSky') { if ($Scenario -in @('R11Sky','R11Open')) { $Scenario } else { 'invalid' } } elseif ($B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -in @('R09','R10OpenPassive')) { $Scenario } else { 'R10' }) -or ($DuctPressurePa -ne 200 -and -not $b10R01Direct -and -not $b10NoCoarseLow) -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne $b10ExpectedMeasure -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal replay with matching pacing mode.' }
+if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not (($B05Affine -and $Solver -eq 'RhsOnly') -or ($B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -and $Solver -eq 'RhsOnly' -and -not $B05Affine -and -not $MatrixTrace) -or ($B10CycleFault -eq 'OrdinaryNominal' -and $Solver -eq 'Legacy' -and -not $B05Affine -and $MatrixTrace)) -or $Fixture -ne $expectedDirectFixture -or $Scenario -ne $(if ($b10R02V1Direct -or $b10FanDirect) { 'Default' } elseif ($B10CycleFault -eq 'OrdinaryUnsupported') { 'R11Sky' } elseif ($B10CycleFault -eq 'OrdinaryDirectJet') { 'R12Jet' } elseif ($B10CycleFault -eq 'OrdinaryDirectSky') { if ($Scenario -in @('R11Sky','R11Open')) { $Scenario } else { 'invalid' } } elseif ($B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -in @('R09','R10OpenPassive')) { $Scenario } else { 'R10' }) -or ($DuctPressurePa -ne 200 -and -not ($b10R01Direct -or $b10NoCoarseLow -or $B10BoundedR14)) -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne $b10ExpectedMeasure -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal replay with matching pacing mode.' }
 if ($B07bPacing -and $B06VentAffine -eq 'FanLong') {
     # Exact B-v4 FanLong candidate request is already checked above.
     if ($B07bAccounting -or $B07Timing -ne 'Off') { throw 'Paced FanLong excludes SelectedV1 and B07Timing.' }
@@ -925,6 +947,7 @@ try {
         if ($SpeedProbe) { $launch['speedProbe'] = $SpeedProbe }
         if ($JacobiSweeps -gt 0) { $launch['jacobiSweeps'] = $JacobiSweeps }
         if ($StiffnessDivisor -gt 0) { $launch['stiffnessDivisor'] = $StiffnessDivisor }
+        if ($B10BoundedR14) { $launch['b10BoundedR14'] = $true }
         if ($TemporalProbe) { $launch['temporalProbe'] = $true }
         if ($NativeProbe -ne 'None') { $launch['nativeProbe'] = $NativeProbe }
         if ($FrozenPressure) { $launch['frozenPressure'] = $true }
@@ -1196,6 +1219,11 @@ try {
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }
                     if ($B10BoundedR01 -and $run.b10MatchedR10) { throw 'Unexpected matched clock for bounded R01.' }
+                    if ($B10BoundedR14 -and ($run.b10BoundedR14 -isnot [bool] -or -not $run.b10BoundedR14 -or
+                        ($run.stiffnessDivisor -isnot [int] -and $run.stiffnessDivisor -isnot [long]) -or
+                        $run.stiffnessDivisor -ne $StiffnessDivisor)) {
+                        throw 'Missing bounded R14-C run identity.'
+                    }
                     if ($boundedPassive -and ($run.b07bAccounting -cne 'SelectedOrdinaryV1' -or $run.b07bPacing -or
                         -not (Test-Path -LiteralPath (Join-Path $root 'result\b10-accounting-cycles.csv') -PathType Leaf))) {
                         throw 'Missing bounded passive ordinary accounting receipt.'
@@ -1235,15 +1263,26 @@ try {
                             $expectedSeed = if ($B10BoundedR01 -and $i -eq 0) {
                                 if ($DuctPressurePa -eq 4000) { 'HighInitialCoarse' } else { 'InitialCoarse' }
                             } elseif ($B10BoundedR02 -and $Fixture -eq 'B' -and $i -eq 0) { 'DetachedFourPort' }
-                            elseif ($boundedPassive -or $B10BoundedCoast -or $B10BoundedR02 -or $B10BoundedFanLong) { 'WorkingOnly' }
+                            elseif ($boundedPassive -or $B10BoundedCoast -or $B10BoundedR02 -or $B10BoundedFanLong -or $B10BoundedR14) { 'WorkingOnly' }
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components | Where-Object { $_ -isnot [int] -and $_ -isnot [long] }).Count -or
                                 ($sample.components -join ',') -cne $expectedComponents -or
                                 ($expectedSeed -and $sample.seedPolicy -cne $expectedSeed) -or
-                                (($B10BoundedR01 -or $B10BoundedR10 -or $B10BoundedR02 -or $B10BoundedFanLong) -and
+                                (($B10BoundedR01 -or $B10BoundedR10 -or $B10BoundedR02 -or $B10BoundedFanLong -or $B10BoundedR14) -and
                                     $null -ne $sample.PSObject.Properties['portFloorMask'])) {
                                 throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
+                            }
+                            if ($B10BoundedR14) {
+                                $r14Limits = @{pressureLimitPa=16d; scratchLimitQ=32d; recordLimitQ=.05d}
+                                foreach ($limit in $r14Limits.Keys) {
+                                    if ($null -eq $sample.PSObject.Properties[$limit]) { throw "Missing stiffness limit $limit." }
+                                    $value = $sample.$limit
+                                    if (($value -isnot [double] -and $value -isnot [decimal] -and $value -isnot [int] -and $value -isnot [long]) -or
+                                        [double]$value -ne $r14Limits[$limit]) {
+                                        throw "Bounded R14-C invalid $limit receipt."
+                                    }
+                                }
                             }
                             foreach ($counter in $interiorMicCounters.Keys) {
                                 $value = $sample.$counter

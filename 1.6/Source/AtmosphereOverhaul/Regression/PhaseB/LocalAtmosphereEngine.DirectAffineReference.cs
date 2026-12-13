@@ -43,7 +43,7 @@ namespace AtmosphereOverhaul.Simulation
                     B04Number(b,"paPerUnit",response.PaPerUnit); B04Number(b,"fPerQ",response.FPerQ);
                     B04IntArray(b,"portCells",response.PortCells); B04IntArray(b,"order",response.Order);
                     if(trace.ImmediateFan) B04IntArray(b,"components",response.Components);
-                    if(trace.ImmediatePoweredFan) B04FieldArray(b,"omega",a.Omega);
+                    if(trace.ImmediatePoweredFan || dispatch.IsolatedDivisor!=0) B04FieldArray(b,"omega",a.Omega);
                     B04IntArray(b,"counts",response.Counts); B04IntArray(b,"starts",response.Starts); B04IntArray(b,"offsets",response.Offsets);
                     B04Vector(b,"open",response.Open.Length,i=>response.Open[i]?1:0);
                     B04DoubleArray(b,"packedY",response.Y); B04DoubleArray(b,"f0",response.F0);

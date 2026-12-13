@@ -215,13 +215,13 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false,bool bounded=false,
-            RestrictedAtmosphericSupport.Scratch supportScratch=null)
+            RestrictedAtmosphericSupport.Scratch supportScratch=null,int expectedDivisor=1)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
                 && (jets==null ? nozzlePumps.Count==0 && sourceRhs==null : !allowFan && !allowSky && sourceRhs!=null)
                 && (seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowFan && !allowSky && jets==null))
-                && net.RegressionImpedanceDivisor==1 && physicalX!=null && physicalZ!=null
+                && net.RegressionImpedanceDivisor==expectedDivisor && physicalX!=null && physicalZ!=null
                 && (jets!=null || ReferenceEquals(input.Rhs,rhs)),"unsupported prepared passive candidate");
             foreach(var grille in net.Grilles) PreparationNeed(grille.Floor,"non-floor passive candidate");
             RequirePreparedCandidateFan(net,allowFan);
@@ -319,6 +319,36 @@ namespace AtmosphereOverhaul.Simulation
         internal int LastIndependentJetBacktracks { get; private set; }
         internal double LastIndependentJetMaxBacktrackEnergy { get; private set; }
         internal double LastIndependentJetMinBacktrackFactor { get; private set; }
+#if AO_B10_BOUNDED
+        // Tighter replay-only gates. No map owner or ordinary request may
+        // acquire the historical impedance override.
+        private string CheckBoundedStiffness(AffineDispatch dispatch,DynamicGuardedSolve.Result work)
+        {
+            var a=work.Final;
+            var initial=work.Windows[0].Solve.InitialResidual;
+            var terminal=work.Windows[work.Windows.Count-1].Solve.FinalResidual;
+            PreparationNeed(a.Width==250 && a.Height==250 && a.Ports.Length==4 &&
+                RegressionGuardedRegionCells?.Length==100 && initial[0]==58047 && terminal[0]==initial[0] &&
+                terminal[1]<=initial[1] && work.FinalEpoch==1, "stiffness reference domain or RMS");
+            double stiffness=0,regionalPa=0;
+            int[] expected={2346,2355,4846,7346};
+            for(int g=0;g<expected.Length;g++)
+            {
+                PreparationNeed(a.Ports[g]==expected[g] && a.F0[g]==0,"stiffness ports or forcing");
+                stiffness=Math.Max(stiffness,a.Y[g,g]/GuardedPortBlock.InteriorDiagonal(a,a.Ports[g]));
+            }
+            foreach(int c in RegressionGuardedRegionCells)
+                regionalPa=Math.Max(regionalPa,Math.Abs((double)a.Pressure[c])*a.PaPerUnit);
+            double target=dispatch.IsolatedDivisor==1 ? .0445005 : 5.696066;
+            PreparationNeed(Math.Abs(stiffness-target)<=.01*target && regionalPa<=5d,
+                "stiffness or regional pressure limit");
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                ",\"stiffDivisor\":{0},\"stiffness\":{1:R},\"initialRmsPa\":{2:R},\"finalRmsPa\":{3:R},\"regionalPa\":{4:R}"+
+                ",\"pressureLimitPa\":{5:R},\"scratchLimitQ\":{6:R},\"recordLimitQ\":{7:R}",
+                dispatch.IsolatedDivisor,stiffness,initial[1],terminal[1],regionalPa,
+                dispatch.PressureLimitPa,dispatch.ScratchLimitQ,dispatch.RecordLimitQ);
+        }
+#endif
         private LocalAtmosphereSolverPath SolvePreparedPassiveTransaction(AffineDispatch dispatch,int iterations,
             LocalAtmosphereSettings settings,float sky,float h,float dt,float toSolver,float k,
             float[] alpha,float[] beta,float[] pn,float[] rhs,float[] physicalX,float[] physicalZ,
@@ -331,7 +361,10 @@ namespace AtmosphereOverhaul.Simulation
             bool recordStarted=false;
             try
             {
+                bool stiff=dispatch.IsolatedDivisor!=0;
+                int divisor=stiff ? dispatch.IsolatedDivisor : 1;
                 Action authority=()=>PreparationNeed(dispatch!=null && dispatch.IndependentPassive
+                    && net!=null && net.RegressionImpedanceDivisor==divisor
                     && ReferenceEquals(RequireAffineDispatch(),dispatch) && ReferenceEquals(dispatch.Graph,net)
                     && ReferenceEquals(Ducts,net) && ProductionAffineScheduleEligible(settings),
                     "independent affine authority changed");
@@ -340,7 +373,10 @@ namespace AtmosphereOverhaul.Simulation
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
                     && (dispatch.FanCandidate?net.Fans.Length==1:net.Fans.Length==0) && (dispatch.SkyCandidate==(net.Skies.Length>0))
                     && (dispatch.JetCandidate ? !dispatch.ObserveRegression && nozzlePumps.Count>1 : nozzlePumps.Count==0)
-                    && physicalX!=null && physicalZ!=null && net.RegressionImpedanceDivisor==1,
+                    && physicalX!=null && physicalZ!=null && (!stiff || (immediateTrace!=null &&
+                        immediateTrace.InteriorMic && immediateTrace.ImmediateStoppedFan && immediateTrace.Completed==0 &&
+                        !immediateTrace.MicTimingOnly && net.ComponentCount==1 && net.Grilles.Length==4 &&
+                        net.FanSpeed[0]==0 && !net.HasFanMomentum)),
                     "independent passive prepared domain");
                 pressureBefore=CaptureAffinePressureCheckpoint(net);
                 coefficientsBefore=DynamicChokeCheckpoint(beta,rhs);
@@ -411,7 +447,8 @@ namespace AtmosphereOverhaul.Simulation
                     (immediateTrace.ImmediateFan ? dispatch.FanCandidate &&
                         net.FanSpeed[0]==powered.Target &&
                         !immediateR01 && r02Rooms==0 && !dispatch.SkyCandidate && jets==null &&
-                        dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d &&
+                        (stiff ? dispatch.ScratchLimitQ==32d && dispatch.RecordLimitQ==.05d :
+                            dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d) &&
                         net.Grilles.Length==4 && basis!=null && groups!=null &&
                         (powered.Active
                             ? !immediateTrace.ImmediatePortFloor && net.ComponentCount==1 &&
@@ -500,7 +537,7 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,interiorTiming,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch,expectedDivisor:divisor);
 #if AO_B10_BOUNDED
                 immediateTrace?.Stage(11);
 #endif
@@ -619,6 +656,9 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                     PreparationNeed(corrections==(groups==null?0:3),"independent coarse cadence");
                 authority();
+#if AO_B10_BOUNDED
+                string stiffEvidence=stiff ? CheckBoundedStiffness(dispatch,result.Solve) : null;
+#endif
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(dispatch.RecordLimitQ,true);
                 try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }
                 catch(InvalidOperationException error) when(passiveNoDuctBasis && !recordStarted)
@@ -658,6 +698,7 @@ namespace AtmosphereOverhaul.Simulation
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"boundedRows\":{0},\"boundedBuilds\":{1},\"boundedNonzeros\":{2},\"boundedWork\":{3},\"triangularVisits\":{4},\"liftVisits\":{5}",
                             work.BoundedRows,work.BoundedBuilds,work.BoundedNonzeros,work.BoundedWork,work.TriangularVisits,work.LiftVisits);
+                        if(stiff) immediateTrace.ImmediateWork+=stiffEvidence;
                         if(dispatch.MapOwner!=AffineCycleAdmission.MapKind.Off)
                             immediateTrace.ImmediateWork+=",\"mapOwner\":\""+dispatch.MapOwner+"\"";
                         if(work.SeedFactorBuilds>0)
