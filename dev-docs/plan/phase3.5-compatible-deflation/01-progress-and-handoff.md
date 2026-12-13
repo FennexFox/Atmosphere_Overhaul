@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0140 staged recovery, ordinary thermal HOLD**
+**2026-12-14 · Phase B open · B10-0141 controlled clock comparison**
 
 ## Current decision
 
-**Does the sealed bathroom still cross below 17 °C at 2100 source ticks?**
-[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) passed
-the ten numerical checks and powered recovery. The original thermal
-screen failed at 2273 ticks after missed service. Keep the ordinary HOLD.
+**Does the sealed bathroom still cross below 17 °C at full service?**
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) reached
+17.18828 °C at tick 2100 with 299 published. The original ordinary
+thermal FAIL occurred later. The staged map still needs a comparison
+at the original 350 steps within 2100 producer ticks.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,10 +26,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Compare 264 at equal elapsed ticks to the historical paced endpoint.
-   Test whether the isolated deadline veto changes the disposition on
-   the same staged worker if the observations cannot resolve this.
-   No ordinary rerun, new policy or relaxed screen.
+3. Apply 0141 once in isolation. Audit observed holds, the original
+   gates and sealed sources. No policy adoption or unheld repeat.
 
 ## Gate snapshot
 

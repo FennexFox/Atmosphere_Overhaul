@@ -74,6 +74,17 @@ class FanLongTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires bounded B v4"):
             inspect_terminal(Path(), {}, {}, FAN_LONG)
 
+    def test_isolated_interval_requires_both_receipts(self):
+        launch, run, trace, fixture = launch_receipts()
+        with patch("inspect_b10_fanlong.read", return_value=MVID):
+            launch["b10MicIntervalGate"] = True
+            with self.assertRaises(ValueError):
+                validate_identity(Path(), launch, run, trace, fixture, held=True)
+            run["b10MicIntervalGate"] = True
+            self.assertFalse(validate_identity(Path(), launch, run, trace, fixture, held=True))
+            with self.assertRaises(ValueError):
+                validate_identity(Path(), launch, run, trace, fixture)
+
     def test_exact_staged_owner_and_ordinary_request(self):
         launch, run, trace, fixture = launch_receipts()
         with patch("inspect_b10_fanlong.read", return_value=MVID + "\n"):

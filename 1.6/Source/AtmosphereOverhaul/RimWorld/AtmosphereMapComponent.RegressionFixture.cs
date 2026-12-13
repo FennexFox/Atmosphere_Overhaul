@@ -27,8 +27,8 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
         private bool StagedFanReplay => autoFixture?.Name=="B" && !autoFixture.IndependentLayout &&
             B07bRequest("B10_MAP_OWNER")=="StagedFan" && B07bRequest("FAN_SCHEDULE")=="0:0,50:10,100:50,150:100,250:0" &&
-            B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_MIC_TIMING")=="" &&
-            B07bRequest("B10_FRAME_CLOCK")=="" && B07bRequest("B10_DELIVERY")=="" &&
+            (B07bRequest("B10_MIC_INTERVAL")=="" || B07bRequest("B10_MIC_INTERVAL")=="1") &&
+            B07bRequest("B10_MIC_TIMING")=="" && B07bRequest("B10_FRAME_CLOCK")=="" && B07bRequest("B10_DELIVERY")=="" &&
             B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DOOR_SCHEDULE")=="0:0" &&
             B07bRequest("GRILLE_PORT")=="insideA" && B07bRequest("GRILLE_SCHEDULE")=="0:1" &&
             B07bRequest("DUCT_SCHEDULE")=="0:1";

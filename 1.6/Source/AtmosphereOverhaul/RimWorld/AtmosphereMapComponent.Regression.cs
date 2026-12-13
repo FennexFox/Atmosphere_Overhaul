@@ -491,7 +491,8 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("GRILLE_SCHEDULE")=="0:1";
             bool boundedPower=false;
 #if AO_B10_BOUNDED
-            boundedPower=interiorMic && !fanRamp && B07bRequest("B10_MIC_INTERVAL")=="" && micTimingRequest=="";
+            boundedPower=interiorMic && !fanRamp && micTimingRequest=="" &&
+                (B07bRequest("B10_MIC_INTERVAL")=="" || (fanDirectLong && StagedFanReplay));
 #endif
             bool coast=boundedPower && CoastReplay && measure==150;
             B07bNeed(B07bRequest("B10_FRAME_CLOCK")!="Coast" || (coast && fanDirect),

@@ -148,7 +148,7 @@ if ($B10BoundedCoast) {
     }
 }
 if ($B10BoundedFanLong) {
-    $fanLongKeys = @('B10BoundedFanLong','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
+    $fanLongKeys = @('B10BoundedFanLong','B10MicIntervalGate','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -182,7 +182,7 @@ if ($independentFixture) {
         throw 'BIndependent measurement requires one ordinary bounded VentCycle or powered replay, without clock trials.'
     }
 }
-if (($B10MicIntervalGate -or $B10MicTimingOnly) -and -not $interiorVent) { throw 'Interior timing requires an explicit vent replay.' }
+if (($B10MicTimingOnly -or ($B10MicIntervalGate -and -not $B10BoundedFanLong)) -and -not $interiorVent) { throw 'Interior timing requires an explicit vent replay.' }
 if ($env:AO_REGRESSION_B10_PAUSE -or ($B10PauseCollector -and
     (-not $B10BoundedVent -or -not $B10MicIntervalGate -or $B10MicTimingOnly -or
      $B10FrameClock -or $SpeedProbe -or $Fixture -cne 'B'))) { throw 'Pause collector requires full bounded B v4 Normal interval replay.' }

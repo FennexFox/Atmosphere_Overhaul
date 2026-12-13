@@ -76,3 +76,24 @@ reader verified the existing bytes, leaving the short limit unchanged.
   gaps. First launch to last sync 40.802 s at 59.31 TPS, median worker
   73.98 ms, sync gap P95 12 ticks and launch to sync P95 167.13 ms.
   No matched wall frame or allocation series on this arm.
+
+## B10-0141 — distinguish elapsed cooling from solve count
+
+At tick 2100 the ordinary world had published 299 steps. The bathroom
+minimum was 17.18828 °C and mean gauge −1139.445 Pa. Step 300 launched
+that tick and published at 2105. Historical pre-tick Affine reached
+17.15158 °C after 350 steps, publishing at 2101. Neither shows whether
+the changed candidate crosses the floor at full represented service.
+The archived terminal rows cannot advance producers under a new clock.
+
+Under 0099 allow exactly one new isolated deadline-veto prototype run.
+Same 264 fixture, DLL flags, B v4 schedule, 350 × 24, 2450 windows,
+2100 callbacks and ten references. Add only -B10MicIntervalGate.
+Normal with deadline at launch plus six, no warmup, no saves, no pause
+or speed changes. Expect 90–130 s from 264 and 90. Timeout 300 s,
+existing 15 s watchdog and first-failure stops. Require 350 aligned
+six-tick launches through 2100, all polls, holds, sync deadlines,
+264 gates and both source/flow joins. Preserve the ordinary FAIL and
+separate the clock experiment from policy adoption. No historical
+control reruns. Opt-in build and 1152 Python tests (two skipped) verified
+the extended path offline, including crossed receipt rejection.

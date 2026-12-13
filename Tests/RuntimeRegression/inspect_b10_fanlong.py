@@ -35,7 +35,7 @@ def fan_command(cycle):
     return next(command for start, end, command in LONG_STAGES if start < cycle <= end)
 
 
-def validate_identity(root, launch, run, trace, fixture):
+def validate_identity(root, launch, run, trace, fixture, *, held=False):
     expect(launch, dict(
         schema="ao.regression-launch.v1", operation="run", fixture="B", scenario="Default", solver="RhsOnly",
         profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=4, warmup=0, measure=CYCLES,
@@ -55,12 +55,14 @@ def validate_identity(root, launch, run, trace, fixture):
          "FanLong frame clock identity")
     for receipt in (launch, run):
         no_floor(receipt)
+        need(receipt.get("b10MicIntervalGate", False) is held and not (held and frame_mode),
+             "FanLong interval gate identity")
         need(not any(receipt.get(k) for k in (
-            "b10Coast", "b10ElapsedVent", "b10MicTimingOnly", "b10MicIntervalGate", "b10MatchedR10",
+            "b10Coast", "b10ElapsedVent", "b10MicTimingOnly", "b10MatchedR10",
             "b10Delivery", "b10Save", "b10PauseCollector", "b10ImmediateFault", "b10StagedNoCoarse",
             "b06Projection", "b06R10ControlRows", "b06VentAffine", "b05Affine", "b07bPacing",
             "b07bAccounting", "temporalProbe", "completedMist", "speedProbe", "b10FrameSpeed",
-        )), "ordinary unheld FanLong options")
+        )), "ordinary FanLong options")
     loaded = UUID(launch["assemblyMvid"])
     need(loaded.int != 0 and loaded == UUID(run["assemblyMvid"]) == UUID(read(root / "isolated-ready.txt").strip())
          and re.fullmatch(r"[0-9a-fA-F]{64}", launch["assemblySha256"])
@@ -76,7 +78,7 @@ def validate_identity(root, launch, run, trace, fixture):
     return frame_mode
 
 
-def verify_clocks(result, run, work, frame_mode):
+def verify_clocks(result, run, work, frame_mode, *, held=False):
     prepared = rows(result / "b10-powered-cycles.csv")
     need(len(prepared) == len(work) == CYCLES, "FanLong powered and worker cycle coverage")
     cycles, prior_launch, prior_sync = [], 0, run["armTick"]
@@ -84,7 +86,7 @@ def verify_clocks(result, run, work, frame_mode):
         launch, sync, source, pending = (int(row[k]) for k in ("launchTick", "syncTick", "elapsedTicks",
                                                                "pendingDuctGasAfterSync"))
         need(prior_sync <= launch < sync and launch - prior_launch == source > 0
-             and (ordinal > 1 or launch == 6) and pending == 0 and "intervalGate" not in sample["micTiming"],
+             and (ordinal > 1 or launch == 6) and pending == 0 and ("intervalGate" in sample["micTiming"]) == held,
              f"FanLong ordinary launch and consumed batch at solve {ordinal}")
         raw = sample["micTiming"]
         cycles.append(Cycle(ordinal, launch, sync, source, 6, raw["launch"], raw["sync"], pending))
@@ -96,7 +98,16 @@ def verify_clocks(result, run, work, frame_mode):
                        for c in cycles for stage in ("registry", "graph")], "FanLong map admissions")
     registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True,
                                          terminal_cycles=LONG_SELECTED)
-    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=LONG_SELECTED)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=LONG_SELECTED, interval_gate=held)
+    if held:
+        need(all(c.launch_tick == 6*c.ordinal and c.source_ticks == 6 for c in cycles),
+             "FanLong held service calendar")
+        spans = run["micFrameTicks"]
+        need(isinstance(spans, list) and 0 < len(spans) <= 65536 and
+             all(type(v) is int and v > 0 for v in spans), "invalid map frame intervals")
+        ms = sorted(v*1000/timing["stopwatchFrequency"] for v in spans)
+        timing["mapFrameSpacingMs"] = dict(count=len(ms), p95=ms[(95*len(ms)-1)//100],
+                                           maximum=ms[-1], above100=sum(v > 100 for v in ms))
     costs = cost_evidence(work, True, terminal_cycles=LONG_SELECTED)
     frequency = timing["stopwatchFrequency"]
     need(costs["stopwatchFrequency"] == frequency, "FanLong clock frequency")
@@ -174,11 +185,11 @@ def verify_map_sample(sample, cycle, by_flow):
          "FanLong finite queued dt")
 
 
-def inspect(root):
+def inspect(root, *, held=False):
     result = root / "result"
     launch, run, trace, fixture = (obj(path) for path in (root / "launcher.json", result / "run.json",
                                                          result / "evidence.json", result / "fixture.json"))
-    frame_mode = validate_identity(root, launch, run, trace, fixture)
+    frame_mode = validate_identity(root, launch, run, trace, fixture, held=held)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
@@ -188,7 +199,7 @@ def inspect(root):
     need({p.name for p in result.glob("b10-direct-terminal-*.json")} ==
          {f"b10-direct-terminal-{c:04d}.json" for c in LONG_SELECTED}, "FanLong selected reference coverage")
     work = trace["samples"]
-    cycles, clocks, clock_report = verify_clocks(result, run, work, frame_mode)
+    cycles, clocks, clock_report = verify_clocks(result, run, work, frame_mode, held=held)
     fan_rows, flows, trajectory, by_flow = verify_observations(result, clocks)
     for sample, cycle in zip(work, cycles, strict=True):
         verify_map_sample(sample, cycle, by_flow)
@@ -234,7 +245,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--interval-gate", action="store_true")
     args = parser.parse_args()
-    report = inspect(args.root)
+    report = inspect(args.root, held=args.interval_gate)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])
