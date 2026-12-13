@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 import re
 from statistics import median
+from struct import pack, unpack
 from uuid import UUID
 
 from audit_b04d_reference import reference
@@ -33,6 +34,8 @@ WORK = ("factorBuilds", "micSteps", "micCapped", "micReuses", "sweeps", "windows
 SCREENS = ("referencePass", "ductProjectionPass", "aggregateProjectionPass")
 COST_FIELDS = ("frequency", "solve", "gen0", "collectCalls", "collectTotal", "collectPeak")
 MIC_STAMPS = ("launch", "taskQueued", "taskStart", "solveStart", "solveEnd", "taskEnd", "sync")
+# The float32 value may be serialized as .2 or expanded to its exact value.
+GATE_SOLVER_DT = (0.2, unpack("!f", pack("!f", 0.2))[0])
 MIC_SPANS = {
     "launchToQueueMs": ("launch", "taskQueued"),
     "queueToTaskStartMs": ("taskQueued", "taskStart"),
@@ -47,7 +50,7 @@ MIC_SPANS = {
 }
 
 
-def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False):
+def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False):
     expect(launch, {
         "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B",
         "scenario": "Default", "solver": "RhsOnly", "profile": "Off", "gameVersion": "1.7.5028 rev893",
@@ -80,6 +83,8 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False):
     }, "run")
     need(launch.get("b10MicTimingOnly", False) is timing_only and run.get("b10MicTimingOnly", False) is timing_only,
          "timing-only launcher/run markers and explicit inspection mode")
+    need(launch.get("b10MicIntervalGate", False) is interval_gate and
+         run.get("b10MicIntervalGate", False) is interval_gate, "interval-gate launcher/run markers and explicit inspection mode")
     expect(obj(root / "result" / "fixture.json"), {
         "geometryVersion": 4, "fixture": "B", "roomGaugePa": 200, "lobePressureDifferencePa": 200,
         "ventOpenSpeedMps": 10, "ventX": 95, "ventZ": 29,
@@ -289,9 +294,27 @@ def registration_evidence(gaps, ticks, run, completed, *, terminal_cycles=SELECT
                 note="Unoccupied nominal slots include diagnostic overhead and do not identify its cause")
 
 
-def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles=SELECTED):
+def interval_gate_receipt(raw, cycle, interval):
+    gate = raw.get("intervalGate")
+    keys = ("polls", "held", "holdTicks")
+    need(isinstance(gate, dict) and all(type(gate.get(key)) is int and gate[key] >= 0 for key in keys),
+         f"interval-gate counters at solve {cycle}")
+    deadline = raw["launchTick"] + interval
+    need(raw["sourceElapsedTicks"] == interval and raw["solverDt"] in GATE_SOLVER_DT
+         and raw["syncTick"] <= deadline, f"interval-gate source dt or deadline at solve {cycle}")
+    polls, held, duration = (gate[key] for key in keys)
+    need(type(gate.get("rechecks")) is int and gate["rechecks"] == max(0, polls-held-1),
+         f"interval-gate repeated settlement at solve {cycle}")
+    need((polls > 0) == (raw["syncTick"] == deadline) and
+         (held < polls if polls else not held) and (held or not duration) and
+         duration <= raw["sync"] - raw["launch"], f"interval-gate poll/hold receipt at solve {cycle}")
+    return dict(deadlineTick=deadline, polls=polls, held=held, rechecks=gate["rechecks"], holdTicks=duration,
+                holdMs=duration*1000/raw["frequency"])
+
+
+def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles=SELECTED, interval_gate=False):
     present = ["micTiming" in sample for sample in samples]
-    if required or any(present):
+    if required or interval_gate or any(present):
         need(all(present), "incomplete MIC timing coverage")
     if not any(present):
         return None
@@ -324,12 +347,16 @@ def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles
                  f"MIC source interval or overlapping update at solve {cycle}")
         scale = 1000/raw["frequency"]
         spans = {key: (raw[end] - raw[start])*scale for key, (start, end) in MIC_SPANS.items()}
-        measured.append(dict(cycle=cycle, launchTick=raw["launchTick"], syncTick=raw["syncTick"],
-                             sourceElapsedTicks=raw["sourceElapsedTicks"], solverDt=raw["solverDt"],
-                             **spans, launchToSyncGameTicks=raw["syncTick"] - raw["launchTick"],
-                             launchToSyncVsNominal=spans["launchToSyncMs"]/budget_ms,
-                             solverShareOfLaunchToSync=spans["solveMs"]/spans["launchToSyncMs"],
-                             syncAfterNextNominalTick=raw["syncTick"] > raw["launchTick"] + interval))
+        row = dict(cycle=cycle, launchTick=raw["launchTick"], syncTick=raw["syncTick"],
+                   sourceElapsedTicks=raw["sourceElapsedTicks"], solverDt=raw["solverDt"],
+                   **spans, launchToSyncGameTicks=raw["syncTick"] - raw["launchTick"],
+                   launchToSyncVsNominal=spans["launchToSyncMs"]/budget_ms,
+                   solverShareOfLaunchToSync=spans["solveMs"]/spans["launchToSyncMs"],
+                   syncAfterNextNominalTick=raw["syncTick"] > raw["launchTick"] + interval)
+        if interval_gate:
+            # The normal source interval check above binds consecutive launch ticks.
+            row["intervalGate"] = interval_gate_receipt(raw, cycle, interval)
+        measured.append(row)
         previous = raw
 
     intervals = []
@@ -371,20 +398,33 @@ def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles
     first = samples[0]["micTiming"]
     wall_ms = (previous["sync"] - first["launch"])*1000/first["frequency"]
     game_ticks = previous["syncTick"] - first["launchTick"]
-    return dict(status="VERIFIED" if run["status"] == "completed" else "SYNCHRONIZED_PREFIX_ONLY",
-                registrationJoin=registration is not None, stopwatchFrequency=first["frequency"],
-                nominalBudgetAt60TpsMs=budget_ms, launchToFinalSyncMs=wall_ms, launchToFinalSyncTicks=game_ticks,
-                observedTps=game_ticks*1000/wall_ms, synchronizedCyclesPerSecond=len(samples)*1000/wall_ms,
-                actualTerminalExports=[row["cycle"] for row in measured if row["cycle"] in terminal_cycles],
-                allSynchronized=summary(()), matchedComparisonCycles=summary(SELECTED),
-                perCycle=measured, intervals=intervals, p95Method="nearest rank",
-                note="Solver dt is the configured solver time step, in solver seconds. Source elapsed is measured in game ticks.")
+    result = dict(status="VERIFIED" if run["status"] == "completed" else "SYNCHRONIZED_PREFIX_ONLY",
+                  registrationJoin=registration is not None, stopwatchFrequency=first["frequency"],
+                  nominalBudgetAt60TpsMs=budget_ms, launchToFinalSyncMs=wall_ms, launchToFinalSyncTicks=game_ticks,
+                  observedTps=game_ticks*1000/wall_ms, synchronizedCyclesPerSecond=len(samples)*1000/wall_ms,
+                  actualTerminalExports=[row["cycle"] for row in measured if row["cycle"] in terminal_cycles],
+                  allSynchronized=summary(()), matchedComparisonCycles=summary(SELECTED),
+                  perCycle=measured, intervals=intervals, p95Method="nearest rank",
+                  note="Solver dt is the configured solver time step, in solver seconds. Source elapsed is measured in game ticks.")
+    if interval_gate:
+        receipts = [row["intervalGate"] for row in measured]
+        held_ms = sum(row["holdMs"] for row in receipts)
+        result["intervalGate"] = dict(scope=result["status"], synchronizedSolves=len(receipts),
+                                      deadlinesPolled=sum(row["polls"] > 0 for row in receipts),
+                                      deadlinesHeld=sum(row["held"] > 0 for row in receipts),
+                                      pollAttempts=sum(row["polls"] for row in receipts),
+                                      busyVetoes=sum(row["held"] for row in receipts),
+                                      totalHoldStopwatchTicks=sum(row["holdTicks"] for row in receipts),
+                                      totalHoldMs=held_ms, heldFractionOfObservedWall=held_ms/wall_ms,
+                                      holdMsAtHeldDeadlines=distribution([row["holdMs"] for row in receipts if row["held"]]),
+                                      note="Reported holds span the first busy veto to the first settled poll. Later vetoes are outside that span.")
+    return result
 
 
-def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False) -> dict:
+def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False) -> dict:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
-    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only)
+    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
@@ -449,6 +489,9 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
             if has_pending:
                 unsynchronized_registration = int(admission[-2][0])
                 need(ticks[-1] <= unsynchronized_registration <= run["endTick"], "unsynchronized registration clock")
+                if interval_gate:
+                    need(unsynchronized_registration == run["startTick"] + count*run["intervalTicks"],
+                         "interval-gate unsynchronized registration clock")
     drain = None
     if completed:
         need(admitted is not None and not (result / "failure.txt").exists()
@@ -457,10 +500,20 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         need(drain == {"schema": "ao.b10.ordinary-nominal.v1", "collections": "40", "pendingGas": "False",
                        "localConsumed": "True", "gasConsumed": "True", "failure": "False"}, "queue/drain completion")
 
+    frames = None
+    if interval_gate and completed:
+        spans = run.get("micFrameTicks")
+        need(isinstance(spans, list) and 0 < len(spans) <= 65536 and
+             all(type(v) is int and v > 0 for v in spans), "invalid map frame intervals")
+        hz = samples[0]["micTiming"]["frequency"]
+        ordered = sorted(1000.0*v/hz for v in spans)
+        frames = dict(count=len(spans), medianMs=median(ordered),
+                      p95Ms=ordered[(95*len(spans)-1)//100], maximumMs=ordered[-1],
+                      above100Ms=sum(v > 100 for v in ordered))
     cost = cost_evidence(samples, completed, terminal_cycles=terminal_cycles)
     registration = registration_evidence(admitted, ticks, run, completed, terminal_cycles=terminal_cycles)
     mic_timing = mic_timing_evidence(samples, registration, run, required=require_timing or timing_only,
-                                     terminal_cycles=terminal_cycles)
+                                     terminal_cycles=terminal_cycles, interval_gate=interval_gate)
     timings = {}
     for key in ("solveMs", "solveToSyncMs", "gc0"):
         values = [float(sample[key]) for sample in samples]
@@ -488,7 +541,8 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         revision=launch["revision"], gameVersion=launch["gameVersion"], assemblyMvid=run["assemblyMvid"],
         assemblySha256=launch["assemblySha256"], baseSaveSha256=launch["baseSaveSha256"],
         numericalDisposition=disposition, failedSelectedScreens=failed_screens, selectedReferences=selected,
-        timingOnly=timing_only, timingDisposition=mic_timing["status"] if mic_timing is not None else "NOT_AVAILABLE",
+        timingOnly=timing_only, intervalGate=interval_gate,
+        timingDisposition=mic_timing["status"] if mic_timing is not None else "NOT_AVAILABLE",
         physicalDisposition=("PREFIX_ONLY" if not completed else
                              "PASS_ORIGINAL_B06_SCREEN" if physical["withinOriginalScreen"] else "HOLD_ORIGINAL_B06_SCREEN"),
         physicalScreen=physical, signedFlow=signed, selectedStates={str(c): states[c] for c in expected},
@@ -498,7 +552,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
                    registrations=registration, unsynchronizedRegistrationTick=unsynchronized_registration),
         work=dict(totals={key: sum(sample[key] for sample in samples) for key in WORK},
                   epochs=sorted({sample["epoch"] for sample in samples}), timings=timings,
-                  retainedCosts=cost, micTiming=mic_timing,
+                  retainedCosts=cost, micTiming=mic_timing, mapUpdateIntervals=frames,
                   cappedCycles=[sample["cycle"] for sample in samples if sample["micCapped"]],
                   perCycle=[{key: sample[key] for key in ("cycle", "epoch", "micRows", "frameMaxPa", "frameMaxQ", "solveMs", "solveToSyncMs", "gc0", *WORK)}
                             for sample in samples]),
@@ -520,10 +574,11 @@ def main() -> int:
     parser.add_argument("--sha256", help="Expected deployment DLL SHA-256")
     parser.add_argument("--timing-only", action="store_true", help="Inspect the marked control with no reference exports")
     parser.add_argument("--require-timing", action="store_true", help="Require MIC stopwatch stamps on every synchronized solve")
+    parser.add_argument("--interval-gate", action="store_true", help="Inspect the marked six-tick gated run with hold receipts")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
-                         timing_only=args.timing_only, require_timing=args.require_timing)
+                         timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),

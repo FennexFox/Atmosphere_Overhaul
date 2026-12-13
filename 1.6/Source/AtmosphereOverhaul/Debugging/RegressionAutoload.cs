@@ -158,6 +158,9 @@ namespace AtmosphereOverhaul.Debugging
         private static bool Prefix(TickManager __instance)
         {
             return !RegressionAutoload.HoldGameplayTick(__instance)
+#if AO_B10_INTERVAL
+                && !AtmosphereMapComponent.HoldIntervalTick(__instance)
+#endif
                 && !AtmosphereMapComponent.B07bHoldGameplayTick(__instance);
         }
     }

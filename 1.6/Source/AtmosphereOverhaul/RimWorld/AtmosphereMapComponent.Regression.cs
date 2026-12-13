@@ -416,6 +416,12 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERIOR
             interiorMic=stagedRequest=="InteriorMic";
 #endif
+#if AO_B10_INTERVAL
+            B07bNeed(B07bRequest("B10_MIC_INTERVAL") == "" ||
+                (interiorMic && B07bRequest("B10_MIC_INTERVAL") == "1"), "unsupported interval gate request");
+#else
+            B07bNeed(B07bRequest("B10_MIC_INTERVAL") == "", "interval gate not compiled");
+#endif
             string micTimingRequest = B07bRequest("B10_MIC_TIMING");
             B07bNeed(micTimingRequest == "" || (micTimingRequest == "1" && interiorMic),
                 "MIC timing requires the exact InteriorMic replay");
@@ -933,6 +939,11 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool ProgressWriteWarning;
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
             internal bool MicTimingOnly;
+#if AO_B10_INTERVAL
+            internal IsolatedIntervalGate Gate;
+            internal long LastFrame;
+            internal readonly List<long> FrameTimes = new List<long>();
+#endif
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
@@ -977,6 +988,10 @@ namespace AtmosphereOverhaul.RimWorld
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
                     Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate, InteriorMic=b10InteriorMic, MatchedR10=b10MatchedR10, MicTimingOnly=b10MicTimingOnly };
+#if AO_B10_INTERVAL
+                if (run.InteriorMic && B07bRequest("B10_MIC_INTERVAL") == "1")
+                    run.Gate = new IsolatedIntervalGate(15L * System.Diagnostics.Stopwatch.Frequency);
+#endif
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -1059,6 +1074,9 @@ namespace AtmosphereOverhaul.RimWorld
                 var r = regressionRun;
                 if (!RegressionConditions(r)) { FinishRegression(false, "conditions_changed", true); return false; }
                 if (!FixtureTopologyReady(r.Window.MeasuredCompleted)) return false;
+#if AO_B10_INTERVAL
+                if (r.Gate != null) BeginIntervalLaunch(r);
+#endif
                 ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted);
                 ApplyFixtureVentCommand(r.Window.MeasuredCompleted);
                 ApplyFixtureFanCommand(r.Window.MeasuredCompleted);
@@ -1287,6 +1305,9 @@ namespace AtmosphereOverhaul.RimWorld
                     System.Diagnostics.Stopwatch.Frequency, trace.MicLaunchTick, trace.MicSyncTick,
                     lastCompletedSimulationElapsedGameTicks, trace.MicSolverDt, trace.MicLaunch,
                     trace.MicTaskQueued, trace.MicTaskStart, trace.SolveStart, solveEnd, trace.MicTaskEnd, trace.MicSync);
+#if AO_B10_INTERVAL
+                if (r.Gate != null) sample = CommitIntervalSample(r, sample, cycle);
+#endif
             }
 #endif
 #if AO_B10_GMRES || AO_B10_INTERIOR
@@ -1618,6 +1639,11 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"InteriorMic\"");
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");
+#if AO_B10_INTERVAL
+                if (r.Gate != null)
+                    b.Append(",\"b10MicIntervalGate\":true,\"micFrameTicks\":[")
+                        .Append(string.Join(",",r.FrameTimes)).Append(']');
+#endif
                 if (r.MatchedR10) b.Append(",\"b10MatchedR10\":true");
                 if (r.StagedNoCoarse) b.Append(",\"b10Schedule\":\"DetachedNoCoarse192Then100\"");
                 if (b05.IsAffine) b.Append(",\"b05Affine\":true");

@@ -200,6 +200,10 @@ namespace AtmosphereOverhaul.RimWorld
         {
             // Isolated paced runs must not use the save path to wait, collect,
             // or serialize an in-flight/failed cycle. Ordinary guard is separate.
+#if AO_B10_INTERVAL
+            if (Scribe.mode == LoadSaveMode.Saving && regressionRun?.Gate != null)
+                throw new InvalidOperationException("Cannot save an isolated interval trial.");
+#endif
             if (Scribe.mode == LoadSaveMode.Saving && (b07bPaced || b07bQuarantined))
                 throw new InvalidOperationException("Cannot save an armed or quarantined isolated paced regression.");
             bool ordinarySave = Scribe.mode == LoadSaveMode.Saving && OrdinaryScheduler;
@@ -659,6 +663,9 @@ namespace AtmosphereOverhaul.RimWorld
                     coarseSimulationPending = false;
                     lastSimulationLaunchTick = currentTick;
                     StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
+#if AO_B10_INTERVAL
+                    regressionRun?.Gate?.Launched(simulationTask);
+#endif
                     if (b07bPaced) b07bCycleFence.Launched(simulationTask);
                     if (b03bLiveOwned && B03bTransportRequested) return;
                 }
@@ -734,6 +741,9 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bFinishQuarantineIfSettled();
                 return;
             }
+#if AO_B10_INTERVAL
+            if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
+#endif
             TryAutoRegression();
         }
 

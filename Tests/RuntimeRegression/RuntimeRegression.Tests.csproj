@@ -5,10 +5,13 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);AO_B10_INTERVAL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="WindowTests.cs" />
     <Compile Include="AffineCycleFenceTests.cs" />
+    <Compile Include="IsolatedIntervalGateChecks.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/IsolatedIntervalGate.cs" Link="Native/IsolatedIntervalGate.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffineCycleFence.cs" Link="Native/AffineCycleFence.cs" />
     <Compile Include="AffineCycleAdmissionTests.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.cs" Link="Native/GuardedPortBlock.cs" />
