@@ -194,7 +194,9 @@ namespace AtmosphereOverhaul.Simulation
             internal int Sweeps;
             internal bool DirectReference, StagedNoCoarse;
             internal int R02Rooms;
-            internal long R02SolveEnd;
+            internal bool ImmediateVent;
+            internal bool MeasureImmediate => R02Rooms>0 || ImmediateVent;
+            internal long ImmediateSolveEnd;
             internal int StagedCompleted;
             internal bool Immediate;
             internal string ImmediateWork;

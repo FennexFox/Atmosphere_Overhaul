@@ -399,10 +399,13 @@ namespace AtmosphereOverhaul.RimWorld
             string r02Hash=autoFixture?.Name=="B2"
                 ? "EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C"
                 : "82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385";
+            bool immediateVent=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
+                !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:0" &&
+                B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
             bool immediateAccounting=immediate && (directNoCoarseLow || directR01) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || directR02 || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || directR02 || immediateVent || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -1052,7 +1055,12 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
                 {
                     r.LegacySamples = new List<string>();
-                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1), R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0, StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate };
+                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace {
+                        DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1),
+                        R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
+                        ImmediateVent=r.Immediate && b10FanCandidate,
+                        StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
+                    };
 #if AO_B10_GMRES
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
@@ -1089,12 +1097,12 @@ namespace AtmosphereOverhaul.RimWorld
                 ? trace.Sweeps < minSweeps || trace.Sweeps > maxSweeps
                 : trace.Sweeps <= 0 || trace.Sweeps != (r.Immediate ? 7 : r.StartContext.PressureIterations))
                 throw new InvalidOperationException("Unexpected Legacy sweep count: " + trace.Sweeps);
-            if(trace.R02Rooms>0)
+            if(trace.MeasureImmediate)
             {
-                if(trace.R02SolveEnd<=0 || trace.ImmediateWork==null) throw new InvalidOperationException("Missing R02 timing.");
-                double elapsed=(System.Diagnostics.Stopwatch.GetTimestamp()-trace.R02SolveEnd)*1000d/System.Diagnostics.Stopwatch.Frequency;
+                if(trace.ImmediateSolveEnd<=0 || trace.ImmediateWork==null) throw new InvalidOperationException("Missing Immediate timing.");
+                double elapsed=(System.Diagnostics.Stopwatch.GetTimestamp()-trace.ImmediateSolveEnd)*1000d/System.Diagnostics.Stopwatch.Frequency;
                 trace.ImmediateWork+=",\"solveToSyncMs\":"+elapsed.ToString("R",CultureInfo.InvariantCulture);
-                trace.R02SolveEnd=0;
+                trace.ImmediateSolveEnd=0;
             }
             if (trace.DirectReference)
             {

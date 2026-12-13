@@ -361,7 +361,11 @@ namespace AtmosphereOverhaul.Simulation
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
-                    (r02Rooms>0 ? !immediateR01 && (r02Rooms==2 || r02Rooms==3) && basis!=null &&
+                    (immediateTrace.ImmediateVent ? dispatch.FanCandidate && net.FanSpeed[0]==0f &&
+                        !immediateR01 && r02Rooms==0 && !dispatch.SkyCandidate && jets==null &&
+                        dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d &&
+                        net.Grilles.Length==4 && basis!=null && basis.Groups.Length==3 && groups!=null :
+                    r02Rooms>0 ? !immediateR01 && (r02Rooms==2 || r02Rooms==3) && basis!=null &&
                         basis.Groups.Length==r02Rooms && groups!=null && net.Grilles.Length==r02Rooms+1 &&
                         !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null :
                     immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate &&
@@ -397,21 +401,22 @@ namespace AtmosphereOverhaul.Simulation
                     entry=GuardedPortBlock.SeedPolicy.DetachedFourPort;
                 }
                 double rawPa=0,rawQ=0;
-                if(immediateR01 || r02Rooms==3)
+                if(immediateR01 || r02Rooms==3 || immediateTrace?.ImmediateVent==true)
                 {
                     foreach(float v in input.Pressure) rawPa=Math.Max(rawPa,Math.Abs((double)v)*net.PaPerUnit);
                     foreach(double v in net.Fs) rawQ=Math.Max(rawQ,Math.Abs(v)/net.FPerQ);
                 }
-                long started=r02Rooms>0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                int gc0=r02Rooms>0 ? GC.CollectionCount(0) : 0;
+                bool measureImmediate=immediateTrace?.MeasureImmediate==true;
+                long started=measureImmediate ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace);
                 double solveMs=0;
-                if(r02Rooms>0)
+                if(measureImmediate)
                 {
-                    immediateTrace.R02SolveEnd=System.Diagnostics.Stopwatch.GetTimestamp();
-                    solveMs=(immediateTrace.R02SolveEnd-started)*1000d/System.Diagnostics.Stopwatch.Frequency;
+                    immediateTrace.ImmediateSolveEnd=System.Diagnostics.Stopwatch.GetTimestamp();
+                    solveMs=(immediateTrace.ImmediateSolveEnd-started)*1000d/System.Diagnostics.Stopwatch.Frequency;
                     gc0=GC.CollectionCount(0)-gc0;
                 }
                 require();
@@ -490,17 +495,17 @@ namespace AtmosphereOverhaul.Simulation
                     immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         ",\"numericalSchedule\":\"ImmediateGmres\",\"factorBuilds\":{0},\"krylovSteps\":{1},\"fullProducts\":{2},\"gridSolves\":{3},\"projectionProducts\":{4}",
                         work.FactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);
-                    if(r02Rooms>0)
+                    if(measureImmediate)
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
-                    if(r02Rooms==3)
+                    if(r02Rooms==3 || immediateTrace.ImmediateVent)
                     {
                         var stored=work.Windows[0].Solve;
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"seedPolicy\":\"{0}\",\"rawPa\":{1:R},\"rawQ\":{2:R},\"storedPa\":{3:R},\"storedQ\":{4:R}",
                             entry,rawPa,rawQ,stored.InitialMaxPa,stored.InitialMaxQ);
                     }
-                    if(immediateR01 || r02Rooms>0)
+                    if(immediateR01 || measureImmediate)
                     {
                         int skips=0;
                         foreach(var window in work.Windows)

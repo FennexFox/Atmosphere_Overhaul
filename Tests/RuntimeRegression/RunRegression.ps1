@@ -88,6 +88,20 @@ if ($B10R02V1) {
         throw 'B10R02V1 requires a pinned B2/B v1 replay: RhsOnly, OrdinaryDirect, ImmediateGmres, 100 cycles, default scenario and 200/200 Pa.'
     }
 }
+$b10ImmediateBv4FanVentRequest = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan'
+if ($b10ImmediateBv4FanVentRequest) {
+    $allowedBv4ImmediateFanParameters = @('FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
+        -not $FixtureBase -or $Fixture -ne 'B' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
+        $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
+        $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
+        $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or
+        $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0,10:1,30:0' -or
+        $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1' -or
+        $B10ImmediateFault -ne 'None' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing) {
+        throw 'Immediate B-v4 FanVent requires the pinned 40-cycle RhsOnly OrdinaryDirectFan request, fixed schedules, and no faults or selected accounting.'
+    }
+}
 if ($B07bPacing -and $TemporalProbe) { throw 'B07bPacing conflicts with TemporalProbe.' }
 if ($E4Timing -and ($PrepareFixture -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -gt 500 -or $TemporalProbe -or $NativeProbe -ne 'None')) { throw 'E4Timing requires a bounded numerical measurement without temporal/native probes.' }
 if ($CloseOnValidationFailure -and (-not $CloseOnCompletion -or $PrepareFixture -or $NativeProbe -ne 'None')) { throw 'CloseOnValidationFailure requires CloseOnCompletion and an ordinary measurement.' }
@@ -275,7 +289,7 @@ $b10Direct = $B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','Ordinary
 $b10NoCoarseLow = $Scenario -eq 'R10OpenPassive' -and $B10CycleFault -eq 'OrdinaryDirect' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20
 if ($B10ImmediateFault -ne 'None' -and -not $B10ImmediateGmres) { throw 'Immediate fault requires explicit immediate selection.' }
 if ($B10StagedNoCoarse -and $B10ImmediateGmres) { throw 'Select one B10 schedule.' }
-if (($B10StagedNoCoarse -or $B10ImmediateGmres) -and ((-not $b10NoCoarseLow -and -not $immediateR01 -and -not $b10R02V1Direct) -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or (-not $b10R02V1Direct -and $Fixture -ne 'C') -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne $(if ($b10R02V1Direct) { 100 } else { 40 }) -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 schedule requires an exact ordinary replay with matching accounting.' }
+if (($B10StagedNoCoarse -or $B10ImmediateGmres) -and ((-not $b10NoCoarseLow -and -not $immediateR01 -and -not $b10R02V1Direct -and -not $b10ImmediateBv4FanVentRequest) -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or (-not $b10R02V1Direct -and -not $b10ImmediateBv4FanVentRequest -and $Fixture -ne 'C') -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne $(if ($b10R02V1Direct) { 100 } else { 40 }) -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 schedule requires an exact ordinary replay with matching accounting.' }
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'

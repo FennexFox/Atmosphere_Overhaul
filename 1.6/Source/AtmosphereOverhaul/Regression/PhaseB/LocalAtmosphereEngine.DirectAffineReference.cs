@@ -60,9 +60,9 @@ namespace AtmosphereOverhaul.Simulation
                         if(g!=0)b.Append(','); var cells=basis.Groups[g].Cells; MatrixTraceArray(b,cells.Length,i=>cells[i]);
                     }
                     b.Append(']');
-                    if(result.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100)
+                    if(trace.ImmediateVent || result.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100)
                     {
-                        b.Append(",\"numericalSchedule\":\"DetachedNoCoarse192Then100\",\"scheduleTransitions\":[");
+                        b.Append(",\"numericalSchedule\":\"").Append(result.Solve.Schedule).Append("\",\"scheduleTransitions\":[");
                         for(int j=0;j<result.Solve.Transitions.Count;j++)
                         {
                             var t=result.Solve.Transitions[j]; if(j!=0)b.Append(',');
