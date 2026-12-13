@@ -11,13 +11,17 @@ from inspect_b10_immediate_r08 import bathroom_balance
 from inspect_b10_immediate_vent import BATH, SELECTED, need, obj, rows
 
 
-def inspect(root):
+def inspect(root, *, bounded=False):
     result = root / 'result'
     run = obj(result/'run.json')
     cfg = obj(root/'launcher.json')
     n = run['measurementCompleted']
     ramp = cfg['fanSchedule'] == '0:0,8:10,16:50,24:100,32:0'
-    need(cfg['b10Schedule'] == 'ImmediateGmres' and (cfg['fanSchedule'] == '0:100' or (ramp and n == 40)) and
+    schedule = 'BoundedInterior' if bounded else 'ImmediateGmres'
+    if bounded:
+        need(run.get('b10Schedule') == schedule and run['status'] == 'completed' and n == 40
+             and not ramp and run['pressureIterations'] == 24, 'completed bounded powered run')
+    need(cfg['b10Schedule'] == schedule and (cfg['fanSchedule'] == '0:100' or (ramp and n == 40)) and
          cfg['ventSchedule'] == '0:0' and cfg['fixture'] == 'B' and n in (18, 40), 'powered run')
     trajectory = [r for r in rows(result/'trajectory.csv') if r['region'] == 'bathroom']
     need([int(r['cycle']) for r in trajectory] == list(range(n+1)), 'bathroom coverage')
@@ -28,6 +32,8 @@ def inspect(root):
         if i > n:
             continue
         a = obj(result/f'b10-direct-terminal-{i:04d}.json')
+        if bounded:
+            need(a['numericalSchedule'] == schedule, 'bounded bathroom schedule')
         groups = [set(g) for g in a['coarseGroups']]
         need(groups.count(BATH) == 1 and a['solve'] == i, 'bathroom support')
         residual = projected(a, [sorted(BATH)])[0]
@@ -113,4 +119,6 @@ def inspect(root):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
-    print(json.dumps(inspect(parser.parse_args().root), indent=2, allow_nan=False))
+    parser.add_argument('--bounded', action='store_true')
+    args = parser.parse_args()
+    print(json.dumps(inspect(args.root, bounded=args.bounded), indent=2, allow_nan=False))
