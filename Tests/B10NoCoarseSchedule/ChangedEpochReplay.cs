@@ -30,6 +30,121 @@ internal static class ChangedEpochReplay
     private static bool BitwiseEqual<T>(T[] a, T[] b) where T : unmanaged
         => MemoryMarshal.AsBytes(a.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.AsSpan()));
 
+    private static object InteriorTrial(string arm, bool feedback, DynamicOperatorEpoch.Topology topology,
+        Func<int, float[], double[], int, Action<float[], double[]>, Block.Input> inputFor,
+        float[] pressure, double[] flow, Action<float[], double[]> evaluate, Action<int> refresh)
+    {
+        var epoch = new DynamicOperatorEpoch();
+        var summaries = new List<object>();
+        Block.Input previous = null;
+        int guardedSweeps = 0, staleRejections = 0, unobservedRejections = 0, evaluations = 0;
+        int? rejectedAt = null;
+        string rejection = null;
+
+        for (int i = 0; i < Ends.Length; i++)
+        {
+            int last = Ends[i], count = last - (i == 0 ? 0 : Ends[i-1]);
+            void CountEvaluation(float[] p, double[] f)
+            {
+                evaluations++;
+                evaluate(p, f);
+            }
+
+            try
+            {
+                var input = inputFor(i, pressure, flow, count, CountEvaluation);
+                var beforePressure = (float[])pressure.Clone();
+                var beforeFlow = (double[])flow.Clone();
+                var priorLease = epoch.Current;
+                var expected = DynamicOperatorEpoch.Change.None;
+                if (previous == null)
+                    expected = DynamicOperatorEpoch.Change.Initial;
+                else
+                {
+                    if (!previous.X.SequenceEqual(input.X) || !previous.Z.SequenceEqual(input.Z) ||
+                        !previous.Beta.SequenceEqual(input.Beta)) expected |= DynamicOperatorEpoch.Change.Atmosphere;
+                    if (!previous.Rhs.SequenceEqual(input.Rhs)) expected |= DynamicOperatorEpoch.Change.Rhs;
+                }
+
+                void RequireRejection(string cause)
+                {
+                    int beforeEvaluations = evaluations;
+                    try { Block.SolveInteriorWindow(input, epoch, priorLease, topology, count); }
+                    catch (InvalidOperationException error) when (error.Message == "DynamicOperatorEpoch: " + cause)
+                    {
+                        Require(evaluations == beforeEvaluations && BitwiseEqual(input.Pressure, beforePressure) &&
+                                BitwiseEqual(input.InitialFlow, beforeFlow), "interior stale attempt touched state");
+                        return;
+                    }
+                    throw new InvalidOperationException("interior accepted " + cause);
+                }
+
+                bool changed = previous != null && expected != DynamicOperatorEpoch.Change.None;
+                if (changed)
+                {
+                    RequireRejection("unobserved operator change");
+                    unobservedRejections++;
+                }
+                var change = epoch.Observe(input, topology);
+                Require(change == expected && (feedback || i == 0 || change == DynamicOperatorEpoch.Change.Atmosphere),
+                        "interior observed unexpected change");
+                if (changed)
+                {
+                    RequireRejection("stale lease");
+                    staleRejections++;
+                }
+
+                long started = Stopwatch.GetTimestamp(), beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+                var result = Block.SolveInteriorWindow(input, epoch, epoch.Current, topology, count);
+                long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
+                double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                Require(BitwiseEqual(input.Pressure, beforePressure) && BitwiseEqual(input.InitialFlow, beforeFlow),
+                        "interior changed detached inputs");
+                var exact = new double[flow.Length];
+                evaluate(result.Pressure, exact);
+                Require(BitwiseEqual(exact, result.Flow), "interior exact accepted flow mismatch");
+                Require(result.Frames.Count == count && result.Frames.All(f =>
+                        double.IsFinite(f.MaxPressurePa) && f.MaxPressurePa <= input.PressureLimitPa &&
+                        double.IsFinite(f.MaxFlowQ) && f.MaxFlowQ <= input.FlowLimitQ &&
+                        !f.BlockSkippedEnergy && !f.CoarseSkippedEnergy && f.CoarseRows == null &&
+                        (f.ResidualGuardUsed
+                            ? double.IsFinite(f.BlockResidualAfter) && double.IsFinite(f.BlockResidualLimit) &&
+                                f.BlockResidualAfter <= f.BlockResidualLimit
+                            : double.IsFinite(f.EnergyUpper) && f.EnergyUpper <= 0)), "interior stored sweep guards");
+                Require(double.IsFinite(result.InitialMaxPa) && result.InitialMaxPa <= input.PressureLimitPa &&
+                        double.IsFinite(result.InitialMaxQ) && result.InitialMaxQ <= input.FlowLimitQ,
+                        "interior entry envelope");
+
+                previous = input;
+                pressure = result.Pressure;
+                flow = result.Flow;
+                guardedSweeps += count;
+                summaries.Add(new { last, epoch = epoch.Current.Version, change = (int)change,
+                    pressureOut = pressure, flowOut = flow, result.InitialResidual, result.FinalResidual,
+                    elapsedMs, allocatedBytes, result.InitialMaxPa, result.InitialMaxQ,
+                    frames = result.Frames.Select(f => new {
+                        f.MaxPressurePa, f.MaxFlowQ, f.ResidualGuardUsed,
+                        energyUpper = f.ResidualGuardUsed ? (double?)null : f.EnergyUpper,
+                        residualAfter = f.ResidualGuardUsed ? f.BlockResidualAfter : (double?)null,
+                        residualLimit = f.ResidualGuardUsed ? f.BlockResidualLimit : (double?)null
+                    }).ToArray() });
+                if (feedback)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(pressure));
+                    if (i + 1 < Ends.Length) refresh(i + 1);
+                }
+            }
+            catch (InvalidOperationException error)
+            {
+                rejectedAt = last;
+                rejection = error.Message;
+                break;
+            }
+        }
+        return new { label = arm, windows = summaries, guardedSweeps, staleRejections, unobservedRejections,
+            evaluations, rejectedAt, rejection };
+    }
+
     internal static int Run(string path, string output, bool feedback = false, string arm = "balanced36Sor7")
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
@@ -110,11 +225,31 @@ internal static class ChangedEpochReplay
 
         // Start a detached control from the first recorded post-choke operator.
         // No archived update is imposed after this checkpoint.
-        bool resumed=feedback && arm=="resumed36Sor7";
+        bool resumed = feedback && (arm == "resumed36Sor7" || arm == "resumedInterior");
         if(resumed)
         {
             x[0]=x[1]; z[0]=z[1]; beta[0]=beta[1]; rhs[0]=rhs[1];
             nativeIn[0]=nativeIn[1]; initialFlow=nativeFlow[0];
+        }
+
+        if (arm is "interior" or "resumedInterior")
+        {
+            void RefreshInterior(int i)
+            {
+                using var update = JsonDocument.Parse(Console.ReadLine());
+                var next = update.RootElement;
+                x[i] = Field<float>(next, "x");
+                z[i] = Field<float>(next, "z");
+                beta[i] = Field<float>(next, "beta");
+                rhs[i] = Field<float>(next, "rhs");
+            }
+            var trial = InteriorTrial(arm, feedback, topology, (i,p,f,count,eval) => Input(i,p,f,count,groups,eval),
+                nativeIn[0], initialFlow, Evaluate, RefreshInterior);
+            File.WriteAllText(output, JsonSerializer.Serialize(new {
+                runId = raw.GetProperty("runId").GetString(), archiveSha = raw.GetProperty("archiveSha").GetString(),
+                baselineMatches = true, trial
+            }));
+            return 0;
         }
 
         TrialResult Trial(string label, int[] steps, bool shorten, bool balance = false, bool reuseScratch = false,

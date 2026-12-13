@@ -37,6 +37,8 @@ Continue independent work while any reserved decision is pending.
 
 **Delegated technical decision.** [229](phase-b-dynamic-topology/229-b10-vent-repair.md)
 rejects the first packed repair on stored-row accuracy. Keep 0052 as reference.
+[230](phase-b-dynamic-topology/230-b10-interior.md) rejects unconditional
+nearest rounding on powered starts and retains the local solve for investigation.
 
 ### Prior owner decisions
 

@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0099 owner delegation**
+**2026-12-13 · Phase B open · B10-0100 interior solves**
 
 ## Current decision
 
-**Can the expensive coupled work be localized without missing nonport rows?**
-The [packed repair](phase-b-dynamic-topology/229-b10-vent-repair.md) passed
-4/12. All six completed numerical failures peaked beside the exterior grille
-despite passing projected sums. Refined SOR24 and Immediate passed 12/12,
-but their detached medians were 94 and 153 ms before game integration.
+**Can stored corrections preserve energy on powered starts?**
+[230](phase-b-dynamic-topology/230-b10-interior.md) passed 23/23 frozen
+screens but rejected 9/24 powered starts. Resumed Choke feedback passed
+six changes. Forced archived rows failed the final probe. Neither frozen
+cost nor replay verifies in-game cadence.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,14 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline only, test a coupled subproblem on weakly grounded grid rows and
-   ports, with the remaining grid still advanced by red/black sweeps. Use
-   [171](phase-b-dynamic-topology/171-b10-general-convergence.md)'s no-coarse
-   starts, late failure and nominal control plus both vent opening cases.
-   Compare to independent full solves. Reject any failing schedule. A passing
-   diagnostic still needs bounded fill, guards, changing coefficients, actual
-   work and the [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
-   No new coarse eligibility, state-dependent solver switch or admission.
+3. Offline only, test a single energy-aware rounding pass against the same
+   powered starts. Reject any positive stored energy or material regression.
+   Keep the [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures),
+   full-map resource coverage, exterior guards, live epoch identity and
+   actual transport open. No new coarse eligibility or admission.
 
 ## Gate snapshot
 

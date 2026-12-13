@@ -8,7 +8,8 @@ using System.Runtime.InteropServices;
 // Each process owns one engine. The seventh update is a disposable probe.
 internal static class ChokeOracle
 {
-    internal static int Run(string assembly, string game, bool effects = false, string immediateFixture = null)
+    internal static int Run(string assembly, string game, bool effects = false, string immediateFixture = null,
+        bool checkpoint = false)
     {
         AppDomain.CurrentDomain.AssemblyResolve += (_, request) => {
             var path = Path.Combine(game, new AssemblyName(request.Name).Name + ".dll");
@@ -217,7 +218,10 @@ internal static class ChokeOracle
             }
         }
         if(immediateFixture==null)
+        {
+            if (checkpoint) CheckUpdate(-1,null);
             for(int i=0;i<7;i++) CheckUpdate(i,null);
+        }
         else
         {
             bool resumed=input.ReadBoolean();

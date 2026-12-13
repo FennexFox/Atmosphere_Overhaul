@@ -40,6 +40,13 @@ internal static class GridReplay
             AirStamp = 1, DuctPrepareSerial = 1, GrilleComponents = Read<int[]>("components"),
             GrilleOpen = Enumerable.Repeat(true, ports.Length).ToArray()
         };
+        if (raw.TryGetProperty("interior", out var interior) && interior.GetBoolean())
+        {
+            a.Sweeps = 24;
+            a.Omega = Read<float[]>("omega");
+            return GuardedPortBlock.InteriorReplay(a, Read<double>("recordLimitQ"), output, topology,
+                raw.TryGetProperty("r01SeedPa", out var r01) ? r01.GetInt32() : 0);
+        }
         if (raw.TryGetProperty("ventB06", out var vent))
             return VentReplay.Run(a, topology, raw, vent.GetString(), output);
         if (raw.TryGetProperty("r01SeedPa", out var seed))

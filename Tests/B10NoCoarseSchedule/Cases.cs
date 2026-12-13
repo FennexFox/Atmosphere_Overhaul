@@ -15,6 +15,8 @@ internal static class Cases
     {
         try
         {
+            if (args.Length == 1 && args[0] == "--interior-checks")
+                return InteriorChecks.Run();
             if (args.Length == 3 && args[0] == "--fixed-krylov")
                 return FixedKrylov.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--grid-replay")
@@ -23,6 +25,11 @@ internal static class Cases
                 return CostReplay.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--krylov-cost")
                 return CostReplay.CompareKrylov(args[1], args[2]);
+            if (args.Length is 3 or 4 && args[0] == "--interior-epoch")
+                return ChangedEpochReplay.Run(args[1], args[2], feedback: args.Length == 4,
+                    arm: args.Length == 4 ? args[3] : "interior");
+            if (args.Length == 3 && args[0] == "--choke-oracle-resumed")
+                return ChokeOracle.Run(args[1], args[2], checkpoint: true);
             if (args.Length is 3 or 4 && args[0] == "--choke-oracle")
                 return ChokeOracle.Run(args[1], args[2], immediateFixture:args.Length==4 ? args[3] : null);
             if (args.Length == 3 && args[0] == "--effects")

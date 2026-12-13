@@ -16,6 +16,9 @@
     <Compile Include="VentReplay.cs" />
     <Compile Include="VentPackedSweep.cs" />
     <Compile Include="VentRepair.cs" />
+    <Compile Include="InteriorFactor.cs" />
+    <Compile Include="InteriorChecks.cs" />
+    <Compile Include="InteriorReplay.cs" />
     <Compile Include="SeedReplay.cs" />
     <Compile Include="ChangedEpochReplay.cs" />
     <Compile Include="CostReplay.cs" />

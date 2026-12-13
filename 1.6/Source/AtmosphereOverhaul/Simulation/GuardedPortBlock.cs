@@ -467,6 +467,17 @@ namespace AtmosphereOverhaul.Simulation
             }
             return l;
         }
+        private static double[,] CheckedPortFactor(double[,] b)
+        {
+            int m=b.GetLength(0);
+            var l=Factor(b);
+            // Small, bounded block: estimate infinity condition via inverse columns.
+            double bn=0,invn=0; var sums=new double[m];
+            for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
+            foreach(double s in sums)invn=Math.Max(invn,s);
+            Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            return l;
+        }
         private static double[] SolveFactor(double[,] l,double[] r)
         {
             int n=r.Length; var x=(double[])r.Clone();
@@ -681,9 +692,8 @@ namespace AtmosphereOverhaul.Simulation
         }
         internal static Result SolveAffineWithInitialCoarse(Input a,Action<int,long> timing=null,bool detachedHighSeed=false)
             => SolveCore(a,0,true,timing,initializeCoarse:true,detachedHighSeed:detachedHighSeed);
-        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        private static Result ValidateRows(Input a,bool affine,bool initializeCoarse,bool detachedHighSeed,out int[] slot,out bool rawSkew)
         {
-            long stamp=TimingStamp(timing);
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
             Need(!detachedHighSeed || (affine && initializeCoarse && a.Sweeps==4 && a.PressureLimitPa==MaxPa && a.FlowLimitQ==40d && !a.DiscardPortStoreFloorTrial),"detached high seed core scope");
             Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
@@ -710,12 +720,12 @@ namespace AtmosphereOverhaul.Simulation
                 Need(cells.Count<=MaxBlockCells,"block cell cap");
             }
             var result=new Result {Cells=new int[cells.Count]}; cells.CopyTo(result.Cells);
-            var slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
+            slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
             int m=result.Cells.Length;
             for(int i=0;i<m;i++) slot[result.Cells[i]]=i;
             // Passive entry is unchanged. Explicit affine entry permits only
             // near-roundoff pair differences, not changed signs or zero edges.
-            bool rawSkew=false;
+            rawSkew=false;
             for(int g=0;g<n;g++)
             {
                 if(affine) Need(Finite(a.F0[g]),"nonfinite affine source");
@@ -782,6 +792,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 Need(a.Omega==null||Finite(a.Omega[c])&&a.Omega[c]>0&&a.Omega[c]<2,"invalid omega");
             }
+            return result;
+        }
+        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        {
+            long stamp=TimingStamp(timing);
+            var result=ValidateRows(a,affine,initializeCoarse,detachedHighSeed,out var slot,out bool rawSkew);
+            int size=a.Width*a.Height,n=a.Ports.Length,m=result.Cells.Length;
             stamp=TimingMark(timing,stamp,0);
             var b=new double[m,m]; result.Rows=new double[m][];
             for(int i=0;i<m;i++)
@@ -798,12 +815,7 @@ namespace AtmosphereOverhaul.Simulation
                 if(b[i,j]!=b[j,i])approximate=true;
             }
             if(approximate)SymmetricPreconditioner(b);
-            var l=Factor(b);
-            // Small, bounded block: estimate infinity condition via inverse columns.
-            double bn=0,invn=0; var sums=new double[m];
-            for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
-            foreach(double s in sums)invn=Math.Max(invn,s);
-            Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            var l=CheckedPortFactor(b);
             stamp=TimingMark(timing,stamp,1);
             var coarse=BuildCoarse(a,approximate);
             int[][] blockGroups=approximate?Array.ConvertAll(result.Cells,c=>new[]{c}):null;
