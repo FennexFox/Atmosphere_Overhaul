@@ -38,3 +38,34 @@ and holds. Only if the startup cost improves with the same physical
 and numerical path, run ordinary once to test remaining deadline misses.
 Stop on any guard, evidence, identity or parity issue. Drop an ineffective
 change. Timing-only trials earn no new independent reference credit.
+
+## Outcome — retire the trial
+
+Revision fb92cdb, MVID 2824ecae-300a-49b8-9695-c11ed0f531b0,
+SHA256 64E28CB4C6F088E2B976C007FCB9C8D2ABD33319AD2EBE9AE52CA3BBD931F441.
+Isolated root 20261214_011803_994_f78d87971b244fddab2bc3a7ed2c9ae8. One launch spent.
+40/40 direct, 24 sweeps each, 240/240 ticks, zero skipped slots,
+1,107 sampled frames. Original B06 screen passed. References
+NOT_RUN_TIMING_ONLY. Same commands, graph and no floor.
+
+| Median or total | 247 held | Early rows held |
+| --- | ---: | ---: |
+| First five worker / outside solve ms | 221.34 / 135.10 | 157.30 / 74.52 |
+| Subsequent worker ms | 88.82 | 87.25 |
+| First six holds / total hold ms | 725.40 / 892.01 | 657.47 / 819.95 |
+| Overall TPS | 49.076 | 49.860 |
+
+Steady allocation still around 33.31 MB. Both peaked at 200 Pa,
+0.3316382 Q at insideB and 0.0756401 m/s. Minimum °C changed from
+20.1329250 to 20.1329327. After excluding timestamps, stages and cost,
+the first 12 solve samples agreed. Solve 13 differed despite equal sync
+ticks through 13. Across 28 differing solves the maximum port deltas
+were 0.001829 Pa and 0.00003070 Q. Prior held 238 versus 247 also
+diverged at 13 (0.002592 Pa and 0.00003884 Q), 243 versus 247 at 19.
+This does not isolate the cause or establish same-input accuracy.
+
+Stop at the registered parity condition. Ordinary arm untriggered.
+Restore the two source files to 247. Neither this startup improvement
+nor removing a few pressure scans establishes recurring deadlines.
+In 247 all eleven late gaps had a busy worker, the nearest miss was
+6.25 ms. Keep the original checks and the time policy question open.

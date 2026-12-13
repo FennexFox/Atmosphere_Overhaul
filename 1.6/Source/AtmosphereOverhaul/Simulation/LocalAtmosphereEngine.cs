@@ -852,12 +852,7 @@ namespace AtmosphereOverhaul.Simulation
             ambientNudgeFraction = Mathf.Clamp01(ambientNudgeFraction);
 
             if (!TryBurstVelocityAdvection(sourceX, sourceZ, targetX, targetZ, dt, ambientWindEast, ambientWindNorth, ambientNudgeFraction, 1, Height - 1))
-            Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                z =>
-#endif
+            Parallel.For(1, Height - 1, z =>
             {
                 for (int x = 1; x < Width - 1; x++)
                 {
@@ -892,12 +887,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] target = field.Write;
 
             if (!TryBurstScalarAdvection(velocityX, velocityZ, source, target, dt, 1, Height - 1))
-            Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                z =>
-#endif
+            Parallel.For(1, Height - 1, z =>
             {
                 for (int x = 1; x < Width - 1; x++)
                 {
@@ -929,12 +919,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] velocityZ = VelocityZ.Read;
 
             if (!TryBurstOxygenAdvection(velocityX, velocityZ, source, target, ambient, relaxation, dt, 1, Height - 1))
-            Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                z =>
-#endif
+            Parallel.For(1, Height - 1, z =>
             {
                 for (int x = 1; x < Width - 1; x++)
                 {
@@ -993,12 +978,7 @@ namespace AtmosphereOverhaul.Simulation
                 float[] res = oxygenResidual, resOut = oxygenResidualWrite;
 
                 if (!TryBurstOxygenDiffusion(source, target, res, resOut, rate, 1, Height - 1))
-                Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                    z =>
-#endif
+                Parallel.For(1, Height - 1, z =>
                 {
                     for (int x = 1; x < Width - 1; x++)
                     {
@@ -1257,12 +1237,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] targetZ = VelocityZ.Write;
 
             if (!TryBurstVelocityDiffusion(sourceX, sourceZ, targetX, targetZ, clampedDiffusion, 1, Height - 1))
-            Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                z =>
-#endif
+            Parallel.For(1, Height - 1, z =>
             {
                 for (int x = 1; x < Width - 1; x++)
                 {
@@ -1327,12 +1302,7 @@ namespace AtmosphereOverhaul.Simulation
             for (int iteration = 0; iteration < iterations; iteration++)
             {
                 if (!TryBurstScalarDiffusion(clampedDiffusion, field, 1, Height - 1))
-                Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                    z =>
-#endif
+                Parallel.For(1, Height - 1, z =>
                 {
                     for (int x = 1; x < Width - 1; x++)
                     {
@@ -1366,12 +1336,7 @@ namespace AtmosphereOverhaul.Simulation
         private void UpdateHumidityAndThermodynamics(LocalAtmosphereSettings settings)
         {
             if (!TryBurstThermodynamics(settings, 1, Height - 1))
-            Parallel.For(1, Height - 1,
-#if AO_B10_EARLY_ROWS
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] (int z) =>
-#else
-                z =>
-#endif
+            Parallel.For(1, Height - 1, z =>
             {
                 for (int x = 1; x < Width - 1; x++)
                 {

@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0118 startup costs**
+**2026-12-14 · Phase B open · B10-0118 startup trial closed**
 
 ## Current decision
 
-**Does first-use row optimization remove the cold deadline misses?**
-[248](phase-b-dynamic-topology/248-b10-early-rows.md) isolates the
-managed loops responsible for much of the startup work measured in
-[247](phase-b-dynamic-topology/247-b10-frame-clock.md).
+**Does the isolated bounded route survive the strict no-coarse histories?**
+[248](phase-b-dynamic-topology/248-b10-early-rows.md) retired the
+startup trial at the parity stop. The [247](phase-b-dynamic-topology/247-b10-frame-clock.md)
+ordinary deadline misses and held clock limitations remain open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the timed held arm first and compare the same-clock outputs
-   before an ordinary trial. Keep the pressure and transport gates
-   unchanged and preserve every prior clock failure.
+3. Check the bounded passive request against C v1 and the independent
+   [211](phase-b-dynamic-topology/211-b10-open-passive.md) references.
+   Require strict stored results, no floor or retention and accepted flow.
+   Register a new bounded budget before any Native replay.
 
 ## Gate snapshot
 
