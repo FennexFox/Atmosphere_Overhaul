@@ -693,7 +693,7 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bNeed(b07bAuditRegions[0].Length==autoFixture.Bathroom.Count, "powered bathroom support");
                     const string sourceHeader = "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n";
                     File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),sourceHeader);
-                    if (coast && independent && mapOwner=="EndpointFan" && B07bRequest("B10_MIC_INTERVAL")=="1")
+                    if (coast && independent && mapOwner=="EndpointFan")
                     {
                         var room = B07bAuditIndices(autoFixture.DisjointRoom);
                         B07bNeed(room.Length==24 && !room.Intersect(b07bAuditRegions[0]).Any(), "independent sealed room");

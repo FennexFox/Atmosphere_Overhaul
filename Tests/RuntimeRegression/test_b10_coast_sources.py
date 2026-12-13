@@ -30,13 +30,27 @@ class CoastSourceTests(unittest.TestCase):
                         validate.assert_called_once_with(root, held, run, {}, map_owner=True, interval_gate=True,
                                                          battery=False, **mode)
 
-    def test_disjoint_requires_held_nonbattery_map_owner(self):
-        for map_owner, interval_gate, battery in ((False, False, False), (True, False, False),
+    def test_disjoint_requires_nonbattery_map_owner(self):
+        for map_owner, interval_gate, battery in ((False, False, False), (True, False, True),
                                                  (False, True, False), (True, True, True)):
             with self.subTest(map_owner=map_owner, interval_gate=interval_gate, battery=battery):
                 with self.assertRaisesRegex(ValueError, "disjoint source audit requires"):
                     audit.inspect(Path("unused"), map_owner=map_owner, interval_gate=interval_gate,
                                   battery=battery, disjoint=True)
+
+    def test_ordinary_disjoint_preserves_request_and_clock_identity(self):
+        root = Path("unused")
+        launch, run, trace = {"b10MapOwner": "EndpointFan"}, {}, {"samples": []}
+        fixture = SimpleNamespace(regions={"disjoint": range(24)})
+        with (patch.object(audit, "obj", side_effect=(launch, run, trace)),
+              patch.object(audit, "validate_request", return_value=fixture) as request,
+              patch.object(audit, "check_owner", return_value="EndpointFan"),
+              patch.object(audit, "coast_clocks", side_effect=ValueError("ordinary clock")) as clocks):
+            with self.assertRaisesRegex(ValueError, "ordinary clock"):
+                audit.inspect(root, map_owner=True, disjoint=True)
+            request.assert_called_once_with(root, launch, run, trace, map_owner=True, interval_gate=False,
+                                            battery=False, delivery=False, delivery_checkpoint=False)
+            clocks.assert_called_once_with(root / "result", run, [], interval_gate=False, owner="EndpointFan")
 
     def test_disjoint_stages_require_distinct_file_and_exact_scope(self):
         cells = set(range(4, 28))

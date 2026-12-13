@@ -6,10 +6,9 @@ import json
 import math
 from pathlib import Path
 
-from audit_b10_frame_clock import parse_cycles, parse_frames
 from audit_b10_jet_mixing import f32
 from inspect_b10_coast import (BATTERY_SELECTED, BOUNDED_SCHEDULE, CYCLES, SELECTED, check_owner, coast_clocks, grille_open,
-                               powered_clocks, terminal, validate_request, validate_sample)
+                               terminal, validate_request, validate_sample)
 from inspect_b10_cycle_fault import obj, rows
 from inspect_b10_immediate_r08 import sealed_balance
 from review_observation_checks import TRAJECTORY, need, port_cells, samples
@@ -79,8 +78,8 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, batter
 
 def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoint=False,
             delivery=False, delivery_checkpoint=False):
-    need(not disjoint or (map_owner and interval_gate and not battery),
-         "disjoint source audit requires --map-owner and --interval-gate without --battery")
+    need(not disjoint or (map_owner and not battery),
+         "disjoint source audit requires --map-owner without --battery")
     need(not battery or (map_owner and interval_gate), "battery source audit requires --map-owner and --interval-gate")
     region = "disjoint" if disjoint else "bathroom"
     seed_pressure = 0. if disjoint else -100.
@@ -91,14 +90,7 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoi
     cells = sorted(fixture.regions[region])
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner, delivery_checkpoint=delivery_checkpoint)
-    if interval_gate:
-        clocks, _, _, gate_report = coast_clocks(result, run, work, interval_gate=True, owner=owner)
-    else:
-        with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-            clocks = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
-        with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
-            frames = parse_frames(stream)
-        powered_clocks(clocks, rows(result / "b10-powered-cycles.csv"), work, frames[0].frequency)
+    clocks, _, _, gate_report = coast_clocks(result, run, work, interval_gate=interval_gate, owner=owner)
     ticks = [run["armTick"], *(clock.sync_tick for clock in clocks)]
     trajectory = [row for row in rows(result / "trajectory.csv") if row["region"] == region]
     need(samples(trajectory, CYCLES, "region", (region,), TRAJECTORY) == ticks
@@ -196,7 +188,7 @@ if __name__ == "__main__":
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
     parser.add_argument("--battery", action="store_true", help="Audit the constant-request battery arm")
-    parser.add_argument("--disjoint", action="store_true", help="Audit the unrelated room in the held ideal-power arm")
+    parser.add_argument("--disjoint", action="store_true", help="Audit the unrelated room in the ordinary or held ideal-power arm")
     delivery_group = parser.add_mutually_exclusive_group()
     delivery_group.add_argument("--delivery", action="store_true", help="Audit the held CoastBridge experiment")
     delivery_group.add_argument("--delivery-checkpoint", action="store_true", help="Audit the held CoastCheckpoint capture")

@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0206 sustained service**
+**2026-12-14 · Phase B open · B10-0208 ordinary attribution**
 
 ## Current decision
 
-**Can the remaining unheld misses be reduced without changing time policy?**
+**What explains the independent disjoint excursion without a hold?**
+[308](phase-b-dynamic-topology/308-b10-ordinary-disjoint.md) stops
+the snapshot reuse experiment and adds missing ordinary room attribution.
+The [292](phase-b-dynamic-topology/292-b10-independent-forcing.md)
+held result does not cover that history.
 [307](phase-b-dynamic-topology/307-b10-sustained-observers.md) found
 three later misses (32, 52 and 65) in 350 FanLong workers with observer
 writes removed. [305](phase-b-dynamic-topology/305-b10-ordinary-observers.md)
@@ -33,9 +37,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the measured assembly cost on matched fields. Preserve exact
-   rollback and immutable inputs. Stop without a repeatable improvement.
-   Keep the all-map, actual caller and ordinary single-build gaps open.
+3. Run the one ordinary v5 source audit from 308. Stop on incomplete
+   cell joins or reference error. No timing credit from diagnostic writes.
 
 ## Gate snapshot
 
