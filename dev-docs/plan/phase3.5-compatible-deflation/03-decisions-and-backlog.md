@@ -62,6 +62,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [237](phase-b-dynamic-topology/237-b10-bounded-interior.md) preselects a bounded direct factor on small interior systems. Test live changes only through Record before wider integration.
 
+[238](phase-b-dynamic-topology/238-b10-bounded-cadence.md) compares the changed backend on the ordinary clock first. The conditional deadline trial remains isolated.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

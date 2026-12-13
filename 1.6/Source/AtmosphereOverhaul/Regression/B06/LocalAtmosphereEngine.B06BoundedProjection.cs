@@ -10,7 +10,7 @@ namespace AtmosphereOverhaul.Simulation
         {
 #if AO_B10_BOUNDED
             var solve=answer.Solve;
-            B04Need(B06BoundedRequested && solve.Schedule==DynamicGuardedSolve.NumericalSchedule.InteriorMic
+            B04Need(B06BoundedRequested && solve.Schedule==DynamicGuardedSolve.InteriorSchedule
                 && solve.Windows.Count==B06BoundedWindowEnds.Length && solve.Transitions.Count==6 && solve.Final.Sweeps==24,
                 "B06 bounded schedule contract");
             bool direct=solve.Windows[0].BoundedNonzeros>0;

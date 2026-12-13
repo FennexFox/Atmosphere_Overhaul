@@ -65,6 +65,10 @@ internal static class InteriorChecks
         {
             var result = Run(mutate:mutate);
 #if AO_B10_BOUNDED
+            int gridRows = result.BoundedRows - a.Ports.Distinct().Count();
+            Need(result.LiftVisits == 24L*2*gridRows &&
+                result.TriangularVisits == (24L+2*result.BoundedBuilds)*(2*result.BoundedNonzeros-gridRows),
+                "direct setup and application visits");
             Need(result.MicRows == 0 && result.BoundedBuilds == result.FactorBuilds && result.BoundedWork > 0 &&
                 result.Windows.Sum(w => w.BoundedWork) == result.BoundedWork &&
                 result.Windows.All(w => w.FactorEpoch == w.Epoch && w.BoundedBuilds == w.FactorBuilds && w.BoundedNonzeros > 0 &&

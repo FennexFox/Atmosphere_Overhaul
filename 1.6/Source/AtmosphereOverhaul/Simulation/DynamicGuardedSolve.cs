@@ -7,11 +7,18 @@ namespace AtmosphereOverhaul.Simulation
     // dispatch path. Keep the closed C implementation and its guards unchanged.
     internal static class DynamicGuardedSolve
     {
+#if AO_B10_BOUNDED
+        internal const NumericalSchedule InteriorSchedule=NumericalSchedule.BoundedInterior;
+#elif AO_B10_INTERIOR
+        internal const NumericalSchedule InteriorSchedule=NumericalSchedule.InteriorMic;
+#endif
         internal enum Fault { None, AfterUpdate, AfterWindow, BeforeReturn }
         internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100
 #if AO_B10_GMRES
             , ImmediateGmres
-#if AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+            , BoundedInterior
+#elif AO_B10_INTERIOR
             , InteriorMic
 #endif
 #if AO_B10_LOCAL_COMPARE
@@ -77,6 +84,7 @@ namespace AtmosphereOverhaul.Simulation
             internal int MicSteps, MicCapped, MicRows, MicReuses;
 #if AO_B10_BOUNDED
             internal int BoundedBuilds, BoundedNonzeros, BoundedRows;
+            internal long TriangularVisits, LiftVisits;
             internal long BoundedWork;
 #endif
 #endif
@@ -164,7 +172,7 @@ namespace AtmosphereOverhaul.Simulation
                     !initializeCoarse && !detachedHighSeed && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,
                     "interior schedule scope");
                 GuardedPortBlock.RequireAffineResourceBudget(source);
-                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,schedule:NumericalSchedule.InteriorMic);
+                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,schedule:InteriorSchedule);
 #else
                 throw new InvalidOperationException("interior schedule unavailable");
 #endif
@@ -420,7 +428,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
                 && source.Omega!=null && source.Ports.Length==2 && (source.CoarseGroups==null
 #if AO_B10_BOUNDED
-                    || schedule==NumericalSchedule.InteriorMic
+                    || schedule==InteriorSchedule
 #endif
                 ) && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
 #if AO_B10_GMRES
@@ -438,7 +446,7 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_GMRES
             bool immediate=schedule==NumericalSchedule.ImmediateGmres;
 #if AO_B10_INTERIOR
-            bool mic=schedule==NumericalSchedule.InteriorMic;
+            bool mic=schedule==InteriorSchedule;
             var coupled=mic?new GuardedPortBlock.InteriorCache(boundary:true):null;
 #else
             const bool mic=false;
@@ -565,6 +573,8 @@ namespace AtmosphereOverhaul.Simulation
                             result.BoundedBuilds=coupled.Builds;
                             result.BoundedNonzeros=Math.Max(result.BoundedNonzeros,coupled.Nonzeros);
                             result.BoundedWork+=coupled.BuildWork;
+                            result.TriangularVisits+=coupled.TriangularVisits;
+                            result.LiftVisits+=coupled.LiftVisits;
                         }
 #endif
 #if AO_B10_LOCAL_COMPARE

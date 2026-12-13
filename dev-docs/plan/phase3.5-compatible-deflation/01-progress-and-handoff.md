@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0107 six live changes through Record**
+**2026-12-13 · Phase B open · B10-0108 B v4 cadence**
 
 ## Current decision
 
-**Can bounded direct meet the B v4 update clock?**
-[237](phase-b-dynamic-topology/237-b10-bounded-interior.md) passed
-all six live changes through Record. Normal source coverage and timing
-on this backend remain unknown. No clock policy adopted.
+**Can the bounded factor restore cadence without a clock change?**
+The live [237](phase-b-dynamic-topology/237-b10-bounded-interior.md)
+proof ends at Record. [238](phase-b-dynamic-topology/238-b10-bounded-cadence.md)
+owns the conditional B v4 budget.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -25,11 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline and controlled projection checks support a B v4 comparison.
-   Separate the unmodified clock from the experimental gate. First bind
-   direct work, terminal exports and actual intervals on the isolated
-   build. Record a new budget before launch. Stop on a numerical or
-   execution failure and inspect its prefix.
+3. Offline and projection evidence justify the first 238 run. Inspect
+   direct work, stored states and launch gaps before each conditional arm.
+   Keep any interval gate experimental.
 
 ## Gate snapshot
 

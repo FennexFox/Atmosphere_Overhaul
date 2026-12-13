@@ -481,11 +481,19 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_INTERIOR
                     if(interiorMic)
                     {
-                        PreparationNeed(work.Schedule==DynamicGuardedSolve.NumericalSchedule.InteriorMic &&
+                        PreparationNeed(work.Schedule==DynamicGuardedSolve.InteriorSchedule &&
                             work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==24 &&
                             work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                             work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
-                            work.MicRows>=1 && work.MicRows<=input.Pressure.Length && !work.Final.DiscardPortStoreFloorTrial,
+#if AO_B10_BOUNDED
+                            work.BoundedBuilds==work.FactorBuilds && work.BoundedNonzeros>0 &&
+                            work.BoundedRows>0 && work.BoundedRows<=input.Pressure.Length &&
+                            work.MicRows==0 && work.MicSteps==0 && work.MicCapped==0 && work.MicReuses==0 &&
+                            work.TriangularVisits>0 && work.LiftVisits>0 &&
+#else
+                            work.MicRows>=1 && work.MicRows<=input.Pressure.Length &&
+#endif
+                            !work.Final.DiscardPortStoreFloorTrial,
                             "interior schedule mismatch");
                         foreach(var window in work.Windows)
                             foreach(var frame in window.Solve.Frames)
@@ -594,9 +602,14 @@ namespace AtmosphereOverhaul.Simulation
                                 maxQ=Math.Max(maxQ,frame.MaxFlowQ);
                             }
                         immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                            ",\"numericalSchedule\":\"InteriorMic\",\"factorBuilds\":{0},\"micSteps\":{1},\"micCapped\":{2},\"micRows\":{3},\"micReuses\":{4},\"windows\":{5},\"callbacks\":{6},\"coarseCorrections\":{7},\"frameMaxPa\":{8:R},\"frameMaxQ\":{9:R}",
+                            ",\"numericalSchedule\":\"{10}\",\"factorBuilds\":{0},\"micSteps\":{1},\"micCapped\":{2},\"micRows\":{3},\"micReuses\":{4},\"windows\":{5},\"callbacks\":{6},\"coarseCorrections\":{7},\"frameMaxPa\":{8:R},\"frameMaxQ\":{9:R}",
                             work.FactorBuilds,work.MicSteps,work.MicCapped,work.MicRows,work.MicReuses,
-                            work.Windows.Count,work.Transitions.Count,corrections,maxPa,maxQ);
+                            work.Windows.Count,work.Transitions.Count,corrections,maxPa,maxQ,work.Schedule);
+#if AO_B10_BOUNDED
+                        immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            ",\"boundedRows\":{0},\"boundedBuilds\":{1},\"boundedNonzeros\":{2},\"boundedWork\":{3},\"triangularVisits\":{4},\"liftVisits\":{5}",
+                            work.BoundedRows,work.BoundedBuilds,work.BoundedNonzeros,work.BoundedWork,work.TriangularVisits,work.LiftVisits);
+#endif
                     }
                     else
 #endif

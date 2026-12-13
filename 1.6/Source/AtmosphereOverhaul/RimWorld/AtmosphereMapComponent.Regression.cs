@@ -34,6 +34,11 @@ namespace AtmosphereOverhaul.RimWorld
         // Nonpaced, exact isolated replay only. The regression owner retains
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
+#if AO_B10_BOUNDED
+        private const string InteriorReplaySchedule="BoundedInterior";
+#else
+        private const string InteriorReplaySchedule="InteriorMic";
+#endif
         private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate, b10InteriorMic;
         private bool b10MicTimingOnly;
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
@@ -413,8 +418,8 @@ namespace AtmosphereOverhaul.RimWorld
             immediate=stagedRequest=="ImmediateGmres";
 #endif
             bool interiorMic=false;
-#if AO_B10_INTERIOR && !AO_B10_BOUNDED
-            interiorMic=stagedRequest=="InteriorMic";
+#if AO_B10_INTERIOR
+            interiorMic=stagedRequest==InteriorReplaySchedule && B07bRequest("B06_PROJECTION")=="";
 #endif
 #if AO_B10_INTERVAL
             B07bNeed(B07bRequest("B10_MIC_INTERVAL") == "" ||
@@ -1109,7 +1114,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && !LocalAtmosphereEngine.DiagnoseCompressibleSolve
                 && r.Engine.ActiveCoupledDiagnosticsIdentity == r.DiagnosticIdentity
                 && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
-                && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == "InteriorMic"
+                && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
                     && B07bRequest("B10_MIC_TIMING") == (r.MicTimingOnly ? "1" : "")
                     && r.DirectAffine && !r.Immediate && !r.StagedNoCoarse))
                 && LocalAtmosphereEngine.ExperimentalDuctMode == r.Solver
@@ -1645,7 +1650,7 @@ namespace AtmosphereOverhaul.RimWorld
                     b.Append(",\"b10Schedule\":\"BoundedInterior\"");
 #endif
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
-                if (r.InteriorMic) b.Append(",\"b10Schedule\":\"InteriorMic\"");
+                if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");
 #if AO_B10_INTERVAL
                 if (r.Gate != null)

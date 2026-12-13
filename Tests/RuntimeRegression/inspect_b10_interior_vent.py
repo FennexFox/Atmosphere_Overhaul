@@ -1,4 +1,4 @@
-"""Inspect the isolated B-v4 InteriorMic VentCycle feasibility run.
+"""Inspect the isolated B-v4 InteriorMic or bounded-direct VentCycle run.
 
 Apply the original B06 reference, projected-group, and trajectory limits to the
 identified build. The selected terminal rows support fixed-operator checks.
@@ -27,10 +27,13 @@ from inspect_b10_speed import expect, observations, physical_screen
 
 
 SCHEDULE = "InteriorMic"
+BOUNDED_SCHEDULE = "BoundedInterior"
 CYCLES = 40
 SIZE = 250
 TRANSITION_SWEEPS = (4, 8, 12, 16, 20, 23)
 WORK = ("factorBuilds", "micSteps", "micCapped", "micReuses", "sweeps", "windows", "callbacks", "coarseCorrections")
+BOUNDED_WORK = ("boundedRows", "boundedBuilds", "boundedNonzeros", "boundedWork", "triangularVisits", "liftVisits")
+BOUNDED_TOTALS = ("boundedBuilds", "boundedWork", "triangularVisits", "liftVisits")
 SCREENS = ("referencePass", "ductProjectionPass", "aggregateProjectionPass")
 COST_FIELDS = ("frequency", "solve", "gen0", "collectCalls", "collectTotal", "collectPeak")
 MIC_STAMPS = ("launch", "taskQueued", "taskStart", "solveStart", "solveEnd", "taskEnd", "sync")
@@ -50,17 +53,20 @@ MIC_SPANS = {
 }
 
 
-def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False):
+def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False):
+    schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
     expect(launch, {
         "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B",
         "scenario": "Default", "solver": "RhsOnly", "profile": "Off", "gameVersion": "1.7.5028 rev893",
         "geometryVersion": 4, "warmup": 0, "measure": CYCLES, "roomWidth": 12, "roomHeight": 12,
         "corridorLength": 9, "corridorWidth": 1, "matrixTrace": False, "runInBackground": True,
-        "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": SCHEDULE, "fanSchedule": "0:0",
+        "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": schedule, "fanSchedule": "0:0",
         "ventSchedule": "0:0,10:1,30:0", "doorSchedule": "0:0", "grillePort": "insideA",
         "grilleSchedule": "0:1", "ductSchedule": "0:1",
     }, "launcher")
-    need(launch.get("ductPressurePa", 200) == launch.get("lobePressureDifferencePa", 200) == 200,
+    # Early MIC carriers omitted these keys when the default seeds were used.
+    pressure_default = None if bounded else 200
+    need(launch.get("ductPressurePa", pressure_default) == launch.get("lobePressureDifferencePa", pressure_default) == 200,
          "launcher nominal pressure")
     need(launch.get("baseSaveSha256", "").upper() == SAVE, "pinned B-v4 prepared save")
     need(not any(launch.get(key) for key in (
@@ -79,7 +85,7 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
         "schema": "ao.regression-window.v1", "scenario": "Default", "solver": "RhsOnly", "profile": "Off",
         "warmupTarget": 0, "warmupCompleted": 0, "measurementTarget": CYCLES,
         "pressureIterations": 24, "jacobiConfigured": False, "temporalProbe": False,
-        "armTick": 1, "startTick": 6, "intervalTicks": 6, "b10DirectAffine": True, "b10Schedule": SCHEDULE,
+        "armTick": 1, "startTick": 6, "intervalTicks": 6, "b10DirectAffine": True, "b10Schedule": schedule,
     }, "run")
     need(launch.get("b10MicTimingOnly", False) is timing_only and run.get("b10MicTimingOnly", False) is timing_only,
          "timing-only launcher/run markers and explicit inspection mode")
@@ -91,18 +97,32 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
     }, "fixture")
 
 
-def sample_work(sample, cycle):
-    expect(sample, {"cycle": cycle, "path": "CoupledRhsSor", "numericalSchedule": SCHEDULE,
+def sample_work(sample, cycle, *, bounded=False):
+    schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
+    expect(sample, {"cycle": cycle, "path": "CoupledRhsSor", "numericalSchedule": schedule,
                     "generation": cycle, "components": [0] * 4, "seedPolicy": "WorkingOnly",
                     "sweeps": 24, "windows": 7, "callbacks": 6, "coarseCorrections": 0, "coarseSkips": 0},
            f"sample {cycle}")
     need("portFloorMask" not in sample, "unexpected port-floor path")
     for field in (*WORK, "micRows", "epoch", "gc0", "gameTick", "coarseSkips"):
         need(type(sample.get(field)) is int and sample[field] >= 0, f"invalid {field} at solve {cycle}")
-    need(1 <= sample["factorBuilds"] == sample["epoch"] <= 7
-         and sample["micSteps"] <= 1536 and sample["micCapped"] + sample["micReuses"] <= 24
-         and 0 < sample["micRows"] <= SIZE**2,
-         "InteriorMic work bounds")
+    need(1 <= sample["factorBuilds"] == sample["epoch"] <= 7, f"factor/epoch work at solve {cycle}")
+    if bounded:
+        for field in BOUNDED_WORK:
+            need(type(sample.get(field)) is int and sample[field] >= 0, f"invalid {field} at solve {cycle}")
+        port_rows = len(set(PORTS.values()))
+        coupled_rows = sample["boundedRows"]
+        # The selected system contains the distinct port cells and at least
+        # one nonport row. Each nonport row has a stored diagonal entry.
+        need(port_rows < coupled_rows <= (SIZE - 2)**2 and sample["boundedNonzeros"] >= coupled_rows - port_rows
+             and sample["boundedBuilds"] == sample["factorBuilds"]
+             and sample["triangularVisits"] > 0 and sample["liftVisits"] > 0
+             and all(sample[k] == 0 for k in ("micRows", "micSteps", "micCapped", "micReuses")),
+             f"bounded direct work at solve {cycle}")
+    else:
+        need(sample["micSteps"] <= 1536 and sample["micCapped"] + sample["micReuses"] <= 24
+             and 0 < sample["micRows"] <= SIZE**2 and not any(sample.get(k) for k in BOUNDED_WORK),
+             "InteriorMic work bounds")
     for field, limit in (("rawPa", 2000), ("storedPa", 2000), ("rawQ", 40), ("storedQ", 40),
                          ("frameMaxPa", 2000), ("frameMaxQ", 40)):
         need(0 <= finite(sample.get(field), field) <= limit, f"{field} at solve {cycle}")
@@ -110,16 +130,19 @@ def sample_work(sample, cycle):
         need(finite(sample.get(field), field) >= 0, f"negative {field} at solve {cycle}")
 
 
-def terminal(result, sample):
+def terminal(result, sample, *, bounded=False):
     cycle = sample["cycle"]
     direct = obj(result / f"b10-direct-terminal-{cycle:04d}.json")
     expect(direct, {"schema": "ao.b10.direct-terminal.v1", "solve": cycle, "generation": cycle,
-                    "numericalSchedule": SCHEDULE, "width": SIZE, "height": SIZE,
+                    "numericalSchedule": BOUNDED_SCHEDULE if bounded else SCHEDULE, "width": SIZE, "height": SIZE,
                     "portCells": list(PORTS.values()), "components": [0] * 4, "open": [1] * 4,
                     "order": list(range(4)), "counts": [4], "starts": [0], "offsets": [0]},
            f"terminal {cycle}")
     need(not any(key in direct for key in ("baseRhs", "protocol", "nozzlePumps")), "unexpected terminal source law")
     groups = validate_groups(direct, vent_is_open(cycle))
+    if bounded:
+        represented_support = set(direct["portCells"]).union(*direct["coarseGroups"])
+        need(len(represented_support) <= sample["boundedRows"], f"bounded terminal support at solve {cycle}")
     groups["ventFaces"] = vent_faces(direct, cycle)
     transitions = direct.get("scheduleTransitions")
     need(isinstance(transitions, list) and len(transitions) == len(TRANSITION_SWEEPS), "selected six callback receipts")
@@ -421,10 +444,12 @@ def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles
     return result
 
 
-def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False) -> dict:
+def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False,
+            bounded=False) -> dict:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
-    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate)
+    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
+            bounded=bounded)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
@@ -438,7 +463,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     need(isinstance(samples, list) and len(samples) == count, "synchronized dispatch coverage")
     ticks = [run["armTick"]]
     for cycle, sample in enumerate(samples, 1):
-        sample_work(sample, cycle)
+        sample_work(sample, cycle, bounded=bounded)
         ticks.append(sample["gameTick"])
     need(all(b > a for a, b in pairwise(ticks)) and
          (not count or run["startTick"] <= ticks[1] <= ticks[-1] <= run["endTick"]) and
@@ -469,7 +494,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     expected_terminals = [cycle for cycle in terminal_cycles if cycle <= count]
     available = {path.name for path in result.glob("b10-direct-terminal-*.json")}
     need(available == {f"b10-direct-terminal-{cycle:04d}.json" for cycle in expected_terminals}, "selected terminal file coverage")
-    selected = [terminal(result, samples[cycle-1]) for cycle in expected_terminals]
+    selected = [terminal(result, samples[cycle-1], bounded=bounded) for cycle in expected_terminals]
     failed_screens = [{"cycle": row["solve"], "screens": [key for key in SCREENS if not row[key]]}
                       for row in selected if not all(row[key] for key in SCREENS)]
     admitted = None
@@ -536,8 +561,19 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         disposition = "FAIL_SELECTED_REFERENCE_OR_PROJECTION"
     else:
         disposition = "PASS_BOUNDED_SELECTED_REFERENCE_AND_PROJECTED_GROUPS"
+    totals = (*WORK, *BOUNDED_TOTALS) if bounded else WORK
+    per_cycle = ("cycle", "epoch", "micRows", "frameMaxPa", "frameMaxQ", "solveMs", "solveToSyncMs", "gc0", *WORK)
+    if bounded:
+        per_cycle += BOUNDED_WORK
+    work = dict(totals={key: sum(sample[key] for sample in samples) for key in totals},
+                epochs=sorted({sample["epoch"] for sample in samples}), timings=timings,
+                retainedCosts=cost, micTiming=mic_timing, mapUpdateIntervals=frames,
+                cappedCycles=[sample["cycle"] for sample in samples if sample["micCapped"]],
+                perCycle=[{key: sample[key] for key in per_cycle} for sample in samples])
+    if bounded:
+        work["boundedDistributions"] = {key: distribution([sample[key] for sample in samples]) for key in BOUNDED_WORK}
     return dict(
-        schema="ao.b10.interior-vent-inspection.v1", numericalSchedule=SCHEDULE, cycles=count,
+        schema="ao.b10.interior-vent-inspection.v1", numericalSchedule=BOUNDED_SCHEDULE if bounded else SCHEDULE, cycles=count,
         revision=launch["revision"], gameVersion=launch["gameVersion"], assemblyMvid=run["assemblyMvid"],
         assemblySha256=launch["assemblySha256"], baseSaveSha256=launch["baseSaveSha256"],
         numericalDisposition=disposition, failedSelectedScreens=failed_screens, selectedReferences=selected,
@@ -550,12 +586,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
                    endTick=run["endTick"], syncGapsTicks=elapsed, registrationGapsTicks=admitted,
                    nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run),
                    registrations=registration, unsynchronizedRegistrationTick=unsynchronized_registration),
-        work=dict(totals={key: sum(sample[key] for sample in samples) for key in WORK},
-                  epochs=sorted({sample["epoch"] for sample in samples}), timings=timings,
-                  retainedCosts=cost, micTiming=mic_timing, mapUpdateIntervals=frames,
-                  cappedCycles=[sample["cycle"] for sample in samples if sample["micCapped"]],
-                  perCycle=[{key: sample[key] for key in ("cycle", "epoch", "micRows", "frameMaxPa", "frameMaxQ", "solveMs", "solveToSyncMs", "gc0", *WORK)}
-                            for sample in samples]),
+        work=work,
         queueDrain=drain, failure=None if completed else failure_evidence(root, run),
         coverage=dict(intraSolveOperatorRows="UNVERIFIED", originalCoarseShiftWitness="NOT RUN",
                       terminalReferences="NOT_RUN_TIMING_ONLY" if timing_only else "SELECTED_CAPTURES",
@@ -575,10 +606,12 @@ def main() -> int:
     parser.add_argument("--timing-only", action="store_true", help="Inspect the marked control with no reference exports")
     parser.add_argument("--require-timing", action="store_true", help="Require MIC stopwatch stamps on every synchronized solve")
     parser.add_argument("--interval-gate", action="store_true", help="Inspect the marked six-tick gated run with hold receipts")
+    parser.add_argument("--bounded", action="store_true", help="Require BoundedInterior with the direct factor on every solve")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
-                         timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate)
+                         timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate,
+                         bounded=args.bounded)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),

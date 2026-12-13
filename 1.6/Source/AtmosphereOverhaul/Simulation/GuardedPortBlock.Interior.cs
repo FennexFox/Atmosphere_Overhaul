@@ -18,6 +18,9 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly int[] Exclude;
             internal readonly int[][] Rows;
             internal readonly bool Skew;
+#if AO_B10_BOUNDED
+            internal int PortCount => ports.Length;
+#endif
 
             internal InteriorSystem(Input input, DynamicOperatorEpoch.Topology topology = null, int seed = 0, bool direct = false, bool boundary = false, bool? bounded = null)
             {
@@ -214,6 +217,8 @@ namespace AtmosphereOverhaul.Simulation
             internal int Rows => system.Rows.Length;
 #if AO_B10_BOUNDED
             internal long FactorEpoch => installed.Version;
+            internal long TriangularVisits { get; private set; }
+            internal long LiftVisits { get; private set; }
 #endif
             internal int Steps => system.Sparse?.Steps ?? 0;
             internal int Capped => system.Capped;
@@ -243,7 +248,8 @@ namespace AtmosphereOverhaul.Simulation
                 Need(!direct && entry == SeedPolicy.WorkingOnly, "interior entry");
                 const int seed = 0;
 #endif
-                if (!ReferenceEquals(lease,installed))
+                bool rebuild = !ReferenceEquals(lease,installed);
+                if (rebuild)
                 {
                     Need(!boundary || !direct, "boundary extension only in iterative solve");
                     // The first preflight fixes the backend for this solve.
@@ -263,6 +269,11 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                     system.Rebind(input);
                 }
+#if AO_B10_BOUNDED
+                long m = system.PortCount, n = Rows-m;
+                TriangularVisits = Nonzeros == 0 ? 0 : (sweeps+(rebuild?m:0))*(2L*Nonzeros-n);
+                LiftVisits = Nonzeros == 0 ? 0 : sweeps*m*n;
+#endif
                 int steps = direct ? 0 : Steps, capped = Capped, reuses = direct ? 0 : Reuses;
                 // A frozen interval can have shared endpoints. Reuse a full
                 // residual only for the identical represented rows, flow and
