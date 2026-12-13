@@ -19,3 +19,22 @@ six selected references and projected checks. Use
 `inspect_b10_immediate_powered.py ROOT R06 --bounded --map-grille --output REPORT`.
 Stop on identity, edit, ownership, execution, numerical or unexplained
 physical failure. No unchanged retry, hold, tracer or save.
+
+## One client spent
+
+18755db, MVID 6dc68ab6-5ef5-488a-ba41-c44639c6f8ce,
+`20261214_062118_877_af9ebfab810142cc9ac35459808e56e2`. Default and opt-in
+builds passed. Launcher preflight accepted R05 and R06 and refused
+Immediate, independent and interval controls. Python discovery 1,204
+with two skips. Both commands hit 42660 at 4846 while incomplete.
+
+| Launch tick | Sampled → live | Q on sampled → next solve |
+| ---: | --- | ---: |
+| 150 | open → shut | .04844909 → 0 |
+| 288 | shut → open | 0 → .37602894 |
+
+40/40 FullFan, 160 synchronized joins. All six projected groups and
+references passed with maxima .002505 Pa / .00001398 Q. Original
+B04 screen passed (366.315 Pa, 1.275 Q, .05229 m/s, 19.495–21.161 °C).
+Unheld end tick 401, 26/66 nominal slots missed. No tracer, elapsed
+service or UI credit. Preserve the older strict-store failure.

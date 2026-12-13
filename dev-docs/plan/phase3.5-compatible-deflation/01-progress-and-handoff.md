@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0179 inside command**
+**2026-12-14 · Phase B open · B10-0179 inside command verified**
 
 ## Current decision
 
-**Does the live map issuer preserve strict R06 stored results when
-the inside grille changes in flight?** [289](phase-b-dynamic-topology/289-b10-inside-command.md)
-extends the [outside witness](phase-b-dynamic-topology/284-b10-inflight-grille.md).
+**Can the map retain its exact pending transport if the gas mover
+throws between a debit and a credit?** [269](phase-b-dynamic-topology/269-b10-map-containment.md)
+covered only before and after the drain. [288](phase-b-dynamic-topology/288-b10-retired-grille.md)
+and [289](phase-b-dynamic-topology/289-b10-inside-command.md) verified
+terminal payment and the inside command respectively.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -24,8 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Spend only the 289 budget. Inspect both commands, all stored joins,
-   six references, closed flow and the original physical dispositions.
+3. Link the real gas mover to a failure after a write. Check pending
+   identity, prior amount, all affected balances and packed words.
+   Keep quarantine on error. Do not retry, switch or claim cycle recovery.
 
 ## Gate snapshot
 
