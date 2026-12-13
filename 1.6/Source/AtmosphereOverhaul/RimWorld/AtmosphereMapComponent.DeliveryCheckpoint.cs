@@ -27,8 +27,49 @@ namespace AtmosphereOverhaul.RimWorld
                 && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore");
 
             [HarmonyPriority(Priority.First)]
-            private static bool Prefix(string __0) => terminalCheckpoint?.checkpointWriting == true
-                && terminalCheckpoint.checkpointWrote == 0 && __0 == CheckpointName;
+            private static bool Prefix(string __0)
+            {
+                var owner = terminalCheckpoint;
+                if (owner?.checkpointAttempt == null || owner.checkpointWriting || __0 != CheckpointName) return false;
+                owner.checkpointWriting = true;
+                return true;
+            }
+        }
+
+        // SaveGame catches exceptions and returns void. Bind its actual save
+        // delegate and successful SafeSaver return to the same pending attempt.
+        [HarmonyPatch(typeof(SafeSaver), "Save", new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) })]
+        private static class CheckpointPublication
+        {
+            private static bool Prepare() => B07bRequest("SAVE_BASE") == "0" && B07bRequest("ROOT") != ""
+                && B07bRequest("B10_SAVE") == "Capture";
+
+            [HarmonyPriority(Priority.First)]
+            private static void Prefix(ref string __0, string __1, ref Action __2, bool __3, out BoundedSaveAttempt __state)
+            {
+                var owner = terminalCheckpoint;
+                __state = owner?.checkpointAttempt;
+                if (__state == null) return;
+                B07bNeed(owner.checkpointWriting && __1 == "savegame" && !__3, "unexpected checkpoint writer");
+                B07bNeed(Path.GetFullPath(__0) == Path.GetFullPath(GenFilePaths.FilePathForSavedGame(CheckpointName)),
+                    "unexpected checkpoint path");
+                // SafeSaver opens the real destination on first write. Keep
+                // unverified XML outside the game's Saves directory instead.
+                __0 = owner.checkpointStage;
+                var attempt = __state;
+                __2 = attempt.Wrap(__0, __2, () =>
+                {
+                    B07bNeed(Scribe.mode == LoadSaveMode.Saving && terminalCheckpoint == owner
+                        && owner.checkpointAttempt == attempt && owner.checkpointWriting,
+                        "checkpoint writer changed");
+                    owner.CheckDeliverySnapshot();
+                });
+            }
+
+            private static void Postfix(string __0, BoundedSaveAttempt __state, bool __runOriginal)
+            {
+                if (__state != null && __runOriginal) __state.Published(Path.GetFullPath(__0));
+            }
         }
 
         private void EnterTerminalCheckpoint()
@@ -54,7 +95,9 @@ namespace AtmosphereOverhaul.RimWorld
         private const string HistoryTag = "aoDuctHistory";
         private string checkpointLoaded, checkpointPayload, checkpointHistory;
         private bool checkpointPending, checkpointWriting;
-        private int checkpointTick, checkpointRead, checkpointWrote;
+        private int checkpointTick, checkpointRead;
+        private BoundedSaveAttempt checkpointAttempt;
+        private string checkpointStage;
         private uint checkpointPacked;
 
         private void ExposeDeliveryCheckpoint()
@@ -69,13 +112,16 @@ namespace AtmosphereOverhaul.RimWorld
             }
             if (Scribe.mode == LoadSaveMode.Saving && checkpointWriting)
             {
+                var attempt = checkpointAttempt;
                 CheckDeliverySnapshot();
                 string data = checkpointPayload;
                 Scribe_Values.Look(ref data, CheckpointTag);
                 string history = checkpointHistory;
                 Scribe_Values.Look(ref history, HistoryTag);
                 if (partialCapture) Scribe_Values.Look(ref intervalSaved, IntervalTag);
-                checkpointWrote++;
+                B07bNeed(terminalCheckpoint == this && checkpointAttempt == attempt && checkpointWriting,
+                    "checkpoint map writer changed");
+                attempt.Complete(map.uniqueID, this);
             }
         }
 
@@ -171,13 +217,28 @@ namespace AtmosphereOverhaul.RimWorld
                     && File.ReadAllText(Path.Combine(root, "ao-regression.marker")).Trim() == "ao-regression-v1"
                     && File.Exists(Path.Combine(root, "result", "run.json")) && !File.Exists(path), "checkpoint path");
                 CheckDeliverySnapshot();
-                checkpointWriting = true;
+                var hooks = Harmony.GetPatchInfo(AccessTools.Method(typeof(SafeSaver), "Save",
+                    new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) }));
+                B07bNeed(hooks != null && hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication))
+                    && hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication)),
+                    "checkpoint publication guard missing");
+                string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
+                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this));
+                checkpointStage = stage;
+                checkpointAttempt = attempt;
                 try { GameDataSaveLoader.SaveGame(name); }
-                finally { checkpointWriting = false; }
+                finally
+                {
+                    attempt.EndCall();
+                    checkpointWriting = false;
+                    checkpointAttempt = null;
+                    checkpointStage = null;
+                }
+                B07bNeed(Scribe.mode == LoadSaveMode.Inactive, "checkpoint serializer still active");
                 CheckDeliverySnapshot();
-                B07bNeed(checkpointWrote == 1, "checkpoint write count");
-                // SaveGame can log a failure without throwing. Verify the committed bytes.
-                using (var stream = File.OpenRead(path))
+                // SaveGame can log a failure without throwing. Verify the staged bytes.
+                string hash;
+                using (var stream = File.OpenRead(stage))
                 using (var sha = SHA256.Create())
                 {
                     var entries = new System.Collections.Generic.List<(string,string)> {
@@ -191,11 +252,13 @@ namespace AtmosphereOverhaul.RimWorld
                                 && !xml.IsStartElement(entry.Item1) && !xml.ReadToFollowing(entry.Item1), "saved " + entry.Item1);
                     }
                     stream.Position = 0;
-                    string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-                    PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
-                    if (partialCapture) PublishIntervalReceipt(root);
-                    PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
+                    hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
                 }
+                attempt.Consume(stage);
+                File.Move(stage, path);
+                PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
+                if (partialCapture) PublishIntervalReceipt(root);
+                PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
             }
             catch (Exception failure)
             {

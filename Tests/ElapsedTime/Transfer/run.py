@@ -68,6 +68,9 @@ def main():
                 + "\n".join(bodies) + "}}", encoding="utf-8")
             for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs"):
                 (folder / name).write_bytes((HERE / name).read_bytes())
+            save_attempt = (AO / "Simulation/BoundedSaveAttempt.cs").read_text(encoding="utf-8-sig")
+            (folder / "BoundedSaveAttempt.cs").write_text(
+                "#define AO_B10_BOUNDED\n#define AO_B10_INTERVAL\n" + save_attempt, encoding="utf-8")
         (folder / "Transfer.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
