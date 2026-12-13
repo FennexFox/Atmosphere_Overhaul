@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | Frozen stored endpoints matched. High-pressure gameplay stays excluded. |
+| Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | 120 synchronized and nine references passed. Decay with physical HOLD. High-pressure gameplay stays excluded. |
 | Can the restored map advance without a solver observer? | [262](262-b10-first-restored-step.md) | One trace-free step passed. Clock gap and pre-drain smoke change remain. |
 | Can a settled reload retain spin and take requests? | [261](261-b10-settled-history.md) | Paused game load, exact history and single payment passed. Continued service open. |
 | Can the isolated map own dispatch and completed transport? | [260](260-b10-bounded-map.md) | Active queue receipt and ordinary map selection. |

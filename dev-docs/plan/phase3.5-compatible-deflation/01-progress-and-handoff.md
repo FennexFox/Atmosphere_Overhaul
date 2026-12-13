@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0137 bounded R01 preflight**
+**2026-12-14 · Phase B open · B10-0137 bounded R01 audited**
 
 ## Current decision
 
-**Can the bounded solver reproduce generalized R01 without broadening high-pressure admission?**
-[263](phase-b-dynamic-topology/263-b10-bounded-r01.md) reproduces the
-detached entry and all seven frozen endpoints. Native selected transport
-under the changed schedule remains to be checked.
+**Can the ordinary bounded map sustain intermediate fan commands and recover?**
+[263](phase-b-dynamic-topology/263-b10-bounded-r01.md) verifies signed
+decay and selected scalar execution for the three isolated R01 starts.
+All retain physical HOLD and missed cadence. The prior short Immediate
+ramp and bounded endpoint coast do not test sustained 10% and 50% commands.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply the 263 budget in ascending seed order. Inspect each before
-   escalation. Keep the prior post-start physical flags and ordinary
-   high-pressure exclusion.
+3. Bind the four-open staged command to live device facts. Verify
+   selection and rejection offline. Register one unheld B v4 FanLong
+   budget before Native. Preserve the original paced controls and flags.
 
 ## Gate snapshot
 
@@ -60,7 +61,7 @@ boundaries, not a sequence of tasks. See the [design](00-master-plan.md),
   The [paused checkpoint](phase-b-dynamic-topology/255-b10-paused-delivery.md)
   and [settled history](phase-b-dynamic-topology/261-b10-settled-history.md)
   cover one restored receiver, spin, take requests and same-hardware
-  rebuild. In-flight saves and resumed service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
+  rebuild. [One resumed endpoint](phase-b-dynamic-topology/262-b10-first-restored-step.md) reached sync. In-flight saves and continuous service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
   collection and all-map save success before exit. See upstream
   [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
 
