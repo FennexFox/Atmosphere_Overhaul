@@ -1,6 +1,8 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from inspect_b10_immediate_r01 import LIMITS, decay, seed_receipts, terminal
+from inspect_b10_immediate_r01 import LIMITS, decay, seed_receipts, signed_queue, terminal
 
 
 class ImmediateR01Tests(unittest.TestCase):
@@ -45,3 +47,17 @@ class ImmediateR01Tests(unittest.TestCase):
         self.assertEqual(summary['maxReboundPa'], 3)
         self.assertEqual(summary['tailOverFirst'], 'NOT_DEFINED')
         self.assertEqual(series[-1]['absOverInitial'], 'NOT_DEFINED')
+
+    @patch('inspect_b10_immediate_r01.rows')
+    def test_queue_direction_and_clock(self, rows):
+        series = [dict(cycle=i, launchTick=i*6, deltaPa=1, inside=dict(recordedQ=(-1)**i))
+                  for i in range(1, 41)]
+        rows.return_value = [dict(cycle=i, launchTick=i*6, stage='enqueue', port='0',
+                                  standardFlow=(-1)**i, dt=.25 if i % 2 else .5)
+                             for i in range(1, 41)]
+        q = signed_queue(Path(), series)
+        self.assertEqual(q['opposingCycles'], list(range(1, 41, 2)))
+        self.assertEqual((q['signedVolume'], q['absoluteVolume'], q['opposingAbsoluteVolume']), (5, 15, 5))
+        rows.return_value[0]['launchTick'] += 1
+        with self.assertRaises(ValueError):
+            signed_queue(Path(), series)

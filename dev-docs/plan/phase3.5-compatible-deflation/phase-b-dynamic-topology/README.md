@@ -10,7 +10,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 | Does Immediate track the vent opening and reclosure? | [191](191-b10-immediate-vent.md) | Changed faces, partition, flow, independent references and screen |
 | Can Immediate run both passive v1 layouts? | [190](190-b10-immediate-r02-entry.md) | Both completed. [189](189-b10-immediate-r02-native.md) preserves B2 and original B rejection |
 | What does Immediate cost per guarded solve? | [188](188-b10-immediate-cost.md) | Paired R01 cost and integration dependencies |
-| How does Immediate respond to three live R01 starts? | [187](187-b10-immediate-r01-native.md) | Signed decay, transport and physical HOLD |
+| How does Immediate respond to three live R01 starts? | [187](187-b10-immediate-r01-native.md) | [194](194-b10-r01-accounting.md) signed flow, history term and physical HOLD |
 | Does Immediate need preliminary coarse correction? | [186](186-b10-immediate-r01-entry.md) | Paired frozen R01 seed and working limits |
 | What reached the grilles and what blocks high seeds? | [185](185-b10-immediate-transport.md) | Selected content and R01 seed evidence |
 | Which schedule enters integration? | [184](184-b10-immediate.md) | [Historical Predictor](181-b10-predictor-integration.md) and [Native comparison](183-b10-native-predictor.md) |

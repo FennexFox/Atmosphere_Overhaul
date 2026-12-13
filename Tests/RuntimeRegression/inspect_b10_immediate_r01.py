@@ -33,6 +33,22 @@ def seed_receipts(lines, seed):
     return result
 
 
+def signed_queue(result, series):
+    # Use the enqueue clock at its recorded precision. A passive duct retains flow history.
+    entries = [r for r in rows(result/'b07b-queue.csv') if r['stage'] == 'enqueue' and r['port'] == '0']
+    need(len(entries) == len(series) == 40, 'inside queue coverage')
+    for s, r in zip(series, entries):
+        q, dt = float(r['standardFlow']), float(r['dt'])
+        need(int(r['cycle']) == s['cycle'] and int(r['launchTick']) == s['launchTick']
+             and q == s['inside']['recordedQ'] and math.isfinite(dt) and dt > 0, 'inside queue join')
+        s['insideQueuedVolume'] = q * dt
+    opposing = [s for s in series if s['deltaPa'] * s['insideQueuedVolume'] < 0]
+    return dict(opposingCycles=[s['cycle'] for s in opposing],
+                opposingAbsoluteVolume=math.fsum(abs(s['insideQueuedVolume']) for s in opposing),
+                absoluteVolume=math.fsum(abs(s['insideQueuedVolume']) for s in series),
+                signedVolume=math.fsum(s['insideQueuedVolume'] for s in series))
+
+
 def decay(series):
     signed = [s['deltaPa'] for s in series]
     values = list(map(abs, signed))
@@ -89,7 +105,14 @@ def reference_sample(result, sample):
         need(a['recordedFlow'][g]/a['fPerQ'] == p['recordedQ']
              and a['pressure'][cell]*a['paPerUnit'] == p['terminalPa']
              and a['pn'][cell]*a['paPerUnit'] == p['initialPa'], 'selected terminal receipt join')
-    return dict(solve=c, terminal=dict(reference=reference(a, a, 250, 250)), regional=regional_math(a))
+    need(a['order'] == [0, 1] and a['counts'] == [2] and a['portCells'][0] == 2578,
+         'passive pair response order')
+    history = a['f0'][0]/a['fPerQ']
+    pressure = math.fsum(a['packedY'][j]*a['pressure'][cell]
+                         for j, cell in enumerate(a['portCells']))/a['fPerQ']
+    need(math.isclose(history + pressure, sample['inside']['recordedQ'], rel_tol=1e-12, abs_tol=1e-12),
+         'selected signed passive response')
+    return dict(solve=c, historyQ=history, pressureQ=pressure, terminal=dict(reference=reference(a, a, 250, 250)), regional=regional_math(a))
 
 
 def temperature_stages(result, clocks):
@@ -165,7 +188,8 @@ def inspect(root):
     room = sorted((r for r in tr if r['region'] == 'ductRoom'), key=lambda r: int(r['cycle']))
     return dict(ductPressurePa=seed, assemblyMvid=run['assemblyMvid'], assemblySha256=launch['assemblySha256'],
                 revision=launch['revision'], work={k: sum(s[k] for s in trace['samples']) for k in WORK},
-                decay=decay(series), temperatureStages=thermal, series=series, synchronizedRoom=room, references=refs, metrics=metrics,
+                decay=decay(series), signedQueue=signed_queue(result, series),
+                temperatureStages=thermal, series=series, synchronizedRoom=room, references=refs, metrics=metrics,
                 screens=quality(refs, metrics), selected=selected, physicalDisposition='HOLD')
 
 
