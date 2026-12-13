@@ -38,7 +38,8 @@ namespace AtmosphereOverhaul.RimWorld
             {
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 return B07bRequest("B10_FRAME_CLOCK") == "Coast" && autoFixture?.IndependentLayout == true &&
-                    B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule && B07bRequest("B10_DELIVERY") == "" &&
+                    B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule &&
+                    (B07bRequest("B10_DELIVERY") == "" || B07bRequest("B10_DELIVERY") == "CoastBridge") &&
                     B07bRequest("FAN_SCHEDULE") == "0:0,8:100,40:0" && B07bRequest("VENT_SCHEDULE") == "0:0" &&
                     B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
                     B07bRequest("GRILLE_SCHEDULE") == "0:1,16:0,32:1" && B07bRequest("DUCT_SCHEDULE") == "0:1" &&

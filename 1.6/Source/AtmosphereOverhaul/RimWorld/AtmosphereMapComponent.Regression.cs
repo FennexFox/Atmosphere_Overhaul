@@ -528,6 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="";
 #endif
             B07bNeed(delivery == "" || (delivery == "R08Bridge" && boundedSplit) ||
+                (delivery == "CoastBridge" && coast && HeldCoastReplay && poweredFan && !tracer) ||
                 ((delivery == "R07Bridge" || delivery == "R07Release") && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");

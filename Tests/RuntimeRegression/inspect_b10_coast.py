@@ -214,7 +214,24 @@ def validate_battery_request(launch, run, *, map_owner, interval_gate, battery):
     need(all(item.get("b10Battery", False) is battery for item in (launch, run)), "explicit battery launcher/run markers")
 
 
-def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False):
+def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, battery, delivery):
+    need(not delivery or (map_owner and interval_gate and not battery),
+         "CoastBridge requires --map-owner and --interval-gate without --battery")
+    if delivery:
+        need(all(receipt.get("b10Delivery") == "CoastBridge" for receipt in (launch, run)),
+             "CoastBridge requires exact launcher/run delivery markers")
+        need(not any((root / path).exists() for path in (
+            "b10-checkpoint.txt", "b10-reloaded.txt", "Saves/ao-b10-checkpoint.rws",
+        )), "CoastBridge excludes checkpoint artifacts")
+    else:
+        need(all("b10Delivery" not in receipt for receipt in (launch, run))
+             and not any((root / "result").glob("b10-delivery-*.csv")),
+             "coast delivery markers or receipts require explicit --delivery")
+
+
+def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False, delivery=False):
+    validate_delivery_request(root, launch, run, map_owner=map_owner, interval_gate=interval_gate,
+                              battery=battery, delivery=delivery)
     validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate)
     validate_battery_request(launch, run, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
@@ -234,7 +251,7 @@ def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate
     for receipt in (launch, run):
         need(receipt.get("b10FrameClock") is True and receipt.get("b10Coast") is True
              and not any(receipt.get(key) for key in (
-                 "b10ElapsedVent", "b10MicTimingOnly", "b10Delivery",
+                 "b10ElapsedVent", "b10MicTimingOnly",
                  "b10MatchedR10", "b10ImmediateFault", "b10StagedNoCoarse", "speedProbe", "completedMist",
                  "b10PortFloor", "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows",
                  "b07bPacing", "b07bAccounting", "temporalProbe",
@@ -358,10 +375,11 @@ def coast_clocks(result, run, work, *, interval_gate, owner):
     return cycles, due, frames, gate_report
 
 
-def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delivery=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate,
+                               battery=battery, delivery=delivery)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
@@ -448,7 +466,7 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
         clock_report["intervalGateDueJoin"] = gate_report
         clock_report["mapFrameIntervalsMs"] = frame_clock.nearest_ranks(
             1000 * duration / frequency for duration in run["micFrameTicks"])
-    return dict(
+    report = dict(
         schema="ao.b10.coast-inspection.v1", cycles=CYCLES, numericalSchedule=BOUNDED_SCHEDULE,
         assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"], revision=launch["revision"],
         fixtureOrigin=fixture.origin, baseSaveSha256=BASE_SAVE, queueDrain=drain, mapOwner=owner,
@@ -468,6 +486,9 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
             maxAbsNetPerCycle=max(abs(math.fsum(q * s["queueDt"] for q in s["queuedQ"])) for s in work)),
         work={key: sum(s[key] for s in work) for key in (*WORK, *BOUNDED_TOTALS)},
         clock=clock_report)
+    if delivery:
+        report["delivery"] = "CoastBridge"
+    return report
 
 
 if __name__ == "__main__":
@@ -477,7 +498,9 @@ if __name__ == "__main__":
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
     parser.add_argument("--battery", action="store_true")
+    parser.add_argument("--delivery", action="store_true", help="Inspect the held CoastBridge experiment")
     args = parser.parse_args()
-    report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate, battery=args.battery)
+    report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate,
+                     battery=args.battery, delivery=args.delivery)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

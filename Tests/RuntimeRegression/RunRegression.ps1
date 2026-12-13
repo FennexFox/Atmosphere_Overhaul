@@ -167,7 +167,7 @@ if ($B10BoundedCoast) {
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
-    if ($coastMapInterval) { $coastKeys += 'B10MicIntervalGate' }
+    if ($coastMapInterval) { $coastKeys += @('B10MicIntervalGate','B10Delivery') }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $coastKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'BIndependent' -or $Solver -cne 'RhsOnly' -or
         $Scenario -cne 'Default' -or $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 150 -or $Repeat -ne 1 -or
@@ -371,9 +371,9 @@ if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapEdi
     ($B10Delivery -and -not $B10SaveDelivery)))) {
     throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, R07Release, or elapsed VentCycle interval replay without a checkpoint.'
 }
-if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
+if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and -not $coastMapInterval -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
-    throw 'B10Delivery requires explicit bounded R07 on B v4 without inherited tracer state.'
+    throw 'B10Delivery requires bounded R07 on B v4 or held mapped Coast on BIndependent, without inherited tracer state.'
 }
 if ($B10SplitDelivery -and (-not $B10BoundedPowered -or -not $b10ImmediateBv4FanDuctRequest -or
     $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
@@ -1002,7 +1002,7 @@ try {
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorReplay) { $launch['b10Schedule'] = $interiorSchedule }
-        if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
+        if ($B10Delivery) { $launch['b10Delivery'] = if ($coastMapInterval) { 'CoastBridge' } elseif ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }
         if ($B10PartialDelivery) { $launch['b10PartialDelivery'] = $true }
@@ -1251,7 +1251,7 @@ try {
                         @($dispatch.samples | Where-Object { [string]$_.mapOwner -cne [string]$launch['b10MapOwner'] }).Count) {
                         throw 'Unexpected or missing bounded map owner.'
                     }
-                    if ([string]$run.b10Delivery -cne [string]$launch['b10Delivery']) { throw 'Unexpected R07 tracer mode.' }
+                    if ([string]$run.b10Delivery -cne [string]$launch['b10Delivery']) { throw 'Unexpected delivery tracer mode.' }
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }

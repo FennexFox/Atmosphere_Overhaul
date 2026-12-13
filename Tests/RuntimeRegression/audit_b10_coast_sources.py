@@ -77,7 +77,7 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, batter
     return stencil, proof
 
 
-def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoint=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoint=False, delivery=False):
     need(not disjoint or (map_owner and interval_gate and not battery),
          "disjoint source audit requires --map-owner and --interval-gate without --battery")
     need(not battery or (map_owner and interval_gate), "battery source audit requires --map-owner and --interval-gate")
@@ -85,7 +85,8 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoi
     seed_pressure = 0. if disjoint else -100.
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate,
+                               battery=battery, delivery=delivery)
     cells = sorted(fixture.regions[region])
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner)
@@ -183,6 +184,8 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoi
         report.update(region=region, sourceFile=SOURCE_FILES[region], sourceStageRows=len(captures) * len(STAGES))
     if interval_gate:
         report["intervalGateDueJoin"] = gate_report
+    if delivery:
+        report["delivery"] = "CoastBridge"
     return report
 
 
@@ -193,7 +196,8 @@ if __name__ == "__main__":
     parser.add_argument("--interval-gate", action="store_true")
     parser.add_argument("--battery", action="store_true", help="Audit the constant-request battery arm")
     parser.add_argument("--disjoint", action="store_true", help="Audit the unrelated room in the held ideal-power arm")
+    parser.add_argument("--delivery", action="store_true", help="Audit the held CoastBridge experiment")
     args = parser.parse_args()
     print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate,
-                             battery=args.battery, disjoint=args.disjoint),
+                             battery=args.battery, disjoint=args.disjoint, delivery=args.delivery),
                      indent=2, allow_nan=False))

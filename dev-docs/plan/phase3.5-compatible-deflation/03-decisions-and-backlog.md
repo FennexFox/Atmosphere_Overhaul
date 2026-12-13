@@ -172,6 +172,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [292](phase-b-dynamic-topology/292-b10-independent-forcing.md) bounds two isolated held Normal clients to check disjoint forcing and integration of the map drain journal. No scheduling or save change adopted.
 
+[293](phase-b-dynamic-topology/293-b10-branch-delivery.md) checks actual accepted gas on the independent powered branch with the original isolated tracer intervention. No checkpoint or release.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

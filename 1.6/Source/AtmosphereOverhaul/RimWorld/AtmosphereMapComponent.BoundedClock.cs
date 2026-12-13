@@ -20,7 +20,8 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(r.Coast && CoastReplay && r.Window.MeasureTarget == 150 && r.Window.WarmupTarget == 0 &&
                     r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly &&
                     (r.Gate == null || (r.MapOwner == "EndpointFan" && HeldCoastReplay)) &&
-                    !b07bPaced && !regressionTemporalProbe && !b10DeliveryRequested, "coast clock scope");
+                    !b07bPaced && !regressionTemporalProbe && (!b10DeliveryRequested ||
+                    (r.Gate != null && HeldCoastReplay && r.Delivery == "CoastBridge")), "coast clock scope");
                 return true;
             }
             r.ElapsedVent = flag == "ElapsedVent";

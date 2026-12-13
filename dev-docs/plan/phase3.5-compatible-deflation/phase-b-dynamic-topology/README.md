@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the powered branch account for nonzero gas across edits? | [293](293-b10-branch-delivery.md) | CoastBridge budget and receipt contract. |
 | What drives the unrelated v5 pressure excursion? | [292](292-b10-independent-forcing.md) | Held 900 + 240 ticks. Thermal forcing explains disjoint drift. No open reversals in B v4. |
 | Can an admitted passive support require MIC? | [291](291-b10-map-mic.md) | 2,800-cell linked room, six row changes, no cap, exact manufactured pressure. |
 | Can a failed gas write retain the exact queued step? | [290](290-b10-drain-journal.md) | Linked debit, credit and settled-payment restoration. Conflicts remain quarantined. |

@@ -88,6 +88,47 @@ class CoastTests(unittest.TestCase):
             with self.subTest(owner=owner, held=held, battery=battery_mode), self.assertRaisesRegex(ValueError, "battery"):
                 validate_battery_request(launch, run, map_owner=owner, interval_gate=held, battery=battery_mode)
 
+    def test_delivery_requires_exact_markers_and_explicit_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bridge = {"b10Delivery": "CoastBridge"}
+            scope = dict(map_owner=True, interval_gate=True, battery=False, delivery=True)
+            coast.validate_delivery_request(root, bridge, bridge, **scope)
+            for overrides in (dict(map_owner=False), dict(interval_gate=False), dict(battery=True)):
+                with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, "CoastBridge requires --map-owner"):
+                    coast.validate_delivery_request(root, bridge, bridge, **(scope | overrides))
+            for bad in ({}, {"b10Delivery": "R07Bridge"}, {"b10Delivery": "coastbridge"}, {"b10Delivery": True}):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "exact launcher/run delivery markers"):
+                    coast.validate_delivery_request(root, bridge, bad, **scope)
+            (root / "b10-checkpoint.txt").touch()
+            with self.assertRaisesRegex(ValueError, "excludes checkpoint artifacts"):
+                coast.validate_delivery_request(root, bridge, bridge, **scope)
+            (root / "b10-checkpoint.txt").unlink()
+
+            scope["delivery"] = False
+            coast.validate_delivery_request(root, {}, {}, **scope)
+            for marker in ("CoastBridge", "R07Bridge", False, None):
+                with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "require explicit --delivery"):
+                    coast.validate_delivery_request(root, {}, {"b10Delivery": marker}, **scope)
+            (root / "result").mkdir()
+            (root / "result" / "b10-delivery-ports.csv").touch()
+            with self.assertRaisesRegex(ValueError, "require explicit --delivery"):
+                coast.validate_delivery_request(root, {}, {}, **scope)
+
+    def test_delivery_reuses_held_coast_checkpoint_and_owner_rejections(self):
+        root = Path("unused")
+        launch = {"b10Delivery": "CoastBridge", "b10MapOwner": "EndpointFan", "b10MicIntervalGate": True}
+        run = dict(launch, micFrameTicks=[1000])
+        for patch, problem in (
+            ({"b10Save": "Capture"}, "excludes checkpoint"),
+            ({"b10Resume": "Delivery"}, "excludes checkpoint"),
+            ({"b10PartialDelivery": True}, "excludes checkpoint"),
+            ({"b10MapOwner": "FullFan"}, "requires EndpointFan"),
+            ({"b10Battery": True}, "explicit battery"),
+        ):
+            with self.subTest(problem=problem), self.assertRaisesRegex(ValueError, problem):
+                coast.validate_request(root, launch, run | patch, {}, map_owner=True, interval_gate=True, delivery=True)
+
     def battery_rows(self, loss=54, restart=68):
         battery, cycles = [], []
         for cycle in range(1, CYCLES + 1):

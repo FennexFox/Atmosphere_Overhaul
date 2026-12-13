@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0182 sealed room accounted**
+**2026-12-14 · Phase B open · B10-0184 branch transfer**
 
 ## Current decision
 
 **Does a nonzero transfer on the powered independent branch
 remain attributable across closing, reopening and shutdown?**
-[292](phase-b-dynamic-topology/292-b10-independent-forcing.md)
-verified the map collector and disjoint forcing without tracer.
+[293](phase-b-dynamic-topology/293-b10-branch-delivery.md) extends
+the unseeded control from [292](phase-b-dynamic-topology/292-b10-independent-forcing.md).
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse the actual packed smoke and drain receipts with the v5
-   geometry and powered schedule. Check the closed command against
-   actual pending deliveries and retain all source checks.
+3. Use the sole 293 CoastBridge budget. Check both source receipts,
+   storage, mixing, actual packed delivery and closed-port continuity.
+   Resolve inspector discrepancies from retained raw evidence first.
 
 ## Gate snapshot
 
