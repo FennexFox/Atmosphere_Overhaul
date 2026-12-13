@@ -1,10 +1,13 @@
 import unittest
 from copy import deepcopy
 import math
+from pathlib import Path
+import tempfile
 
 from audit_b10_bounded_delivery import (
-    CAP, FAN_NODE, HOLD, PORT_CELLS, SPECIES, SPLIT_NODE, accepted_delivery, audit_drain, check_continuity,
-    check_seed, check_split_graph, check_split_transition, join_cycle, by_cycle, ordered, check_release,
+    CAP, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
+    check_continuity, check_inflight_grille, check_inflight_owner, check_seed, check_split_graph,
+    check_split_transition, join_cycle, by_cycle, ordered, check_release, read_rows,
 )
 
 
@@ -256,6 +259,56 @@ class BoundedDeliveryAudit(unittest.TestCase):
         sample["queuedQ"][1] = 0
         with self.assertRaisesRegex(ValueError, "exact/Record/Finish"):
             join_cycle({"mapId": 2}, cycle, ports, sample, clock, flows)
+
+    def test_inflight_edit_joins_old_sample_and_next_launch(self):
+        cycles = [dict(cycle=i, launchTick=i*12, syncTick=i*12+9) for i in range(1, 41)]
+        ports = {i: [dict(port=index, id=index+10, cell=cell, open=1, q=.2)
+                     for index, cell in enumerate(PORT_CELLS)] for i in range(1, 41)}
+        for i in range(11, 31):
+            ports[i][1].update(open=0, q=0)
+        csv = INFLIGHT_GRILLE + "\n10,120,11,2355,1,0,1\n30,360,11,2355,0,1,1\n"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "b10-inflight-grille.csv"
+            path.write_text(csv, encoding="utf-8-sig")
+            witness = read_rows(path, INFLIGHT_GRILLE, INFLIGHT_GRILLE.replace(",", " "))
+        edits = check_inflight_grille(witness, cycles, ports)
+        self.assertEqual([(row["sampledQ"], row["followingCycle"], row["followingQ"]) for row in edits],
+                         [(.2, 11, 0), (0, 31, .2)])
+        for change, message in ((dict(launchTick=129), "actual launch tick"), (dict(incomplete=0), "live worker"),
+                                (dict(grilleId=12), "grille ID"), (dict(port=1), "linear cell"),
+                                (dict(liveOpen=1), "next launch")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                check_inflight_grille([{**witness[0], **change}, witness[1]], cycles, ports)
+        with self.assertRaisesRegex(ValueError, "each sampled cycle"):
+            check_inflight_grille(witness[::-1], cycles, ports)
+        ports[30][1]["q"] = .00001
+        with self.assertRaisesRegex(ValueError, "exact zero flow"):
+            check_inflight_grille(witness, cycles, ports)
+        ports[30][1]["q"] = 0
+        ports[31][1]["open"] = 0
+        with self.assertRaisesRegex(ValueError, "next launch"):
+            check_inflight_grille(witness, cycles, ports)
+
+    def test_inflight_receipt_and_fullfan_scope_are_explicit(self):
+        owner = {"b10MapOwner": "FullFan"}
+        samples = [{"mapOwner": "FullFan"} for _ in range(40)]
+        check_inflight_owner(owner, owner, samples)
+        for launch, run, work in (({}, owner, samples), (owner, {}, samples), (owner, owner, samples[:-1])):
+            with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
+                check_inflight_owner(launch, run, work)
+        samples[9] = {"mapOwner": "OpenFan"}
+        with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
+            check_inflight_owner(owner, owner, samples)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "non-split R07Bridge"):
+                audit(root, split=True, inflight_grille=True)
+            with self.assertRaisesRegex(ValueError, "explicit --inflight-grille"):
+                audit(root, inflight_grille=True)
+            (root / "result").mkdir()
+            (root / "result/b10-inflight-grille.csv").touch()
+            with self.assertRaisesRegex(ValueError, "explicit --inflight-grille"):
+                audit(root)
 
 
 if __name__ == "__main__":

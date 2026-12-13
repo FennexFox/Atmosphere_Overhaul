@@ -37,6 +37,7 @@ CHAINS = "cycle,chain,startKey,endKey,q"
 POWERED = ("cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,"
            "ambientWindZ,pendingDuctGasAfterSync")
 FLOWS = "cycle,gameTick,port,x,z,standardVolumeFlow"
+INFLIGHT_GRILLE = "cycle,launchTick,grilleId,port,sampledOpen,liveOpen,incomplete"
 
 
 def read_rows(path, columns, integers="", strings=""):
@@ -388,13 +389,48 @@ def check_release(row, cycle, port):
                 mapAfter=cycle["mapAfter"]-5+paid, repeatedPayment=0)
 
 
-def audit(root, *, split=False):
+def check_inflight_grille(witness, cycles, ports):
+    need([row["cycle"] for row in witness] == [10, 30], "one in-flight grille edit on each sampled cycle 10 and 30")
+    outside = tuple(PORTS).index("outside")
+    grille_id = None
+    checked = []
+    for edit, (ordinal, sampled_open, live_open) in zip(witness, ((10, 1, 0), (30, 0, 1)), strict=True):
+        cycle, following = cycles[ordinal-1:ordinal+1]
+        sampled, next_port = (ordered(ports[i], "port", len(PORTS))[outside] for i in (ordinal, ordinal+1))
+        if grille_id is None:
+            grille_id = sampled["id"]
+        need(edit["grilleId"] == sampled["id"] == next_port["id"] == grille_id > 0
+             and edit["port"] == sampled["cell"] == next_port["cell"] == PORTS["outside"],
+             "same outside grille ID and linear cell through in-flight edits")
+        need(edit["launchTick"] == cycle["launchTick"] < cycle["syncTick"] <= following["launchTick"]
+             and edit["incomplete"] == 1, "in-flight edit must occur on the actual launch tick with a live worker")
+        need(edit["sampledOpen"] == sampled["open"] == sampled_open
+             and edit["liveOpen"] == next_port["open"] == live_open,
+             "in-flight edit preserves the sampled opening and changes the next launch")
+        closed = sampled if not sampled_open else next_port
+        need(closed["q"] == 0, "closed outside grille has exact zero flow")
+        checked.append(dict(edit, sampledQ=sampled["q"], followingCycle=following["cycle"], followingQ=next_port["q"]))
+    return checked
+
+
+def check_inflight_owner(launch, run, samples):
+    need(launch.get("b10MapOwner") == run.get("b10MapOwner") == "FullFan" and len(samples) == len(ROUNDS)
+         and all(sample.get("mapOwner") == "FullFan" for sample in samples), "in-flight grille requires FullFan on every cycle")
+
+
+def audit(root, *, split=False, inflight_grille=False):
     result = root/"result"
+    need(not (split and inflight_grille), "in-flight grille requires the non-split R07Bridge arm")
+    inflight_path = result/"b10-inflight-grille.csv"
+    need(inflight_path.is_file() == inflight_grille, "in-flight grille receipt and explicit --inflight-grille must agree")
     launch, run, trace = (obj(path) for path in
                           (root/"launcher.json", result/"run.json", result/"evidence.json"))
     mode = launch.get("b10Delivery")
     need(mode == run.get("b10Delivery") and mode in ((SPLIT_MODE,) if split else (MODE, "R07Release")),
          "explicit R08Bridge split request" if split else "explicit R07Bridge request")
+    if inflight_grille:
+        need(mode == MODE, "in-flight grille requires R07Bridge delivery")
+        check_inflight_owner(launch, run, trace["samples"])
     if split:
         need(not any(row.get("b10Save") or row.get("b10Resume") for row in (launch, run)),
              "R08Bridge excludes checkpoint and resume")
@@ -477,6 +513,9 @@ def audit(root, *, split=False):
                       splitEvidenceScope="AO_BlindSmoke drain concentrations, amount references, original-cell carries and resets",
                       r08PhysicalScreenPass=topology["physicalScreenPass"],
                       r08OriginalPressureScreen=topology["originalPressureScreen"])
+    if inflight_grille:
+        report.update(mapOwner="FullFan", inflightGrille=check_inflight_grille(
+            read_rows(inflight_path, INFLIGHT_GRILLE, INFLIGHT_GRILLE.replace(",", " ")), cycles, ports))
     return report
 
 
@@ -525,9 +564,10 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--restore", type=Path)
     parser.add_argument("--split", action="store_true", help="Require the R08Bridge split/rejoin transport arm")
+    parser.add_argument("--inflight-grille", action="store_true", help="Require both FullFan in-flight outside grille edits")
     args = parser.parse_args()
     need(not (args.split and args.restore), "R08Bridge excludes restore")
-    report = audit(args.root, split=args.split)
+    report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille)
     if args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture":
         checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)

@@ -1058,7 +1058,9 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
-            internal string Delivery, MapOwner;
+            internal string Delivery, MapOwner, IssuedMapOwner;
+            internal bool InflightGrille => MapOwner=="FullFan" && Delivery=="R07Bridge";
+            internal bool? NextGrilleOpen;
             internal bool MapDoor => MapOwner=="FullFan" && string.IsNullOrEmpty(Delivery);
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
@@ -1242,7 +1244,13 @@ namespace AtmosphereOverhaul.RimWorld
                 // Defer a new opt-in until the normal collector has consumed
                 // any outstanding gas handle. No fixture commands have run yet.
                 if (!r.Window.Started && !string.IsNullOrEmpty(r.MapOwner) &&
-                    boundedMapGraph==null && gasManager.B07bPendingTask!=null) return false;
+                    boundedMapGraph==null && gasManager.B07bPendingTask!=null)
+                {
+#if AO_B10_INTERVAL
+                    B07bNeed(r.Gate==null, "pending gas at aligned map opt-in");
+#endif
+                    return false;
+                }
 #endif
                 if (!FixtureTopologyReady(r.Window.MeasuredCompleted)) return false;
 #if AO_B10_INTERVAL
@@ -1255,7 +1263,15 @@ namespace AtmosphereOverhaul.RimWorld
                         r.Window.MeasuredCompleted==8 || r.Window.MeasuredCompleted==40;
                 }
 #if AO_B10_BOUNDED
-                if (r.MapDoor)
+                if (r.InflightGrille)
+                {
+                    bool next=fixtureGrilleSchedule.OpenAt(r.Window.MeasuredCompleted);
+                    B07bNeed(next==(r.NextGrilleOpen ?? fixtureGrilleOpen), "missing in-flight grille edit");
+                    fixtureGrilleOpen=next;
+                    r.NextGrilleOpen=null;
+                    ValidateFixtureTopology();
+                }
+                else if (r.MapDoor)
                 {
                     splitCommandIssued = r.Window.MeasuredCompleted==10 || r.Window.MeasuredCompleted==30;
                     B07bNeed(!masksDirty && fixtureDoorOpen==fixtureDoorSchedule.OpenAt(r.Window.MeasuredCompleted)
@@ -1279,7 +1295,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
 #endif
 #if AO_B10_BOUNDED
-                if (!r.MapDoor)
+                if (!r.MapDoor && !r.InflightGrille)
 #endif
                     ApplyFixtureVentCommand(ventSlot);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
@@ -1291,7 +1307,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if (first && !string.IsNullOrEmpty(r.MapOwner))
                 {
                     if (boundedMapGraph==null) OptInSettledMap();
-                    B07bNeed(boundedMapKind.ToString()==r.MapOwner, "unexpected settled map profile");
+                    r.IssuedMapOwner=boundedMapKind.ToString();
+                    B07bNeed(r.IssuedMapOwner==r.MapOwner, "unexpected settled map profile");
                 }
 #endif
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
@@ -1897,7 +1914,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                 if (checkpointPayload != null) b.Append(",\"b10Save\":\"Capture\"");
 #endif
-                if (!string.IsNullOrEmpty(r.MapOwner)) b.Append(",\"b10MapOwner\":\"").Append(r.MapOwner).Append('"');
+                if (!string.IsNullOrEmpty(r.IssuedMapOwner)) b.Append(",\"b10MapOwner\":\"").Append(r.IssuedMapOwner).Append('"');
                 if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");

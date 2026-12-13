@@ -856,6 +856,10 @@ namespace AtmosphereOverhaul.RimWorld
                     coarseSimulationPending = false;
                     lastSimulationLaunchTick = currentTick;
                     StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
+#if AO_B10_BOUNDED
+                    if (regressionOwner==this && regressionRun?.InflightGrille==true)
+                        ApplyInflightGrille(regressionRun,currentTick);
+#endif
 #if AO_B10_INTERVAL
                     regressionRun?.Gate?.Launched(simulationTask);
 #if AO_B10_BOUNDED

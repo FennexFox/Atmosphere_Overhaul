@@ -154,6 +154,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [283](phase-b-dynamic-topology/283-b10-settled-issuer.md) derives fixed map profiles before isolated opt-in. Multi-target and detached replay contracts stay separate.
 
+[284](phase-b-dynamic-topology/284-b10-inflight-grille.md) checks command sampling on an active isolated FullFan task under 0099. Keep the original-cell obligation.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

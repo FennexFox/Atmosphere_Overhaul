@@ -959,7 +959,13 @@ namespace AtmosphereOverhaul.RimWorld
         }
         private float ExpectedGrilleOpening(CompVentGrille comp)
         {
-            if (autoFixture.Partitioned && !fixtureGrilleOpen && comp.parent.Position == FixturePosition(
+            bool open=fixtureGrilleOpen;
+#if AO_B10_BOUNDED
+            // Registry checks see the new command. CaptureFixtureTopology
+            // independently checks this launch's sampled opening and flow.
+            open=regressionRun?.NextGrilleOpen ?? open;
+#endif
+            if (autoFixture.Partitioned && !open && comp.parent.Position == FixturePosition(
                 fixtureGrillePort == "insideA" ? autoFixture.InsideA : autoFixture.Outside)) return 0f;
             return 1f;
         }
@@ -985,6 +991,34 @@ namespace AtmosphereOverhaul.RimWorld
             fixtureDoorOpen = door;
         }
 #if AO_B10_BOUNDED
+        // Change only the live component after the worker has received its
+        // sampled opening. Never wait on or write the worker's graph.
+        private void ApplyInflightGrille(RegressionRun run,int tick)
+        {
+            int cycle=run.Window.MeasuredCompleted+1;
+            if (cycle!=10 && cycle!=30) return;
+            bool open=fixtureGrilleSchedule.OpenAt(cycle);
+            int port=FixtureIndex(autoFixture.Outside);
+            int index=Array.FindIndex(ductNetwork.Grilles,g=>g.Port==port);
+            B07bNeed(index>=0 && fixtureGrillePort=="outside" && fixtureGrilleOpen!=open &&
+                !run.NextGrilleOpen.HasValue && run.IssuedMapOwner=="FullFan" &&
+                boundedMapGraph==fixtureFanNetwork && boundedDuctCycle!=null && ductNetwork==boundedMapGraph &&
+                simulationTask!=null && !simulationTask.IsCompleted, "in-flight grille ownership");
+            var comp=ductGrilleComps[index];
+            int id=comp.parent.thingIDNumber;
+            float sampled=fixtureGrilleOpen ? 1f : 0f;
+            B07bNeed(ductNetwork.Grilles[index].Id==id && comp.EffectiveOpening==sampled &&
+                ductNetwork.GrilleOpening[index]==sampled, "in-flight sampled opening");
+            comp.SetRegressionOpening(open);
+            B07bNeed(!simulationTask.IsCompleted && comp.EffectiveOpening==(open ? 1f : 0f) &&
+                ductNetwork.GrilleOpening[index]==sampled, "in-flight live opening");
+            run.NextGrilleOpen=open;
+            var file=Path.Combine(run.Directory,"b10-inflight-grille.csv");
+            if(cycle==10) File.WriteAllText(file,"cycle,launchTick,grilleId,port,sampledOpen,liveOpen,incomplete\n",Encoding.UTF8);
+            File.AppendAllText(file,string.Format(Inv,"{0},{1},{2},{3},{4},{5},1\n",
+                cycle,tick,id,port,fixtureGrilleOpen?1:0,open?1:0),Encoding.UTF8);
+        }
+
         // Only the isolated R05 issuer moves a vanilla door here. Leave
         // invalidation to its Harmony patch and refresh to the normal tick.
         private void ApplyMapDoorCommand(RegressionRun run, int tick)
