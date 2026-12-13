@@ -40,3 +40,28 @@ each, timeout 180 s and existing 15 s paused watchdog.
 Stop at any guard, clock, identity, evidence or payment failure.
 No permission for a new fixture, clock adoption, actual save change
 or production activation.
+
+## Both clients spent
+
+f78ed98, MVID 4cbc3c60-ccc5-4071-97ff-2f8005f0a9f7, SHA256
+98B1FDC1DD70FB5E43D54AF0A67EAC3D33EF2B96568A7A9CABDE189B18A04225.
+Use the 279 checks plus audit_b10_partial.py CAPTURE RESTORE --idle-payment.
+
+- 20261214_060700_380_2be923bb690245c6abac82aa682ed14b. Capture tick 379,
+  SHA256 A607738E66684BFEAAF240E10D2DDBF17A40235F504AA00B33218436A85074F6.
+  40/40, 160 joins, six selected references within .002505 Pa and
+  .00001398 Q. Eleven smoke units debited, four credited. 378 source
+  vs 240 represented ticks and 23/63 missed slots.
+- 20261214_060815_213_b2f8314371b74845a00bcca4402234bc. Same 42 nodes,
+  3311 history bytes, spin .9816843622. Before step one, full cell
+  2355 owed 5.505343350201354. After independent withdrawal to 250,
+  graph service paid five once. No repeat, .505343350201354 retained.
+  Restored one-shot .125/.03125 and five source ticks yielded
+  .28125/.109375 before other forcing, .2774239/.109375 at worker.
+  OpenFan, no observer, launch 384, sync 413, 23 ticks past the next
+  deadline. No pending transfer.
+
+The paused graph paid without any new step. No natural idle-frequency
+claim. Retain clock, UI, real removal and ordinary save restrictions.
+Independent review identified a later worker read of mutable target
+wind after the registry lock is released.

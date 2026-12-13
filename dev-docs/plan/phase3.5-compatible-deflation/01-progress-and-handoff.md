@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0175 restored ownership**
+**2026-12-14 · Phase B open · B10-0176 restored receipts**
 
 ## Current decision
 
-**Does the restored owner retain each queued input, rate cursor
-and settled payment before its first untraced update?**
-[286](phase-b-dynamic-topology/286-b10-restored-owners.md) joins
-the continuous registry to the input check and isolates the new
-graph payment path from advection.
+**Can an edit between launch and publication move, replace or drop
+the prior target-wind contribution?** [286](phase-b-dynamic-topology/286-b10-restored-owners.md)
+verified restored heat, moisture, idle payment and one observer-free
+step. The worker still reads the live target-wind registration.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use 286's two-client capture then restore budget. Require all
-   original joins and the new idle-payment receipt before credit.
-   Neither time nor persistence changes are approved for adoption.
+3. Bind the original target, blend and elapsed interval at launch.
+   Check same-tick moves, unregistration, repeated use and unchanged
+   results. Keep original-cell service after hardware removal separate.
 
 ## Gate snapshot
 
