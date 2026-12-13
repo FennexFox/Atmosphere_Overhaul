@@ -42,3 +42,29 @@ based on 255, timeout 180 s each.
 Stop on any mismatch, quarantine or timeout. No inference to a mid-cycle
 save, complete atmospheric state, a second save, exit safety or further
 gameplay.
+
+## Result
+
+Both launches spent on fcbdd58. MVID 5d875895-3083-469e-b1a0-8eb235cdf4a5,
+SHA-256 337E42472760FF1805CFB821B43333B1F11F6211611479206141259823A18CFE.
+Default and isolated RW1.7 builds passed with six and five warnings.
+
+- Capture 20261214_025733_872_4c3a34a21f1e4af09b2c1a7ccc5441bf. Selected R07
+  sparse and projected checks passed, physical tracer diagnostic only.
+  40 drains, 160 port receipts, 10 smoke taken, two accepted before save.
+  Tick 377, SHA-256 C7A772F84B78246BE7C4A5605AA88A3188278BFBB7AF0DDD3829933C8676CC9C.
+- Restore 20261214_025855_432_adee72755cbe44dcaa7390ca8da46695. Paused tick 377.
+  At 2355, packed 255 → 250 → 255 → 255. Paid five of 6.504956843118154
+  then zero. 1.504956843118154 still due. Other debts unaffected by
+  this operation. No graph-owned gives. Both clients closed.
+
+Use 255's inspectors plus `audit_b10_history.py CAPTURE --restore RESTORE`.
+Independent decoding found the identical 3,311 bytes on both sides.
+42 nodes, four grilles, directed fan chain, prior and current flows,
+amount references, concentration, spin .9816843622029628 and requested
+takes .6002278343351621, .955555037741032, 0 and .013595203458175179
+join the producer. Five decoder and corruption tests passed. Throttle
+and absolute node pressure have round-trip, not independent physical
+reference coverage. No resumed service credit. Zero elapsed game ticks
+and no regression run on load, no separate launch-counter receipt.
+A failed restore would quarantine the client, not undo Legacy load.

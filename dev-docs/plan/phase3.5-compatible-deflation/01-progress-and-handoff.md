@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0132 detached checkpoint verified**
+**2026-12-14 · Phase B open · B10-0133 paused history and payment verified**
 
 ## Current decision
 
-**Does the rebuilt game graph match the settled duct history?**
-[261](phase-b-dynamic-topology/261-b10-settled-history.md) passed detached
-reorder and next-response controls. A real load and released payment
-must preserve identical history before considering continued service.
+**Can a restored map perform the next ordinary cycle without a regression solver trace?**
+[261](phase-b-dynamic-topology/261-b10-settled-history.md) verified paused
+history, amounts, spin and one payment. The live graph has no gives
+after load. Outstanding balances still belong to the original cells.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,8 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow 261's two-client isolated budget. Stop at the first mismatch.
-   Retain the original-cell ledger and terminal pause. No policy adoption.
+3. Test exact same-hardware handoff of the original-cell balances,
+   including refusal and no replay. Check live command eligibility,
+   pause and producer boundaries before scheduling a new Native test.
+   No permission to change time or storage policy.
 
 ## Gate snapshot
 
@@ -57,8 +59,9 @@ boundaries, not a sequence of tasks. See the [design](00-master-plan.md),
   [reset accounting](phase-b-dynamic-topology/227-b10-reset-accounting.md)
   and 0098 [original-cell gas obligations](phase-b-dynamic-topology/228-b10-delivery-save.md).
   The [paused checkpoint](phase-b-dynamic-topology/255-b10-paused-delivery.md)
-  covers one restored receiver. Spin, take requests, graph rebuild,
-  in-flight saves and resumed service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
+  and [settled history](phase-b-dynamic-topology/261-b10-settled-history.md)
+  cover one restored receiver, spin, take requests and same-hardware
+  rebuild. In-flight saves and resumed service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
   collection and all-map save success before exit. See upstream
   [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
 
