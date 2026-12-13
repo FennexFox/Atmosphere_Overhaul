@@ -27,3 +27,11 @@ membership, schedule, collection or reference failure. No retry.
 Default and isolated builds, 31/31 managed regression groups and
 launcher checks (two valid, ten invalid) passed before launch.
 Three-room entry remains separate.
+
+f26e5cf, 20261214_023045_876_49fd9d9bea8448c58af4279dc5481082
+failed during bootstrap before any solve. The new replay check required
+a direct fixture classifier restricted to C scenarios. Include the
+exact passive R02 replay in that classifier, retaining the ordinary
+dispatch, base hash, component, clock and conflict checks. One new
+B2 launch with the same budget above after rebuilding, stop on failure.
+Closed the failed disposable client after checking path and save root.

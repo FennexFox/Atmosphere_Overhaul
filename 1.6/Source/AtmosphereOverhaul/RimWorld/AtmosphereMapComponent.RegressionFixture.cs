@@ -282,7 +282,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 // Only a provisional bootstrap classification. The full replay,
                 // conflict and idle-owner authorization runs in B07bPreparePacing.
-                bool b10Direct = ((B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect" && (fixtureScenario == "R10" || FixtureInactive || FixtureNoCoarse))
+                bool b10Direct = ((B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect" && (fixtureScenario == "R10" || FixtureInactive || FixtureNoCoarse || BoundedR02Replay))
                     || (B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectSky" && FixtureSky) || directJet) && solver == ExperimentalDuctSolverMode.RhsOnly
                     && b05.Kind == AffineRegressionProtocol.None && !b05.Tracer && !b05.Repeat;
                 string b10Schedule = B07bRequest("B10_SCHEDULE");
