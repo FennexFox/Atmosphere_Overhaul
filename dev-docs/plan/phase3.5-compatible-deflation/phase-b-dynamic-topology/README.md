@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can pressure work alone recover cadence? | [241](241-b10-bounded-service.md) | Delegated B lead and one instrumented ordinary replay. |
 | Can strict bounded stores survive powered edits? | [240](240-b10-bounded-powered.md) | R05–07 strict stores and queues passed, launch gaps remain |
 | Can the worker select without a trace? | [239](239-b10-dispatch.md) | Immutable dispatch and source-linked passive and powered checks |
 | Can bounded direct sustain B v4 cadence? | [238](238-b10-bounded-cadence.md) | 240/390 ticks without a hold, 240/240 at 47.90 TPS with a hold |

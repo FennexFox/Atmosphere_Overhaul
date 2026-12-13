@@ -1,17 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0110 three fixed powered passes**
+**2026-12-14 · Phase B open · B10-0111 bounded development lead**
 
 ## Current decision
 
-**Which barriers still separate the bounded backend from one playable build?**
-[240](phase-b-dynamic-topology/240-b10-bounded-powered.md) passed three
-fixed powered histories, including R06 without discards. Each covered
-240 nominal ticks but saw 354–396 source ticks. Do not adopt the hold.
+**Can reducing pressure work alone restore the ordinary clock?**
+[241](phase-b-dynamic-topology/241-b10-bounded-service.md) sets the
+single instrumented replay budget after [240](phase-b-dynamic-topology/240-b10-bounded-powered.md).
 
-Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
-sweeps) remains the integration candidate. It controlled
-the short vent history but missed cadence. No playable fix is admitted.
+Legacy still ships as the default. Under 0099 the isolated B lead is
+bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
+comparison control. No playable fix is admitted.
 The [review](05-playability-review.md) explains why recording flow later
 alone risks publishing a much larger reversal.
 
@@ -25,10 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline first. Challenge the lead alternative at entry and in a second
-   distinct layout. Separate cold service from recurring late work and
-   identify what still requires clock ownership. Preserve the controlled
-   proof and limits of [237](phase-b-dynamic-topology/237-b10-bounded-interior.md).
+3. Offline entry and independent fixture checks proceed in parallel.
+   Use 241 to distinguish service inside and outside the solve. Stop at
+   the first broken receipt. Preserve [237](phase-b-dynamic-topology/237-b10-bounded-interior.md).
 
 ## Gate snapshot
 

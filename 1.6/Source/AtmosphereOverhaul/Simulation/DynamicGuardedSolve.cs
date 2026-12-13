@@ -557,7 +557,7 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         var current=WindowInput(a,total,true,evaluate);
                         if(captureWindows)captured=Detach(current);
-                        solved=coupled.Run(current,epoch,lease,t,length,null,capture:captureWindows);
+                        solved=coupled.Run(current,epoch,lease,t,length,null,capture:captureWindows,timing:timing);
                         result.FactorBuilds=immediateFactorBuilds=coupled.Builds;
                         result.MicSteps+=coupled.LastSteps;
                         result.MicCapped+=coupled.LastCapped;

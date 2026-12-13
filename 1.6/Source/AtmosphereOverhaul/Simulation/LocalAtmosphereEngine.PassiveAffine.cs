@@ -468,9 +468,20 @@ namespace AtmosphereOverhaul.Simulation
                 bool measureImmediate=immediateTrace?.MeasureImmediate==true;
                 long started=measureImmediate ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
+                Action<int,long> interiorTiming=null;
+#if AO_B10_BOUNDED
+                if(bounded && immediateTrace?.MicTimingOnly==true)
+                {
+                    immediateTrace.Stage(10);
+                    interiorTiming=immediateTrace.Charge;
+                }
+#endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
-                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
+                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,interiorTiming,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded);
+#if AO_B10_BOUNDED
+                immediateTrace?.Stage(11);
+#endif
                 double solveMs=0;
                 if(measureImmediate)
                 {

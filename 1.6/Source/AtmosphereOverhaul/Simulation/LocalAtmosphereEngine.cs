@@ -222,20 +222,32 @@ namespace AtmosphereOverhaul.Simulation
                     settings.ExplosionUnroofedResidueDecay);
             }
 
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(4);
+#endif
             BeginScalarConservation();
             LimitScalarTraceToWalls(settings.TimeStep);
             AdvectScalar(Temperature, settings.TimeStep);
             AdvectScalar(Moisture, settings.TimeStep);
             AdvectScalar(Mist, settings.TimeStep);
             AdvectOxygen(settings.TimeStep, settings.OxygenPercent, settings.OutdoorOxygenRelaxation);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(5);
+#endif
             RestoreWindAfterScalarTransport();
             EndScalarConservation(settings);
             DiffuseScalar(Temperature, settings.TemperatureDiffusion, settings.ScalarDiffusionIterations);
             DiffuseScalar(Moisture, settings.MoistureDiffusion, settings.ScalarDiffusionIterations);
             DiffuseOxygen(settings.GasDiffusion, settings.GasDiffusionIterations, settings.OxygenPercent);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(6);
+#endif
             BeginPhaseChangeCapture();
             UpdateHumidityAndThermodynamics(settings);
             ClampThermodynamicFields(settings);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(7);
+#endif
             EndPhaseChangeCapture();
             }
         }

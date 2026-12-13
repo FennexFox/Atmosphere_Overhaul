@@ -2878,6 +2878,9 @@ namespace AtmosphereOverhaul.RimWorld
             simulationTask = Task.Factory.StartNew(() =>
             {
 #if AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+                micTrace?.Stage(0);
+#endif
                 if (micTrace != null) micTrace.MicTaskStart = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
                 try
@@ -2896,9 +2899,15 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         else
                         {
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(1);
+#endif
                             B07bAuditSources("prepared");
                             B07bAuditUse("ground", elapsedTicksForCycle, sunPowerForCycle);
                             engine.ApplyGroundEnergy(pendingTemperatureDeltas, pendingMoistureDeltas, settings, sunPowerForCycle);
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(2);
+#endif
                             B07bAuditSources("afterGround");
                             LocalForcing.BeforeStep(engine, preparedBeams, preparedBeamCount, pendingTemperatureDeltas, elapsedTicksForCycle);
                             B07bAuditSources("afterForcing");
@@ -2915,6 +2924,9 @@ namespace AtmosphereOverhaul.RimWorld
                             engine.B10CaptureSourceStage("afterMoisture");
                             engine.ApplyDivergenceDeltas(pendingDivergenceDeltas);
                             engine.B10CaptureSourceStage("afterOverwrite");
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(3);
+#endif
                             B07bAuditState("afterSources");
                             if (temporalPatchManager.Active)
                             {
@@ -2934,6 +2946,9 @@ namespace AtmosphereOverhaul.RimWorld
                             else
                             {
                                 engine.AdvanceProvisional(settings);
+#if AO_B10_BOUNDED
+                                micTrace?.Stage(8);
+#endif
                                 engine.B10CaptureSourceStage("afterProvisional");
                                 ApplyAirMoversUnsafe(settings, 1f);
                                 engine.B10CaptureSourceStage("afterMovers");
@@ -2984,6 +2999,9 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     }
 #if AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+                    micTrace?.Stage(13);
+#endif
                     if (micTrace != null) micTrace.MicTaskEnd = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
                 }

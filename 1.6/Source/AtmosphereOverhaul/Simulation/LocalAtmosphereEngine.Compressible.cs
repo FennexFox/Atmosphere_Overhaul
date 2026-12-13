@@ -216,6 +216,18 @@ namespace AtmosphereOverhaul.Simulation
             internal int MicLaunchTick, MicSyncTick;
             internal float MicSolverDt;
             internal long MicLaunch, MicTaskQueued, MicTaskStart, MicTaskEnd, MicSync;
+#if AO_B10_BOUNDED
+            // Worker-only, consumed after synchronization. One stamp per stage.
+            internal readonly long[] StageTicks=new long[14], StageBytes=new long[14], InteriorTicks=new long[6];
+            internal void Stage(int index)
+            {
+                if(!MicTimingOnly)return;
+                if(index==0)Array.Clear(InteriorTicks,0,InteriorTicks.Length);
+                StageTicks[index]=System.Diagnostics.Stopwatch.GetTimestamp();
+                StageBytes[index]=GC.GetAllocatedBytesForCurrentThread();
+            }
+            internal void Charge(int slot,long ticks) { InteriorTicks[slot]+=ticks; }
+#endif
 #endif
             internal string ImmediateWork;
 #if AO_B10_GMRES
@@ -238,6 +250,9 @@ namespace AtmosphereOverhaul.Simulation
             if (regressionTrace?.MeasureVentCost == true)
             {
                 regressionTrace.Gen0Start = GC.CollectionCount(0);
+#if AO_B10_BOUNDED
+                regressionTrace?.Stage(9);
+#endif
                 regressionTrace.SolveStart = System.Diagnostics.Stopwatch.GetTimestamp();
             }
 #endif
@@ -362,6 +377,9 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_GMRES || AO_B10_INTERIOR
             if (regressionTrace?.MeasureVentCost == true)
             {
+#if AO_B10_BOUNDED
+                regressionTrace?.Stage(12);
+#endif
                 regressionTrace.SolveTicks = System.Diagnostics.Stopwatch.GetTimestamp() - regressionTrace.SolveStart;
                 regressionTrace.Gen0DuringSolve = GC.CollectionCount(0) - regressionTrace.Gen0Start;
             }

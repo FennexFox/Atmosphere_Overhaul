@@ -1305,6 +1305,13 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERIOR
             if (r.InteriorMic)
             {
+#if AO_B10_BOUNDED
+                if(r.MicTimingOnly)
+                    sample=sample.Substring(0,sample.Length-1)+",\"workerStages\":{\"ticks\":["+
+                        string.Join(",",trace.StageTicks)+"],\"allocated\":["+string.Join(",",trace.StageBytes)+
+                        "],\"interior\":["+string.Join(",",trace.InteriorTicks)+"],\"heapBytes\":"+
+                        GC.GetTotalMemory(false).ToString(CultureInfo.InvariantCulture)+"}}";
+#endif
                 long solveEnd = trace.SolveStart + trace.SolveTicks;
                 B07bNeed(trace.MicLaunch > 0 && trace.MicLaunchTick == lastSynchronizedSimulationTick
                     && trace.MicSyncTick >= trace.MicLaunchTick && trace.MicSyncTick <= Find.TickManager.TicksGame

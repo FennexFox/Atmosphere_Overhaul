@@ -234,8 +234,9 @@ namespace AtmosphereOverhaul.Simulation
 
             internal Result Run(Input input, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
                 DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates, bool direct = false,
-                SeedPolicy entry = SeedPolicy.WorkingOnly, bool capture = false)
+                SeedPolicy entry = SeedPolicy.WorkingOnly, bool capture = false, Action<int,long> timing = null)
             {
+                long setup = TimingStamp(timing);
                 epoch.RequireCurrent(lease,input,topology);
                 Need(sweeps >= 1 && sweeps <= 4, "interior window length");
 #if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
@@ -281,7 +282,8 @@ namespace AtmosphereOverhaul.Simulation
                 bool same = priorResidual != null &&
                     priorPressure.AsSpan().SequenceEqual(input.Pressure) &&
                     priorFlow.AsSpan().SequenceEqual(input.InitialFlow);
-                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null,capture);
+                TimingMark(timing,setup,0);
+                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null,capture,timing);
                 if (priorPressure == null || priorPressure.Length != result.Pressure.Length)
                     priorPressure = new float[result.Pressure.Length];
                 Array.Copy(result.Pressure,priorPressure,priorPressure.Length);
@@ -296,8 +298,9 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false)
+        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false, Action<int,long> timing = null)
         {
+            long stamp = TimingStamp(timing);
             var result = new Result();
             if (capture) result.Cells = Array.ConvertAll(system.Rows,row => row[0]);
             var p = (float[])a.Pressure.Clone();
@@ -306,6 +309,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(flow.SequenceEqual(a.InitialFlow), "interior entry flow");
             if (diagnostics) result.InitialResidual = sharedResidual == null
                 ? InteriorResidual(a,p,flow,system.Exclude) : (double[])sharedResidual.Clone();
+            stamp = TimingMark(timing,stamp,1);
             for (int sweep = seed == 0 ? 1 : 0; sweep <= sweeps; sweep++)
             {
                 var frame = new Frame { ResidualGuardUsed = system.Skew };
@@ -313,14 +317,20 @@ namespace AtmosphereOverhaul.Simulation
                 if (sweep > 0)
                 {
                     Smooth(a,p,p,system.Exclude,0);
+                    stamp = TimingMark(timing,stamp,2);
                     Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                    stamp = TimingMark(timing,stamp,3);
                     Smooth(a,p,p,system.Exclude,1);
+                    stamp = TimingMark(timing,stamp,2);
                     Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                    stamp = TimingMark(timing,stamp,3);
                 }
                 Array.Copy(p,old,p.Length);
                 if (capture) frame.Before = Array.ConvertAll(result.Cells,c => (double)old[c]);
                 system.Correct(p,flow,frame,sweep == 0);
+                stamp = TimingMark(timing,stamp,4);
                 flow = Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                stamp = TimingMark(timing,stamp,3);
                 frame.Flow = flow;
                 if (system.Skew)
                 {
@@ -337,10 +347,12 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 if (capture) frame.After = Array.ConvertAll(result.Cells,c => (double)p[c]);
                 result.Frames.Add(frame);
+                stamp = TimingMark(timing,stamp,5);
             }
             result.Pressure = p;
             result.Flow = flow;
             if (diagnostics) result.FinalResidual = InteriorResidual(a,p,flow,system.Exclude);
+            TimingMark(timing,stamp,1);
             return result;
         }
 
