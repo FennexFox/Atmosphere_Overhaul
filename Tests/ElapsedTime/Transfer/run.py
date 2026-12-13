@@ -78,11 +78,17 @@ def main():
 </Project>""", encoding="utf-8")
         (folder / "DuctDeliveries.cs").write_bytes((HERE / "DuctDeliveries.cs").read_bytes())
         (folder / "DuctNetwork.cs").write_bytes((AO / "Simulation/DuctNetwork.cs").read_bytes())
+        bounded_migration = (AO / "Simulation/DuctNetwork.BoundedMigration.cs").read_text(encoding="utf-8-sig")
+        # Keep AO_B10_BOUNDED local to this linked source, so it cannot alter
+        # the legacy transfer extraction or the detached fixture stubs.
+        (folder / "DuctNetwork.BoundedMigration.cs").write_text(
+            "#define AO_B10_BOUNDED\n" + bounded_migration, encoding="utf-8")
         (folder / "Legacy.cs").write_text(
             "using System; using System.Collections.Generic; using AtmosphereOverhaul.Simulation;\n" +
             stubs + "partial class BoundaryTransfer {\n" +
             fields.replace(" : IExposable", "") + "}\n" + methods + "}\n", encoding="utf-8")
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
+        (folder / "SplitCases.cs").write_bytes((HERE / "SplitCases.cs").read_bytes())
         (folder / "Migration.cs").write_bytes((HERE / "Migration.cs").read_bytes())
         (folder / "SaveCases.cs").write_bytes((HERE / "SaveCases.cs").read_bytes())
         opened = (AO / "Simulation/LocalAtmosphereEngine.Dissipation.cs").read_text(encoding="utf-8-sig")

@@ -191,7 +191,7 @@ if ($SpeedProbe) {
 }
 $b10ImmediateBv4FanMode = ($B10ImmediateGmres -or $B10BoundedPowered) -and $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10ImmediateBv4FanVentRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0' -and $DuctSchedule -eq '0:1'
-$b10ImmediateBv4FanDuctRequest = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan' -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0' -and $DuctSchedule -eq '0:1,10:0,30:1'
+$b10ImmediateBv4FanDuctRequest = $b10ImmediateBv4FanMode -and $B10CycleFault -eq 'OrdinaryDirectFan' -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0' -and $DuctSchedule -eq '0:1,10:0,30:1'
 $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0,10:1,30:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
@@ -202,9 +202,10 @@ if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10Delivery -and
 }
 $b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or $b10ImmediateBv4FanRampRequest
 $b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
-if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request) -or
+if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or
+    ($b10ImmediateBv4FanDuctRequest -and $Fixture -ceq 'B')) -or
     $B10ImmediateGmres -or $B10PortFloor -or $SpeedProbe -or $CompletedMist)) {
-    throw 'Bounded powered selection requires one fixed 100% R05, R06 or R07 replay without floor or speed trials.'
+    throw 'Bounded powered selection requires one fixed 100% R05-R07 or stopped-fan B v4 R08 replay without floor or speed trials.'
 }
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -819,7 +820,8 @@ try {
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components).Count -ne 4 -or
-                                @($sample.components | Where-Object { ($_ -isnot [int] -and $_ -isnot [long]) -or $_ -ne 0 }).Count) {
+                                @($sample.components | Where-Object { $_ -isnot [int] -and $_ -isnot [long] }).Count -or
+                                ($sample.components -join ',') -cne $(if ($b10ImmediateBv4FanDuctRequest -and $i -ge 10 -and $i -lt 30) { '0,0,1,1' } else { '0,0,0,0' })) {
                                 throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
                             }
                             foreach ($counter in $interiorMicCounters.Keys) {

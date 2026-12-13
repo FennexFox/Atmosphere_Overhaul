@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace AtmosphereOverhaul.Simulation
 {
-        public sealed class DuctNetwork
+        public sealed partial class DuctNetwork
     {
 
         internal const double Area = 0.5;

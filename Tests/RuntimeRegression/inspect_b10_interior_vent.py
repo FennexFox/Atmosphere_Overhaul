@@ -104,10 +104,11 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
     }, "fixture")
 
 
-def sample_work(sample, cycle, *, bounded=False, port_rows=None, allow_bounded_mic=False):
+def sample_work(sample, cycle, *, bounded=False, port_rows=None, allow_bounded_mic=False,
+                expected_components=(0, 0, 0, 0)):
     schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
     expect(sample, {"cycle": cycle, "path": "CoupledRhsSor", "numericalSchedule": schedule,
-                    "generation": cycle, "components": [0] * 4, "seedPolicy": "WorkingOnly",
+                    "generation": cycle, "components": list(expected_components), "seedPolicy": "WorkingOnly",
                     "sweeps": 24, "windows": 7, "callbacks": 6, "coarseCorrections": 0, "coarseSkips": 0},
            f"sample {cycle}")
     need("portFloorMask" not in sample, "unexpected port-floor path")

@@ -380,7 +380,8 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(immediateTrace?.InteriorMic!=true ||
                     ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
                         : immediateTrace.ImmediateStoppedFan) && !immediateTrace.ImmediatePortFloor &&
-                     immediateTrace.ImmediateFault==null && net.ComponentCount==1 &&
+                     immediateTrace.ImmediateFault==null && (net.ComponentCount==1 ||
+                     (bounded && !powered.Active && immediateTrace.ImmediateStoppedFan && net.ComponentCount==2)) &&
                      dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),
                     "interior fan observer mismatch");
 #endif

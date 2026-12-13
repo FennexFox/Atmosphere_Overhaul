@@ -76,6 +76,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [244](phase-b-dynamic-topology/244-b10-bounded-transport.md) records two bounded evidence gaps. Four-port gas uptake and R14-C full input capture do not authorize production activation.
 
+[245](phase-b-dynamic-topology/245-b10-bounded-split.md) limits the split trial to retained, settled hardware. Existing reset and original-cell obligations remain.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

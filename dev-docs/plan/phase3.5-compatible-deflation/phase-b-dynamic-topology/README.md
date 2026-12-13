@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a stopped-fan split retain surviving state? | [245](245-b10-bounded-split.md) | Staged single-node migration, R08 and unported source check. |
 | Can a queued transfer prove grid acceptance? | [244](244-b10-bounded-transport.md) | R07 bridge witness and separate full R14-C capture budgets. |
 | Can full guards cost less? | [243](243-b10-bounded-stores.md) | Detached entries, actual projected stores and bounded scratch reuse. |
 | Can a different branch geometry pass? | [242](242-b10-independent-layout.md) | Independent v5 preparation, vent and powered replay budget. |

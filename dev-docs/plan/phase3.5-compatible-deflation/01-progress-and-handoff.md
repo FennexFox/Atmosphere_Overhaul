@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0114 grid acceptance and frozen stiffness**
+**2026-12-14 · Phase B open · B10-0115 retained split owners**
 
 ## Current decision
 
-**Can a settled split preserve surviving hardware and accepted gas?**
-[244](phase-b-dynamic-topology/244-b10-bounded-transport.md) measured
-12 withdrawals, seven credits and about five retained units. Its full
-R14-C comparison passed offline. No independent idle discharge, save
-or bounded Native stiffness credit.
+**Does the bounded R08 edit preserve the graph and its deliveries?**
+[245](phase-b-dynamic-topology/245-b10-bounded-split.md) defines the
+staged cut and rejoin. [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
+retains idle-payment and stiffness limits.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Verify a staged split/rejoin with unchanged device identities offline.
-   Reject unsafe ownership before publication. Keep the existing dirty
-   fan restriction outside the isolated stopped-fan case.
+3. After source-linked preflight, run the single 245 observation. Inspect
+   original pressure and stored references separately. No general dirty
+   fan handoff, time or persistence adoption.
 
 ## Gate snapshot
 

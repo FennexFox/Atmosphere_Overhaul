@@ -11,7 +11,7 @@ from inspect_b10_immediate_r08 import bathroom_balance
 from inspect_b10_immediate_vent import BATH, SELECTED, need, obj, rows
 
 
-def inspect(root, *, bounded=False):
+def inspect(root, *, bounded=False, split=False):
     result = root / 'result'
     run = obj(result/'run.json')
     cfg = obj(root/'launcher.json')
@@ -21,7 +21,10 @@ def inspect(root, *, bounded=False):
     if bounded:
         need(run.get('b10Schedule') == schedule and run['status'] == 'completed' and n == 40
              and not ramp and run['pressureIterations'] == 24, 'completed bounded powered run')
-    need(cfg['b10Schedule'] == schedule and (cfg['fanSchedule'] == '0:100' or (ramp and n == 40)) and
+    if split:
+        need(bounded and cfg['fanSchedule'] == '0:0' and cfg['ductSchedule'] == '0:1,10:0,30:1'
+             and cfg['grilleSchedule'] == '0:1' and cfg['doorSchedule'] == '0:0', 'bounded R08')
+    need(cfg['b10Schedule'] == schedule and (split or cfg['fanSchedule'] == '0:100' or (ramp and n == 40)) and
          cfg['ventSchedule'] == '0:0' and cfg['fixture'] == 'B' and n in (18, 40), 'powered run')
     trajectory = [r for r in rows(result/'trajectory.csv') if r['region'] == 'bathroom']
     need([int(r['cycle']) for r in trajectory] == list(range(n+1)), 'bathroom coverage')
@@ -120,5 +123,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--bounded', action='store_true')
+    parser.add_argument('--split', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.root, bounded=args.bounded), indent=2, allow_nan=False))
+    print(json.dumps(inspect(args.root, bounded=args.bounded, split=args.split), indent=2, allow_nan=False))

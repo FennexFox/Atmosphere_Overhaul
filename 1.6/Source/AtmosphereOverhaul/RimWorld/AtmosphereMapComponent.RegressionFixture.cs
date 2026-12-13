@@ -874,7 +874,7 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.ApplyPendingDuctGasIfIdle();
             return !gasManager.HasPendingDuctGas;
         }
-        private void ApplyFixtureTopologyCommands(int completed)
+        private void ApplyFixtureTopologyCommands(int completed, ref bool splitCommandIssued)
         {
             if (autoFixture == null || !autoFixture.Partitioned) return;
             bool door = fixtureDoorSchedule.OpenAt(completed), grille = fixtureGrilleSchedule.OpenAt(completed), connected = fixtureDuctSchedule.OpenAt(completed);
@@ -898,12 +898,22 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (gasManager.HasRunningTask || gasManager.HasPendingDuctGas) throw new InvalidOperationException("Cannot change duct with pending gas batch.");
                     var pos = FixturePosition(autoFixture.SplitDuct);
+#if AO_B10_BOUNDED
+                    var staged = b10InteriorMic ? StageFixtureSplit(completed, connected) : null;
+                    splitCommandIssued = staged != null;
+#endif
                     if (connected) SpawnFixtureThing(DefDatabase<ThingDef>.GetNamed("AO_VentDuct"), pos);
                     else pos.GetThingList(map).Single(t => t.Spawned && t.def.defName == "AO_VentDuct").Destroy(DestroyMode.Vanish);
                     if (!ductTopologyDirty) throw new InvalidOperationException("Duct edit did not invalidate topology.");
                     fixtureDuctConnected = connected;
-                    RefreshCachedMapDataUnsafe(); RebuildDuctNetwork(); engine.EnsureAirMoverConnectivity();
-                    if (b10Immediate && (ReferenceEquals(fixtureFanNetwork, ductNetwork) || ductTopologyDirty))
+                    RefreshCachedMapDataUnsafe();
+#if AO_B10_BOUNDED
+                    if (staged != null) PublishFixtureSplit(staged);
+                    else
+#endif
+                        RebuildDuctNetwork();
+                    engine.EnsureAirMoverConnectivity();
+                    if ((b10Immediate || b10InteriorMic) && (ReferenceEquals(fixtureFanNetwork, ductNetwork) || ductTopologyDirty))
                         throw new InvalidOperationException("Immediate duct transition retained a stale network.");
                     fixtureFanNetwork = ductNetwork;
                 }
