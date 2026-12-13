@@ -44,6 +44,12 @@ nearest rounding on powered starts and retains the local solve for investigation
 choice between a block and a complete scalar sweep in detached tests.
 Direct factor resource limits still prevent integration.
 
+[232](phase-b-dynamic-topology/232-b10-interior-krylov.md) tests linear
+storage using PCG. The owner separately requests a matched comparison of
+full Immediate, direct interior plus exterior SOR and localized Immediate
+plus exterior SOR including large interiors and strong boundary coupling.
+The technical selection remains delegated.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

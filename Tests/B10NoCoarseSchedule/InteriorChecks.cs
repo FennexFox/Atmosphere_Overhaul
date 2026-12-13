@@ -11,7 +11,11 @@ internal static class InteriorChecks
         Check(Fixture(), "connected beta-zero", checkFactor: true);
         Check(Fixture(disconnected: true, mixedBeta: true), "disconnected mixed beta");
         Check(Fixture(portOnly: true), "port-only correction");
-        Check(Fixture(width: 250, height: 250), "resource rejection", rejection: "interior factor budget");
+        var roof = Fixture(width: 250, height: 250);
+        int[] cells = Enumerable.Range(0,roof.Mask.Length).Where(c => roof.Mask[c] > 0).ToArray();
+        var index = Enumerable.Repeat(-1,roof.Mask.Length).ToArray();
+        for (int i = 0; i < cells.Length; i++) index[cells[i]] = i;
+        Reject(() => new InteriorFactor(roof,cells,index), "interior factor budget");
         Rounding();
         Console.WriteLine("Interior checks passed");
         return 0;

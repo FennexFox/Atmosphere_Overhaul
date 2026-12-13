@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0101 rounded interior**
+**2026-12-13 · Phase B open · B10-0102 local Krylov comparison**
 
 ## Current decision
 
-**Can a bounded-memory interior correction retain accuracy and cadence?**
-[231](phase-b-dynamic-topology/231-b10-rounded-interior.md) passed 47
-frozen starts, both R14-C slices and two feedback branches. The forced
-historical probe failed. Large connected roofs exceed sparse factor
-limits, and seven rebuilt managed windows already cost about 105–110 ms.
+**Does localizing Immediate preserve both reference accuracy and cost?**
+[232](phase-b-dynamic-topology/232-b10-interior-krylov.md) removes direct
+fill for a separate PCG comparison. Its large-roof cost remains open. The
+owner requested matched full Immediate, direct interior with exterior SOR
+and localized Immediate with exterior SOR. No method selected.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,10 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline only, test a linear-storage coupled correction on all selected
-   rows including connected roofs. Keep strict store guards and fixed
-   failure controls. Reject material regressions. Address measured repeated
-   setup and validation costs before Native work. Preserve the
+3. Offline only, compare all three on the same archived starts including
+   powered and failed controls. Challenge changing coefficients, a large roof
+   and strong exterior coupling. Count actual work, storage and allocations
+   with the same timing boundaries. Reject material regressions. Preserve
    [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures),
    operator identity, admission, recovery and transport obligations.
 

@@ -37,6 +37,7 @@ internal static class ChangedEpochReplay
         var epoch = new DynamicOperatorEpoch();
         var summaries = new List<object>();
         Block.Input previous = null;
+        var cache = new Block.InteriorCache();
         int guardedSweeps = 0, staleRejections = 0, unobservedRejections = 0, evaluations = 0;
         int? rejectedAt = null;
         string rejection = null;
@@ -69,7 +70,7 @@ internal static class ChangedEpochReplay
                 void RequireRejection(string cause)
                 {
                     int beforeEvaluations = evaluations;
-                    try { Block.SolveInteriorWindow(input, epoch, priorLease, topology, count); }
+                    try { Block.SolveInteriorWindow(input, epoch, priorLease, topology, count, cache: cache); }
                     catch (InvalidOperationException error) when (error.Message == "DynamicOperatorEpoch: " + cause)
                     {
                         Require(evaluations == beforeEvaluations && BitwiseEqual(input.Pressure, beforePressure) &&
@@ -96,9 +97,10 @@ internal static class ChangedEpochReplay
 
                 long started = Stopwatch.GetTimestamp(), beforeBytes = GC.GetAllocatedBytesForCurrentThread();
                 var coordinates = new List<bool>();
-                var result = Block.SolveInteriorWindow(input, epoch, epoch.Current, topology, count, coordinates);
+                var result = Block.SolveInteriorWindow(input, epoch, epoch.Current, topology, count, coordinates, cache);
                 long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
                 double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                Require(cache.Builds == epoch.Current.Version, "interior factor build count");
                 Require(BitwiseEqual(input.Pressure, beforePressure) && BitwiseEqual(input.InitialFlow, beforeFlow),
                         "interior changed detached inputs");
                 var exact = new double[flow.Length];

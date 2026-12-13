@@ -6,6 +6,7 @@
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);AO_B10_GMRES;AO_B10_PCG_COMPARE</DefineConstants>
+    <DefineConstants Condition="'$(B10StructureTrial)' == 'true'">$(DefineConstants);AO_B10_STRUCTURE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Cases.cs" />
@@ -17,6 +18,7 @@
     <Compile Include="VentPackedSweep.cs" />
     <Compile Include="VentRepair.cs" />
     <Compile Include="InteriorFactor.cs" />
+    <Compile Include="InteriorKrylov.cs" />
     <Compile Include="InteriorChecks.cs" />
     <Compile Include="InteriorReplay.cs" />
     <Compile Include="SeedReplay.cs" />

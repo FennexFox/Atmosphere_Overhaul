@@ -7,18 +7,16 @@ using System.Text.Json;
 
 namespace AtmosphereOverhaul.Simulation;
 
-// Detached fixed-operator experiment. Eliminate nonport beta-zero grid rows,
-// then solve a Schur complement on distinct port cells. No new coarse basis.
+// Local preconditioned correction. The raw operator still owns the residual and flow.
 internal static partial class GuardedPortBlock
 {
     private sealed class InteriorSystem
     {
-        private readonly Input a;
-        private readonly int[] grid, ports, portSlot, gridSlot;
-        private readonly double[][] lift;
-        private readonly double[,] schur;
+        private Input a;
+        private readonly int[] grid, ports, portSlot;
         private readonly double[] gridRhs, portRhs;
-        internal readonly InteriorFactor Sparse;
+        internal readonly InteriorKrylov Sparse;
+        internal int Capped;
         internal readonly int[] Exclude;
         internal readonly int[][] Rows;
         internal readonly bool Skew;
@@ -41,23 +39,19 @@ internal static partial class GuardedPortBlock
                     high == (seed == 4000), "R01 seed authority");
             }
             if (a.CoarseGroups != null) BuildCoarse(a, Skew); // Validate the original partition and pivots.
-            int size = a.Pressure.Length;
             var cells = new List<int>();
-            gridSlot = new int[size];
-            Array.Fill(gridSlot, -1);
             Exclude = (int[])portSlot.Clone();
             for (int z = 1; z < a.Height-1; z++)
             for (int x = 1; x < a.Width-1; x++)
             {
                 int c = z*a.Width+x;
                 if (portSlot[c] >= 0 || a.Mask[c] <= 0 || a.Beta[c] != 0) continue;
-                Exclude[c] = gridSlot[c] = cells.Count;
+                Exclude[c] = cells.Count;
                 cells.Add(c);
             }
             grid = cells.ToArray();
             int m = ports.Length;
-            Need((long)m*grid.Length <= MaxPorts*(long)MaxCells, "interior column budget");
-            Sparse = new InteriorFactor(a,grid,gridSlot);
+            Sparse = new InteriorKrylov(a,grid,ports);
             Rows = grid.Concat(ports).Select(c => new[] {c}).ToArray();
             gradient = new double[Rows.Length];
             diagonal = Rows.Select(row => (double)Diag(a,row[0])).ToArray();
@@ -67,42 +61,26 @@ internal static partial class GuardedPortBlock
             Need(diagonal.All(d => Finite(d) && d > 0), "interior coordinate curvature");
             gridRhs = new double[grid.Length];
             portRhs = new double[m];
-            lift = new double[m][];
-            var block = new double[m,m];
-            for (int j = 0; j < m; j++)
-            {
-                int c = ports[j];
-                var col = new double[grid.Length];
-                block[j,j] = Diag(a,c);
-                for (int k = 0; k < 4; k++)
-                {
-                    int nb = Neighbour(c,a.Width,k);
-                    if (gridSlot[nb] >= 0) col[gridSlot[nb]] += Face(a,c,k);
-                    if (portSlot[nb] >= 0) block[j,portSlot[nb]] -= Face(a,c,k);
-                }
-                Sparse.Solve(col);
-                lift[j] = col;
-            }
-            for (int g = 0; g < a.Ports.Length; g++)
-            for (int h = 0; h < a.Ports.Length; h++)
-                block[portSlot[a.Ports[g]],portSlot[a.Ports[h]]] += a.Y[g,h];
-            for (int i = 0; i < m; i++)
-            for (int j = 0; j < m; j++)
-                block[i,j] -= FromGrid(ports[i],lift[j]);
-            // The represented equation and residual always retain raw Y.
-            SymmetricPreconditioner(block);
-            schur = CheckedPortFactor(block);
         }
 
-        private double FromGrid(int c, double[] x)
+        internal void Rebind(Input input)
         {
-            double sum = 0;
-            for (int k = 0; k < 4; k++)
+            // The lease covers coefficients, response and layout. Pressure,
+            // flow, callback and per-call options remain the caller's inputs.
+            RequireAffineResourceBudget(input);
+            Need(input.Sweeps > 0 && input.Sweeps <= 64 && !input.AllowCertifiedExtendedBacktrack &&
+                input.InitialFlow != null && input.InitialFlow.Length == input.Ports.Length,
+                "interior window options");
+            RequireAffineSeed(input,false);
+            for (int z = 0; z < input.Height; z++)
+            for (int x = 0; x < input.Width; x++)
             {
-                int j = gridSlot[Neighbour(c,a.Width,k)];
-                if (j >= 0) sum += Face(a,c,k)*x[j];
+                int c = z*input.Width+x;
+                if (z == 0 || z == input.Height-1 || x == 0 || x == input.Width-1 || input.Mask[c] <= 0)
+                    Need(input.Pressure[c] == 0, "nonzero fixed cell");
             }
-            return sum;
+            a = input;
+            CoordinateSweeps.Clear();
         }
 
         private double ResidualAt(int c, float[] p)
@@ -167,14 +145,8 @@ internal static partial class GuardedPortBlock
             for (int g = 0; g < a.Ports.Length; g++) portRhs[portSlot[a.Ports[g]]] -= flow[g];
             Array.Copy(gridRhs,gradient,grid.Length);
             Array.Copy(portRhs,0,gradient,grid.Length,ports.Length);
-            Sparse.Solve(gridRhs);
-            for (int j = 0; j < ports.Length; j++) portRhs[j] += FromGrid(ports[j],gridRhs);
-            var delta = SolveFactor(schur,portRhs);
-            for (int j = 0; j < ports.Length; j++)
-            {
-                portRhs[j] = delta[j];
-                for (int i = 0; i < grid.Length; i++) gridRhs[i] += delta[j]*lift[j][i];
-            }
+            Sparse.Solve(gridRhs,portRhs);
+            if (!Sparse.Converged) Capped++;
             bool coordinate = !Skew && !initial && CoordinateRegime(p);
             CoordinateSweeps.Add(coordinate);
             if (coordinate) { Coordinate(p,frame); return; }
@@ -183,17 +155,35 @@ internal static partial class GuardedPortBlock
         }
     }
 
-    internal static Result SolveInteriorWindow(Input a, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
-        DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates = null)
+    internal sealed class InteriorCache
     {
-        epoch.RequireCurrent(lease,a,topology);
-        Need(sweeps >= 1 && sweeps <= 4, "interior window length");
-        var system = new InteriorSystem(a);
-        var result = InteriorSweeps(a,system,sweeps,true);
-        epoch.RequireCurrent(lease,a,topology);
-        if (coordinates != null) coordinates.AddRange(system.CoordinateSweeps);
-        return result;
+        private DynamicOperatorEpoch.Lease installed;
+        private InteriorSystem system;
+        internal int Builds { get; private set; }
+
+        internal Result Run(Input input, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
+            DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates)
+        {
+            epoch.RequireCurrent(lease,input,topology);
+            Need(sweeps >= 1 && sweeps <= 4, "interior window length");
+            if (!ReferenceEquals(lease,installed))
+            {
+                system = new InteriorSystem(input);
+                installed = lease;
+                Builds++;
+            }
+            else system.Rebind(input);
+            var result = InteriorSweeps(input,system,sweeps,true);
+            epoch.RequireCurrent(lease,input,topology);
+            if (coordinates != null) coordinates.AddRange(system.CoordinateSweeps);
+            return result;
+        }
     }
+
+    internal static Result SolveInteriorWindow(Input a, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
+        DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates = null,
+        InteriorCache cache = null)
+        => (cache ?? new InteriorCache()).Run(a,epoch,lease,topology,sweeps,coordinates);
 
     private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0)
     {
@@ -265,7 +255,7 @@ internal static partial class GuardedPortBlock
             result.Flow.All(f => Math.Abs(f)/a.FPerQ <= terminalQ), "interior terminal flow");
         var ports = a.Ports.Distinct().Count();
         var work = new { sweeps = a.Sweeps, interiorRows = system.Rows.Length - ports,
-            ports, factorNonzeros = system.Sparse.Nonzeros, factorWork = system.Sparse.Work };
+            ports, steps = system.Sparse.Steps, reuses = system.Sparse.Reuses, capped = system.Capped, factorNonzeros = system.Sparse.Nonzeros, factorWork = system.Sparse.Work };
         return new Trial(result.Pressure,result.Flow,frames,work);
     }
 
