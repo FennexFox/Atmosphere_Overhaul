@@ -9,11 +9,6 @@ namespace AtmosphereOverhaul.Simulation
         private DuctPreparationIdentity dynamicPreparation;
         private DuctPreparationIdentity.Lease dynamicPreparationLease;
         private DuctPreparationIdentity.Receipt dynamicPreparationReceipt;
-#if AO_B10_BOUNDED
-        // Only the full authenticated changing-projection proof can issue this
-        // one-shot capability for the exact Record receipt.
-        private DuctPreparationIdentity.Receipt epochTransportReceipt;
-#endif
 
         internal enum AffineBackend { Existing = 0, BoundedInterior = 1 }
 
@@ -322,15 +317,7 @@ namespace AtmosphereOverhaul.Simulation
             AffineDispatch dispatch;
             try { dispatch=RequireAffineDispatch(); }
             catch { AbandonDynamicPreparation(); throw; }
-#if AO_B10_BOUNDED
-            var continuation=epochTransportReceipt;
-            epochTransportReceipt=null;
-            if(continuation!=null)
-                PreparationNeed(dispatch?.Projection==true && ReferenceEquals(continuation,dynamicPreparationReceipt),
-                    "changed epoch transport receipt");
-            else
-#endif
-                PreparationNeed(dispatch==null || !dispatch.Projection, "B06 projection must not Finish");
+            PreparationNeed(dispatch==null || !dispatch.Projection, "B06 projection must not Finish");
             // No identity work on untouched Legacy / fixed-operator paths.
             if (dynamicPreparationLease == null)
             {
@@ -352,9 +339,6 @@ namespace AtmosphereOverhaul.Simulation
 
         private void AbandonDynamicPreparation()
         {
-#if AO_B10_BOUNDED
-            epochTransportReceipt=null;
-#endif
             if (dynamicPreparationLease != null) dynamicPreparation.Reject(dynamicPreparationLease);
             dynamicPreparationLease = null;
             dynamicPreparationReceipt = null;

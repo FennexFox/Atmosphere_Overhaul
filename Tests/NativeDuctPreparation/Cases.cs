@@ -605,20 +605,6 @@ namespace AtmosphereOverhaul.Simulation
             B06Requested=true;
             Check(Prepare(n),"B06 prepare"); Check(AcquireDynamicPreparation(n)==3,"B06 generation");
             Record(n); Reject(()=>ConsumeDynamicFinish(n),"B06 projection must not Finish");
-#if AO_B10_BOUNDED
-            var old=dynamicPreparationReceipt;
-            AbandonDynamicPreparation();
-            Check(Prepare(n),"epoch prepare"); AcquireDynamicPreparation(n); Record(n);
-            epochTransportReceipt=old;
-            Reject(()=>ConsumeDynamicFinish(n),"changed epoch transport receipt");
-            Check(epochTransportReceipt==null,"stale permission retained");
-            AbandonDynamicPreparation();
-            Check(Prepare(n),"fresh epoch prepare"); AcquireDynamicPreparation(n); Record(n);
-            epochTransportReceipt=dynamicPreparationReceipt;
-            Finish(n);
-            Check(epochTransportReceipt==null,"consumed permission retained");
-            Reject(()=>ConsumeDynamicFinish(n),"B06 projection must not Finish");
-#endif
             AbandonDynamicPreparation(); B06Requested=false;
             ConsumeDynamicFinish(n);
         }

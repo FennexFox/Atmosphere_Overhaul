@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0161 guarded Finish continuation**
+**2026-12-14 · Phase B open · B10-0161 verified epoch transport**
 
 ## Current decision
 
-**Does the changed operator reach accepted transport?** The first
-[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) client
-matched the projection but stopped at a second Finish guard. No gas
-was pending. The corrected guard requires the identical one-shot
-receipt and retains the historical rejection.
+**Can the map reject out-of-budget supports before draining sources?**
+[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) now ties six
+live coefficient changes to one accepted transport step in the
+controlled C case. Ordinary opt-in checks the grid and grille caps
+early, but counts aggregate groups and cells only in the worker.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the fresh 0161 budget in 274, no retry on the earlier state.
-   Stop on any mismatch. Inspect the exact projection and transport
-   before credit. Keep timing and save adoption reserved.
+3. Establish a geometry-based preflight bound on the existing map
+   domain before the source drain. Exercise overflows and changed
+   geometry without invoking a solver or touching player data.
+   Keep runtime operator checks and 0097/0098. Time and save policy
+   remain owner decisions.
 
 ## Gate snapshot
 

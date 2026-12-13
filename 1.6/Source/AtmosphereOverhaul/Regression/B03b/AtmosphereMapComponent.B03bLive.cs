@@ -70,14 +70,6 @@ namespace AtmosphereOverhaul.RimWorld
                 B03bLiveNeed(LiveRequest(flag) == "0", "conflicting flag " + flag);
             B03bLiveNeed(!SimulationRunning && !gasManager.HasRunningTask && !gasManager.HasPendingDuctGas
                 && !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling, "unsettled replay");
-#if AO_B10_BOUNDED
-            if (!string.IsNullOrEmpty(LiveRequest("B10_EPOCH_TRANSPORT")))
-            {
-                B03bLiveNeed(affine && !candidate && LiveRequest("B10_SCHEDULE") == "BoundedInterior" &&
-                    LiveRequest("B10_EPOCH_TRANSPORT") == "1" && !B03bTransportRequested, "invalid epoch continuation");
-                engine.ArmB06EpochTransport();
-            }
-#endif
             B03bTransportCheckRequest(candidate);
             b03bLiveDirectory = directory;
             b03bLiveOwned = true;

@@ -70,3 +70,34 @@ B10-0161 has one new isolated client on a fresh copy with this guard
 change. Same pinned 1/1600, exact Normal six-tick start, four seed
 and 24 candidate sweeps, one step at most, same 274 checks and stops.
 Estimate 50–90 s from 0160. Timeout 180 s. No other trial.
+
+## Verified continuation
+
+f3f9f19, MVID bc920b3c-6a0d-4641-9b61-028c463aed9f, SHA256
+90B453B116974A0C5030F2CF15C6640790AB375DB1C24668854C505D874435E0,
+20261214_045138_493_6b2e5e7e015a47afafdb86fb3b7d0872. One client spent.
+PASS_CONTROLLED_BOUNDED_LIVE_EPOCH_TRANSPORT. The independent
+review also byte-compared both normalized 42 MB witnesses. Six
+represented X changes at 4/8/12/16/20/23, seven fresh factors.
+Compiled Choke and independent references passed. Terminal residual
+RMS/max .000004016/.000168783 Pa. The imposed-control FAIL and
+historical literal shift NOT RUN remain.
+
+- Ports 2578/2585 retained +/−.0075868373129384225 Q from stored
+  Record through Finish, queued step and synchronized readout.
+  Signed standard volumes +/−.0015173674851982216 m³. Maximum
+  modeled cell fraction .01537553. One key, no chains, mixing pivot
+  .0015183675 and raw advection error ≤7.11e−15. One step consumed,
+  eight .5 amounts installed, nothing pending. Zero concentration
+  fields. No nonempty species claim.
+- 58,946 active cells. Max gauge 519.364 Pa, min absolute 1480.636 Pa.
+  Field 3.989–21.595 °C. Three active cells exceeded 50 m/s with peak
+  82.68049 at 5843. Only the corridor exceeded 50 in the observed
+  regions. Frozen 120 cap passed. Keep the warning and all 29 limits.
+  Launch 6, sync 66. No cadence credit or general atmospheric source
+  ledger. This was the historical pilot receiver, not normal map opt-in.
+
+The one-shot C# entry, exception to projection stop, temporary
+launcher and associated launch-only tests were retired back to
+851bcf3 after verification. Keep the 0161 revision for attribution
+and the independent inspectors for replay. No further budget.

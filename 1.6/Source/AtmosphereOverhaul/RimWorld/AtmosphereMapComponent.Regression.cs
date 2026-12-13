@@ -1857,7 +1857,6 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
                 if (B07bRequest("B06_PROJECTION") == "v1" && B07bRequest("B10_SCHEDULE") == "BoundedInterior")
                     b.Append(",\"b10Schedule\":\"BoundedInterior\"");
-                if (r.Engine.B06EpochTransport) b.Append(",\"b10EpochTransport\":true");
 #endif
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
