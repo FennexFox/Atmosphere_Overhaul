@@ -30,3 +30,22 @@ Check full cell 2355, withdraw five smoke units independently,
 verify one payment, no duplicate and retained fractional balance.
 Stop on ownership, safety, reference, command, drain, saturation or
 receipt failure. No save, resumption or unchanged retry.
+
+## One client spent
+
+6b92f18 Release, MVID 908bb191-2095-4b2f-8329-5e1f12c606d2,
+`20261214_061751_575_c788203e5d4a4c0399d371c852b11cf8`.
+After independent review the preflight checked the installed tick
+and save hooks and refused additional payable balances. The powered
+inspector and bounded delivery auditor passed. 40/40, 160 joins,
+six projected/reference checks (max 0.002505 Pa, 0.00001398 Q).
+Tracer is diagnostic. 23/63 nominal slots missed with instrumentation.
+
+During ordinary transport 11 smoke units were taken and four credited.
+At sync tick 379 we observed 4→3 registered grilles, 42659 unspawned,
+old graph retired and detached, zero old gives, unused take
+0.30703600630120487 unchanged. Map 0 cell 2355 held
+5.50534335050131 due. Packed words 255→250→255→255, five paid once,
+0.5053433505013096 still due. The three other amounts were below one.
+No following launch. This does not establish successor migration,
+resumption, settlement of the remainder or general editing safety.

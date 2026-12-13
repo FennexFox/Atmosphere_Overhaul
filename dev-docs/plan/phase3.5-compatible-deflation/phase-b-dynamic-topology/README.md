@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can a detached map pay after actual removal? | [288](288-b10-retired-grille.md) | Managed payment and single terminal budget. |
+| Can a detached map pay after actual removal? | [288](288-b10-retired-grille.md) | At sync 40 after de-spawn, 5 paid once, 0.50534335 due. No successor. |
 | Can a source edit redirect accepted target wind? | [287](287-b10-wind-owner.md) | Consume an ordered worker snapshot once. Preserve already-flushed velocity. |
 | Can the restored owner pay before the next step? | [286](286-b10-restored-owners.md) | Test graph payment without advection and the restored rate cursor. |
 | Can a new mask or idle donor discard earlier input? | [285](285-b10-settled-inputs.md) | Refuse blocked one-shots intact. Settled graph service pays representable balances once in linked tests. |

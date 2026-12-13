@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0178 settled removal**
+**2026-12-14 · Phase B open · B10-0178 terminal payment verified**
 
 ## Current decision
 
-**Can the original cell receive an outstanding give after the
-hardware is gone and before any new simulation?**
-[288](phase-b-dynamic-topology/288-b10-retired-grille.md) covers the
-detached map after the [intact graph](phase-b-dynamic-topology/286-b10-restored-owners.md).
+**Does the live map issuer preserve strict R06 stored results when
+the inside grille changes in flight?** [240](phase-b-dynamic-topology/240-b10-bounded-powered.md)
+used fixture dispatch, [284](phase-b-dynamic-topology/284-b10-inflight-grille.md)
+covered outside commands and [288](phase-b-dynamic-topology/288-b10-retired-grille.md)
+proved terminal payment after removal.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Spend only the documented terminal R07Release budget. Inspect
-   withdrawal, identity and original-cell acceptance after final sync.
-   Stop on any mismatch. No successor graph, resumption or save.
+3. Reuse the in-flight command witness on the inside port under
+   FullFan. Keep the unheld ordinary clock, closed-flow and selected
+   stored-state gates. Bound execution before launching.
 
 ## Gate snapshot
 
