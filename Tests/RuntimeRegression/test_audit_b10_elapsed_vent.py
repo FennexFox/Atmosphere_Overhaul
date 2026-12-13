@@ -1,11 +1,13 @@
 """Synthetic controls for elapsed vent service and published-state comparison."""
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from audit_b10_elapsed_vent import (
-    Arm, CELLS, DEADLINES, IDENTITY, PORTS, VentService, compare, flow_summary, load, observations, parse_service,
+    Arm, CELLS, CONSTRUCTED_ROOF, DAMAGE_PROBES, DAMAGE_SETTINGS, DEADLINES, Damage, IDENTITY, PORTS, VentService,
+    compare, expected_damage_layout, flow_summary, load, observations, parse_service, validate_damage,
 )
 from audit_b10_frame_clock import Cycle
 
@@ -31,8 +33,10 @@ def arm(*, bounded):
         for port in PORTS:
             state[f"flow.{port}.standardVolumeFlow"] = 1. if i else 0.
         states.append(state)
-    clock = dict(identity={field: "same" for field in IDENTITY}, cycles={}, due={})
-    return Arm(clock, cycles, [1, *(c.sync_tick for c in cycles)], states, tuple(edges), states[0])
+    clock = dict(identity={field: "same" for field in IDENTITY}, cycles={}, due={}, clock=dict(stopwatchFrequency=1000),
+                 allCompletedFrames=dict(frames=20), renderEnqueuedFrames=dict(frames=18))
+    return Arm(clock, cycles, [1, *(c.sync_tick for c in cycles)], states, tuple(edges), states[0],
+               damage=Damage({}, {}, {}, {}))
 
 
 def observation_tables(ticks, edges):
@@ -57,6 +61,50 @@ def observation_tables(ticks, edges):
             tables["flows"].append(dict(
                 **ids, port=port, x=cell % 250, z=cell // 250, standardVolumeFlow=0.5))
     return tables
+
+
+def structural_fixture():
+    shape, roofs = expected_damage_layout()
+    end = 240
+    settings = {key: "1" for key in DAMAGE_SETTINGS}
+    settings.update(windDamageCheckIntervalTicks="30", windDamageChunkMin="0.2", windDamageChunkMax="0.5")
+    events = []
+
+    def event(tick, kind, cell, thing=0, definition="", **fields):
+        return dict(tick=str(tick), kind=kind, cellIndex=str(cell), x=str(cell % 250), z=str(cell // 250),
+                    thingId=str(thing), defName=definition, **{
+                        **dict(oldHp="-1", newHp="-1", oldSpawned="", newSpawned="", oldDestroyed="", newDestroyed="",
+                               oldDoorOpen="", newDoorOpen="", oldRoof="", newRoof=""),
+                        **fields})
+
+    for thing, (cell, definition) in enumerate(sorted(shape), 1):
+        events.append(event(6, "building_initial", cell, thing, definition, newHp="100",
+                            newSpawned="1", newDestroyed="0", newDoorOpen="0" if definition == "Door" else ""))
+    for cell in sorted(roofs):
+        events.append(event(6, "roof_initial", cell, newRoof=CONSTRUCTED_ROOF))
+    wall = next(row for row in events if row["defName"] == "Wall")
+    cell, thing = int(wall["cellIndex"]), int(wall["thingId"])
+    events.extend((
+        event(65, "building_change", cell, thing, "Wall", oldHp="100", newHp="70", oldSpawned="1",
+              newSpawned="1", oldDestroyed="0", newDestroyed="0"),
+        event(70, "roof_change", min(roofs), oldRoof=CONSTRUCTED_ROOF),
+        event(80, "building_change", cell, thing, "Wall", oldHp="70", newHp="0", oldSpawned="1", newSpawned="0",
+              oldDestroyed="0", newDestroyed="1"),
+    ))
+    meta = dict(**settings, schema="ao.b10-play-damage.v1", completed="1", fixture="B", geometryVersion="4",
+                originX="89", originZ="4", startTick="6", endTick=str(end), trackedBuildings=str(len(shape)),
+                trackedConstructedRoofsAtStart=str(len(roofs)), observedTicks=str(end - 6), recordedChanges=str(len(events)),
+                droppedChanges="0", probeSemantics=DAMAGE_PROBES)
+    ticks = []
+    for tick in range(7, end + 1):
+        lost = 100 if tick >= 80 else 30 if tick >= 65 else 0
+        row = dict(tick=tick, trackedBuildings=len(shape), liveBuildings=len(shape) - (tick >= 80),
+                   destroyedBuildings=int(tick >= 80), hpRemaining=100 * len(shape) - lost, hpLost=lost,
+                   buildingChanges=int(tick in (65, 80)), destructionChanges=int(tick == 80), doorChanges=0,
+                   wallLoadProbeCount=92, wallLoadMax=0, wallLoadMean=0, trackedRoofsRemaining=len(roofs) - (tick >= 70),
+                   roofChanges=int(tick == 70), roofRiskProbeCount=len(roofs), roofRiskMax=0, roofRiskMean=0)
+        ticks.append({k: str(v) for k, v in row.items()})
+    return meta, ticks, events, end + 1
 
 
 class ElapsedVentTests(unittest.TestCase):
@@ -107,6 +155,10 @@ class ElapsedVentTests(unittest.TestCase):
         self.assertEqual(window["published"]["cycles"], 37)
         self.assertEqual(window["published"]["sourceTicks"], 234)
         self.assertEqual(window["published"]["representedTicks"], 222)
+        self.assertEqual(report["legacy"]["frames"]["renderEnqueuedFrames"]["frames"], 18)
+        common = report["commonOpenIntervals"]["servicedAndPublished"]
+        self.assertEqual((common["firstTick"], common["lastTick"], common["ticks"]), (77, 185, 109))
+        self.assertEqual(common["bounded"]["insideBFlowQ"]["maxAbs"], 1.)
 
     def test_same_build_and_opt_in_are_required(self):
         old, new = arm(bounded=False), arm(bounded=True)
@@ -117,6 +169,47 @@ class ElapsedVentTests(unittest.TestCase):
         with (patch("audit_b10_elapsed_vent.obj", return_value={"b10FrameClock": True}),
               self.assertRaisesRegex(ValueError, "explicit elapsed vent")):
             load(Path("archived"), bounded=True)
+
+    def test_damage_replays_actual_state_and_independent_probe_coverage(self):
+        valid = validate_damage(*structural_fixture())
+        self.assertEqual((len(valid.initial_buildings), len(valid.initial_roofs)), (131, 189))
+        report = valid.report
+        self.assertEqual(report["initialHp"], 13100)
+        self.assertEqual(report["eventTotals"], dict(buildingChanges=2, destructionChanges=1, doorChanges=0,
+                                                     roofChanges=1, hpDecrease=100))
+        self.assertEqual(report["observed"]["final"]["hpRemaining"], 13000)
+        self.assertEqual(report["observed"]["final"]["trackedRoofsRemaining"], 188)
+        self.assertEqual(report["throughMatchedWindow"]["probes"]["roofRisk"]["count"]["max"], 189)
+        self.assertEqual(report["throughMatchedWindow"]["probes"]["roofRisk"]["peakReadout"], 0)
+
+    def test_damage_rejects_missing_or_inconsistent_observations(self):
+        fixture = structural_fixture()
+        for name, section, line, field, value, error in (
+            ("drops", 0, 0, "droppedChanges", "1", "droppedChanges"),
+            ("settings", 0, 0, "roofWindDamage", "0", "roofWindDamage"),
+            ("bad HP total", 1, 20, "hpRemaining", "1", "event counts"),
+            ("bad clock", 1, 2, "tick", "240", "tick coverage"),
+            ("missing probe", 1, 20, "wallLoadMax", "1", "probe bounds"),
+            ("bad old HP", 2, -1, "oldHp", "69", "building event continuity"),
+            ("unknown ID", 2, -1, "thingId", "9999", "building event continuity"),
+            ("bad old roof", 2, -2, "oldRoof", "RoofRockThick", "roof event continuity"),
+            ("wrong position", 2, 0, "cellIndex", "2347", "event tick or cell"),
+            ("duplicate ID", 2, 1, "thingId", "1", "initial building receipt"),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, error):
+                meta, ticks, events, end = deepcopy(fixture)
+                parts = [meta, ticks, events]
+                row = parts[section] if section == 0 else parts[section][line]
+                row[field] = value
+                validate_damage(meta, ticks, events, end)
+
+    def test_pair_requires_matching_structure_and_settings(self):
+        for attribute in ("initial_buildings", "initial_roofs", "settings"):
+            old, new = arm(bounded=False), arm(bounded=True)
+            getattr(new.damage, attribute)[1] = "different"
+            with (self.subTest(attribute=attribute), patch("audit_b10_elapsed_vent.load", side_effect=[old, new]),
+                  self.assertRaisesRegex(ValueError, "unmatched initial structure")):
+                compare(Path("legacy"), Path("bounded"))
 
     def test_flow_reversals_use_publications_and_keep_zero_crossing_distinct(self):
         a = arm(bounded=False)

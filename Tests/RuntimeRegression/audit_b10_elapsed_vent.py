@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 import json
+import math
 from pathlib import Path
 
 from audit_b10_frame_clock import audit as audit_clock
@@ -27,6 +28,37 @@ PORTS = {"inside": 2346, "outside": 2355, "insideA": 4846, "insideB": 7346}
 CELLS = dict(ductRoom=35, A=35, B=15, bathroom=15)
 IDENTITY = ("revision", "gameVersion", "assemblyMvid", "assemblySha256", "baseSaveSha256", "mapId", "timeSpeed")
 PHASES = ("closedBeforeOpen", "open", "closedAfterOpen")
+DAMAGE_PROBES = "Nonnegative manager readouts only. Zero does not establish a recent check or eligible member."
+DAMAGE_TICK_FIELDS = (
+    "tick", "trackedBuildings", "liveBuildings", "destroyedBuildings", "hpRemaining", "hpLost", "buildingChanges",
+    "destructionChanges", "doorChanges", "wallLoadProbeCount", "wallLoadMax", "wallLoadMean",
+    "trackedRoofsRemaining", "roofChanges", "roofRiskProbeCount", "roofRiskMax", "roofRiskMean",
+)
+DAMAGE_CHANGE_FIELDS = (
+    "tick", "kind", "cellIndex", "x", "z", "thingId", "defName", "oldHp", "newHp",
+    "oldSpawned", "newSpawned", "oldDestroyed", "newDestroyed", "oldDoorOpen", "newDoorOpen", "oldRoof", "newRoof",
+)
+DAMAGE_SETTINGS = (
+    "windDamageEnabled", "windDamageCheckIntervalTicks", "windDamageMinCapacity", "windDamageStormStartSweeps",
+    "windDamageShareBeta", "windDamageDoorShare", "windDamageCapacityExponent", "windDamageChunkMin",
+    "windDamageChunkMax", "windDamageRatePerHour", "windDamageGustLoad", "windDamageGustFactor",
+    "windDamageGlancingFactor", "windDamageBaseSpeed", "windDamageSpeedPerHitPoint", "windDamageWallPressureScale",
+    "wallWindScale", "wallPressureScale", "windDamageMaxEventsPerCheck", "windDamageRoofsEnabled",
+    "roofWindDamage", "roofPressureDamage", "roofWindScale", "roofPressureScale", "windDamageRoofRatingSpeed",
+    "windDamageRoofUnderCoefficient", "windDamageRoofEdgeCoefficient", "windDamageRoofCornerCoefficient",
+    "windDamageRoofMinSupport", "windDamageRoofDeadLoadPa", "windDamageRoofRatePerHour", "windDamageRoofPressureScale",
+    "windDamageRoofGustFactor", "windDamageMaxRoofEventsPerCheck",
+)
+CONSTRUCTED_ROOF = "RoofConstructed"
+DAMAGE_EVENT_COUNTS = ("buildingChanges", "destructionChanges", "doorChanges", "roofChanges", "hpDecrease")
+
+
+@dataclass(frozen=True)
+class Damage:
+    initial_buildings: dict
+    initial_roofs: dict
+    settings: dict
+    report: dict
 
 
 @dataclass(frozen=True)
@@ -46,6 +78,7 @@ class Arm:
     services: tuple
     initial: dict
     work: dict | None = None
+    damage: Damage | None = None
 
 
 def parse_service(stream, cycles):
@@ -145,6 +178,193 @@ def bounded_work(result, run, cycles, ticks, states, frequency):
                 queueDrain=drain, referenceAgreement="NOT_RUN_TIMING_ONLY")
 
 
+def expected_damage_layout():
+    """Reconstruct the B-v4 floor, walls and devices at the pinned origin."""
+    def rectangle(x, z, w, h):
+        return {(i, j) for i in range(x, x + w) for j in range(z, z + h)}
+
+    def cell(x, z):
+        return (4 + z) * 250 + 89 + x
+
+    air = (rectangle(3, 3, 7, 5) | rectangle(3, 13, 7, 5) | rectangle(3, 23, 3, 5)
+           | rectangle(7, 23, 3, 5) | {(6, 25)})
+    walls = {(x + dx, z + dz) for x, z in air for dx in (-1, 0, 1) for dz in (-1, 0, 1)} - air
+    ducts = ({(x, 5) for x in range(8, 15)} | {(13, z) for z in range(6, 26)}
+             | {(x, z) for x in range(8, 13) for z in (15, 25)})
+    buildings = {(cell(x, z), "Door" if (x, z) == (2, 5) else "Wall") for x, z in walls}
+    buildings.update((cell(x, z), "AO_VentDuct") for x, z in ducts)
+    buildings.update((port, "AO_FloorVentGrille") for port in PORTS.values())
+    buildings.update(((cell(6, 25), "Vent"), (cell(15, 5), "AO_DuctFan")))
+    return buildings, {cell(x, z) for x, z in air | walls}
+
+
+def checked_int(value, label):
+    return unsigned_fields((value,), 1, label)[0]
+
+
+def damage_settings(meta):
+    toggles = ("windDamageEnabled", "windDamageRoofsEnabled", "roofWindDamage", "roofPressureDamage")
+    counters = ("windDamageCheckIntervalTicks", "windDamageStormStartSweeps",
+                "windDamageMaxEventsPerCheck", "windDamageMaxRoofEventsPerCheck")
+    settings = {k: float(meta[k]) for k in DAMAGE_SETTINGS if k not in (*toggles, *counters)}
+    need(all(math.isfinite(v) and v >= 0 for v in settings.values())
+         and 0 < settings["windDamageChunkMin"] <= settings["windDamageChunkMax"] <= 1
+         and all(settings[k] > 0 for k in ("wallWindScale", "wallPressureScale", "roofWindScale", "roofPressureScale",
+                                           "windDamageRatePerHour", "windDamageRoofRatePerHour")),
+         "damage settings domain")
+    for k in counters:
+        settings[k] = checked_int(meta[k], k)
+        need(settings[k] > 0, f"damage setting {k} must be active")
+    for k in toggles:
+        need(meta[k] == "1", f"damage setting {k} must be enabled")
+        settings[k] = True
+    return settings
+
+
+def building_state(row, prefix):
+    hp = checked_int(row[prefix + "Hp"], "building HP")
+    spawned, destroyed, door = (row[prefix + suffix] for suffix in ("Spawned", "Destroyed", "DoorOpen"))
+    need(spawned in ("0", "1") and destroyed in ("0", "1")
+         and (door in ("0", "1") if row["defName"] == "Door" else door == "")
+         and (destroyed == "0" or (hp == 0 and spawned == "0")), "building observation state")
+    return hp, spawned, destroyed, door
+
+
+def damage_probe(row, prefix, tracked):
+    count = checked_int(row[prefix + "ProbeCount"], f"{prefix} probe count")
+    maximum, mean = (float(row[prefix + k]) for k in ("Max", "Mean"))
+    need(count <= tracked and math.isfinite(maximum) and math.isfinite(mean) and min(maximum, mean) >= 0
+         and (count > 0 or maximum == mean == 0)
+         and (mean <= maximum or math.isclose(mean, maximum, rel_tol=1e-5))
+         and (maximum <= count * mean or math.isclose(maximum, count * mean, rel_tol=1e-5)),
+         f"{prefix} probe bounds")
+    return dict(count=count, max=maximum, mean=mean)
+
+
+def validate_damage(meta, ticks, changes_rows, final_sync_tick):
+    shape, expected_roofs = expected_damage_layout()
+    end = final_sync_tick - 1
+    expected = dict(schema="ao.b10-play-damage.v1", completed="1", fixture="B", geometryVersion="4",
+                    originX="89", originZ="4", startTick=str(FIRST_TICK), endTick=str(end),
+                    trackedBuildings=str(len(shape)), trackedConstructedRoofsAtStart=str(len(expected_roofs)),
+                    observedTicks=str(end - FIRST_TICK), recordedChanges=str(len(changes_rows)),
+                    droppedChanges="0", probeSemantics=DAMAGE_PROBES)
+    need(set(meta) == set(expected).union(DAMAGE_SETTINGS), "damage metadata keys")
+    expect(meta, expected, "damage metadata")
+    settings = damage_settings(meta)
+    need(LAST_TICK <= end and len(ticks) <= 2048 and len(changes_rows) <= 4096
+         and [int(row["tick"]) for row in ticks] == list(range(FIRST_TICK + 1, end + 1)), "damage tick coverage")
+    buildings, roofs, events = {}, {}, defaultdict(list)
+    prior_tick = FIRST_TICK
+    for row in changes_rows:
+        tick, cell, x, z, thing = (checked_int(row[k], k) for k in ("tick", "cellIndex", "x", "z", "thingId"))
+        need(prior_tick <= tick <= end and x < 250 and z < 250 and cell == z * 250 + x, "damage event tick or cell")
+        prior_tick = tick
+        kind, definition = row["kind"], row["defName"]
+        initial = kind in ("building_initial", "roof_initial")
+        need(initial == (tick == FIRST_TICK), "damage initial and subsequent tick separation")
+        if kind in ("building_initial", "building_change"):
+            need(thing > 0 and (cell, definition) in shape and row["oldRoof"] == row["newRoof"] == "",
+                 "damage building identity")
+            if initial:
+                need(thing not in buildings and row["oldHp"] == "-1"
+                     and all(row[k] == "" for k in ("oldSpawned", "oldDestroyed", "oldDoorOpen")),
+                     "damage initial building receipt")
+                state = building_state(row, "new")
+                need(state[0] > 0 and state[1:] == ("1", "0", "0" if definition == "Door" else ""),
+                     "damage initial building HP or state")
+                buildings[thing] = (cell, definition, state)
+        elif kind in ("roof_initial", "roof_change"):
+            need(thing == 0 and definition == "" and cell in expected_roofs
+                 and row["oldHp"] == row["newHp"] == "-1"
+                 and all(row[k] == "" for k in ("oldSpawned", "newSpawned", "oldDestroyed", "newDestroyed",
+                                               "oldDoorOpen", "newDoorOpen")), "damage roof identity")
+            if initial:
+                need(cell not in roofs and row["oldRoof"] == "" and row["newRoof"] == CONSTRUCTED_ROOF,
+                     "damage initial constructed roof receipt")
+                roofs[cell] = row["newRoof"]
+        else:
+            raise ValueError("unknown damage event kind")
+        if not initial:
+            events[tick].append(row)
+    need(len(buildings) == len(shape) and {(cell, definition) for cell, definition, _ in buildings.values()} == shape
+         and set(roofs) == expected_roofs, "damage initial structure coverage")
+    initial_buildings, initial_roofs = buildings.copy(), roofs.copy()
+    initial_hp = sum(s[0] for _, _, s in buildings.values())
+    totals = Counter()
+    measured = []
+    for row in ticks:
+        tick = int(row["tick"])
+        changed, roof_cells = set(), set()
+        deltas = Counter()
+        for event in events[tick]:
+            cell = int(event["cellIndex"])
+            if event["kind"] == "building_change":
+                thing = int(event["thingId"])
+                old, new = building_state(event, "old"), building_state(event, "new")
+                state = (cell, event["defName"], old)
+                need(thing not in changed and buildings.get(thing) == state and old != new
+                     and (old[2] == "0" or new[2] == "1"), "building event continuity")
+                buildings[thing] = (*state[:2], new)
+                changed.add(thing)
+                deltas["destructionChanges"] += old[2] != new[2]
+                deltas["doorChanges"] += old[3] != new[3]
+                deltas["hpDecrease"] += max(0, old[0] - new[0])
+            else:
+                new_roof = event["newRoof"]
+                need(cell not in roof_cells and roofs.get(cell) == event["oldRoof"] != new_roof
+                     and new_roof in ("", CONSTRUCTED_ROOF, "RoofRockThin", "RoofRockThick"), "roof event continuity")
+                roofs[cell] = new_roof
+                roof_cells.add(cell)
+        deltas.update(buildingChanges=len(changed), roofChanges=len(roof_cells))
+        actual = dict(trackedBuildings=len(buildings), liveBuildings=sum(s[1] == "1" for _, _, s in buildings.values()),
+                      destroyedBuildings=sum(s[2] == "1" for _, _, s in buildings.values()),
+                      hpRemaining=sum(s[0] for _, _, s in buildings.values()),
+                      hpLost=sum(max(0, initial_buildings[thing][2][0] - s[0])
+                                 for thing, (_, _, s) in buildings.items()),
+                      trackedRoofsRemaining=sum(roof == CONSTRUCTED_ROOF for roof in roofs.values()),
+                      **{k: deltas[k] for k in ("buildingChanges", "destructionChanges", "doorChanges", "roofChanges")})
+        need(all(checked_int(row[k], k) == v for k, v in actual.items()), f"damage event counts or state at tick {tick}")
+        totals.update(deltas)
+        measured.append(dict(tick=tick, **actual, hpDecrease=deltas["hpDecrease"],
+                             wallLoad=damage_probe(row, "wallLoad", len(buildings)),
+                             roofRisk=damage_probe(row, "roofRisk", len(roofs))))
+
+    def summarize(selection):
+        return dict(firstTick=selection[0]["tick"], lastTick=selection[-1]["tick"], ticks=len(selection),
+                    final=selection[-1], peakHpLost=max(s["hpLost"] for s in selection),
+                    smallestRoofsRemaining=min(s["trackedRoofsRemaining"] for s in selection),
+                    eventTotals={k: sum(s[k] for s in selection) for k in DAMAGE_EVENT_COUNTS},
+                    probes={k: dict(count=nearest_ranks(s[k]["count"] for s in selection),
+                                    peakReadout=max(s[k]["max"] for s in selection),
+                                    peakMeanReadout=max(s[k]["mean"] for s in selection))
+                            for k in ("wallLoad", "roofRisk")})
+
+    report = dict(initialTick=FIRST_TICK, initialHp=initial_hp, initialBuildingTypes=dict(Counter(d for _, d, _ in buildings.values())),
+                  trackedConstructedRoofs=len(initial_roofs), settings=settings, droppedChanges=0,
+                  observed=summarize(measured),
+                  throughMatchedWindow=summarize([s for s in measured if s["tick"] <= LAST_TICK]),
+                  eventTotals={k: totals[k] for k in DAMAGE_EVENT_COUNTS},
+                  events=[row for row in changes_rows if int(row["tick"]) > FIRST_TICK],
+                  probeLimits=DAMAGE_PROBES + " The sampled counters do not identify the cause of an HP or roof change.")
+    return Damage(initial_buildings, initial_roofs, settings, report)
+
+
+def audit_damage(result, final_sync_tick):
+    def table(suffix, header):
+        with (result / f"b10-play-damage-{suffix}.csv").open(encoding="utf-8-sig", newline="") as stream:
+            parsed = list(csv_rows(stream, header))
+        need(all(len(row) == len(header) for row in parsed), f"damage {suffix} row width")
+        return parsed
+
+    raw_meta = table("meta", ("key", "value"))
+    meta = dict(raw_meta)
+    need(len(raw_meta) == len(meta), "duplicate damage metadata")
+    ticks = [dict(zip(DAMAGE_TICK_FIELDS, row, strict=True)) for row in table("ticks", DAMAGE_TICK_FIELDS)]
+    events = [dict(zip(DAMAGE_CHANGE_FIELDS, row, strict=True)) for row in table("changes", DAMAGE_CHANGE_FIELDS)]
+    return validate_damage(meta, ticks, events, final_sync_tick)
+
+
 def load(root, *, bounded):
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
@@ -166,7 +386,7 @@ def load(root, *, bounded):
     need(ticks[0] <= FIRST_TICK and ticks[-1] >= LAST_TICK, "full matched elapsed tick coverage")
     states, initial = observations(result, ticks, services)
     work = bounded_work(result, run, cycles, ticks, states, clock["clock"]["stopwatchFrequency"]) if bounded else None
-    return Arm(clock, cycles, ticks, states, services, initial, work)
+    return Arm(clock, cycles, ticks, states, services, initial, work, audit_damage(result, run["endTick"]))
 
 
 def published_phase(arm, cycle):
@@ -244,6 +464,8 @@ def arm_report(arm, root, matches, cycle_column):
                            requestedToObservedTicks=observed_tick - edge.requested_tick)
     return dict(root=root.name, identity=arm.clock["identity"], ventService=edges,
                 fullRunClock=arm.clock["cycles"], fullRunDue=arm.clock["due"], pressureWork=arm.work,
+                frames={k: arm.clock[k] for k in ("allCompletedFrames", "renderEnqueuedFrames")},
+                stopwatchFrequency=arm.clock["clock"]["stopwatchFrequency"], damage=arm.damage.report,
                 matchedWindow=dict(
                     launched=cycle_work(within_launch), published=cycle_work(through_sync),
                     seedOnlyTicks=published.count(0), firstTickSample=states[0], lastTickSample=states[-1],
@@ -262,14 +484,30 @@ def arm_report(arm, root, matches, cycle_column):
                 ))
 
 
+def open_interval_report(matched, legacy, bounded):
+    if not matched:
+        return dict(firstTick=None, lastTick=None, ticks=0, legacy=None, bounded=None)
+    report = dict(firstTick=matched[0][0], lastTick=matched[-1][0], ticks=len(matched))
+    need(report["lastTick"] - report["firstTick"] + 1 == report["ticks"], "noncontiguous common open interval")
+    for arm, column, name in ((legacy, 1, "legacy"), (bounded, 2, "bounded")):
+        published = [match[column] for match in matched]
+        report[name] = dict(insideBFlowQ=flow_summary(arm, "insideB", published),
+                            roomBMinTempC=min(arm.states[c]["region.B.minTempC"] for c in published))
+    return report
+
+
 def compare(legacy_root, bounded_root):
     legacy, bounded = load(legacy_root, bounded=False), load(bounded_root, bounded=True)
     need(all(legacy.clock["identity"][field] == bounded.clock["identity"][field] for field in IDENTITY)
          and legacy.initial == bounded.initial, "unmatched B-v4 build, prepared save, clocks or seed observations")
+    need(legacy.damage.initial_buildings == bounded.damage.initial_buildings
+         and legacy.damage.initial_roofs == bounded.damage.initial_roofs and legacy.damage.settings == bounded.damage.settings,
+         "unmatched initial structure IDs, HP, roofs or damage settings")
     matched = list(matched_ticks(legacy.ticks, bounded.ticks, FIRST_TICK, LAST_TICK))
     phase_groups = {phase: [] for phase in (*PHASES, "differentPublishedVentPhase")}
     command_pairs = Counter()
     published_pairs = Counter()
+    both_serviced_open, both_serviced_and_published_open = [], []
     inputs = {c.launch_tick: c for c in bounded.cycles if c.sync_tick <= LAST_TICK}
     aligned = []
     for a in legacy.cycles:
@@ -286,6 +524,10 @@ def compare(legacy_root, bounded_root):
         command_pairs[commands] += 1
         published_pairs[published] += 1
         phase_groups[published[0] if published[0] == published[1] else "differentPublishedVentPhase"].append(match)
+        if commands == ("open", "open"):
+            both_serviced_open.append(match)
+            if published == ("open", "open"):
+                both_serviced_and_published_open.append(match)
 
     def phase_counts(pairs):
         return [dict(legacy=a, bounded=b, ticks=count) for (a, b), count in sorted(pairs.items())]
@@ -305,6 +547,9 @@ def compare(legacy_root, bounded_root):
             byPublishedVentPhase={phase: changes(group, legacy.states, bounded.states, compare_vent=phase == "open")
                                   for phase, group in phase_groups.items()},
         ),
+        commonOpenIntervals=dict(serviced=open_interval_report(both_serviced_open, legacy, bounded),
+                                 published=open_interval_report(phase_groups["open"], legacy, bounded),
+                                 servicedAndPublished=open_interval_report(both_serviced_and_published_open, legacy, bounded)),
         sharedLaunchSlots=aligned,
     )
 
