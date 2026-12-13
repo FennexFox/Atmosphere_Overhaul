@@ -108,6 +108,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [260](phase-b-dynamic-topology/260-b10-bounded-map.md) separates map selection and transport ownership from regression observers under 0099. Isolated opt-in only, no default or save change.
 
+[261](phase-b-dynamic-topology/261-b10-settled-history.md) tests exact settled duct history in the disposable 255 protocol. No ordinary storage change.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

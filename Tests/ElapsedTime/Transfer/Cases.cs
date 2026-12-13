@@ -153,6 +153,7 @@ partial class BoundaryTransfer
         var check=new BoundaryTransfer();
         check.CheckLine();
         check.CheckLayers();
+        check.CheckBoundedHistory();
         CheckBoundedQueue();
         SplitCases.Run();
         new Mask().Run();

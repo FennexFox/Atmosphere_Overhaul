@@ -82,7 +82,7 @@ def main():
         (folder / "DuctNetwork.cs").write_bytes((AO / "Simulation/DuctNetwork.cs").read_bytes())
         # Keep AO_B10_BOUNDED local to the linked sources, so it cannot alter
         # the legacy transfer extraction or the detached fixture stubs.
-        for name in ("DuctNetwork.BoundedMigration.cs", "BoundedDuctCycle.cs"):
+        for name in ("DuctNetwork.BoundedMigration.cs", "DuctNetwork.BoundedCheckpoint.cs", "BoundedDuctCycle.cs"):
             source = (AO / "Simulation" / name).read_text(encoding="utf-8-sig")
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         (folder / "Legacy.cs").write_text(
@@ -93,6 +93,7 @@ def main():
         (folder / "SplitCases.cs").write_bytes((HERE / "SplitCases.cs").read_bytes())
         (folder / "Migration.cs").write_bytes((HERE / "Migration.cs").read_bytes())
         (folder / "QueueCases.cs").write_bytes((HERE / "QueueCases.cs").read_bytes())
+        (folder / "CheckpointCases.cs").write_bytes((HERE / "CheckpointCases.cs").read_bytes())
         (folder / "SaveCases.cs").write_bytes((HERE / "SaveCases.cs").read_bytes())
         opened = (AO / "Simulation/LocalAtmosphereEngine.Dissipation.cs").read_text(encoding="utf-8-sig")
         engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")

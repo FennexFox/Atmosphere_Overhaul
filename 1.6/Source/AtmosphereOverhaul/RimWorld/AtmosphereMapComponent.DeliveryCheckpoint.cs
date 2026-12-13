@@ -41,7 +41,8 @@ namespace AtmosphereOverhaul.RimWorld
 
         private const int CheckpointCell = 2355;
         private const string CheckpointTag = "aoDuctDelivery";
-        private string checkpointLoaded, checkpointPayload;
+        private const string HistoryTag = "aoDuctHistory";
+        private string checkpointLoaded, checkpointPayload, checkpointHistory;
         private bool checkpointPending, checkpointWriting;
         private int checkpointTick, checkpointRead, checkpointWrote;
         private uint checkpointPacked;
@@ -52,6 +53,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && (B07bRequest("B10_SAVE") == "Restore" || B07bRequest("B10_SAVE") == "Capture"))
             {
                 Scribe_Values.Look(ref checkpointLoaded, CheckpointTag);
+                Scribe_Values.Look(ref checkpointHistory, HistoryTag);
                 checkpointRead++;
             }
             if (Scribe.mode == LoadSaveMode.Saving && checkpointWriting)
@@ -59,6 +61,8 @@ namespace AtmosphereOverhaul.RimWorld
                 CheckDeliverySnapshot();
                 string data = checkpointPayload;
                 Scribe_Values.Look(ref data, CheckpointTag);
+                string history = checkpointHistory;
+                Scribe_Values.Look(ref history, HistoryTag);
                 checkpointWrote++;
             }
         }
@@ -79,7 +83,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 EnterTerminalCheckpoint();
                 CheckDeliveryOwner();
-                B07bNeed(checkpointLoaded == null && boundedDeliveryLedger == null && regressionOwner == this
+                B07bNeed(checkpointLoaded == null && checkpointHistory == null && boundedDeliveryLedger == null && regressionOwner == this
                     && b10Delivery != null && b10DeliveryMode == "R07Bridge" && b07bSynced == 40
                     && ductNetwork == fixtureFanNetwork && gasManager.Ducts == ductNetwork && !ductTopologyDirty
                     && !ductNetwork.Prepared && ductNetwork.Grilles[1].Port == CheckpointCell, "checkpoint collection");
@@ -94,6 +98,7 @@ namespace AtmosphereOverhaul.RimWorld
                     == checkpointPayload, "checkpoint encoding");
                 checkpointTick = Find.TickManager.TicksGame;
                 checkpointPacked = map.gasGrid.GetDirect(CheckpointCell);
+                checkpointHistory = ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true);
                 checkpointPending = true;
             }
         }
@@ -103,7 +108,9 @@ namespace AtmosphereOverhaul.RimWorld
             CheckDeliveryOwner();
             B07bNeed(Find.TickManager.Paused && Find.TickManager.TicksGame == checkpointTick && regressionRun == null
                 && map.gasGrid.GetDirect(CheckpointCell) == checkpointPacked && !ductNetwork.Prepared
-                && ductNetwork.GasGiveCarry.Count == 0 && boundedDeliveryLedger.Capture() == checkpointPayload,
+                && !ductTopologyDirty && ductNetwork == gasManager.Ducts
+                && ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true) == checkpointHistory
+                && boundedDeliveryLedger.Capture() == checkpointPayload,
                 "checkpoint moved");
         }
 
@@ -145,13 +152,16 @@ namespace AtmosphereOverhaul.RimWorld
                 using (var stream = File.OpenRead(path))
                 using (var sha = SHA256.Create())
                 {
-                    using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                    foreach (var entry in new[] { (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) })
                     {
-                        B07bNeed(xml.ReadToFollowing(CheckpointTag) && xml.ReadElementContentAsString() == checkpointPayload
-                            && !xml.IsStartElement(CheckpointTag) && !xml.ReadToFollowing(CheckpointTag), "saved ledger mismatch");
+                        stream.Position = 0;
+                        using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                            B07bNeed(xml.ReadToFollowing(entry.Item1) && xml.ReadElementContentAsString() == entry.Item2
+                                && !xml.IsStartElement(entry.Item1) && !xml.ReadToFollowing(entry.Item1), "saved " + entry.Item1);
                     }
                     stream.Position = 0;
                     string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+                    PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
                     PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
                 }
             }
@@ -168,7 +178,8 @@ namespace AtmosphereOverhaul.RimWorld
             CheckDeliveryOwner();
             B07bNeed(B07bRequest("OPERATION") == "reload" && B07bRequest("FIXTURE") == "B"
                 && B07bRequest("MEASURE") == "0" && B07bRequest("SAVE_BASE") == "0" && Find.TickManager.Paused
-                && regressionRun == null && boundedDeliveryLedger == null && !string.IsNullOrEmpty(checkpointLoaded),
+                && regressionRun == null && boundedDeliveryLedger == null && !string.IsNullOrEmpty(checkpointLoaded)
+                && !string.IsNullOrEmpty(checkpointHistory),
                 "unexpected checkpoint replay");
             checkpointTick = Find.TickManager.TicksGame;
             checkpointPacked = map.gasGrid.GetDirect(CheckpointCell);
@@ -185,6 +196,20 @@ namespace AtmosphereOverhaul.RimWorld
                 File.ReadAllLines(Path.Combine(root, "b10-checkpoint.txt")).SequenceEqual(identity), "checkpoint identity");
             lock (engineLock)
             {
+                CheckDeliveryOwner();
+                if (ductTopologyDirty && ductNetwork == null) RebuildDuctNetwork();
+                B07bNeed(!ductTopologyDirty && ductNetwork != null && gasManager.Ducts == ductNetwork
+                    && preparedDucts == null && ductGrilleComps.Length == 4 && ductFanComps.Length == 1
+                    && ductCowlComps.Length == 0, "checkpoint live topology");
+                var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, checkpointTick, true, checkpointHistory);
+                var grilles = next.Grilles.Select(g => ductGrilleComps.Single(c => c.parent.Spawned
+                    && c.parent.Map == map && c.parent.thingIDNumber == g.Id)).ToArray();
+                var fan = ductFanComps[0].parent;
+                B07bNeed(fan.Spawned && fan.Map == map && fan.thingIDNumber == next.Fans[0].Id
+                    && next.Grilles[1].Port == CheckpointCell, "checkpoint receiver join");
+
+                ductGrilleComps = grilles;
+                gasManager.Ducts = ductNetwork = next;
                 boundedDeliveryLedger = restored;
                 string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species, true);
                 File.WriteAllText(Path.Combine(root, "result", "b10-delivery-release.csv"),
@@ -192,6 +217,10 @@ namespace AtmosphereOverhaul.RimWorld
                     + string.Format(Inv, "40,{0},{1},{2},{3},{4}\n", checkpointTick, map.uniqueID,
                         CheckpointCell, BoundedDelivery.Species, result));
             }
+            string history = ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true);
+            B07bNeed(history == checkpointHistory && checkpointTick == Find.TickManager.TicksGame
+                && Find.TickManager.Paused, "checkpoint history changed during release");
+            PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { history });
             PublishDeliveryReceipt(Path.Combine(root, "b10-reloaded.txt"), identity);
         }
     }
