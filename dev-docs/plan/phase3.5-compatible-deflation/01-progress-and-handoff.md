@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0124 same-build check**
+**2026-12-14 · Phase B open · B10-0125 settled delivery**
 
 ## Current decision
 
-**Can an original-cell obligation survive an actual isolated save and reload?**
-[254](phase-b-dynamic-topology/254-b10-current-vent.md) reduced allocation
-but missed deadlines. [253](phase-b-dynamic-topology/253-b10-powered-recovery.md)
-verified coast-down with a sealed-room diagnostic still open.
+**Can a real isolated save preserve a saturated receiver's unpaid debt?**
+[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) owns the
+bounded test. The [253 source audit](phase-b-dynamic-topology/253-b10-powered-recovery.md)
+located most sealed bathroom cooling before the RHS. [254](phase-b-dynamic-topology/254-b10-current-vent.md)
+still missed deadlines.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect the map-owned debt and settled publication boundary. Protect
-   0097/0098 and legacy loads. Keep any clock or save experiment isolated.
-   No adoption, release or default activation.
+3. Verify the paused 40-drain capture before a zero-step reload. Stop
+   on the first mismatch. Preserve 0097/0098, legacy loads and the
+   distinction between a disposable prototype and adoption.
 
 ## Gate snapshot
 

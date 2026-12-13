@@ -308,6 +308,9 @@ namespace AtmosphereOverhaul.RimWorld
 
             AtmosphereScribeUtility.LookFieldInt16(ref savedCompressibleBytes,
                 engine != null ? engine.StoredPressurePa : null, "engineCompressiblePressure", -303975f, 303975f);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            ExposeDeliveryCheckpoint();
+#endif
         }
 
         public override void FinalizeInit()
@@ -853,6 +856,9 @@ namespace AtmosphereOverhaul.RimWorld
             }
 #if AO_B10_INTERVAL
             if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
+#endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (checkpointPending) { SaveDeliveryCheckpoint(); return; }
 #endif
             TryAutoRegression();
         }

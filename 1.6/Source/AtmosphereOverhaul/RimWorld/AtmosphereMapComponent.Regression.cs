@@ -485,6 +485,12 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("B10_COMPLETED_MIST")!="1" &&
                 (coast || fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
             string delivery = B07bRequest("B10_DELIVERY");
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            B07bNeed(B07bRequest("B10_SAVE")=="" || (B07bRequest("B10_SAVE")=="Capture" &&
+                delivery=="R07Bridge" && B07bRequest("B10_FRAME_CLOCK")==""), "invalid checkpoint capture");
+#else
+            B07bNeed(B07bRequest("B10_SAVE")=="", "checkpoint trial unavailable");
+#endif
             B07bNeed(delivery == "" || ((delivery == "R07Bridge" || delivery == "R07Release") && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
@@ -1127,6 +1133,13 @@ namespace AtmosphereOverhaul.RimWorld
                     if (autoFixture != null && r.Profile != LocalAtmosphereProfileMode.Off)
                     { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); if (FixtureInactive) CaptureAdvancedScenario(r.Window.MeasuredCompleted); }
 #if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                    if (r.Delivery == "R07Bridge" && B07bRequest("B10_SAVE") == "Capture")
+                    {
+                        try { CollectCheckpointDebt(); }
+                        catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
+                    }
+#endif
                     if (r.Delivery == "R07Release")
                     {
                         try { B10ReleaseDelivery(r.Directory); }
@@ -1787,6 +1800,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.ElapsedVent) b.Append(",\"b10ElapsedVent\":true");
                 if (r.Coast) b.Append(",\"b10Coast\":true");
 #endif
+#if AO_B10_INTERVAL
+                if (checkpointPayload != null) b.Append(",\"b10Save\":\"Capture\"");
+#endif
                 if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");
@@ -1827,6 +1843,9 @@ namespace AtmosphereOverhaul.RimWorld
                 string tmp = Path.Combine(r.Directory, "run.json.tmp");
                 File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
                 File.Move(tmp, Path.Combine(r.Directory, "run.json"));
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                checkpointPending = completed && checkpointPayload != null;
+#endif
                 Log.Message("[AtmosphereOverhaul] Regression " + (completed ? "completed" : "aborted") + ": " + reason + "; " + r.Directory);
             }
             catch (Exception ex)

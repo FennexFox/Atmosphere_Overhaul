@@ -58,6 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             var owner = regressionOwner;
             var r = owner?.regressionRun;
 #if AO_B10_BOUNDED
+            if (terminalCheckpoint != null) { clock.Pause(); return true; }
             int attempt = r?.Cadence?.Observe(owner, clock) ?? -1;
 #endif
             if (r?.Gate == null) return false;

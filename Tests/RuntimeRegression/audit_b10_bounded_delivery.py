@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import hashlib
 import math
 from collections import defaultdict
 from pathlib import Path
@@ -380,12 +381,54 @@ def audit(root):
                 perCycle=records)
 
 
+def checkpoint(root, report, restore):
+    result = root/"result"
+    data = (root/"b10-checkpoint.txt").read_bytes()
+    lines = data.decode("utf-8-sig").splitlines()
+    receipt = dict(line.split("=", 1) for line in lines)
+    need(len(lines) == 6 and set(receipt) == {"tick", "mapId", "mvid", "packed", "payload", "sha256"},
+         "unique delivery receipt fields")
+    digest = hashlib.sha256((root/"Saves/ao-b10-checkpoint.rws").read_bytes()).hexdigest().upper()
+    run = obj(result/"run.json")
+    need(run["b10Save"] == "Capture" and receipt["tick"] == str(run["endTick"])
+         and receipt["sha256"] == digest and receipt["mapId"] == "0"
+         and receipt["mvid"].lower() == report["assemblyMvid"].lower(), "saved producer identity")
+    header, *entries = receipt["payload"].split("|")
+    rows = [item.split(":") for item in entries]
+    debts = {(int(cell), species): float(amount) for cell, species, amount in rows}
+    need(header == f"1:0:250:250:{len(rows)}" and len(debts) == len(rows)
+         and all(math.isfinite(amount) and amount > 0 for amount in debts.values()), "saved owner and debts")
+    expected = {(cell, SPECIES): amount for cell, amount in zip(PORT_CELLS, report["finalGiveCarry"]) if amount}
+    need({key: value for key, value in debts.items() if key[1] == SPECIES} == expected,
+         "all original smoke debts match the final producer")
+    if restore is None:
+        return
+    launch = obj(restore/"launcher.json")
+    need(launch["operation"] == "reload" and launch["measure"] == 0 and launch["b10Save"] == "Restore"
+         and launch["assemblySha256"] == report["assemblySha256"] and launch["baseSaveSha256"] == digest
+         and not (restore/"result/run.json").exists()
+         and (restore/"b10-reloaded.txt").read_bytes() == (restore/"b10-checkpoint.txt").read_bytes() == data
+         and hashlib.sha256((restore/"Saves/ao-regression-base.rws").read_bytes()).hexdigest().upper() == digest,
+         "paused reload provenance and pre-payment snapshot")
+    releases = read_rows(restore/"result/b10-delivery-release.csv", RELEASE,
+                         "cycle syncTick mapId cell before freed after repeated graphGives pending", "species")
+    need(len(releases) == 1 and releases[0]["before"] == int(receipt["packed"])
+         and releases[0]["debt"] == debts[PORT_CELLS[1], SPECIES], "one restored receiver and debt")
+    cycle = read_rows(result/"b10-delivery-cycles.csv", CYCLES, "cycle syncTick mapId", "species")[-1]
+    port = next(row for row in read_rows(result/"b10-delivery-ports.csv", PORT_ROWS, "cycle port cell")
+                if row["cycle"] == 40 and row["port"] == 1)
+    report["pausedReloadPayment"] = check_release(releases[0], cycle, port)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--restore", type=Path)
     args = parser.parse_args()
     report = audit(args.root)
+    if args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture":
+        checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")

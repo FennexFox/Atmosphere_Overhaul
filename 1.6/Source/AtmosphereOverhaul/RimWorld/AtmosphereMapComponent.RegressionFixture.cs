@@ -121,6 +121,13 @@ namespace AtmosphereOverhaul.RimWorld
                 UnityEngine.Application.runInBackground = true;
                 File.WriteAllText(Path.Combine(root, "background-confirmed.txt"),
                     UnityEngine.Application.runInBackground ? "true" : "false", Encoding.UTF8);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (B07bRequest("B10_SAVE") == "Restore")
+                {
+                    RestoreDeliveryCheckpoint(root);
+                    return; // Remain paused. Never initialize or re-seed a restored map.
+                }
+#endif
                 CompleteFinishedPatchSimulation(); CompleteFinishedSimulation();
                 gasManager.CompleteScheduledBatchIfReady();
                 gasManager.ApplyPendingDuctGasIfIdle();
@@ -497,6 +504,10 @@ namespace AtmosphereOverhaul.RimWorld
             catch (Exception ex)
             {
                 if (Find.TickManager != null) Find.TickManager.Pause();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (B07bRequest("B10_SAVE") == "Restore") LatchOrdinaryCycleFailure(ex);
+                else
+#endif
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
                 if (b03bLiveOwned) b03bLiveQuarantined = true;
                 Log.Error("[AtmosphereOverhaul] Regression bootstrap failed: " + ex);

@@ -11,10 +11,10 @@ namespace AtmosphereOverhaul.Gases
     {
         // Isolated final-sample withdrawal. This intervention is accounted
         // separately from the two real payment attempts at the original cell.
-        internal string ReleaseBoundedBridge(DuctDeliveries ledger, int cell, string species)
+        internal string ReleaseBoundedBridge(DuctDeliveries ledger, int cell, string species, bool restored = false)
         {
             var gas = gases.Single(g => g.Def != null && g.Def.defName == species);
-            if (scheduledGasTask != null || HasPendingDuctGas || Ducts == null || map.gasGrid == null
+            if (scheduledGasTask != null || HasPendingDuctGas || (!restored && Ducts == null) || map.gasGrid == null
                 || gas.Def.storageMode != AtmosphereGasStorageMode.VanillaGasGridBridge
                 || gas.Def.backingVanillaGasType != GasType.BlindSmoke || gas.Def.maxDensity != 255f)
                 throw new InvalidOperationException("Unsettled receiver or wrong bridge.");
@@ -23,8 +23,11 @@ namespace AtmosphereOverhaul.Gases
             Func<float> read = () => ReadGasDensity(gas, cell);
             Action<float> write = value => WriteGasDensity(gas, cell, value);
             Func<double> pay = () => ledger.Pay(owner, cell, species, true, true, gas.Def.maxDensity, read, write);
-            double due = Ducts.GasGiveCarry[species][1];
-            if (read() != 255 || due < 1 || !double.IsFinite(due) || !ledger.Collect(owner, Ducts, true)
+            int graphGives = Ducts?.GasGiveCarry.Count ?? 0;
+            if (restored && (graphGives != 0 || Ducts?.Prepared == true))
+                throw new InvalidOperationException("Conflicting restored graph.");
+            double due = restored ? ledger.Due(cell, species) : Ducts.GasGiveCarry[species][1];
+            if (read() != 255 || due < 1 || !double.IsFinite(due) || (!restored && !ledger.Collect(owner, Ducts, true))
                 || ledger.Due(cell, species) != due || pay() != 0 || map.gasGrid.GetDirect(cell) != before)
                 throw new InvalidOperationException("Missing saturated receiver or unsettled ownership.");
             write(250);
@@ -37,11 +40,11 @@ namespace AtmosphereOverhaul.Gases
             uint repeated = map.gasGrid.GetDirect(cell);
             double remaining = ledger.Due(cell, species);
             if (paid != Math.Min(5, Math.Floor(due)) || remaining != due - paid || second != 0
-                || after != freed + (uint)paid || repeated != after || Ducts.GasGiveCarry.Count != 0
+                || after != freed + (uint)paid || repeated != after || (Ducts?.GasGiveCarry.Count ?? 0) != 0
                 || HasPendingDuctGas)
                 throw new InvalidOperationException("Incorrect original-cell payment.");
             return string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8},{9}",
-                before, freed, after, repeated, due, paid, remaining, second, Ducts.GasGiveCarry.Count,
+                before, freed, after, repeated, due, paid, remaining, second, Ducts?.GasGiveCarry.Count ?? 0,
                 HasPendingDuctGas ? 1 : 0);
         }
     }

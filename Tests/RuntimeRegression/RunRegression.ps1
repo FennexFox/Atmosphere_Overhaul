@@ -55,6 +55,9 @@ param(
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
     [switch]$B10DeliveryRelease,
+    [switch]$B10SaveDelivery,
+    [switch]$B10RestoreDelivery,
+    [string]$CheckpointRun,
     [switch]$B10FrameClock,
     [switch]$B10ElapsedVent,
     [switch]$B10MicTimingOnly,
@@ -104,6 +107,17 @@ $boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedOpen -o
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
+$deliverySave = if ($B10SaveDelivery) { 'Capture' } elseif ($B10RestoreDelivery) { 'Restore' } else { '' }
+if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
+if ($B10RestoreDelivery) {
+    $restoreKeys = @('B10RestoreDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $restoreKeys }).Count) {
+        throw 'Delivery restore requires an isolated Capture root and only client options.'
+    }
+    $Fixture = 'B'
+    $Solver = 'RhsOnly'
+} elseif ($PSBoundParameters.ContainsKey('CheckpointRun')) { throw 'CheckpointRun requires B10RestoreDelivery.' }
+$launchMeasure = if ($B10RestoreDelivery) { 0 } else { $Measure }
 if ($B10BoundedCoast) {
     $coastKeys = @('B10BoundedCoast','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
@@ -256,6 +270,9 @@ if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Deliv
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
     throw 'B10Delivery requires explicit bounded R07 on B v4 without inherited tracer state.'
 }
+if ($B10SaveDelivery -and (-not $B10Delivery -or $B10DeliveryRelease)) {
+    throw 'Delivery capture requires the exact bounded R07Bridge replay.'
+}
 $b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or $b10ImmediateBv4FanRampRequest
 $b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
 if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or
@@ -266,7 +283,7 @@ if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10Imm
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
-    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease') }
+    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery') }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
         $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
@@ -298,7 +315,7 @@ if ($PrepareFixture) {
         if ($PSBoundParameters.ContainsKey($option)) { throw "$option is a measurement option. Specify it with FixtureBase, not PrepareFixture." }
     }
 }
-if (-not $PrepareFixture -and (-not $FixtureBase -or $BaseRun)) { throw 'Specify -PrepareFixture (optionally -BaseRun for a raw map), or -FixtureBase for measurement.' }
+if (-not $PrepareFixture -and -not $B10RestoreDelivery -and (-not $FixtureBase -or $BaseRun)) { throw 'Specify -PrepareFixture (optionally -BaseRun for a raw map), or -FixtureBase for measurement.' }
 if (-not $PrepareFixture -and $Profile -eq 'Off' -and ($Warmup -ne 0 -or $Measure -gt 600)) {
     throw 'Numerical windows require zero warmup and <= 600 cycles.'
 }
@@ -322,11 +339,109 @@ $head = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $head -ne $build.SourceCommit) { throw 'Repository HEAD differs from build manifest.' }
 $dirty = (& git -C $repo status --porcelain | Out-String).Trim()
 $parent = Join-Path $env:LOCALAPPDATA 'AO-DuctDiagnostics\isolated-regression'
-New-Item -ItemType Directory -Path $parent -Force | Out-Null
+if (-not $deliverySave) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+
+function Get-DeliveryPath([string]$Path, [switch]$Directory) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer -ne [bool]$Directory) { throw "Unexpected checkpoint path type: $Path" }
+    for ($entry = $item; $null -ne $entry; ) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked checkpoint path: $($entry.FullName)" }
+        $entry = if ($entry -is [IO.FileInfo]) { $entry.Directory } else { $entry.Parent }
+    }
+    return $item.FullName
+}
+
+function Read-DeliverySaveReceipt([string]$Path) {
+    $receipt = @{}
+    foreach ($line in Get-Content -LiteralPath (Get-DeliveryPath $Path)) {
+        if ($line -cnotmatch '^(sha256|tick|mvid|mapId|packed|payload)=(.+)$' -or $receipt.ContainsKey($Matches[1])) {
+            throw "Invalid or duplicate delivery save receipt line: $Path"
+        }
+        $receipt[$Matches[1]] = $Matches[2]
+    }
+    [int]$tick = 0
+    [uint32]$packed = 0
+    [guid]$mvid = [guid]::Empty
+    if ($receipt.Count -ne 6 -or $receipt.sha256 -notmatch '^[a-f0-9]{64}$' -or
+        $receipt.tick -notmatch '^[1-9][0-9]*$' -or -not [int]::TryParse($receipt.tick, [ref]$tick) -or $tick -le 6 -or
+        -not [guid]::TryParseExact($receipt.mvid, 'D', [ref]$mvid) -or $mvid -eq [guid]::Empty -or
+        $receipt.mapId -cne '0' -or $receipt.packed -notmatch '^(0|[1-9][0-9]*)$' -or
+        -not [uint32]::TryParse($receipt.packed, [ref]$packed) -or ($packed -band 255) -ne 255 -or
+        $receipt.payload -cnotmatch '^1:0:250:250:[1-9][0-9]*\|' -or
+        $receipt.payload -cnotmatch '(?:^|\|)2355:AO_BlindSmoke:[^|]+(?:\||$)') {
+        throw "Incomplete delivery save receipt: $Path"
+    }
+    return $receipt
+}
+
+function Read-DeliveryCapture([string]$Path) {
+    $capture = Get-DeliveryPath $Path -Directory
+    $isolatedParent = Get-DeliveryPath $parent -Directory
+    $directory = [IO.DirectoryInfo]::new($capture)
+    if ($directory.Parent.FullName -ne $isolatedParent -or $directory.Name -notmatch '^\d{8}_\d{6}_\d{3}_[a-f0-9]{32}$' -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'ao-regression.marker')) -Raw).Trim() -cne 'ao-regression-v1') {
+        throw 'CheckpointRun must be a canonical isolated Capture directory.'
+    }
+    if ((Test-Path -LiteralPath (Join-Path $capture 'bootstrap-error.txt')) -or
+        (Test-Path -LiteralPath (Join-Path $capture 'result\failure.txt'))) { throw 'Capture reports a failure.' }
+    $captureLaunch = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'launcher.json')) -Raw | ConvertFrom-Json
+    $captureRun = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\run.json')) -Raw | ConvertFrom-Json
+    $receipt = Read-DeliverySaveReceipt (Join-Path $capture 'b10-checkpoint.txt')
+    $expectedLaunch = @{schema='ao.regression-launch.v1'; operation='run'; fixture='B'; geometryVersion=4; scenario='Default';
+        solver='RhsOnly'; profile='Off'; measure=40; warmup=0; repeatIndex=1; ductPressurePa=200; lobePressureDifferencePa=200;
+        fanSchedule='0:100'; ventSchedule='0:0'; doorSchedule='0:0'; grillePort='outside'; grilleSchedule='0:1,10:0,30:1'; ductSchedule='0:1';
+        b10Save='Capture'; b10Delivery='R07Bridge'; b10CycleFault='OrdinaryDirectFan'; b10Schedule='BoundedInterior';
+        loadMethod='ExplicitGameDataSaveLoader'; gameVersion=$version; revision=$head; assemblyMvid=$assembly.MVID;
+        assemblySha256=$assembly.SHA256; baseSaveSha256=$pinnedBv4Descriptor.Split(',')[-1]}
+    foreach ($key in $expectedLaunch.Keys) {
+        if ($captureLaunch.$key -ne $expectedLaunch[$key]) { throw "Capture launcher identity mismatch: $key" }
+    }
+    if ($captureRun.schema -cne 'ao.regression-window.v1' -or $captureRun.status -cne 'completed' -or $captureRun.reason -cne 'target_reached' -or
+        $captureRun.b10Save -cne 'Capture' -or $captureRun.b10Delivery -cne 'R07Bridge' -or $captureRun.b10Schedule -cne 'BoundedInterior' -or
+        $captureRun.b10DirectAffine -ne $true -or $captureRun.measurementCompleted -ne 40 -or $captureRun.measurementTarget -ne 40 -or
+        $captureRun.endTick -ne [int]$receipt.tick -or $captureRun.mapId -ne [int]$receipt.mapId -or
+        $captureRun.assemblyMvid -ne $assembly.MVID -or $receipt.mvid -ne $assembly.MVID -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'isolated-ready.txt')) -Raw).Trim() -ne $assembly.MVID -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'fixture-replay-confirmed.txt')) -Raw).Trim() -cne $pinnedBv4Descriptor -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'fixture-base.txt')) -Raw).Trim() -cne $pinnedBv4Descriptor) {
+        throw 'Capture run or fixture identity mismatch.'
+    }
+    $drain = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\b10-ordinary-nominal.txt'))
+    foreach ($row in @('schema=ao.b10.ordinary-nominal.v1','collections=40','pendingGas=False','localConsumed=True','gasConsumed=True','failure=False')) {
+        if ($drain -cnotcontains $row) { throw "Capture drain receipt missing $row" }
+    }
+    $producer = @(Import-Csv -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\b10-delivery-cycles.csv')))
+    if ($producer.Count -ne 40 -or $producer[-1].syncTick -cne $receipt.tick) { throw 'Incomplete delivery producer receipt.' }
+    for ($cycle = 1; $cycle -le 40; $cycle++) {
+        $row = $producer[$cycle-1]
+        if ($row.cycle -ne "$cycle" -or $row.mapId -cne $receipt.mapId -or $row.species -cne 'AO_BlindSmoke') {
+            throw "Capture producer identity mismatch at cycle $cycle"
+        }
+    }
+    $save = Get-DeliveryPath (Join-Path $capture 'Saves\ao-b10-checkpoint.rws')
+    if ((Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $receipt.sha256) { throw 'Capture checkpoint SHA-256 mismatch.' }
+    return @{Root=$capture; Save=$save; Receipt=$receipt}
+}
+
+function Assert-DeliveryReceiptMatch($Expected, $Actual) {
+    foreach ($key in @('tick','mapId','packed','payload')) {
+        if ($Actual[$key] -cne $Expected[$key]) { throw "Delivery checkpoint readback mismatch: $key" }
+    }
+    foreach ($key in @('sha256','mvid')) {
+        if ($Actual[$key] -ne $Expected[$key]) { throw "Delivery checkpoint identity mismatch: $key" }
+    }
+}
+
+if ($deliverySave) { $parent = Get-DeliveryPath $parent -Directory }
 $seed = $null; $descriptor = $null; $seedIdentity = $null
-$operation = if ($PrepareFixture) { 'prepare' } else { 'run' }
-if ($BaseRun -or $FixtureBase) {
+$operation = if ($B10RestoreDelivery) { 'reload' } elseif ($PrepareFixture) { 'prepare' } else { 'run' }
+if ($B10RestoreDelivery) {
+    $capture = Read-DeliveryCapture $CheckpointRun
+    $seed = $capture.Save
+    $seedIdentity = "$($capture.Receipt.tick),$($capture.Receipt.mapId),250,250"
+} elseif ($BaseRun -or $FixtureBase) {
     $base = (Resolve-Path -LiteralPath $(if ($PrepareFixture) { $BaseRun } else { $FixtureBase })).Path
+    if ($B10SaveDelivery) { $base = Get-DeliveryPath $base -Directory }
     if (-not $base.StartsWith($parent.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Join-Path $base 'ao-regression.marker'))) { throw 'Base must be a previously created isolated regression directory.' }
     if ($PrepareFixture) {
         $baseDescriptor = Join-Path $base 'fixture-base.txt'
@@ -343,10 +458,17 @@ if ($BaseRun -or $FixtureBase) {
             }
         }
     } else {
-        $creator = Get-Content -LiteralPath (Join-Path $base 'launcher.json') -Raw | ConvertFrom-Json
-        if ($creator.operation -ne 'prepare' -or $creator.gameVersion -ne $version) { throw 'FixtureBase must be a preparation root for this game version.' }
+        $creatorPath = Join-Path $base 'launcher.json'
+        $descriptorPath = Join-Path $base 'fixture-base.txt'
         $seed = Join-Path $base 'Saves\ao-regression-fixture.rws'
-        $descriptor = (Get-Content -LiteralPath (Join-Path $base 'fixture-base.txt') -Raw).Trim()
+        if ($B10SaveDelivery) {
+            $creatorPath = Get-DeliveryPath $creatorPath
+            $descriptorPath = Get-DeliveryPath $descriptorPath
+            $seed = Get-DeliveryPath $seed
+        }
+        $creator = Get-Content -LiteralPath $creatorPath -Raw | ConvertFrom-Json
+        if ($creator.operation -ne 'prepare' -or $creator.gameVersion -ne $version) { throw 'FixtureBase must be a preparation root for this game version.' }
+        $descriptor = (Get-Content -LiteralPath $descriptorPath -Raw).Trim()
         $fields = $descriptor.Split(',')
         if ($fields.Count -ne 13 -or $fields[0] -cnotin @('ao.fixture-base.v1','ao.fixture-base.v2','ao.fixture-base.v3','ao.fixture-base.v4','ao.fixture-base.v5') -or $fields[1] -cnotin @('A','B2','B','C','BIndependent') -or $fields[12] -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid prepared fixture manifest.' }
         if ($independentFixture -ne ($fields[1] -ceq 'BIndependent')) { throw 'BIndependent must be selected explicitly with its own prepared fixture.' }
@@ -540,7 +662,7 @@ $fanFixture = -not $B10R02V1 -and $Fixture -in @('B2','B','BIndependent')
 $partitioned = -not $B10R02V1 -and $Fixture -in @('B','BIndependent')
 $geometryVersion = if ($B10R02V1) { 1 } elseif ($independentFixture) { 5 } elseif ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }
 $fixtureSchema = 'ao.fixture-base.v' + $geometryVersion
-if (-not $PrepareFixture) {
+if (-not $PrepareFixture -and -not $B10RestoreDelivery) {
     if ($fanFixture) {
         if ($Profile -ne 'Off') { throw 'Fan-equipped B2/B currently require Profile Off.' }
         $previous = -1
@@ -580,7 +702,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_SAVE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -609,20 +731,28 @@ try {
         Set-Content -LiteralPath (Join-Path $root 'Config\Prefs.xml') -Value $prefs -Encoding UTF8
         $seedHash = $null
         if ($seed) {
+            if ($deliverySave) { $seed = Get-DeliveryPath $seed }
             $seedHash = (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash
             if ($descriptor -and $seedHash -ne $fields[12]) { throw 'Prepared source save changed since validation.' }
+            if ($B10RestoreDelivery -and $seedHash -ne $capture.Receipt.sha256) { throw 'Capture checkpoint changed since validation.' }
             if ($independentFixture -and $PrepareFixture -and $seedHash -cne $independentRawSha256) {
                 throw 'BIndependent raw source save changed since validation.'
             }
             $copiedSave = Join-Path $root 'Saves\ao-regression-base.rws'
             Copy-Item -LiteralPath $seed -Destination $copiedSave
+            if ($B10RestoreDelivery) {
+                if ((Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -ne $seedHash) { throw 'Isolated checkpoint copy SHA-256 mismatch.' }
+                $copiedReceipt = Join-Path $root 'b10-checkpoint.txt'
+                Copy-Item -LiteralPath (Get-DeliveryPath (Join-Path $capture.Root 'b10-checkpoint.txt')) -Destination $copiedReceipt
+                Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $copiedReceipt)
+            }
             if ($independentFixture -and (Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -cne $seedHash) {
                 throw 'BIndependent isolated save copy differs from the authenticated source.'
             }
             Set-Content -LiteralPath (Join-Path $root 'baseline.txt') -Value $seedIdentity -Encoding UTF8
             if ($descriptor) { Set-Content -LiteralPath (Join-Path $root 'fixture-base.txt') -Value $descriptor -Encoding UTF8 }
         }
-        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
+        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$launchMeasure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
         if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }
@@ -650,6 +780,8 @@ try {
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorReplay) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
+        if ($deliverySave) { $launch['b10Save'] = $deliverySave }
+        if ($B10RestoreDelivery) { $launch['checkpointSource'] = $capture.Root }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast) { $launch['b10Coast'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
@@ -686,7 +818,7 @@ try {
         $launch | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'launcher.json') -Encoding UTF8
         # Record tracked changes for dirty test builds; the MVID/hash remain authoritative for the binary.
         if ($dirty) { & git -C $repo diff --binary HEAD | Set-Content -LiteralPath (Join-Path $root 'tracked-diff.txt') -Encoding UTF8 }
-        $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SCENARIO=$Scenario;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$Measure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
+        $vals = @{OPERATION=$operation;ROOT=$root;MVID=$assembly.MVID;FIXTURE=$Fixture;SCENARIO=$Scenario;SOLVER=$Solver;PROFILE=$Profile;WARMUP=$Warmup;MEASURE=$launchMeasure;ROOM_WIDTH=$RoomWidth;ROOM_HEIGHT=$RoomHeight;CORRIDOR_LENGTH=$CorridorLength;CORRIDOR_WIDTH=$CorridorWidth;DUCT_PRESSURE_PA=$DuctPressurePa;LOBE_PRESSURE_DIFFERENCE_PA=$LobePressureDifferencePa;SAVE_BASE=$(if ($seed) { '0' } else { '1' });BASE_SHA256=$seedHash;FAN_SCHEDULE=$FanSchedule;VENT_SCHEDULE=$VentSchedule;DOOR_SCHEDULE=$DoorSchedule;GRILLE_PORT=$GrillePort;GRILLE_SCHEDULE=$GrilleSchedule;DUCT_SCHEDULE=$DuctSchedule;MATRIX_TRACE=$(if ($MatrixTrace) { '1' } else { '0' })}
         $vals['JACOBI_SWEEPS'] = $JacobiSweeps
         $vals['STIFFNESS_DIVISOR'] = $StiffnessDivisor
         $vals['TEMPORAL_PROBE'] = $(if ($TemporalProbe) { '1' } else { '0' })
@@ -709,6 +841,7 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
+        $vals['B10_SAVE'] = $deliverySave
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorReplay) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
@@ -743,11 +876,12 @@ try {
         if (-not $seed) { $args += '-quicktest' }
         Write-Host "Isolated run $i/$Repeat : $root"
         $proc = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $game -PassThru
-        $result = if ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
+        $result = if ($B10RestoreDelivery) { Join-Path $root 'b10-reloaded.txt' } elseif ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
+        $releaseReceipt = if ($B10RestoreDelivery) { Join-Path $root 'result\b10-delivery-release.csv' }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $progressPath = Join-Path $root 'result\progress.tsv'
         $lastProgress = ''; $lastChangeSeconds = 0.0; $nextNoticeSeconds = 15.0
-        while (-not (Test-Path -LiteralPath $result) -and ($NativeProbe -eq 'Arm' -or $B10CycleFault -notin @('None','OrdinaryNominal','OrdinaryUnsupported','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        while ((-not (Test-Path -LiteralPath $result) -or ($releaseReceipt -and -not (Test-Path -LiteralPath $releaseReceipt -PathType Leaf))) -and ($NativeProbe -eq 'Arm' -or $B10CycleFault -notin @('None','OrdinaryNominal','OrdinaryUnsupported','OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -or -not (Test-Path -LiteralPath $err)) -and -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
             $elapsed = $watch.Elapsed.TotalSeconds
             $line = $null
             if (Test-Path -LiteralPath $progressPath) {
@@ -822,7 +956,15 @@ try {
             Write-Host "Evidence: $root\result"
             continue
         }
-        if ($failureProbe) {
+        if ($B10RestoreDelivery) {
+            if (-not (Test-Path -LiteralPath $releaseReceipt -PathType Leaf) -or
+                (Test-Path -LiteralPath (Join-Path $root 'result\run.json'))) { throw 'Restore payment receipt missing or a replay started; client left open.' }
+            if ((Get-Item -LiteralPath (Get-DeliveryPath $releaseReceipt)).Length -le 0) { throw 'Restore payment receipt empty; client left open.' }
+            Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result)
+            & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $capture.Root --restore $root --output (Join-Path $root 'delivery.json')
+            if ($LASTEXITCODE -ne 0) { throw 'Restored delivery audit failed; client left open.' }
+            Write-Host "Paused delivery checkpoint restored: $root"
+        } elseif ($failureProbe) {
             & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
             if ($LASTEXITCODE -ne 0) { throw "Native failure-path evidence invalid. See $root (client left open)." }
         } elseif ($PrepareFixture) {
@@ -841,6 +983,7 @@ try {
             Write-Host "Use -FixtureBase '$root' for all measurement runs."
         } else {
             $run = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            if ($B10SaveDelivery -and $run.b10Save -cne 'Capture') { throw 'Capture run identity missing; client left open.' }
             if ([bool]$run.b10ElapsedVent -ne [bool]$B10ElapsedVent) { throw 'Unexpected vent command clock.' }
             if ([bool]$run.b10FrameClock -ne $frameClockRequested) { throw 'Unexpected frame clock mode.' }
             if ([bool]$run.b10Coast -ne [bool]$B10BoundedCoast -or
@@ -1008,10 +1151,28 @@ try {
             } else {
                 Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
             }
+            if ($B10SaveDelivery) {
+                $checkpoint = Join-Path $root 'b10-checkpoint.txt'
+                while (-not (Test-Path -LiteralPath $checkpoint) -and -not (Test-Path -LiteralPath $err) -and
+                    -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+                    Start-Sleep -Milliseconds 500
+                    $proc.Refresh()
+                }
+                if ((Test-Path -LiteralPath $err) -or -not (Test-Path -LiteralPath $checkpoint -PathType Leaf)) {
+                    throw "Capture checkpoint incomplete. Inspect $root (no automatic close)."
+                }
+                $captured = Read-DeliveryCapture $root
+                & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $root --output (Join-Path $root 'delivery.json')
+                if ($LASTEXITCODE -ne 0) { throw 'Capture producer audit failed; client left open.' }
+                Write-Host "Paused delivery checkpoint saved: $($captured.Save)"
+            }
         }
         if ($CloseOnCompletion -and -not $proc.HasExited) {
             # Only the process we launched and whose isolation/MVID were confirmed.
-            if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) { Stop-Process -Id $proc.Id -ErrorAction Stop; $proc.WaitForExit() }
+            if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) {
+                if ($deliverySave) { throw "Isolated delivery client still open: $root" }
+                Stop-Process -Id $proc.Id -ErrorAction Stop; $proc.WaitForExit()
+            }
         }
         if (-not $PrepareFixture) { Write-Host "Evidence: $root\result (physical verdict still requires review)" }
     }
