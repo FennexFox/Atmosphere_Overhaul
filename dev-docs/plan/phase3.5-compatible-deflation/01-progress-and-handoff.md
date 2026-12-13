@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0123 fan shutdown verified**
+**2026-12-14 · Phase B open · B10-0124 same-build check**
 
 ## Current decision
 
-**Can the same worker suppress the original reversal without losing updates?**
-[253](phase-b-dynamic-topology/253-b10-powered-recovery.md) reached
-zero spin and verified 600 signed joins. Keep the sealed-room pressure
-drift open and check the same DLL in B v4.
+**Can an original-cell obligation survive an actual isolated save and reload?**
+[254](phase-b-dynamic-topology/254-b10-current-vent.md) reduced allocation
+but missed deadlines. [253](phase-b-dynamic-topology/253-b10-powered-recovery.md)
+verified coast-down with a sealed-room diagnostic still open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Audit the current B v4 timing-only receipt against the measured
-   support allocation target and the earlier symptom. Do not claim
-   paired Legacy identity across builds.
+3. Inspect the map-owned debt and settled publication boundary. Protect
+   0097/0098 and legacy loads. Keep any clock or save experiment isolated.
+   No adoption, release or default activation.
 
 ## Gate snapshot
 

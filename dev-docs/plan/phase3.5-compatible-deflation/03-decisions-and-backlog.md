@@ -94,6 +94,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [253](phase-b-dynamic-topology/253-b10-powered-recovery.md) checks a typed endpoint command and post-shutdown recovery on the independent layout.
 
+[254](phase-b-dynamic-topology/254-b10-current-vent.md) checks the changed worker on the same DLL as the independent layout.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

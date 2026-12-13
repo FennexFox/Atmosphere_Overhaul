@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the current worker meet ordinary deadlines? | [254](254-b10-current-vent.md) | Same-build B v4 memory and service gaps after 252. |
 | Can an edited fan coast to rest? | [253](253-b10-powered-recovery.md) | One bounded ideal-power v5 history. |
 | Can repeated support checks allocate less? | [252](252-b10-support-scratch.md) | Detached equivalence and allocation control. |
 | Can the reversal be reproduced at matched request ticks? | [251](251-b10-elapsed-vent.md) | Ordinary B v4 command and response clocks. |
