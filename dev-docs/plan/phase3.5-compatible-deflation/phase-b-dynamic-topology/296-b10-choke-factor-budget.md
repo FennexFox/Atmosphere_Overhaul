@@ -41,3 +41,8 @@ Independent review confirmed the one-ring bound for fixed masks,
 ports and native Choke. Arbitrary replacement beta arrays are outside
 that proof. The checks still reject an unexpected later overrun.
 Both RW1.7 builds succeeded. No change to admission or policy.
+
+Follow-up linked checks pin the actual minimum multiplier and recompute
+atmospheric membership and the joint basis after each Choke update.
+The separate pocket stayed excluded throughout both comparisons.
+This does not waive the group-coverage guard on shrinking supports.

@@ -246,7 +246,14 @@ namespace AtmosphereOverhaul.Simulation
                 if (nativeChoke)
                 {
                     float previousFace = FaceOpenX[halo], previousBeta = compBeta[halo], previousRhs = compRhs[halo + 1];
-                    AdvancePreparedAffineRows(u, compBeta, compRhs, compRhs, h, dt, toSolver, chokeScale, null, null, null);
+                    AdvancePreparedAffineRows(u, compBeta, compRhs, compRhs, h, dt, toSolver, chokeScale, null, null, p =>
+                    {
+                        var atmospheric = PreparedAtmosphericBasis(chokeBaseX, chokeBaseZ, basis);
+                        var current = BuildPreparedPassiveGroups(basis, atmospheric);
+                        Check(atmospheric.Length == 0 && current.Length == 1 && current[0].SequenceEqual(room),
+                            "separate roof opening altered prepared support");
+                        return compRhs;
+                    });
                     Check(FaceOpenX[halo] > previousFace && compBeta[halo] > previousBeta && compRhs[halo + 1] != previousRhs,
                         "native face, sky and RHS epoch did not change");
                     Check((FaceOpenX[halo - 1] + FaceOpenX[halo] > compAlpha[halo] + compBeta[halo]) == u.IsFinal,
@@ -356,6 +363,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             bool historical = args.Length == 1 && args[0] == "--expect-late-rejection";
             Check(args.Length == 0 || historical, "unsupported test arguments");
+            Check(NextChoke(1f, 1f, 0f) == 1e-4f, "recheck InteriorFactor Choke envelope floor");
             new LocalAtmosphereEngine(60).Run(mic: false, changeEpochs: false);
             new LocalAtmosphereEngine(140).Run(mic: true, changeEpochs: false);
             new LocalAtmosphereEngine(140).Run(mic: true, changeEpochs: true);
