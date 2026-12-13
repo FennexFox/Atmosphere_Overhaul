@@ -682,6 +682,29 @@ internal static partial class Cases
             }
             multiplier[index]=m;
         }
+        // Check adjacent failures within a vector, across vectors and at the tail.
+        int lanes=System.Numerics.Vector<float>.Count;
+        var bRow=Enumerable.Repeat(.7f,2*lanes+1).ToArray();
+        var mRow=Enumerable.Repeat(.3f,bRow.Length).ToArray();
+        bRow[0]=float.MaxValue; mRow[0]=1f;
+        bRow[1]=float.Epsilon; mRow[1]=.5f;
+        bRow[2]=0f; mRow[2]=-0f;
+        var rRow=bRow.Zip(mRow,(b,m)=>b*m).ToArray();
+        rRow[1]=-rRow[1]; rRow[2]=-rRow[2]; // Opposite signed zeros are equal.
+        DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,rRow);
+        for(int k=0;k<rRow.Length;k++)
+        {
+            var bad=(float[])rRow.Clone();
+            bad[k]=rRow[k]==0?float.Epsilon:0f;
+            if(k+1<bad.Length) bad[k+1]=float.NaN;
+            Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,bad),
+                "choke representation mismatch at "+k);
+            if(k>0)
+            {
+                bad[k-1]=float.PositiveInfinity;
+                Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,bad),"choke coefficient");
+            }
+        }
         // A bad coefficient on the same row wins over a representation mismatch.
         multiplier[0]=float.NaN;represented[0]=1f;
         Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");

@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0200 unheld layouts**
+**2026-12-14 · Phase B open · B10-0201 exact Choke guard**
 
 ## Current decision
 
 **Can the independent branch meet recurring service without removing guards?**
-[302](phase-b-dynamic-topology/302-b10-ordinary-pair.md) paired ordinary
-layouts. Vent had no later misses. The independent branch had 29,
-16 after workers without reference export. [301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md)
-also retains sustained misses. Preserve physical HOLD and prior FAIL.
+[303](phase-b-dynamic-topology/303-b10-choke-checks.md) reduces Choke
+validation cost on matched fields. [302](phase-b-dynamic-topology/302-b10-ordinary-pair.md)
+had 16 missed slots following workers without export on the independent
+layout. Keep prior thermal FAIL and physical HOLD.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
@@ -30,10 +30,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Isolate the recurring affine remainder on matching inputs before
-   another game trial. Retain lease, support, pressure and transport
-   guards. Stop if savings cannot change service. Keep all-map
-   publication before feedback or exit and single-build review open.
+3. Quantify repeated support validation on matched inputs. Keep all
+   eligibility and partition checks. Stop if savings cannot affect
+   service, then challenge the changed build on both ordinary layouts.
+   Keep all-map publication before feedback or exit and single-build
+   review open.
 
 ## Gate snapshot
 

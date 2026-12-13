@@ -251,7 +251,28 @@ namespace AtmosphereOverhaul.Simulation
         {
             Need(basis != null && multiplier != null && represented != null &&
                 basis.Length == multiplier.Length && basis.Length == represented.Length, "choke shape");
-            for (int i = 0; i < basis.Length; i++)
+            int i = 0;
+#if AO_B10_STRUCTURE
+            // Accept only complete valid groups. Replay the first suspect group
+            // in scalar order to preserve the first failing row and reason.
+            if (Vector.IsHardwareAccelerated)
+            {
+                var max = new Vector<float>(float.MaxValue);
+                for (; i <= basis.Length - Vector<float>.Count; i += Vector<float>.Count)
+                {
+                    var bases = new Vector<float>(basis, i);
+                    var factors = new Vector<float>(multiplier, i);
+                    var actual = new Vector<float>(represented, i);
+                    // A finite nonnegative basis times a factor in [0,1] is finite.
+                    if (!Vector.GreaterThanOrEqualAll(bases, Vector<float>.Zero) ||
+                        !Vector.LessThanOrEqualAll(bases, max) ||
+                        !Vector.GreaterThanOrEqualAll(factors, Vector<float>.Zero) ||
+                        !Vector.LessThanOrEqualAll(factors, Vector<float>.One) ||
+                        !Vector.EqualsAll(actual, bases * factors)) break;
+                }
+            }
+#endif
+            for (; i < basis.Length; i++)
             {
                 float b = basis[i], m = multiplier[i], r = represented[i];
                 Need(Finite(b) && b >= 0 && Finite(m) && m >= 0 && m <= 1 && Finite(r), "choke coefficient");
