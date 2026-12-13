@@ -274,14 +274,22 @@ def distribution(values):
     return dict(minimum=min(values), median=median(values), maximum=max(values)) if values else None
 
 
-def cost_evidence(samples, completed, *, terminal_cycles=SELECTED):
+def cost_evidence(samples, completed, *, terminal_cycles=SELECTED, pause_receipt=None):
     costs = []
     frequencies = set()
     for sample in samples:
         cycle, raw = sample["cycle"], sample.get("cost")
         need(isinstance(raw, dict) and all(type(raw.get(k)) is int for k in COST_FIELDS),
              f"cost counters at solve {cycle}")
-        need(raw["frequency"] > 0 and raw["solve"] > 0 and raw["collectCalls"] > 0
+        # The first paused collection deliberately bypasses CollectFinishedTasks
+        # and its gas producer pass. Its own collect-to-sync span is in the receipt.
+        if pause_receipt is not None and cycle == 1:
+            need(raw["collectCalls"] == raw["collectTotal"] == raw["collectPeak"] == 0
+                 and pause_receipt["collections"] == 1 and pause_receipt["stopwatchFrequency"] == raw["frequency"]
+                 and pause_receipt["collectToSyncMs"] > 0, "paused collection must bypass ordinary polls")
+        else:
+            need(raw["collectCalls"] > 0, f"missing ordinary collection at solve {cycle}")
+        need(raw["frequency"] > 0 and raw["solve"] > 0
              and raw["collectTotal"] >= raw["collectPeak"] >= 0 and raw["gen0"] >= sample["gc0"],
              f"bounded worker and collection measurements at solve {cycle}")
         frequencies.add(raw["frequency"])
@@ -655,7 +663,6 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         frames = dict(count=len(spans), medianMs=median(ordered),
                       p95Ms=ordered[(95*len(spans)-1)//100], maximumMs=ordered[-1],
                       above100Ms=sum(v > 100 for v in ordered))
-    cost = cost_evidence(samples, completed, terminal_cycles=terminal_cycles)
     registration = registration_evidence(admitted, ticks, run, completed, terminal_cycles=terminal_cycles)
     mic_timing = mic_timing_evidence(samples, registration, run, required=require_timing or timing_only,
                                      terminal_cycles=terminal_cycles, interval_gate=interval_gate)
@@ -669,6 +676,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         if progress is not None:
             for rate in ("observedTps", "syncHz"):
                 del progress[rate]
+    cost = cost_evidence(samples, completed, terminal_cycles=terminal_cycles, pause_receipt=pause_receipt)
     accelerated = None
     if speed != "Normal" and count:
         accelerated = speed_observations(samples, launch, run, speed, bounded=True)

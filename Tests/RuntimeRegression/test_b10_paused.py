@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from inspect_b10_interior_vent import PAUSED_HEADER, inspect, paused_collector_receipt, request
+from inspect_b10_interior_vent import PAUSED_HEADER, cost_evidence, inspect, paused_collector_receipt, request
 
 
 class PausedCollectorTests(unittest.TestCase):
@@ -36,6 +36,20 @@ class PausedCollectorTests(unittest.TestCase):
         self.assertEqual(receipt["resumeToNextLaunchMs"], 97)
         self.first["taskEnd"] = 570
         self.assertEqual(paused_collector_receipt(self.path, self.samples), receipt)
+
+    def test_paused_collector_and_ordinary_poll_are_exclusive(self):
+        self.write()
+        receipt = paused_collector_receipt(self.path, self.samples)
+        raw = dict(frequency=1000, solve=15, collectCalls=0, collectTotal=0, collectPeak=0, gen0=0)
+        sample = dict(cycle=1, cost=raw, solveMs=10, solveToSyncMs=5, gc0=0)
+        cost_evidence([sample], True, pause_receipt=receipt)
+        with self.assertRaisesRegex(ValueError, "ordinary collection"):
+            cost_evidence([sample], True)
+        with self.assertRaisesRegex(ValueError, "ordinary collection"):
+            cost_evidence([dict(sample, cycle=2)], True, pause_receipt=receipt)
+        for key in ("collectCalls", "collectTotal", "collectPeak"):
+            with self.assertRaisesRegex(ValueError, "must bypass"):
+                cost_evidence([dict(sample, cost=dict(raw, **{key: 1}))], True, pause_receipt=receipt)
 
     def test_exact_file_shape(self):
         for count in (0, 2):

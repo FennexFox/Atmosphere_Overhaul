@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0127 paused collection**
+**2026-12-14 · Phase B open · B10-0127 paused collection verified**
 
 ## Current decision
 
-**Can a paused map finish an already owned step without running producers?**
-[257](phase-b-dynamic-topology/257-b10-paused-collection.md) checks
-one in-flight step. [256](phase-b-dynamic-topology/256-b10-accelerated-vent.md)
-showed the cost of holding the clock at faster speeds.
+**Does the selected solver preserve the nominal R10 regional reference and accepted flow?**
+[257](phase-b-dynamic-topology/257-b10-paused-collection.md) verified
+a live paused collection at the launch tick. This does not settle edits,
+whole-cycle recovery or clock adoption.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Verify only the first stopped-fan launch during pause. Check the real
-   queue, later frame and all original references through resumption.
-   Stop at an ownership or numerical mismatch. No save or clock adoption.
+3. Compare the 200 Pa nominal C v1 case to the existing stored and
+   independent controls. Preserve 208's failed Immediate trial, source
+   disposition and all original limits. No new high seed or speed policy.
 
 ## Gate snapshot
 

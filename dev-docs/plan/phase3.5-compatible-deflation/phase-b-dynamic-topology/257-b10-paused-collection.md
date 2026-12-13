@@ -29,3 +29,26 @@ All 31 RuntimeRegression groups passed. Independent review restricted
 the collector to an absent independent gas handle. Global climate can
 still run frame work while paused. This only binds the fixture and its
 owned tasks. No all-map freeze or recovery claim.
+
+## Result
+
+cd9a92a, DLL 703533A9990EA217F0EE8103EE7B05E641C002C12982247EF116E33A8570B748,
+MVID 64fbacdb-ee67-4130-87b0-4403d5303f73. One launch spent,
+`20261214_021809_294_3ae538cb5ba244ba8e3f9a2c8d599995`. Run
+`inspect_b10_interior_vent.py ROOT --bounded --interval-gate --require-timing --paused --output REPORT`.
+
+Tick 6, worker live in frame 7263. After 517.853 ms the same handle
+had settled and frame 7333 collected the one queued step. Collection
+start to sync 3.3866 ms. Frame 7334 rechecked the empty queue, one
+publication and unchanged commands before resumption, still tick 6.
+Next launch tick 12. Forty collections, no pending gas or handles,
+six selected independent references and projected screens passed.
+Original B06 screen passed, no open adjacent insideB reversal.
+No ordinary throughput inference from this intentionally paused arm.
+
+The original inspector rejected zero ordinary collector polls on
+cycle 1. The pause probe bypasses that producer path by design.
+Require zero calls and zero ordinary duration on this one cycle only,
+plus the independently timed positive local collection and exact queue
+receipt. All subsequent cycles require ordinary calls. Rechecked the
+same bytes. No repeat. Python discovery 1,123 tests, two skips.
