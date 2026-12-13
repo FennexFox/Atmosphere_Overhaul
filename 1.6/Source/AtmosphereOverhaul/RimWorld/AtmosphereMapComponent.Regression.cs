@@ -44,7 +44,8 @@ namespace AtmosphereOverhaul.RimWorld
         private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate, b10InteriorMic;
         private bool b10MicTimingOnly;
 #if AO_B10_BOUNDED
-        private bool b10DeliveryRequested;
+        private string b10DeliveryMode;
+        private bool b10DeliveryRequested => !string.IsNullOrEmpty(b10DeliveryMode);
 #endif
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
@@ -480,7 +481,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("B10_COMPLETED_MIST")!="1" &&
                 (fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
             string delivery = B07bRequest("B10_DELIVERY");
-            B07bNeed(delivery == "" || (delivery == "R07Bridge" && boundedPower && poweredFan &&
+            B07bNeed(delivery == "" || ((delivery == "R07Bridge" || delivery == "R07Release") && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
@@ -611,7 +612,7 @@ namespace AtmosphereOverhaul.RimWorld
                     // The sealed bathroom has no grille. Observe its forcing independently of port transport.
                     b07bPacingDirectory=directory;
 #if AO_B10_BOUNDED
-                    b10DeliveryRequested = delivery == "R07Bridge";
+                    b10DeliveryMode = delivery;
                     if (b10DeliveryRequested) B10InitDelivery(directory);
 #endif
                     b07bAuditRegions=new[] { B07bAuditIndices(autoFixture.Bathroom) };
@@ -672,7 +673,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10MicTimingOnly = false;
 #if AO_B10_BOUNDED
             if (b10DeliveryRequested) B10ClearDelivery();
-            b10DeliveryRequested = false;
+            b10DeliveryMode = null;
 #endif
             b10SkyCandidate=false;
             b10BoundedSplit=b10FanCandidate=b10PoweredFan=b10FanRamp=false;
@@ -982,7 +983,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
-            internal bool Delivery;
+            internal string Delivery;
 #endif
 #if AO_B10_INTERVAL
             internal IsolatedIntervalGate Gate;
@@ -1038,7 +1039,7 @@ namespace AtmosphereOverhaul.RimWorld
                     run.Gate = new IsolatedIntervalGate(15L * System.Diagnostics.Stopwatch.Frequency);
 #endif
 #if AO_B10_BOUNDED
-                run.Delivery = b10DeliveryRequested;
+                run.Delivery = b10DeliveryMode;
 #endif
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
@@ -1095,6 +1096,13 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (autoFixture != null && r.Profile != LocalAtmosphereProfileMode.Off)
                     { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); if (FixtureInactive) CaptureAdvancedScenario(r.Window.MeasuredCompleted); }
+#if AO_B10_BOUNDED
+                    if (r.Delivery == "R07Release")
+                    {
+                        try { B10ReleaseDelivery(r.Directory); }
+                        catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
+                    }
+#endif
                     FinishRegression(true, "target_reached", true); return true;
                 }
                 if (transition == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
@@ -1158,7 +1166,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
                 && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
 #if AO_B10_BOUNDED
-                    && B07bRequest("B10_DELIVERY") == (b10DeliveryRequested ? "R07Bridge" : "")
+                    && B07bRequest("B10_DELIVERY") == (b10DeliveryMode ?? "")
 #endif
                     && B07bRequest("B10_MIC_TIMING") == (r.MicTimingOnly ? "1" : "")
                     && r.DirectAffine && !r.Immediate && !r.StagedNoCoarse))
@@ -1704,7 +1712,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
 #if AO_B10_BOUNDED
-                if (r.Delivery) b.Append(",\"b10Delivery\":\"R07Bridge\"");
+                if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");
 #if AO_B10_INTERVAL

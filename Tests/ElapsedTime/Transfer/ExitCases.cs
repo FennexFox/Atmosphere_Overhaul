@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 using Verse;
+using AtmosphereOverhaul.Simulation;
 
 partial class BoundaryTransfer
 {

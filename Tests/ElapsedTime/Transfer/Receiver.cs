@@ -32,7 +32,7 @@ partial class BoundaryTransfer
             public static float Clamp(float x,float lo,float hi) => Math.Clamp(x,lo,hi);
         }
         readonly (int x,int z) Size=(11,5);
-        double[] ductSrc=new double[2],ductOut=new double[2],ductAcc=new double[3];
+        double[] ductSrc=new double[3],ductOut=new double[3],ductAcc=new double[3];
         double[][] ductField=new double[1][],ductSrcField=new double[1][],ductOutField=new double[1][];
         int ManagedRevision,dirty;
         void DirtyGasCell(int i) { dirty++; }
@@ -47,15 +47,20 @@ partial class BoundaryTransfer
         void SetDirect(int i,byte a,byte b,byte c,byte d) { packed[i]=(uint)(a | b<<8 | c<<16 | d<<24); }
         readonly List<AtmosphereGasState> gases=new List<AtmosphereGasState>{
             new AtmosphereGasState { Def=new AtmosphereGasDef{ defName="toxic" } },
-            new AtmosphereGasState { Def=new AtmosphereGasDef{ defName="test",storageMode=AtmosphereGasStorageMode.ManagedScalar } }
+            new AtmosphereGasState { Def=new AtmosphereGasDef{ defName="test",storageMode=AtmosphereGasStorageMode.ManagedScalar } },
+            new AtmosphereGasState { Def=new AtmosphereGasDef{ defName=SmokeSpecies,backingVanillaGasType=GasType.BlindSmoke } }
         };
         DuctDeliveries ledger=new DuctDeliveries(7,11,5);
-        const int Cell=26;
-        double Pay(int k)
+        const int Cell=26, Smoke=2;
+        const string SmokeSpecies="AO_BlindSmoke";
+        const double R07Carry=4.504956842734019;
+        const uint FullSmokeWord=0xa0b0c0ffu, FreeSmokeWord=0xa0b0c0fau, FourPaidSmokeWord=0xa0b0c0feu;
+        double Pay(int k,bool open=true,int owner=7,int cell=Cell)
         {
             var state=gases[k];
-            return ledger.Pay(7,Cell,state.Def.defName,true,k==0,state.Def.maxDensity,
-                ()=>ReadGasDensity(state,Cell),v=>WriteGasDensity(state,Cell,v));
+            bool bridge=state.Def.storageMode==AtmosphereGasStorageMode.VanillaGasGridBridge;
+            return ledger.Pay(owner,cell,state.Def.defName,open,bridge,state.Def.maxDensity,
+                ()=>ReadGasDensity(state,cell),v=>WriteGasDensity(state,cell,v));
         }
         void SaveFields()
         {
@@ -105,9 +110,112 @@ partial class BoundaryTransfer
                 again.ledger.Due(Cell,"toxic")==due-1 && again.Pay(0)==0,"debited remainder");
             Console.WriteLine($"PASS MoveDuctGas take 2, request 0.5, due {due:R}, paid 1 after removal");
         }
+
+        static DuctNetwork SmokeGraph(int receiverId=12)
+        {
+            return new DuctNetwork(11,5,new[]{24,25,Cell},new[]{
+                new DuctNetwork.GrilleSpec{Id=10,Duct=24,Port=24,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=11,Duct=25,Port=25,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=receiverId,Duct=Cell,Port=Cell,Floor=true}},
+                new DuctNetwork.FanSpec[0]);
+        }
+
+        static DuctGasStep SmokeStep(DuctNetwork net,double otherReceiverQ,double originalReceiverQ)
+        {
+            return new DuctGasStep { GrilleQ=new[]{.625,otherReceiverQ,originalReceiverQ},
+                ChainQ=new double[net.ChainCount], Amount=net.NodeAmount,
+                PortAbs=new[]{DuctNetwork.Pstd,DuctNetwork.Pstd,DuctNetwork.Pstd}, Dt=.2, Substeps=1 };
+        }
+
+        void NativeR07Carry()
+        {
+            var net=SmokeGraph();
+            net.GasGiveCarry[SmokeSpecies]=new[]{0d,0,R07Carry};
+            packed[Cell]=FreeSmokeWord;
+            Need(net.PendingGas.Count==0 && ledger.Due(Cell,SmokeSpecies)==0 && dirty==0,
+                "unserved original carry awaiting a gas action");
+
+            var step=SmokeStep(net,-.625,0);
+            MoveDuctGas(net,gases[Smoke],step);
+            Need(net.PendingGas.Count==0 && !net.GasConc.ContainsKey(SmokeSpecies)
+                && net.GasTakeCarry[SmokeSpecies][0]==0 && ductSrc[0]==0 && ductOut[2]==0
+                && packed[Cell]==FreeSmokeWord && net.GasGiveCarry[SmokeSpecies][2]==R07Carry && dirty==0,
+                "native idle species does not service the give carry");
+
+            WriteGasDensity(gases[Smoke],24,100);
+            MoveDuctGas(net,gases[Smoke],step);
+            Need(step.GrilleQ[2]==0 && ductOut[2]==0 && ReadGasDensity(gases[Smoke],24)==98
+                && ReadGasDensity(gases[Smoke],25)==1 && ductOut[1]>0
+                && packed[Cell]==FourPaidSmokeWord && net.GasGiveCarry[SmokeSpecies][2]==R07Carry-4,
+                "native active sister transfer can pay existing carry at zero receiver flow");
+            Console.WriteLine("PASS R07 native idle carry and active sister payment at zero receiver flow");
+        }
+
+        void RetireR07Carry()
+        {
+            var old=SmokeGraph();
+            old.GasGiveCarry[SmokeSpecies]=new[]{0d,0,R07Carry};
+            packed[Cell]=FullSmokeWord;
+            Need(!ledger.Collect(7,old,false) && !ledger.Collect(8,old,true)
+                && ledger.Due(Cell,SmokeSpecies)==0 && old.GasGiveCarry[SmokeSpecies][2]==R07Carry,
+                "unsettled or wrong-map collection leaves original ownership");
+            old.PendingGas.Add(new DuctGasStep());
+            Need(!ledger.Collect(7,old,true) && old.GasGiveCarry[SmokeSpecies][2]==R07Carry,
+                "a queued batch still owns its carry");
+            old.PendingGas.Clear();
+            Need(ledger.Collect(7,old,true) && old.GasGiveCarry.Count==0
+                && ledger.Collect(7,old,true) && ledger.Due(Cell,SmokeSpecies)==R07Carry,
+                "settled give moves to the original cell once");
+
+            var loaded=Reload();
+            Need(loaded.Pay(Smoke)==0 && loaded.packed[Cell]==FullSmokeWord && loaded.dirty==0
+                && loaded.ledger.Due(Cell,SmokeSpecies)==R07Carry,"full receiver retains the carry after reload");
+            loaded.WriteGasDensity(loaded.gases[Smoke],Cell,250);
+            int dirtyAfterOpening=loaded.dirty;
+            Need(loaded.Pay(Smoke,open:false)==0 && loaded.Pay(Smoke,owner:8)==0 && loaded.Pay(Smoke,cell:25)==0
+                && loaded.packed[Cell]==FreeSmokeWord && loaded.dirty==dirtyAfterOpening
+                && loaded.ledger.Due(Cell,SmokeSpecies)==R07Carry,"blocked, wrong-map and wrong-cell refusal");
+            Need(loaded.Pay(Smoke)==4 && loaded.packed[Cell]==FourPaidSmokeWord
+                && loaded.dirty==dirtyAfterOpening+1 && loaded.Pay(Smoke)==0 && loaded.dirty==dirtyAfterOpening+1
+                && loaded.ledger.Due(Cell,SmokeSpecies)==R07Carry-4,"one exact four-unit bridge payment");
+
+            var again=loaded.Reload();
+            Need(again.packed[Cell]==FourPaidSmokeWord && again.ledger.Due(Cell,SmokeSpecies)==R07Carry-4
+                && again.Pay(Smoke)==0 && again.dirty==0,"fractional residue cannot replay after reload");
+            var replacement=SmokeGraph(receiverId:22);
+            again.WriteGasDensity(again.gases[Smoke],24,100);
+            again.MoveDuctGas(replacement,again.gases[Smoke],SmokeStep(replacement,-.46875,-.15625));
+            double future=replacement.GasGiveCarry[SmokeSpecies][2];
+            Need(future>.49 && future<.5 && again.packed[Cell]==FourPaidSmokeWord
+                && again.ledger.Collect(7,replacement,true) && replacement.GasGiveCarry.Count==0
+                && again.ledger.Due(Cell,SmokeSpecies)==R07Carry-4+future,
+                "native fractional offer merges at the original cell across device IDs");
+            double residue=again.ledger.Due(Cell,SmokeSpecies)-1;
+            Need(again.Pay(Smoke)==1 && again.packed[Cell]==FullSmokeWord && residue>0
+                && again.ledger.Due(Cell,SmokeSpecies)==residue,"accumulated fraction pays one unit");
+
+            // A later simulated offer completes the final unit. The unrelated
+            // sister carry from the native step remains in the map ledger.
+            var final=SmokeGraph(receiverId:32);
+            final.GasGiveCarry[SmokeSpecies]=new[]{0d,0,1-residue};
+            Need(again.ledger.Collect(7,final,true) && again.ledger.Due(Cell,SmokeSpecies)==1,
+                "future offers complete exactly one remaining unit");
+            again.WriteGasDensity(again.gases[Smoke],Cell,254);
+            Need(again.Pay(Smoke)==1 && again.ledger.Due(Cell,SmokeSpecies)==0
+                && again.ledger.Due(25,SmokeSpecies)>0 && again.packed[Cell]==FullSmokeWord,
+                "original cell retired independently of sister debt");
+            var retired=again.Reload();
+            Need(retired.Pay(Smoke)==0 && retired.dirty==0 && retired.ledger.Due(Cell,SmokeSpecies)==0
+                && retired.ledger.Due(25,SmokeSpecies)>0 && retired.packed[Cell]==FullSmokeWord,
+                "retired original debt remains absent after reload");
+            Console.WriteLine($"PASS R07 detached original-cell delivery: paid 4, retained {R07Carry-4:R}, then accumulated and retired");
+        }
+
         internal void Test()
         {
             new Receiver().DrainAndRemove();
+            new Receiver().NativeR07Carry();
+            new Receiver().RetireR07Carry();
             // Existing reload precision is a separate baseline from changing
             // a live trajectory merely by requesting a save.
             float[] pressure={0,50,200};

@@ -52,6 +52,7 @@ param(
     [switch]$B10BoundedVent,
     [switch]$B10BoundedPowered,
     [switch]$B10Delivery,
+    [switch]$B10DeliveryRelease,
     [switch]$B10MicTimingOnly,
     [switch]$B10MicIntervalGate,
     [switch]$B10MatchedR10,
@@ -196,7 +197,7 @@ $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
-if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10Delivery -and
+if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
     throw 'B10Delivery requires explicit bounded R07 on B v4 without inherited tracer state.'
 }
@@ -210,7 +211,7 @@ if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10Imm
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
-    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += 'B10Delivery' }
+    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease') }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
         $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
@@ -589,7 +590,7 @@ try {
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorVent -or $B10BoundedPowered) { $launch['b10Schedule'] = $interiorSchedule }
-        if ($B10Delivery) { $launch['b10Delivery'] = 'R07Bridge' }
+        if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
@@ -645,7 +646,7 @@ try {
         $vals['B10_COMPLETED_MIST'] = $(if ($CompletedMist) { '1' } else { '' })
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
-        $vals['B10_DELIVERY'] = $(if ($B10Delivery) { 'R07Bridge' } else { '' })
+        $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorVent -or $B10BoundedPowered) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })

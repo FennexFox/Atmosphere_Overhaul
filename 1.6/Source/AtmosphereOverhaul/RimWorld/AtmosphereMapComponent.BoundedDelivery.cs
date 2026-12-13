@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B10InitDelivery(string directory)
         {
-            if (B07bRequest("B10_DELIVERY") != "R07Bridge") return;
+            B07bNeed(b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release", "delivery mode");
             B07bNeed(b10Delivery == null && b10PoweredFan && b10InteriorMic && !b10FanRamp && !b10MicTimingOnly
                 && !b07bPaced && !b07bAuditEnabled && !b07bAuditCycle && autoFixture?.Name == "B"
                 && autoFixture.GeometryVersion == 4 && B07bRequest("FAN_SCHEDULE") == "0:100"
@@ -45,6 +45,29 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(regressionOwner == this && ReferenceEquals(ductNetwork, gasManager.Ducts)
                 && !gasManager.HasPendingDuctGas, "delivery sync owner");
             b10Delivery.Synchronize(ductNetwork, b07bSynced + 1, b07bLaunchTick, Find.TickManager.TicksGame);
+        }
+
+        // A one-shot trial after the last synchronized sample. Never collect a
+        // new graph's carry into this ledger or run another solve on the edited grid.
+        private DuctDeliveries boundedDeliveryLedger;
+        private void B10ReleaseDelivery(string directory)
+        {
+            lock (engineLock)
+            {
+                const int cell = 2355;
+                B07bNeed(b10Delivery != null && b10DeliveryMode == "R07Release" && regressionOwner == this
+                    && b07bSynced == 40 && boundedDeliveryLedger == null && map.Size.x == 250 && map.Size.z == 250
+                    && ductNetwork == fixtureFanNetwork && gasManager.Ducts == ductNetwork && !ductTopologyDirty
+                    && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
+                    && !gasManager.HasPendingDuctGas && !ductNetwork.Prepared && engine.ObstacleMask[cell] > 0
+                    && ductNetwork.Grilles[1].Port == cell, "release ownership or eligibility");
+                boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
+                string result = gasManager.ReleaseBoundedBridge(boundedDeliveryLedger, cell, BoundedDelivery.Species);
+                File.WriteAllText(Path.Combine(directory, "b10-delivery-release.csv"),
+                    "cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,paid,remaining,second,graphGives,pending\n"
+                    + string.Format(Inv, "40,{0},{1},{2},{3},{4}\n", Find.TickManager.TicksGame, map.uniqueID,
+                        cell, BoundedDelivery.Species, result));
+            }
         }
 
         private void B10ClearDelivery() { b10Delivery = null; }

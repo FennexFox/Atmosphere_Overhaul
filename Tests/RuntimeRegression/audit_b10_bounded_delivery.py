@@ -289,11 +289,32 @@ def accepted_delivery(records):
     return dict(disposition=disposition, acceptedTake=taken, acceptedGive=given)
 
 
+RELEASE = ("cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,paid,remaining,"
+           "second,graphGives,pending")
+
+
+def check_release(row, cycle, port):
+    need(row["cycle"] == cycle["cycle"] == 40 and row["syncTick"] == cycle["syncTick"]
+         and row["mapId"] == cycle["mapId"] and row["species"] == cycle["species"] == SPECIES
+         and row["cell"] == port["cell"] == PORT_CELLS[1] and port["port"] == 1, "release owner")
+    before = row["before"]
+    need(0 <= before <= 0xffffffff and before & 255 == port["giveAfter"] == CAP
+         and row["freed"] == before - 5, "independent withdrawal and sibling bytes")
+    debt = port["giveCarryAfter"]
+    paid = min(5, math.floor(debt))
+    need(paid > 0 and row["debt"] == debt and row["paid"] == paid and row["second"] == 0
+         and row["remaining"] == debt - paid and row["after"] == row["repeated"] == row["freed"] + paid
+         and row["pending"] == row["graphGives"] == 0, "actual readback, debt and unique payment")
+    return dict(cell=row["cell"], independentWithdrawal=5, paid=paid, remaining=debt-paid,
+                mapAfter=cycle["mapAfter"]-5+paid, repeatedPayment=0)
+
+
 def audit(root):
     result = root/"result"
     launch, run, trace = (obj(path) for path in
                           (root/"launcher.json", result/"run.json", result/"evidence.json"))
-    need(launch.get("b10Delivery") == run.get("b10Delivery") == MODE, "explicit R07Bridge request")
+    mode = launch.get("b10Delivery")
+    need(mode == run.get("b10Delivery") and mode in (MODE, "R07Release"), "explicit R07Bridge request")
     validate_request(root, launch, run, trace, "R07", bounded=True)
 
     cycles = read_rows(result/"b10-delivery-cycles.csv", CYCLES,
@@ -333,6 +354,15 @@ def audit(root):
         records.append(audit_drain(cycle, p, n, c))
         prior_ports, prior_nodes, prior_chains = p, n, c
 
+    release_path = result/"b10-delivery-release.csv"
+    release = None
+    if mode == "R07Release":
+        rows = read_rows(release_path, RELEASE,
+                         "cycle syncTick mapId cell before freed after repeated graphGives pending", "species")
+        need(len(rows) == 1, "one final receiver release")
+        release = check_release(rows[0], cycles[-1], prior_ports[1])
+    else:
+        need(not release_path.exists(), "unexpected final receiver release")
     return dict(**accepted_delivery(records),
                 runId=root.name, assemblyMvid=launch["assemblyMvid"], assemblySha256=launch["assemblySha256"],
                 baseSaveSha256=launch["baseSaveSha256"], species=SPECIES, cycles=len(records),
@@ -344,7 +374,8 @@ def audit(root):
                 keyHoldRemapDelta=math.fsum(r["keyHoldRemapDelta"] for r in records),
                 observedGridChangeBetweenDrains=sum(b["mapBefore"]-a["mapAfter"]
                     for a, b in zip(records, records[1:])),
-                saturationRecovery="UNVERIFIED", finalDeliveryDebtDischarge="UNVERIFIED",
+                saturationRecovery="PASS_ORIGINAL_CELL" if release else "UNVERIFIED",
+                postDrainRelease=release, finalDeliveryDebtDischarge="UNVERIFIED",
                 betweenDrainSourceAccounting="UNVERIFIED", physicalApproval=False,
                 perCycle=records)
 

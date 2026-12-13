@@ -76,7 +76,9 @@ def main():
   </PropertyGroup>
   {reference}
 </Project>""", encoding="utf-8")
-        (folder / "DuctDeliveries.cs").write_bytes((HERE / "DuctDeliveries.cs").read_bytes())
+        deliveries = (AO / "Simulation/DuctDeliveries.cs").read_text(encoding="utf-8-sig")
+        (folder / "DuctDeliveries.cs").write_text(
+            "#define AO_B10_BOUNDED\n" + deliveries, encoding="utf-8")
         (folder / "DuctNetwork.cs").write_bytes((AO / "Simulation/DuctNetwork.cs").read_bytes())
         bounded_migration = (AO / "Simulation/DuctNetwork.BoundedMigration.cs").read_text(encoding="utf-8-sig")
         # Keep AO_B10_BOUNDED local to this linked source, so it cannot alter

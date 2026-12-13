@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from audit_b10_bounded_delivery import (
     CAP, HOLD, PORT_CELLS, SPECIES, accepted_delivery, audit_drain, check_continuity, check_seed, join_cycle,
-    by_cycle, ordered,
+    by_cycle, ordered, check_release,
 )
 
 
@@ -41,6 +41,24 @@ def example(receiver=0, receiver_port=1, old_outside_carry=0):
 
 
 class BoundedDeliveryAudit(unittest.TestCase):
+    def test_release_at_original_cell(self):
+        cycle = dict(cycle=40, syncTick=430, mapId=2, species=SPECIES, mapAfter=350)
+        debt = 4.504956842734019
+        port = dict(cell=2355, port=1, giveAfter=255, giveCarryAfter=debt)
+        base = 0xa0b0c000
+        row = dict(cycle, cell=2355, before=base+255, freed=base+250, after=base+254, repeated=base+254,
+                   debt=debt, paid=4, remaining=debt-4, second=0, graphGives=0, pending=0)
+        self.assertEqual(check_release(row, cycle, port)["remaining"], debt-4)
+        for field in row:
+            if field == "mapAfter":
+                continue
+            invalid = dict(row)
+            invalid[field] = "wrong" if field == "species" else row[field] + 1
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check_release(invalid, cycle, port)
+        with self.assertRaises(ValueError):
+            check_release(dict(row, freed=250), cycle, port)
+
     def test_rejects_missing_drain_or_duplicate_port(self):
         rows = [dict(cycle=cycle, port=port) for cycle in range(1, 41) for port in range(4)]
         samples = by_cycle(rows)

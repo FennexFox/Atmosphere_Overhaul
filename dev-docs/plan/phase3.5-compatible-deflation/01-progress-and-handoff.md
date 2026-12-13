@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0115 settled R08 and outstanding debt**
+**2026-12-14 · Phase B open · B10-0116 original-cell payment**
 
 ## Current decision
 
-**How does retained gas reach a cell once it has space but no new flow?**
-[245](phase-b-dynamic-topology/245-b10-bounded-split.md) passed its
-stopped-fan checks on a late clock, with no live nonzero migration
-credit. [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
-left about five units outstanding.
+**Can a map repay the original cell without another gas step?**
+[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md) reproduced
+idle starvation and verified the detached ledger. [245](phase-b-dynamic-topology/245-b10-bounded-split.md)
+passed the stopped-fan checks on a late clock.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reproduce idle starvation using source-linked gas accessors, then
-   check original-cell payment with and without graph ownership. Preserve
-   save safety and distinguish actual capacity from a new take.
+3. Run only the isolated R07Release arm in 246. Inspect the last
+   unmodified sample and the independent intervention separately.
+   Retain deadline, recovery, edit and persistence obligations.
 
 ## Gate snapshot
 

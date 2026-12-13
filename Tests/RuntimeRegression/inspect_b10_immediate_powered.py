@@ -439,7 +439,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     trace = obj(result / "evidence.json")
     tracer = launch.get("b10Delivery")
     need(tracer == run.get("b10Delivery") and (tracer is None or
-         tracer == "R07Bridge" and bounded and arm == "R07" and not independent), "unexpected tracer arm")
+         tracer in ("R07Bridge", "R07Release") and bounded and arm == "R07" and not independent), "unexpected tracer arm")
     fixture = validate_request(root, launch, run, trace, arm, bounded=bounded, save_sha256=save_sha256)
     ports = fixture.ports if fixture is not None else PORTS
     port_by_cell = {cell: name for name, cell in ports.items()}

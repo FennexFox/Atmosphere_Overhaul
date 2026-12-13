@@ -78,6 +78,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [245](phase-b-dynamic-topology/245-b10-bounded-split.md) limits the split trial to retained, settled hardware. Existing reset and original-cell obligations remain.
 
+[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md) tests settled payment under 0098. The independent receiver withdrawal is isolated to a completed replay.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

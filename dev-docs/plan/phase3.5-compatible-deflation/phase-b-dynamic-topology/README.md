@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the original receiver be paid after the last drain? | [246](246-b10-original-cell-payment.md) | Idle counterexample and map ledger readback. |
 | Can a stopped-fan split retain surviving state? | [245](245-b10-bounded-split.md) | Staged single-node migration, R08 and unported source check. |
 | Can a queued transfer prove grid acceptance? | [244](244-b10-bounded-transport.md) | R07 bridge witness and separate full R14-C capture budgets. |
 | Can full guards cost less? | [243](243-b10-bounded-stores.md) | Detached entries, actual projected stores and bounded scratch reuse. |
