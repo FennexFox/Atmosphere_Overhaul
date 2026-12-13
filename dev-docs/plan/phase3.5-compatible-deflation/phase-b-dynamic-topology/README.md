@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What is left after stripping observer writes on FanLong? | [307](307-b10-sustained-observers.md) | Three post-start misses. Full thermal history retained. |
 | Are staged fields verified under the right map? | [306](306-b10-staged-map-fields.md) | Three detached map owners. No stock user-save policy. |
 | Does independent service fit without observer I/O? | [305](305-b10-ordinary-observers.md) | Four early misses persist. No later miss on this trajectory. |
 | Does the guard improvement clear sustained service? | [304](304-b10-ordinary-choke.md) | B v4 short vent fits after startup. Independent misses remain. |

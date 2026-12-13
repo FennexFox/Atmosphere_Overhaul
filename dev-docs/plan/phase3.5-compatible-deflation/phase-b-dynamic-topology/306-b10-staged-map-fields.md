@@ -55,3 +55,20 @@ Check six independent references, 160 joins, debt, history, compact
 partial interval, stage removal, destination digest and final receipt.
 Stop on identity, work, safety, numerical or ownership failure. No
 repeat or new reload as the payload and loader are unchanged.
+
+## Result — 0205 spent
+
+5bf3f00, MVID 37c2c006-3c59-4f51-86ab-63898bb92831, SHA256
+985741bd664a7fb703500426bb3dd5e5560ff788114a3afed38d12c6e983b8e0.
+20261214_083203_220_f679350946e442779e8032e04381a824. Final save hash
+8a192287c5b011a9d500fc496d552d48b7a4e005c1447c074f6af0e42d4bf2dc
+matches the success receipt. No temporary checkpoint remained. Last
+launch 324, paused synchronization and publication at 325. 324/240
+source/represented ticks, 14 misses. Diagnostic tracer only.
+
+R07 bounded inspector passed six selected checks, maximum .002505 Pa
+and .00001398 Q. Bounded delivery, history and partial audit passed,
+160 port receipts, 12 takes, four accepted gives. 6.505343352394066
+still due to original cell 2355. 42 nodes, 3311 history bytes and
+7942 interval bytes. No release, replay, policy or gameplay credit.
+Real stock multi-map callers and disposal still need separate evidence.

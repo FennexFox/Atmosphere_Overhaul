@@ -1,18 +1,17 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0204 staged map fields**
+**2026-12-14 · Phase B open · B10-0206 sustained service**
 
 ## Current decision
 
-**Will the staged per-map checks release exactly one verified file?**
+**Can the remaining unheld misses be reduced without changing time policy?**
+[307](phase-b-dynamic-topology/307-b10-sustained-observers.md) found
+three later misses (32, 52 and 65) in 350 FanLong workers with observer
+writes removed. [305](phase-b-dynamic-topology/305-b10-ordinary-observers.md)
+had four early misses in 150 v5 workers. Neither trial proves product
+timing. Preserve the thermal FAIL and physical HOLD.
 [306](phase-b-dynamic-topology/306-b10-staged-map-fields.md) binds
-checkpoint fields to the expected map and component. Three detached
-maps passed, including one inactive map. The live writer remains
-single-map. No user saves, activation, UI or shutdown changes.
-[305](phase-b-dynamic-topology/305-b10-ordinary-observers.md) found
-four early post-start misses and no further misses in unheld v5 after
-removing observer I/O. Retain [301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md)
-later misses, prior thermal FAIL and physical HOLD.
+checkpoint fields to each owner. Live publication remains single-map.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
@@ -34,8 +33,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the single 0205 isolated R07Bridge capture in 306. Stop on
-   receipt mismatch. Preserve the multi-map and actual caller gaps.
+3. Check the measured assembly cost on matched fields. Preserve exact
+   rollback and immutable inputs. Stop without a repeatable improvement.
+   Keep the all-map, actual caller and ordinary single-build gaps open.
 
 ## Gate snapshot
 
@@ -74,7 +74,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194–0196 and 0198–0200 and 0202–0203 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+0194–0196 and 0198–0200 and 0202–0203 and 0205–0206 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
