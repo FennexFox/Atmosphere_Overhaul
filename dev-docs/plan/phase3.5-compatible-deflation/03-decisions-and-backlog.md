@@ -4,6 +4,32 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0191 owner clarification — 2026-12-14
+
+The owner considers waiting for the atmosphere worker unsuitable for play
+because it slows game progression. Keep the deadline hold as a comparison
+control. Seek timely updates on the ordinary clock. No approval for a tick
+veto, speed limit, batching or other scheduling change in play.
+
+The owner approves the **minimum necessary save change** if its necessity
+is demonstrated. This narrows the reservation in 0099. Preserve 0097/0098,
+existing saves and recovery rules. Broader compatibility policy, activation
+and defaults remain reserved. The owner asked about mid-game removal.
+Neither safe removal nor downgrade has been demonstrated.
+
+**Delegated application.** For each proposed field show what is lost on
+reload, whether existing state can reconstruct it and why a smaller encoding
+is insufficient. Prefer optional versioned fields on the existing map
+component with tested absent-field loading. [286](phase-b-dynamic-topology/286-b10-restored-owners.md)
+shows pending inputs and original-cell debt that must survive. [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md)
+shows a timing gap across load. Neither proves a need for the full arrays
+in [272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md). Preserve
+ordinary pressure precision. Test old-save loading, new round trips and
+failed publication separately. [228](phase-b-dynamic-topology/228-b10-delivery-save.md)
+tested missing delivery data on a component with AO present. Removing AO
+also removes the reader. A resave can lose state that reinstalling AO
+cannot reconstruct. No ordinary save path has changed here.
+
 ### B10-0099 owner delegation — 2026-12-13
 
 The owner authorizes autonomous completion of B through independent review

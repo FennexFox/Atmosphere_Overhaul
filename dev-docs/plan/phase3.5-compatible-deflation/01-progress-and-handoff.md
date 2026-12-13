@@ -1,11 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0190 reviewed, timing and persistence reserved**
+**2026-12-14 · Phase B open · B10-0191 ordinary clock and minimum necessary persistence**
 
 ## Current decision
 
-**Which timing and save contract may the integrated B candidate actually use?**
-Owner decision under 0099. Recommend Normal deadline service and optional same-version history, original-cell ledger, clock and pending-input persistence. Preserve ordinary pressure precision, no speed cap and no downgrade promise. No adoption yet.
+**Can the bounded candidate keep up on the ordinary clock without slowing play?**
+Under [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
+the hold is a control only. The owner approved demonstrably necessary
+minimal persistence. Field selection and safe integration remain open.
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md#unheld-gaps-after-startup--2026-12-14)
+still misses 34 slots outside startup and terminal captures.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -23,13 +27,15 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply any later owner answer to its own scope. If authorized, separate
-   service from the regression clock, preserve due and partial intervals
-   across load, and require successful publication on every map before
-   save feedback or exit. Test failures without real exits. Budget fresh
-   ordinary tests of both layouts on the resulting single candidate
-   before independent closure review. Do not repeat the held pilot to
-   infer ordinary playability.
+3. Test reuse of pressure maxima over provably unchanged cells, keeping
+   startup outside the solve separate. Compare on matched inputs
+   with identical stored results, guards, current epochs and receipts.
+   Stop if the measured savings cannot materially improve service or
+   ownership changes. Check actual unheld deadlines through consumption
+   on both layouts before inferring playability. No unchanged held rerun.
+   For saves, justify each field that cannot be rebuilt and test missing tags,
+   due and partial intervals, all-map publication before feedback or exit
+   and failure without real exits. Retain the single-build closure review.
 
 ## Gate snapshot
 

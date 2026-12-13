@@ -136,3 +136,47 @@ No solver or command change between these builds.
 Normal service at the cost of occasional holds remains a policy choice
 for the owner. Keep [256](256-b10-accelerated-vent.md)'s high-speed losses
 separate. No real hold, speed or persistence policy adopted.
+
+## Unheld gaps after startup — 2026-12-14
+
+Under [0191](../03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
+check whether startup and terminal captures alone explain the missed
+slots before spending another launch. Reuse only the ordinary root above.
+At 1b3a050 the existing unrelated test README, generated build files and
+graph output do not enter this audit. Zero launches. Rechecked identity
+and clocks with inspect_b10_fanlong.validate_identity and verify_clocks.
+
+Join each sample i to i+1 in evidence.json by ordinal. Skipped slots are
+the next sourceElapsedTicks divided by six minus one, checked against
+the launch tick difference. Cycle 350 has no successor. Split by the
+**preceding** worker, keeping every gap. Convert micTiming stamp
+differences with its frequency. P95 uses nearest rank.
+
+| Worker | Gaps | Gaps over six ticks | Slots skipped | Task start to end median / P95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1–5 including first export | 5 | 5 | 11 | 228.61 / 519.70 |
+| 6–349 in LONG_SELECTED | 8 | 8 | 8 | 164.89 / 185.01 |
+| Other 6–349 | 336 | 33 | 34 | 73.17 / 108.90 |
+
+In the last row, solveStart to solveEnd median was 92.19 ms before
+a missed slot versus 63.69 otherwise. Worker medians were 107.60 and
+70.79 ms. Only 11 of 33 had a positive cost.gen0. Three of the first
+five workers spent over 100 ms outside the solve. That interval is a
+nominal six ticks at 60 TPS. Across all 349 gaps, syncTick exceeded
+launchTick + 6 exactly when a gap skipped a slot. There are no wall
+timestamps for due attempts here. Retain all 53 misses.
+This split cannot remove spillover from exports, attribute GC pauses,
+or predict service on a newer DLL. It rules out limiting investigation
+to startup or to the export cycles. Measure recurring solve costs and
+startup separately, including actual consumption and elapsed ticks.
+
+Independent review reproduced the gap counts and pressure medians.
+For prioritization only, the later [294](294-b10-branch-checkpoint-delivery.md)
+held v5 and B v4 captures on its pinned DLL give post-five medians
+of 17.70 / 17.09 ms in observe and 19.60 / 19.28 ms in otherAffine
+(inspect_b10_interior_vent.worker_stages, 145 / 35 samples). These
+are nested costs, not available savings. Keep the failed full-scan
+[243](243-b10-bounded-stores.md) variant retired. Test whether exact
+maxima can be maintained across a known write set while retaining
+every observation, including nonfinite checks and ordered failures.
+Require exclusive ownership and a full invalidation on unknown writes.
