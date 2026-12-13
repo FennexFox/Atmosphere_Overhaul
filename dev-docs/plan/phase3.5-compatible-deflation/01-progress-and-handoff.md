@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0105 ordinary update cost**
+**2026-12-13 · Phase B open · B10-0105 measured service deficit**
 
 ## Current decision
 
-**How much of the MIC launch deficit remains without diagnostic exports?**
-[235](phase-b-dynamic-topology/235-b10-interior-cost.md) retains the original
-guards and numerical work. Compare measured source and solver time after
-the allocation changes. Preserve [234](phase-b-dynamic-topology/234-b10-interior-runtime.md)'s
-28 late intervals.
+**Can waiting only at the next due tick recover represented time safely?**
+[235](phase-b-dynamic-topology/235-b10-interior-cost.md) measured 420 source
+ticks against 240 nominal pressure ticks without terminal exports. Four
+initial cycles exceeded the interval even outside the solve. This warrants
+an isolated 0099 prototype. Adoption is reserved to the owner.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,10 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline controls agree. Use [235](phase-b-dynamic-topology/235-b10-interior-cost.md)'s
-   bounded pair in order, stopping on any failed gate. Compare actual
-   launch and service intervals before deciding whether an isolated time
-   control study is necessary. Keep all
+3. Offline first. Verify the isolated due-tick state machine including
+   early drain, reentry, faults and timeouts. Only a pinned one-map
+   controlled replay may follow with a new budget. Keep 0097 and 0098.
+   Reject any prototype needing held-frame producer activity, ownership
+   changes or saving partial state. Retain the
    [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
 
 ## Gate snapshot

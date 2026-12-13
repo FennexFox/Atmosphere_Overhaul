@@ -47,3 +47,40 @@ Stop on any rejection, identity or clock inconsistency, timeout, missing
 evidence, numerical or physical failure. No retries. Inspect with pinned
 MVID and SHA and `--require-timing` or `--timing-only`. Timing alone
 cannot establish accuracy. Preserve 0097/0098 and existing scheduler.
+
+## Result — exports do not explain missed launches
+
+90c9cb7, RW1.7.5028 rev893, SDK 10.0.404. MVID
+33a3cf37-c11e-4216-a149-104e80d97c20, DLL SHA256
+65DB12FF5EA9D9349269A4B988F8BC07937A38AE0EAEEF799F4962DAE6767173.
+Same unrelated dirty inputs as 234. Both 40/40, ordinary synchronized,
+all 160 exact/Record/observed joins and original B06 physical screens
+passed per arm. Six independent references and projected groups passed
+on the full arm. No reference credit for timing-only. Under the 234 root:
+
+- Full `20261213_232117_692_db8b85105aa046c4b31b29833a3b51f8`
+- Timing `20261213_232210_497_7a563e40fe414c678600bb66fd4d2fd8`
+
+| Normal | Full | Timing only |
+| --- | ---: | ---: |
+| Source elapsed ticks over 40 cycles | 408 | 420 |
+| Actual pressure dt each / nominal ticks total | .2 / 240 | .2 / 240 |
+| Subsequent intervals over six ticks | 19/39 | 24/39 |
+| Elapsed gameplay ticks through last drain from tick 6 | 409 | 421 |
+| Observed TPS / synchronized Hz | 59.75 / 5.84 | 60.10 / 5.71 |
+| Median worker SolveCompressible ms on common 34 | 80.94 | 83.46 |
+| Median launch to sync ms on common 34 | 99.91 | 114.26 |
+| MIC steps, no caps | 38,019 | 37,958 |
+
+Timing-only had 30 skipped opportunities between launches. Its first four
+service spans **outside** SolveCompressible were 252/164/167/149 ms.
+Even a free pressure solve would miss these six-tick periods at 60 TPS.
+The 34 common cycles took median 11.54 ms from task entry to solve,
+2.82 after solve to task end and 8.32 from task end to main-thread sync.
+Do not sum marginal medians or infer player FPS. This is the measured
+source interval, not proof of every producer's applied quantity.
+
+A deadline experiment is justified on this workload by the source-time
+mismatch even without exports and the independent non-solver misses.
+A wait can cost gameplay progress, and commands issued during a partial
+interval still need safe ownership. No policy, activation or save change.

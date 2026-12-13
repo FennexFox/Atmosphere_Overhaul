@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can fixed-work savings close launch gaps? | [235](235-b10-interior-cost.md) | Clock instrumentation and export control |
+| Can fixed-work savings close launch gaps? | [235](235-b10-interior-cost.md) | 420 source ticks for 240 nominal pressure ticks without exports |
 | Can the enlarged interior meet cadence? | [234](234-b10-interior-runtime.md) | Six references passed, 28/39 starts late |
 | How does localized Immediate compare? | [233](233-b10-local-comparison.md) | Matched costs, dynamic controls and strong boundary |
 | Can the interior avoid sparse fill? | [232](232-b10-interior-krylov.md) | Modified IC and PCG, roof and accuracy limits |
