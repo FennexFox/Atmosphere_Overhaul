@@ -308,6 +308,50 @@ namespace AtmosphereOverhaul.Simulation
                 "bounded affine backend unavailable in this build");
 #endif
         }
+        private void R09InactiveDispatch()
+        {
+            const int rhs=(int)ExperimentalDuctSolverMode.RhsOnly;
+            const AffineBackend bounded=AffineBackend.BoundedInterior;
+#if AO_B10_BOUNDED
+            const AffineBackend activeBackend=bounded;
+#else
+            const AffineBackend activeBackend=AffineBackend.Existing;
+#endif
+            DynamicGuardedRequested=false;
+            ExperimentalDuctMode=rhs;
+            var graph=new DuctNetwork();
+            AffineCycleAdmission.TopologyDecision Assess(bool requested)
+                => AffineCycleAdmission.AssessTopology(requested,true,true,5,5,2,graph.Grilles.Length,
+                    0,0,0,false,false,true,allClosed:Array.TrueForAll(graph.Open, open=>!open));
+            var selected=CaptureIndependentPassiveDispatch(Assess(true),rhs,2000,20,6,false,backend:activeBackend);
+
+            Array.Clear(graph.Open,0,graph.Open.Length);
+            var inactive=Assess(true);
+            Check(inactive.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
+                && inactive.Reason==AffineCycleAdmission.TopologyReason.NoCoupling,
+                "closed passive graph keeps the existing route even with a request");
+            Reject(()=>CaptureIndependentPassiveDispatch(inactive,rhs,2000,20,6,false,backend:bounded),
+                "topology not admitted");
+            Reject(()=>BindIndependentPassiveGraph(selected,inactive,graph),"graph not admitted");
+
+            // Exercise the source-linked lease and Finish boundary after the
+            // inactive map selector would pass a null dispatch to the worker.
+            using(EnterAffineDispatch(null))
+            {
+                Check(RequireAffineDispatch()==null,"inactive scope has no affine dispatch");
+                Ducts=graph;
+                graph.Prepared=true;
+                Reject(()=>AcquireDynamicPreparation(graph),"missing current solve lease");
+                Finish(graph);
+                Check(dynamicPreparation==null && dynamicPreparationLease==null && dynamicPreparationReceipt==null,
+                    "closed graph used the ordinary Finish boundary without allocating an affine owner");
+            }
+
+            graph.Open[0]=true;
+            Check(Assess(true).Reason==AffineCycleAdmission.TopologyReason.PassiveCandidate
+                && Assess(false).Reason==AffineCycleAdmission.TopologyReason.NoRequest && CaptureAffineDispatch()==null,
+                "opening a grille invalidates inactivity without automatically opting in");
+        }
         private void ResourcePreflight()
         {
             B05Requested=true;
@@ -528,6 +572,7 @@ namespace AtmosphereOverhaul.Simulation
             new LocalAtmosphereEngine().ResourcePreflight();Console.WriteLine("B10 native preparation resource preflight PASS");
             new LocalAtmosphereEngine().DispatchScope();Console.WriteLine("B10 affine dispatch scope PASS");
             new LocalAtmosphereEngine().BoundedDispatchScope();Console.WriteLine("B10 bounded backend dispatch PASS");
+            new LocalAtmosphereEngine().R09InactiveDispatch();Console.WriteLine("B10 R09 inactive dispatch and lease boundary PASS");
             new LocalAtmosphereEngine().AffineRecordBridge();Console.WriteLine("B10 affine Record bridge PASS");
             new LocalAtmosphereEngine().AffineOperatorBridge();Console.WriteLine("B10 affine operator bridge PASS");
             CheckpointEquality();

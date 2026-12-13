@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0119 open passive checked**
+**2026-12-14 · Phase B open · B10-0120 inactive verified**
 
 ## Current decision
 
-**Does the shared selector preserve ordinary inactive dispatch?**
-[249](phase-b-dynamic-topology/249-b10-bounded-open.md) passed both
-active open histories with selected accounting. Source intervals still
-exceeded represented time. The separate R09 path needs no affine lease.
+**How does ordinary B v4 behave under the same elapsed vent requests?**
+[250](phase-b-dynamic-topology/250-b10-inactive-branch.md) confirmed
+ordinary inactive selection and [249](phase-b-dynamic-topology/249-b10-bounded-open.md)
+passed both active open checks. Elapsed source mismatches persist.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check stale activation and all-closed cases, then the live registry
-   and graph branch changed in [239](phase-b-dynamic-topology/239-b10-dispatch.md).
-   Require no affine solution and zero real flow.
+3. Record the actual effects on walls and roofs. Compare the last
+   published states at equal game ticks with explicit command service
+   latency. Preserve the original solve-ordinal controls and held trial.
 
 ## Gate snapshot
 

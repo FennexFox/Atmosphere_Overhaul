@@ -86,6 +86,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks the selected bounded passive route on the two open C v1 histories.
 
+[250](phase-b-dynamic-topology/250-b10-inactive-branch.md) rechecks the changed inactive branch without requesting an active solver.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

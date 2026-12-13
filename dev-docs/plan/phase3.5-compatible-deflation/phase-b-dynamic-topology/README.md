@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the changed selector stay inactive? | [250](250-b10-inactive-branch.md) | R09, ordinary Finish and stale requests. |
 | Can the bounded route sustain the open trajectory? | [249](249-b10-bounded-open.md) | Selected accounting and no-coarse controls. |
 | Can cold service recover without changing the clock? | [248](248-b10-early-rows.md) | Matched held trajectory then conditional ordinary deadlines. |
 | Can the worker meet the actual six-tick deadlines? | [247](247-b10-frame-clock.md) | Pre-tick state and Waylith frame spans on the same build. |

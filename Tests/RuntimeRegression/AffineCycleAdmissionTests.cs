@@ -31,10 +31,15 @@ internal static class AffineCycleAdmissionTests
             => Check(d.SelectedRoute==route && d.Reason==reason,"topology "+reason);
         Verify(Assess(),A.Route.AffineCandidate,A.TopologyReason.PassiveCandidate);
         Verify(Assess(allClosed:true),A.Route.ExistingSelection,A.TopologyReason.NoCoupling);
+        Verify(Assess(opt:false,allClosed:true),A.Route.ExistingSelection,A.TopologyReason.NoRequest);
         Verify(Assess(allClosed:true,known:false),A.Route.Reject,A.TopologyReason.UnknownTopology);
         Verify(Assess(allClosed:true,fans:1,allowFan:true),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
         Verify(Assess(allClosed:true,skies:1,allowSky:true),A.Route.AffineCandidate,A.TopologyReason.SkyCandidate);
         Verify(Assess(allClosed:true,movers:true,allowJet:true),A.Route.AffineCandidate,A.TopologyReason.JetCandidate);
+        Verify(Assess(allClosed:true,skies:1),A.Route.Reject,A.TopologyReason.SkyBranch);
+        Verify(Assess(allClosed:true,movers:true),A.Route.Reject,A.TopologyReason.AirMoverPresent);
+        Verify(Assess(allClosed:true,allowJet:true),A.Route.Reject,A.TopologyReason.JetSourceUnavailable);
+        Verify(Assess(allClosed:true,schedule:false),A.Route.Reject,A.TopologyReason.UnsupportedSchedule);
         Verify(Assess(allClosed:true,temporal:true),A.Route.Reject,A.TopologyReason.TemporalActive);
         Verify(Assess(allClosed:true,grilles:17),A.Route.Reject,A.TopologyReason.GrilleLimit);
         Verify(Assess(opt:false,known:false,fans:5),A.Route.ExistingSelection,A.TopologyReason.NoRequest);
@@ -87,6 +92,7 @@ internal static class AffineCycleAdmissionTests
         Reject(Bound(15,7));
         Reject(A.RestrictPowered(Assess(grilles:0),0,0,1f,true));
         Reject(A.RestrictPowered(Assess(),4,4,1f,true));
+        Reject(A.RestrictPowered(Assess(grilles:4,allClosed:true),4,0,1f,true));
         Verify(A.RestrictPowered(Assess(known:false),4,4,1f,true),A.Route.Reject,A.TopologyReason.UnknownTopology);
         foreach(int cell in new[]{2346,2355,4846,7346}) Check(A.PoweredPortInBounds(cell,250,250),"interior");
         foreach(int cell in new[]{-1,1,250,499,62251,62500}) Check(!A.PoweredPortInBounds(cell,250,250),"border");
