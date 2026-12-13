@@ -96,6 +96,31 @@ internal static class SeedReplay
         var rawIntegrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate,entry:policy);
         Need(rawIntegrated.FinalEpoch==1 && rawIntegrated.FactorBuilds==1 && rawIntegrated.Final.Sweeps==7 &&
              rawIntegrated.Windows.All(w=>!w.Solve.InitialCoarseApplied),"direct integration");
+        // Pair the actual guarded paths on identical frozen inputs. Exclude
+        // receipt comparisons, file I/O and all game-side work from timing.
+        var costs=new List<object>();
+        if (Environment.GetEnvironmentVariable("AO_R01_COST")=="1")
+        {
+            var originalPressure=(float[])start.Clone();
+            var originalFlow=(double[])flow.Clone();
+            for (int round=-3; round<9; round++)
+            for (int slot=0; slot<2; slot++)
+            {
+                bool immediate=((round+slot)&1)==0;
+                long before=GC.GetAllocatedBytesForCurrentThread();
+                long stamp=Stopwatch.GetTimestamp();
+                var result=immediate
+                    ? DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate,entry:policy)
+                    : DynamicGuardedSolve.RunAffine(a,topology,u=>{},Evaluate,seedPolicy:policy);
+                double ms=Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
+                long bytes=GC.GetAllocatedBytesForCurrentThread()-before;
+                var expected=immediate ? rawIntegrated : control;
+                Need(result.FinalEpoch==1 && result.Final.Pressure.SequenceEqual(expected.Final.Pressure)
+                    && result.Final.InitialFlow.SequenceEqual(expected.Final.InitialFlow)
+                    && a.Pressure.SequenceEqual(originalPressure) && a.InitialFlow.SequenceEqual(originalFlow),"cost replay drift");
+                if (round>=0) costs.Add(new {round,immediate,ms,bytes});
+            }
+        }
         a.Pressure=initialized;
         a.InitialFlow=adopted;
         var integrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate);
@@ -157,7 +182,7 @@ internal static class SeedReplay
         var direct=Trial(false);
         var preconditioned=Trial(true);
         File.WriteAllText(output,JsonSerializer.Serialize(new {rejection,first.SeedMaxQ,first.InitialMaxQ,
-            direct,preconditioned},new JsonSerializerOptions{IncludeFields=true}));
+            direct,preconditioned,costs},new JsonSerializerOptions{IncludeFields=true}));
         return 0;
     }
 }
