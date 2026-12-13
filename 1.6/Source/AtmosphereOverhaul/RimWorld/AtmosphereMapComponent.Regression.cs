@@ -507,7 +507,8 @@ namespace AtmosphereOverhaul.RimWorld
             string delivery = B07bRequest("B10_DELIVERY");
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
             B07bNeed(B07bRequest("B10_SAVE")=="" || (B07bRequest("B10_SAVE")=="Capture" &&
-                delivery=="R07Bridge" && B07bRequest("B10_FRAME_CLOCK")==""), "invalid checkpoint capture");
+                ((delivery=="R07Bridge" && B07bRequest("B10_FRAME_CLOCK")=="") ||
+                    (coast && poweredFan && IndependentCheckpoint))), "invalid checkpoint capture");
 #else
             B07bNeed(B07bRequest("B10_SAVE")=="", "checkpoint trial unavailable");
 #endif
@@ -1188,7 +1189,7 @@ namespace AtmosphereOverhaul.RimWorld
                     { engine.EnsureAirMoverConnectivity(); ValidateFixtureTopology(); if (FixtureInactive) CaptureAdvancedScenario(r.Window.MeasuredCompleted); }
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
-                    if (r.Delivery == "R07Bridge" && B07bRequest("B10_SAVE") == "Capture")
+                    if ((r.Delivery == "R07Bridge" || r.Coast) && B07bRequest("B10_SAVE") == "Capture")
                     {
                         try { CollectCheckpointDebt(); }
                         catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }

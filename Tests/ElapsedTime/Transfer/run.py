@@ -76,6 +76,7 @@ def main():
   </PropertyGroup>
   {reference}
 </Project>""", encoding="utf-8")
+        (folder / "RegressionFixture.cs").write_bytes((AO / "Debugging/RegressionFixture.cs").read_bytes())
         deliveries = (AO / "Simulation/DuctDeliveries.cs").read_text(encoding="utf-8-sig")
         (folder / "DuctDeliveries.cs").write_text(
             "#define AO_B10_BOUNDED\n" + deliveries, encoding="utf-8")

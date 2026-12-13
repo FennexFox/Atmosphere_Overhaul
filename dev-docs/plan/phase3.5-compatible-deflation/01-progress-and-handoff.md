@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0142 split ownership verified**
+**2026-12-14 · Phase B open · B10-0143 branch checkpoint prepared**
 
 ## Current decision
 
-**Can the independent layout retain a settled graph and resume ordinary service?**
-[265](phase-b-dynamic-topology/265-b10-split-delivery.md) verifies
-nonzero delivery ownership across both B v4 duct edits. [262](phase-b-dynamic-topology/262-b10-first-restored-step.md)
-covered one B v4 step after load. The branched independent layout still
-lacks pause, save and reload evidence. Actual scheduling and storage
-policy decisions remain with the owner.
+**Can one build retain a stopped independent branch through load and the original B v4 response?**
+[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) adds an
+empty-ledger case alongside [262](phase-b-dynamic-topology/262-b10-first-restored-step.md).
+Keep [265](phase-b-dynamic-topology/265-b10-split-delivery.md) for nonzero
+ownership across edits. Clock and storage policy remain owner decisions.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,10 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the independent hardware, command persistence and restore
-   path before combining the existing isolated checkpoint and 253.
-   Require the same DLL for both clients. No altered commands on load,
-   new save policy or automatic repeat.
+3. Apply the conditional three-client budget in 266. Verify each
+   receipt before advancing. No repeat, policy change or payment
+   injection. Stop on identity, work, safety or execution failure.
 
 ## Gate snapshot
 

@@ -64,6 +64,8 @@ param(
     [switch]$B10SaveDelivery,
     [switch]$B10RestoreDelivery,
     [switch]$B10ResumeDelivery,
+    [switch]$B10SaveCoast,
+    [switch]$B10RestoreCoast,
     [string]$CheckpointRun,
     [switch]$B10FrameClock,
     [switch]$B10ElapsedVent,
@@ -116,23 +118,36 @@ $boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedFanLong
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
-$deliverySave = if ($B10SaveDelivery) { 'Capture' } elseif ($B10RestoreDelivery) { 'Restore' } else { '' }
+$saveCheckpoint = $B10SaveDelivery -or $B10SaveCoast
+$restoreCheckpoint = $B10RestoreDelivery -or $B10RestoreCoast
+$resumeCheckpoint = $B10ResumeDelivery -or $B10RestoreCoast
+$deliverySave = if ($saveCheckpoint) { 'Capture' } elseif ($restoreCheckpoint) { 'Restore' } else { '' }
 if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
 if ($env:AO_REGRESSION_B10_RESUME) { throw 'Inherited delivery resume marker.' }
 if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
     throw 'B10ResumeDelivery requires B10RestoreDelivery.'
 }
-if ($B10RestoreDelivery) {
+if ($B10SaveCoast -and -not $B10BoundedCoast) { throw 'B10SaveCoast requires B10BoundedCoast.' }
+if ($B10RestoreCoast) {
+    $coastRestoreKeys = @('B10RestoreCoast','CheckpointRun','Fixture','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $coastRestoreKeys }).Count -or
+        ($PSBoundParameters.ContainsKey('Fixture') -and $Fixture -cne 'BIndependent')) {
+        throw 'Coast restore requires an isolated Coast Capture root and only BIndependent client options.'
+    }
+    $Fixture = 'BIndependent'
+    $independentFixture = $true
+    $Solver = 'RhsOnly'
+} elseif ($B10RestoreDelivery) {
     $restoreKeys = @('B10RestoreDelivery','B10ResumeDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $restoreKeys }).Count) {
         throw 'Delivery restore requires an isolated Capture root and only client options.'
     }
     $Fixture = 'B'
     $Solver = 'RhsOnly'
-} elseif ($PSBoundParameters.ContainsKey('CheckpointRun')) { throw 'CheckpointRun requires B10RestoreDelivery.' }
-$launchMeasure = if ($B10RestoreDelivery) { 0 } else { $Measure }
+} elseif ($PSBoundParameters.ContainsKey('CheckpointRun')) { throw 'CheckpointRun requires B10RestoreDelivery or B10RestoreCoast.' }
+$launchMeasure = if ($restoreCheckpoint) { 0 } else { $Measure }
 if ($B10BoundedCoast) {
-    $coastKeys = @('B10BoundedCoast','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
+    $coastKeys = @('B10BoundedCoast','B10SaveCoast','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -167,7 +182,7 @@ if ($B10BoundedFanLong) {
         throw 'B10BoundedFanLong rejects inherited regression settings.'
     }
 }
-if ($independentFixture) {
+if ($independentFixture -and -not $B10RestoreCoast) {
     if ($Fixture -cne 'BIndependent' -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or
         $CorridorLength -ne 9 -or $CorridorWidth -ne 1) {
         throw 'BIndependent requires its exact 12/12/9/1 fixture geometry.'
@@ -393,7 +408,7 @@ if ($PrepareFixture) {
         if ($PSBoundParameters.ContainsKey($option)) { throw "$option is a measurement option. Specify it with FixtureBase, not PrepareFixture." }
     }
 }
-if (-not $PrepareFixture -and -not $B10RestoreDelivery -and (-not $FixtureBase -or $BaseRun)) { throw 'Specify -PrepareFixture (optionally -BaseRun for a raw map), or -FixtureBase for measurement.' }
+if (-not $PrepareFixture -and -not $restoreCheckpoint -and (-not $FixtureBase -or $BaseRun)) { throw 'Specify -PrepareFixture (optionally -BaseRun for a raw map), or -FixtureBase for measurement.' }
 if (-not $PrepareFixture -and $Profile -eq 'Off' -and ($Warmup -ne 0 -or $Measure -gt 600)) {
     throw 'Numerical windows require zero warmup and <= 600 cycles.'
 }
@@ -429,7 +444,7 @@ function Get-DeliveryPath([string]$Path, [switch]$Directory) {
     return $item.FullName
 }
 
-function Read-DeliverySaveReceipt([string]$Path) {
+function Read-DeliverySaveReceipt([string]$Path, [switch]$Coast) {
     $receipt = @{}
     foreach ($line in Get-Content -LiteralPath (Get-DeliveryPath $Path)) {
         if ($line -cnotmatch '^(sha256|tick|mvid|mapId|packed|payload)=(.+)$' -or $receipt.ContainsKey($Matches[1])) {
@@ -444,15 +459,17 @@ function Read-DeliverySaveReceipt([string]$Path) {
         $receipt.tick -notmatch '^[1-9][0-9]*$' -or -not [int]::TryParse($receipt.tick, [ref]$tick) -or $tick -le 6 -or
         -not [guid]::TryParseExact($receipt.mvid, 'D', [ref]$mvid) -or $mvid -eq [guid]::Empty -or
         $receipt.mapId -cne '0' -or $receipt.packed -notmatch '^(0|[1-9][0-9]*)$' -or
-        -not [uint32]::TryParse($receipt.packed, [ref]$packed) -or ($packed -band 255) -ne 255 -or
-        $receipt.payload -cnotmatch '^1:0:250:250:[1-9][0-9]*\|' -or
-        $receipt.payload -cnotmatch '(?:^|\|)2355:AO_BlindSmoke:[^|]+(?:\||$)') {
+        -not [uint32]::TryParse($receipt.packed, [ref]$packed) -or
+        ($Coast -and ($packed -ne 0 -or $receipt.payload -cne '1:0:250:250:0')) -or
+        (-not $Coast -and (($packed -band 255) -ne 255 -or
+            $receipt.payload -cnotmatch '^1:0:250:250:[1-9][0-9]*\|' -or
+            $receipt.payload -cnotmatch '(?:^|\|)2355:AO_BlindSmoke:[^|]+(?:\||$)'))) {
         throw "Incomplete delivery save receipt: $Path"
     }
     return $receipt
 }
 
-function Read-DeliveryCapture([string]$Path) {
+function Get-CheckpointCaptureRoot([string]$Path) {
     $capture = Get-DeliveryPath $Path -Directory
     $isolatedParent = Get-DeliveryPath $parent -Directory
     $directory = [IO.DirectoryInfo]::new($capture)
@@ -462,6 +479,11 @@ function Read-DeliveryCapture([string]$Path) {
     }
     if ((Test-Path -LiteralPath (Join-Path $capture 'bootstrap-error.txt')) -or
         (Test-Path -LiteralPath (Join-Path $capture 'result\failure.txt'))) { throw 'Capture reports a failure.' }
+    return $capture
+}
+
+function Read-DeliveryCapture([string]$Path) {
+    $capture = Get-CheckpointCaptureRoot $Path
     $captureLaunch = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'launcher.json')) -Raw | ConvertFrom-Json
     $captureRun = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\run.json')) -Raw | ConvertFrom-Json
     $receipt = Read-DeliverySaveReceipt (Join-Path $capture 'b10-checkpoint.txt')
@@ -501,6 +523,57 @@ function Read-DeliveryCapture([string]$Path) {
     return @{Root=$capture; Save=$save; Receipt=$receipt}
 }
 
+function Read-CoastCapture([string]$Path) {
+    $capture = Get-CheckpointCaptureRoot $Path
+    $captureLaunch = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'launcher.json')) -Raw | ConvertFrom-Json
+    $captureRun = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\run.json')) -Raw | ConvertFrom-Json
+    $receipt = Read-DeliverySaveReceipt (Join-Path $capture 'b10-checkpoint.txt') -Coast
+    $preparedSha = $pinnedCoastDescriptor.Split(',')[-1]
+    $expectedLaunch = @{schema='ao.regression-launch.v1'; operation='run'; fixture='BIndependent'; geometryVersion=5;
+        scenario='Default'; solver='RhsOnly'; profile='Off'; measure=150; warmup=0; repeatIndex=1;
+        ductPressurePa=200; lobePressureDifferencePa=200; fanSchedule='0:0,8:100,40:0'; ventSchedule='0:0'; doorSchedule='0:0';
+        grillePort='insideA'; grilleSchedule='0:1,16:0,32:1'; ductSchedule='0:1'; b10Save='Capture';
+        b10Coast=$true; b10FrameClock=$true; b10CycleFault='OrdinaryDirectFan'; b10Schedule='BoundedInterior';
+        loadMethod='ExplicitGameDataSaveLoader'; gameVersion=$version; revision=$head; assemblyMvid=$assembly.MVID;
+        assemblySha256=$assembly.SHA256; baseSaveSha256=$preparedSha}
+    foreach ($key in $expectedLaunch.Keys) {
+        if ($captureLaunch.$key -ne $expectedLaunch[$key]) { throw "Coast capture launcher identity mismatch: $key" }
+    }
+    if ($null -ne $captureLaunch.PSObject.Properties['b10Delivery'] -or
+        $null -ne $captureRun.PSObject.Properties['b10Delivery'] -or
+        (Test-Path -LiteralPath (Join-Path $capture 'result\b10-delivery-release.csv')) -or
+        $captureRun.schema -cne 'ao.regression-window.v1' -or $captureRun.status -cne 'completed' -or
+        $captureRun.reason -cne 'target_reached' -or $captureRun.b10Save -cne 'Capture' -or
+        $captureRun.b10Coast -isnot [bool] -or -not $captureRun.b10Coast -or
+        $captureRun.b10Schedule -cne 'BoundedInterior' -or $captureRun.b10DirectAffine -ne $true -or
+        $captureRun.measurementCompleted -ne 150 -or $captureRun.measurementTarget -ne 150 -or
+        $captureRun.endTick -ne [int]$receipt.tick -or $captureRun.mapId -ne [int]$receipt.mapId -or
+        $captureRun.assemblyMvid -ne $assembly.MVID -or $receipt.mvid -ne $assembly.MVID -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'isolated-ready.txt')) -Raw).Trim() -ne $assembly.MVID -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'fixture-replay-confirmed.txt')) -Raw).Trim() -cne $pinnedCoastDescriptor -or
+        (Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'fixture-base.txt')) -Raw).Trim() -cne $pinnedCoastDescriptor) {
+        throw 'Coast capture run or fixture identity mismatch.'
+    }
+    $original = Get-DeliveryPath (Join-Path $capture 'Saves\ao-regression-base.rws')
+    if ((Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash -ne $preparedSha) { throw 'Coast capture prepared save SHA-256 mismatch.' }
+    $drain = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\b10-ordinary-nominal.txt'))
+    foreach ($row in @('schema=ao.b10.ordinary-nominal.v1','collections=150','pendingGas=False','localConsumed=True','gasConsumed=True','failure=False')) {
+        if ($drain -cnotcontains $row) { throw "Coast capture drain receipt missing $row" }
+    }
+    $producer = @(Import-Csv -LiteralPath (Get-DeliveryPath (Join-Path $capture 'result\b10-powered-cycles.csv')))
+    if ($producer.Count -ne 150 -or $producer[-1].syncTick -cne $receipt.tick) { throw 'Incomplete Coast producer receipt.' }
+    for ($cycle = 1; $cycle -le 150; $cycle++) {
+        $row = $producer[$cycle-1]
+        if ($row.cycle -cne "$cycle" -or $row.pendingDuctGasAfterSync -cne '0') {
+            throw "Coast producer identity mismatch at cycle $cycle"
+        }
+    }
+    $null = Get-DeliveryPath (Join-Path $capture 'b10-history.txt')
+    $save = Get-DeliveryPath (Join-Path $capture 'Saves\ao-b10-checkpoint.rws')
+    if ((Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $receipt.sha256) { throw 'Coast capture checkpoint SHA-256 mismatch.' }
+    return @{Root=$capture; Save=$save; Receipt=$receipt}
+}
+
 function Assert-DeliveryReceiptMatch($Expected, $Actual) {
     foreach ($key in @('tick','mapId','packed','payload')) {
         if ($Actual[$key] -cne $Expected[$key]) { throw "Delivery checkpoint readback mismatch: $key" }
@@ -512,10 +585,13 @@ function Assert-DeliveryReceiptMatch($Expected, $Actual) {
 
 if ($deliverySave) { $parent = Get-DeliveryPath $parent -Directory }
 $seed = $null; $descriptor = $null; $seedIdentity = $null
-$operation = if ($B10RestoreDelivery) { 'reload' } elseif ($PrepareFixture) { 'prepare' } else { 'run' }
-if ($B10RestoreDelivery) {
-    $capture = Read-DeliveryCapture $CheckpointRun
-    if ($B10ResumeDelivery) {
+$operation = if ($restoreCheckpoint) { 'reload' } elseif ($PrepareFixture) { 'prepare' } else { 'run' }
+if ($restoreCheckpoint) {
+    $capture = if ($B10RestoreCoast) { Read-CoastCapture $CheckpointRun } else { Read-DeliveryCapture $CheckpointRun }
+    if ($B10RestoreCoast) {
+        & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $capture.Root
+        if ($LASTEXITCODE -ne 0) { throw 'Coast capture audit failed; resume not started.' }
+    } elseif ($B10ResumeDelivery) {
         $null = Get-DeliveryPath (Join-Path $capture.Root 'b10-history.txt')
         & python -B (Join-Path $PSScriptRoot 'audit_b10_history.py') $capture.Root
         if ($LASTEXITCODE -ne 0) { throw 'Capture history audit failed; resume not started.' }
@@ -524,7 +600,7 @@ if ($B10RestoreDelivery) {
     $seedIdentity = "$($capture.Receipt.tick),$($capture.Receipt.mapId),250,250"
 } elseif ($BaseRun -or $FixtureBase) {
     $base = (Resolve-Path -LiteralPath $(if ($PrepareFixture) { $BaseRun } else { $FixtureBase })).Path
-    if ($B10SaveDelivery) { $base = Get-DeliveryPath $base -Directory }
+    if ($saveCheckpoint) { $base = Get-DeliveryPath $base -Directory }
     if (-not $base.StartsWith($parent.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Join-Path $base 'ao-regression.marker'))) { throw 'Base must be a previously created isolated regression directory.' }
     if ($PrepareFixture) {
         $baseDescriptor = Join-Path $base 'fixture-base.txt'
@@ -544,7 +620,7 @@ if ($B10RestoreDelivery) {
         $creatorPath = Join-Path $base 'launcher.json'
         $descriptorPath = Join-Path $base 'fixture-base.txt'
         $seed = Join-Path $base 'Saves\ao-regression-fixture.rws'
-        if ($B10SaveDelivery) {
+        if ($saveCheckpoint) {
             $creatorPath = Get-DeliveryPath $creatorPath
             $descriptorPath = Get-DeliveryPath $descriptorPath
             $seed = Get-DeliveryPath $seed
@@ -748,7 +824,7 @@ $fanFixture = -not $B10R02V1 -and $Fixture -in @('B2','B','BIndependent')
 $partitioned = -not $B10R02V1 -and $Fixture -in @('B','BIndependent')
 $geometryVersion = if ($B10R02V1) { 1 } elseif ($independentFixture) { 5 } elseif ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }
 $fixtureSchema = 'ao.fixture-base.v' + $geometryVersion
-if (-not $PrepareFixture -and -not $B10RestoreDelivery) {
+if (-not $PrepareFixture -and -not $restoreCheckpoint) {
     if ($fanFixture) {
         if ($Profile -ne 'Off') { throw 'Fan-equipped B2/B currently require Profile Off.' }
         $previous = -1
@@ -789,7 +865,7 @@ if (-not $PrepareFixture -and -not $B10RestoreDelivery) {
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
-if ($B10ResumeDelivery) { $keys += 'B10_RESUME' }
+if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -821,19 +897,19 @@ try {
             if ($deliverySave) { $seed = Get-DeliveryPath $seed }
             $seedHash = (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash
             if ($descriptor -and $seedHash -ne $fields[12]) { throw 'Prepared source save changed since validation.' }
-            if ($B10RestoreDelivery -and $seedHash -ne $capture.Receipt.sha256) { throw 'Capture checkpoint changed since validation.' }
+            if ($restoreCheckpoint -and $seedHash -ne $capture.Receipt.sha256) { throw 'Capture checkpoint changed since validation.' }
             if ($independentFixture -and $PrepareFixture -and $seedHash -cne $independentRawSha256) {
                 throw 'BIndependent raw source save changed since validation.'
             }
             $copiedSave = Join-Path $root 'Saves\ao-regression-base.rws'
             Copy-Item -LiteralPath $seed -Destination $copiedSave
-            if ($B10RestoreDelivery) {
+            if ($restoreCheckpoint) {
                 if ((Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -ne $seedHash) { throw 'Isolated checkpoint copy SHA-256 mismatch.' }
                 $copiedReceipt = Join-Path $root 'b10-checkpoint.txt'
                 Copy-Item -LiteralPath (Get-DeliveryPath (Join-Path $capture.Root 'b10-checkpoint.txt')) -Destination $copiedReceipt
-                Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $copiedReceipt)
+                Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $copiedReceipt -Coast:$B10RestoreCoast)
             }
-            if ($independentFixture -and (Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -cne $seedHash) {
+            if ($independentFixture -and -not $B10RestoreCoast -and (Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -cne $seedHash) {
                 throw 'BIndependent isolated save copy differs from the authenticated source.'
             }
             Set-Content -LiteralPath (Join-Path $root 'baseline.txt') -Value $seedIdentity -Encoding UTF8
@@ -871,10 +947,10 @@ try {
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }
-        if ($B10RestoreDelivery) { $launch['checkpointSource'] = $capture.Root }
-        if ($B10ResumeDelivery) { $launch['b10Resume'] = 1 }
+        if ($restoreCheckpoint) { $launch['checkpointSource'] = $capture.Root }
+        if ($resumeCheckpoint) { $launch['b10Resume'] = 1 }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
-        if ($B10BoundedCoast) { $launch['b10Coast'] = $true }
+        if ($B10BoundedCoast -or $B10RestoreCoast) { $launch['b10Coast'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
@@ -936,7 +1012,7 @@ try {
         $vals['B10_MAP_OWNER'] = [string]$launch['b10MapOwner']
         $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
-        if ($B10ResumeDelivery) { $vals['B10_RESUME'] = '1' }
+        if ($resumeCheckpoint) { $vals['B10_RESUME'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorReplay) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
@@ -971,7 +1047,7 @@ try {
         if (-not $seed) { $args += '-quicktest' }
         Write-Host "Isolated run $i/$Repeat : $root"
         $proc = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $game -PassThru
-        $result = if ($B10RestoreDelivery) { Join-Path $root 'b10-reloaded.txt' } elseif ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
+        $result = if ($restoreCheckpoint) { Join-Path $root 'b10-reloaded.txt' } elseif ($failureProbe) { Join-Path $root 'result\native-probe.txt' } elseif ($PrepareFixture) { Join-Path $root 'fixture-base.txt' } else { Join-Path $root 'result\run.json' }; $err = Join-Path $root 'bootstrap-error.txt'
         $releaseReceipt = if ($B10RestoreDelivery) { Join-Path $root 'result\b10-delivery-release.csv' }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $progressPath = Join-Path $root 'result\progress.tsv'
@@ -1051,7 +1127,16 @@ try {
             Write-Host "Evidence: $root\result"
             continue
         }
-        if ($B10RestoreDelivery) {
+        if ($B10RestoreCoast) {
+            if ((Test-Path -LiteralPath (Join-Path $root 'result\run.json')) -or
+                (Test-Path -LiteralPath (Join-Path $root 'result\b10-delivery-release.csv'))) {
+                throw 'Unexpected replay or payment during Coast restore; client left open.'
+            }
+            Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result -Coast)
+            & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $capture.Root $root
+            if ($LASTEXITCODE -ne 0) { throw 'Coast resume audit failed; client left open.' }
+            Write-Host "Coast checkpoint restored and resumed: $root"
+        } elseif ($B10RestoreDelivery) {
             if (-not (Test-Path -LiteralPath $releaseReceipt -PathType Leaf) -or
                 (Test-Path -LiteralPath (Join-Path $root 'result\run.json'))) { throw 'Restore payment receipt missing or a replay started; client left open.' }
             if ((Get-Item -LiteralPath (Get-DeliveryPath $releaseReceipt)).Length -le 0) { throw 'Restore payment receipt empty; client left open.' }
@@ -1086,7 +1171,7 @@ try {
                 -not (Test-Path -LiteralPath (Join-Path $root 'result/b10-paused.csv') -PathType Leaf))) {
                 throw 'Pause collector receipt missing; client left open.'
             }
-            if ($B10SaveDelivery -and $run.b10Save -cne 'Capture') { throw 'Capture run identity missing; client left open.' }
+            if ($saveCheckpoint -and $run.b10Save -cne 'Capture') { throw 'Capture run identity missing; client left open.' }
             if ([bool]$run.b10ElapsedVent -ne [bool]$B10ElapsedVent) { throw 'Unexpected vent command clock.' }
             if ([bool]$run.b10FrameClock -ne $frameClockRequested) { throw 'Unexpected frame clock mode.' }
             if ([bool]$run.b10Coast -ne [bool]$B10BoundedCoast -or
@@ -1266,7 +1351,7 @@ try {
             } else {
                 Write-Host ("Completed: warmup {0}/{1}, measured {2}/{3}, end tick {4}" -f $run.warmupCompleted,$run.warmupTarget,$run.measurementCompleted,$run.measurementTarget,$run.endTick)
             }
-            if ($B10SaveDelivery) {
+            if ($saveCheckpoint) {
                 $checkpoint = Join-Path $root 'b10-checkpoint.txt'
                 while (-not (Test-Path -LiteralPath $checkpoint) -and -not (Test-Path -LiteralPath $err) -and
                     -not $proc.HasExited -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -1276,10 +1361,16 @@ try {
                 if ((Test-Path -LiteralPath $err) -or -not (Test-Path -LiteralPath $checkpoint -PathType Leaf)) {
                     throw "Capture checkpoint incomplete. Inspect $root (no automatic close)."
                 }
-                $captured = Read-DeliveryCapture $root
-                & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $root --output (Join-Path $root 'delivery.json')
+                if ($B10SaveCoast) {
+                    $captured = Read-CoastCapture $root
+                    & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $root
+                } else {
+                    $captured = Read-DeliveryCapture $root
+                    & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $root --output (Join-Path $root 'delivery.json')
+                }
                 if ($LASTEXITCODE -ne 0) { throw 'Capture producer audit failed; client left open.' }
-                Write-Host "Paused delivery checkpoint saved: $($captured.Save)"
+                if ($B10SaveCoast) { Write-Host "Paused Coast checkpoint saved: $($captured.Save)" }
+                else { Write-Host "Paused delivery checkpoint saved: $($captured.Save)" }
             }
         }
         if ($CloseOnCompletion -and -not $proc.HasExited) {

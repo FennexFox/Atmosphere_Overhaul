@@ -118,6 +118,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [265](phase-b-dynamic-topology/265-b10-split-delivery.md) requires exclusive transfer of outstanding gas for the original surviving grilles in the isolated stopped-fan edit. No change to 0097 or 0098.
 
+[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) extends the settled isolated checkpoint to an independent stopped branch under 0099. No change to adoption authority.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

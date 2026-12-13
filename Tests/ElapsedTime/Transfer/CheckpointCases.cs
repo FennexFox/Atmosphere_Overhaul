@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using AtmosphereOverhaul.Simulation;
+using AtmosphereOverhaul.Debugging;
 
 partial class BoundaryTransfer
 {
@@ -122,8 +123,60 @@ partial class BoundaryTransfer
         return graph;
     }
 
+    void CheckStoppedBranchHistory()
+    {
+        var fixture = new RegressionFixture(RegressionFixture.IndependentName);
+        int Cell(RegressionFixture.Cell c) => c.X + 66 + 250 * (c.Z + 4);
+        var ports = fixture.Ports().Select(p => Cell(p.Value)).ToArray();
+        int fan = Cell(fixture.Fan);
+        Need(ports.SequenceEqual(new[] {2323,2341,4829,7323}) && fan == 2340, "independent pinned devices");
+        var devices = new HashSet<int>(ports) {fan};
+        var cells = fixture.Ducts.Select(Cell).Concat(ports).Append(fan).ToArray();
+        DuctNetwork Branch(bool reverse)
+        {
+            var nodes = reverse ? cells.Reverse().ToArray() : cells;
+            var order = reverse ? ports.Reverse().ToArray() : ports;
+            return new DuctNetwork(250,250,nodes,
+                order.Select(p => new DuctNetwork.GrilleSpec {Id=p, Port=p, Duct=p, Floor=true}).ToArray(),
+                new[] {new DuctNetwork.FanSpec {Id=fan,Cell=fan,DirX=1}},
+                nodes.Select(p => devices.Contains(p) ? DuctNetwork.LayerDevice : DuctNetwork.LayerCommon).ToArray());
+        }
+        var source = Branch(false);
+        Need(source.ComponentCount == 1 && source.NodeCount == cells.Length, "branched component");
+        var pressure = new float[250*250];
+        var temp = Enumerable.Repeat(21f,pressure.Length).ToArray();
+        var mask = Enumerable.Repeat(1f,pressure.Length).ToArray();
+        var zero = new float[pressure.Length];
+        pressure[ports[0]] = 2f;
+        double[] Response(DuctNetwork g)
+        {
+            Array.Fill(g.GrilleOpening,1f);
+            g.PrepareStep(pressure,101325,temp,zero,zero,mask,.2,12,.2);
+            var flow = new double[4];
+            g.EvaluateFlows(pressure.Select(p => p / 12).ToArray(), flow, null);
+            Need(g.Prepared && !g.HasFanMomentum && flow.All(double.IsFinite) && flow.Any(q => q != 0),
+                "stopped fan retains passive response");
+            return flow;
+        }
+        source.Record(Response(source), new double[4]);
+        source.FinishStep(101325);
+        source.GasAmountRef = (double[])source.NodeAmount.Clone();
+        source.GasTakeCarry.Add("AO_BlindSmoke", new double[4]);
+        source.GasGiveCarry.Add("AO_BlindSmoke", new double[4]);
+        var ledger = new DuctDeliveries(0,250,250);
+        Need(ledger.Collect(0,source,true) && ledger.Capture()=="1:0:250:250:0", "unseeded coast ledger");
+        string history = source.CaptureBoundedHistory(0,CheckpointTick,true);
+        var branch = Branch(true);
+        var restored = branch.RestoreBoundedHistory(0,CheckpointTick,true,Persist(history));
+        Need(restored.CaptureBoundedHistory(0,CheckpointTick,true)==history &&
+            SameCheckpointBits(Response(source),Response(restored)) && SameCheckpointBits(source.Ys,restored.Ys) &&
+            SameCheckpointBits(source.F0s,restored.F0s), "branched restored response");
+        Console.WriteLine("PASS stopped branch checkpoint and next flow, nodes=" + source.NodeCount);
+    }
+
     void CheckBoundedHistory()
     {
+        CheckStoppedBranchHistory();
         var source = CheckpointSource();
         string payload = source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true);
         string saved = Persist(payload);

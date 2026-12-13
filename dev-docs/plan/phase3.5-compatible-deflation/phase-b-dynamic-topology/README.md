@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a settled independent branch resume without payment? | [266](266-b10-branch-checkpoint.md) | Bounded v5 capture and one-step restore, same-build B v4 check. |
 | Can a settled edit keep the original receiver's outstanding gas? | [265](265-b10-split-delivery.md) | Both handoffs preserved all four original balances. 66 debits and 64 credits. No new receiver. |
 | Can the map sustain staged fan commands? | [264](264-b10-bounded-fanlong.md) | 350 ordinary solves and recovery, thermal FAIL and 53 misses. Isolated deadline clock passed screens at 55.13 TPS. |
 | Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | 120 synchronized and nine references passed. Decay with physical HOLD. High-pressure gameplay stays excluded. |

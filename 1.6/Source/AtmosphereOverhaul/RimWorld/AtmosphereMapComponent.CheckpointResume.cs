@@ -42,8 +42,12 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(SelectBoundedMap(ref dispatch, out bool inactive, out _, out _, out _)
                 && !inactive && dispatch.MapOwner == AffineCycleAdmission.MapKind.OpenFan,
                 "resume graph or command");
-            B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
-                checkpointHistory, checkpointTick), "resume delivery owner");
+            if (IndependentCheckpoint)
+                B07bNeed(dispatch.Powered.Target == 0 && boundedDeliveryLedger.Capture() == EmptyIndependentLedger &&
+                    ductNetwork.GasGiveCarry.Count == 0, "nonempty or running coast restore");
+            else
+                B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
+                    checkpointHistory, checkpointTick), "resume delivery owner");
             resumeSpin = ductNetwork.RegressionFanSpin(0);
             resumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();
@@ -75,7 +79,8 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(power != null && flick != null && boundedDuctCycle != null && completedSteps == 0
                 && dispatch?.MapOwner == AffineCycleAdmission.MapKind.OpenFan && !dispatch.ObserveRegression
                 && dispatch.Backend == LocalAtmosphereEngine.AffineBackend.BoundedInterior
-                && engine.ActiveRegressionSolveTrace == null && fan.EffectiveSpeed == ductNetwork.FanSpeed[0],
+                && engine.ActiveRegressionSolveTrace == null && fan.EffectiveSpeed == ductNetwork.FanSpeed[0]
+                && (!IndependentCheckpoint || fan.EffectiveSpeed == 0),
                 "resume launch");
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed-command.txt"), new[] {
                 "launch=" + lastSimulationLaunchTick.ToString(Inv), "fanId=" + fan.parent.thingIDNumber.ToString(Inv),
@@ -90,7 +95,10 @@ namespace AtmosphereOverhaul.RimWorld
                 && gasManager.HasPendingDuctGas && gasManager.B07bPendingTask == null, "resume drain owner");
             resumeGrid = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
             resumeTakes = (double[])ductNetwork.GasTakeCarry[BoundedDelivery.Species].Clone();
-            resumeGives = (double[])ductNetwork.GasGiveCarry[BoundedDelivery.Species].Clone();
+            // The empty coast ledger has nothing to hand back to the graph.
+            resumeGives = IndependentCheckpoint ? new double[ductNetwork.Grilles.Length]
+                : (double[])ductNetwork.GasGiveCarry[BoundedDelivery.Species].Clone();
+            B07bNeed(!IndependentCheckpoint || ductNetwork.GasGiveCarry.Count == 0, "unexpected pre-drain gives");
         }
 
         private void EndCheckpointResume()
@@ -108,6 +116,12 @@ namespace AtmosphereOverhaul.RimWorld
                 && lastCompletedSimulationElapsedGameTicks == 6 && regressionRun == null && regressionOwner == null
                 && engine.ActiveRegressionSolveTrace == null && !ductNetwork.Prepared && ductNetwork.Recorded,
                 "resume collection");
+            if (IndependentCheckpoint)
+            {
+                CheckStoppedBranch(ductNetwork);
+                B07bNeed(ductNetwork.GasGiveCarry.Values.All(row => row.All(v => v == 0)),
+                    "unexpected resumed coast debt");
+            }
             var rows = new StringBuilder("port,id,cell,before,after,takeBefore,giveBefore,takeAfter,giveAfter,q\n");
             for (int i = 0; i < ductNetwork.Grilles.Length; i++)
             {
