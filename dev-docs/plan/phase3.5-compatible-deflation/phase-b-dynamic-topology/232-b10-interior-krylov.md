@@ -47,6 +47,8 @@ are synthetic solver units. Cadence on connected roofs remains open.
 Reuse a setup only with a current matching lease and checked entry state.
 Cache a converged direction only for bit-identical residuals on the same
 factor. Recompute store choice, actual flow and all guards. Keep stale and
-unobserved change rejections and the forced-history probe failure. The
+unobserved change rejections and the forced-history probe failure.
+[233](233-b10-local-comparison.md) corrects the compiled oracle path and
+rechecks both feedback arms with the actual engine. The
 remaining question is whether actual GMRES reuse can preserve the same
 coverage at a lower whole-solve cost.

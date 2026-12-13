@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| How does localized Immediate compare? | [233](233-b10-local-comparison.md) | Matched costs, dynamic controls and strong boundary |
 | Can the interior avoid sparse fill? | [232](232-b10-interior-krylov.md) | Modified IC and PCG, roof and accuracy limits |
 | Can rounding preserve strict descent? | [231](231-b10-rounded-interior.md) | Powered and weak-mode checks, partial R14-C |
 | Can a coupled interior solve localize the work? | [230](230-b10-interior.md) | Frozen results, changed Choke and powered store failures |

@@ -33,6 +33,17 @@ POWERED = "B04-0015/"
 POWERED_SHA = "045996032daf5f235dd7af1d8186cf13d24bc741a7ffc287272464040733c27c"
 SWEEPS = 24
 PRESSURE_LIMIT = 2000
+METHODS = ("full", "direct", "local")
+KRYLOV_STEPS = 36
+KRYLOV_SWEEPS = 7
+WORK_COUNTERS = ("factorWork", "factorNonzeros", "factorBuilds", "krylovSteps", "fullProducts",
+                 "gridSolves", "projectionProducts", "exteriorSweeps")
+
+
+def load_vent_inputs(runs):
+    _, starts = load_controls(runs)
+    return [(f"{VENT}{row['arm']}/200/{row['solve']}", row, dict(recordSha256=digest))
+            for row, digest, _ in starts]
 
 
 def load_inputs(runs, downloads):
@@ -57,7 +68,7 @@ def load_inputs(runs, downloads):
             need(len(row["coarseGroups"]) == 13, "0025: archived aggregate count")
         inputs[label] = (row, dict(archiveSha256=ARCHIVES[archive]))
     need(set(inputs) == set(B10_INPUTS), f"missing B10 inputs {set(B10_INPUTS) - set(inputs)}")
-    _, vent = load_controls(runs)
+    vent = load_vent_inputs(runs)
     seeds = []
     for seed, (key, digest) in R01_PINS.items():
         archive, = (p for p in downloads.glob(f"AO-phase35-b09-{key}-*.zip") if file_sha(p) == digest)
@@ -67,9 +78,7 @@ def load_inputs(runs, downloads):
         need(row["initialCoarseApplied"] and row["epochChangeMask"] == [0]*6 and row["finalEpoch"] == 1
              and row["open"] == [1,1] and row["exactFlow"] == row["recordedFlow"], "R01 control")
         seeds.append((f"R01/{seed}/1", row, dict(archiveSha256=digest, r01SeedPa=seed)))
-    return [(label, *inputs[label]) for label in B10_INPUTS] + [
-        (f"{VENT}{row['arm']}/200/{row['solve']}", row, dict(recordSha256=digest)) for row, digest, _ in vent
-    ] + seeds
+    return [(label, *inputs[label]) for label in B10_INPUTS] + vent + seeds
 
 
 def load_powered_inputs(runs):
@@ -150,9 +159,9 @@ def max_abs(values):
     return float(np.max(np.abs(values), initial=0))
 
 
-def check_frames(label, result, flow_limit, raw_skew, detached=False):
+def check_frames(label, result, flow_limit, raw_skew, detached=False, sweeps=SWEEPS):
     frames = result["frames"]
-    need([f["sweep"] for f in frames] == list(range(0 if detached else 1, SWEEPS + 1)), f"{label}: sweep receipts")
+    need([f["sweep"] for f in frames] == list(range(0 if detached else 1, sweeps + 1)), f"{label}: sweep receipts")
     for frame in frames:
         need(finite(frame["maxPa"]) and 0 <= frame["maxPa"] <= PRESSURE_LIMIT and
              finite(frame["maxQ"]) and 0 <= frame["maxQ"] <= flow_limit, f"{label}: working guard")
@@ -168,7 +177,22 @@ def check_frames(label, result, flow_limit, raw_skew, detached=False):
     return frames
 
 
-def compare(dll, label, row, evidence):
+def check_work(label, method, work, interior_rows, port_count, matched):
+    sweeps = SWEEPS if method == "direct" else KRYLOV_SWEEPS
+    need((work["sweeps"], work["interiorRows"], work["ports"]) == (sweeps, interior_rows, port_count),
+         f"{label}: work coverage")
+    counters = WORK_COUNTERS if matched else WORK_COUNTERS[:2]
+    need(all(type(work[k]) is int and work[k] >= 0 for k in counters), f"{label}: invalid work counters")
+    if method == "direct":
+        need(work["factorWork"] > 0 and work["factorNonzeros"] > 0 and
+             (not matched or work["krylovSteps"] == 0), f"{label}: invalid direct factor work")
+    else:
+        need(work["factorWork"] == 0 and work["factorNonzeros"] == 0 and work["krylovSteps"] == KRYLOV_STEPS,
+             f"{label}: invalid Krylov work")
+    return sweeps
+
+
+def compare(dll, label, row, evidence, matched=False, memory=False):
     cells, lookup, grid, op, rhs, ports, response, offset = assemble(row)
     data = request(label, row, cells, ports, response, offset)
     diag = grid.diagonal()
@@ -223,25 +247,12 @@ def compare(dll, label, row, evidence):
     if powered:
         result.update(activePortCells=data["ports"], activePortComponents=data["components"],
                       closedPortCells=[c for c, live in zip(row["portCells"], row["open"], strict=True) if not live])
-    report = run_managed(dll, label, data)
-    if "rejection" in report:
-        need(isinstance(report["rejection"], str) and report["rejection"], f"{label}: malformed rejection")
-        return dict(result, passScreens=False, rejection=report["rejection"])
-    work = report["work"]
-    need((work["sweeps"], work["interiorRows"], work["ports"]) == (SWEEPS, count, len(set(ports))) and
-         all(type(work[k]) is int and work[k] > 0 for k in ("factorWork", "factorNonzeros")), f"{label}: work receipt")
-    frames = check_frames(label, report, data["flowLimitQ"], result["responseSkew"] != 0, bool(seed))
-    field = stored(report["pressure"])
-    p = field[cells]
-    need(vector(report["flow"], len(ports)) and np.allclose(affine(p), report["flow"], atol=1e-12, rtol=1e-12),
-         f"{label}: affine flow at stored pressure")
-    flow = np.asarray(report["flow"])
-    terminal_q = max_abs(flow) / fq
-    terminal_pa = max_abs(field) * pa
-    need(all(actual <= final or close(actual, final) for actual, final in (
-        (terminal_pa, frames[-1]["maxPa"]), (terminal_q, frames[-1]["maxQ"]),
-    )), f"{label}: terminal state exceeds observed envelope")
     direct_flow = affine(direct)
+    original_groups = [g["cells"] for g in row["groups"]] if vent or powered else []
+    coarse_groups = row["coarseGroups"]
+    region_cells = regions(row, cells) if vent else REGIONS if label == R10 or seed else {}
+    need(all(np.all(lookup[g] >= 0) for g in original_groups + coarse_groups) and
+         all(np.all(lookup[g] >= 0) for g in region_cells.values()), f"{label}: projection or region on fixed row")
 
     def scores(p, observed_flow):
         residual = rhs - op @ p
@@ -250,46 +261,85 @@ def compare(dll, label, row, evidence):
         values = dict(zip(REFERENCE_KEYS, values, strict=True))
         return values, delta, scaled, residual
 
-    metrics, delta, scaled, residual = scores(p, flow)
-    original = [float(residual[lookup[g["cells"]]].sum()) for g in row["groups"]] if vent or powered else []
-    coarse = [float(residual[lookup[group]].sum()) for group in row["coarseGroups"]]
-    regional = {}
-    regional_pass = True
-    if label == R10 or seed:
-        regional = regional_math(dict(row, pressure=field, recordedFlow=flow))
-        regional_pass = all(regional[k]["rms"] <= limit for k, limit in REGIONAL_LIMITS.items())
-    region_cells = regions(row, cells) if vent else REGIONS if label == R10 or seed else {}
-    need(all(np.all(lookup[g] >= 0) for g in row["coarseGroups"]) and
-         all(np.all(lookup[g] >= 0) for g in region_cells.values()), f"{label}: projection or region on fixed row")
-    for name, group in region_cells.items():
-        regional.setdefault(name, {}).update(pressureError=peak(delta[lookup[group]], group),
-                                            pressureErrorRmsPa=rms(delta[lookup[group]]),
-                                            normalizedResidual=peak(scaled[lookup[group]], group))
-    direct_pass = all(0 <= metrics[k] <= limit for k, limit in threshold.items())
-    projected_pass = max_abs(original + coarse) <= PROJECTED_LIMIT
-    terminal_pass = terminal_q <= data["recordLimitQ"] and terminal_pa <= PRESSURE_LIMIT
-    need(finite(report["elapsedMs"]) and report["elapsedMs"] > 0 and type(report["allocatedBytes"]) is int and
-         report["allocatedBytes"] >= 0, f"{label}: cost receipt")
-    return dict(result, reference=metrics, archivedTerminalReference=scores(archive[cells], affine(archive[cells]))[0],
-                startReference=scores(start[cells], affine(start[cells]))[0],
-                pressureError=peak(delta, cells), normalizedResidual=peak(scaled, cells),
-                regions=regional, coarseProjected=coarse, originalProjected=original,
-                flowByPort=[dict(cell=int(c), actualQ=float(f / fq), directQ=float(ref / fq))
-                            for c, f, ref in zip(cells[ports], flow, direct_flow, strict=True)],
-                terminalMaxPa=terminal_pa, terminalMaxQ=terminal_q, work=work, guards=frames,
-                workingMaxPa=max(0 if seed else seed_pa, max(f["maxPa"] for f in frames)),
-                workingMaxQ=max(0 if seed else seed_q, max(f["maxQ"] for f in frames)),
-                passReference=direct_pass, passProjected=projected_pass, passRegional=regional_pass,
-                passTerminal=terminal_pass, passScreens=direct_pass and projected_pass and regional_pass and terminal_pass,
-                elapsedMs=report["elapsedMs"], allocatedBytes=report["allocatedBytes"])
+    def finish(method, report):
+        context = f"{label}/{method}" if matched else label
+        if "rejection" in report:
+            need(isinstance(report["rejection"], str) and report["rejection"], f"{context}: malformed rejection")
+            return dict(passScreens=False, rejection=report["rejection"],
+                        coldRejectedMs=report.get("elapsedMs"), coldRejectedBytes=report.get("allocatedBytes"))
+        work = report["work"]
+        sweeps = check_work(context, method, work, count, len(set(ports)), matched)
+        frames = check_frames(context, report, data["flowLimitQ"], result["responseSkew"] != 0,
+                              detached=bool(seed) and method == "direct", sweeps=sweeps)
+        field = stored(report["pressure"])
+        p = field[cells]
+        need(vector(report["flow"], len(ports)) and np.allclose(affine(p), report["flow"], atol=1e-12, rtol=1e-12),
+             f"{context}: affine flow at stored pressure")
+        flow = np.asarray(report["flow"])
+        terminal_q = max_abs(flow) / fq
+        terminal_pa = max_abs(field) * pa
+        need(all(actual <= final or close(actual, final) for actual, final in (
+            (terminal_pa, frames[-1]["maxPa"]), (terminal_q, frames[-1]["maxQ"]),
+        )), f"{context}: terminal state exceeds observed envelope")
+        metrics, delta, scaled, residual = scores(p, flow)
+        # Independent end-to-end diagnostic. Intermediate stored-update guards
+        # remain authoritative, including the separate raw-skew guard.
+        old = start[cells]
+        change = None if result["responseSkew"] else float((p-old) @ (op @ ((p+old)*.5) - rhs))
+        need(change is None or finite(change), f"{context}: nonfinite quadratic change")
+        original = [float(residual[lookup[g]].sum()) for g in original_groups]
+        coarse = [float(residual[lookup[g]].sum()) for g in coarse_groups]
+        regional = {}
+        regional_pass = True
+        if label == R10 or seed:
+            regional = regional_math(dict(row, pressure=field, recordedFlow=flow))
+            regional_pass = all(regional[k]["rms"] <= limit for k, limit in REGIONAL_LIMITS.items())
+        for name, group in region_cells.items():
+            regional.setdefault(name, {}).update(pressureError=peak(delta[lookup[group]], group),
+                                                pressureErrorRmsPa=rms(delta[lookup[group]]),
+                                                normalizedResidual=peak(scaled[lookup[group]], group))
+        direct_pass = all(0 <= metrics[k] <= limit for k, limit in threshold.items())
+        projected_pass = max_abs(original + coarse) <= PROJECTED_LIMIT
+        terminal_pass = terminal_q <= data["recordLimitQ"] and terminal_pa <= PRESSURE_LIMIT
+        need(finite(report["elapsedMs"]) and report["elapsedMs"] > 0 and type(report["allocatedBytes"]) is int and
+             report["allocatedBytes"] >= 0, f"{context}: cost receipt")
+        memory = report.get("peakWorkingSetBytes")
+        need(memory is None or (type(memory) is int and memory > 0), f"{context}: peak working set receipt")
+        receipt = dict(quadraticChange=change, reference=metrics, pressureError=peak(delta, cells), normalizedResidual=peak(scaled, cells),
+                       regions=regional, coarseProjected=coarse, originalProjected=original,
+                       flowByPort=[dict(cell=int(c), actualQ=float(f / fq), directQ=float(ref / fq))
+                                   for c, f, ref in zip(cells[ports], flow, direct_flow, strict=True)],
+                       terminalMaxPa=terminal_pa, terminalMaxQ=terminal_q, work=work, guards=frames,
+                       workingMaxPa=max(0 if seed else seed_pa, max(f["maxPa"] for f in frames)),
+                       workingMaxQ=max(0 if seed else seed_q, max(f["maxQ"] for f in frames)),
+                       passReference=direct_pass, passProjected=projected_pass, passRegional=regional_pass,
+                       passTerminal=terminal_pass, passScreens=direct_pass and projected_pass and regional_pass and terminal_pass,
+                       elapsedMs=report["elapsedMs"], allocatedBytes=report["allocatedBytes"])
+        if memory is not None:
+            receipt["peakWorkingSetBytes"] = memory
+        return receipt
+
+    if matched:
+        data["compareLocal"] = True
+    report = run_managed(dll, label, data)
+    if matched:
+        if memory:
+            for name in METHODS:
+                single = run_managed(dll, label, dict(data, memoryArm=name))[name]
+                need(all(single.get(k) == report[name].get(k) for k in ("pressure", "flow", "work", "rejection")),
+                     f"{label}/{name}: memory probe changed result")
+                report[name]["peakWorkingSetBytes"] = single["peakWorkingSetBytes"]
+        need(report.keys() == set(METHODS), f"{label}: incomplete matched method receipts")
+        result["methods"] = {name: finish(name, report[name]) for name in METHODS}
+    else:
+        result.update(finish("direct", report))
+    if matched or "rejection" not in result:
+        result["archivedTerminalReference"] = scores(archive[cells], affine(archive[cells]))[0]
+        result["startReference"] = scores(start[cells], affine(start[cells]))[0]
+    return result
 
 
-def audit(runs, downloads, dll, powered=False):
-    inputs = load_powered_inputs(runs) if powered else load_inputs(runs, downloads)
-    digest = file_sha(dll)
-    reports = [compare(dll, *case) for case in inputs]
-    need(len(reports) == (24 if powered else 23) and file_sha(dll) == digest,
-         "incomplete cohort or managed assembly changed")
+def summarize(reports):
     solved = [r for r in reports if "rejection" not in r]
     summary = dict(attempted=len(reports), solved=len(solved), passed=sum(r["passScreens"] for r in reports))
     if solved:
@@ -299,6 +349,39 @@ def audit(runs, downloads, dll, powered=False):
                        worstReference={k: max(r["reference"][k] for r in solved) for k in REFERENCE_KEYS},
                        maxFactorNonzeros=max(r["work"]["factorNonzeros"] for r in solved),
                        maxFactorWork=max(r["work"]["factorWork"] for r in solved))
+    working_sets = [r["peakWorkingSetBytes"] for r in solved if "peakWorkingSetBytes" in r]
+    if working_sets:
+        summary.update(peakWorkingSetReceipts=len(working_sets), maxPeakWorkingSetBytes=max(working_sets))
+    return summary
+
+
+def audit(runs, downloads, dll, powered=False, matched=False, smoke=False, memory=False):
+    if smoke:
+        need(matched and not powered, "smoke requires the vent comparison")
+        smoke_cases = {f"{VENT}OpenAggregate/200/1", f"{VENT}CycleAggregate/200/11"}
+        inputs = [case for case in load_vent_inputs(runs) if case[0] in smoke_cases]
+        expected = len(smoke_cases)
+    elif powered:
+        inputs, expected = load_powered_inputs(runs), 24
+    else:
+        inputs, expected = load_inputs(runs, downloads), 23
+    need(len(inputs) == expected and len({case[0] for case in inputs}) == expected, "incomplete cohort")
+    digest = file_sha(dll)
+    reports = [compare(dll, *case, matched=matched, memory=memory) for case in inputs]
+    need(file_sha(dll) == digest, "managed assembly changed")
+    if not matched:
+        summary = summarize(reports)
+    else:
+        methods = {name: summarize([r["methods"][name] for r in reports]) for name in METHODS}
+        paired = [r for r in reports if all(r["methods"][name]["passScreens"] for name in METHODS)]
+        paired_cost = {}
+        for name in METHODS:
+            paired_cost[name] = summarize([r["methods"][name] for r in paired])
+            if paired:
+                paired_cost[name]["medianCaseTimeRatioToFull"] = median(
+                    r["methods"][name]["elapsedMs"] / r["methods"]["full"]["elapsedMs"] for r in paired)
+        summary = dict(attempted=len(reports), methods=methods, matchedPassing=dict(
+            cases=[r["label"] for r in paired], methods=paired_cost))
     return dict(managedAssemblySha256=digest, detachedOnly=True, launches=0, summary=summary, samples=reports)
 
 
@@ -308,5 +391,13 @@ if __name__ == "__main__":
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads", help="directory of pinned B10 ZIPs")
     parser.add_argument("--dll", type=Path, default=DLL, help="built B10NoCoarseSchedule test assembly")
     parser.add_argument("--powered", action="store_true", help="check the 24 archived R05-R08 starts")
+    parser.add_argument("--compare", action="store_true", help="compare full GMRES, direct interior, and local GMRES")
+    parser.add_argument("--smoke", action="store_true", help="limit --compare to the two vent opening starts")
+    parser.add_argument("--memory", action="store_true", help="measure separate process peaks after matched timing")
     args = parser.parse_args()
-    print(json.dumps(audit(args.parent, args.downloads, args.dll, args.powered), indent=2, allow_nan=False))
+    if args.memory and not args.compare:
+        parser.error("--memory requires --compare")
+    if args.smoke and (not args.compare or args.powered):
+        parser.error("--smoke requires --compare without --powered")
+    print(json.dumps(audit(args.parent, args.downloads, args.dll, args.powered, args.compare, args.smoke, args.memory),
+                     indent=2, allow_nan=False))

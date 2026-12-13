@@ -149,7 +149,133 @@ internal static class ChangedEpochReplay
             evaluations, rejectedAt, rejection };
     }
 
-    internal static int Run(string path, string output, bool feedback = false, string arm = "balanced36Sor7")
+    private static object CompareTrial(string method, string arm, Block.Input source,
+        DynamicOperatorEpoch.Topology topology, Action<float[], double[]> evaluate,
+        Action<int, DynamicGuardedSolve.Update> refresh)
+    {
+        bool direct = method == "direct", feedback = arm != "archived";
+        var entryPressure = (float[])source.Pressure.Clone();
+        var entryFlow = (double[])source.InitialFlow.Clone();
+        var owner = new DynamicOperatorEpoch();
+        owner.Observe(source, topology);
+        var checkpoints = new List<float[]>();
+        var costs = new List<(double Ms, long Bytes, int Evaluations)>();
+        int evaluations = 0, beforeEvaluations = 0;
+        long started = Stopwatch.GetTimestamp(), beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+        void CaptureCost() => costs.Add((Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            GC.GetAllocatedBytesForCurrentThread() - beforeBytes, evaluations - beforeEvaluations));
+
+        void Update(DynamicGuardedSolve.Update u)
+        {
+            CaptureCost();
+            int ordinal = checkpoints.Count;
+            Require(ordinal < Ends.Length - 1 && u.IsFinal == (ordinal == Ends.Length - 2) &&
+                    u.CompletedSweeps == (direct ? Ends[ordinal] : ordinal + 1), "comparison callback cadence");
+            float[] pressure = u.CopyPressure();
+            checkpoints.Add(pressure);
+            if (feedback) Console.WriteLine(JsonSerializer.Serialize(pressure));
+            refresh(ordinal + 1, u);
+            beforeEvaluations = evaluations;
+            beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+            started = Stopwatch.GetTimestamp();
+        }
+
+        void Evaluate(float[] p, double[] f)
+        {
+            evaluations++;
+            evaluate(p, f);
+        }
+
+        DynamicGuardedSolve.Result result = null;
+        string rejection = null;
+        try { result = LocalComparison.Solve(method, source, topology, Update, Evaluate); }
+        catch (InvalidOperationException error) { rejection = error.Message; }
+        CaptureCost();
+        owner.RequireCurrent(owner.Current, source, topology);
+        Require(BitwiseEqual(entryPressure, source.Pressure) && BitwiseEqual(entryFlow, source.InitialFlow),
+                "comparison changed detached seed");
+        var summaries = new List<object>();
+        if (result == null)
+        {
+            for (int i = 0; i < checkpoints.Count; i++)
+            {
+                var flow = new double[source.Ports.Length];
+                evaluate(checkpoints[i], flow);
+                summaries.Add(new { last = Ends[i], pressureOut = checkpoints[i], flowOut = flow,
+                    elapsedMs = costs[i].Ms, allocatedBytes = costs[i].Bytes, evaluations = costs[i].Evaluations });
+            }
+            return new { label = arm, method, windows = summaries, evaluations, rejection,
+                rejectedAt = Ends[checkpoints.Count], rejectedMs = costs[^1].Ms, rejectedBytes = costs[^1].Bytes };
+        }
+
+        Require(checkpoints.Count == Ends.Length - 1 && result.Windows.Count == Ends.Length &&
+                result.Transitions.Count == Ends.Length - 1 && result.Final.Sweeps == (direct ? 24 : 7),
+                "comparison schedule coverage");
+        for (int i = 0; i < result.Windows.Count; i++)
+        {
+            var window = result.Windows[i];
+            var solved = window.Solve;
+            bool last = i == result.Windows.Count - 1;
+            Require(BitwiseEqual(solved.Pressure, last ? result.Final.Pressure : checkpoints[i]),
+                    "comparison accepted pressure continuity");
+            var flow = new double[source.Ports.Length];
+            evaluate(solved.Pressure, flow);
+            Require(BitwiseEqual(solved.Flow, flow), "comparison accepted flow mismatch");
+            if (!last)
+            {
+                var transition = result.Transitions[i];
+                Require(transition.BeforeEpoch == window.Epoch && transition.AfterEpoch == result.Windows[i+1].Epoch &&
+                        transition.CompletedSweeps == window.LastSweep, "comparison transition receipt");
+            }
+            bool coarse = !direct && Ends[i] is 8 or 16 or 24;
+            Require(solved.Frames.Count == (direct ? Ends[i] - (i == 0 ? 0 : Ends[i-1]) : 1) &&
+                    solved.Frames.Count(f => f.CoarseRows != null) == (coarse ? 1 : 0), "comparison frame cadence");
+            foreach (var f in solved.Frames)
+            {
+                Require(double.IsFinite(f.MaxPressurePa) && f.MaxPressurePa <= source.PressureLimitPa &&
+                        double.IsFinite(f.MaxFlowQ) && f.MaxFlowQ <= source.FlowLimitQ && !f.BlockSkippedEnergy &&
+                        (f.ResidualGuardUsed
+                            ? double.IsFinite(f.BlockResidualAfter) && f.BlockResidualAfter <= f.BlockResidualLimit
+                            : double.IsFinite(f.EnergyUpper) && f.EnergyUpper <= 0), "comparison stored block guard");
+                if (f.CoarseRows != null && !f.CoarseSkippedEnergy)
+                    Require(f.ResidualGuardUsed
+                        ? double.IsFinite(f.CoarseResidualAfter) && f.CoarseResidualAfter <= f.CoarseResidualLimit
+                        : double.IsFinite(f.CoarseEnergyUpper) && f.CoarseEnergyUpper <= 0, "comparison stored coarse guard");
+            }
+            summaries.Add(new { last = Ends[i], epoch = window.Epoch,
+                change = (int)(i == 0 ? DynamicOperatorEpoch.Change.Initial : result.Transitions[i-1].Change),
+                pressureOut = solved.Pressure, flowOut = solved.Flow, solved.InitialResidual, solved.FinalResidual,
+                elapsedMs = costs[i].Ms, allocatedBytes = costs[i].Bytes, evaluations = costs[i].Evaluations,
+                window.FirstSweep, window.LastSweep, window.FactorBuilds, window.KrylovSteps, window.ExteriorPairs,
+                window.InteriorNonzeros, window.InteriorWork, solved.InitialMaxPa, solved.InitialMaxQ,
+                frames = solved.Frames.Select(f => new {
+                    f.MaxPressurePa, f.MaxFlowQ, f.ResidualGuardUsed, coordinate = f.InteriorCoordinate,
+                    energyUpper = f.ResidualGuardUsed ? (double?)null : f.EnergyUpper,
+                    residualAfter = f.ResidualGuardUsed ? f.BlockResidualAfter : (double?)null,
+                    residualLimit = f.ResidualGuardUsed ? f.BlockResidualLimit : (double?)null,
+                    coarse = f.CoarseRows != null, f.CoarseSkippedEnergy,
+                    coarseEnergyUpper = f.CoarseRows == null || f.ResidualGuardUsed || f.CoarseSkippedEnergy
+                        ? (double?)null : f.CoarseEnergyUpper,
+                    coarseRejectedUpper = f.CoarseSkippedEnergy ? f.CoarseSkippedEnergyUpper : (double?)null,
+                    coarseResidualAfter = f.CoarseRows != null && f.ResidualGuardUsed ? f.CoarseResidualAfter : (double?)null,
+                    coarseResidualLimit = f.CoarseRows != null && f.ResidualGuardUsed ? f.CoarseResidualLimit : (double?)null,
+                    coarseWitness = f.CoarseRows == null ? null : new {
+                        rows = f.CoarseRows, shift = f.CoarseShift, ports = f.CoarsePorts, flow = f.CoarseFlow,
+                        portAfter = f.After,
+                        energyUpper = f.ResidualGuardUsed || f.CoarseSkippedEnergy ? (double?)null : f.CoarseEnergyUpper
+                    }
+                }).ToArray() });
+        }
+        Require(BitwiseEqual(result.Final.InitialFlow, result.Windows[^1].Solve.Flow), "comparison final affine flow");
+        if (feedback) Console.WriteLine(JsonSerializer.Serialize(result.Final.Pressure));
+        return new { label = arm, method, windows = summaries, evaluations, rejection, rejectedAt = (int?)null,
+            guardedSweeps = result.Final.Sweeps, result.FinalEpoch, result.FactorBuilds, result.KrylovSteps,
+            result.FullProducts, result.GridSolves, result.ProjectionProducts, result.InteriorNonzeros, result.InteriorWork,
+            result.ExteriorPairs };
+    }
+
+    internal static int Run(string path, string output, bool feedback = false, string arm = "balanced36Sor7",
+        string method = null)
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
         var raw = document.RootElement;
@@ -229,26 +355,42 @@ internal static class ChangedEpochReplay
 
         // Start a detached control from the first recorded post-choke operator.
         // No archived update is imposed after this checkpoint.
-        bool resumed = feedback && (arm == "resumed36Sor7" || arm == "resumedInterior");
+        bool resumed = feedback && (arm is "resumed36Sor7" or "resumedInterior" or "resumed");
         if(resumed)
         {
             x[0]=x[1]; z[0]=z[1]; beta[0]=beta[1]; rhs[0]=rhs[1];
             nativeIn[0]=nativeIn[1]; initialFlow=nativeFlow[0];
         }
 
-        if (arm is "interior" or "resumedInterior")
+        void RefreshRows(int i)
         {
-            void RefreshInterior(int i)
+            using var update = JsonDocument.Parse(Console.ReadLine());
+            var next = update.RootElement;
+            x[i] = Field<float>(next, "x");
+            z[i] = Field<float>(next, "z");
+            beta[i] = Field<float>(next, "beta");
+            rhs[i] = Field<float>(next, "rhs");
+        }
+
+        if (method != null || arm is "interior" or "resumedInterior")
+        {
+            object trial;
+            if (method == null)
+                trial = InteriorTrial(arm, feedback, topology, (i,p,f,count,eval) => Input(i,p,f,count,groups,eval),
+                    nativeIn[0], initialFlow, Evaluate, RefreshRows);
+            else
             {
-                using var update = JsonDocument.Parse(Console.ReadLine());
-                var next = update.RootElement;
-                x[i] = Field<float>(next, "x");
-                z[i] = Field<float>(next, "z");
-                beta[i] = Field<float>(next, "beta");
-                rhs[i] = Field<float>(next, "rhs");
+                Require((method is "full" or "direct" or "local") && (arm is "archived" or "cold" or "resumed"),
+                        "unknown comparison method or start");
+                trial = CompareTrial(method, arm, Input(0, nativeIn[0], initialFlow, 24, groups, null), topology,
+                    Evaluate, (i, u) => {
+                        if (feedback) RefreshRows(i);
+                        x[i].CopyTo(u.X, 0);
+                        z[i].CopyTo(u.Z, 0);
+                        beta[i].CopyTo(u.Beta, 0);
+                        rhs[i].CopyTo(u.Rhs, 0);
+                    });
             }
-            var trial = InteriorTrial(arm, feedback, topology, (i,p,f,count,eval) => Input(i,p,f,count,groups,eval),
-                nativeIn[0], initialFlow, Evaluate, RefreshInterior);
             File.WriteAllText(output, JsonSerializer.Serialize(new {
                 runId = raw.GetProperty("runId").GetString(), archiveSha = raw.GetProperty("archiveSha").GetString(),
                 baselineMatches = true, trial

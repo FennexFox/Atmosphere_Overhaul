@@ -11,6 +11,9 @@ namespace AtmosphereOverhaul.Simulation
         internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100
 #if AO_B10_GMRES
             , ImmediateGmres
+#if AO_B10_LOCAL_COMPARE
+            , InteriorDirect, InteriorImmediate
+#endif
 #endif
         }
 
@@ -46,6 +49,10 @@ namespace AtmosphereOverhaul.Simulation
             internal float[] EntryPressure, ProjectedPressure;
             internal double[] EntryFlow, ProjectedFlow;
             internal int KrylovSteps, FactorBuilds;
+#if AO_B10_LOCAL_COMPARE
+            internal int InteriorNonzeros, ExteriorPairs;
+            internal long InteriorWork;
+#endif
             // Selected regression witness only: detached operands, never reused by the solver.
             internal GuardedPortBlock.Input CapturedInput;
         }
@@ -58,6 +65,11 @@ namespace AtmosphereOverhaul.Simulation
             internal NumericalSchedule Schedule;
 #if AO_B10_GMRES
             internal int KrylovSteps, FactorBuilds, FullProducts, GridSolves, ProjectionProducts;
+#if AO_B10_LOCAL_COMPARE
+            internal int InteriorNonzeros, ExteriorPairs;
+            internal long InteriorWork;
+            internal GuardedPortBlock.Frame InteriorSeed;
+#endif
 #endif
         }
         private static void Need(bool ok, string reason)
@@ -347,6 +359,21 @@ namespace AtmosphereOverhaul.Simulation
             return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry,captureImmediateInputs:captureInputs);
         }
 #endif
+#if AO_B10_LOCAL_COMPARE
+        internal static Result CompareLocal(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, bool direct, GuardedPortBlock.SeedPolicy entry, bool capture)
+        {
+            Need(input.Sweeps==24 && input.CertifyCombinedDominance && input.Omega!=null &&
+                input.JacobiWeight==1f && input.AdditionalBlockCells==null && !input.AllowCertifiedExtendedBacktrack &&
+                !input.DiscardPortStoreFloorTrial && evaluate!=null && update!=null,"local comparison scope");
+            GuardedPortBlock.RequireAffineResourceBudget(input);
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                Need(SelectImmediateSeed(input,topology,entry),"local comparison seed");
+            return RunCore(input,topology,update,evaluate,Fault.None,true,
+                schedule:direct?NumericalSchedule.InteriorDirect:NumericalSchedule.InteriorImmediate,
+                entry:entry,captureImmediateInputs:capture && !direct);
+        }
+#endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
             NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureImmediateInputs=false)
@@ -361,7 +388,11 @@ namespace AtmosphereOverhaul.Simulation
                 && source.Omega!=null && source.Ports.Length==2 && source.CoarseGroups==null
                 && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
 #if AO_B10_GMRES
-            Need(!captureImmediateInputs || (schedule==NumericalSchedule.ImmediateGmres && source.Width==250 && source.Height==250),
+            Need(!captureImmediateInputs || ((schedule==NumericalSchedule.ImmediateGmres
+#if AO_B10_LOCAL_COMPARE
+                || schedule==NumericalSchedule.InteriorImmediate
+#endif
+                ) && source.Width==250 && source.Height==250),
                 "Immediate input capture scope");
 #else
             Need(!captureImmediateInputs,"Immediate input capture unavailable");
@@ -370,9 +401,19 @@ namespace AtmosphereOverhaul.Simulation
             bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
 #if AO_B10_GMRES
             bool immediate=schedule==NumericalSchedule.ImmediateGmres;
+#if AO_B10_LOCAL_COMPARE
+            bool local=schedule==NumericalSchedule.InteriorImmediate;
+            bool direct=schedule==NumericalSchedule.InteriorDirect;
+            immediate|=local;
+            var interior=direct?new GuardedPortBlock.InteriorCache():null;
+#endif
             GridOnlyGmres factor=null;
             GridOnlyGmres.Scratch scratch=null;
+#if AO_B10_LOCAL_COMPARE
+            Need(immediate || direct || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+#else
             Need(immediate || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+#endif
 #else
             Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #endif
@@ -392,6 +433,10 @@ namespace AtmosphereOverhaul.Simulation
                 while(end<total && !UpdateAt(end,total) && !CoarseAt(end,total))end++;
                 bool coarse=a.CoarseGroups!=null && CoarseAt(end,total);
                 int length=end-done;
+#if AO_B10_LOCAL_COMPARE
+                int exteriorPairs=0;
+                double exteriorPa=0,exteriorQ=0;
+#endif
                 Need(length>0 && length<=4,"window schedule");
                 var lease=epoch.Current;
 #if AO_B10_STRUCTURE && AO_B10_GMRES
@@ -411,7 +456,11 @@ namespace AtmosphereOverhaul.Simulation
                     if(factor==null)
                     {
                         if(scratch==null) scratch=new GridOnlyGmres.Scratch(a.Mask.Length);
-                        factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch);
+                        factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch
+#if AO_B10_LOCAL_COMPARE
+                            ,interiorOnly:local
+#endif
+                            );
                         result.FactorBuilds++;
                     }
                     var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
@@ -428,6 +477,14 @@ namespace AtmosphereOverhaul.Simulation
                     result.GridSolves+=corrected.PreconditionerApplications;
                     result.ProjectionProducts+=corrected.ProjectionProducts;
                     epoch.RequireCurrent(lease,a,t);
+#if AO_B10_LOCAL_COMPARE
+                    if(local)
+                    {
+                        GuardedPortBlock.ExteriorPairs(WindowInput(a,length,true,evaluate),length-1,ref exteriorPa,ref exteriorQ);
+                        exteriorPairs=length-1;
+                        result.ExteriorPairs+=exteriorPairs;
+                    }
+#endif
                     length=1;
                 }
 #endif
@@ -443,6 +500,24 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortBlock.Result solved;
                 try
                 {
+#if AO_B10_LOCAL_COMPARE
+                    if(direct)
+                    {
+                        var current=WindowInput(a,total,true,evaluate);
+                        solved=interior.Run(current,epoch,lease,t,length,null,true,done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
+                        if(solved.Frames.Count>length)
+                        {
+                            Need(done==0 && entry!=GuardedPortBlock.SeedPolicy.WorkingOnly,"unexpected direct entry");
+                            result.InteriorSeed=solved.Frames[0];
+                            solved.Frames.RemoveAt(0);
+                        }
+                        result.FactorBuilds=immediateFactorBuilds=interior.Builds;
+                        result.InteriorWork+=interior.BuildWork;
+                        result.InteriorNonzeros=Math.Max(result.InteriorNonzeros,interior.Nonzeros);
+                        coarse=false;
+                    }
+                    else
+#endif
                     solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
                         affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
                 }
@@ -457,6 +532,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
+#if AO_B10_LOCAL_COMPARE
+                if(local)
+                {
+                    solved.InitialMaxPa=Math.Max(solved.InitialMaxPa,exteriorPa);
+                    solved.InitialMaxQ=Math.Max(solved.InitialMaxQ,exteriorQ);
+                }
+#endif
                 for(int i=0;i<length;i++)
                     Need((solved.Frames[i].CoarseRows!=null)==(coarse && i==length-1),"coarse cadence mismatch");
                 // done/end remain reference boundaries. Window sweep numbers count actual work.
@@ -464,6 +546,9 @@ namespace AtmosphereOverhaul.Simulation
                 result.Windows.Add(new Window {FirstSweep=first,LastSweep=first+length-1,Epoch=lease.Version,Solve=solved,CapturedInput=captured,
                     EntryPressure=immediateEntryPressure,EntryFlow=immediateEntryFlow,
                     ProjectedPressure=immediateProjectedPressure,ProjectedFlow=immediateProjectedFlow,
+#if AO_B10_LOCAL_COMPARE
+                    ExteriorPairs=exteriorPairs,InteriorWork=interior?.BuildWork??0,InteriorNonzeros=interior?.Nonzeros??0,
+#endif
                     KrylovSteps=immediateKrylovSteps,FactorBuilds=immediateFactorBuilds});
                 a.Pressure=solved.Pressure; a.InitialFlow=solved.Flow;
                 done=end;

@@ -44,6 +44,10 @@ internal static class GridReplay
         {
             a.Sweeps = 24;
             a.Omega = Read<float[]>("omega");
+            if (raw.TryGetProperty("compareLocal", out var matched) && matched.GetBoolean())
+                return LocalComparison.Write(a,topology,Read<double>("recordLimitQ"),
+                    raw.TryGetProperty("r01SeedPa", out var comparisonSeed) ? comparisonSeed.GetInt32() : 0,output,
+                    raw.TryGetProperty("memoryArm",out var arm) ? arm.GetString() : null);
             return GuardedPortBlock.InteriorReplay(a, Read<double>("recordLimitQ"), output, topology,
                 raw.TryGetProperty("r01SeedPa", out var r01) ? r01.GetInt32() : 0);
         }

@@ -85,20 +85,24 @@ internal sealed partial class GridOnlyGmres
 
     private readonly DynamicOperatorEpoch epoch;
     private readonly int[] cells;
+    private readonly int[] activeCells;
+    private readonly bool[] unknownMask;
     private readonly double[] diagonal, pivot, left, down;
     private readonly DynamicOperatorEpoch.Lease lease;
     private readonly Scratch reusableScratch;
+    private readonly bool interiorOnly;
 #if !AO_B10_PCG_COMPARE
     private double[,] symmetricResponse => null;
 #endif
 
     private GridOnlyGmres(GuardedPortBlock.Input a, DynamicOperatorEpoch epoch,
         DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance, bool sparse,
-        Scratch reusableScratch, bool pcg)
+        Scratch reusableScratch, bool pcg, bool interiorOnly)
     {
         this.epoch = epoch;
         width = a.Width;
         this.lease = lease;
+        this.interiorOnly = interiorOnly;
         GuardedPortBlock.RequireAffineResourceBudget(a);
         epoch.RequireCurrent(lease, a, topology);
         ValidateGrid(a);
@@ -106,7 +110,15 @@ internal sealed partial class GridOnlyGmres
         int n = checked(a.Width * a.Height);
         Need(reusableScratch == null || reusableScratch.Fits(n), "scratch grid shape mismatch");
         this.reusableScratch = reusableScratch;
-        cells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
+        activeCells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
+        cells = activeCells;
+        if (interiorOnly)
+        {
+            unknownMask = new bool[n];
+            foreach (int port in a.Ports) unknownMask[port] = true;
+            foreach (int cell in activeCells) if (a.Beta[cell] == 0f) unknownMask[cell] = true;
+            cells = activeCells.Where(c => unknownMask[c]).ToArray();
+        }
         Need(cells.Length > 0, "empty active grid");
 #if AO_B10_STRUCTURE
         activeRuns = BuildRuns(cells);
@@ -118,12 +130,13 @@ internal sealed partial class GridOnlyGmres
 
         // Native float association is part of the represented diagonal. IC(0)
         // sees A only; no port entry, including a diagonal Y entry, is read.
-        foreach (int c in cells)
+        foreach (int c in activeCells)
         {
             float d = a.X[c - 1] + a.X[c] + a.Z[c - a.Width] + a.Z[c] + a.Alpha[c] + a.Beta[c];
             diagonal[c] = d;
-            if (IsActive(a, c - 1)) left[c] = -(double)a.X[c - 1] / pivot[c - 1];
-            if (IsActive(a, c - a.Width)) down[c] = -(double)a.Z[c - a.Width] / pivot[c - a.Width];
+            if (interiorOnly && !unknownMask[c]) continue;
+            if (interiorOnly ? unknownMask[c - 1] : IsActive(a,c - 1)) left[c] = -(double)a.X[c - 1] / pivot[c - 1];
+            if (interiorOnly ? unknownMask[c - a.Width] : IsActive(a,c - a.Width)) down[c] = -(double)a.Z[c - a.Width] / pivot[c - a.Width];
             double p = diagonal[c] - left[c] * left[c] - down[c] * down[c];
             if (!Finite(p) || p <= 0d) throw new InvalidOperationException("Invalid grid IC pivot at " + c);
             pivot[c] = Math.Sqrt(p);
@@ -152,10 +165,11 @@ internal sealed partial class GridOnlyGmres
 
     internal static GridOnlyGmres Create(GuardedPortBlock.Input input, DynamicOperatorEpoch epoch,
         DynamicOperatorEpoch.Lease lease, DynamicOperatorEpoch.Topology topology, bool balance = true,
-        bool sparse = true, Scratch reusableScratch = null, bool pcg = false)
+        bool sparse = true, Scratch reusableScratch = null, bool pcg = false, bool interiorOnly = false)
     {
         Need(input != null && epoch != null && lease != null && topology != null, "missing factor input/epoch");
-        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse, reusableScratch, pcg);
+        Need(!interiorOnly || !pcg, "interior-only PCG unavailable");
+        return new GridOnlyGmres(input, epoch, lease, topology, balance, sparse, reusableScratch, pcg, interiorOnly);
     }
 
     // Only the frozen PCG comparison requests an uninterrupted block above 12 steps.
@@ -471,16 +485,18 @@ internal sealed partial class GridOnlyGmres
             var used = new HashSet<int>();
             foreach (int[] group in groups)
                 foreach (int cell in group)
-                    Need(IsActive(a, cell) && used.Add(cell), "invalid coarse partition");
+                    Need(IsActive(a, cell) && used.Add(cell) && (!solver.interiorOnly || solver.unknownMask[cell]),
+                        "invalid or incomplete coarse partition");
             if (sparse)
             {
                 foreach (int[] group in groups)
                     foreach (int cell in group)
                     {
-                        if (IsActive(a, cell - 1)) used.Add(cell - 1);
-                        if (IsActive(a, cell + 1)) used.Add(cell + 1);
-                        if (IsActive(a, cell - a.Width)) used.Add(cell - a.Width);
-                        if (IsActive(a, cell + a.Width)) used.Add(cell + a.Width);
+                        bool Include(int c) => solver.interiorOnly ? solver.unknownMask[c] : IsActive(a, c);
+                        if (Include(cell - 1)) used.Add(cell - 1);
+                        if (Include(cell + 1)) used.Add(cell + 1);
+                        if (Include(cell - a.Width)) used.Add(cell - a.Width);
+                        if (Include(cell + a.Width)) used.Add(cell + a.Width);
                     }
                 used.UnionWith(a.Ports);
                 Rows = used.ToArray();
@@ -647,10 +663,18 @@ internal sealed partial class GridOnlyGmres
     private void ResidualMetrics(GuardedPortBlock.Input a, double[] x, double[] work,
         Correction correction, out double rmsPa, out double maxPa)
     {
-        Apply(a, x, work);
+        if (interiorOnly)
+        {
+            // The Krylov operator is restricted to local rows, but report the
+            // represented residual on every active row, including fixed
+            // exterior neighbors whose pressure remains in x.
+            Array.Clear(work);
+            ApplyRows(a, x, work, activeCells);
+        }
+        else Apply(a, x, work);
         correction.MatrixProducts++;
         double squares = 0d, max = 0d;
-        foreach (int c in cells)
+        foreach (int c in interiorOnly ? activeCells : cells)
         {
             double residual = (double)a.Rhs[c] + (double)a.Alpha[c] * a.Pn[c] - work[c];
             for (int g = 0; g < a.Ports.Length; g++) if (a.Ports[g] == c) residual -= a.F0[g];
@@ -658,7 +682,7 @@ internal sealed partial class GridOnlyGmres
             squares += value * value;
             max = Math.Max(max, value);
         }
-        rmsPa = Math.Sqrt(squares / cells.Length);
+        rmsPa = Math.Sqrt(squares / activeCells.Length);
         maxPa = max;
     }
 }

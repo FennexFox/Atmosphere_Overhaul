@@ -56,7 +56,7 @@ R07 10/31 and R08 31. No ascent accepted or port-floor permission extended.
 ## Changed operator
 
 Run `audit_b10_changed_epoch.py <0009.zip> <reference.json> --interior-epoch
-<epoch.json> --engine <managed.dll> <game-root>`. The original changed-epoch
+<epoch.json> --engine <AtmosphereOverhaul.dll> <game-root>`. The original changed-epoch
 and Immediate feedback controls passed. Seven windows, six updates and 24
 sweeps per arm. The installed e264ffd… Choke law agreed with feedback at
 the candidate's pressures. No game callback.

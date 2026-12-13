@@ -346,14 +346,16 @@ def compare_feedback(data, inputs, engine=None, effects=False, pcg=False):
     return dict(initialDirect=initial, arms=results)
 
 
-def interior_epoch(data, inputs, engine, arm=None):
-    """Challenge the same sparse interior schedule on archived or pressure-driven rows."""
-    from inspect_b03b_candidate import guard_field
+def epoch_trial(data, inputs, engine, arm=None, *, method=None):
+    """Challenge a candidate on archived or pressure-driven rows."""
+    from inspect_b03b_candidate import check_coarse, guard_field
 
     dll = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
-    feedback = arm is not None
-    resumed = arm == "resumedInterior"
-    wire = component_header(inputs) if feedback else None
+    feedback = arm is not None and arm != "archived"
+    resumed = arm in ("resumedInterior", "resumed")
+    direct = method in (None, "direct")
+    total_sweeps = 24 if direct else 7
+    wire = component_header(inputs) if feedback or method is not None else None
     accepted = []
     state = inputs[0][1]
 
@@ -374,10 +376,14 @@ def interior_epoch(data, inputs, engine, arm=None):
     with tempfile.TemporaryDirectory() as tmp:
         fixture, output = Path(tmp)/"fixture.json", Path(tmp)/"trial.json"
         fixture.write_text(json.dumps(data, allow_nan=False, default=list), encoding="utf-8")
-        command = ["dotnet", str(dll), "--interior-epoch", str(fixture), str(output)]
+        if method is None:
+            command = ["dotnet", str(dll), "--interior-epoch", str(fixture), str(output)]
+            if feedback:
+                command.append(arm)
+        else:
+            command = ["dotnet", str(dll), "--compare-local", str(fixture), str(output), method, arm]
         if feedback:
-            with subprocess.Popen([*command, arm], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True) as process:
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
                 for i, (header, _, vx, vz, temp) in enumerate(inputs):
                     line = process.stdout.readline()
                     if not line:
@@ -405,6 +411,7 @@ def interior_epoch(data, inputs, engine, arm=None):
     need(trial["label"] == (arm or "interior") and len(observations) <= 7 and
          (len(observations) == 7) == (trial["rejection"] is None) and
          (not feedback or len(observations) == len(accepted)), "interior window coverage")
+    need(trial.get("method") == method, "comparison method identity")
     if trial["rejection"] is not None:
         need(trial["rejectedAt"] == data["windows"][len(observations)]["last"], "interior rejection boundary")
     if not feedback:
@@ -412,6 +419,14 @@ def interior_epoch(data, inputs, engine, arm=None):
             pressure = array("f", observations[i]["pressureOut"])
             _, change, _ = replay(header, archived, pressure, vx, vz, temp)
             accepted.append((pressure, archived, change))
+            if method is not None:
+                oracle_pressure = data["windows"][i]["pressureOut"] if i < 6 else pressure
+                after, oracle_change, _ = replay(header, archived, oracle_pressure, vx, vz, temp)
+                need(mismatch(header, after) == 0, "archived Choke probe representation")
+                if i < 6:
+                    need(all(after[key] == inputs[i+1][1][key]
+                             for key in ("X", "Z", "beta", "rhs", "mx", "mz", "ms")), "archived Choke prelude")
+                append_update(oracle_pressure, after, oracle_change)
 
     report = []
     reference = []
@@ -427,9 +442,12 @@ def interior_epoch(data, inputs, engine, arm=None):
                 int(any(represented[key] != previous[key] for key in ("X", "Z", "beta"))) |
                 (2 * int(represented["rhs"] != previous["rhs"])))
         version += int(mask != 0)
-        need(response["last"] == captured["last"] and response["epoch"] == version and
-             response["change"] == mask and
-             len(response["frames"]) == captured["last"]-captured["first"]+1, "interior work cadence")
+        need(response["last"] == captured["last"], "comparison window boundary")
+        frames = response.get("frames")
+        if frames is not None:
+            count = captured["last"]-captured["first"]+1 if direct else 1
+            need(response["epoch"] == version and response["change"] == mask and
+                 len(frames) == count, "comparison work cadence")
         window = dict(last=captured["last"], epoch=version, pressureIn=pressure_in, pressureOut=pressure,
                       x=represented["X"], z=represented["Z"], beta=represented["beta"], rhs=represented["rhs"])
         reference.append(window)
@@ -441,7 +459,12 @@ def interior_epoch(data, inputs, engine, arm=None):
             return rhs - matrix @ np.asarray(p, dtype=np.float32)[cells].astype(float)
 
         before, after = row_residual(pressure_in), row_residual(pressure)
-        for raw, key in ((before, "InitialResidual"), (after, "FinalResidual")):
+        checked_residuals = [(after, "FinalResidual")]
+        if direct:
+            checked_residuals.append((before, "InitialResidual"))
+        for raw, key in checked_residuals:
+            if key not in response:
+                continue
             scaled = abs(raw/diag)*data["paPerUnit"]
             summary = [len(cells), np.sqrt(np.mean(scaled*scaled)), max(scaled)]
             need(np.allclose(summary, response[key], rtol=1e-9, atol=1e-10), "interior residual mismatch")
@@ -451,38 +474,90 @@ def interior_epoch(data, inputs, engine, arm=None):
             covered = sum(represented["beta"][c] == 0 or c in data["portCells"] for c in group)
             projections.append(dict(rows=len(group), interiorRows=covered,
                                     before=float(before[rows].sum()), after=float(after[rows].sum())))
-        report.append(dict(last=response["last"], epoch=version, change=mask, chokeProbe=change,
+        for frame in frames or ():
+            witness = frame.pop("coarseWitness", None)
+            if witness is None:
+                continue
+            if frame["CoarseSkippedEnergy"]:
+                need(all(row[11] == row[12] for row in witness["rows"]) and
+                     not any(witness["shift"]) and witness["ports"] == witness["portAfter"],
+                     "comparison skipped coarse changed state")
+            elif not frame["ResidualGuardUsed"]:
+                check_coarse(header, represented, witness, data["groups"], witness["portAfter"])
+            need(all(pressure[int(row[0])] == row[12] for row in witness["rows"]) and
+                 witness["flow"] == response["flowOut"], "comparison stored coarse pressure and flow")
+        window_report = dict(last=response["last"], epoch=version, change=mask, chokeProbe=change,
                            changedFaces={key: int(np.count_nonzero(np.asarray(represented[key]) != previous[key]))
                                          for key in ("X", "Z")} if previous is not None else dict(X=0, Z=0),
-                           projectedResidual=projections, frames=response["frames"],
-                           initialMaxPa=response["InitialMaxPa"], initialMaxQ=response["InitialMaxQ"],
-                           elapsedMs=response["elapsedMs"], allocatedBytes=response["allocatedBytes"]))
+                           projectedResidual=projections, frames=frames,
+                           initialMaxPa=response.get("InitialMaxPa"), initialMaxQ=response.get("InitialMaxQ"),
+                           elapsedMs=response["elapsedMs"], allocatedBytes=response["allocatedBytes"])
+        if method is not None:
+            digest = hashlib.sha256()
+            for key in ("X", "Z", "beta", "rhs"):
+                digest.update(represented[key].tobytes())
+            window_report["rowSha256"] = digest.hexdigest()
+            for key in ("FirstSweep", "LastSweep", "FactorBuilds", "KrylovSteps", "InteriorNonzeros", "ExteriorPairs",
+                        "InteriorWork", "evaluations"):
+                if key in response:
+                    window_report[key] = response[key]
+        report.append(window_report)
         pressure_in, previous = pressure, represented
 
-    need(trial["guardedSweeps"] == sum(len(w["frames"]) for w in report) and
-         trial["staleRejections"] == trial["unobservedRejections"], "interior receipts")
     result = dict(arm=arm or "archivedInterior", windows=report, rejection=trial["rejection"],
-                  rejectedAt=trial["rejectedAt"], guardedSweeps=trial["guardedSweeps"],
-                  staleRejections=trial["staleRejections"], unobservedRejections=trial["unobservedRejections"],
+                  rejectedAt=trial["rejectedAt"], guardedSweeps=trial.get("guardedSweeps"),
                   evaluations=trial["evaluations"], originalCoarseWitness="UNVERIFIED")
+    if method is None:
+        need(trial["guardedSweeps"] == sum(len(w["frames"]) for w in report) and
+             trial["staleRejections"] == trial["unobservedRejections"], "interior receipts")
+        result.update(staleRejections=trial["staleRejections"], unobservedRejections=trial["unobservedRejections"])
+    else:
+        result["method"] = method
+        for key in ("FactorBuilds", "KrylovSteps", "FullProducts", "GridSolves", "ProjectionProducts", "ExteriorPairs",
+                    "InteriorNonzeros", "InteriorWork", "rejectedMs", "rejectedBytes"):
+            if key in trial:
+                result[key] = trial[key]
+        result["timingScope"] = "managed solve and operator refresh integration, excluding callback validation and I/O"
+        result["elapsedMs"] = sum(w["elapsedMs"] for w in report) + trial.get("rejectedMs", 0)
+        result["allocatedBytes"] = sum(w["allocatedBytes"] for w in report) + trial.get("rejectedBytes", 0)
     for entry, errors in zip(report, compare(dict(data, windows=reference))):
         entry["reference"] = errors["nativeOut"]
-    if feedback:
+    if wire is not None:
         result["engineSha256"] = hashlib.sha256(engine[0].read_bytes()).hexdigest()
         result["compiledChoke"] = "NOT RUN"
     if trial["rejection"] is None:
-        need(trial["guardedSweeps"] == 24 and trial["staleRejections"] == version-1 and
-             (feedback or version == 7), "interior completed work count")
+        need(trial["guardedSweeps"] == total_sweeps and (feedback or version == 7), "completed work count")
+        if method is None:
+            need(trial["staleRejections"] == version-1, "interior stale rejection count")
+        else:
+            need(trial["FinalEpoch"] == trial["FactorBuilds"] == version and
+                 trial["KrylovSteps"] == sum(w["KrylovSteps"] for w in report) and
+                 trial["ExteriorPairs"] == sum(w["ExteriorPairs"] for w in report) and
+                 [w["ExteriorPairs"] for w in report] == ([3, 3, 3, 3, 3, 2, 0] if method == "local" else [0]*7) and
+                 trial["evaluations"] == sum(w["evaluations"] for w in report), "comparison work metrics")
+            coarse = [w["last"] for w in report for frame in w["frames"] if frame["coarse"]]
+            skipped = [w["last"] for w in report for frame in w["frames"] if frame["CoarseSkippedEnergy"]]
+            need(coarse == ([] if direct else [8, 16, 24]), "comparison coarse schedule")
+            result["coarseAt"] = coarse
+            result["coarseSkips"] = skipped
+            if not direct:
+                result["originalCoarseWitness"] = "FAIL" if skipped else "PASS"
         last_pressure, last_rows, probe = accepted[-1]
         end = residual(inputs[-1][0], last_rows, last_pressure, observations[-1]["flowOut"])
         result["terminalResidual"] = end
         result["terminalProbe"] = probe
         result["terminalResidualPass"] = end["rmsPa"] <= .30 and end["maxPa"] <= 5.5
         result["terminalProbePass"] = probe <= .02
-        result["interiorCoarseRowCoverage"] = all(g["rows"] == g["interiorRows"]
-                                                  for w in report if w["last"] in (8, 16, 24)
-                                                  for g in w["projectedResidual"])
-        if feedback:
+        if method is not None:
+            coarse_status = result["originalCoarseWitness"]
+            numerical = result["terminalResidualPass"] and result["terminalProbePass"]
+            result["originalProjectionScreens"] = False if not numerical or coarse_status == "FAIL" else (
+                True if coarse_status == "PASS" else None)
+        if method != "full":
+            result["interiorCoarseRowCoverage"] = all(g["rows"] == g["interiorRows"]
+                                                      for w in report if w["last"] in (8, 16, 24)
+                                                      for g in w["projectedResidual"])
+        if wire is not None:
             oracle = "--choke-oracle-resumed" if resumed else "--choke-oracle"
             checked = subprocess.run(["dotnet", str(dll), oracle, *engine], input=wire, capture_output=True)
             result["compiledChoke"] = "PASS" if checked.returncode == 0 else "FAIL"
@@ -500,6 +575,7 @@ if __name__ == '__main__':
     parser.add_argument('--feedback-output', type=Path)
     parser.add_argument('--immediate-pair', type=Path, help='Verify cold and post-choke Immediate feedback')
     parser.add_argument('--interior-epoch', type=Path, help='Compare archived, cold and post-Choke interior replays')
+    parser.add_argument('--compare-local', type=Path, help='Compare full Immediate, direct interior and local Immediate')
     parser.add_argument('--compare-feedback', type=Path)
     parser.add_argument('--engine', type=Path, nargs=2, metavar=('AO_DLL','GAME_DIR'))
     parser.add_argument('--effects', action='store_true')
@@ -512,17 +588,31 @@ if __name__ == '__main__':
         parser.error("--effects requires --engine")
     if args.transport_control and not args.effects:
         parser.error("--transport-control requires --effects")
-    if args.engine and not (args.compare_feedback or args.immediate_pair or args.interior_epoch):
-        parser.error("--engine requires --compare-feedback, --immediate-pair or --interior-epoch")
-    if args.interior_epoch and not args.engine:
-        parser.error("--interior-epoch requires --engine")
-    inputs = [] if args.feedback_output or args.compare_feedback or args.immediate_pair or args.interior_epoch else None
+    if args.engine and not (args.compare_feedback or args.immediate_pair or args.interior_epoch or args.compare_local):
+        parser.error("--engine requires --compare-feedback, --immediate-pair, --interior-epoch or --compare-local")
+    if (args.interior_epoch or args.compare_local) and not args.engine:
+        parser.error("--interior-epoch and --compare-local require --engine")
+    if args.interior_epoch or args.compare_local:
+        managed = Path(__file__).parents[1]/"B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll"
+        if args.engine[0].samefile(managed):
+            parser.error("--engine requires the AtmosphereOverhaul engine DLL, not the managed replay DLL")
+    inputs = [] if (args.feedback_output or args.compare_feedback or args.immediate_pair or
+                    args.interior_epoch or args.compare_local) else None
     data = archived_windows(args.archive, inputs)
     if args.interior_epoch:
         report = []
         for arm in (None, "interior", "resumedInterior"):
-            report.append(interior_epoch(data, inputs, args.engine, arm))
+            report.append(epoch_trial(data, inputs, args.engine, arm))
             args.interior_epoch.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf-8")
+    if args.compare_local:
+        report = []
+        for arm in ("archived", "cold", "resumed"):
+            for method in ("full", "direct", "local"):
+                report.append(epoch_trial(data, inputs, args.engine, arm, method=method))
+                args.compare_local.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf-8")
+    if args.interior_epoch or args.compare_local:
+        need(not any(s.get("compiledChoke") == "FAIL" for opts in (args.interior_epoch, args.compare_local)
+                     if opts for s in read(opts)), "compiled Choke cross-check failed")
     if args.immediate_pair:
         pair = [feedback(data,inputs,arm,engine=args.engine,effects=args.effects)
                 for arm in ("balanced36Sor7","resumed36Sor7")]

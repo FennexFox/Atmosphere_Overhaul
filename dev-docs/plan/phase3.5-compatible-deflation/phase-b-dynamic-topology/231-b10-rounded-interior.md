@@ -52,8 +52,10 @@ One-factor median costs 33.20 and 33.63 ms, about 1.59 MB allocated each.
 Powered and passive measurements used separate batches. Passive timing
 overlapped the changing-epoch audit. Seven rebuilt windows cost 105–110 ms
 before live callbacks, collection or synchronization. The archived forced
-probe still **fails** at .273207. Cold and resumed compiled feedback probes
-were 0 and .0023672 respectively. This leaves the same live gaps as 230.
+probe still **fails** at .273207. Cold and resumed independent feedback probes
+were 0 and .0023672 respectively. The original compiled check mistakenly
+loaded the test DLL and failed. The corrected [233](233-b10-local-comparison.md)
+direct replay verifies the compiled law. This leaves the same live gaps as 230.
 
 [Historical C](../02-regression-matrix.md#historical-c-comparison) retained
 only a slice. Pin the four outside neighbors at their captured sweep-eight
