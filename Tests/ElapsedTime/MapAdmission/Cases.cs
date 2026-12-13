@@ -1,0 +1,156 @@
+using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;
+
+// Stand-ins for spawned hardware, the engine and callbacks. The owner,
+// component lifecycle hooks, registration and launch checks are linked.
+partial class Cases
+{
+    sealed class DuctNetwork
+    {
+        internal int ComponentCount = 1;
+        internal bool Prepared = false;
+        internal int[] Fans = [], Skies = [];
+        internal (int Id, int Port, bool Floor)[] Grilles = [];
+    }
+    internal sealed class Map(Cases component)
+    {
+        internal int uniqueID = 1;
+        internal object gasGrid = new();
+        internal IntVec3 Size = new(250,250);
+        internal T GetComponent<T>() where T:class => component as T;
+    }
+    internal readonly record struct IntVec3(int x, int z)
+    {
+        public static IntVec3 operator -(IntVec3 a, IntVec3 b) => new(a.x-b.x, a.z-b.z);
+    }
+    internal sealed class Thing(Map world,int id)
+    {
+        internal bool Spawned = true;
+        internal Map Map = world;
+        internal int thingIDNumber = id;
+        internal IntVec3 Position = new(id,1);
+        internal T GetComp<T>() => default;
+    }
+    internal enum DestroyMode { Vanish }
+    internal class CompRefuelable {}
+    internal class BaseJet
+    {
+        internal Thing parent;
+        protected CompRefuelable fuel;
+        protected int lastTick;
+        public virtual void PostSpawnSetup(bool load) {}
+        public virtual void PostDeSpawn(Map map, DestroyMode mode) {}
+    }
+    static class AtmosphereInterface { internal static void UnregisterAirMovers(Map map,Thing t) {} }
+    static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; } }
+    record Grille(Thing parent);
+    internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
+    internal record struct AtmosphereAirMoverSettings(float Rate);
+    sealed class RegisteredAirMover
+    {
+        internal Thing Owner;
+        internal int Id,LastTick;
+        internal string Key;
+        internal double ValidUntilTick;
+        internal IntVec3 InletOffset,OutletOffset;
+        internal AtmosphereAirMoverSettings Settings;
+    }
+    int nextAirMoverId=1, CurrentGameTick=6;
+    void UpdateAirMover(Thing owner,int id,IntVec3 a,IntVec3 b,AtmosphereAirMoverSettings c) =>
+        throw new Exception("Unexpected mover update");
+    readonly List<RegisteredAirMover> airMovers = [];
+    readonly List<int> pendingAirMovers = [], ductCowls = [];
+    int[] preparedAirMovers = [];
+    record Dispatch(MapKind MapOwner,DuctNetwork Graph)
+    {
+        internal bool IndependentPassive => true;
+        internal LocalAtmosphereEngine.AffineBackend Backend => LocalAtmosphereEngine.AffineBackend.BoundedInterior;
+    }
+    class LocalAtmosphereEngine
+    {
+        internal enum AffineBackend { BoundedInterior }
+        internal void ValidateAffineDispatch(Dispatch dispatch) {}
+    }
+    record BoundedDuctCycle(DuctNetwork Graph);
+    BoundedDuctCycle boundedDuctCycle;
+    readonly Map map;
+    readonly DuctNetwork ductNetwork = new();
+    readonly Grille[] ductGrilleComps;
+    readonly LocalAtmosphereEngine engine=new();
+    (DuctNetwork Ducts, bool HasPendingDuctGas, Task B07bPendingTask) gasManager;
+    bool OrdinaryScheduler=true, ductTopologyDirty=false;
+    Exception ordinaryCycleFailure;
+    Task simulationTask, patchSimulationTask;
+    Action callback;
+    int drains;
+    void RaiseStepPreparing(int tick) => callback?.Invoke();
+    bool MatchesIndependentGraph(Dispatch dispatch) => dispatch.Graph==ductNetwork;
+    Cases(bool fan)
+    {
+        map=new Map(this);
+        gasManager.Ducts=ductNetwork;
+        ductNetwork.Fans=fan ? [7] : [];
+        ductGrilleComps=Enumerable.Range(1,fan?4:2).Select(i=>new Grille(new Thing(map,i))).ToArray();
+        ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,250+g.parent.Position.x,true)).ToArray();
+        OptInBoundedMap(fan?MapKind.FullFan:MapKind.PassivePair);
+    }
+
+    void Check(bool inactive)
+    {
+        var dispatch=inactive?null:new Dispatch(boundedMapKind,ductNetwork);
+        void Rejected(Action act)
+        {
+            try { act(); }
+            catch (InvalidOperationException) { return; }
+            throw new Exception("Missing rejection");
+        }
+        void Late(Action change,Action reset)
+        {
+            int called=0;
+            callback=()=>{ called++; Rejected(RequireOrdinarySaveEntry); change(); };
+            Rejected(()=>Prepare(dispatch,inactive));
+            if (called!=1 || drains!=0 || boundedLaunchActive || boundedDuctCycle!=null)
+                throw new Exception("Source drain or owner mutation");
+            reset();
+            RequireOrdinarySaveEntry();
+        }
+        var jet = new CompPairedJet { parent=new Thing(map,9) };
+        var other = new CompPairedJet { parent=new Thing(map,10) };
+        Late(()=>{ jet.PostSpawnSetup(false); other.PostSpawnSetup(true); jet.PostDeSpawn(map); },
+             ()=>other.PostDeSpawn(map));
+        foreach (int open in new[]{0,1})
+        {
+            Late(()=>ductCowls.Add(open), ductCowls.Clear);
+            Late(()=>ductNetwork.Skies=[open], ()=>ductNetwork.Skies=[]);
+            Late(()=>RegisterAirMover(jet.parent,"nozzle",new(1,2),new(1,3),new(open)),airMovers.Clear);
+        }
+        Late(()=>pendingAirMovers.Add(0),pendingAirMovers.Clear);
+        Late(()=>preparedAirMovers=[0],()=>preparedAirMovers=[]);
+        var kind=boundedMapKind;
+        Late(()=>boundedMapKind=MapKind.Off,()=>boundedMapKind=kind);
+        Late(()=>OrdinaryScheduler=false,()=>OrdinaryScheduler=true);
+        Late(()=>simulationTask=Task.CompletedTask,()=>simulationTask=null);
+        Late(()=>patchSimulationTask=Task.CompletedTask,()=>patchSimulationTask=null);
+        Late(()=>ordinaryCycleFailure=new Exception(),()=>ordinaryCycleFailure=null);
+        Late(()=>gasManager.HasPendingDuctGas=true,()=>gasManager.HasPendingDuctGas=false);
+        Late(()=>boundedMapGraph=null,()=>boundedMapGraph=ductNetwork);
+        var receiver=ductGrilleComps[0].parent;
+        Late(()=>receiver.thingIDNumber++,()=>receiver.thingIDNumber--);
+        Late(()=>receiver.Position=new(1,2),()=>receiver.Position=new(1,1));
+        Late(()=>receiver.Spawned=false,()=>receiver.Spawned=true);
+        jet.PostSpawnSetup(true);
+        callback=()=>throw new Exception("Unsupported map reached callback");
+        Rejected(()=>Prepare(dispatch,inactive));
+        jet.PostDeSpawn(map);
+        callback=null;
+        Prepare(dispatch,inactive);
+        if (drains!=1 || (boundedDuctCycle==null)!=inactive) throw new Exception("Lost clean selection");
+    }
+
+    static void Main()
+    {
+        new Cases(false).Check(false);
+        new Cases(false).Check(true);
+        new Cases(true).Check(false);
+        Console.WriteLine("PASS bounded owner and callback checks, passive, inactive and powered");
+    }
+}

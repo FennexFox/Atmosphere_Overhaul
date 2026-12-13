@@ -1,5 +1,7 @@
 #if AO_B10_BOUNDED
 using System;
+using System.Collections.Generic;
+using AtmosphereOverhaul.Buildings;
 using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;
 using AtmosphereOverhaul.Simulation;
 
@@ -11,20 +13,33 @@ namespace AtmosphereOverhaul.RimWorld
         // the registered devices and settled graph, never on a solve ordinal.
         private DuctNetwork boundedMapGraph;
         private MapKind boundedMapKind;
+        private bool boundedLaunchActive;
         private int? boundedCloseGrilleId;
+
+        // A stopped jet may never have submitted a command. Track the
+        // component through load, rotation and removal independently of rates.
+        private readonly HashSet<CompPairedJet> installedJets = new HashSet<CompPairedJet>();
+
+        internal void SetPairedJetInstalled(CompPairedJet jet, bool installed)
+        {
+            if (installed) installedJets.Add(jet);
+            else installedJets.Remove(jet);
+        }
 
         private AffineCycleAdmission.MapKind CurrentBoundedDomain()
         {
             var net=ductNetwork;
-            return net==null ? AffineCycleAdmission.MapKind.Off :
-                AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
-                    net.Skies.Length,!ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
-                    !gasManager.HasPendingDuctGas && map.gasGrid!=null);
+            if (net==null || installedJets.Count!=0 || ductCowls.Count!=0 ||
+                airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
+                return MapKind.Off;
+            return AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
+                net.Skies.Length,!ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
+                !gasManager.HasPendingDuctGas && map.gasGrid!=null);
         }
 
         private bool BoundedReceiversIntact()
         {
-            if(ductTopologyDirty || ductNetwork!=boundedMapGraph ||
+            if(boundedMapGraph==null || ductTopologyDirty || ductNetwork!=boundedMapGraph ||
                 ductGrilleComps.Length!=boundedMapGraph.Grilles.Length) return false;
             for(int i=0;i<ductGrilleComps.Length;i++)
             {
@@ -34,6 +49,18 @@ namespace AtmosphereOverhaul.RimWorld
                     parent.Position.z*map.Size.x+parent.Position.x!=port.Port) return false;
             }
             return true;
+        }
+
+        private bool BoundedMapReady() =>
+            CurrentBoundedDomain()==RequiredDomain(boundedMapKind) && BoundedReceiversIntact();
+
+        private void RequireBoundedLaunchOwner(MapKind owner)
+        {
+            if (!OrdinaryScheduler || ordinaryCycleFailure!=null || boundedDuctCycle!=null ||
+                !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
+                owner!=boundedMapKind || ductNetwork!=gasManager.Ducts || gasManager.HasPendingDuctGas ||
+                map.gasGrid==null || (owner==MapKind.Off ? boundedMapGraph!=null : !BoundedMapReady()))
+                throw new InvalidOperationException("Bounded launch owner or receiver changed before source consumption.");
         }
 
         private static MapKind RequiredDomain(MapKind kind) =>
@@ -67,8 +94,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             bool openFan=boundedMapKind==AffineCycleAdmission.MapKind.OpenFan;
             var domain=RequiredDomain(boundedMapKind);
-            if(!OrdinaryScheduler || boundedMapGraph!=ductNetwork ||
-                domain==AffineCycleAdmission.MapKind.Off || CurrentBoundedDomain()!=domain)
+            if(!OrdinaryScheduler || domain==MapKind.Off || !BoundedMapReady())
                 throw new InvalidOperationException("Bounded map ownership changed.");
             bool fan=domain==AffineCycleAdmission.MapKind.FullFan;
             // OpenFan requires all four open. EndpointFan permits only the

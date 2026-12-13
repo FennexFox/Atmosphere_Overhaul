@@ -372,6 +372,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void RequireOrdinarySaveEntry()
         {
+#if AO_B10_BOUNDED
+            if (boundedLaunchActive)
+                throw new InvalidOperationException("Cannot serialize an atmosphere launch during source preparation.");
+#endif
             if (ordinaryCycleFailure != null)
                 throw new InvalidOperationException("Cannot serialize quarantined atmosphere state.", ordinaryCycleFailure);
         }
@@ -685,6 +689,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapComponentTick()
         {
+#if AO_B10_BOUNDED
+            if (boundedLaunchActive) return;
+#endif
             if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }
             if (b03bLiveQuarantined || b07bQuarantined) { Find.TickManager?.Pause(); return; }
             if (b03bLiveOwned && simulationTask != null)
@@ -796,26 +803,29 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
                     if (boundedDuctCycle!=null)
                         throw new InvalidOperationException("Uncollected bounded transport at launch.");
-                    if (affineDispatch?.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior)
+                    bool boundedWorker=affineDispatch?.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior;
+                    var ownerAtEntry=boundedMapKind;
+                    boundedLaunchActive=boundedWorker || boundedMapGraph!=null;
+                    if (boundedLaunchActive)
                     {
-                        if (affineDispatch.MapOwner!=boundedMapKind)
-                            throw new InvalidOperationException("Missing map dispatch owner.");
-                        if (!OrdinaryScheduler || gasManager.Ducts!=ductNetwork || map.gasGrid==null)
-                            throw new InvalidOperationException("Bounded transport receiver unavailable.");
-                        boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
+                        if (boundedWorker ? !affineDispatch.IndependentPassive || affineDispatch.MapOwner!=ownerAtEntry
+                            : !inactiveSelection)
+                            throw new InvalidOperationException("Missing bounded dispatch owner.");
+                        RequireBoundedLaunchOwner(ownerAtEntry);
                     }
 #endif
                     // Subscribers can change the graph or commands. Validate again before draining inputs.
                     RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
+#if AO_B10_BOUNDED
+                    if (boundedLaunchActive) RequireBoundedLaunchOwner(ownerAtEntry);
+#endif
                     if (affineDispatch?.IndependentPassive==true)
                     {
                         engine.ValidateAffineDispatch(affineDispatch);
                         if (!MatchesIndependentGraph(affineDispatch))
                             throw new InvalidOperationException("Independent commands changed before source consumption.");
 #if AO_B10_BOUNDED
-                        if (boundedDuctCycle!=null && (ductNetwork!=gasManager.Ducts ||
-                            gasManager.HasPendingDuctGas || map.gasGrid==null))
-                            throw new InvalidOperationException("Bounded transport receiver changed before source consumption.");
+                        if (boundedWorker) boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
 #endif
                     }
                     if (inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
@@ -851,6 +861,9 @@ namespace AtmosphereOverhaul.RimWorld
                     LatchOrdinaryCycleFailure(ex);
                     return;
                 }
+#if AO_B10_BOUNDED
+                finally { boundedLaunchActive=false; }
+#endif
             }
 
             if (!simulationTick && currentTick >= gasManager.NextDispatchTick)

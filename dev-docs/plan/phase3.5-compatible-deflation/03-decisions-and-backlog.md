@@ -126,6 +126,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [269](phase-b-dynamic-topology/269-b10-map-containment.md) tests actual first-cycle containment on the bounded FullFan receiver under 0099. No recovery or retry authority.
 
+[270](phase-b-dynamic-topology/270-b10-special-preflight.md) closes a dormant nozzle admission gap under 0085. Keep ordinary inactive dispatch, unsupported boundaries and the historical special controls distinct.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

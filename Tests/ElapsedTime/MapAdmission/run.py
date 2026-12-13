@@ -1,0 +1,55 @@
+"""Exercise the real bounded owner checks with detached map and callback inputs."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import subprocess
+
+HERE = Path(__file__).resolve().parent
+AO = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul"
+
+
+def section(text, first, end):
+    if text.count(first) != 1:
+        raise ValueError(first)
+    start = text.index(first)
+    return text[start:text.index(end, start)]
+
+
+def main():
+    world = AO / "RimWorld"
+    owner = (world / "AtmosphereMapComponent.BoundedMap.cs").read_text(encoding="utf-8-sig")
+    tick = (world / "AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+    jets = (AO / "Buildings/CompPairedJet.cs").read_text(encoding="utf-8-sig")
+    movers = (world / "AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
+    body = section(tick, '                    if (boundedDuctCycle!=null)\n',
+                   '                    if (inactiveSelection && (ductTopologyDirty')
+    if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
+            < tick.index("PrepareTemperatureSources();", tick.index(body))
+            < tick.index("finally { boundedLaunchActive=false; }")):
+        raise ValueError("bounded preparation order changed")
+    generated = "\n".join((
+        "using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;",
+        "using AtmosphereMapComponent = Cases; using AtmosphereOverhaul.Simulation; partial class Cases {",
+        section(owner, "private DuctNetwork boundedMapGraph;", "private bool SelectBoundedMap("),
+        section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
+        section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
+        "void Prepare(Dispatch affineDispatch, bool inactiveSelection) { try {",
+        "#if AO_B10_BOUNDED", body, "drains++; } finally { boundedLaunchActive=false; } }",
+        "internal partial class CompPairedJet : BaseJet {",
+        section(jets, "public override void PostSpawnSetup(", "public override void CompTick()"),
+        section(jets, "public override void PostDeSpawn(", "public override IEnumerable<Gizmo>"),
+        "} }"))
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp)
+        (path / "Owner.cs").write_text(generated, encoding="utf-8")
+        (path / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
+        for name in ("AffineCycleAdmission", "AffineCycleFence", "GuardedPortBlock"):
+            (path / f"{name}.cs").write_bytes((AO / f"Simulation/{name}.cs").read_bytes())
+        (path / "Map.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+          <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings>
+          <TargetFramework>net10.0</TargetFramework><NoWarn>CS0649</NoWarn><DefineConstants>AO_B10_BOUNDED</DefineConstants>
+          </PropertyGroup></Project>""")
+        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(path)], check=True)
+
+
+if __name__ == "__main__":
+    main()
