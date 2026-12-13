@@ -23,6 +23,12 @@ namespace AtmosphereOverhaul.RimWorld
                 return true;
             }
             r.ElapsedVent = flag == "ElapsedVent";
+            string requested = B07bRequest("B10_SPEED");
+            if (requested != "")
+            {
+                B07bNeed(FasterVentClock, "invalid faster clock");
+                r.FrameSpeed = requested == "Fast" ? TimeSpeed.Fast : TimeSpeed.Superfast;
+            }
             B07bNeed((flag == "1" || (r.ElapsedVent && r.Gate == null)) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
                 r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
@@ -32,7 +38,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" &&
                 B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
                 B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1" &&
-                B07bRequest("B10_SPEED") == "" && B07bRequest("BASE_SHA256").Equals(
+                B07bRequest("BASE_SHA256").Equals(
                     "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD",
                     StringComparison.OrdinalIgnoreCase), "unsupported frame clock request");
             return true;
@@ -55,7 +61,12 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
             private readonly Cycle[] cycles;
-            internal PlaybackClock(int count) { cycles = new Cycle[count]; }
+            private readonly TimeSpeed speed;
+            internal PlaybackClock(int count, TimeSpeed speed)
+            {
+                cycles = new Cycle[count];
+                this.speed = speed;
+            }
             private readonly Due[] attempts = new Due[65536];
             private readonly BoundedFrameRecorder frames = new BoundedFrameRecorder();
             private int dueCount, started, synced;
@@ -87,7 +98,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int next = clock.TicksGame + 1;
                 if (next % 6 != 0) return -1;
-                if (dueCount == attempts.Length || clock.CurTimeSpeed != TimeSpeed.Normal || clock != Find.TickManager)
+                if (dueCount == attempts.Length || clock.CurTimeSpeed != speed || clock != Find.TickManager)
                 {
                     invalid = true;
                     return -1;
@@ -115,14 +126,14 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(started == synced && started < cycles.Length && (started == 0 ? tick == 6 : tick % 6 == 0) &&
                     owner.map.IsHashIntervalTick(6) && AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 &&
                     owner.settings.TimeStep == .2f && owner.settings.PressureIterations == 24 &&
-                    Find.TickManager.CurTimeSpeed == TimeSpeed.Normal, "frame clock launch identity");
+                    Find.TickManager.CurTimeSpeed == speed, "frame clock launch identity");
                 cycles[started++] = new Cycle { Launch = tick, Begin = Stopwatch.GetTimestamp() };
             }
 
             internal void Sync(AtmosphereMapComponent owner)
             {
                 long now = Stopwatch.GetTimestamp();
-                B07bNeed(started == synced + 1 && owner.lastSynchronizedSimulationTick == cycles[synced].Launch,
+                B07bNeed(Find.TickManager.CurTimeSpeed == speed && started == synced + 1 && owner.lastSynchronizedSimulationTick == cycles[synced].Launch,
                     "frame clock synchronization owner");
                 cycles[synced].End = now;
                 cycles[synced].Sync = Find.TickManager.TicksGame;

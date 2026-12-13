@@ -297,7 +297,7 @@ namespace AtmosphereOverhaul.RimWorld
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != (CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
                     || B07bRequest("B10_CYCLE_FAULT") != "OrdinaryDirectFan" || B07bRequest("B10_IMMEDIATE_FAULT") != ""
-                    || B07bRequest("B10_SPEED") != "" || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
+                    || (B07bRequest("B10_SPEED") != "" && !FasterVentClock) || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
                     || B07bRequest("B10_MATCHED_R10") != "" || B07bRequest("B07B_PACING") != "Off"
                     || B07bRequest("B07B_ACCOUNTING") != "Off" || B07bRequest("MATRIX_TRACE") != "0"
                     || (!CoastReplay && !boundedSplitRequest && ((!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"

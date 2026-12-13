@@ -62,6 +62,22 @@ namespace AtmosphereOverhaul.RimWorld
         private static AffineRegressionRequest B05RegressionRequest => AffineRegressionRequest.Parse(
             B07bRequest("B05_AFFINE"), B07bRequest("B09_TRACER"), B07bRequest("B09_TRACER_REPEAT"));
 
+        private static bool FasterVentClock
+        {
+            get
+            {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                string speed = B07bRequest("B10_SPEED");
+                return (speed == "Fast" || speed == "Superfast") && B07bRequest("B10_FRAME_CLOCK") == "1"
+                    && B07bRequest("B10_SAVE") == "" && B07bRequest("B10_PORT_FLOOR") == ""
+                    && B07bRequest("B10_COMPLETED_MIST") == "" && B07bRequest("FAN_SCHEDULE") == "0:0"
+                    && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0";
+#else
+                return false;
+#endif
+            }
+        }
+
         private static void B07bNeed(bool ok, string reason)
         { if (!ok) throw new InvalidOperationException("B07b pacing: " + reason); }
 
@@ -510,7 +526,8 @@ namespace AtmosphereOverhaul.RimWorld
                 !ordinaryAccounting && immediateFault=="" && !b05.IsAffine && !tracer &&
                 solver==ExperimentalDuctSolverMode.RhsOnly && autoFixture.DuctPressurePa==200 &&
                 autoFixture.LobePressureDifferencePa==200 && profile==LocalAtmosphereProfileMode.Off &&
-                warmup==0 && measure==40 && B07bRequest("B10_SPEED")=="" &&
+                warmup==0 && measure==40 && (B07bRequest("B10_SPEED")=="" ||
+                (FasterVentClock && micTimingRequest=="1" && !independent)) &&
                 B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="" &&
                 B07bRequest("FAN_SCHEDULE")=="0:0" && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0" &&
                 B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_PORT")=="insideA" &&
@@ -1016,6 +1033,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
 #endif
 #if AO_B10_INTERVAL
+            internal TimeSpeed FrameSpeed = TimeSpeed.Normal;
             internal IsolatedIntervalGate Gate;
             internal long LastFrame;
             internal readonly List<long> FrameTimes = new List<long>();
@@ -1188,7 +1206,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (r.FrameClock && r.Cadence == null)
                 {
-                    r.Cadence = new PlaybackClock(r.Window.MeasureTarget);
+                    r.Cadence = new PlaybackClock(r.Window.MeasureTarget, r.FrameSpeed);
                     if (r.ObserveStructures) BeginPlayDamage();
                 }
                 if (r.ElapsedVent)
@@ -1797,6 +1815,8 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
+                if (r.FrameClock && r.FrameSpeed != TimeSpeed.Normal)
+                    b.Append(",\"b10FrameSpeed\":\"").Append(r.FrameSpeed).Append('"');
                 if (r.ElapsedVent) b.Append(",\"b10ElapsedVent\":true");
                 if (r.Coast) b.Append(",\"b10Coast\":true");
 #endif

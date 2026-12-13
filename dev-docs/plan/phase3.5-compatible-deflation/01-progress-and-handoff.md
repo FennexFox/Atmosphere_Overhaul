@@ -1,11 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0125 paused reload verified**
+**2026-12-14 · Phase B open · B10-0126 accelerated clocks**
 
 ## Current decision
 
 **What does preserving represented time cost at faster speeds?**
-[247](phase-b-dynamic-topology/247-b10-frame-clock.md) covers Normal.
+[256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) extends the
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) Normal observation.
 [255](phase-b-dynamic-topology/255-b10-paused-delivery.md) verified a
 paused original-cell payment across a real load before graph rebuild.
 
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Compare the same ordinary and held frame observations on the stopped
-   B v4 vent case. Keep exact launch identity and per-speed controls.
-   No production holds, speed policy or checkpoint adoption.
+3. Audit each speed and launch before proceeding. Only compare the
+   isolated veto if ordinary missed a deadline. Keep speed policy,
+   gameplay timing and checkpoint adoption reserved.
 
 ## Gate snapshot
 

@@ -156,9 +156,14 @@ if ($env:AO_REGRESSION_B10_FRAME_CLOCK) { throw 'Inherited frame capture marker.
 if ($B10ElapsedVent -and (-not $B10FrameClock -or $B10MicIntervalGate)) {
     throw 'Elapsed vent requests require ordinary frame capture.'
 }
+$fastFrameProbe = $B10FrameClock -and $SpeedProbe -cin @('Fast','Superfast')
 if ($B10FrameClock) {
     $clockKeys = @('B10FrameClock','B10ElapsedVent','FixtureBase','Fixture','Solver','Measure','FanSchedule','VentSchedule',
         'GameDir','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($fastFrameProbe) {
+        if ($B10ElapsedVent) { throw 'Faster frame probes require the ordinary VentCycle command schedule.' }
+        $clockKeys += 'SpeedProbe'
+    }
     if ($Fixture -cne 'B' -or -not $FixtureBase -or $Measure -ne 40 -or $FanSchedule -cne '0:0' -or
         $VentSchedule -cne '0:0,10:1,30:0' -or
         (-not ($B10BoundedVent -and $B10MicTimingOnly) -and ($Solver -cne 'Legacy' -or
@@ -172,6 +177,7 @@ if ($interiorVent) {
         'Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($fastFrameProbe -and $B10BoundedVent -and $B10MicTimingOnly) { $interiorMicKeys += 'SpeedProbe' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $interiorMicKeys }).Count -or
         -not $FixtureBase -or ($Fixture -cne 'B' -and -not ($independentFixture -and $B10BoundedVent)) -or
         $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
@@ -250,7 +256,7 @@ if ($B10PortFloor -and (-not $CompletedMist -or $SpeedProbe -cne 'Normal')) {
 if ($CompletedMist -and (-not $SpeedProbe -or -not $B10ImmediateGmres)) {
     throw 'CompletedMist requires an Immediate SpeedProbe.'
 }
-if ($SpeedProbe) {
+if ($SpeedProbe -and -not $fastFrameProbe) {
     $speedKeys = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Measure','FanSchedule','VentSchedule','B10CycleFault','B10ImmediateGmres','GameDir','BuildManifest','CloseOnCompletion')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $speedKeys }).Count -or
         -not $FixtureBase -or $Fixture -ne 'B' -or $Measure -ne 40 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0,10:1,30:0' -or

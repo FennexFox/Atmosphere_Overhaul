@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.RimWorld
                 RegressionConditions(r) && !ductTopologyDirty && fixtureFanNetwork != null &&
                 ReferenceEquals(ductNetwork,fixtureFanNetwork) &&
                 B10OrdinaryFaultOwned && OrdinaryScheduler && b10OrdinaryFault == "None" &&
-                clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal && !DebugSettings.fastEcology &&
+                clock == Find.TickManager && clock.CurTimeSpeed == r.FrameSpeed && !DebugSettings.fastEcology &&
                 Find.Maps != null && Find.Maps.Count == 1 && Find.CurrentMap == map &&
                 AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 && settings.TimeStep == .2f &&
                 settings.PressureIterations == 24 && patchSimulationTask == null &&
