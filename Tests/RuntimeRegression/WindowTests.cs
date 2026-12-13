@@ -230,6 +230,64 @@ internal static class WindowTests
         }
     }
 
+    private static void IndependentLayoutGeometry()
+    {
+        var f = new RegressionFixture(RegressionFixture.IndependentName);
+        Check(f.IndependentLayout && f.Partitioned && f.MultiDuctRoom && !f.PassiveV1 && f.GeometryVersion == 5);
+        Check(f.Width == 34 && f.Height == 31 && f.Air.Count == 149 && !f.Air.Overlaps(f.Walls));
+        Check(f.DuctRoom.Count == 48 && f.A.Count == 36 && f.B.Count == 20 &&
+            f.Bathroom.Count == 20 && f.DisjointRoom.Count == 24 && f.Corridor.Count == 0);
+        var ports = f.Ports().ToArray();
+        Check(ports.Select(p => p.Key).SequenceEqual(new[] { "inside", "outside", "insideA", "insideB" }));
+        Check(ports.Select(p => p.Value).SequenceEqual(new[] { new RegressionFixture.Cell(7, 5),
+            new RegressionFixture.Cell(25, 5), new RegressionFixture.Cell(13, 15), new RegressionFixture.Cell(7, 25) }));
+        Check(f.InitialGaugePa(f.Inside) == 200 && f.InitialGaugePa(f.InsideA) == 100 && f.InitialGaugePa(f.Outside) == 0 &&
+            f.InitialGaugePa(f.InsideB) == -100 && f.InitialGaugePa(f.InteriorVent) == -100 &&
+            f.DisjointRoom.All(c => f.InitialGaugePa(c) == 0));
+        Check(f.Walls.Contains(f.ExteriorDoor) && !f.Walls.Contains(f.DoorOutside) && !f.Air.Contains(f.DoorOutside));
+        var openDoor = new HashSet<RegressionFixture.Cell>(f.Air) { f.ExteriorDoor, f.DoorOutside };
+        Check(Reachable(openDoor, f.Inside).Count == f.DuctRoom.Count + 2);
+        Check(Reachable(f.Air, f.Inside).SetEquals(f.DuctRoom) && Reachable(f.Air, f.InsideA).SetEquals(f.A));
+        Check(Reachable(f.Air, f.DisjointRoomProbe).SetEquals(f.DisjointRoom));
+        var joined = new HashSet<RegressionFixture.Cell>(f.B) { f.InteriorVent };
+        joined.UnionWith(f.Bathroom);
+        Check(Reachable(f.Air, f.InsideB).SetEquals(joined));
+        var closed = new HashSet<RegressionFixture.Cell>(f.Air);
+        Check(closed.Remove(f.InteriorVent));
+        Check(Reachable(closed, f.InsideB).SetEquals(f.B)
+            && Reachable(closed, new RegressionFixture.Cell(5, 25)).SetEquals(f.Bathroom));
+        Check(f.Footprint().All(c => c.X >= 0 && c.X < f.Width && c.Z >= 0 && c.Z < f.Height));
+
+        var network = new HashSet<RegressionFixture.Cell>(f.Ducts);
+        Check(network.Count == f.Ducts.Count && !network.Overlaps(ports.Select(p => p.Value)));
+        network.UnionWith(ports.Select(p => p.Value));
+        Check(f.Fan.Equals(new RegressionFixture.Cell(24, 5)) && network.Add(f.Fan));
+        Check(network.Count == 65 && !network.Overlaps(f.DisjointRoom) && Reachable(network, f.Inside).SetEquals(network));
+        Check(network.Remove(f.Fan) && Reachable(network, f.Outside).Count == 1 && network.Add(f.Fan));
+        Check(f.SplitDuct.Equals(new RegressionFixture.Cell(20, 10)) && network.Remove(f.SplitDuct));
+        var exhaust = Reachable(network, f.Inside);
+        var lower = Reachable(network, f.InsideA);
+        Check(exhaust.Count == 23 && exhaust.Contains(f.Outside) && exhaust.Contains(f.Fan));
+        Check(lower.Count == 41 && lower.Contains(f.InsideB) && !lower.Overlaps(exhaust));
+        Check(network.Add(f.SplitDuct) && Reachable(network, f.Outside).SetEquals(network));
+    }
+
+    private static void IndependentLayoutIdentity()
+    {
+        var f = new RegressionFixture(RegressionFixture.IndependentName);
+        var b = new RegressionFixture("B");
+        var id = new RegressionFixtureBase(f, 10, 20, 1, 0, 250, 250, new string('B', 64));
+        var original = new RegressionFixtureBase(b, 10, 20, 1, 0, 250, 250, new string('A', 64));
+        string descriptor = id.ToString();
+        Check(descriptor == "ao.fixture-base.v5,BIndependent,12,12,9,1,10,20,1,0,250,250," + new string('B', 64));
+        Check(RegressionFixtureBase.Parse(descriptor, f).ToString() == descriptor);
+        RejectBase(descriptor, b);
+        RejectBase(original.ToString(), f);
+        RejectBase(descriptor.Replace("ao.fixture-base.v5", "ao.fixture-base.v4"), f);
+        RejectBase(descriptor.Replace("12,12,9,1", "12,12,8,1"), f);
+        RejectBase(descriptor.Replace("10,20,1,0", "217,20,1,0"), f);
+    }
+
     private static void FanSchedule()
     {
         var schedule = RegressionFanSchedule.Parse("0:0,50:10,100:50,150:100,250:0", 350);
@@ -379,7 +437,7 @@ internal static class WindowTests
 
     private static int Main()
     {
-        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, FanSchedule, VentSchedule, PacedCollectionFailure, PacedWorkersNeverWait, EvidencePublicationOwnership, EvidencePrefixReplacement, EvidenceQueuePublication,
+        Action[] cases = { WarmupAndExactWindow, ImmediateWindow, FailuresDoNotCount, InvalidSequence, FixtureGeometry, FixturePressure, FixtureBaseIdentity, FixtureFootprint, MultiRoomGeometry, IndependentLayoutGeometry, IndependentLayoutIdentity, FanSchedule, VentSchedule, PacedCollectionFailure, PacedWorkersNeverWait, EvidencePublicationOwnership, EvidencePrefixReplacement, EvidenceQueuePublication,
             AffineCycleAdmissionTests.Selection, AffineCycleAdmissionTests.TopologyPreflight, AffineCycleAdmissionTests.FailureBoundary,
             AffineCycleFenceTests.CycleFenceNominal, AffineCycleFenceTests.CycleFencePreflight, AffineCycleFenceTests.CycleFenceFailures, AffineCycleFenceTests.SchedulerHandleAndFailureBoundary,
             IsolatedIntervalGateChecks.DeadlineAndDownstreamRechecks, IsolatedIntervalGateChecks.EarlyCollection,

@@ -386,7 +386,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private void B07bPreparePacing(string directory, bool replay, ExperimentalDuctSolverMode solver,
-            LocalAtmosphereProfileMode profile, int warmup, int measure)
+            LocalAtmosphereProfileMode profile, int warmup, int measure, string preparedHash)
         {
             string request = B07bRequest("B07B_PACING");
             string accounting = B07bRequest("B07B_ACCOUNTING");
@@ -477,7 +477,9 @@ namespace AtmosphereOverhaul.RimWorld
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
                 B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
-            bool interiorMicVent=interiorMic && fanDirect && autoFixture!=null && autoFixture.Name=="B" &&
+            // The replay loader verified this descriptor against the saved map and launcher hash.
+            bool independent = autoFixture?.IndependentLayout == true && boundedPower && fanDirect;
+            bool interiorMicVent=interiorMic && fanDirect && autoFixture!=null && (autoFixture.Name=="B" || independent) &&
                 autoFixture.Partitioned && fixtureScenario=="Default" && request=="Off" && accounting=="Off" &&
                 !ordinaryAccounting && immediateFault=="" && !b05.IsAffine && !tracer &&
                 solver==ExperimentalDuctSolverMode.RhsOnly && autoFixture.DuctPressurePa==200 &&
@@ -527,11 +529,11 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(!fanLong || ((!fanLongCandidate || affine) && (accounting == "" || accounting == "Off")), "FanLong pacing excludes SelectedV1");
             B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
             B07bNeed((request == "PreTickV1" || ordinaryFault) && replay && RegressionAutoload.ReplayLoadReturned
-                && B07bRequest("OPERATION") == "run" && (directR02 || fanLong || (fanDirect && autoFixture.Name == "B" && fixtureScenario == "Default") || (autoFixture.Name == "C" && (fixtureScenario == "R10" || directInactive || directNoCoarse || jet || (unsupported && fixtureScenario == "R11Sky") || (skyDirect && FixtureSky))))
+                && B07bRequest("OPERATION") == "run" && (directR02 || fanLong || (fanDirect && (autoFixture.Name == "B" || independent) && fixtureScenario == "Default") || (autoFixture.Name == "C" && (fixtureScenario == "R10" || directInactive || directNoCoarse || jet || (unsupported && fixtureScenario == "R11Sky") || (skyDirect && FixtureSky))))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
                 && (directNoCoarseLow || ((directR01 || autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200)) && autoFixture.LobePressureDifferencePa == 200))
-                && string.Equals(B07bRequest("BASE_SHA256"), directR02 ? r02Hash : (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(B07bRequest("BASE_SHA256"), directR02 ? r02Hash : independent ? preparedHash : (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
                 && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (directR02 ? 100 : fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
                 && b05.Kind == (affine && !fanLong && !direct ? (unsupported ? AffineRegressionProtocol.Boundary : jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
@@ -563,7 +565,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed((unsupported ? affine && b05.Kind == AffineRegressionProtocol.Boundary && fixtureScenario == "R11Sky"
                     : (affine && (direct ? b05.Kind == AffineRegressionProtocol.None : B07bRequest("B05_AFFINE") == "v6-r10-aggregate")
                     || cycleFault == "OrdinaryNominal" && solver == ExperimentalDuctSolverMode.Legacy
-                        && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : directR02 || fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && (directR02 || autoFixture.Name == (fanDirect ? "B" : "C"))
+                        && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : directR02 || fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && (directR02 || independent || autoFixture.Name == (fanDirect ? "B" : "C"))
                     && (directNoCoarseLow || directR01 || autoFixture.DuctPressurePa == 200) && !r01Transport && !r01Record && !r01Initialization
                     && !tracer && (accounting == "" || accounting == "Off" || ordinaryAccounting)
                     && measure == (directR02 ? 100 : fanDirectLong ? 350 : 40) && warmup == 0,
@@ -593,7 +595,7 @@ namespace AtmosphereOverhaul.RimWorld
                     // The sealed bathroom has no grille. Observe its forcing independently of port transport.
                     b07bPacingDirectory=directory;
                     b07bAuditRegions=new[] { B07bAuditIndices(autoFixture.Bathroom) };
-                    B07bNeed(b07bAuditRegions[0].Length==15, "powered bathroom support");
+                    B07bNeed(b07bAuditRegions[0].Length==autoFixture.Bathroom.Count, "powered bathroom support");
                     File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),
                         "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n");
                     File.WriteAllText(Path.Combine(directory,"b10-powered-cycles.csv"),
@@ -1210,7 +1212,7 @@ namespace AtmosphereOverhaul.RimWorld
                         MicTimingOnly=r.MicTimingOnly
                     };
 #if AO_B10_GMRES || AO_B10_INTERIOR
-                    r.LegacyTrace.MeasureVentCost = autoFixture != null && autoFixture.Name == "B" &&
+                    r.LegacyTrace.MeasureVentCost = autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
                         autoFixture.Partitioned && r.Window.MeasureTarget == 40 &&
                         (r.Immediate || r.InteriorMic || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
                         ((r.InteriorMic && b10PoweredFan) || (B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0"));

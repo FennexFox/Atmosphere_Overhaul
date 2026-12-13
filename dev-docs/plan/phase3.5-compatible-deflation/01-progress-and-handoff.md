@@ -1,13 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0111 worker service measured**
+**2026-12-14 · Phase B open · B10-0112 independent geometry**
 
 ## Current decision
 
-**Can recurring service fit while retaining every stored guard?**
-[241](phase-b-dynamic-topology/241-b10-bounded-service.md) measured
-100.30 ms median worker after cycle five, 18.88 in repeated observation.
-Cold service alone can exceed six ticks even without the entire solve.
+**Does the bounded lead generalize to independent geometry?**
+[242](phase-b-dynamic-topology/242-b10-independent-layout.md) keeps four ports,
+one fan and adds a disjoint room. Use the recorded prelaunch budget.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline first. Compare equivalent checks for every pressure and flow.
-   Reject changed observations. Verify the independent layout and entry
-   challenges separately. Clock adoption remains reserved.
+3. Offline geometry tests passed. Check the prepared fixture, then vent
+   before powered. Keep the cold and recurring barriers in
+   [241](phase-b-dynamic-topology/241-b10-bounded-service.md) open.
 
 ## Gate snapshot
 

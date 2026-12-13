@@ -8,6 +8,7 @@ namespace AtmosphereOverhaul.Debugging
     // Pure geometry and initial gauge pressures. No RimWorld or simulation dependencies.
     internal sealed class RegressionFixture
     {
+        internal const string IndependentName = "BIndependent";
         internal struct Cell : IEquatable<Cell>
         {
             internal readonly int X, Z;
@@ -25,35 +26,53 @@ namespace AtmosphereOverhaul.Debugging
         internal float BGaugePa { get { return -AGaugePa; } }
         internal readonly HashSet<Cell> DuctRoom = new HashSet<Cell>(), A = new HashSet<Cell>(), B = new HashSet<Cell>(), Corridor = new HashSet<Cell>();
         internal readonly HashSet<Cell> Bathroom = new HashSet<Cell>();
+        internal readonly HashSet<Cell> DisjointRoom = new HashSet<Cell>();
+        internal readonly Cell DisjointRoomProbe = new Cell(26, 12);
         internal readonly Cell InteriorVent = new Cell(6, 25);
         internal readonly Cell ExteriorDoor = new Cell(2, 5), DoorOutside = new Cell(1, 5), SplitDuct = new Cell(13, 10);
-        internal bool Partitioned { get { return Name == "B" && !PassiveV1; } }
+        internal bool IndependentLayout => Name == IndependentName;
+        internal bool Partitioned => (Name == "B" || IndependentLayout) && !PassiveV1;
+        internal int GeometryVersion => IndependentLayout ? 5 : Partitioned ? 4 : MultiDuctRoom && !PassiveV1 ? 2 : 1;
         internal readonly HashSet<Cell> Air = new HashSet<Cell>(), Walls = new HashSet<Cell>();
         internal readonly List<Cell> Ducts = new List<Cell>();
         internal readonly Cell Inside = new Cell(7, 5), Outside = new Cell(14, 5);
         internal readonly Cell Fan = new Cell(15, 5);
         internal readonly Cell InsideA = new Cell(7, 15), InsideB = new Cell(7, 25);
-        internal bool MultiDuctRoom { get { return Name == "B" || Name == "B2"; } }
+        internal bool MultiDuctRoom => Name == "B" || Name == "B2" || IndependentLayout;
         internal IEnumerable<KeyValuePair<string, Cell>> Ports()
         {
             yield return new KeyValuePair<string, Cell>("inside", Inside);
             yield return new KeyValuePair<string, Cell>("outside", Outside);
             if (MultiDuctRoom) yield return new KeyValuePair<string, Cell>("insideA", InsideA);
-            if (Name == "B") yield return new KeyValuePair<string, Cell>("insideB", InsideB);
+            if (Name == "B" || IndependentLayout) yield return new KeyValuePair<string, Cell>("insideB", InsideB);
         }
         internal RegressionFixture(string name, int roomWidth = 12, int roomHeight = 12, int corridorLength = 9, int corridorWidth = 1,
             int ductPressurePa = 200, int lobePressureDifferencePa = 200, bool passiveV1 = false)
         {
-            if (name != "A" && name != "B2" && name != "B" && name != "C") throw new ArgumentException("Supported fixtures: A, B2, B, C.");
+            if (name != "A" && name != "B2" && name != "B" && name != "C" && name != IndependentName)
+                throw new ArgumentException("Supported fixtures: A, B2, B, C, " + IndependentName + ".");
             if (roomWidth < 3 || roomWidth > 30 || roomHeight < 3 || roomHeight > 30 || corridorLength < 1 || corridorLength > 30
                 || corridorWidth < 1 || corridorWidth > roomHeight - 2) throw new ArgumentOutOfRangeException();
             if (ductPressurePa < 1 || ductPressurePa > 4000 || lobePressureDifferencePa < 1 || lobePressureDifferencePa > 4000)
                 throw new ArgumentOutOfRangeException("Initial gauge pressure difference must be 1..4000 Pa.");
             DuctPressurePa = ductPressurePa; LobePressureDifferencePa = lobePressureDifferencePa;
             Name = name;
+            RoomWidth = roomWidth; RoomHeight = roomHeight; CorridorLength = corridorLength; CorridorWidth = corridorWidth;
+            if (IndependentLayout)
+            {
+                if (passiveV1 || roomWidth != 12 || roomHeight != 12 || corridorLength != 9 || corridorWidth != 1)
+                    throw new ArgumentException("The independent fixture uses fixed geometry.");
+                Width = 34; Height = 31;
+                Outside = new Cell(25, 5);
+                Fan = new Cell(24, 5);
+                InsideA = new Cell(13, 15);
+                SplitDuct = new Cell(20, 10);
+                BuildIndependentLayout();
+                AddWalls();
+                return;
+            }
             PassiveV1 = passiveV1 && (name == "B2" || name == "B");
             if (MultiDuctRoom && !PassiveV1) Outside = new Cell(16, 5);
-            RoomWidth = roomWidth; RoomHeight = roomHeight; CorridorLength = corridorLength; CorridorWidth = corridorWidth;
             Fill(DuctRoom, 3, 3, 7, 5);
             // 35-cell sealed room, distinct from the historical 31-cell reproducer.
             for (int x = Inside.X + 1; x < Outside.X; x++)
@@ -90,14 +109,47 @@ namespace AtmosphereOverhaul.Debugging
                 for (int z = InsideA.Z; z <= lastZ; z += 10)
                     for (int x = InsideA.X + 1; x < 13; x++) Ducts.Add(new Cell(x, z));
             }
+            AddWalls();
+            Width = name == "C" ? Math.Max(18, 3 + roomWidth * 2 + corridorLength + 3) : 18;
+            Height = name == "C" ? 13 + roomHeight + 3 : name == "B" ? 31 : name == "B2" ? 21 : 11;
+        }
+        private void BuildIndependentLayout()
+        {
+            Fill(DuctRoom, 3, 3, 8, 6);
+            Fill(A, 9, 14, 9, 4);
+            Fill(B, 7, 23, 4, 5);
+            Fill(Bathroom, 2, 23, 4, 5);
+            Fill(DisjointRoom, DisjointRoomProbe.X, DisjointRoomProbe.Z, 6, 4);
+            Air.UnionWith(DuctRoom);
+            Air.UnionWith(A);
+            Air.UnionWith(B);
+            Air.UnionWith(Bathroom);
+            Air.UnionWith(DisjointRoom);
+            Air.Add(InteriorVent);
+
+            // The cut interrupts both lower branches but preserves the upper room's exhaust.
+            for (int x = Inside.X + 1; x < Fan.X; x++)
+                Ducts.Add(new Cell(x, Inside.Z));
+            for (int z = Inside.Z + 1; z <= InsideA.Z; z++)
+                Ducts.Add(new Cell(SplitDuct.X, z));
+            for (int x = InsideA.X + 1; x < SplitDuct.X; x++)
+                Ducts.Add(new Cell(x, InsideA.Z));
+            const int lowerTrunkX = 23;
+            for (int x = SplitDuct.X + 1; x <= lowerTrunkX; x++)
+                Ducts.Add(new Cell(x, InsideA.Z));
+            for (int z = InsideA.Z + 1; z <= InsideB.Z; z++)
+                Ducts.Add(new Cell(lowerTrunkX, z));
+            for (int x = InsideB.X + 1; x < lowerTrunkX; x++)
+                Ducts.Add(new Cell(x, InsideB.Z));
+        }
+        private void AddWalls()
+        {
             foreach (Cell c in Air)
                 for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
                 {
                     var p = new Cell(c.X + dx, c.Z + dz);
                     if (!Air.Contains(p)) Walls.Add(p);
                 }
-            Width = name == "C" ? Math.Max(18, 3 + roomWidth * 2 + corridorLength + 3) : 18;
-            Height = name == "C" ? 13 + roomHeight + 3 : name == "B" ? 31 : name == "B2" ? 21 : 11;
         }
         internal IEnumerable<Cell> Footprint()
         {
@@ -173,7 +225,9 @@ namespace AtmosphereOverhaul.Debugging
         internal const string FanSchema = "ao.fixture-base.v2";
         internal readonly string Version;
         internal const string PartitionSchema = "ao.fixture-base.v4";
-        internal static string SchemaFor(RegressionFixture f) { return f.PassiveV1 ? Schema : f.Partitioned ? PartitionSchema : f.MultiDuctRoom ? FanSchema : Schema; }
+        internal const string IndependentSchema = "ao.fixture-base.v5";
+        internal static string SchemaFor(RegressionFixture f)
+            => f.IndependentLayout ? IndependentSchema : f.Partitioned ? PartitionSchema : f.GeometryVersion == 2 ? FanSchema : Schema;
         internal readonly int OriginX, OriginZ, Tick, MapId, MapWidth, MapHeight;
         internal readonly string SaveHash, GeometryKey;
         internal string MapIdentity { get { return JoinInts(Tick, MapId, MapWidth, MapHeight); } }

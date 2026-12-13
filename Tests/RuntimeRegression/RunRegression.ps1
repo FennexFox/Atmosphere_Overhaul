@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('A','B2','B','C')][string]$Fixture = 'A',
+    [ValidateSet('A','B2','B','C','BIndependent')][string]$Fixture = 'A',
     [ValidateSet('Legacy','RhsOnly','CoupledCoarse')][string]$Solver = 'CoupledCoarse',
     [ValidateSet('Off','Summary','Detailed')][string]$Profile = 'Off',
     [ValidateRange(0,5000)][int]$Warmup = 0,
@@ -88,9 +88,28 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
+$independentFixture = $Fixture -eq 'BIndependent'
+$pinnedBv4Descriptor = 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD'
+$independentRawSha256 = '64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18'
 $interiorVent = $B10InteriorMic -or $B10BoundedVent
 $boundedFan = $B10BoundedVent -or $B10BoundedPowered
 $interiorSchedule = if ($boundedFan) { 'BoundedInterior' } else { 'InteriorMic' }
+if ($independentFixture) {
+    if ($Fixture -cne 'BIndependent' -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or
+        $CorridorLength -ne 9 -or $CorridorWidth -ne 1) {
+        throw 'BIndependent requires its exact 12/12/9/1 fixture geometry.'
+    }
+    if ($PrepareFixture) {
+        $independentPrepareKeys = @('Fixture','PrepareFixture','BaseRun','RoomWidth','RoomHeight','CorridorLength',
+            'CorridorWidth','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+        if (-not $BaseRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $independentPrepareKeys }).Count) {
+            throw 'BIndependent preparation requires the pinned raw BaseRun and only isolated fixture and build parameters.'
+        }
+    } elseif (([bool]$B10BoundedVent -eq [bool]$B10BoundedPowered) -or
+        $B10MicTimingOnly -or $B10MicIntervalGate) {
+        throw 'BIndependent measurement requires one ordinary bounded VentCycle or powered replay, without clock trials.'
+    }
+}
 if (($B10MicIntervalGate -or $B10MicTimingOnly) -and -not $interiorVent) { throw 'Interior timing requires an explicit vent replay.' }
 if ($interiorVent) {
     $ventSelector = if ($B10BoundedVent) { 'B10BoundedVent' } else { 'B10InteriorMic' }
@@ -99,7 +118,8 @@ if ($interiorVent) {
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $interiorMicKeys }).Count -or
-        -not $FixtureBase -or $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
+        -not $FixtureBase -or ($Fixture -cne 'B' -and -not ($independentFixture -and $B10BoundedVent)) -or
+        $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
         $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
         $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $B10CycleFault -cne 'OrdinaryDirectFan' -or
@@ -179,13 +199,14 @@ $b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10
 $b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
 if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request) -or
     $B10ImmediateGmres -or $B10PortFloor -or $SpeedProbe -or $CompletedMist)) {
-    throw 'Bounded powered selection requires one fixed 100% B v4 R05, R06 or R07 replay without floor or speed trials.'
+    throw 'Bounded powered selection requires one fixed 100% R05, R06 or R07 replay without floor or speed trials.'
 }
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
-        -not $FixtureBase -or $Fixture -ne 'B' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
+        -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
+        $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
         $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
         $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or
@@ -245,18 +266,37 @@ if ($BaseRun -or $FixtureBase) {
     $base = (Resolve-Path -LiteralPath $(if ($PrepareFixture) { $BaseRun } else { $FixtureBase })).Path
     if (-not $base.StartsWith($parent.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Join-Path $base 'ao-regression.marker'))) { throw 'Base must be a previously created isolated regression directory.' }
     if ($PrepareFixture) {
-        if (Test-Path -LiteralPath (Join-Path $base 'fixture-base.txt')) { throw 'BaseRun is for an old raw map only. For a prepared fixture use FixtureBase; for new geometry prepare a fresh Quicktest.' }
+        $baseDescriptor = Join-Path $base 'fixture-base.txt'
+        if (-not $independentFixture -and (Test-Path -LiteralPath $baseDescriptor)) { throw 'BaseRun is for an old raw map only. For a prepared fixture use FixtureBase; for new geometry prepare a fresh Quicktest.' }
         $seed = Join-Path $base 'Saves\ao-regression-base.rws'
         $seedIdentity = (Get-Content -LiteralPath (Join-Path $base 'baseline.txt') -Raw).Trim()
+        if ($independentFixture) {
+            # This experiment reuses the raw map, never the prepared B-v4 save.
+            if ($seedIdentity -cne '1,0,250,250' -or -not (Test-Path -LiteralPath $baseDescriptor -PathType Leaf) -or
+                (Get-Content -LiteralPath $baseDescriptor -Raw).Trim() -cne $pinnedBv4Descriptor -or
+                -not (Test-Path -LiteralPath $seed -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash -cne $independentRawSha256) {
+                throw 'BIndependent preparation requires the pinned raw map bytes and B v4 baseline identity.'
+            }
+        }
     } else {
         $creator = Get-Content -LiteralPath (Join-Path $base 'launcher.json') -Raw | ConvertFrom-Json
         if ($creator.operation -ne 'prepare' -or $creator.gameVersion -ne $version) { throw 'FixtureBase must be a preparation root for this game version.' }
         $seed = Join-Path $base 'Saves\ao-regression-fixture.rws'
         $descriptor = (Get-Content -LiteralPath (Join-Path $base 'fixture-base.txt') -Raw).Trim()
         $fields = $descriptor.Split(',')
-        if ($fields.Count -ne 13 -or $fields[0] -cnotin @('ao.fixture-base.v1','ao.fixture-base.v2','ao.fixture-base.v3','ao.fixture-base.v4') -or $fields[1] -cnotin @('A','B2','B','C') -or $fields[12] -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid prepared fixture manifest.' }
-        $expectedSchema = if ($B10R02V1) { 'ao.fixture-base.v1' } elseif ($fields[1] -eq 'B') { 'ao.fixture-base.v4' } elseif ($fields[1] -eq 'B2') { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
-        if ($fields[0] -cne $expectedSchema) { throw 'Fixture geometry version differs. Prepare again for the current geometry (B v4 dynamic topology, B2 v2 fan).' }
+        if ($fields.Count -ne 13 -or $fields[0] -cnotin @('ao.fixture-base.v1','ao.fixture-base.v2','ao.fixture-base.v3','ao.fixture-base.v4','ao.fixture-base.v5') -or $fields[1] -cnotin @('A','B2','B','C','BIndependent') -or $fields[12] -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid prepared fixture manifest.' }
+        if ($independentFixture -ne ($fields[1] -ceq 'BIndependent')) { throw 'BIndependent must be selected explicitly with its own prepared fixture.' }
+        $expectedSchema = if ($independentFixture) { 'ao.fixture-base.v5' } elseif ($B10R02V1) { 'ao.fixture-base.v1' } elseif ($fields[1] -eq 'B') { 'ao.fixture-base.v4' } elseif ($fields[1] -eq 'B2') { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
+        if ($fields[0] -cne $expectedSchema) { throw 'Fixture geometry version differs. Prepare again for the current geometry.' }
+        if ($independentFixture -and (($fields[2..5] -join ',') -cne '12,12,9,1' -or
+            ($fields[10..11] -join ',') -cne '250,250' -or $fields[12] -eq $independentRawSha256 -or
+            $fields[12] -eq $pinnedBv4Descriptor.Split(',')[-1] -or $creator.fixture -cne 'BIndependent' -or
+            $creator.geometryVersion -ne 5 -or $creator.roomWidth -ne 12 -or $creator.roomHeight -ne 12 -or
+            $creator.corridorLength -ne 9 -or $creator.corridorWidth -ne 1 -or
+            $creator.baseSaveSha256 -ne $independentRawSha256 -or $creator.loadMethod -cne 'ExplicitGameDataSaveLoader')) {
+            throw 'BIndependent replay requires its authenticated v5 preparation from the pinned raw map.'
+        }
         if ($B10R02V1) {
             $historicalHash = if ($Fixture -eq 'B2') { 'EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C' } else { '82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385' }
             if ($fields[1] -cne $Fixture -or $fields[12] -cne $historicalHash) { throw 'B10R02V1 requires the pinned historical B2/B v1 save hash from the audited local receipts.' }
@@ -275,7 +315,7 @@ if ($BaseRun -or $FixtureBase) {
 if ($B10MatchedR10 -and $descriptor -cne 'ao.fixture-base.v1,C,12,12,9,1,71,5,1,0,250,250,66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D') {
     throw 'B10MatchedR10 requires the pinned C v1 comparison fixture.'
 }
-if (($interiorVent -or $B10BoundedPowered) -and $descriptor -cne 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD') {
+if (($interiorVent -or $B10BoundedPowered) -and -not $independentFixture -and $descriptor -cne $pinnedBv4Descriptor) {
     throw 'B10InteriorMic requires the pinned B v4 VentCycle fixture.'
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
@@ -396,8 +436,22 @@ $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'
 $b10ExpectedMeasure = $(if ($b10FanDirectLong) { 350 } elseif ($b10R02V1Direct) { 100 } else { 40 })
 if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule, exact Immediate B-v4 R05-R08 request, and no B06 protocol.' }
-if ($b10Direct -and ($B05Affine -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($LobePressureDifferencePa -ne 200 -and -not $b10NoCoarseLow) -or $fields[12] -ne $(if ($b10FanDirect) { '989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD' } elseif ($b10R02V1Direct) { if ($Fixture -eq 'B2') { 'EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C' } else { '82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385' } } else { '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' }))) { throw 'Direct affine requires exact prepared fixture without B05 or matrix trace.' }
-if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not (($B05Affine -and $Solver -eq 'RhsOnly') -or ($B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -and $Solver -eq 'RhsOnly' -and -not $B05Affine -and -not $MatrixTrace) -or ($B10CycleFault -eq 'OrdinaryNominal' -and $Solver -eq 'Legacy' -and -not $B05Affine -and $MatrixTrace)) -or $Fixture -ne $(if ($b10FanDirect) { 'B' } elseif ($b10R02V1Direct) { $Fixture } else { 'C' }) -or $Scenario -ne $(if ($b10R02V1Direct -or $b10FanDirect) { 'Default' } elseif ($B10CycleFault -eq 'OrdinaryUnsupported') { 'R11Sky' } elseif ($B10CycleFault -eq 'OrdinaryDirectJet') { 'R12Jet' } elseif ($B10CycleFault -eq 'OrdinaryDirectSky') { if ($Scenario -in @('R11Sky','R11Open')) { $Scenario } else { 'invalid' } } elseif ($B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -in @('R09','R10OpenPassive')) { $Scenario } else { 'R10' }) -or ($DuctPressurePa -ne 200 -and -not $b10R01Direct -and -not $b10NoCoarseLow) -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne $b10ExpectedMeasure -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal replay with matching pacing mode.' }
+if ($b10Direct) {
+    $directHash = if ($b10FanDirect) { $pinnedBv4Descriptor.Split(',')[-1] }
+        elseif ($b10R02V1Direct) {
+            if ($Fixture -eq 'B2') { 'EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C' }
+            else { '82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385' }
+        } else { '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' }
+    # BIndependent is authenticated against its v5 preparation and actual save above.
+    if ($B05Affine -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or
+        $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($LobePressureDifferencePa -ne 200 -and -not $b10NoCoarseLow) -or
+        (-not $independentFixture -and $fields[12] -ne $directHash)) {
+        throw 'Direct affine requires exact prepared fixture without B05 or matrix trace.'
+    }
+}
+$expectedDirectFixture = if ($b10FanDirect) { if ($independentFixture) { 'BIndependent' } else { 'B' } }
+    elseif ($b10R02V1Direct) { $Fixture } else { 'C' }
+if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not (($B05Affine -and $Solver -eq 'RhsOnly') -or ($B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -and $Solver -eq 'RhsOnly' -and -not $B05Affine -and -not $MatrixTrace) -or ($B10CycleFault -eq 'OrdinaryNominal' -and $Solver -eq 'Legacy' -and -not $B05Affine -and $MatrixTrace)) -or $Fixture -ne $expectedDirectFixture -or $Scenario -ne $(if ($b10R02V1Direct -or $b10FanDirect) { 'Default' } elseif ($B10CycleFault -eq 'OrdinaryUnsupported') { 'R11Sky' } elseif ($B10CycleFault -eq 'OrdinaryDirectJet') { 'R12Jet' } elseif ($B10CycleFault -eq 'OrdinaryDirectSky') { if ($Scenario -in @('R11Sky','R11Open')) { $Scenario } else { 'invalid' } } elseif ($B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -in @('R09','R10OpenPassive')) { $Scenario } else { 'R10' }) -or ($DuctPressurePa -ne 200 -and -not $b10R01Direct -and -not $b10NoCoarseLow) -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne $b10ExpectedMeasure -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal replay with matching pacing mode.' }
 if ($B07bPacing -and $B06VentAffine -eq 'FanLong') {
     # Exact B-v4 FanLong candidate request is already checked above.
     if ($B07bAccounting -or $B07Timing -ne 'Off') { throw 'Paced FanLong excludes SelectedV1 and B07Timing.' }
@@ -415,9 +469,10 @@ if ($Scenario -ne 'Default') {
         if ($MatrixTrace) { throw 'R09 uses dispatch evidence, not MatrixTrace.' }
     } elseif ($Scenario -ne 'R12Jet' -and -not $B05Affine -and -not $b10Direct -and ($Profile -ne 'Off' -or -not $MatrixTrace -or $Measure -gt 40)) { throw 'R10-R12 require Profile Off, MatrixTrace, and <=40 cycles.' }
 }
-$fanFixture = -not $B10R02V1 -and $Fixture -in @('B2','B')
-$partitioned = -not $B10R02V1 -and $Fixture -eq 'B'
-$fixtureSchema = if ($B10R02V1) { 'ao.fixture-base.v1' } elseif ($partitioned) { 'ao.fixture-base.v4' } elseif ($fanFixture) { 'ao.fixture-base.v2' } else { 'ao.fixture-base.v1' }
+$fanFixture = -not $B10R02V1 -and $Fixture -in @('B2','B','BIndependent')
+$partitioned = -not $B10R02V1 -and $Fixture -in @('B','BIndependent')
+$geometryVersion = if ($B10R02V1) { 1 } elseif ($independentFixture) { 5 } elseif ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }
+$fixtureSchema = 'ao.fixture-base.v' + $geometryVersion
 if (-not $PrepareFixture) {
     if ($fanFixture) {
         if ($Profile -ne 'Off') { throw 'Fan-equipped B2/B currently require Profile Off.' }
@@ -489,11 +544,18 @@ try {
         if ($seed) {
             $seedHash = (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash
             if ($descriptor -and $seedHash -ne $fields[12]) { throw 'Prepared source save changed since validation.' }
-            Copy-Item -LiteralPath $seed -Destination (Join-Path $root 'Saves\ao-regression-base.rws')
+            if ($independentFixture -and $PrepareFixture -and $seedHash -cne $independentRawSha256) {
+                throw 'BIndependent raw source save changed since validation.'
+            }
+            $copiedSave = Join-Path $root 'Saves\ao-regression-base.rws'
+            Copy-Item -LiteralPath $seed -Destination $copiedSave
+            if ($independentFixture -and (Get-FileHash -LiteralPath $copiedSave -Algorithm SHA256).Hash -cne $seedHash) {
+                throw 'BIndependent isolated save copy differs from the authenticated source.'
+            }
             Set-Content -LiteralPath (Join-Path $root 'baseline.txt') -Value $seedIdentity -Encoding UTF8
             if ($descriptor) { Set-Content -LiteralPath (Join-Path $root 'fixture-base.txt') -Value $descriptor -Encoding UTF8 }
         }
-        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$(if ($B10R02V1) { 1 } elseif ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
+        $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
         if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }
@@ -696,6 +758,11 @@ try {
             if ($prepared.Count -ne 13 -or $prepared[0] -cne $fixtureSchema -or ($prepared[1..5] -join ',') -cne "$Fixture,$RoomWidth,$RoomHeight,$CorridorLength,$CorridorWidth" -or
                 -not (Test-Path -LiteralPath $preparedSave -PathType Leaf) -or (Get-FileHash -LiteralPath $preparedSave -Algorithm SHA256).Hash -ne $prepared[12]) {
                 throw 'Prepared save/manifest verification failed; client left open.'
+            }
+            if ($independentFixture -and (($prepared[10..11] -join ',') -cne '250,250' -or
+                @($prepared[6..11] | Where-Object { $_ -notmatch '^\d+$' }).Count -or
+                $prepared[12] -eq $independentRawSha256 -or $prepared[12] -eq $pinnedBv4Descriptor.Split(',')[-1])) {
+                throw 'BIndependent preparation did not produce a distinct v5 save identity; client left open.'
             }
             Write-Host "Prepared Fixture $Fixture : $root"
             Write-Host "Use -FixtureBase '$root' for all measurement runs."

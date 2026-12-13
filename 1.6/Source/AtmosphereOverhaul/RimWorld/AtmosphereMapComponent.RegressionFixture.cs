@@ -159,6 +159,14 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Unsupported isolated stiffness experiment.");
                 }
                 fixtureScenario = Environment.GetEnvironmentVariable("AO_REGRESSION_SCENARIO") ?? "Default";
+                if (autoFixture.IndependentLayout)
+                {
+#if AO_B10_BOUNDED
+                    ValidateIndependentFixtureRequest(operation, replay, profile, warmup, stiffnessDivisor);
+#else
+                    throw new InvalidOperationException("BIndependent requires the BoundedInterior build.");
+#endif
+                }
                 var b05 = B05RegressionRequest;
                 bool b05Zero = b05.IsZero;
                 bool b05Positive = b05.IsSource;
@@ -241,7 +249,8 @@ namespace AtmosphereOverhaul.RimWorld
                         || (B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1"
                             && (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside")));
 #endif
-                if (b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay || autoFixture.Name != "B" || !autoFixture.Partitioned
+                if (b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
+                    || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != 40 || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
                     || B07bRequest("B10_CYCLE_FAULT") != "OrdinaryDirectFan" || B07bRequest("B10_IMMEDIATE_FAULT") != ""
@@ -251,8 +260,9 @@ namespace AtmosphereOverhaul.RimWorld
                     || (!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
                         || B07bRequest("DOOR_SCHEDULE") != "0:0" || B07bRequest("GRILLE_PORT") != "insideA"
                         || B07bRequest("GRILLE_SCHEDULE") != "0:1")) || B07bRequest("DUCT_SCHEDULE") != "0:1"
-                    || !string.Equals(B07bRequest("BASE_SHA256"), "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD", StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("Interior replay requires an authenticated B v4 schedule.");
+                    || (!autoFixture.IndependentLayout && !string.Equals(B07bRequest("BASE_SHA256"),
+                        "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD", StringComparison.OrdinalIgnoreCase))))
+                    throw new InvalidOperationException("Interior replay requires an authenticated partitioned fixture and schedule.");
 #endif
                 if (!new[] { "Default", "R09", "R10", "R10OpenPassive", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero", "R12Jet" }.Contains(fixtureScenario)
                     || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine && !b10Direct))))
@@ -430,7 +440,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (profile == LocalAtmosphereProfileMode.Off) CaptureFixtureRows(0);
                 else if (FixtureInactive) CaptureAdvancedScenario(0);
                 PrepareNativeArmProbe(result);
-                B07bPreparePacing(result, replay, solver, profile, warmup, measure);
+                B07bPreparePacing(result, replay, solver, profile, warmup, measure, saved.SaveHash);
                 if (!ArmRegressionWindow(profile, warmup, measure, result))
                 {
                     if (nativeProbe == "Arm") nativeProbeArmRejected = true;
@@ -465,6 +475,40 @@ namespace AtmosphereOverhaul.RimWorld
                 else nativeProbe = null;
             }
         }
+
+#if AO_B10_BOUNDED
+        private void ValidateIndependentFixtureRequest(string operation, bool replay, LocalAtmosphereProfileMode profile,
+            int warmup, int stiffnessDivisor)
+        {
+            if (!replay || map.Size.x != 250 || map.Size.z != 250 || Find.TickManager.TicksGame != 1
+                || map.uniqueID != 0 || fixtureScenario != "Default"
+                || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || stiffnessDivisor != 1
+                || regressionJacobiSweeps != 0 || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
+                || B07bRequest("NATIVE_PROBE") != "None" || B07bRequest("B07_TIMING") != "Off"
+                || B07bRequest("B07B_PACING") != "Off" || B07bRequest("B07B_ACCOUNTING") != "Off")
+                throw new InvalidOperationException("BIndependent requires its exact isolated fixture settings.");
+            foreach (string flag in new[] { "MATRIX_TRACE", "TEMPORAL_PROBE", "FROZEN_PRESSURE", "FROZEN_COUPLED",
+                "FROZEN_POST_SMOOTH", "FROZEN_TERMINAL_PROJECTION", "ATMOSPHERIC_CORRECTION", "VENT_TRANSITION",
+                "MULTI_AGGREGATE", "E4_TIMING", "C_BASE_SWEEP", "GUARDED_PORT", "B03B_OBSERVE", "B03B_MANUFACTURED",
+                "B03B_LIVE", "B03B_TRANSPORT", "B03B_WEIGHTED_JACOBI", "DYNAMIC_PORT", "B06_AGGREGATE_OVERFLOW",
+                "B09_TRACER", "B09_TRACER_REPEAT" })
+                if (B07bRequest(flag) != "0") throw new InvalidOperationException("Conflicting BIndependent flag: " + flag);
+            foreach (string flag in new[] { "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_CONTROL_ROWS", "B05_AFFINE",
+                "B05_CONTROL_ROWS", "B05_JET_FAULT", "B06_PROJECTION", "B10_IMMEDIATE_FAULT", "B10_MIC_TIMING",
+                "B10_MIC_INTERVAL", "B10_MATCHED_R10", "B10_SPEED", "B10_PORT_FLOOR", "B10_COMPLETED_MIST" })
+                if (B07bRequest(flag) != "") throw new InvalidOperationException("Conflicting BIndependent protocol: " + flag);
+            if (operation == "prepare")
+            {
+                const string rawHash = "64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18";
+                if (B07bRequest("B10_SCHEDULE") != "Off" || B07bRequest("B10_CYCLE_FAULT") != "None"
+                    || !string.Equals(B07bRequest("BASE_SHA256"), rawHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("BIndependent preparation requires the pinned raw B v4 Quicktest base.");
+            }
+            else if (operation != "run" || B07bRequest("B10_SCHEDULE") != InteriorReplaySchedule
+                || B07bRequest("B10_CYCLE_FAULT") != "OrdinaryDirectFan")
+                throw new InvalidOperationException("BIndependent measurements require the bounded ordinary vent or powered replay.");
+        }
+#endif
 
         private static int ReadRegressionInt(string key, int min, int max)
         {
@@ -565,7 +609,11 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 if (f.Partitioned)
+                {
+                    if (f.IndependentLayout && !neutral && GetFixtureVent(f).SpeedLimit != 0f)
+                        throw new InvalidOperationException("Prepared BIndependent vent must be sealed.");
                     SetFixtureVent(neutral ? false : fixtureVentSchedule.OpenAt(0));
+                }
                 if (!neutral && FixtureSky)
                 {
                     // A real cowl replaces the exterior floor grille at the same
@@ -699,11 +747,14 @@ namespace AtmosphereOverhaul.RimWorld
                 + ",\"roomGaugePa\":" + f.DuctPressurePa.ToString(Inv) + ",\"lobePressureDifferencePa\":" + f.LobePressureDifferencePa.ToString(Inv)
                 + ",\"aGaugePa\":" + f.AGaugePa.ToString(Inv) + ",\"bGaugePa\":" + f.BGaugePa.ToString(Inv)
                 + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21,\"scenario\":\"" + fixtureScenario + "\""
-                + (f.MultiDuctRoom ? ",\"geometryVersion\":" + (f.PassiveV1 ? 1 : f.Partitioned ? 4 : 2)
+                + (f.MultiDuctRoom ? ",\"geometryVersion\":" + f.GeometryVersion
                     + (f.PassiveV1 ? "" : ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
                         + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"") : "")
-                + (f.Partitioned ? ",\"bathroomCells\":15,\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
-                    + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "") + "}", Encoding.UTF8);
+                + (f.Partitioned ? ",\"bathroomCells\":" + f.Bathroom.Count + ",\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
+                    + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "")
+                + (f.IndependentLayout ? ",\"disjointRoomCells\":" + f.DisjointRoom.Count
+                    + ",\"disjointRoomProbeX\":" + FixturePosition(f.DisjointRoomProbe).x
+                    + ",\"disjointRoomProbeZ\":" + FixturePosition(f.DisjointRoomProbe).z : "") + "}", Encoding.UTF8);
         }
         private void ValidateFixtureTopology()
         {
@@ -770,6 +821,7 @@ namespace AtmosphereOverhaul.RimWorld
                 ValidateSeparateFixtureRoom(f.A, f.InsideA, components);
                 if (!f.Partitioned && f.B.Count != 0) ValidateSeparateFixtureRoom(f.B, f.InsideB, components);
                 if (f.Partitioned) ValidatePartition(f, components);
+                if (f.IndependentLayout) ValidateSeparateFixtureRoom(f.DisjointRoom, f.DisjointRoomProbe, components);
             }
             if (f.Name == "C")
             {
@@ -934,7 +986,7 @@ namespace AtmosphereOverhaul.RimWorld
                 ValidateSeparateFixtureRoom(f.Bathroom, new RegressionFixture.Cell(5, 25), components);
             }
             if (!engine.RegressionPartitionMatches(port, bath, vent, fixtureVentOpen,
-                f.B.Select(FixtureIndex), f.Bathroom.Select(FixtureIndex)))
+                f.B.Select(FixtureIndex), f.Bathroom.Select(FixtureIndex), f.B.Count, f.Bathroom.Count))
                 throw new InvalidOperationException("Interior vent enclosure/aggregate partition differs.");
         }
         private void CaptureFixtureRows(int cycle)
@@ -948,7 +1000,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (cycle == 0)
                 engine.RegressionGuardedRegionCells = f.Partitioned
                     && Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1"
-                    ? f.DuctRoom.Concat(f.A).Concat(f.B).Concat(f.Bathroom).Concat(f.Corridor)
+                    ? f.DuctRoom.Concat(f.A).Concat(f.B).Concat(f.Bathroom).Concat(f.Corridor).Concat(f.DisjointRoom)
                         .Select(FixtureIndex).Distinct().OrderBy(i => i).ToArray() : null;
             CaptureFixtureRegion(cycle, "ductRoom", f.DuctRoom);
             if (f.A.Count != 0) CaptureFixtureRegion(cycle, "A", f.A);
@@ -973,6 +1025,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (Math.Abs(p) > 20000 || wind > 50) throw new InvalidOperationException("Interior vent exceeded provisional pressure/wind abort guard.");
             }
             if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);
+            if (f.IndependentLayout) CaptureFixtureRegion(cycle, "disjoint", f.DisjointRoom);
             if (f.MultiDuctRoom && !f.PassiveV1) CaptureFixtureFan(cycle);
             if (fixtureScenario != "Default") CaptureAdvancedScenario(cycle);
             if (FixtureRealJet) CaptureFixtureRealJet(cycle);

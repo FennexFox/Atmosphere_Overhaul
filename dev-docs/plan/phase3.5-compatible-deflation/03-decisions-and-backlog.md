@@ -70,6 +70,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [241](phase-b-dynamic-topology/241-b10-bounded-service.md) records the delegated choice of capped interior with preselected MIC as B development lead, retaining Immediate as control. No admission or policy change.
 
+[242](phase-b-dynamic-topology/242-b10-independent-layout.md) authorizes no additional domain. The delegated fixture comparison retains the four-port and one-fan envelope.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

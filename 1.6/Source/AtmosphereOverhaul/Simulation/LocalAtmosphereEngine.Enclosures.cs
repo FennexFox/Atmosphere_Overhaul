@@ -106,17 +106,17 @@ namespace AtmosphereOverhaul.Simulation
         // Harness-only assertion using the actual solver partition, rather than
         // inferring aggregate membership from the building geometry.
         internal bool RegressionPartitionMatches(int port, int bath, int vent, bool open,
-            IEnumerable<int> portCells, IEnumerable<int> bathCells)
+            IEnumerable<int> portCells, IEnumerable<int> bathCells, int portCount, int bathCount)
         {
             EnsureEnclosures();
             int a = aggregateOf[port], b = aggregateOf[bath], ea = enclosureOf[port], eb = enclosureOf[bath];
-            if (a <= 0 || b <= 0 || a == b || ea <= 0 || eb <= 0 || aggregateCount[a] != 15 || aggregateCount[b] != 15)
+            if (a <= 0 || b <= 0 || a == b || ea <= 0 || eb <= 0 || aggregateCount[a] != portCount || aggregateCount[b] != bathCount)
                 return false;
             foreach (int i in portCells) if (aggregateOf[i] != a || enclosureOf[i] != ea) return false;
             foreach (int i in bathCells) if (aggregateOf[i] != b || enclosureOf[i] != eb) return false;
-            if (!open) return ea != eb && enclosureCount[ea] == 15 && enclosureCount[eb] == 15 && ObstacleMask[vent] <= 0f;
+            if (!open) return ea != eb && enclosureCount[ea] == portCount && enclosureCount[eb] == bathCount && ObstacleMask[vent] <= 0f;
             int v = aggregateOf[vent];
-            return ea == eb && enclosureOf[vent] == ea && enclosureCount[ea] == 31
+            return ea == eb && enclosureOf[vent] == ea && enclosureCount[ea] == portCount + bathCount + 1
                 && v > 0 && v != a && v != b && aggregateCount[v] == 1 && IsPassageCell(vent);
         }
 
