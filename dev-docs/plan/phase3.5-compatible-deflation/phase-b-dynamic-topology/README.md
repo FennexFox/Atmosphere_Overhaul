@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does independent service fit without observer I/O? | [305](305-b10-ordinary-observers.md) | Four early misses persist. No later miss on this trajectory. |
 | Does the guard improvement clear sustained service? | [304](304-b10-ordinary-choke.md) | B v4 short vent fits after startup. Independent misses remain. |
 | Can the Choke guard cost less without changing failures? | [303](303-b10-choke-checks.md) | Compare complete vectors and preserve scalar failure order. |
 | How do both ordinary layouts perform on one packed build? | [302](302-b10-ordinary-pair.md) | Independent post-start misses remain outside selected exports. |

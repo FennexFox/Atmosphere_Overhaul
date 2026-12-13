@@ -1,14 +1,17 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0202 unheld comparison**
+**2026-12-14 · Phase B open · B10-0203 independent timing**
 
 ## Current decision
 
-**Does the independent layout still miss service without observer I/O?**
-[304](phase-b-dynamic-topology/304-b10-ordinary-choke.md) found no
-miss after worker seven began on B v4, but 28 subsequent misses on v5,
-16 following workers without reference export. Those workers still
-write source observations. Keep prior thermal FAIL and physical HOLD.
+**How can one save confirm every map before feedback or disposal?**
+[279](phase-b-dynamic-topology/279-b10-queued-save.md) proves only a
+single isolated queued checkpoint. Inspect owner binding and publication
+failures before further client runs.
+[305](phase-b-dynamic-topology/305-b10-ordinary-observers.md) found
+four early post-start misses and no further misses in unheld v5 after
+removing observer I/O. Retain [301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md)
+later misses, prior thermal FAIL and physical HOLD.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
@@ -30,10 +33,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Separate worker-side observation and terminal exports from service
-   on v5. Keep numerical evidence on the full arm only. Stop on work
-   or safety mismatch. Preserve all-map publication before feedback or
-   exit and single-build review as open obligations.
+3. Inspect the staged save path against the linked RW1.7 failure suite.
+   Require agreement of the full owner set and bytes before any success
+   action. Stop on a mismatch and preserve previous saves. Keep user
+   saves, UI and shutdown untouched. No new payload without necessity.
 
 ## Gate snapshot
 
@@ -72,7 +75,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194–0196 and 0198–0200 and 0202 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+0194–0196 and 0198–0200 and 0202–0203 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
