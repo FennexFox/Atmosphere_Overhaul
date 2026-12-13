@@ -426,6 +426,9 @@ namespace AtmosphereOverhaul.RimWorld
                     (ductTopologyDirty && ductNetwork!=null && ductNetwork.Fans.Length>0)))
                 decision=new AffineCycleAdmission.TopologyDecision(true,true,
                     AffineCycleAdmission.Eligibility.UnsupportedTopology,AffineCycleAdmission.TopologyReason.UnsupportedPoweredLayout);
+            if(mapOwner==AffineCycleAdmission.MapKind.OpenFan &&
+                !AffineCycleAdmission.MapFanCommand(mapOwner,decision.Powered))
+                throw new InvalidOperationException("Open fan requires four live open grilles.");
             observe?.Invoke(stage,decision);
             inactiveSelection=request.Direct && decision.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
                 && decision.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;
@@ -693,6 +696,9 @@ namespace AtmosphereOverhaul.RimWorld
                 try
                 {
                     CollectFinishedTasks();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    if (resumeIdentity != null && completedSteps != 0) { EndCheckpointResume(); return; }
+#endif
                     // An authenticated failure probe must stop on the first cycle.
                     if (B10OrdinaryFaultOwned && b10OrdinaryFault != "None" && completedSteps != regressionRun.ObservedSteps)
                         throw new InvalidOperationException("B10 ordinary fault not reached before completion");
@@ -883,6 +889,14 @@ namespace AtmosphereOverhaul.RimWorld
             if (ordinaryCycleFailure != null)
             {
                 Find.TickManager?.Pause();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (resumeIdentity != null && !resumeReportedFailure && B07bWorkersSettled)
+                {
+                    resumeReportedFailure = true;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "bootstrap-error.txt"),
+                        ordinaryCycleFailure.ToString());
+                }
+#endif
                 B10FinishOrdinaryFaultIfSettled();
                 return;
             }
@@ -2932,6 +2946,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!ReferenceEquals(affineDispatch.Graph,preparedDucts) || !MatchesIndependentGraph(affineDispatch))
                     throw new InvalidOperationException("Independent affine domain changed after source preparation.");
             }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (resumeIdentity != null) ObserveResumeLaunch(affineDispatch);
+#endif
             B07bCapturePreparedAmbient();
             // Immutable launch-local copy; the worker never accesses the fence.
             string b10FaultForCycle = b07bPaced ? b10CycleFault
@@ -3190,6 +3207,9 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("B10 ordinary nominal expected owned duct queue.");
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (resumeIdentity != null) ObserveResumeDrain();
+#endif
             CompleteDuctsMainThread();
 #if AO_B10_BOUNDED
             boundedDuctCycle?.Complete(ductNetwork,gasManager.Ducts);

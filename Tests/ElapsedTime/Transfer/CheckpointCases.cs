@@ -149,6 +149,7 @@ partial class BoundaryTransfer
              SameCheckpointBits(a, b)).All(v => v) && CheckpointKeys(source).Zip(CheckpointKeys(restored),
              (a, b) => a.SequenceEqual(b)).All(v => v), "restored independent lossless history arrays and species");
 
+        CheckCheckpointReturn(payload, source, restored);
         var uninterrupted = PrepareCheckpointStep(source, .375f);
         var resumed = PrepareCheckpointStep(restored, .375f);
         Need(SameCheckpointBits(source.Ys, restored.Ys) && SameCheckpointBits(source.F0s, restored.F0s)
@@ -157,6 +158,111 @@ partial class BoundaryTransfer
 
         CheckCheckpointRejections(payload);
         Console.WriteLine("PASS settled duct checkpoint ordering, bitwise next response, and detached rejection");
+    }
+
+    static void RejectCheckpointReturn(DuctDeliveries ledger, DuctNetwork graph, Func<bool> attempt, string label)
+    {
+        string balance = ledger.Capture();
+        var unchanged = UnchangedCheckpointReceiver(graph, label);
+        Need(!attempt(), label + " accepted");
+        Need(ledger.Capture() == balance, label + " changed map delivery balances");
+        unchanged();
+    }
+
+    static void CheckCheckpointReturn(string history, DuctNetwork source, DuctNetwork restored)
+    {
+        const double smokeDebt = 4.504956842734019;
+        int receiverCell = source.Grilles[1].Port;
+        var smoke = new[] { .125, smokeDebt, 0, 0 };
+        var vapor = new[] { 0d, .00075342, 0, .25 };
+        source.GasGiveCarry.Add("tracer", smoke);
+        source.GasGiveCarry.Add("vapor", vapor);
+        var original = new DuctDeliveries(CheckpointMap, source.Width, source.Height);
+        Need(original.Collect(CheckpointMap, source, true) && source.GasGiveCarry.Count == 0
+             && source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true) == history,
+             "checkpoint ledger collected original-cell balances without changing duct history");
+        string empty = new DuctDeliveries(CheckpointMap, source.Width, source.Height).Capture();
+        var ledger = DuctDeliveries.Restore(CheckpointMap, source.Width, source.Height, Persist(original.Capture()));
+        CheckCheckpointReturnRejections(ledger, restored, history);
+
+        float density = 250;
+        double paid = ledger.Pay(CheckpointMap, receiverCell, "tracer", true, true, 255, () => density, next => {
+            Need(!ledger.ReturnToSurvivors(CheckpointMap, restored, true, history, CheckpointTick)
+                 && restored.GasGiveCarry.Count == 0, "checkpoint return entered an in-flight ledger payment");
+            density = next;
+        });
+        smoke[1] = smokeDebt - 4;
+        Need(paid == 4 && density == 254 && ledger.Due(receiverCell, "tracer") == smoke[1],
+             "checkpoint bridge payment retained the exact original fraction");
+        string remaining = ledger.Capture();
+        Need(ledger.ReturnToSurvivors(CheckpointMap, restored, true, history, CheckpointTick)
+             && ledger.Capture() == empty && restored.GasGiveCarry.Count == 2
+             && SameCheckpointBits(smoke, restored.GasGiveCarry["tracer"])
+             && SameCheckpointBits(vapor, restored.GasGiveCarry["vapor"]),
+             "checkpoint return assigned each surviving give once without rounding");
+        RejectCheckpointReturn(ledger, restored,
+            () => ledger.ReturnToSurvivors(CheckpointMap, restored, true, history, CheckpointTick), "duplicate checkpoint return");
+        Need(ledger.Pay(CheckpointMap, receiverCell, "tracer", true, true, 255, () => density, next => density = next) == 0
+             && density == 254 && ledger.Collect(CheckpointMap, restored, true) && ledger.Capture() == remaining
+             && restored.GasGiveCarry.Count == 0 && restored.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true) == history,
+             "return and recollection after payment preserve one exact owner and the saved history");
+        Console.WriteLine("PASS original-cell return after payment, bitwise recollection, and no duplicate ownership");
+    }
+
+    static void CheckCheckpointReturnRejections(DuctDeliveries ledger, DuctNetwork restored, string history)
+    {
+        var invalid = new (string label, int owner, bool settled, string saved, int tick)[] {
+            ("wrong return map", CheckpointMap + 1, true, history, CheckpointTick),
+            ("wrong return tick", CheckpointMap, true, history, CheckpointTick + 1),
+            ("unsettled return", CheckpointMap, false, history, CheckpointTick),
+            ("missing saved return history", CheckpointMap, true, null, CheckpointTick),
+            ("different saved return history", CheckpointMap, true, history + "?", CheckpointTick),
+        };
+        foreach (var (label, owner, settled, saved, tick) in invalid)
+            RejectCheckpointReturn(ledger, restored, () => ledger.ReturnToSurvivors(owner, restored, settled, saved, tick), label);
+
+        var changed = new (string label, Action<DuctNetwork> edit)[] {
+            ("pending return", graph => graph.PendingGas.Add(new DuctGasStep())),
+            ("prepared return", graph => graph.Prepared = true),
+            ("competing graph give owner", graph => graph.GasGiveCarry.Add("tracer", new[] { 0, .125, 0, 0 })),
+            ("replaced original grille on return", graph => graph.Grilles[1].Id += 100),
+            ("ambiguous original port on return", graph => graph.Grilles[1].Port = graph.Grilles[0].Port),
+        };
+        foreach (var (label, edit) in changed)
+        {
+            var candidate = Line().RestoreBoundedHistory(CheckpointMap, CheckpointTick, true, history);
+            edit(candidate);
+            RejectCheckpointReturn(ledger, candidate,
+                () => ledger.ReturnToSurvivors(CheckpointMap, candidate, true, history, CheckpointTick), label);
+        }
+
+        int validCell = restored.Grilles[0].Port;
+        foreach (var (cell, species) in new[] { (validCell, "unsupported"), (0, "tracer") })
+        {
+            string payload = FormattableString.Invariant(
+                $"1:{CheckpointMap}:{restored.Width}:{restored.Height}:2|{validCell}:tracer:0.125|{cell}:{species}:0.25");
+            var mixed = DuctDeliveries.Restore(CheckpointMap, restored.Width, restored.Height, payload);
+            RejectCheckpointReturn(mixed, restored,
+                () => mixed.ReturnToSurvivors(CheckpointMap, restored, true, history, CheckpointTick), "unmatched return row");
+        }
+
+        var faulted = DuctDeliveries.Restore(CheckpointMap, restored.Width, restored.Height, ledger.Capture());
+        int originalCell = restored.Grilles[1].Port;
+        double prior = faulted.Due(originalCell, "tracer");
+        float density = 250;
+        try
+        {
+            faulted.Pay(CheckpointMap, originalCell, "tracer", true, true, 255, () => density, next => {
+                density = next;
+                throw new ApplicationException("injected failure after receiver write");
+            });
+        }
+        catch (ApplicationException) { }
+        var unchanged = UnchangedCheckpointReceiver(restored, "return after failed payment");
+        Need(density == 254 && faulted.Due(originalCell, "tracer") == prior
+             && !faulted.ReturnToSurvivors(CheckpointMap, restored, true, history, CheckpointTick),
+             "uncertain receiver payment must not return to the graph");
+        unchanged();
     }
 
     static void CheckCheckpointRejections(string payload)

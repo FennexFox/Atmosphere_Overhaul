@@ -118,6 +118,9 @@ internal static class AffineCycleAdmissionTests
         {
             var selected=Endpoint(stage.target,stage.count,stage.mask);
             Verify(selected,A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
+            Check(A.MapSupports(A.MapKind.OpenFan,1,4,3,true,selected.Powered)==(stage.count==4) &&
+                !A.MapSupports(A.MapKind.FullFan,1,4,3,true,selected.Powered) &&
+                !A.MapSupports(A.MapKind.OpenFan,1,4,3,true,prior),"separate open fan map policy");
             Check(selected.Powered.Active && selected.Powered.Policy==A.PoweredPolicy.EndpointFan
                 && selected.Powered.CloseGrilleId==13 && selected.Powered.Target==stage.target
                 && !selected.Powered.RampCycle.HasValue,"ordinal-free endpoint command");

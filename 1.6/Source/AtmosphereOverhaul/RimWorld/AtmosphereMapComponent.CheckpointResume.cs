@@ -1,0 +1,138 @@
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using AtmosphereOverhaul.Debugging;
+using AtmosphereOverhaul.Simulation;
+using Verse;
+using RimWorld;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        // One explicitly requested ordinary step after a verified paused load.
+        // The save veto remains armed. Never enter a fixture or attach a solve trace.
+        private string[] resumeIdentity;
+        private uint[] resumeGrid;
+        private double[] resumeTakes, resumeGives;
+        private double resumeSpin;
+        private bool resumeReportedFailure;
+
+        private void BeginCheckpointResume(string[] identity)
+        {
+            EnsureEngine();
+            RefreshRuntimeSettings();
+            B07bCheckPacingSettings();
+            B07bNeed(terminalCheckpoint == this && Find.TickManager.Paused && !DebugSettings.fastEcology
+                && checkpointTick == Find.TickManager.TicksGame && completedSteps == 0
+                && lastSimulationLaunchTick == -1 && lastSynchronizedSimulationTick == -1
+                && regressionOwner == null && regressionRun == null && engine.ActiveRegressionSolveTrace == null
+                && engine.ProductionAffineScheduleEligible(settings) && !coarseSimulationPending
+                && !explosionSimulationRequested && !ductTopologyDirty && OrdinaryScheduler
+                && ductGrilles.Count == 4 && ductGrilleComps.All(g => ductGrilles.Contains(g))
+                && ductGrilleComps.All(g => g.EffectiveOpening == 1f), "resume preflight");
+
+            // The registry and graph checks require the same order. The
+            // detached restore has already joined every survivor by identity.
+            for (int i = 0; i < ductGrilleComps.Length; i++) ductGrilles[i] = ductGrilleComps[i];
+            OptInBoundedMap(requireOpenFan:true);
+            var dispatch = engine.CaptureAffineDispatch();
+            B07bNeed(SelectBoundedMap(ref dispatch, out bool inactive, out _, out _, out _)
+                && !inactive && dispatch.MapOwner == AffineCycleAdmission.MapKind.OpenFan,
+                "resume graph or command");
+            B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
+                checkpointHistory, checkpointTick), "resume delivery owner");
+            resumeSpin = ductNetwork.RegressionFanSpin(0);
+            resumeIdentity = identity;
+            RegressionAutoload.ReleaseReplayTickHold();
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
+        }
+
+        private bool HoldCheckpointTick(TickManager clock)
+        {
+            if (resumeIdentity != null && ordinaryCycleFailure == null)
+            {
+                if (clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal
+                    && clock.TicksGame >= checkpointTick && clock.TicksGame - checkpointTick < 120
+                    && Find.CurrentMap == map && Find.Maps.Count == 1 && !DebugSettings.fastEcology
+                    && regressionOwner == null && regressionRun == null && OrdinaryScheduler
+                    && completedSteps == 0 && boundedMapGraph == ductNetwork && !ductTopologyDirty
+                    && !explosionSimulationRequested) return false;
+                LatchOrdinaryCycleFailure(new InvalidOperationException("Resume clock or owner changed."));
+            }
+            clock.Pause();
+            return true;
+        }
+
+        private void ObserveResumeLaunch(LocalAtmosphereEngine.AffineDispatch dispatch)
+        {
+            B07bCheckPacingSettings();
+            var fan = ductFanComps.Single();
+            var power = fan.parent.GetComp<CompPowerTrader>();
+            var flick = fan.parent.GetComp<CompFlickable>();
+            B07bNeed(power != null && flick != null && boundedDuctCycle != null && completedSteps == 0
+                && dispatch?.MapOwner == AffineCycleAdmission.MapKind.OpenFan && !dispatch.ObserveRegression
+                && dispatch.Backend == LocalAtmosphereEngine.AffineBackend.BoundedInterior
+                && engine.ActiveRegressionSolveTrace == null && fan.EffectiveSpeed == ductNetwork.FanSpeed[0],
+                "resume launch");
+            PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed-command.txt"), new[] {
+                "launch=" + lastSimulationLaunchTick.ToString(Inv), "fanId=" + fan.parent.thingIDNumber.ToString(Inv),
+                "powerOn=" + power.PowerOn, "switchOn=" + flick.SwitchIsOn,
+                "target=" + fan.EffectiveSpeed.ToString("R", Inv) });
+        }
+
+        private void ObserveResumeDrain()
+        {
+            B07bNeed(resumeGrid == null && boundedDuctCycle != null && boundedMapGraph == ductNetwork
+                && engine.ActiveRegressionSolveTrace == null && completedSteps == 0 && regressionRun == null
+                && gasManager.HasPendingDuctGas && gasManager.B07bPendingTask == null, "resume drain owner");
+            resumeGrid = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
+            resumeTakes = (double[])ductNetwork.GasTakeCarry[BoundedDelivery.Species].Clone();
+            resumeGives = (double[])ductNetwork.GasGiveCarry[BoundedDelivery.Species].Clone();
+        }
+
+        private void EndCheckpointResume()
+        {
+            Find.TickManager.Pause();
+            int now = Find.TickManager.TicksGame;
+            B07bCheckPacingSettings();
+            B07bNeed(completedSteps == 1 && lastSimulationLaunchTick == lastSynchronizedSimulationTick
+                && lastSimulationLaunchTick > checkpointTick && lastSimulationLaunchTick <= checkpointTick + 6
+                && now > lastSimulationLaunchTick && now - checkpointTick <= 120
+                && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
+                && !gasManager.HasPendingDuctGas && boundedDuctCycle == null && resumeGrid != null
+                && boundedMapKind == AffineCycleAdmission.MapKind.OpenFan && BoundedReceiversIntact()
+                && engine.LastIndependentSchedule == DynamicGuardedSolve.NumericalSchedule.BoundedInterior
+                && lastCompletedSimulationElapsedGameTicks == 6 && regressionRun == null && regressionOwner == null
+                && engine.ActiveRegressionSolveTrace == null && !ductNetwork.Prepared && ductNetwork.Recorded,
+                "resume collection");
+            var rows = new StringBuilder("port,id,cell,before,after,takeBefore,giveBefore,takeAfter,giveAfter,q\n");
+            for (int i = 0; i < ductNetwork.Grilles.Length; i++)
+            {
+                var g = ductNetwork.Grilles[i];
+                rows.AppendFormat(Inv, "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R}\n",
+                    i, g.Id, g.Port, resumeGrid[i], map.gasGrid.GetDirect(g.Port), resumeTakes[i], resumeGives[i],
+                    ductNetwork.GasTakeCarry[BoundedDelivery.Species][i],
+                    ductNetwork.GasGiveCarry[BoundedDelivery.Species][i], ductNetwork.GrilleQ[i]);
+            }
+            B07bNeed(boundedDeliveryLedger.Collect(map.uniqueID, ductNetwork, true)
+                && ductNetwork.GasGiveCarry.Count == 0, "resume recollection");
+            File.WriteAllText(Path.Combine(autoRegressionRoot, "result", "b10-resumed-ports.csv"), rows.ToString());
+            PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed-ledger.txt"),
+                new[] { boundedDeliveryLedger.Capture() });
+            PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed.txt"), new[] {
+                "schema=ao.b10.resume.v1", "tick=" + checkpointTick.ToString(Inv),
+                "launch=" + lastSimulationLaunchTick.ToString(Inv), "sync=" + now.ToString(Inv),
+                "steps=" + completedSteps.ToString(Inv), "represented=" + lastCompletedSimulationElapsedGameTicks.ToString(Inv),
+                "sweeps=" + engine.LastSolveSweeps.ToString(Inv), "mapOwner=" + boundedMapKind,
+                "observer=0", "pending=0", "speed=" + ductNetwork.FanSpeed[0].ToString("R", Inv),
+                "spinBefore=" + resumeSpin.ToString("R", Inv), "spinAfter=" + ductNetwork.RegressionFanSpin(0).ToString("R", Inv),
+                "dt=" + ductNetwork.LastDt.ToString("R", Inv) });
+            PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-reloaded.txt"), resumeIdentity);
+            resumeIdentity = null;
+        }
+    }
+}
+#endif

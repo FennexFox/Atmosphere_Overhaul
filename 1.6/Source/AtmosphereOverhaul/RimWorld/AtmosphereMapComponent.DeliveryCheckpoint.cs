@@ -221,7 +221,8 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(history == checkpointHistory && checkpointTick == Find.TickManager.TicksGame
                 && Find.TickManager.Paused, "checkpoint history changed during release");
             PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { history });
-            PublishDeliveryReceipt(Path.Combine(root, "b10-reloaded.txt"), identity);
+            if (B07bRequest("B10_RESUME") == "1") BeginCheckpointResume(identity);
+            else PublishDeliveryReceipt(Path.Combine(root, "b10-reloaded.txt"), identity);
         }
     }
 }

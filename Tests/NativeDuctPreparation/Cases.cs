@@ -329,6 +329,14 @@ namespace AtmosphereOverhaul.Simulation
             var full=Endpoint(1f,13);
             var closed=Endpoint(1f,13,3,11);
             Reject(()=>CaptureIndependentPassiveDispatch(off,rhs,2000,40,4,false),"endpoint fan requires bounded backend");
+            var openFan=AffineCycleAdmission.MapKind.OpenFan;
+            foreach(var open in new[]{off,full})
+            {
+                var request=CaptureIndependentPassiveDispatch(open,rhs,2000,40,4,false,backend:bounded,mapOwner:openFan);
+                Check(BindIndependentPassiveGraph(request,open,graph).MapOwner==openFan,"map endpoint command");
+            }
+            Reject(()=>CaptureIndependentPassiveDispatch(closed,rhs,2000,40,4,false,backend:bounded,mapOwner:openFan),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(off,rhs,2000,40,4,false,backend:bounded,mapOwner:fullFan),"map ownership");
             foreach(var endpoint in new[]{off,full,closed})
             {
                 var command=CaptureIndependentPassiveDispatch(endpoint,rhs,2000,40,4,false,backend:bounded);

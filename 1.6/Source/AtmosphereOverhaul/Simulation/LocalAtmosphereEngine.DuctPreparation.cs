@@ -51,8 +51,7 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(mapOwner==AffineCycleAdmission.MapKind.Off ||
                     (backend==AffineBackend.BoundedInterior &&
                     (mapOwner==AffineCycleAdmission.MapKind.PassivePair && !fanCandidate && !powered.Active ||
-                     mapOwner==AffineCycleAdmission.MapKind.FullFan && fanCandidate &&
-                     powered.Policy==AffineCycleAdmission.PoweredPolicy.FixedFull && powered.BoundedEligible)),
+                     fanCandidate && AffineCycleAdmission.MapFanCommand(mapOwner,powered))),
                     "map ownership domain mismatch");
                 MapOwner=mapOwner;
                 PreparationNeed(powered.Policy!=AffineCycleAdmission.PoweredPolicy.EndpointFan || backend==AffineBackend.BoundedInterior,

@@ -55,6 +55,49 @@ namespace AtmosphereOverhaul.Simulation
             return true;
         }
 
+        // The map must hold exclusive ownership of this settled, restored graph.
+        // The verified saved history binds the original hardware and port order.
+        internal bool ReturnToSurvivors(int owner,DuctNetwork graph,bool settled,string history,int tick)
+        {
+            if(failed || paying || !settled || owner!=map || graph==null || graph.Width!=width || graph.Height!=height ||
+                owed.Count==0 || string.IsNullOrEmpty(history)) return false;
+            lock(graph.GasLock)
+            {
+                if(graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0) return false;
+                try
+                {
+                    if(graph.CaptureBoundedHistory(owner,tick,settled)!=history) return false;
+                }
+                catch(Exception error) when(error is InvalidOperationException || error is ArgumentException)
+                {
+                    return false;
+                }
+
+                var ports=new Dictionary<int,int>(graph.Grilles.Length);
+                for(int i=0;i<graph.Grilles.Length;i++)
+                    if(!ports.TryAdd(graph.Grilles[i].Port,i)) return false;
+
+                var staged=new Dictionary<string,double[]>(StringComparer.Ordinal);
+                foreach(var entry in owed)
+                {
+                    var key=entry.Key;
+                    if(!Valid(key.cell,key.species,entry.Value) || !ports.TryGetValue(key.cell,out int index) ||
+                        !graph.GasConc.ContainsKey(key.species)) return false;
+                    if(!staged.TryGetValue(key.species,out var amounts))
+                    {
+                        amounts=new double[graph.Grilles.Length];
+                        staged.Add(key.species,amounts);
+                    }
+                    amounts[index]=entry.Value;
+                }
+
+                graph.GasGiveCarry.EnsureCapacity(staged.Count);
+                foreach(var entry in staged) graph.GasGiveCarry.Add(entry.Key,entry.Value);
+                owed.Clear();
+                return true;
+            }
+        }
+
         // Use a stable view of the destination and verify the actual write. Do not
         // round a fractional bridge delivery up, or debit an invisible float delta.
         internal double Pay(int owner,int cell,string species,bool open,bool bridge,float cap,

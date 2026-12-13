@@ -34,27 +34,33 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void OptInBoundedMap()
+        private void OptInBoundedMap(bool requireOpenFan=false)
         {
             var kind=CurrentBoundedDomain();
-            if(kind==AffineCycleAdmission.MapKind.Off || boundedMapGraph!=null ||
+            if((requireOpenFan && kind!=AffineCycleAdmission.MapKind.FullFan) ||
+                kind==AffineCycleAdmission.MapKind.Off || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null ||
                 gasManager.B07bPendingTask!=null)
                 throw new InvalidOperationException("Bounded map requires one settled, supported graph.");
             boundedMapGraph=ductNetwork;
-            boundedMapKind=kind;
+            boundedMapKind=requireOpenFan ? AffineCycleAdmission.MapKind.OpenFan : kind;
         }
 
         private bool SelectBoundedMap(ref LocalAtmosphereEngine.AffineDispatch dispatch,
             out bool inactive,out DuctNetwork inactiveGraph,out AffineCycleAdmission.TopologyDecision decision,
             out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null)
         {
+            bool openFan=boundedMapKind==AffineCycleAdmission.MapKind.OpenFan;
+            var domain=openFan ? AffineCycleAdmission.MapKind.FullFan : boundedMapKind;
             if(!OrdinaryScheduler || boundedMapGraph!=ductNetwork ||
-                boundedMapKind==AffineCycleAdmission.MapKind.Off || CurrentBoundedDomain()!=boundedMapKind)
+                domain==AffineCycleAdmission.MapKind.Off || CurrentBoundedDomain()!=domain)
                 throw new InvalidOperationException("Bounded map ownership changed.");
-            bool fan=boundedMapKind==AffineCycleAdmission.MapKind.FullFan;
-            var request=AffineRequest.Bounded(fan,fan);
+            bool fan=domain==AffineCycleAdmission.MapKind.FullFan;
+            // Reuse the endpoint policy for zero or full effective speed.
+            // Pin a real device for the layout join, but permit no closure.
+            int? endpoint=openFan ? (int?)boundedMapGraph.Grilles[0].Id : null;
+            var request=AffineRequest.Bounded(fan,fan,endpoint);
             return TrySelectAffineLaunch(request,ref dispatch,out inactive,out inactiveGraph,
                 out decision,out stage,observe,boundedMapKind);
         }

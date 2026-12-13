@@ -143,7 +143,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (B07bRequest("B10_SAVE") == "Restore")
                 {
                     RestoreDeliveryCheckpoint(root);
-                    return; // Remain paused. Never initialize or re-seed a restored map.
+                    return; // No fixture initialization or seeding. Only explicit Resume may advance.
                 }
 #endif
                 CompleteFinishedPatchSimulation(); CompleteFinishedSimulation();
