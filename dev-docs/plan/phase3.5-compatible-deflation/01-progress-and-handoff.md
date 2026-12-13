@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0201 exact Choke guard**
+**2026-12-14 · Phase B open · B10-0202 unheld comparison**
 
 ## Current decision
 
-**Can the independent branch meet recurring service without removing guards?**
-[303](phase-b-dynamic-topology/303-b10-choke-checks.md) reduces Choke
-validation cost on matched fields. [302](phase-b-dynamic-topology/302-b10-ordinary-pair.md)
-had 16 missed slots following workers without export on the independent
-layout. Keep prior thermal FAIL and physical HOLD.
+**Does the independent layout still miss service without observer I/O?**
+[304](phase-b-dynamic-topology/304-b10-ordinary-choke.md) found no
+miss after worker seven began on B v4, but 28 subsequent misses on v5,
+16 following workers without reference export. Those workers still
+write source observations. Keep prior thermal FAIL and physical HOLD.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
@@ -30,11 +30,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Quantify repeated support validation on matched inputs. Keep all
-   eligibility and partition checks. Stop if savings cannot affect
-   service, then challenge the changed build on both ordinary layouts.
-   Keep all-map publication before feedback or exit and single-build
-   review open.
+3. Separate worker-side observation and terminal exports from service
+   on v5. Keep numerical evidence on the full arm only. Stop on work
+   or safety mismatch. Preserve all-map publication before feedback or
+   exit and single-build review as open obligations.
 
 ## Gate snapshot
 
@@ -73,7 +72,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194–0196 and 0198–0200 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+0194–0196 and 0198–0200 and 0202 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
