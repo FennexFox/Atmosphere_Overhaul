@@ -1,11 +1,11 @@
-"""Audit the quarantined R08 prefix. Never certify full recovery from a partial run."""
+"""Audit one R08 execution without resolving prior failures."""
 import argparse
 import json
 from pathlib import Path
 
 from inspect_b04_candidate import LIMITS
 from inspect_b10_immediate_vent import (SAVE, PORTS, REGIONS, finite, inspect_terminal,
-                                        need, obj, read, rows, REFERENCE_LIMITS)
+                                        need, obj, read, rows, PROJECTED_LIMIT, REFERENCE_LIMITS)
 
 
 def inspect(root):
@@ -17,15 +17,26 @@ def inspect(root):
          and launch["fanSchedule"] == launch["ventSchedule"] == launch["doorSchedule"] == "0:0"
          and launch["ductSchedule"] == "0:1,10:0,30:1" and launch["grilleSchedule"] == "0:1"
          and launch["assemblyMvid"] == run["assemblyMvid"], "R08 identity")
-    fault = dict(line.split("=", 1) for line in read(r / "b10-ordinary-fault.txt").splitlines())
     n = run["measurementCompleted"]
-    need(run["status"] == "aborted" and run["reason"] == "ordinary_quarantined"
-         and 0 < n < run["measurementTarget"] == 40 and fault["fault"] == "None"
-         and fault["completedSteps"] == fault["observedSteps"] == str(n)
-         and fault["pendingGas"] == "False" and fault["localTask"] == "Faulted"
-         and all(fault[k] == "True" for k in ("settled", "paused", "reentryBlocked", "saveEntryRejected"))
-         and "GuardedPortBlock: uncertified stored block energy" in read(r / "failure.txt"),
-         "expected contained energy rejection")
+    complete = run["status"] == "completed"
+    if complete:
+        need(run["reason"] == "target_reached" and n == run["measurementTarget"] == 40
+             and run["warmupTarget"] == run["warmupCompleted"] == 0
+             and run["pressureIterations"] == 24 and run["b10DirectAffine"] is True
+             and run["jacobiConfigured"] is False, "completed R08 method")
+        nominal = dict(line.split("=", 1) for line in read(r / "b10-ordinary-nominal.txt").splitlines())
+        need(nominal == dict(schema="ao.b10.ordinary-nominal.v1", collections="40",
+                             pendingGas="False", localConsumed="True", gasConsumed="True", failure="False")
+             and not any(r.glob("b10-port-block-rejected-*.csv")), "nominal collection")
+    else:
+        fault = dict(line.split("=", 1) for line in read(r / "b10-ordinary-fault.txt").splitlines())
+        need(run["status"] == "aborted" and run["reason"] == "ordinary_quarantined"
+             and 0 < n < run["measurementTarget"] == 40 and fault["fault"] == "None"
+             and fault["completedSteps"] == fault["observedSteps"] == str(n)
+             and fault["pendingGas"] == "False" and fault["localTask"] == "Faulted"
+             and all(fault[k] == "True" for k in ("settled", "paused", "reentryBlocked", "saveEntryRejected"))
+             and "GuardedPortBlock: uncertified stored block energy" in read(r / "failure.txt"),
+             "expected contained energy rejection")
     trace = obj(r / "evidence.json")
     samples = trace["samples"]
     need(len(samples) == trace["completedSolves"] == n, "completed prefix")
@@ -46,7 +57,10 @@ def inspect(root):
         components = [0, 0, 1, 1] if split else [0]*4
         t = top[i]
         need(all(int(x["cycle"]) == i and int(x["gameTick"]) == clocks[i] for x in (t, fans[i], vents[i]))
-             and float(fans[i]["sampledSpeed"]) == float(fans[i]["spinFraction"]) == 0
+             and all(finite(fans[i][k], k) == 0 for k in
+                     ("commandPercent", "sampledSpeed", "spinFraction", "fanHeadPa", "fanWatts"))
+             and vents[i]["commandOpen"] == "0" and float(vents[i]["ventWindMps"]) == 0
+             and vents[i]["portCells"] == vents[i]["bathroomCells"] == "15"
              and vents[i]["actualOpen"] == t["doorOpen"] == "0" and t["grilleOpen"] == "1"
              and int(t["ductConnected"]) == int(not split) and int(t["ductNodes"]) == 42-split
              and int(t["ductComponents"]) == 1+split
@@ -63,12 +77,24 @@ def inspect(root):
             need(a["components"] == components and a["counts"] == ([2, 2] if split else [4])
                  and a["order"] == [0, 1, 2, 3], "packed response")
             refs.append(inspect_terminal(r, s, by_flow, closed=True))
+    for ref in refs:
+        need(len(ref["projectedDuctGroups"]) == 3
+             and len(ref["projectedCoarseGroups"]) == len(ref["groups"]["coarseGroupCells"])
+             and all(abs(v) <= PROJECTED_LIMIT for v in
+                     ref["projectedDuctGroups"] + ref["projectedCoarseGroups"]), "projected residual")
     metrics = [max(abs(finite(x[k], k)) for x in tr for k in ("minGaugePa", "maxGaugePa")),
                max(finite(x["maxWindMps"], "wind") for x in tr),
                min(finite(x["minTempC"], "temperature") for x in tr),
                max(finite(x["maxTempC"], "temperature") for x in tr),
                max(abs(v) for _, v in by_flow.values())]
-    return dict(disposition="HOLD_ENERGY_REJECTION", completed=n, assembly=run["assemblyMvid"],
+    if complete:
+        need(clocks[-1] == run["endTick"] and all(a < b for a, b in zip(clocks, clocks[1:])),
+             "full measurement window")
+    cap, wind, low, high, flow = LIMITS["R08"]
+    physical = (metrics[0] <= cap and metrics[1] <= wind and metrics[2] >= low
+                and metrics[3] <= high and metrics[4] <= flow)
+    return dict(disposition="COMPLETED_REPLAY" if complete else "HOLD_ENERGY_REJECTION",
+                physicalScreenPass=complete and physical, completed=n, assembly=run["assemblyMvid"],
                 prefixMetrics=metrics, prefixLimits=LIMITS["R08"], references=refs,
                 prefixReferencePass=bool(refs) and all(0 <= x["independentReference"][k] <= limit
                     for x in refs for k, limit in REFERENCE_LIMITS.items()))
@@ -81,4 +107,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     report = inspect(args.root)
     args.output.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf8")
-    print(report["disposition"], report["completed"], report["prefixMetrics"], report["prefixReferencePass"])
+    print(report["disposition"], report["completed"], report["prefixMetrics"], report["prefixReferencePass"], report["physicalScreenPass"])

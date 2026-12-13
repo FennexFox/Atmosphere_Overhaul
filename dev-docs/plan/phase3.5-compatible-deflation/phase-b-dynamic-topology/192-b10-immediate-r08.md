@@ -21,6 +21,6 @@ python Tests/RuntimeRegression/inspect_b10_immediate_r08.py $root --output "$roo
 
 The inspector validates the quarantined prefix only. The launcher correctly rejected incomplete execution. NativeDuctPreparation and existing layout checks ran before launch. The new R08-specific synthetic test was completed after launch. Its initial harness incorrectly reused a live preparation and compared compact flows in native order. After consuming each lease and projecting/expanding through the layout, the test passed stale rejection and split/rejoined mappings with permuted order. Python discovery ran 1012 tests with two skips.
 
-## Next decision
+## Replay proposal (authorized and executed in [193](193-b10-immediate-r08-energy.md))
 
 Approve one fresh isolated diagnostic replay on the same 40-cycle target. Keep 40 Q working, 4 Q Record and the stored-energy guard unchanged. The post-run build adds failure-only export of the existing detached operands with cycle, window, preparation, epoch and components in b10-port-block-rejected-NNNN.csv. It compiled and passed managed checks. Native export is unverified. On recurrence, stop and independently evaluate the represented energy change from exact binary operands. If it completes, verify recovery and preserve the unexplained original failure. Do not launch repeated trials to seek a pass.

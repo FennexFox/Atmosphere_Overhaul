@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0061 · 2026-12-13**
+**Live snapshot · B10-0062 · 2026-12-13**
 
 Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -24,7 +24,7 @@ Branch `feat/phase35-production-admission`. The five bounded screen dispositions
 ## Open work by dependency
 
 - **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) verified direct first-cycle correction with unchanged working and Record guards. No live epoch change or nonzero species transfer observed.
-- **Next decision.** [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) R08 HOLD. Split succeeded at 11. Stored block energy rejection at solve 14 stopped the run before reconnection. The authorized launch is spent. Seek one fresh diagnostic replay with failure-only operand export. No change to guards. Preserve the original failed control.
+- **Next decision.** R08 HOLD. [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) completed split and rejoin with six passing references. The closed bathroom failed the 500 Pa screen and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) remains an unexplained rejection. Both launch budgets are spent. Request bounded topology credit only, retaining both exceptions and the failure witness for the next independently justified run.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 
