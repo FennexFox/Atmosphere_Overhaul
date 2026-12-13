@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0203 independent timing**
+**2026-12-14 · Phase B open · B10-0204 staged map fields**
 
 ## Current decision
 
-**How can one save confirm every map before feedback or disposal?**
-[279](phase-b-dynamic-topology/279-b10-queued-save.md) proves only a
-single isolated queued checkpoint. Inspect owner binding and publication
-failures before further client runs.
+**Will the staged per-map checks release exactly one verified file?**
+[306](phase-b-dynamic-topology/306-b10-staged-map-fields.md) binds
+checkpoint fields to the expected map and component. Three detached
+maps passed, including one inactive map. The live writer remains
+single-map. No user saves, activation, UI or shutdown changes.
 [305](phase-b-dynamic-topology/305-b10-ordinary-observers.md) found
 four early post-start misses and no further misses in unheld v5 after
 removing observer I/O. Retain [301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md)
@@ -33,10 +34,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect the staged save path against the linked RW1.7 failure suite.
-   Require agreement of the full owner set and bytes before any success
-   action. Stop on a mismatch and preserve previous saves. Keep user
-   saves, UI and shutdown untouched. No new payload without necessity.
+3. Run the single 0205 isolated R07Bridge capture in 306. Stop on
+   receipt mismatch. Preserve the multi-map and actual caller gaps.
 
 ## Gate snapshot
 

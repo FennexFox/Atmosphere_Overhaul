@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using System.Xml;
 using Verse;
 using AtmosphereOverhaul.Simulation;
 
@@ -125,7 +126,125 @@ partial class BoundaryTransfer
         throw new Exception("Expected save attempt rejection: " + label);
     }
 
-    enum QueuedSaveFault { None, Preflight, ChangedOwner, SkippedWrite, SkippedConsume, PublishThrow, FinalCheck, Inline, EnqueueThrow }
+    const string StagedComponent = "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent";
+
+    static XElement StagedMap(int id, string delivery, string history, string interval = null, string owner = StagedComponent)
+    {
+        var component = new XElement("li", new XAttribute("Class", owner),
+            new XElement("aoDuctDelivery", delivery), new XElement("aoDuctHistory", history));
+        if (interval != null) component.Add(new XElement("aoDuctInterval", interval));
+        return new XElement("li", new XElement("uniqueID", id),
+            new XElement("components", new XElement("li", new XAttribute("Class", "Unrelated.Component"),
+                new XElement("other", "untouched")), component));
+    }
+
+    static XDocument StagedDocument()
+    {
+        return new XDocument(new XElement("savegame", new XElement("game", new XElement("maps",
+            StagedMap(13, "shared-delivery", "shared-history", "interval-13"),
+            StagedMap(27, "shared-delivery", "shared-history")))));
+    }
+
+    static void VerifyStaged(XDocument document,
+        params (int Id, string Delivery, string History, string Interval)[] maps)
+    {
+        using (var stream = new MemoryStream())
+        {
+            document.Save(stream);
+            stream.Position = 0;
+            BoundedSaveAttempt.VerifyStaged(stream, maps);
+        }
+    }
+
+    static void RejectStaged(XDocument document, string label)
+    {
+        try { VerifyStaged(document, (13, "shared-delivery", "shared-history", "interval-13"),
+            (27, "shared-delivery", "shared-history", (string)null)); }
+        catch (InvalidOperationException) { return; }
+        throw new Exception("Expected staged save guard rejection: " + label);
+    }
+
+    static void StagedXmlGuards()
+    {
+        VerifyStaged(StagedDocument(), (13, "shared-delivery", "shared-history", "interval-13"),
+            (27, "shared-delivery", "shared-history", (string)null));
+
+        var absent = StagedDocument();
+        var second = absent.Descendants().Last(e => (string)e.Attribute("Class") == StagedComponent);
+        second.RemoveNodes();
+        VerifyStaged(absent, (13, "shared-delivery", "shared-history", "interval-13"), (27, null, null, null));
+        RejectStaged(absent, "missing required checkpoint");
+        second.Add(new XElement("aoDuctHistory", "unexpected"));
+        RejectSaveTransition(() => VerifyStaged(absent, (13, "shared-delivery", "shared-history", "interval-13"),
+            (27, null, null, null)), "unexpected inactive checkpoint");
+
+        var duplicateId = StagedDocument();
+        duplicateId.Descendants("uniqueID").Last().Value = "13";
+        RejectStaged(duplicateId, "duplicate map id");
+
+        var wrongMap = StagedDocument();
+        wrongMap.Descendants("uniqueID").First().Value = "14";
+        RejectStaged(wrongMap, "wrong map id");
+
+        var wrongOwner = StagedDocument();
+        wrongOwner.Descendants().First(e => (string)e.Attribute("Class") == StagedComponent)
+            .SetAttributeValue("Class", "Unrelated.Component");
+        RejectStaged(wrongOwner, "wrong component owner");
+
+        var nullOwner = StagedDocument();
+        nullOwner.Descendants().First(e => (string)e.Attribute("Class") == StagedComponent)
+            .SetAttributeValue("IsNull", "true");
+        RejectStaged(nullOwner, "null component owner");
+
+        var nested = StagedDocument();
+        var history = nested.Descendants("aoDuctHistory").First();
+        history.ReplaceWith(new XElement("nested", history));
+        RejectStaged(nested, "nested history tag");
+
+        var misplaced = StagedDocument();
+        var delivery = misplaced.Descendants("aoDuctDelivery").First();
+        delivery.Remove();
+        misplaced.Root.Add(delivery);
+        RejectStaged(misplaced, "misplaced delivery tag");
+
+        var duplicate = StagedDocument();
+        duplicate.Descendants("aoDuctHistory").First().AddAfterSelf(new XElement("aoDuctHistory", "shared-history"));
+        RejectStaged(duplicate, "duplicate history tag");
+
+        var unexpectedInterval = StagedDocument();
+        unexpectedInterval.Descendants().First(e => (string)e.Attribute("Class") == StagedComponent &&
+            e.Parent.Parent.Element("uniqueID").Value == "27").Add(new XElement("aoDuctInterval", "interval-27"));
+        RejectStaged(unexpectedInterval, "unexpected interval");
+
+        var missing = StagedDocument();
+        missing.Descendants("li").Where(e => e.Element("uniqueID")?.Value == "27").Single().Remove();
+        RejectStaged(missing, "missing map");
+
+        var extra = StagedDocument();
+        extra.Root.Element("game").Element("maps").Add(StagedMap(99, "extra", "extra"));
+        RejectStaged(extra, "extra map");
+
+        var badValue = StagedDocument();
+        badValue.Descendants("aoDuctDelivery").First().Value = "different";
+        RejectStaged(badValue, "snapshot value mismatch");
+
+        RejectMalformedStagedXml();
+        Console.WriteLine("PASS staged XML accepts exact per-map snapshots and rejects owner, path, cardinality, value and malformed XML faults");
+    }
+
+    static void RejectMalformedStagedXml()
+    {
+        try
+        {
+            using (var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("<savegame><game><maps>")))
+                BoundedSaveAttempt.VerifyStaged(stream, (13, "shared-delivery", "shared-history", "interval-13"),
+                    (27, "shared-delivery", "shared-history", (string)null));
+        }
+        catch (XmlException) { return; }
+        throw new Exception("Expected malformed staged XML rejection");
+    }
+
+    enum QueuedSaveFault { None, Preflight, ChangedOwner, SkippedWrite, SkippedConsume, ChangedAfterWrite, PublishThrow, FinalCheck, Inline, EnqueueThrow }
 
     static void SaveAttemptTransitions(string path)
     {
@@ -222,6 +341,7 @@ partial class BoundaryTransfer
                 }
                 finally { attempt.EndCall(); }
                 if(fault!=QueuedSaveFault.SkippedConsume)attempt.Consume(path);
+                if(fault==QueuedSaveFault.ChangedAfterWrite)ownerMatches=false;
             }
             void Publish()
             {
@@ -259,17 +379,88 @@ partial class BoundaryTransfer
 
         for(int route=0;route<effects.Length;route++)
         {
-            Queued(route,QueuedSaveFault.None,"validate,enqueue,validate,write,publish,validate,continue",1);
+            Queued(route,QueuedSaveFault.None,"validate,enqueue,validate,write,validate,publish,validate,continue",1);
             Queued(route,QueuedSaveFault.Preflight,"validate",0);
             Queued(route,QueuedSaveFault.ChangedOwner,"validate,enqueue,validate",0);
             Queued(route,QueuedSaveFault.SkippedWrite,"validate,enqueue,validate,write",0);
             Queued(route,QueuedSaveFault.SkippedConsume,"validate,enqueue,validate,write",1);
-            Queued(route,QueuedSaveFault.PublishThrow,"validate,enqueue,validate,write,publish",1);
-            Queued(route,QueuedSaveFault.FinalCheck,"validate,enqueue,validate,write,publish,validate",1);
+            Queued(route,QueuedSaveFault.ChangedAfterWrite,"validate,enqueue,validate,write,validate",1);
+            Queued(route,QueuedSaveFault.PublishThrow,"validate,enqueue,validate,write,validate,publish",1);
+            Queued(route,QueuedSaveFault.FinalCheck,"validate,enqueue,validate,write,validate,publish,validate",1);
             Queued(route,QueuedSaveFault.Inline,"validate,enqueue",0);
             Queued(route,QueuedSaveFault.EnqueueThrow,"validate,enqueue",0);
         }
         Need(Effects().SequenceEqual(new[]{1,1,1,1}),"each queued save continuation has exactly one effect");
+    }
+
+    static void CheckStagedPublication(string path)
+    {
+        var first = new object();
+        var second = new object();
+        var inactive = new object();
+        string Payload(int id)
+        {
+            var graph = Line();
+            graph.GasGiveCarry["probe"] = new[] { 0d, id / 32d, 0, 0 };
+            var ledger = new DuctDeliveries(id, 11, 5);
+            Need(ledger.Collect(id, graph, true), "staged map");
+            return ledger.Capture();
+        }
+        string a = Payload(13), b = Payload(27);
+        foreach (var fault in new[] { "none", "subset", "substitution", "misplaced", "swapped", "unexpected" })
+        {
+            var attempt = new BoundedSaveAttempt(path, (13, first, a, "history-a", "interval-13"),
+                (27, second, b, "history-b", null), (42, inactive, null, null, null));
+            Action queued = null;
+            int published = 0, effects = 0;
+            void Map(int id, string payload, string history, string interval)
+            {
+                Scribe.EnterNode("li");
+                Scribe.saver.WriteElement("uniqueID", id.ToString());
+                Scribe.EnterNode("components");
+                Scribe.EnterNode("li");
+                Scribe.saver.WriteAttribute("Class", StagedComponent);
+                Scribe_Values.Look(ref payload, "aoDuctDelivery");
+                Scribe_Values.Look(ref history, "aoDuctHistory");
+                Scribe_Values.Look(ref interval, "aoDuctInterval");
+                Scribe.ExitNode();
+                Scribe.ExitNode();
+                Scribe.ExitNode();
+            }
+            void Serialize()
+            {
+                Scribe.EnterNode("game");
+                Scribe.EnterNode("maps");
+                Map(13, fault == "swapped" ? b : a, "history-a", fault == "misplaced" ? null : "interval-13");
+                if (fault != "subset")
+                    Map(fault == "substitution" ? 28 : 27, fault == "swapped" ? a : b, "history-b",
+                        fault == "misplaced" ? "interval-13" : null);
+                Map(42, fault == "unexpected" ? a : null, null, null);
+                Scribe.ExitNode();
+                Scribe.ExitNode();
+                // Even all three successful callbacks must not authorize corrupted bytes.
+                attempt.Complete(13, first);
+                attempt.Complete(27, second);
+                attempt.Complete(42, inactive);
+            }
+            void Write()
+            {
+                try
+                {
+                    SafeSaver.Save(path, "savegame", attempt.Wrap(path, Serialize, () => { }), leaveOldFile: true);
+                    attempt.Published(path);
+                }
+                finally { attempt.EndCall(); }
+                string digest = attempt.ConsumeStaged(path);
+                Need(digest == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),
+                    "verified staged bytes");
+            }
+            attempt.Queue(action => queued = action, () => { }, Write, () => published++, () => effects++);
+            if (fault == "none") queued();
+            else RejectSaveTransition(queued, fault);
+            Need(published == (fault == "none" ? 1 : 0) && effects == published, "staged publication " + fault);
+            RejectSaveTransition(() => attempt.ConsumeStaged(path), "reused stage " + fault);
+        }
     }
 
     static void ExitCases()
@@ -278,6 +469,8 @@ partial class BoundaryTransfer
         try
         {
             string path = Path.Combine(dir, "probe.xml");
+            StagedXmlGuards();
+            CheckStagedPublication(Path.Combine(dir, "stage.xml"));
             SaveAttemptTransitions(path);
             var firstFailure = new ExitProbe(path);
             firstFailure.Attempt("invalid",ExitProbe.Fault.ComponentThrow);

@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Xml;
 using AtmosphereOverhaul.Debugging;
 using AtmosphereOverhaul.Simulation;
 using Verse;
@@ -251,7 +250,8 @@ namespace AtmosphereOverhaul.RimWorld
                 string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
                 string hash = null;
                 bool moved = false;
-                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this));
+                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
+                    checkpointHistory, partialCapture ? intervalSaved : null));
                 void Validate()
                 {
                     string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -264,7 +264,8 @@ namespace AtmosphereOverhaul.RimWorld
                         && path == Path.GetFullPath(GenFilePaths.FilePathForSavedGame(CheckpointName))
                         && File.ReadAllText(Path.Combine(root, "ao-regression.marker")).Trim() == "ao-regression-v1"
                         && File.Exists(Path.Combine(root, "result", "run.json"))
-                        && File.Exists(path) == moved && !File.Exists(stage), "checkpoint path or owner");
+                        && File.Exists(path) == moved && File.Exists(stage) == (hash != null && !moved),
+                        "checkpoint path or owner");
                     CheckDeliverySnapshot();
                 }
                 void Enqueue(Action guarded)
@@ -301,7 +302,6 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(hooks != null && hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication))
                 && hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication)),
                 "checkpoint publication guard missing");
-            string hash;
             checkpointStage = stage;
             checkpointAttempt = attempt;
             try { GameDataSaveLoader.SaveGame(CheckpointName); }
@@ -315,24 +315,7 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(Scribe.mode == LoadSaveMode.Inactive, "checkpoint serializer still active");
             CheckDeliverySnapshot();
             // SaveGame can log a failure without throwing. Verify the staged bytes.
-            using (var stream = File.OpenRead(stage))
-            using (var sha = SHA256.Create())
-            {
-                var entries = new System.Collections.Generic.List<(string,string)> {
-                    (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) };
-                if (partialCapture) entries.Add((IntervalTag, intervalSaved));
-                foreach (var entry in entries)
-                {
-                    stream.Position = 0;
-                    using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
-                        B07bNeed(xml.ReadToFollowing(entry.Item1) && xml.ReadElementContentAsString() == entry.Item2
-                            && !xml.IsStartElement(entry.Item1) && !xml.ReadToFollowing(entry.Item1), "saved " + entry.Item1);
-                }
-                stream.Position = 0;
-                hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-            }
-            attempt.Consume(stage);
-            return hash;
+            return attempt.ConsumeStaged(stage);
         }
 
         private void RestoreDeliveryCheckpoint(string root)

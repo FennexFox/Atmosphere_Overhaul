@@ -1,6 +1,9 @@
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Xml;
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -15,6 +18,7 @@ namespace AtmosphereOverhaul.Simulation
             Publishing, Finished, Failed
         }
         private readonly Dictionary<int, object> pending = new Dictionary<int, object>();
+        private readonly (int Id, string Delivery, string History, string Interval)[] snapshots;
         private readonly string path;
         private readonly int thread = Environment.CurrentManagedThreadId;
         private Stage stage;
@@ -29,6 +33,14 @@ namespace AtmosphereOverhaul.Simulation
                 foreach (var other in pending.Values) Require(!ReferenceEquals(map.Owner, other));
                 pending.Add(map.Id, map.Owner);
             }
+        }
+
+        // Freeze owner and payload expectations together before enqueue.
+        internal BoundedSaveAttempt(string path,
+            params (int Id, object Owner, string Delivery, string History, string Interval)[] maps)
+            : this(path, Array.ConvertAll(maps, map => (map.Id, map.Owner)))
+        {
+            snapshots = Array.ConvertAll(maps, map => (map.Id, map.Delivery, map.History, map.Interval));
         }
 
         private void Require(bool valid)
@@ -60,6 +72,8 @@ namespace AtmosphereOverhaul.Simulation
                         Require(stage == Stage.Dispatching);
                         stage = Stage.Authorized;
                         write();
+                        Require(stage == Stage.Consumed);
+                        validate();
                         Require(stage == Stage.Consumed);
                         stage = Stage.Publishing;
                         publish();
@@ -134,10 +148,116 @@ namespace AtmosphereOverhaul.Simulation
                 ? Stage.Returned : Stage.Failed;
         }
 
+        internal string ConsumeStaged(string target)
+        {
+            Require(stage == Stage.Returned && target == path && snapshots != null);
+            try
+            {
+                using (var stream = File.OpenRead(target))
+                {
+                    VerifyStaged(stream, snapshots);
+                    stream.Position = 0;
+                    string digest = Convert.ToHexString(SHA256.HashData(stream));
+                    stage = Stage.Consumed;
+                    return digest;
+                }
+            }
+            catch
+            {
+                stage = Stage.Failed;
+                throw;
+            }
+        }
+
+        // Deep serialization can succeed yet put a value on the wrong map.
+        // Check the actual RW1.7 envelope in one pass before publishing the stage.
+        internal static void VerifyStaged(Stream input,
+            params (int Id, string Delivery, string History, string Interval)[] maps)
+        {
+            const string owner = "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent";
+            void Check(bool ok)
+            {
+                if (!ok) throw new InvalidOperationException("Invalid staged atmosphere map or payload.");
+            }
+            var remaining = new Dictionary<string, (string Delivery, string History, string Interval)>();
+            Check(maps != null && maps.Length > 0);
+            foreach (var map in maps)
+            {
+                string key = map.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // A participating map without a checkpoint still owes an owner receipt.
+                bool absent = map.Delivery == null && map.History == null && map.Interval == null;
+                Check(map.Id >= 0 && !remaining.ContainsKey(key) && (absent ||
+                    !string.IsNullOrEmpty(map.Delivery) && !string.IsNullOrEmpty(map.History) && map.Interval != ""));
+                remaining.Add(key, (map.Delivery, map.History, map.Interval));
+            }
+
+            bool game = false, list = false, components = false, component = false;
+            bool sawGame = false, sawList = false, sawComponents = false, sawOwner = false;
+            string id = null, delivery = null, history = null, interval = null;
+            using (var xml = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+            {
+                string Value()
+                {
+                    Check(!xml.HasAttributes && !xml.IsEmptyElement);
+                    string text = xml.ReadString();
+                    Check(xml.NodeType == XmlNodeType.EndElement && text.Length > 0);
+                    return text;
+                }
+                while (xml.Read())
+                {
+                    int depth = xml.Depth;
+                    if (xml.NodeType == XmlNodeType.EndElement && depth == 3 && list)
+                    {
+                        Check(id != null && sawOwner && remaining.TryGetValue(id, out var expected)
+                            && delivery == expected.Delivery && history == expected.History && interval == expected.Interval);
+                        remaining.Remove(id);
+                    }
+                    if (xml.NodeType != XmlNodeType.Element) continue;
+                    string name = xml.Name;
+                    if (depth == 0) Check(name == "savegame" && !xml.HasAttributes);
+                    if (depth == 1)
+                    {
+                        game = name == "game";
+                        if (game) { Check(!sawGame && !xml.HasAttributes); sawGame = true; }
+                    }
+                    if (depth == 2)
+                    {
+                        list = game && name == "maps";
+                        if (list) { Check(!sawList && !xml.HasAttributes); sawList = true; }
+                    }
+                    if (depth == 3 && list)
+                    {
+                        Check(name == "li" && !xml.IsEmptyElement && !xml.HasAttributes);
+                        id = delivery = history = interval = null;
+                        sawComponents = sawOwner = false;
+                    }
+                    if (depth == 4)
+                    {
+                        components = list && name == "components";
+                        if (components) { Check(!sawComponents && !xml.HasAttributes); sawComponents = true; }
+                        if (list && name == "uniqueID") { Check(id == null); id = Value(); }
+                    }
+                    if (depth == 5)
+                    {
+                        component = components && name == "li" && xml.GetAttribute("Class") == owner;
+                        if (component) { Check(!sawOwner && xml.AttributeCount == 1); sawOwner = true; }
+                    }
+                    if (name == "aoDuctDelivery" || name == "aoDuctHistory" || name == "aoDuctInterval")
+                    {
+                        Check(depth == 6 && component);
+                        if (name == "aoDuctDelivery") { Check(delivery == null); delivery = Value(); }
+                        else if (name == "aoDuctHistory") { Check(history == null); history = Value(); }
+                        else { Check(interval == null); interval = Value(); }
+                    }
+                }
+            }
+            Check(remaining.Count == 0);
+        }
+
         // Only after the caller also verifies the staged bytes.
         internal void Consume(string target)
         {
-            Require(stage == Stage.Returned && target == path);
+            Require(stage == Stage.Returned && target == path && snapshots == null);
             stage = Stage.Consumed;
         }
     }
