@@ -41,7 +41,7 @@ def verify(scenario, flows, samples, immediate=False):
         s = samples[c-1]
         need((s.get('numericalSchedule') == 'ImmediateGmres') == immediate, 'immediate sample identity')
         if immediate:
-            need(g == 0 and
+            need(g == 0 and "portFloorMask" not in s and
                  all(type(s.get(k)) is int and s[k] >= 0 for k in
                      ('factorBuilds','krylovSteps','fullProducts','gridSolves','projectionProducts')) and
                  s['projectionProducts'] == 0 and
@@ -95,7 +95,7 @@ def inspect(root):
     scenario, flows = rows(result/'scenario.csv'), rows(result/'flows.csv')
     immediate = launch.get('b10Schedule') == 'ImmediateGmres'
     need(launch.get('b10Schedule') == run.get('b10Schedule') and
-         (not immediate or launch['ductPressurePa'] == 20), 'schedule identity')
+         (not immediate or launch['ductPressurePa'] == 20 or (accounting and not launch.get('b10ImmediateFault'))), 'schedule identity')
     report, by_cycle = verify(scenario, flows, evidence['samples'], immediate)
     if immediate:
         report['numericalSchedule'] = 'ImmediateGmres'

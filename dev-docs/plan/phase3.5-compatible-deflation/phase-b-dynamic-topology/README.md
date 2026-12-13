@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Did strict open Immediate pass both seeds? | [211](211-b10-open-passive.md) | Native 200/200, 20/20 recheck and pending R01 scope |
 | Why did the high-pressure minimum change with pacing? | [210](210-b10-wall-history.md) | Stored temperatures, delayed wall air and thermal sources |
 | Did passive port retention resolve the rejection? | [209](209-b10-passive-store.md) | Matched nominal R10, R02 and retained strict controls |
 | What happened at the same six-tick cadence? | [208](208-b10-matched-r10.md) | High-pressure trajectory and smoke transfer, nominal stored-energy rejection |

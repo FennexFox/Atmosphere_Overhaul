@@ -436,10 +436,12 @@ namespace AtmosphereOverhaul.RimWorld
                 && autoFixture != null && autoFixture.Name == "C" && autoFixture.LobePressureDifferencePa == 200
                 && (autoFixture.DuctPressurePa == 200 || autoFixture.DuctPressurePa == 4000)
                 && !tracer && !b05.IsAffine && warmup == 0 && measure == 40), "invalid matched R10 arm");
-            bool immediateAccounting=immediate && (directNoCoarseLow || directR01 || matched) && immediateFault=="";
+            bool openNominal=directNoCoarse && immediate && ordinaryAccounting && immediateFault=="" &&
+                autoFixture.DuctPressurePa==200 && autoFixture.LobePressureDifferencePa==200;
+            bool immediateAccounting=immediate && (directNoCoarseLow || openNominal || directR01 || matched) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || directR02 || immediateVent || immediateSplit || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || openNominal || directR02 || immediateVent || immediateSplit || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -702,7 +704,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!B10OrdinaryFaultOwned || ordinaryCycleFailure == null || !B07bWorkersSettled) return;
             var failure = ordinaryCycleFailure;
             var r = regressionRun;
-            if(b10JetCandidate || (b10Immediate && b10FanCandidate) || b10MatchedR10)
+            if(b10JetCandidate || b10Immediate)
             {
                 try { B10WriteBlockWitness(r.Directory,failure,r.Window.MeasuredCompleted+1); }
                 catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] block witness export failed: "+ex); }

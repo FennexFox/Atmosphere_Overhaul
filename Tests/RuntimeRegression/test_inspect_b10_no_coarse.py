@@ -30,7 +30,7 @@ class NoCoarseWitnessTests(unittest.TestCase):
         verify(a,b,c,True)
         with self.assertRaises(ValueError): verify(a,b,c)
         for field,value in [('sweeps',24),('factorBuilds',0),('krylovSteps',37),
-                            ('gridSolves',None),('projectionProducts',1),('numericalSchedule','ExistingMap')]:
+                            ('gridSolves',None),('projectionProducts',1),('portFloorMask',0),('numericalSchedule','ExistingMap')]:
             with self.assertRaises(ValueError): verify(a,b,[dict(c[0],**{field:value})]+c[1:],True)
 
     def test_record_join(self):
