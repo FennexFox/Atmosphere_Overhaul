@@ -20,7 +20,22 @@ Solves 1, 10, 11, 30, 31 and 40 passed independent sparse and projected group ch
 
 Only the unported 15-cell bathroom exceeded 500 Pa, at solves 36–40. Its minimum fell from -100 Pa at arm through -496.03 at 35. The last sparse reference reached 531.738249 Pa absolute versus 531.738281 stored. This confirms the excursion on the supplied equations without establishing the cause of their inputs. The three ported regions peaked at 227.461 Pa absolute. Global peak wind 0.06413 m/s, temperatures 18.9766–21.1448 C and peak absolute flow 2.05966 Q passed. Prior [FanLong drift](90-b08-paced-fanlong-admission.md) provides context only.
 
-**Proposed owner disposition.** Credit bounded topology and synchronized transport coverage. Retain the original physical FAIL for source accounting and the rejection as an execution HOLD before admission. Keep operand capture for the next independently justified run. Another ordinary replay cannot reconstruct the lost operands. A paced control would change elapsed game time and cannot resolve that failure either. No change to guards, Choke, default solver or production scope.
+**Owner approved this limited disposition on 2026-12-13 (B10-0063).** Credit bounded topology and synchronized transport coverage. Retain the original physical FAIL for source accounting and the rejection as an execution HOLD before admission. Keep operand capture for the next independently justified run. Another ordinary replay cannot reconstruct the lost operands. A paced control would change elapsed game time and cannot resolve that failure either. No change to guards, Choke, default solver or production scope.
+
+## B10-0063 offline pressure accounting
+
+At 1/10/11/30/31/40 the same 15 active bathroom rows have no port, external face conductance or beta term. Internal faces cancel in the sum. For uniform storage alpha, mean pressure change in Pa equals the sum of RHS plus the diagonal rounding correction minus the projected row residual, scaled by 12/(15 alpha). The correction uses the exact face sum plus alpha minus the stored binary32 diagonal, multiplied by terminal pressure per row.
+
+| Solve | Mean change Pa | RHS Pa | Diagonal Pa |
+| ---: | ---: | ---: | ---: |
+| 1 | -1.31425 | -1.29080 | -0.02345 |
+| 10 | -11.56917 | -11.51535 | -0.05382 |
+| 11 | -11.46743 | -11.41096 | -0.05647 |
+| 30 | -6.99396 | -6.88837 | -0.10561 |
+| 31 | -6.96841 | -6.86117 | -0.10722 |
+| 40 | -9.34126 | -9.21817 | -0.12308 |
+
+Absolute residual contribution stayed below 0.000012 Pa. At 40 the entering mean was already -522.382 Pa. Forcing dominates these six individual steps. The exports lack separate thermal inputs and rows for the first crossing at 36. Do not extrapolate an integrated source ledger or infer a physical cause. The same inspector checked the three original prefix snapshots. Local negative controls changing an exterior face, beta and RHS independently failed the respective checks. No new build or launch.
 
 ## Reproduction
 

@@ -1,11 +1,40 @@
 """Audit one R08 execution without resolving prior failures."""
 import argparse
 import json
+import math
 from pathlib import Path
 
+import numpy as np
+
 from inspect_b04_candidate import LIMITS
-from inspect_b10_immediate_vent import (SAVE, PORTS, REGIONS, finite, inspect_terminal,
+from inspect_b10_immediate_vent import (BATH, SAVE, PORTS, REGIONS, finite, inspect_terminal,
                                         need, obj, read, rows, PROJECTED_LIMIT, REFERENCE_LIMITS)
+
+
+def bathroom_balance(a, projected):
+    """Sum the sealed rows in Pa, preserving the production float32 diagonal."""
+    cells = sorted(BATH)
+    w = a["width"]
+    need(set(a["coarseGroups"][4]) == BATH and not BATH.intersection(a["portCells"]),
+         "unported bathroom")
+    alpha = a["alpha"][cells[0]]
+    need(alpha > 0 and all(a["mask"][c] and a["alpha"][c] == alpha and a["beta"][c] == 0
+                           for c in cells), "uniform bathroom storage")
+    rounding = []
+    for c in cells:
+        faces = (a["x"][c-1], a["x"][c], a["z"][c-w], a["z"][c])
+        need(all(f == 0 or c+j in BATH for j, f in zip((-1, 1, -w, w), faces)),
+             "bathroom boundary flux")
+        diagonal = sum(map(np.float32, (*faces, alpha)), np.float32(0))
+        rounding.append((math.fsum((*faces, alpha)) - float(diagonal)) * a["pressure"][c])
+    scale = a["paPerUnit"] / (len(cells) * alpha)
+    delta = scale * alpha * math.fsum(a["pressure"][c] - a["pn"][c] for c in cells)
+    forcing = scale * math.fsum(a["rhs"][c] for c in cells)
+    correction = scale * math.fsum(rounding)
+    residual = scale * projected
+    need(math.isclose(delta, forcing + correction - residual, abs_tol=1e-8),
+         "bathroom aggregate identity")
+    return dict(deltaPa=delta, rhsPa=forcing, diagonalPa=correction, residualPa=residual)
 
 
 def inspect(root):
@@ -76,7 +105,9 @@ def inspect(root):
             a = obj(r / f"b10-direct-terminal-{i:04d}.json")
             need(a["components"] == components and a["counts"] == ([2, 2] if split else [4])
                  and a["order"] == [0, 1, 2, 3], "packed response")
-            refs.append(inspect_terminal(r, s, by_flow, closed=True))
+            ref = inspect_terminal(r, s, by_flow, closed=True)
+            ref["bathroom"] = bathroom_balance(a, ref["projectedCoarseGroups"][4])
+            refs.append(ref)
     for ref in refs:
         need(len(ref["projectedDuctGroups"]) == 3
              and len(ref["projectedCoarseGroups"]) == len(ref["groups"]["coarseGroupCells"])

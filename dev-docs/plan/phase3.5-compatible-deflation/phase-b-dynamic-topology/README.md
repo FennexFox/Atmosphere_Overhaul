@@ -6,7 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Does Immediate survive a duct split and rejoin? | [192](192-b10-immediate-r08.md) | [193](193-b10-immediate-r08-energy.md) completed rejoin, bathroom screen failed, prior rejection unresolved |
+| Does Immediate survive a duct split and rejoin? | [192](192-b10-immediate-r08.md) | [193](193-b10-immediate-r08-energy.md) bounded topology and synchronized flow accepted, bathroom FAIL and energy HOLD retained |
 | Does Immediate track the vent opening and reclosure? | [191](191-b10-immediate-vent.md) | Changed faces, partition, flow, independent references and screen |
 | Can Immediate run both passive v1 layouts? | [190](190-b10-immediate-r02-entry.md) | Both completed. [189](189-b10-immediate-r02-native.md) preserves B2 and original B rejection |
 | What does Immediate cost per guarded solve? | [188](188-b10-immediate-cost.md) | Paired R01 cost and integration dependencies |
