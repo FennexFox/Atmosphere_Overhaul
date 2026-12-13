@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0172 settled issuer**
+**2026-12-14 · Phase B open · B10-0173 live grille**
 
 ## Current decision
 
-**Can an ordinary command change while the bounded worker owns the
-old step, preserving its actual receiver and the next command?**
-[283](phase-b-dynamic-topology/283-b10-settled-issuer.md) derives fixed
-profiles from live inputs. [282](phase-b-dynamic-topology/282-b10-inflight-delivery.md)
-checked a detached receiver after publication. The live join is open.
+**Can a settled bounded map repay an old delivery at the original
+cell when the species is idle and capacity returns?**
+[284](phase-b-dynamic-topology/284-b10-inflight-grille.md) verified
+live command changes and retained 4.50495684 smoke units at 2355.
+The current idle mover skips even payable carries.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. On isolated R07Bridge, distinguish launch inputs from later live
-   commands. Require the original receiver through sync and the new
-   command on the next launch. No timing, save or support changes.
+3. Preserve the Legacy idle control. Verify repayment after a safe
+   drain and before another snapshot, including blocked cells, old
+   receivers, pending handles, saturation and fractional residue.
+   Do not require a new donor or change save or timing policy.
 
 ## Gate snapshot
 
