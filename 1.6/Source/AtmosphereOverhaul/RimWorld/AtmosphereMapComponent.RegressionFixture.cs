@@ -807,6 +807,8 @@ namespace AtmosphereOverhaul.RimWorld
                     if (!ductTopologyDirty) throw new InvalidOperationException("Duct edit did not invalidate topology.");
                     fixtureDuctConnected = connected;
                     RefreshCachedMapDataUnsafe(); RebuildDuctNetwork(); engine.EnsureAirMoverConnectivity();
+                    if (b10Immediate && (ReferenceEquals(fixtureFanNetwork, ductNetwork) || ductTopologyDirty))
+                        throw new InvalidOperationException("Immediate duct transition retained a stale network.");
                     fixtureFanNetwork = ductNetwork;
                 }
                 fixtureGrilleOpen = grille;

@@ -356,8 +356,21 @@ namespace AtmosphereOverhaul.Simulation
                 Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
                 var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
                 var captured=captureWindows?Detach(input):null;
-                var solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
-                    affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
+                GuardedPortBlock.Result solved;
+                try
+                {
+                    solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
+                        affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
+                }
+                catch(InvalidOperationException ex) when(ex.Data[GuardedPortBlock.BlockEnergyWitnessKey] is GuardedPortBlock.BlockEnergyWitness)
+                {
+                    var witness=(GuardedPortBlock.BlockEnergyWitness)ex.Data[GuardedPortBlock.BlockEnergyWitnessKey];
+                    witness.Window=result.Windows.Count+1;
+                    witness.Generation=t.DuctPrepareSerial;
+                    witness.Epoch=lease.Version;
+                    witness.Components=t.GrilleComponents;
+                    throw;
+                }
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
                 for(int i=0;i<length;i++)

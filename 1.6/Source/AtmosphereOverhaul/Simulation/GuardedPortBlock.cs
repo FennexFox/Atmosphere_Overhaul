@@ -63,7 +63,9 @@ namespace AtmosphereOverhaul.Simulation
         // no diagnostic trial may publish or change the stored-energy rule.
         internal sealed class BlockEnergyWitness
         {
-            internal int Sweep, Width;
+            internal int Sweep, Width, Window;
+            internal long Generation, Epoch;
+            internal int[] Components;
             internal double[] RowResidualBefore, RowResidualTrial, RowScaleBefore, RowScaleTrial;
             internal int[] Ports;
             internal double[][] Rows;
@@ -870,7 +872,7 @@ namespace AtmosphereOverhaul.Simulation
                             // These detached solver operands are never changed after
                             // throwing. Capture only on rejection, not each sweep.
                             rejection.Data[BlockEnergyWitnessKey]=new BlockEnergyWitness {
-                                Sweep=sweep, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
+                                Sweep=sweep, Width=a.Width, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
                                 After=frame.After, Neighbours=frame.Neighbours, F0=a.F0, Y=a.Y,
                                 Lower=e.Lo, Upper=e.Hi
                             };

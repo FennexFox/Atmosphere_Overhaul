@@ -1,0 +1,84 @@
+"""Audit the quarantined R08 prefix. Never certify full recovery from a partial run."""
+import argparse
+import json
+from pathlib import Path
+
+from inspect_b04_candidate import LIMITS
+from inspect_b10_immediate_vent import (SAVE, PORTS, REGIONS, finite, inspect_terminal,
+                                        need, obj, read, rows, REFERENCE_LIMITS)
+
+
+def inspect(root):
+    r = root / "result"
+    launch, run = obj(root / "launcher.json"), obj(r / "run.json")
+    need(launch["baseSaveSha256"].upper() == SAVE and launch["fixture"] == "B"
+         and launch["geometryVersion"] == 4 and launch["b10CycleFault"] == "OrdinaryDirectFan"
+         and launch["b10Schedule"] == run["b10Schedule"] == "ImmediateGmres"
+         and launch["fanSchedule"] == launch["ventSchedule"] == launch["doorSchedule"] == "0:0"
+         and launch["ductSchedule"] == "0:1,10:0,30:1" and launch["grilleSchedule"] == "0:1"
+         and launch["assemblyMvid"] == run["assemblyMvid"], "R08 identity")
+    fault = dict(line.split("=", 1) for line in read(r / "b10-ordinary-fault.txt").splitlines())
+    n = run["measurementCompleted"]
+    need(run["status"] == "aborted" and run["reason"] == "ordinary_quarantined"
+         and 0 < n < run["measurementTarget"] == 40 and fault["fault"] == "None"
+         and fault["completedSteps"] == fault["observedSteps"] == str(n)
+         and fault["pendingGas"] == "False" and fault["localTask"] == "Faulted"
+         and all(fault[k] == "True" for k in ("settled", "paused", "reentryBlocked", "saveEntryRejected"))
+         and "GuardedPortBlock: uncertified stored block energy" in read(r / "failure.txt"),
+         "expected contained energy rejection")
+    trace = obj(r / "evidence.json")
+    samples = trace["samples"]
+    need(len(samples) == trace["completedSolves"] == n, "completed prefix")
+    clocks = [run["armTick"]] + [s["gameTick"] for s in samples]
+    flows, tr = rows(r / "flows.csv"), rows(r / "trajectory.csv")
+    by_flow = {(int(x["cycle"]), int(x["z"])*250+int(x["x"])):
+               (int(x["gameTick"]), finite(x["standardVolumeFlow"], "flow")) for x in flows}
+    need(len(by_flow) == len(flows) == len(tr) == 4*(n+1) and
+         {(int(x["cycle"]), x["region"]) for x in tr} ==
+         {(i, name) for i in range(n+1) for name in REGIONS}, "flow and room coverage")
+    for x in tr + flows:
+        need(int(x["gameTick"]) == clocks[int(x["cycle"])], "synchronized clock")
+    top, fans, vents = (rows(r / name) for name in ("topology.csv", "fan.csv", "vent.csv"))
+    need(len(top) == len(fans) == len(vents) == n+1, "state coverage")
+    refs = []
+    for i, s in enumerate(samples, 1):
+        split = 11 <= i <= 30
+        components = [0, 0, 1, 1] if split else [0]*4
+        t = top[i]
+        need(all(int(x["cycle"]) == i and int(x["gameTick"]) == clocks[i] for x in (t, fans[i], vents[i]))
+             and float(fans[i]["sampledSpeed"]) == float(fans[i]["spinFraction"]) == 0
+             and vents[i]["actualOpen"] == t["doorOpen"] == "0" and t["grilleOpen"] == "1"
+             and int(t["ductConnected"]) == int(not split) and int(t["ductNodes"]) == 42-split
+             and int(t["ductComponents"]) == 1+split
+             and [int(t[p+"Component"]) for p in PORTS] == s["components"] == components, "network ownership")
+        need(s["cycle"] == s["generation"] == i and s["seedPolicy"] == "WorkingOnly"
+             and s["numericalSchedule"] == "ImmediateGmres" and s["sweeps"] == 7
+             and max(s["rawQ"], s["storedQ"]) <= 40 and max(s["rawPa"], s["storedPa"]) <= 2000
+             and [p["cell"] for p in s["ports"]] == list(PORTS.values()), "working state")
+        for p in s["ports"]:
+            need(p["exactQ"] == p["recordedQ"] == by_flow[i, p["cell"]][1]
+                 and abs(p["recordedQ"]) <= 4, "Record and synchronization")
+        if i in (1, 10, 11, 30, 31, 40):
+            a = obj(r / f"b10-direct-terminal-{i:04d}.json")
+            need(a["components"] == components and a["counts"] == ([2, 2] if split else [4])
+                 and a["order"] == [0, 1, 2, 3], "packed response")
+            refs.append(inspect_terminal(r, s, by_flow, closed=True))
+    metrics = [max(abs(finite(x[k], k)) for x in tr for k in ("minGaugePa", "maxGaugePa")),
+               max(finite(x["maxWindMps"], "wind") for x in tr),
+               min(finite(x["minTempC"], "temperature") for x in tr),
+               max(finite(x["maxTempC"], "temperature") for x in tr),
+               max(abs(v) for _, v in by_flow.values())]
+    return dict(disposition="HOLD_ENERGY_REJECTION", completed=n, assembly=run["assemblyMvid"],
+                prefixMetrics=metrics, prefixLimits=LIMITS["R08"], references=refs,
+                prefixReferencePass=bool(refs) and all(0 <= x["independentReference"][k] <= limit
+                    for x in refs for k, limit in REFERENCE_LIMITS.items()))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = inspect(args.root)
+    args.output.write_text(json.dumps(report, allow_nan=False, indent=2), encoding="utf8")
+    print(report["disposition"], report["completed"], report["prefixMetrics"], report["prefixReferencePass"])

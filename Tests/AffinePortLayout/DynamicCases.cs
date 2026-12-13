@@ -242,6 +242,75 @@ internal static partial class Cases
         Check(updates==6&&evaluations>0&&sawCorrectedPressure,"post-correction injected failure reached detached solve");
         Check(pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),"post-correction failure mutated caller seed");
     }
+    private static Response R08Response(bool split,int stamp)
+    {
+        int[] components=split?new[]{0,0,1,1}:new[]{0,0,0,0};
+        int[][] groups=split?new[]{new[]{0,1},new[]{2,3}}:new[]{new[]{0,1,2,3}};
+        int[] order=split?new[]{1,0,3,2}:new[]{2,0,3,1};
+        var y=new double[4,4];
+        for(int edge=0;edge<3;edge++)
+        {
+            if(split&&edge==1)continue;
+            y[edge,edge]+=1;y[edge+1,edge+1]+=1;y[edge,edge+1]-=1;y[edge+1,edge]-=1;
+        }
+        var packed=new double[split?8:16];var starts=new int[groups.Length];var counts=new int[groups.Length];var offsets=new int[groups.Length];
+        int cursor=0;
+        for(int c=0;c<groups.Length;c++)
+        {
+            var members=groups[c];starts[c]=cursor;counts[c]=members.Length;offsets[c]=cursor*members.Length;
+            var sorted=members.Select(g=>Array.IndexOf(order,g)).OrderBy(i=>i).Select(i=>order[i]).ToArray();
+            for(int i=0;i<sorted.Length;i++)for(int j=0;j<sorted.Length;j++)
+                packed[offsets[c]+i*sorted.Length+j]=y[sorted[i],sorted[j]];
+            cursor+=members.Length;
+        }
+        return new Response {AirStamp=stamp,PortIds=new[]{20,21,22,23},PortCells=new[]{6,7,8,11},
+            Components=components,Open=new[]{true,true,true,true},Order=order,Counts=counts,Starts=starts,Offsets=offsets,
+            Y=packed,F0=new double[4],PaPerUnit=1,FPerQ=1};
+    }
+    private static void ImmediateR08MappingAndStalePreparation()
+    {
+        var prep=new Preparation(R08Response(false,1));
+        var priorLease=prep.Lease;
+        var prior=Grid(prep.Response,AffinePortLayout.Build(prep.Response,25),true);
+        prior.Sweeps=24;prior.JacobiWeight=1f;prior.PressureLimitPa=GuardedPortBlock.MaxPa;prior.FlowLimitQ=20;
+        for(int i=0;i<4;i++)prior.Pressure[prior.Ports[i]]=(i-1)*.25f;
+        prior.InitialFlow=AffinePortLayout.Build(prep.Response,25).ProjectFlows(NativeFlows(prep.Response,prior.Pressure));
+        var priorPressure=(float[])prior.Pressure.Clone();var priorFlow=(double[])prior.InitialFlow.Clone();
+        var staleTopology=new Topology {AirStamp=prep.Response.AirStamp,DuctPrepareSerial=priorLease.Generation,
+            GrilleComponents=(int[])prep.Response.Components.Clone(),GrilleOpen=(bool[])prep.Response.Open.Clone()};
+        int staleCallbacks=0;
+        prep.Consume();
+        var split=R08Response(true,2);prep.Publish(split);
+        Reject(()=>{
+            prep.Owner.RequireSolve(priorLease,prep.Graph,prep.Response);
+            DynamicGuardedSolve.RunImmediate(prior,staleTopology,u=>staleCallbacks++, (p,f)=>staleCallbacks++);
+        },"stale lease");
+        Check(staleCallbacks==0&&priorPressure.SequenceEqual(prior.Pressure)&&priorFlow.SequenceEqual(prior.InitialFlow),
+            "R08 stale preparation blocked Immediate without input mutation");
+
+        void VerifyMapped(Response response)
+        {
+            if(response!=prep.Response)prep.Publish(response);
+            var layout=AffinePortLayout.Build(response,25);
+            var a=Grid(response,layout,true);a.Sweeps=24;a.JacobiWeight=1f;
+            a.PressureLimitPa=GuardedPortBlock.MaxPa;a.FlowLimitQ=20;
+            for(int i=0;i<4;i++)a.Pressure[a.Ports[i]]=(i-1)*.25f;
+            a.InitialFlow=layout.ProjectFlows(NativeFlows(response,a.Pressure));
+            var original=(float[])a.Pressure.Clone();int callbacks=0,evaluations=0;
+            var topology=new Topology {AirStamp=response.AirStamp,DuctPrepareSerial=prep.Lease.Generation,
+                GrilleComponents=layout.Components,GrilleOpen=(bool[])response.Open.Clone()};
+            var result=DynamicGuardedSolve.RunImmediate(a,topology,u=>callbacks++,(p,f)=>{
+                evaluations++;var exact=layout.ProjectFlows(NativeFlows(response,p));Array.Copy(exact,f,exact.Length);
+            });
+            Check(callbacks==6&&evaluations>0&&result.Windows.Count==7,"R08 Immediate mapped solve ran");
+            Check(layout.ExpandFlows(result.Final.InitialFlow).SequenceEqual(NativeFlows(response,result.Final.Pressure)),
+                "R08 Immediate native grille flow mapping");
+            Check(original.SequenceEqual(a.Pressure),"R08 Immediate mapping mutated caller pressure");
+            prep.Require();prep.Consume();
+        }
+        VerifyMapped(split);
+        VerifyMapped(R08Response(false,3));
+    }
     private static void AdditionalBlockSupport()
     {
         var s=Fixture();var prep=new Preparation(s);var a=DynamicGrid(s,true,false);
@@ -531,6 +600,7 @@ internal static partial class Cases
     }
     private static void DynamicCases()
     {
+        ImmediateR08MappingAndStalePreparation();Console.WriteLine("B10 R08 Immediate split/reconnect mapping and stale lease PASS");
         DetachedFourPortSeedPolicy();Console.WriteLine("B10 detached four-port seed policy PASS");
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
         DynamicWindows(false,true);Console.WriteLine("D02 PASS");

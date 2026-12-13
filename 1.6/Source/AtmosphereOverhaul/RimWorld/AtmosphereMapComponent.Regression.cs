@@ -399,13 +399,15 @@ namespace AtmosphereOverhaul.RimWorld
             string r02Hash=autoFixture?.Name=="B2"
                 ? "EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C"
                 : "82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385";
-            bool immediateVent=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
-                !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:0" &&
-                B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
+            bool stoppedFan=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
+                !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:0";
+            bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
+            bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
+                B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
             bool immediateAccounting=immediate && (directNoCoarseLow || directR01) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || directR02 || immediateVent || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || directR02 || immediateVent || immediateSplit || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -442,12 +444,12 @@ namespace AtmosphereOverhaul.RimWorld
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
-                && (fanDirect ? ((B07bRequest("FAN_SCHEDULE") == "0:0,8:10,16:50,24:100,32:0" && B07bRequest("VENT_SCHEDULE") == "0:0")
+                && (fanDirect ? (immediateSplit || (B07bRequest("FAN_SCHEDULE") == "0:0,8:10,16:50,24:100,32:0" && B07bRequest("VENT_SCHEDULE") == "0:0")
                     || (B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0")
                     || (fanDirectLong && B07bRequest("VENT_SCHEDULE") == "0:0"))
                     : B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0")
                 && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
-                && B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1"
+                && B07bRequest("GRILLE_SCHEDULE") == "0:1" && (immediateSplit || B07bRequest("DUCT_SCHEDULE") == "0:1")
                 && regressionJacobiSweeps == 0 && B07bRequest("STIFFNESS_DIVISOR") == "0"
                 && !b03bLiveOwned && !regressionTemporalProbe && !temporalPatchManager.Active
                 && !temporalPatchManager.UseGlobalSubcycling, "unsupported replay request");
@@ -664,10 +666,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (!B10OrdinaryFaultOwned || ordinaryCycleFailure == null || !B07bWorkersSettled) return;
             var failure = ordinaryCycleFailure;
             var r = regressionRun;
-            if(b10JetCandidate)
+            if(b10JetCandidate || (b10Immediate && b10FanCandidate))
             {
-                try { B10WriteExtendedBlockWitness(r.Directory,failure); }
-                catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] extended block witness export failed: "+ex); }
+                try { B10WriteBlockWitness(r.Directory,failure,r.Window.MeasuredCompleted+1); }
+                catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] block witness export failed: "+ex); }
             }
             try
             {
@@ -714,21 +716,25 @@ namespace AtmosphereOverhaul.RimWorld
             FinishRegression(false, "ordinary_quarantined", true, failure, "ordinary_collection");
         }
 
-        private static void B10WriteExtendedBlockWitness(string directory,Exception failure)
+        private static void B10WriteBlockWitness(string directory,Exception failure,int cycle)
         {
             var w=failure.Data[GuardedPortBlock.BlockEnergyWitnessKey] as GuardedPortBlock.BlockEnergyWitness;
-            if(w==null || w.RowResidualBefore==null)return;
+            if(w==null)return;
+            bool extended=w.RowResidualBefore!=null;
             string Number(double v)=>v.ToString("R",CultureInfo.InvariantCulture);
             var lines=new List<string>();
-            lines.Add(string.Join(",",new[]{"ao.b10.extended-block.v1",Number(w.Width),Number(w.Sweep),
+            lines.Add(string.Join(",",new[]{extended?"ao.b10.extended-block.v1":"ao.b10.port-block.v1",Number(w.Width),Number(w.Sweep),
                 Number(w.Rows.Length),Number(w.Ports.Length),Number(w.Lower),Number(w.Upper)}));
             for(int i=0;i<w.Rows.Length;i++)
             {
                 var row=new List<string>{"row"}; foreach(double v in w.Rows[i])row.Add(Number(v));
                 row.Add(Number(w.Before[i]));row.Add(Number(w.After[i]));
                 for(int k=0;k<4;k++)row.Add(Number(w.Neighbours[i*4+k]));
-                row.Add(Number(w.RowResidualBefore[i]));row.Add(Number(w.RowResidualTrial[i]));
-                row.Add(Number(w.RowScaleBefore[i]));row.Add(Number(w.RowScaleTrial[i]));
+                if(extended)
+                {
+                    row.Add(Number(w.RowResidualBefore[i]));row.Add(Number(w.RowResidualTrial[i]));
+                    row.Add(Number(w.RowScaleBefore[i]));row.Add(Number(w.RowScaleTrial[i]));
+                }
                 lines.Add(string.Join(",",row));
             }
             for(int g=0;g<w.Ports.Length;g++)
@@ -737,7 +743,11 @@ namespace AtmosphereOverhaul.RimWorld
                 for(int h=0;h<w.Ports.Length;h++)row.Add(Number(w.Y[g,h]));
                 lines.Add(string.Join(",",row));
             }
-            File.WriteAllLines(Path.Combine(directory,"b10-extended-block-rejected.csv"),lines,Encoding.UTF8);
+            if(!extended && w.Components!=null)
+                lines.Add("operator,"+w.Generation+","+w.Window+","+w.Epoch+","+string.Join(",",w.Components));
+            string name=extended?"b10-extended-block-rejected.csv":
+                "b10-port-block-rejected-"+cycle.ToString("D4",CultureInfo.InvariantCulture)+".csv";
+            File.WriteAllLines(Path.Combine(directory,name),lines,Encoding.UTF8);
         }
 
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
@@ -1058,7 +1068,7 @@ namespace AtmosphereOverhaul.RimWorld
                     r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace {
                         DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1),
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
-                        ImmediateVent=r.Immediate && b10FanCandidate,
+                        ImmediateStoppedFan=r.Immediate && b10FanCandidate,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
                     };
 #if AO_B10_GMRES

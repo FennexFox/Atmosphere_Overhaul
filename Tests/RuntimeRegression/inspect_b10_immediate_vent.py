@@ -147,9 +147,9 @@ def validate_groups(direct: dict, is_open: bool) -> dict:
             "remainingAtmosphereCells": len(atmosphere)}
 
 
-def vent_faces(direct: dict, cycle: int) -> list[float]:
+def vent_faces(direct: dict, cycle: int, *, closed=False) -> list[float]:
     faces = [direct["x"][i] for i in (VENT_CELL - 1, VENT_CELL)]
-    active = vent_is_open(cycle)
+    active = not closed and vent_is_open(cycle)
     need(direct["mask"][VENT_CELL] == int(active), "vent active row")
     if active:
         need(all(0 < v <= 1 for v in faces), "open vent conductance")
@@ -160,15 +160,15 @@ def vent_faces(direct: dict, cycle: int) -> list[float]:
     return faces
 
 
-def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict) -> dict:
+def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict, *, closed=False) -> dict:
     cycle = sample.get("cycle")
     direct = obj(result / f"b10-direct-terminal-{cycle:04d}.json")
     need(direct.get("schema") == "ao.b10.direct-terminal.v1"
          and direct.get("solve") == cycle and direct.get("generation") == cycle
          and direct.get("width") == direct.get("height") == 250,
          "selected direct terminal identity")
-    topology = validate_groups(direct, vent_is_open(cycle))
-    topology["ventFaces"] = vent_faces(direct, cycle)
+    topology = validate_groups(direct, not closed and vent_is_open(cycle))
+    topology["ventFaces"] = vent_faces(direct, cycle, closed=closed)
     need(direct.get("portCells") == list(PORTS.values())
          and direct.get("open") == [1, 1, 1, 1]
          and not direct.get("nozzlePumps")
