@@ -34,17 +34,19 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void OptInBoundedMap(bool requireOpenFan=false)
+        private void OptInBoundedMap(bool requireOpenFan=false,bool stagedFan=false)
         {
             var kind=CurrentBoundedDomain();
-            if((requireOpenFan && kind!=AffineCycleAdmission.MapKind.FullFan) ||
+            if((requireOpenFan && stagedFan) ||
+                ((requireOpenFan || stagedFan) && kind!=AffineCycleAdmission.MapKind.FullFan) ||
                 kind==AffineCycleAdmission.MapKind.Off || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null ||
                 gasManager.B07bPendingTask!=null)
                 throw new InvalidOperationException("Bounded map requires one settled, supported graph.");
             boundedMapGraph=ductNetwork;
-            boundedMapKind=requireOpenFan ? AffineCycleAdmission.MapKind.OpenFan : kind;
+            boundedMapKind=stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
+                requireOpenFan ? AffineCycleAdmission.MapKind.OpenFan : kind;
         }
 
         private bool SelectBoundedMap(ref LocalAtmosphereEngine.AffineDispatch dispatch,
@@ -52,7 +54,7 @@ namespace AtmosphereOverhaul.RimWorld
             out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null)
         {
             bool openFan=boundedMapKind==AffineCycleAdmission.MapKind.OpenFan;
-            var domain=openFan ? AffineCycleAdmission.MapKind.FullFan : boundedMapKind;
+            var domain=openFan || boundedMapKind==AffineCycleAdmission.MapKind.StagedFan ? AffineCycleAdmission.MapKind.FullFan : boundedMapKind;
             if(!OrdinaryScheduler || boundedMapGraph!=ductNetwork ||
                 domain==AffineCycleAdmission.MapKind.Off || CurrentBoundedDomain()!=domain)
                 throw new InvalidOperationException("Bounded map ownership changed.");

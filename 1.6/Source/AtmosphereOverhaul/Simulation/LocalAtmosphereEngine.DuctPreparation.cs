@@ -49,6 +49,8 @@ namespace AtmosphereOverhaul.Simulation
                 AffineCycleAdmission.PoweredCommand powered=default,AffineBackend backend=AffineBackend.Existing,
                 AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off,int isolatedSeedPa=0)
             {
+                PreparationNeed(powered.Policy!=AffineCycleAdmission.PoweredPolicy.StagedFan ||
+                    mapOwner==AffineCycleAdmission.MapKind.StagedFan, "staged fan requires map ownership");
                 PreparationNeed(mapOwner==AffineCycleAdmission.MapKind.Off ||
                     (backend==AffineBackend.BoundedInterior &&
                     (mapOwner==AffineCycleAdmission.MapKind.PassivePair && !fanCandidate && !powered.Active ||

@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0137 bounded R01 audited**
+**2026-12-14 · Phase B open · B10-0140 staged fan preflight**
 
 ## Current decision
 
-**Can the ordinary bounded map sustain intermediate fan commands and recover?**
-[263](phase-b-dynamic-topology/263-b10-bounded-r01.md) verifies signed
-decay and selected scalar execution for the three isolated R01 starts.
-All retain physical HOLD and missed cadence. The prior short Immediate
-ramp and bounded endpoint coast do not test sustained 10% and 50% commands.
+**Can the map sustain intermediate fan commands and recover?**
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) binds
+the four targets to actual devices. Prior paced FanLong evidence and
+the independent coast do not verify this ordinary bounded path.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bind the four-open staged command to live device facts. Verify
-   selection and rejection offline. Register one unheld B v4 FanLong
-   budget before Native. Preserve the original paced controls and flags.
+3. Apply 264 once. Inspect references, joins and clocks or preserve
+   and classify the first rejection. No altered caps or automatic retry.
 
 ## Gate snapshot
 

@@ -419,7 +419,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (request.Direct && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null))
                 throw new InvalidOperationException("Independent selection conflicts with an affine protocol or coupled diagnostic session.");
             stage="registry";
-            decision=AssessAffineTopology(true,false,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId);
+            decision=AssessAffineTopology(true,false,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId,
+                mapOwner==AffineCycleAdmission.MapKind.StagedFan);
             // A fan request can never degrade to passive or inactive selection.
             // Until surviving identity transfer is certified, do not rebuild a live fan.
             if (request.Fan && request.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior &&
@@ -427,7 +428,7 @@ namespace AtmosphereOverhaul.RimWorld
                     (ductTopologyDirty && ductNetwork!=null && ductNetwork.Fans.Length>0)))
                 decision=new AffineCycleAdmission.TopologyDecision(true,true,
                     AffineCycleAdmission.Eligibility.UnsupportedTopology,AffineCycleAdmission.TopologyReason.UnsupportedPoweredLayout);
-            if(mapOwner==AffineCycleAdmission.MapKind.OpenFan &&
+            if((mapOwner==AffineCycleAdmission.MapKind.OpenFan || mapOwner==AffineCycleAdmission.MapKind.StagedFan) &&
                 !AffineCycleAdmission.MapFanCommand(mapOwner,decision.Powered))
                 throw new InvalidOperationException("Open fan requires four live open grilles.");
             observe?.Invoke(stage,decision);
@@ -441,7 +442,8 @@ namespace AtmosphereOverhaul.RimWorld
             // Rebuild/cache transfer precedes source consumption. Reject an unsettled graph.
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
             stage="graph";
-            decision=AssessAffineTopology(true,true,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId);
+            decision=AssessAffineTopology(true,true,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId,
+                mapOwner==AffineCycleAdmission.MapKind.StagedFan);
             observe?.Invoke(stage,decision);
             if (inactiveSelection)
             {
@@ -471,7 +473,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private AffineCycleAdmission.TopologyDecision AssessAffineTopology(bool optedIn,bool graphBuilt,
-            bool allowSky,bool allowFan,bool allowJet,bool powered,int? rampCycle,int? closeGrilleId=null)
+            bool allowSky,bool allowFan,bool allowJet,bool powered,int? rampCycle,int? closeGrilleId=null,bool stagedFan=false)
         {
             if (!optedIn)
                 return AffineCycleAdmission.AssessTopology(false,false,false,0,0,0,0,0,0,0,false,false,false);
@@ -503,7 +505,7 @@ namespace AtmosphereOverhaul.RimWorld
                         var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
                         poweredLayout=fans==1 && net.ComponentCount==1 && fan!=null &&
                             fan.parent.Spawned && fan.parent.Map==map && fan.parent.thingIDNumber==net.Fans[0].Id;
-                        if(poweredLayout && closeGrilleId.HasValue)
+                        if(poweredLayout && (stagedFan || closeGrilleId.HasValue))
                         {
                             var at=fan.parent.Position;
                             var dir=fan.parent.Rotation.FacingCell;
@@ -537,7 +539,7 @@ namespace AtmosphereOverhaul.RimWorld
                             allClosed &= opening==0f;
                             if(powered && g<4)
                             {
-                                if(closeGrilleId.HasValue)
+                                if(stagedFan || closeGrilleId.HasValue)
                                 {
                                     var port=comp.parent.Position;
                                     var duct=comp.DuctCell;
@@ -617,6 +619,9 @@ namespace AtmosphereOverhaul.RimWorld
             // Obstacle state and actual affine rows are verified again after preparation.
             var layout=powered && openMask!=0
                 ? new AffineCycleAdmission.PoweredLayout(fanId,grilleIds,openMask) : default;
+            if(stagedFan)
+                return AffineCycleAdmission.RestrictStagedFan(decision,grilles,openCommands,effectiveSpeed,
+                    powered && poweredLayout && !rampCycle.HasValue && !closeGrilleId.HasValue,layout);
             if(closeGrilleId.HasValue)
                 return AffineCycleAdmission.RestrictEndpointFan(decision,grilles,openCommands,effectiveSpeed,
                     powered && poweredLayout && !rampCycle.HasValue,layout,closeGrilleId.Value);
@@ -2914,7 +2919,8 @@ namespace AtmosphereOverhaul.RimWorld
             var current=AssessAffineTopology(true,true,dispatch.SkyCandidate,dispatch.FanCandidate,
                 dispatch.JetCandidate,dispatch.Powered.Active,dispatch.Powered.RampCycle,
                 dispatch.Powered.Policy==AffineCycleAdmission.PoweredPolicy.EndpointFan
-                    ? (int?)dispatch.Powered.CloseGrilleId : null);
+                    ? (int?)dispatch.Powered.CloseGrilleId : null,
+                dispatch.MapOwner==AffineCycleAdmission.MapKind.StagedFan);
             return current.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate &&
                 dispatch.Powered.Matches(current.Powered) && current.Reason==(dispatch.JetCandidate
                     ? AffineCycleAdmission.TopologyReason.JetCandidate : dispatch.FanCandidate

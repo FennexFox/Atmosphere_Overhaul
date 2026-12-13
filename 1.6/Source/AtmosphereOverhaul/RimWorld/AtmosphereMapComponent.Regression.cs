@@ -496,12 +496,13 @@ namespace AtmosphereOverhaul.RimWorld
             bool coast=boundedPower && CoastReplay && measure==150;
             B07bNeed(B07bRequest("B10_FRAME_CLOCK")!="Coast" || (coast && fanDirect),
                 "invalid coast replay");
+            bool stagedFan=boundedPower && fanDirectLong && measure==350 && StagedFanReplay;
             bool poweredFan=(immediate || boundedPower) && fanDirect && !directR02 && autoFixture.Partitioned &&
                 !ordinaryAccounting && immediateFault=="" &&
                 B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DUCT_SCHEDULE")=="0:1" &&
                 B07bRequest("B10_SPEED")=="" && B07bRequest("B10_PORT_FLOOR")!="1" &&
                 B07bRequest("B10_COMPLETED_MIST")!="1" &&
-                (coast || fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
+                (stagedFan || coast || fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
             string delivery = B07bRequest("B10_DELIVERY");
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
             B07bNeed(B07bRequest("B10_SAVE")=="" || (B07bRequest("B10_SAVE")=="Capture" &&
@@ -537,7 +538,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
             string mapOwner=B07bRequest("B10_MAP_OWNER");
-            B07bNeed(mapOwner=="" || (mapOwner=="PassivePair" && boundedMatched) ||
+            B07bNeed(mapOwner=="" || (stagedFan && poweredFan) || (mapOwner=="PassivePair" && boundedMatched) ||
                 (mapOwner=="FullFan" && delivery=="R07Bridge" && B07bRequest("B10_SAVE")==""),
                 "unsupported bounded map request");
             B07bNeed(!interiorMic || boundedR01 || boundedR02 || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
@@ -675,8 +676,9 @@ namespace AtmosphereOverhaul.RimWorld
                 // issuer. Detached seeds, split and coast remain separate.
                 if (mapOwner!="")
                 {
-                    OptInBoundedMap();
-                    B07bNeed(boundedMapKind==(boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
+                    OptInBoundedMap(stagedFan:stagedFan);
+                    B07bNeed(boundedMapKind==(stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
+                        boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
                         AffineCycleAdmission.MapKind.FullFan), "unexpected bounded map domain");
                 }
 #endif
@@ -1040,7 +1042,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool Coast;
+            internal bool Coast, StagedFan = false;
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
@@ -1108,6 +1110,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
                 run.Delivery = b10DeliveryMode;
                 run.MapOwner = boundedMapGraph==null ? "" : boundedMapKind.ToString();
+                run.StagedFan = boundedMapKind==AffineCycleAdmission.MapKind.StagedFan;
 #if AO_B10_INTERVAL
                 run.FrameClock = FrameClockRequest(run);
                 if (B07bRequest("B10_PAUSE") != "")
@@ -1368,18 +1371,18 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     r.LegacySamples = new List<string>();
                     r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace {
-                        DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || r.Coast || autoFixture.PassiveV1),
+                        DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || r.Coast || r.StagedFan || autoFixture.PassiveV1),
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
                         ImmediateStoppedFan=(r.Immediate || r.InteriorMic) && b10FanCandidate && !b10PoweredFan,
                         ImmediatePoweredFan=(r.Immediate || r.InteriorMic) && b10PoweredFan,
-                        Coast=r.Coast, ImmediateFanRamp=r.Immediate && b10FanRamp,
+                        Coast=r.Coast, StagedFan=r.StagedFan, ImmediateFanRamp=r.Immediate && b10FanRamp,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate, InteriorMic=r.InteriorMic,
                         MicTimingOnly=r.MicTimingOnly
                     };
 #if AO_B10_GMRES || AO_B10_INTERIOR
                     r.LegacyTrace.MeasureVentCost = (r.InteriorMic && (FixtureNoCoarse || r.MatchedR10 || b10R01SeedPa!=0 || autoFixture?.PassiveV1==true)) || autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
-                        autoFixture.Partitioned && (r.Window.MeasureTarget == 40 || r.Coast) &&
+                        autoFixture.Partitioned && (r.Window.MeasureTarget == 40 || r.Coast || r.StagedFan) &&
                         (r.Immediate || r.InteriorMic || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
                         ((r.InteriorMic && B10BathroomWitness) || (B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0"));
 #endif

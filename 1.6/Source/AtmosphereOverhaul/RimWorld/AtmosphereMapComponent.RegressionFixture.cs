@@ -25,6 +25,13 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
+        private bool StagedFanReplay => autoFixture?.Name=="B" && !autoFixture.IndependentLayout &&
+            B07bRequest("B10_MAP_OWNER")=="StagedFan" && B07bRequest("FAN_SCHEDULE")=="0:0,50:10,100:50,150:100,250:0" &&
+            B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_MIC_TIMING")=="" &&
+            B07bRequest("B10_FRAME_CLOCK")=="" && B07bRequest("B10_DELIVERY")=="" &&
+            B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DOOR_SCHEDULE")=="0:0" &&
+            B07bRequest("GRILLE_PORT")=="insideA" && B07bRequest("GRILLE_SCHEDULE")=="0:1" &&
+            B07bRequest("DUCT_SCHEDULE")=="0:1";
         private bool CoastReplay
         {
             get
@@ -332,12 +339,12 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!BoundedR01Replay && !BoundedR02Replay && !BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
-                    || warmup != 0 || measure != (CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
+                    || warmup != 0 || measure != (StagedFanReplay ? 350 : CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
                     || B07bRequest("B10_CYCLE_FAULT") != "OrdinaryDirectFan" || B07bRequest("B10_IMMEDIATE_FAULT") != ""
                     || (B07bRequest("B10_SPEED") != "" && !FasterVentClock) || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
                     || B07bRequest("B10_MATCHED_R10") != "" || B07bRequest("B07B_PACING") != "Off"
                     || B07bRequest("B07B_ACCOUNTING") != "Off" || B07bRequest("MATRIX_TRACE") != "0"
-                    || (!CoastReplay && !boundedSplitRequest && ((!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
+                    || (!CoastReplay && !StagedFanReplay && !boundedSplitRequest && ((!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
                         || B07bRequest("DOOR_SCHEDULE") != "0:0" || B07bRequest("GRILLE_PORT") != "insideA"
                         || B07bRequest("GRILLE_SCHEDULE") != "0:1")) || B07bRequest("DUCT_SCHEDULE") != "0:1"))
                     || (!autoFixture.IndependentLayout && !string.Equals(B07bRequest("BASE_SHA256"),

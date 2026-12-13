@@ -24,7 +24,7 @@ namespace AtmosphereOverhaul.Simulation
 
         // A settled map can opt in to a narrower domain than the detached
         // numerical probes. The kind is pinned across command changes.
-        internal enum MapKind { Off, PassivePair, FullFan, OpenFan }
+        internal enum MapKind { Off, PassivePair, FullFan, OpenFan, StagedFan }
 
         internal static MapKind MapDomain(int components,int grilles,int fans,int skies,bool settled)
         {
@@ -36,6 +36,7 @@ namespace AtmosphereOverhaul.Simulation
 
         internal static bool MapFanCommand(MapKind kind,PoweredCommand command) =>
             command.BoundedEligible && (kind==MapKind.FullFan && command.Policy==PoweredPolicy.FixedFull ||
+                kind==MapKind.StagedFan && command.Policy==PoweredPolicy.StagedFan ||
                 kind==MapKind.OpenFan && command.Policy==PoweredPolicy.EndpointFan && command.OpenCount==4);
 
         internal static bool MapSupports(MapKind kind,int components,int grilles,int ductGroups,
@@ -44,10 +45,11 @@ namespace AtmosphereOverhaul.Simulation
             if(components!=1 || !hasJointSupport) return false;
             if(kind==MapKind.PassivePair)
                 return grilles==2 && ductGroups==1 && command.Policy==PoweredPolicy.None && !command.Active;
+            if(kind==MapKind.StagedFan && ductGroups!=3) return false;
             return grilles==4 && (ductGroups==2 || ductGroups==3) && MapFanCommand(kind,command);
         }
 
-        internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan }
+        internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan, StagedFan }
 
         // A count alone cannot distinguish two different closed grilles.
         // Store ordered identities by value, independent of mutable comp lists.
@@ -72,6 +74,9 @@ namespace AtmosphereOverhaul.Simulation
             }
             internal bool MatchesDevices(int fanId,int first,int second,int third,int fourth) =>
                 Bound && fan==fanId && a==first && b==second && c==third && d==fourth;
+            internal bool ValidStaged(int count,float target) =>
+                count==4 && OpenMask==15 && fan>0 && a>0 && b>0 && c>0 && d>0 && Valid(count) &&
+                (target==0f || target==0.1f || target==0.5f || target==1f);
             internal bool ValidEndpoint(int count,float target,int closeGrilleId)
             {
                 if(fan<=0 || a<=0 || b<=0 || c<=0 || d<=0 || !Valid(count))return false;
@@ -98,6 +103,8 @@ namespace AtmosphereOverhaul.Simulation
                 : this(count,target,cycle,layout,cycle.HasValue?PoweredPolicy.HistoricalRamp:PoweredPolicy.FixedFull,0) {}
             internal PoweredCommand(int count,float target,PoweredLayout layout,int closeGrilleId)
                 : this(count,target,null,layout,PoweredPolicy.EndpointFan,closeGrilleId) {}
+            internal PoweredCommand(float target,PoweredLayout layout)
+                : this(4,target,null,layout,PoweredPolicy.StagedFan,0) {}
             private PoweredCommand(int count,float target,int? cycle,PoweredLayout layout,PoweredPolicy policy,int closeGrilleId)
             {
                 OpenCount=count; Target=target; RampCycle=cycle; Layout=layout;
@@ -105,6 +112,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             internal bool BoundedEligible => Layout.Bound && !RampCycle.HasValue &&
                 (Policy==PoweredPolicy.FixedFull && Target==1f && (OpenCount==3 || OpenCount==4) && Layout.Valid(OpenCount)
+                || Policy==PoweredPolicy.StagedFan && Layout.ValidStaged(OpenCount,Target)
                 || Policy==PoweredPolicy.EndpointFan && Layout.ValidEndpoint(OpenCount,Target,CloseGrilleId));
             internal bool Matches(PoweredCommand other) =>
                 OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle &&
@@ -180,6 +188,18 @@ namespace AtmosphereOverhaul.Simulation
                 PoweredSpeedMatches(speed,rampCycle) && layoutValid && layout.Valid(openCommands))
                 return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
                     new PoweredCommand(openCommands,speed,rampCycle,layout));
+            return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
+        }
+
+        // An issued target, independent of stage order, spin or fixture time.
+        internal static TopologyDecision RestrictStagedFan(TopologyDecision decision,
+            int grilles,int openCommands,float speed,bool layoutValid,PoweredLayout layout)
+        {
+            if(decision.SelectedRoute==Route.Reject) return decision;
+            if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate
+                && grilles==4 && layoutValid && layout.ValidStaged(openCommands,speed))
+                return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
+                    new PoweredCommand(speed,layout));
             return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
         }
 

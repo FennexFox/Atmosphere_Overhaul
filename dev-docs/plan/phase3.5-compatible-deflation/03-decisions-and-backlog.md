@@ -114,6 +114,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [263](phase-b-dynamic-topology/263-b10-bounded-r01.md) tests the changed bounded continuation under the isolated 187 limits and 0082 disposition.
 
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) tests the changed ordinary bounded map at sustained intermediate targets under 0099. Prior FanLong dispositions remain.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

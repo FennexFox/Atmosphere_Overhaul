@@ -340,6 +340,27 @@ namespace AtmosphereOverhaul.Simulation
             AffineCycleAdmission.TopologyDecision Endpoint(float target,int closeId,int count=4,int mask=15)
                 => AffineCycleAdmission.RestrictEndpointFan(fan,4,count,target,true,
                     new AffineCycleAdmission.PoweredLayout(10,ids,mask),closeId);
+            var staged=AffineCycleAdmission.MapKind.StagedFan;
+            AffineCycleAdmission.TopologyDecision Stage(float target,int mask=15)
+                => AffineCycleAdmission.RestrictStagedFan(fan,4,4,target,true,
+                    new AffineCycleAdmission.PoweredLayout(10,ids,mask));
+            foreach(var target in new[]{0f,0.1f,0.5f,1f})
+            {
+                var selectedStage=Stage(target);
+                var req=CaptureIndependentPassiveDispatch(selectedStage,rhs,2000,40,4,false,backend:bounded,mapOwner:staged);
+                var boundStage=BindIndependentPassiveGraph(req,selectedStage,graph);
+                Check(boundStage.Powered.Target==target && !boundStage.Powered.RampCycle.HasValue &&
+                    AffineCycleAdmission.MapSupports(staged,1,4,3,true,boundStage.Powered) &&
+                    !AffineCycleAdmission.MapSupports(staged,1,4,2,true,boundStage.Powered),"staged command and support");
+                using(EnterAffineDispatch(boundStage))
+                    Check(ActiveRegressionSolveTrace==null && ReferenceEquals(RequireAffineDispatch(),boundStage),
+                        "staged fan without trace");
+                Reject(()=>BindIndependentPassiveGraph(req,Stage(target==1f?0f:1f),graph),"graph not admitted");
+                Reject(()=>CaptureIndependentPassiveDispatch(selectedStage,rhs,2000,40,4,false,backend:bounded),"map ownership");
+                Reject(()=>CaptureIndependentPassiveDispatch(selectedStage,rhs,2000,40,4,false,backend:bounded,mapOwner:fullFan),"map ownership");
+            }
+            foreach(var bad in new[]{Stage(float.NaN),Stage(.25f),Stage(.5f,11),Stage(-1f)})
+                Check(bad.SelectedRoute==AffineCycleAdmission.Route.Reject,"unsupported staged command");
             var off=Endpoint(0f,13);
             var full=Endpoint(1f,13);
             var closed=Endpoint(1f,13,3,11);
