@@ -52,33 +52,23 @@ namespace AtmosphereOverhaul.Simulation
             if (!ok) throw new InvalidOperationException("DynamicOperatorEpoch: " + reason);
         }
         private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
-        private static float[] Floats(float[] a, int n, string name)
+        private static float[] Floats(float[] a, int n, string name, bool detach)
         {
             Need(a != null && a.Length == n, name + " shape");
+            var copy = detach ? (float[])a.Clone() : a;
             // Construct the diagnostic only on failure. The successful scan
             // still checks every value, in order. The non-detached view
-            // is only used synchronously by Observe/RequireCurrent under single ownership.
-            foreach (float v in a)
+            // is only used synchronously by RequireCurrent under single ownership.
+            foreach (float v in copy)
                 if (!Finite(v)) Need(false, name + " nonfinite");
-            return a;
+            return copy;
         }
         private static T[] Copy<T>(T[] a, int n, string name)
         {
             Need(a != null && a.Length == n, name + " shape");
             return (T[])a.Clone();
         }
-        private static void DetachFloats(Snapshot s)
-        {
-            s.Mask = (float[])s.Mask.Clone();
-            s.X = (float[])s.X.Clone();
-            s.Z = (float[])s.Z.Clone();
-            s.Alpha = (float[])s.Alpha.Clone();
-            s.Beta = (float[])s.Beta.Clone();
-            s.Pn = (float[])s.Pn.Clone();
-            s.Rhs = (float[])s.Rhs.Clone();
-            if (s.Omega != null) s.Omega = (float[])s.Omega.Clone();
-        }
-        private static Snapshot Capture(GuardedPortBlock.Input a, Topology t)
+        private static Snapshot Capture(GuardedPortBlock.Input a, Topology t, bool detachFloats = true)
         {
             Need(a != null && t != null && a.Width >= 3 && a.Height >= 3 &&
                  (long)a.Width * a.Height <= GuardedPortBlock.MaxCells, "grid shape");
@@ -88,10 +78,10 @@ namespace AtmosphereOverhaul.Simulation
             Need(GuardedPortBlock.ValidJacobiWeight(a), "invalid Jacobi weight");
             var s = new Snapshot {
                 Width = a.Width, Height = a.Height,
-                Mask = Floats(a.Mask, n, "mask"), X = Floats(a.X, n, "X"), Z = Floats(a.Z, n, "Z"),
-                Alpha = Floats(a.Alpha, n, "alpha"), Beta = Floats(a.Beta, n, "beta"),
-                Pn = Floats(a.Pn, n, "pn"), Rhs = Floats(a.Rhs, n, "rhs"),
-                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega"), JacobiWeight = a.JacobiWeight,
+                Mask = Floats(a.Mask, n, "mask", detachFloats), X = Floats(a.X, n, "X", detachFloats), Z = Floats(a.Z, n, "Z", detachFloats),
+                Alpha = Floats(a.Alpha, n, "alpha", detachFloats), Beta = Floats(a.Beta, n, "beta", detachFloats),
+                Pn = Floats(a.Pn, n, "pn", detachFloats), Rhs = Floats(a.Rhs, n, "rhs", detachFloats),
+                Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega", detachFloats), JacobiWeight = a.JacobiWeight,
                 Ports = Copy(a.Ports, m, "ports"), Y = (double[,])a.Y.Clone(), F0 = Copy(a.F0, m, "F0"),
                 GrilleComponents = Copy(t.GrilleComponents, m, "grille components"),
                 GrilleOpen = Copy(t.GrilleOpen, m, "grille open"),
@@ -103,10 +93,8 @@ namespace AtmosphereOverhaul.Simulation
             foreach (int p in s.Ports) Need(p >= 0 && p < n, "port index");
             foreach (double v in s.Y) Need(Finite(v), "Y nonfinite");
             foreach (double v in s.F0) Need(Finite(v), "F0 nonfinite");
-            Need(Finite(s.PaPerUnit) && s.PaPerUnit > 0, "scale/limit");
-            Need(Finite(s.FPerQ) && s.FPerQ > 0, "scale/limit");
-            Need(Finite(s.PressureLimitPa) && s.PressureLimitPa > 0, "scale/limit");
-            Need(Finite(s.FlowLimitQ) && s.FlowLimitQ > 0, "scale/limit");
+            foreach (double v in new[] { s.PaPerUnit, s.FPerQ, s.PressureLimitPa, s.FlowLimitQ })
+                Need(Finite(v) && v > 0, "scale/limit");
             if (a.AdditionalBlockCells != null)
             {
                 Need(a.AdditionalBlockCells.Length > 0 && a.AdditionalBlockCells.Length <= GuardedPortBlock.MaxBlockCells, "block support shape");
@@ -127,15 +115,6 @@ namespace AtmosphereOverhaul.Simulation
             // This snapshot is not an SPD/eligibility certificate. The solver's
             // validation remains mandatory, including its passive F0 guard.
             return s;
-        }
-        // Both operands passed the finite scan. Scalar comparison preserves
-        // signed-zero equality without generic Equals in the full-grid loop.
-        private static bool Same(float[] a, float[] b)
-        {
-            if (a == null || b == null) return a == b;
-            if (a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
-            return true;
         }
         private static bool Same<T>(T[] a, T[] b) where T : IEquatable<T>
         {
@@ -182,15 +161,11 @@ namespace AtmosphereOverhaul.Simulation
         // Invalid capture cannot replace the previously accepted snapshot/lease.
         internal Change Observe(GuardedPortBlock.Input a, Topology t)
         {
-            // Validate and compare against a transient float view first. Most
-            // observations are unchanged, so avoid cloning the full grid rows
-            // unless this snapshot becomes the new owned epoch.
             Snapshot next = Capture(a,t);
             Change change = Difference(current,next);
             if (change == Change.None) return change;
             long version = Current == null ? 1 : checked(Current.Version + 1);
             var lease = new Lease(version);
-            DetachFloats(next);
             current = next;
             Current = lease;
             return change;
@@ -205,7 +180,7 @@ namespace AtmosphereOverhaul.Simulation
             // Never publish this temporary view. Observe still captures detached
             // arrays before installing a lease. No mutation is permitted during
             // validation/comparison (existing single-owner transaction contract).
-            Need(Difference(current,Capture(a,t)) == Change.None, "unobserved operator change");
+            Need(Difference(current,Capture(a,t,detachFloats:false)) == Change.None, "unobserved operator change");
         }
 
         // Diagnostic for the BeginChoke/EnsureChokeCandidates reset hypothesis.

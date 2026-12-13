@@ -350,10 +350,10 @@ namespace AtmosphereOverhaul.Simulation
                         factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch);
                         result.FactorBuilds++;
                     }
-                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly,retainSnapshot:false);
+                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
                     immediateKrylovSteps=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
                     result.KrylovSteps+=immediateKrylovSteps;
-                    if(captureImmediateInputs) { immediateProjectedPressure=Copy(a.Pressure); immediateProjectedFlow=Copy(a.InitialFlow); }
+                    if(captureImmediateInputs) { immediateProjectedPressure=Copy(corrected.Pressure); immediateProjectedFlow=Copy(corrected.Flow); }
                     immediateFactorBuilds=result.FactorBuilds;
                     var independent=new double[a.Ports.Length];
                     for(int g=0;g<independent.Length;g++) independent[g]=double.NaN;
