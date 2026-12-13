@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0182 independent forcing**
+**2026-12-14 · Phase B open · B10-0182 sealed room accounted**
 
 ## Current decision
 
-**Can the unrelated v5 pressure excursion be accounted for at
-the stored cells with the protected map collector?**
+**Does a nonzero transfer on the powered independent branch
+remain attributable across closing, reopening and shutdown?**
 [292](phase-b-dynamic-topology/292-b10-independent-forcing.md)
-bounds the missing source and two-layout checks.
+verified the map collector and disjoint forcing without tracer.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect held EndpointFan first. Stop on any ledger, runtime or
-   numerical discrepancy before the dependent elapsed vent arm.
-   Report actual delays separately. Preserve owner reservations.
+3. Reuse the actual packed smoke and drain receipts with the v5
+   geometry and powered schedule. Check the closed command against
+   actual pending deliveries and retain all source checks.
 
 ## Gate snapshot
 
