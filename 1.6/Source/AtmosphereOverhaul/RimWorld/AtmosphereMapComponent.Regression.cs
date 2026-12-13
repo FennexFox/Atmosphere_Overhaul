@@ -464,7 +464,11 @@ namespace AtmosphereOverhaul.RimWorld
             bool fanRamp=B07bRequest("FAN_SCHEDULE")=="0:0,8:10,16:50,24:100,32:0" &&
                 B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_PORT")=="insideA" &&
                 B07bRequest("GRILLE_SCHEDULE")=="0:1";
-            bool poweredFan=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
+            bool boundedPower=false;
+#if AO_B10_BOUNDED
+            boundedPower=interiorMic && !fanRamp && B07bRequest("B10_MIC_INTERVAL")=="" && micTimingRequest=="";
+#endif
+            bool poweredFan=(immediate || boundedPower) && fanDirect && !directR02 && autoFixture.Partitioned &&
                 !ordinaryAccounting && immediateFault=="" &&
                 B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DUCT_SCHEDULE")=="0:1" &&
                 B07bRequest("B10_SPEED")=="" && B07bRequest("B10_PORT_FLOOR")!="1" &&
@@ -483,7 +487,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("FAN_SCHEDULE")=="0:0" && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0" &&
                 B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_PORT")=="insideA" &&
                 B07bRequest("GRILLE_SCHEDULE")=="0:1" && B07bRequest("DUCT_SCHEDULE")=="0:1";
-            B07bNeed(!interiorMic || interiorMicVent, "unsupported InteriorMic request");
+            B07bNeed(!interiorMic || interiorMicVent || (boundedPower && poweredFan), "unsupported InteriorMic request");
             string matchedRequest = B07bRequest("B10_MATCHED_R10");
             bool matched = matchedRequest == "1";
             B07bNeed(matchedRequest == "" || (matched && immediate && immediateFault == "" && ordinaryAccounting
@@ -1199,7 +1203,7 @@ namespace AtmosphereOverhaul.RimWorld
                         DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1),
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
                         ImmediateStoppedFan=(r.Immediate || r.InteriorMic) && b10FanCandidate && !b10PoweredFan,
-                        ImmediatePoweredFan=r.Immediate && b10PoweredFan,
+                        ImmediatePoweredFan=(r.Immediate || r.InteriorMic) && b10PoweredFan,
                         ImmediateFanRamp=r.Immediate && b10FanRamp,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate, InteriorMic=r.InteriorMic,
@@ -1209,7 +1213,7 @@ namespace AtmosphereOverhaul.RimWorld
                     r.LegacyTrace.MeasureVentCost = autoFixture != null && autoFixture.Name == "B" &&
                         autoFixture.Partitioned && r.Window.MeasureTarget == 40 &&
                         (r.Immediate || r.InteriorMic || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
-                        B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0";
+                        ((r.InteriorMic && b10PoweredFan) || (B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0"));
 #endif
 #if AO_B10_GMRES
                     if (!string.IsNullOrEmpty(B07bRequest("B10_SPEED")))

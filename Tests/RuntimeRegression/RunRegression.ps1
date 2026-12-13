@@ -50,6 +50,7 @@ param(
     [switch]$B10InteriorMic,
     [switch]$B10BoundedProjection,
     [switch]$B10BoundedVent,
+    [switch]$B10BoundedPowered,
     [switch]$B10MicTimingOnly,
     [switch]$B10MicIntervalGate,
     [switch]$B10MatchedR10,
@@ -88,7 +89,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $interiorVent = $B10InteriorMic -or $B10BoundedVent
-$interiorSchedule = if ($B10BoundedVent) { 'BoundedInterior' } else { 'InteriorMic' }
+$boundedFan = $B10BoundedVent -or $B10BoundedPowered
+$interiorSchedule = if ($boundedFan) { 'BoundedInterior' } else { 'InteriorMic' }
 if (($B10MicIntervalGate -or $B10MicTimingOnly) -and -not $interiorVent) { throw 'Interior timing requires an explicit vent replay.' }
 if ($interiorVent) {
     $ventSelector = if ($B10BoundedVent) { 'B10BoundedVent' } else { 'B10InteriorMic' }
@@ -166,7 +168,7 @@ if ($SpeedProbe) {
         throw 'SpeedProbe requires the pinned B v4 VentCycle replay.'
     }
 }
-$b10ImmediateBv4FanMode = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan'
+$b10ImmediateBv4FanMode = ($B10ImmediateGmres -or $B10BoundedPowered) -and $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10ImmediateBv4FanVentRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanDuctRequest = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan' -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0' -and $DuctSchedule -eq '0:1,10:0,30:1'
 $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0,10:1,30:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
@@ -175,8 +177,13 @@ $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or $b10ImmediateBv4FanRampRequest
 $b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
+if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request) -or
+    $B10ImmediateGmres -or $B10PortFloor -or $SpeedProbe -or $CompletedMist)) {
+    throw 'Bounded powered selection requires one fixed 100% B v4 R05, R06 or R07 replay without floor or speed trials.'
+}
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or $Fixture -ne 'B' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
         $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
@@ -268,7 +275,7 @@ if ($BaseRun -or $FixtureBase) {
 if ($B10MatchedR10 -and $descriptor -cne 'ao.fixture-base.v1,C,12,12,9,1,71,5,1,0,250,250,66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D') {
     throw 'B10MatchedR10 requires the pinned C v1 comparison fixture.'
 }
-if ($interiorVent -and $descriptor -cne 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD') {
+if (($interiorVent -or $B10BoundedPowered) -and $descriptor -cne 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD') {
     throw 'B10InteriorMic requires the pinned B v4 VentCycle fixture.'
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
@@ -512,7 +519,7 @@ try {
         if ($B10ImmediateGmres) { $launch['b10Schedule'] = 'ImmediateGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
-        if ($interiorVent) { $launch['b10Schedule'] = $interiorSchedule }
+        if ($interiorVent -or $B10BoundedPowered) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
@@ -569,7 +576,7 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
-        $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorVent) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorVent -or $B10BoundedPowered) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -705,7 +712,7 @@ try {
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }
-                    if ($interiorVent) {
+                    if ($interiorVent -or $B10BoundedPowered) {
                         if (([bool]$run.b10MicIntervalGate) -ne [bool]$B10MicIntervalGate) { throw 'Unexpected MIC interval mode.' }
                         if (([bool]$run.b10MicTimingOnly) -ne [bool]$B10MicTimingOnly) { throw 'Unexpected MIC timing mode.' }
                         if ($run.b10Schedule -cne $interiorSchedule -or $run.pressureIterations -ne 24 -or
@@ -716,7 +723,7 @@ try {
                         $interiorMicCounters = @{sweeps=@(24,24); windows=@(7,7); callbacks=@(6,6); coarseCorrections=@(0,0);
                             factorBuilds=@(1,7); micSteps=@(0,1536); micCapped=@(0,24);
                             micRows=@(1, ([int]$fields[10] * [int]$fields[11]))}
-                        if ($B10BoundedVent) {
+                        if ($boundedFan) {
                             foreach ($key in @('micRows','micSteps','micReuses','micCapped')) { $interiorMicCounters[$key] = @(0,0) }
                             $interiorMicCounters.boundedRows = @(1, ([int]$fields[10] * [int]$fields[11]))
                             $interiorMicCounters.boundedBuilds = @(1,7)
@@ -732,7 +739,7 @@ try {
                         $sample = $dispatch.samples[$i]
                         if ($B10ImmediateGmres -and $sample.numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
                         if ($sample.cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $sample.path -notin @('Sor','PackedSor') } else { $sample.path -ne 'CoupledRhsSor' }) -or $sample.sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
-                        if ($interiorVent) {
+                        if ($interiorVent -or $B10BoundedPowered) {
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components).Count -ne 4 -or

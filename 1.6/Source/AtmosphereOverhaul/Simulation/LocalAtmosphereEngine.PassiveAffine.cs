@@ -378,10 +378,11 @@ namespace AtmosphereOverhaul.Simulation
                     "powered observation differs from dispatch");
 #if AO_B10_INTERIOR
                 PreparationNeed(immediateTrace?.InteriorMic!=true ||
-                    (immediateTrace.ImmediateStoppedFan && !powered.Active && !immediateTrace.ImmediatePortFloor &&
+                    ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
+                        : immediateTrace.ImmediateStoppedFan) && !immediateTrace.ImmediatePortFloor &&
                      immediateTrace.ImmediateFault==null && net.ComponentCount==1 &&
                      dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),
-                    "interior stopped fan scope");
+                    "interior fan observer mismatch");
 #endif
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;

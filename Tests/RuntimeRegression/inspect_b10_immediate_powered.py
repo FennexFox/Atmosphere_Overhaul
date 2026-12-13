@@ -1,9 +1,9 @@
-"""Inspect the bounded Immediate R05-R07 and FanRamp powered B-v4 Native replays.
+"""Inspect Immediate and bounded-direct powered B-v4 Native replays.
 
 Numerical reference acceptance, execution limits, and original B04 trajectory
 screens are reported as separate dispositions. The three historical B04 R05,
 R06, and R07 controls are pinned by their request schedules and shared save;
-they are not used as substitutes for each Immediate run's represented rows.
+they are not used as substitutes for each run's represented rows.
 """
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ import json
 import math
 import statistics
 from pathlib import Path
+from uuid import UUID
 
 from audit_b04d_reference import LIMITS as REFERENCE_LIMITS, reference
 from audit_b10_mist_store import exact_store
 from audit_b10_jet_mixing import f32
+from audit_b10_vent_clocks import launch_intervals
 from inspect_b06_vent_candidate import (
     ARMS, PHYSICAL_LIMITS, PROJECTED_LIMIT, REFERENCE_LIMITS as VENT_LIMITS, projected,
 )
@@ -27,9 +29,16 @@ from inspect_b10_immediate_vent import (
     SAVE, SELECTED, PORTS, PORT_BY_CELL, WORK, TRANSITION_SWEEPS, REGIONS,
     DUCT_1, DUCT_2, B_ROOM, BATH, rows, finite,
 )
+from inspect_b10_interior_vent import (
+    BOUNDED_SCHEDULE, BOUNDED_TOTALS, BOUNDED_WORK, TRANSITION_SWEEPS as INTERIOR_TRANSITION_SWEEPS,
+    WORK as INTERIOR_WORK, cost_evidence, distribution, mic_timing_evidence, registration_evidence,
+    sample_work as interior_sample_work,
+)
 
 ATMOSPHERE_CELLS = 163
-CONTROL_RUNS = {arm: RUNS[arm] for arm in ('R05', 'R06', 'R07')}
+POWERED_TRANSITIONS = ("R05", "R06", "R07")
+CONTROL_RUNS = {arm: RUNS[arm] for arm in POWERED_TRANSITIONS}
+IMMEDIATE_SCHEDULE = "ImmediateGmres"
 RAMP = "FanRamp"
 RAMP_SELECTED = (1, 8, 9, 16, 17, 24, 25, 32, 33, 40)
 CONTROL_RUNS[RAMP] = "20261210_191919_870_8cc57cce99f0488d803196171022952e"
@@ -71,20 +80,22 @@ def powered_floor_discards(samples: list[dict], arm: str) -> dict[int, list[int]
     return discarded
 
 
-def validate_transitions(record: dict, final_epoch: int) -> list[dict]:
-    need(record.get("numericalSchedule") == "ImmediateGmres", "selected terminal schedule")
+def validate_transitions(record: dict, final_epoch: int, *, bounded: bool = False) -> list[dict]:
+    schedule = BOUNDED_SCHEDULE if bounded else IMMEDIATE_SCHEDULE
+    sweeps = INTERIOR_TRANSITION_SWEEPS if bounded else TRANSITION_SWEEPS
+    need(record.get("numericalSchedule") == schedule, "selected terminal schedule")
     transitions = record.get("scheduleTransitions")
     need(isinstance(transitions, list) and len(transitions) == 6,
-         "six Immediate epoch transitions")
+         f"six {schedule} epoch transitions")
     epoch = 1
     for index, transition in enumerate(transitions):
         change = transition.get("change")
-        need(transition.get("sweep") == TRANSITION_SWEEPS[index]
+        need(transition.get("sweep") == sweeps[index]
              and transition.get("before") == epoch
              and type(transition.get("after")) is int
              and transition["after"] == epoch + int(change != 0)
              and type(change) is int and change >= 0 and not (change & ~3),
-             "Immediate transition chain")
+             f"{schedule} transition chain")
         epoch = transition["after"]
     need(epoch == final_epoch, "sample/terminal final epoch")
     return transitions
@@ -135,8 +146,19 @@ def screen_flags(samples: list[dict], trajectory: list[dict]) -> dict:
     )
 
 
+def validate_bounded_work(sample: dict, arm: str, cycle: int) -> None:
+    opened = expected_open(arm, cycle)
+    port_rows = len({cell for cell, active in zip(PORTS.values(), opened, strict=True) if active})
+    need(type(sample.get("cycle")) is int and type(sample.get("generation")) is int,
+         "bounded powered cycle and generation types")
+    interior_sample_work(sample, cycle, bounded=True, port_rows=port_rows)
+    need(finite(sample.get("poweredMaxPa"), "poweredMaxPa") == sample["frameMaxPa"]
+         and finite(sample.get("poweredMaxQ"), "poweredMaxQ") == sample["frameMaxQ"],
+         "bounded powered working maxima disagree with guarded frames")
+
+
 def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
-                     arm: str) -> dict:
+                     arm: str, *, bounded: bool = False) -> dict:
     cycle = sample.get("cycle")
     direct = obj(result / f"b10-direct-terminal-{cycle:04d}.json")
     need(direct.get("schema") == "ao.b10.direct-terminal.v1"
@@ -154,6 +176,10 @@ def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
     need(direct["components"] == [0]*4 and direct["order"] == list(range(4)) and
          direct["counts"] == [4] and direct["starts"] == direct["offsets"] == [0]
          and len(direct["packedY"]) == 16, "single connected packed response")
+    if bounded:
+        port_rows = {p for p, active in zip(direct["portCells"], opened, strict=True) if active}
+        support = port_rows.union(*direct["coarseGroups"])
+        need(len(support) <= sample["boundedRows"], "bounded terminal support")
     for j, active in enumerate(opened):
         y = direct["packedY"][4*j:4*j+4]
         if not active:
@@ -164,13 +190,13 @@ def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
             flow += coefficient * direct["pressure"][cell]
         need(math.isclose(flow, direct["exactFlow"][j], rel_tol=1e-12, abs_tol=1e-12),
              "terminal affine response")
-    transitions = validate_transitions(direct, sample.get("epoch"))
+    transitions = validate_transitions(direct, sample.get("epoch"), bounded=bounded)
     need(len(direct.get("omega", [])) == 250 * 250
          and all(math.isfinite(float(v)) and float(v) > 0 for v in direct["omega"]),
          "selected finite relaxation snapshot")
     need(len(sample.get("ports", [])) == len(PORTS)
          and {p.get("cell") for p in sample["ports"]} == set(PORTS.values()),
-         "Immediate selected port coverage")
+         "powered selected port coverage")
     by_cell = {p["cell"]: p for p in sample["ports"]}
     flow_report = {}
     for index, (name, cell) in enumerate(PORTS.items()):
@@ -218,15 +244,16 @@ def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
                 projectedWithinLimit=projection_gate)
 
 
-def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str) -> None:
+def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str, *, bounded: bool = False) -> None:
     result = root / "result"
-    need(arm in CONTROL_RUNS, "powered Immediate arm")
+    schedule = BOUNDED_SCHEDULE if bounded else IMMEDIATE_SCHEDULE
+    need(arm in (POWERED_TRANSITIONS if bounded else CONTROL_RUNS), "powered arm")
     for key, value in {
         "operation": "run", "fixture": "B", "scenario": "Default", "solver": "RhsOnly",
         "profile": "Off", "gameVersion": "1.7.5028 rev893", "geometryVersion": 4,
         "warmup": 0, "measure": 40, "roomWidth": 12, "roomHeight": 12,
         "corridorLength": 9, "corridorWidth": 1, "matrixTrace": False,
-        "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": "ImmediateGmres",
+        "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": schedule,
         "fanSchedule": ARMS[RAMP][1] if arm == RAMP else "0:100", "ventSchedule": "0:0",
         "doorSchedule": DOOR_SCHEDULE[arm], "grillePort": GRILLE_PORT[arm],
         "grilleSchedule": GRILLE_SCHEDULE[arm], "ductSchedule": "0:1",
@@ -252,19 +279,32 @@ def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str)
     n = run.get("measurementCompleted")
     need(run.get("schema") == "ao.regression-window.v1"
          and (completed and n == 40 and run.get("reason") == "target_reached"
-              or not completed and arm == "R06" and run.get("status") == "aborted"
+              or not bounded and not completed and arm == "R06" and run.get("status") == "aborted"
               and run.get("reason") == "ordinary_quarantined" and n == 18)
          and run.get("scenario") == "Default"
          and run.get("solver") == "RhsOnly" and run.get("profile") == "Off"
          and run.get("measurementTarget") == 40 and type(n) is int and 0 < n <= 40
          and run.get("warmupTarget") == run.get("warmupCompleted") == 0
          and run.get("pressureIterations") == 24 and run.get("b10DirectAffine") is True
-         and run.get("b10Schedule") == "ImmediateGmres" and not run.get("jacobiConfigured"),
-         "completed Immediate powered run or authorized R06 prefix rejection")
+         and run.get("b10Schedule") == schedule and not run.get("jacobiConfigured"),
+         "completed bounded powered run" if bounded else "completed Immediate powered run or authorized R06 prefix rejection")
     need(launch.get("assemblyMvid", "").lower() == run.get("assemblyMvid", "").lower()
          and trace.get("schema") == "ao.b10.independent-dispatch.v1"
          and trace.get("completedSolves") == n and len(trace.get("samples", [])) == n,
-         "Immediate powered run identity/coverage")
+         "powered run identity/coverage")
+    if bounded:
+        loaded = UUID(launch["assemblyMvid"])
+        need(launch.get("schema") == "ao.regression-launch.v1" and launch.get("runInBackground") is True
+             and loaded.int != 0 and loaded == UUID(read(root / "isolated-ready.txt").strip()),
+             "bounded launcher and loaded assembly identity")
+        need(type(run.get("mapId")) is int and type(run.get("endTick")) is int and run["endTick"] > 6
+             and run.get("armTick") == 1 and run.get("startTick") == run.get("intervalTicks") == 6
+             and trace.get("startGameTick") == run["startTick"] and trace.get("exportGameTick") == run.get("endTick")
+             and trace.get("mapId") == run.get("mapId"), "bounded ordinary run clocks")
+        for receipt in (launch, run):
+            need(not any(receipt.get(k) for k in ("b10MicIntervalGate", "b10MicTimingOnly", "speedProbe", "completedMist",
+                                                "b10PortFloor", "portFloorMask", "temporalProbe")),
+                 "unexpected bounded clock or floor option")
     fixture = obj(root / "result" / "fixture.json")
     need(fixture.get("geometryVersion") == 4 and fixture.get("fixture") == "B"
          and fixture.get("roomGaugePa") == fixture.get("lobePressureDifferencePa") == 200,
@@ -342,12 +382,15 @@ def inspect_ramp(fans: dict, samples: list[dict], warm_interval: bool = False) -
     return checkpoints
 
 
-def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval: bool = False) -> dict:
+def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval: bool = False,
+            bounded: bool = False) -> dict:
+    need(not bounded or (arm in POWERED_TRANSITIONS and not powered_floor and not warm_interval),
+         "bounded powered mode requires R05-R07 without floor retention or a clock trial")
     need(arm != RAMP or powered_floor, "FanRamp requires powered floor receipts")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
-    validate_request(root, launch, run, trace, arm)
+    validate_request(root, launch, run, trace, arm, bounded=bounded)
     samples = trace["samples"]
     timing_only = run["assemblyMvid"].lower() == "25db1647-fa51-4bcc-9f3a-ee2080a71272"
     if timing_only:
@@ -372,6 +415,9 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
         selected_ordinals = (40,)
     selected = [s for s in samples if s.get("cycle") in selected_ordinals]
     need([s.get("cycle") for s in selected] == list(selected_ordinals), "selected checkpoint coverage")
+    if bounded:
+        need({p.name for p in result.glob("b10-direct-terminal-*.json")} ==
+             {f"b10-direct-terminal-{cycle:04d}.json" for cycle in selected_ordinals}, "bounded terminal file coverage")
     flow_rows = rows(result / "flows.csv")
     trajectory = rows(result / "trajectory.csv")
     topology_rows = rows(result / "topology.csv")
@@ -392,11 +438,14 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     need(set(by_flow) == {(cycle, cell) for cycle in range(n + 1) for cell in PORT_BY_CELL},
          "complete synchronized port flows")
 
-    for sample in samples:
+    for ordinal, sample in enumerate(samples, 1):
         cycle = sample.get("cycle")
-        need(type(cycle) is int and 1 <= cycle <= 40 and sample.get("path") == "CoupledRhsSor"
-             and sample.get("numericalSchedule") == "ImmediateGmres" and sample.get("sweeps") == 7,
-             "Immediate cycle/schedule")
+        if bounded:
+            validate_bounded_work(sample, arm, ordinal)
+        else:
+            need(type(cycle) is int and 1 <= cycle <= 40 and sample.get("path") == "CoupledRhsSor"
+                 and sample.get("numericalSchedule") == IMMEDIATE_SCHEDULE and sample.get("sweeps") == 7,
+                 "Immediate cycle/schedule")
         need(sample.get("generation") == cycle and sample.get("components") == [0, 0, 0, 0]
              and ("portFloorMask" in sample if powered_floor else "portFloorMask" not in sample),
              "fresh single-component generation and floor mode")
@@ -410,17 +459,18 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
         need(0 <= finite(sample.get("poweredMaxPa"), "poweredMaxPa") <= 2000
              and 0 <= finite(sample.get("poweredMaxQ"), "poweredMaxQ") <= 40,
              "powered working maxima")
-        for key in WORK:
-            need(type(sample.get(key)) is int and sample[key] >= 0, "work counter " + key)
-        need(1 <= sample["factorBuilds"] <= 7 and sample["krylovSteps"] <= 36
-             and 0 <= sample.get("coarseSkips", 0) <= 3 and type(sample.get("epoch")) is int,
-             "bounded Immediate work receipt")
+        if not bounded:
+            for key in WORK:
+                need(type(sample.get(key)) is int and sample[key] >= 0, "work counter " + key)
+            need(1 <= sample["factorBuilds"] <= 7 and sample["krylovSteps"] <= 36
+                 and 0 <= sample.get("coarseSkips", 0) <= 3 and type(sample.get("epoch")) is int,
+                 "bounded Immediate work receipt")
         for key in ("solveMs", "solveToSyncMs"):
             need(finite(sample.get(key), key) >= 0, "nonnegative " + key)
         need(type(sample.get("gc0")) is int and sample["gc0"] >= 0, "GC0 collection count")
         need(len(sample.get("ports", [])) == 4
              and {p["cell"] for p in sample["ports"]} == set(PORT_BY_CELL),
-             "four distinct Immediate sampled ports")
+             "four distinct powered sampled ports")
         need(isinstance(sample.get("queuedQ"), list) and len(sample["queuedQ"]) == 4
              and finite(sample.get("queueDt"), "queueDt") > 0
              and type(sample.get("queueSubsteps")) is int and sample["queueSubsteps"] > 0,
@@ -494,7 +544,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     for cycle, sample in zip(range(1, n + 1), samples):
         need(all(by_flow[cycle, cell][0] == sample["gameTick"] for cell in PORTS.values()),
              "flow/dispatch synchronization")
-    references = [inspect_terminal(result, sample, by_flow, arm) for sample in selected]
+    references = [inspect_terminal(result, sample, by_flow, arm, bounded=bounded) for sample in selected]
     need(all(item["referenceWithinOriginalLimits"] and item["projectedWithinLimit"]
              for item in references), "original selected independent-reference/projected gates")
 
@@ -509,13 +559,14 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     physical_pass = all((metrics[k] >= limit if k == "minTempC" else metrics[k] <= limit)
                         for k, limit in limits.items())
     flags = screen_flags(samples, trajectory)
-    work = {key: sum(s[key] for s in samples) for key in WORK}
+    totals = (*INTERIOR_WORK, *BOUNDED_TOTALS) if bounded else WORK
+    work = {key: sum(s[key] for s in samples) for key in totals}
     solve_ms = [finite(s["solveMs"], "solveMs") for s in samples]
     sync_ms = [finite(s["solveToSyncMs"], "solveToSyncMs") for s in samples]
     report = dict(
         arm=arm, historicalControlRun=CONTROL_RUNS[arm], fixture="B", geometryVersion=4,
         baseSaveSha256=launch["baseSaveSha256"], assemblyMvid=run["assemblyMvid"],
-        revision=launch.get("revision"), numericalSchedule="ImmediateGmres", cycles=n,
+        revision=launch.get("revision"), numericalSchedule=BOUNDED_SCHEDULE if bounded else IMMEDIATE_SCHEDULE, cycles=n,
         doorSchedule=launch["doorSchedule"], grillePort=launch["grillePort"],
         grilleSchedule=launch["grilleSchedule"], selectedReferences=references,
         work=dict(totals=work, solveMs=dict(total=sum(solve_ms), median=statistics.median(solve_ms),
@@ -545,6 +596,23 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     )
     if powered_floor:
         report["poweredFloorDiscards"] = floor_discards
+    if bounded:
+        ticks = [clocks[cycle] for cycle in range(n+1)]
+        need(ticks[0] == run["armTick"] and ticks[-1] == run["endTick"] and
+             all(a < b for a, b in zip(ticks, ticks[1:])), "bounded synchronization clock order")
+        need(all(isinstance(s.get("micTiming"), dict) and "intervalGate" not in s["micTiming"] for s in samples),
+             "bounded ordinary timing receipts")
+        gaps = launch_intervals(admission, ticks[1:], False)
+        registrations = registration_evidence(gaps, ticks, run, True)
+        report["assemblySha256"] = launch["assemblySha256"]
+        report["clock"] = registrations
+        report["work"].update(
+            boundedDistributions={k: distribution([s[k] for s in samples]) for k in BOUNDED_WORK},
+            perCycle=[{k: s[k] for k in ("cycle", "epoch", "frameMaxPa", "frameMaxQ", *INTERIOR_WORK, *BOUNDED_WORK)}
+                      for s in samples],
+            retainedCosts=cost_evidence(samples, True),
+            micTiming=mic_timing_evidence(samples, registrations, run, required=True),
+        )
     return report
 
 
@@ -553,10 +621,13 @@ def main() -> int:
     parser.add_argument("root", type=Path)
     parser.add_argument("arm", choices=tuple(CONTROL_RUNS))
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--powered-floor", action="store_true",
+    solver = parser.add_mutually_exclusive_group()
+    solver.add_argument("--powered-floor", action="store_true",
                         help="require and report the opt-in seven-window powered port-floor receipt")
+    solver.add_argument("--bounded", action="store_true",
+                        help="require BoundedInterior with the direct factor on each R05-R07 solve")
     args = parser.parse_args()
-    report = inspect(args.root, args.arm, powered_floor=args.powered_floor)
+    report = inspect(args.root, args.arm, powered_floor=args.powered_floor, bounded=args.bounded)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["arm"], report["numericalDisposition"], report["physicalDisposition"])
     return 0

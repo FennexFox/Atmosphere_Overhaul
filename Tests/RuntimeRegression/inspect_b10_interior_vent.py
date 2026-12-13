@@ -97,7 +97,7 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
     }, "fixture")
 
 
-def sample_work(sample, cycle, *, bounded=False):
+def sample_work(sample, cycle, *, bounded=False, port_rows=None):
     schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
     expect(sample, {"cycle": cycle, "path": "CoupledRhsSor", "numericalSchedule": schedule,
                     "generation": cycle, "components": [0] * 4, "seedPolicy": "WorkingOnly",
@@ -110,7 +110,8 @@ def sample_work(sample, cycle, *, bounded=False):
     if bounded:
         for field in BOUNDED_WORK:
             need(type(sample.get(field)) is int and sample[field] >= 0, f"invalid {field} at solve {cycle}")
-        port_rows = len(set(PORTS.values()))
+        if port_rows is None:
+            port_rows = len(set(PORTS.values()))
         coupled_rows = sample["boundedRows"]
         # The selected system contains the distinct port cells and at least
         # one nonport row. Each nonport row has a stored diagonal entry.

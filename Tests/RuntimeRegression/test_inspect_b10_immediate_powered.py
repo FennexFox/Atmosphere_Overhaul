@@ -1,13 +1,14 @@
-"""Synthetic negative controls for the powered Immediate evidence reader."""
+"""Synthetic controls for the powered Immediate and bounded-direct evidence reader."""
+import json
 import math
 import unittest
 import tempfile
 from pathlib import Path
 
 from inspect_b10_immediate_powered import (
-    BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, expected_open,
+    BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, BOUNDED_SCHEDULE, SAVE, expected_open,
     powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
-    validate_groups, validate_transitions, inspect, inspect_ramp, f32,
+    validate_bounded_work, validate_groups, validate_request, validate_transitions, inspect, inspect_ramp, f32,
 )
 
 
@@ -103,6 +104,80 @@ class ImmediatePoweredTests(unittest.TestCase):
             altered[2][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate_transitions({**record, "scheduleTransitions": altered}, 2)
+
+    def test_bounded_transition_cadence_is_distinct(self):
+        transitions = [dict(sweep=sweep, before=1 if i == 0 else 2, after=2, change=int(i == 0))
+                       for i, sweep in enumerate((4, 8, 12, 16, 20, 23))]
+        record = dict(numericalSchedule=BOUNDED_SCHEDULE, scheduleTransitions=transitions)
+        self.assertEqual(validate_transitions(record, 2, bounded=True), transitions)
+        with self.assertRaisesRegex(ValueError, "terminal schedule"):
+            validate_transitions(record, 2)
+        with self.assertRaisesRegex(ValueError, "transition chain"):
+            validate_transitions(dict(record, scheduleTransitions=[dict(transitions[0], sweep=1), *transitions[1:]]),
+                                 2, bounded=True)
+        with self.assertRaisesRegex(ValueError, "final epoch"):
+            validate_transitions(record, 1, bounded=True)
+
+    def test_bounded_work_counts_only_actual_open_port_cells(self):
+        row = dict(cycle=11, path="CoupledRhsSor", numericalSchedule=BOUNDED_SCHEDULE,
+                   generation=11, components=[0]*4, seedPolicy="WorkingOnly", sweeps=24, windows=7,
+                   callbacks=6, coarseCorrections=0, coarseSkips=0, factorBuilds=2, epoch=2, gc0=0, gameTick=120,
+                   micRows=0, micSteps=0, micCapped=0, micReuses=0, boundedRows=500, boundedBuilds=2,
+                   boundedWork=0, boundedNonzeros=497, triangularVisits=32000, liftVisits=9000,
+                   rawPa=200, storedPa=170, rawQ=2, storedQ=1, frameMaxPa=180, frameMaxQ=1.5,
+                   poweredMaxPa=180, poweredMaxQ=1.5, solveMs=25, solveToSyncMs=30)
+        for arm in ("R05", "R06", "R07"):
+            validate_bounded_work(row, arm, 11)
+        fewer_diagonals = dict(row, boundedNonzeros=496)
+        validate_bounded_work(fewer_diagonals, "R05", 11)
+        for arm in ("R06", "R07"):
+            with self.subTest(arm=arm), self.assertRaisesRegex(ValueError, "bounded direct work"):
+                validate_bounded_work(fewer_diagonals, arm, 11)
+        for change in (dict(coarseCorrections=1), dict(portFloorMask=0), dict(micReuses=1), dict(poweredMaxPa=181)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_bounded_work(dict(row, **change), "R06", 11)
+
+    def test_bounded_scope_excludes_ramp_floor_and_warm_interval(self):
+        for arm, options in (("FanRamp", {}), ("R05", {"powered_floor": True}),
+                             ("R07", {"warm_interval": True})):
+            with self.subTest(arm=arm, options=options), self.assertRaisesRegex(ValueError, "bounded powered mode"):
+                inspect(Path("."), arm, bounded=True, **options)
+
+    def test_bounded_request_requires_identified_completed_ordinary_replay(self):
+        mvid = "abcdef01-1111-2222-3333-444444444444"
+        launch = dict(schema="ao.regression-launch.v1", operation="run", fixture="B", scenario="Default",
+                      solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=4,
+                      warmup=0, measure=40, roomWidth=12, roomHeight=12, corridorLength=9, corridorWidth=1,
+                      matrixTrace=False, runInBackground=True, b10CycleFault="OrdinaryDirectFan",
+                      b10Schedule=BOUNDED_SCHEDULE, fanSchedule="0:100", ventSchedule="0:0", doorSchedule="0:0",
+                      grillePort="insideA", grilleSchedule="0:1,10:0,30:1", ductSchedule="0:1",
+                      ductPressurePa=200, lobePressureDifferencePa=200, baseSaveSha256=SAVE,
+                      revision="a"*40, assemblyMvid=mvid, assemblySha256="b"*64)
+        run = dict(schema="ao.regression-window.v1", status="completed", reason="target_reached",
+                   measurementCompleted=40, measurementTarget=40, scenario="Default", solver="RhsOnly",
+                   profile="Off", warmupTarget=0, warmupCompleted=0, pressureIterations=24, b10DirectAffine=True,
+                   b10Schedule=BOUNDED_SCHEDULE, jacobiConfigured=False, assemblyMvid=mvid,
+                   mapId=0, armTick=1, startTick=6, intervalTicks=6, endTick=290)
+        trace = dict(schema="ao.b10.independent-dispatch.v1", completedSolves=40, samples=[{}]*40,
+                     mapId=0, startGameTick=6, exportGameTick=290)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            result = root / "result"
+            result.mkdir()
+            (root / "isolated-ready.txt").write_text(mvid, encoding="utf-8")
+            (result / "fixture.json").write_text(json.dumps(dict(geometryVersion=4, fixture="B", roomGaugePa=200,
+                                                                 lobePressureDifferencePa=200)), encoding="utf-8")
+            (result / "b10-ordinary-nominal.txt").write_text(
+                "schema=ao.b10.ordinary-nominal.v1\ncollections=40\npendingGas=False\nlocalConsumed=True\n"
+                "gasConsumed=True\nfailure=False\n", encoding="utf-8")
+            validate_request(root, launch, run, trace, "R06", bounded=True)
+            with self.assertRaisesRegex(ValueError, "powered launch b10Schedule"):
+                validate_request(root, launch, run, trace, "R06")
+            with self.assertRaisesRegex(ValueError, "clock or floor option"):
+                validate_request(root, launch, dict(run, b10MicIntervalGate=True), trace, "R06", bounded=True)
+            with self.assertRaisesRegex(ValueError, "completed bounded powered run"):
+                validate_request(root, launch, dict(run, status="aborted", reason="ordinary_quarantined",
+                                                    measurementCompleted=18), trace, "R06", bounded=True)
 
     def test_500_pa_flags_remain_separate_from_source_envelope(self):
         samples = [dict(cycle=1, poweredMaxPa=501, poweredMaxQ=39),

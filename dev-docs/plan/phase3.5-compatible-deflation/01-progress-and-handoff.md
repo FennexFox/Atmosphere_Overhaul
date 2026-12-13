@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0109 independent dispatch**
+**2026-12-14 · Phase B open · B10-0110 powered command checks**
 
 ## Current decision
 
-**Does strict bounded storage survive powered door and grille changes?**
-[239](phase-b-dynamic-topology/239-b10-dispatch.md) separates the
-worker choice from the trace. [238](phase-b-dynamic-topology/238-b10-bounded-cadence.md)
-keeps the 240/390 mismatch and 47.90 TPS experimental hold open.
+**Does R06 survive a powered grille close and reopen?**
+[240](phase-b-dynamic-topology/240-b10-bounded-powered.md) owns the
+conditional budget. Preserve the [214](phase-b-dynamic-topology/214-b10-powered-transitions.md)
+failure and separate physical findings.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -25,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline controls permit preparation of a bounded R06 trial first.
-   Pin fan and grille commands through the registry, graph and worker.
-   Require independent stored references and queue receipts. No launch
-   until a new bounded budget records stop conditions and run identity.
+3. Offline checks passed within the documented selection scope. Apply
+   the serial launch and stop rules in 240. No previous trajectory or
+   port-floor permission transfers to the new backend.
 
 ## Gate snapshot
 

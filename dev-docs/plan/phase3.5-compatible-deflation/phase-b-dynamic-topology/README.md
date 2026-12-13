@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can strict bounded stores survive powered edits? | [240](240-b10-bounded-powered.md) | R06 first, conditional R05 and R07 |
 | Can the worker select without a trace? | [239](239-b10-dispatch.md) | Immutable dispatch and source-linked passive and powered checks |
 | Can bounded direct sustain B v4 cadence? | [238](238-b10-bounded-cadence.md) | 240/390 ticks without a hold, 240/240 at 47.90 TPS with a hold |
 | Can bounded direct handle live coefficient changes? | [237](237-b10-bounded-interior.md) | 47 detached passes and six live changes through Record |

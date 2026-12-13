@@ -232,6 +232,15 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("InteriorMic is unavailable in this build.");
 #endif
 #if AO_B10_INTERIOR
+                bool boundedPowerRequest=false;
+#if AO_B10_BOUNDED
+                boundedPowerRequest=B07bRequest("FAN_SCHEDULE")=="0:100" && B07bRequest("VENT_SCHEDULE")=="0:0"
+                    && B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_MIC_TIMING")==""
+                    && ((B07bRequest("DOOR_SCHEDULE")=="0:0,10:1,30:0" && B07bRequest("GRILLE_PORT")=="insideA"
+                        && B07bRequest("GRILLE_SCHEDULE")=="0:1")
+                        || (B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1"
+                            && (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside")));
+#endif
                 if (b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay || autoFixture.Name != "B" || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != 40 || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
@@ -239,11 +248,11 @@ namespace AtmosphereOverhaul.RimWorld
                     || B07bRequest("B10_SPEED") != "" || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
                     || B07bRequest("B10_MATCHED_R10") != "" || B07bRequest("B07B_PACING") != "Off"
                     || B07bRequest("B07B_ACCOUNTING") != "Off" || B07bRequest("MATRIX_TRACE") != "0"
-                    || B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
-                    || B07bRequest("DOOR_SCHEDULE") != "0:0" || B07bRequest("GRILLE_PORT") != "insideA"
-                    || B07bRequest("GRILLE_SCHEDULE") != "0:1" || B07bRequest("DUCT_SCHEDULE") != "0:1"
+                    || (!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
+                        || B07bRequest("DOOR_SCHEDULE") != "0:0" || B07bRequest("GRILLE_PORT") != "insideA"
+                        || B07bRequest("GRILLE_SCHEDULE") != "0:1")) || B07bRequest("DUCT_SCHEDULE") != "0:1"
                     || !string.Equals(B07bRequest("BASE_SHA256"), "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD", StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("InteriorMic requires the exact isolated B v4 stopped-fan vent-cycle request.");
+                    throw new InvalidOperationException("Interior replay requires an authenticated B v4 schedule.");
 #endif
                 if (!new[] { "Default", "R09", "R10", "R10OpenPassive", "R11Sky", "R11Open", "R12Inlet", "R12Outlet", "R12Zero", "R12Jet" }.Contains(fixtureScenario)
                     || (fixtureScenario != "Default" && (!preparedReplay || autoFixture.Name != "C" || (solver == ExperimentalDuctSolverMode.RhsOnly && !b05Affine && !b10Direct))))
