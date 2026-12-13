@@ -80,6 +80,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [246](phase-b-dynamic-topology/246-b10-original-cell-payment.md) tests settled payment under 0098. The independent receiver withdrawal is isolated to a completed replay.
 
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) isolates due-tick and frame measurements. Keep backpressure experimental.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

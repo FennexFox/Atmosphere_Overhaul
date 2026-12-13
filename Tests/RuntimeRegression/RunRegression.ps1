@@ -53,6 +53,7 @@ param(
     [switch]$B10BoundedPowered,
     [switch]$B10Delivery,
     [switch]$B10DeliveryRelease,
+    [switch]$B10FrameClock,
     [switch]$B10MicTimingOnly,
     [switch]$B10MicIntervalGate,
     [switch]$B10MatchedR10,
@@ -113,9 +114,20 @@ if ($independentFixture) {
     }
 }
 if (($B10MicIntervalGate -or $B10MicTimingOnly) -and -not $interiorVent) { throw 'Interior timing requires an explicit vent replay.' }
+if ($env:AO_REGRESSION_B10_FRAME_CLOCK) { throw 'Inherited frame capture marker.' }
+if ($B10FrameClock) {
+    $clockKeys = @('B10FrameClock','FixtureBase','Fixture','Solver','Measure','FanSchedule','VentSchedule',
+        'GameDir','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($Fixture -cne 'B' -or -not $FixtureBase -or $Measure -ne 40 -or $FanSchedule -cne '0:0' -or
+        $VentSchedule -cne '0:0,10:1,30:0' -or
+        (-not ($B10BoundedVent -and $B10MicTimingOnly) -and ($Solver -cne 'Legacy' -or
+          @($PSBoundParameters.Keys | Where-Object { $_ -notin $clockKeys }).Count))) {
+        throw 'Frame clock requires the isolated B v4 Legacy or bounded timing-only VentCycle.'
+    }
+}
 if ($interiorVent) {
     $ventSelector = if ($B10BoundedVent) { 'B10BoundedVent' } else { 'B10InteriorMic' }
-    $interiorMicKeys = @($ventSelector,'B10MicTimingOnly','B10MicIntervalGate','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
+    $interiorMicKeys = @($ventSelector,'B10FrameClock','B10MicTimingOnly','B10MicIntervalGate','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
         'Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -323,7 +335,7 @@ if ($BaseRun -or $FixtureBase) {
 if ($B10MatchedR10 -and $descriptor -cne 'ao.fixture-base.v1,C,12,12,9,1,71,5,1,0,250,250,66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D') {
     throw 'B10MatchedR10 requires the pinned C v1 comparison fixture.'
 }
-if (($interiorVent -or $B10BoundedPowered) -and -not $independentFixture -and $descriptor -cne $pinnedBv4Descriptor) {
+if (($interiorVent -or $B10BoundedPowered -or $B10FrameClock) -and -not $independentFixture -and $descriptor -cne $pinnedBv4Descriptor) {
     throw 'B10InteriorMic requires the pinned B v4 VentCycle fixture.'
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
@@ -521,7 +533,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -591,6 +603,7 @@ try {
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorVent -or $B10BoundedPowered) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
+        if ($B10FrameClock) { $launch['b10FrameClock'] = $true }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
@@ -647,6 +660,7 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
+        $vals['B10_FRAME_CLOCK'] = $(if ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorVent -or $B10BoundedPowered) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
@@ -778,6 +792,7 @@ try {
             Write-Host "Use -FixtureBase '$root' for all measurement runs."
         } else {
             $run = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            if ([bool]$run.b10FrameClock -ne [bool]$B10FrameClock) { throw 'Unexpected frame clock mode.' }
             if ($run.assemblyMvid -ne $assembly.MVID) { throw 'Unexpected loaded MVID; client left open.' }
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }

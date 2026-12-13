@@ -984,6 +984,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
             internal string Delivery;
+#if AO_B10_INTERVAL
+            internal PlaybackClock Cadence;
+            internal bool FrameClock;
+#endif
 #endif
 #if AO_B10_INTERVAL
             internal IsolatedIntervalGate Gate;
@@ -1040,6 +1044,9 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
 #if AO_B10_BOUNDED
                 run.Delivery = b10DeliveryMode;
+#if AO_B10_INTERVAL
+                run.FrameClock = FrameClockRequest(run);
+#endif
 #endif
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
@@ -1078,6 +1085,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (delta == 0) return false;
                 r.ObservedSteps = completedSteps;
                 if (delta != 1) { FinishRegression(false, "completion_count_changed", true); return true; }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (regressionLastCycleSucceeded) r.Cadence?.Sync(this);
+#endif
                 if (regressionLastCycleSucceeded) B07bAfterSynchronization();
                 int previousMeasured = r.Window.MeasuredCompleted;
                 var transition = r.Window.AfterCompletion(regressionLastCycleSucceeded);
@@ -1141,6 +1151,13 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
                 else if (first) WriteRegressionProgress(r, "warmup");
                 B07bBeforeLaunch();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (r.FrameClock)
+                {
+                    if (r.Cadence == null) r.Cadence = new PlaybackClock();
+                    r.Cadence.Launch(this);
+                }
+#endif
                 return true;
             }
             catch (Exception ex)
@@ -1532,6 +1549,16 @@ namespace AtmosphereOverhaul.RimWorld
                 pause = true;
                 LatchOrdinaryCycleFailure(failure);
             }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            try { r.Cadence?.Finish(r.Directory, completed); }
+            catch (Exception ex)
+            {
+                failure = ex;
+                stage = reason = "frame_clock_export";
+                completed = false;
+                pause = true;
+            }
+#endif
             // Clear ownership before logging/export, even if output fails.
             regressionRun = null;
             regressionOwner = null;
@@ -1712,6 +1739,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
 #if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
+#endif
                 if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");

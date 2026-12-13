@@ -57,13 +57,20 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var owner = regressionOwner;
             var r = owner?.regressionRun;
+#if AO_B10_BOUNDED
+            int attempt = r?.Cadence?.Observe(owner, clock) ?? -1;
+#endif
             if (r?.Gate == null) return false;
             if (owner.ordinaryCycleFailure != null) return true;
             try
             {
                 owner.CheckIntervalOwner(clock,r);
-                return r.Gate.ShouldVeto(clock.TicksGame,owner.simulationTask,owner.gasManager.B07bPendingTask,
+                bool veto = r.Gate.ShouldVeto(clock.TicksGame,owner.simulationTask,owner.gasManager.B07bPendingTask,
                     Stopwatch.GetTimestamp(),owner.simulationException);
+#if AO_B10_BOUNDED
+                if (veto) r.Cadence?.Veto(attempt);
+#endif
+                return veto;
             }
             catch (Exception ex)
             {

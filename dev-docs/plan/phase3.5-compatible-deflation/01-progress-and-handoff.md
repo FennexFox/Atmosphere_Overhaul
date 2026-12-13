@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0116 original receiver readback**
+**2026-12-14 · Phase B open · B10-0117 frame and worker measurement**
 
 ## Current decision
 
-**What part of the ordinary six-tick miss is actual worker service,
-and what does backpressure cost the main thread?**
-[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md)
-proved a settled payment with no new flow. General servicing and save
-ownership remain open.
+**Are missed updates due to busy workers or delayed collection?**
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) measures
+actual due attempts and main-thread frame work. [246](phase-b-dynamic-topology/246-b10-original-cell-payment.md)
+retains partial discharge and save limits.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Measure real deadline attempts and full main-thread work intervals
-   with a common low-overhead recorder. Keep the clock prototype isolated
-   and distinguish frame work, CPU cycles and elapsed game time.
+3. Use 247's serial control-first budget, validate each arm before
+   proceeding and compare timing separately from physical play.
+   No game speed, storage or production adoption.
 
 ## Gate snapshot
 

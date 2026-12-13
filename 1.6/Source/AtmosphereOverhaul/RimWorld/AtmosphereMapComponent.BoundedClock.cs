@@ -1,0 +1,128 @@
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Threading.Tasks;
+using AtmosphereOverhaul.Simulation;
+using Verse;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        private bool FrameClockRequest(RegressionRun r)
+        {
+            string flag = B07bRequest("B10_FRAME_CLOCK");
+            if (flag == "") return false;
+            B07bNeed(flag == "1" && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
+                autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
+                r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
+                !b10BoundedSplit && !b10DeliveryRequested && !regressionTemporalProbe &&
+                (r.InteriorMic && r.DirectAffine && r.MicTimingOnly && b10FanCandidate ||
+                 r.Solver == ExperimentalDuctSolverMode.Legacy && !r.DirectAffine && r.Gate == null) &&
+                B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" &&
+                B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
+                B07bRequest("GRILLE_SCHEDULE") == "0:1" && B07bRequest("DUCT_SCHEDULE") == "0:1" &&
+                B07bRequest("B10_SPEED") == "" && B07bRequest("BASE_SHA256").Equals(
+                    "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD",
+                    StringComparison.OrdinalIgnoreCase), "unsupported frame clock request");
+            return true;
+        }
+
+        // Observation only. Never wait, synchronize, or consume a handle in the prefix.
+        private sealed class PlaybackClock
+        {
+            private struct Due
+            {
+                internal int Tick, Local, Patch, Gas;
+                internal long When;
+                internal bool Veto;
+            }
+
+            private struct Cycle
+            {
+                internal int Launch, Sync, Source, Pending;
+                internal long Begin, End;
+            }
+
+            private readonly Cycle[] cycles = new Cycle[40];
+            private readonly Due[] attempts = new Due[65536];
+            private readonly BoundedFrameRecorder frames = new BoundedFrameRecorder();
+            private int dueCount, started, synced;
+            private bool invalid;
+            private static int State(Task handle) => handle == null ? 0 : handle.IsCompleted ? 2 : 1;
+
+            internal int Observe(AtmosphereMapComponent owner, TickManager clock)
+            {
+                int next = clock.TicksGame + 1;
+                if (next % 6 != 0) return -1;
+                if (dueCount == attempts.Length || clock.CurTimeSpeed != TimeSpeed.Normal || clock != Find.TickManager)
+                {
+                    invalid = true;
+                    return -1;
+                }
+                attempts[dueCount] = new Due { Tick = next, When = Stopwatch.GetTimestamp(),
+                    Local = State(owner.simulationTask), Patch = State(owner.patchSimulationTask),
+                    Gas = State(owner.gasManager.B07bPendingTask) };
+                return dueCount++;
+            }
+
+            internal void Veto(int i)
+            {
+                if (i < 0) invalid = true;
+                else attempts[i].Veto = true;
+            }
+
+            internal void Launch(AtmosphereMapComponent owner)
+            {
+                int tick = Find.TickManager.TicksGame;
+                B07bNeed(started == synced && started < cycles.Length && (started == 0 ? tick == 6 : tick % 6 == 0) &&
+                    owner.map.IsHashIntervalTick(6) && AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 &&
+                    owner.settings.TimeStep == .2f && owner.settings.PressureIterations == 24 &&
+                    Find.TickManager.CurTimeSpeed == TimeSpeed.Normal, "frame clock launch identity");
+                cycles[started++] = new Cycle { Launch = tick, Begin = Stopwatch.GetTimestamp() };
+            }
+
+            internal void Sync(AtmosphereMapComponent owner)
+            {
+                long now = Stopwatch.GetTimestamp();
+                B07bNeed(started == synced + 1 && owner.lastSynchronizedSimulationTick == cycles[synced].Launch,
+                    "frame clock synchronization owner");
+                cycles[synced].End = now;
+                cycles[synced].Sync = Find.TickManager.TicksGame;
+                cycles[synced].Source = owner.lastCompletedSimulationElapsedGameTicks;
+                cycles[synced].Pending = owner.gasManager.HasPendingDuctGas ? 1 : 0;
+                synced++;
+            }
+
+            internal void Finish(string directory, bool completed)
+            {
+                frames.Finish(directory, completed);
+                if (!completed) return;
+                B07bNeed(!invalid && started == 40 && synced == started, "frame clock evidence incomplete");
+                using (var output = new StreamWriter(Path.Combine(directory,"b10-due.csv")))
+                {
+                    output.WriteLine("tick,timestamp,local,patch,gas,veto");
+                    for (int i = 0; i < dueCount; i++)
+                    {
+                        var d = attempts[i];
+                        output.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4},{5}",
+                            d.Tick,d.When,d.Local,d.Patch,d.Gas,d.Veto ? 1 : 0));
+                    }
+                }
+                using (var output = new StreamWriter(Path.Combine(directory,"b10-clock-cycles.csv")))
+                {
+                    output.WriteLine("cycle,launchTick,syncTick,sourceTicks,representedTicks,launchTimestamp,syncTimestamp,pending");
+                    for (int i = 0; i < synced; i++)
+                    {
+                        var c = cycles[i];
+                        output.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},6,{4},{5},{6}",
+                            i+1,c.Launch,c.Sync,c.Source,c.Begin,c.End,c.Pending));
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
