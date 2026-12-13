@@ -138,7 +138,11 @@ if ($SpeedProbe) {
 $b10ImmediateBv4FanMode = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10ImmediateBv4FanVentRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanDuctRequest = $B10ImmediateGmres -and $B10CycleFault -eq 'OrdinaryDirectFan' -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0' -and $DuctSchedule -eq '0:1,10:0,30:1'
-$b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest
+$b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0,10:1,30:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
+$b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
+$b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
+$b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request
+$b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
@@ -146,10 +150,10 @@ if ($b10ImmediateBv4FanMode) {
         $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
         $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or
-        $FanSchedule -ne '0:0' -or -not $b10ImmediateBv4FanCycleRequest -or
-        $DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1' -or
+        ($FanSchedule -ne '0:0' -and -not $b10ImmediateBv4PoweredCycleRequest) -or -not $b10ImmediateBv4FanCycleRequest -or
+        (-not $b10ImmediateBv4PoweredCycleRequest -and ($DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1')) -or
         $B10ImmediateFault -ne 'None' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing) {
-        throw 'Immediate B-v4 passive cycle requires the pinned 40-cycle RhsOnly OrdinaryDirectFan request, fixed schedules, and no faults or selected accounting.'
+        throw 'Immediate B-v4 OrdinaryDirectFan requires a pinned 40-cycle request: an approved stopped-fan path or exact powered R05-R07 schedule, with no faults or selected accounting.'
     }
 }
 if ($B07bPacing -and $TemporalProbe) { throw 'B07bPacing conflicts with TemporalProbe.' }
@@ -349,7 +353,7 @@ if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'
 $b10ExpectedMeasure = $(if ($b10FanDirectLong) { 350 } elseif ($b10R02V1Direct) { 100 } else { 40 })
-if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule or the exact Immediate B-v4 R08 duct cycle, without B06 protocol.' }
+if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule, exact Immediate B-v4 R05-R08 request, and no B06 protocol.' }
 if ($b10Direct -and ($B05Affine -or $Solver -ne 'RhsOnly' -or $MatrixTrace -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or ($LobePressureDifferencePa -ne 200 -and -not $b10NoCoarseLow) -or $fields[12] -ne $(if ($b10FanDirect) { '989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD' } elseif ($b10R02V1Direct) { if ($Fixture -eq 'B2') { 'EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C' } else { '82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385' } } else { '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' }))) { throw 'Direct affine requires exact prepared fixture without B05 or matrix trace.' }
 if ($B10CycleFault -ne 'None' -and ((([bool]$B07bPacing) -ne ($B10CycleFault -in @('AfterQueue','AfterDrain'))) -or $PrepareFixture -or $Profile -ne 'Off' -or $B07Timing -ne 'Off' -or -not (($B05Affine -and $Solver -eq 'RhsOnly') -or ($B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','OrdinaryDirectFan','OrdinaryDirectJet') -and $Solver -eq 'RhsOnly' -and -not $B05Affine -and -not $MatrixTrace) -or ($B10CycleFault -eq 'OrdinaryNominal' -and $Solver -eq 'Legacy' -and -not $B05Affine -and $MatrixTrace)) -or $Fixture -ne $(if ($b10FanDirect) { 'B' } elseif ($b10R02V1Direct) { $Fixture } else { 'C' }) -or $Scenario -ne $(if ($b10R02V1Direct -or $b10FanDirect) { 'Default' } elseif ($B10CycleFault -eq 'OrdinaryUnsupported') { 'R11Sky' } elseif ($B10CycleFault -eq 'OrdinaryDirectJet') { 'R12Jet' } elseif ($B10CycleFault -eq 'OrdinaryDirectSky') { if ($Scenario -in @('R11Sky','R11Open')) { $Scenario } else { 'invalid' } } elseif ($B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -in @('R09','R10OpenPassive')) { $Scenario } else { 'R10' }) -or ($DuctPressurePa -ne 200 -and -not $b10R01Direct -and -not $b10NoCoarseLow) -or $B07bAccounting -or $B08R01Admission -or $B08R01Detached -or $B08R01Transport -or $B09R01Initialization -or $B09R01RecordEnvelope -or $B09TracerControl -or $Measure -ne $b10ExpectedMeasure -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 cycle fault requires exact nominal replay with matching pacing mode.' }
 if ($B07bPacing -and $B06VentAffine -eq 'FanLong') {

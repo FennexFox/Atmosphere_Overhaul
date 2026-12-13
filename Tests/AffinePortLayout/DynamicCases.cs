@@ -267,6 +267,36 @@ internal static partial class Cases
             Components=components,Open=new[]{true,true,true,true},Order=order,Counts=counts,Starts=starts,Offsets=offsets,
             Y=packed,F0=new double[4],PaPerUnit=1,FPerQ=1};
     }
+    private static void ImmediateSpecialBoundaryExclusions()
+    {
+        var response=R08Response(false,1);
+        var a=Grid(response,AffinePortLayout.Build(response,25),true);
+        a.Sweeps=24; a.JacobiWeight=1f; a.PressureLimitPa=GuardedPortBlock.MaxPa; a.FlowLimitQ=40;
+        var topology=new Topology {AirStamp=response.AirStamp,DuctPrepareSerial=1,
+            GrilleComponents=(int[])response.Components.Clone(),GrilleOpen=(bool[])response.Open.Clone()};
+        var p=(float[])a.Pressure.Clone();
+        var q=(double[])a.InitialFlow.Clone();
+        int calls=0;
+        void RejectSpecial()
+        {
+            Reject(()=>DynamicGuardedSolve.RunImmediate(a,topology,u=>calls++,(v,f)=>calls++),
+                   "immediate requires ordinary affine SOR seed");
+            Check(calls==0 && p.SequenceEqual(a.Pressure) && q.SequenceEqual(a.InitialFlow),
+                  "special block reached Immediate callbacks or changed caller state");
+        }
+        a.AdditionalBlockCells=new[]{11};
+        RejectSpecial();
+        a.AllowCertifiedExtendedBacktrack=true;
+        RejectSpecial();
+        a.AdditionalBlockCells=null;
+        RejectSpecial();
+        // The same ordinary inputs must advance through the entry guard.
+        a.AllowCertifiedExtendedBacktrack=false;
+        DynamicGuardedSolve.RunImmediate(a,topology,u=>calls++,(v,f)=>
+            Array.Copy(AffinePortLayout.Build(response,25).ProjectFlows(NativeFlows(response,v)),f,f.Length));
+        Check(calls==6,"ordinary control did not complete");
+    }
+
     private static void ImmediateR08MappingAndStalePreparation()
     {
         var prep=new Preparation(R08Response(false,1));
@@ -600,6 +630,7 @@ internal static partial class Cases
     }
     private static void DynamicCases()
     {
+        ImmediateSpecialBoundaryExclusions();Console.WriteLine("B10 Immediate special boundary exclusions PASS");
         ImmediateR08MappingAndStalePreparation();Console.WriteLine("B10 R08 Immediate split/reconnect mapping and stale lease PASS");
         DetachedFourPortSeedPolicy();Console.WriteLine("B10 detached four-port seed policy PASS");
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");

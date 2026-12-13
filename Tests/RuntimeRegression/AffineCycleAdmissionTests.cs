@@ -52,6 +52,10 @@ internal static class AffineCycleAdmissionTests
         Verify(Assess(fans:1,allowFan:true),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
         Verify(Assess(fans:2,allowFan:true),A.Route.Reject,A.TopologyReason.FanInstalled);
         Verify(Assess(fans:1,skies:1,allowFan:true,allowSky:true),A.Route.Reject,A.TopologyReason.FanInstalled);
+        // Powered admission excludes a cowl or an air mover even with closed grilles.
+        Verify(Assess(fans:1,allowFan:true,skies:1),A.Route.Reject,A.TopologyReason.FanInstalled);
+        Verify(Assess(fans:1,allowFan:true,skies:1,allClosed:true),A.Route.Reject,A.TopologyReason.FanInstalled);
+        Verify(Assess(fans:1,allowFan:true,movers:true,allClosed:true),A.Route.Reject,A.TopologyReason.AirMoverPresent);
         Verify(Assess(fans:1,allowFan:true,movers:true),A.Route.Reject,A.TopologyReason.AirMoverPresent);
         Verify(Assess(skies:1),A.Route.Reject,A.TopologyReason.SkyBranch);
         Verify(Assess(skies:1,allowSky:true),A.Route.AffineCandidate,A.TopologyReason.SkyCandidate);

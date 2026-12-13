@@ -42,7 +42,8 @@ namespace AtmosphereOverhaul.Simulation
                         .Append(",\"generation\":").Append(serial).Append(",\"width\":").Append(Width).Append(",\"height\":").Append(Height);
                     B04Number(b,"paPerUnit",response.PaPerUnit); B04Number(b,"fPerQ",response.FPerQ);
                     B04IntArray(b,"portCells",response.PortCells); B04IntArray(b,"order",response.Order);
-                    if(trace.ImmediateStoppedFan) B04IntArray(b,"components",response.Components);
+                    if(trace.ImmediateFan) B04IntArray(b,"components",response.Components);
+                    if(trace.ImmediatePoweredFan) B04FieldArray(b,"omega",a.Omega);
                     B04IntArray(b,"counts",response.Counts); B04IntArray(b,"starts",response.Starts); B04IntArray(b,"offsets",response.Offsets);
                     B04Vector(b,"open",response.Open.Length,i=>response.Open[i]?1:0);
                     B04DoubleArray(b,"packedY",response.Y); B04DoubleArray(b,"f0",response.F0);
@@ -61,7 +62,7 @@ namespace AtmosphereOverhaul.Simulation
                         if(g!=0)b.Append(','); var cells=basis.Groups[g].Cells; MatrixTraceArray(b,cells.Length,i=>cells[i]);
                     }
                     b.Append(']');
-                    if(trace.ImmediateStoppedFan || result.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100)
+                    if(trace.ImmediateFan || result.Solve.Schedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100)
                     {
                         b.Append(",\"numericalSchedule\":\"").Append(result.Solve.Schedule).Append("\",\"scheduleTransitions\":[");
                         for(int j=0;j<result.Solve.Transitions.Count;j++)

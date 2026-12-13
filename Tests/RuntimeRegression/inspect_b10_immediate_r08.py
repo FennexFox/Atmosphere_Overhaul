@@ -11,11 +11,11 @@ from inspect_b10_immediate_vent import (BATH, SAVE, PORTS, REGIONS, finite, insp
                                         need, obj, read, rows, PROJECTED_LIMIT, REFERENCE_LIMITS)
 
 
-def bathroom_balance(a, projected):
+def bathroom_balance(a, projected, *, group_index=4):
     """Sum the sealed rows in Pa, preserving the production float32 diagonal."""
     cells = sorted(BATH)
     w = a["width"]
-    need(set(a["coarseGroups"][4]) == BATH and not BATH.intersection(a["portCells"]),
+    need(set(a["coarseGroups"][group_index]) == BATH and not BATH.intersection(a["portCells"]),
          "unported bathroom")
     alpha = a["alpha"][cells[0]]
     need(alpha > 0 and all(a["mask"][c] and a["alpha"][c] == alpha and a["beta"][c] == 0

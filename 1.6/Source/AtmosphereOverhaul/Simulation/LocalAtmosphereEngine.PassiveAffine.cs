@@ -361,10 +361,15 @@ namespace AtmosphereOverhaul.Simulation
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
-                    (immediateTrace.ImmediateStoppedFan ? dispatch.FanCandidate && net.FanSpeed[0]==0f &&
+                    (immediateTrace.ImmediateFan ? dispatch.FanCandidate &&
+                        net.FanSpeed[0]==(immediateTrace.ImmediatePoweredFan ? 1f : 0f) &&
                         !immediateR01 && r02Rooms==0 && !dispatch.SkyCandidate && jets==null &&
                         dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d &&
-                        net.Grilles.Length==4 && basis!=null && basis.Groups.Length==3 && groups!=null :
+                        net.Grilles.Length==4 && basis!=null && groups!=null &&
+                        (immediateTrace.ImmediatePoweredFan
+                            ? !immediateTrace.ImmediatePortFloor && net.ComponentCount==1 &&
+                              (basis.Groups.Length==2 || basis.Groups.Length==3)
+                            : basis.Groups.Length==3) :
                     r02Rooms>0 ? !immediateR01 && (r02Rooms==2 || r02Rooms==3) && basis!=null &&
                         basis.Groups.Length==r02Rooms && groups!=null && net.Grilles.Length==r02Rooms+1 &&
                         !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null :
@@ -416,7 +421,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
 #endif
                 double rawPa=0,rawQ=0;
-                if(immediateR01 || r02Rooms==3 || immediateTrace?.ImmediateStoppedFan==true)
+                if(immediateR01 || r02Rooms==3 || immediateTrace?.ImmediateFan==true)
                 {
                     foreach(float v in input.Pressure) rawPa=Math.Max(rawPa,Math.Abs((double)v)*net.PaPerUnit);
                     foreach(double v in net.Fs) rawQ=Math.Max(rawQ,Math.Abs(v)/net.FPerQ);
@@ -530,10 +535,22 @@ namespace AtmosphereOverhaul.Simulation
                             ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
                     if(retainAtFloor)
                         immediateTrace.ImmediateWork+=",\"portFloorMask\":"+floorMask.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if(immediateTrace.ImmediateStoppedFan)
+                    if(immediateTrace.ImmediatePoweredFan)
+                    {
+                        double peakPa=0, peakQ=0;
+                        foreach(var window in work.Windows)
+                            foreach(var frame in window.Solve.Frames)
+                            {
+                                peakPa=Math.Max(peakPa,frame.MaxPressurePa);
+                                peakQ=Math.Max(peakQ,frame.MaxFlowQ);
+                            }
+                        immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            ",\"poweredMaxPa\":{0:R},\"poweredMaxQ\":{1:R}",peakPa,peakQ);
+                    }
+                    if(immediateTrace.ImmediateFan)
                         immediateTrace.ImmediateWork+=",\"generation\":"+serial.ToString(System.Globalization.CultureInfo.InvariantCulture)
                             +",\"components\":["+string.Join(",",response.Components)+"]";
-                    if(r02Rooms==3 || immediateTrace.ImmediateStoppedFan)
+                    if(r02Rooms==3 || immediateTrace.ImmediateFan)
                     {
                         var stored=work.Windows[0].Solve;
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,

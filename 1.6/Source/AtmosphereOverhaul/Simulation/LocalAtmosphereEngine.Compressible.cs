@@ -195,14 +195,15 @@ namespace AtmosphereOverhaul.Simulation
             internal bool DirectReference, StagedNoCoarse;
             internal long SpeedStart = 0;
             internal int R02Rooms;
-            internal bool ImmediateStoppedFan, ImmediateNominalR10;
+            internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateNominalR10;
+            internal bool ImmediateFan => ImmediateStoppedFan || ImmediatePoweredFan;
             internal bool ImmediatePortFloor = false;
 #if AO_B10_GMRES
             internal bool MeasureVentCost;
             internal long SolveStart, SolveTicks, CollectPeakTicks, CollectTotalTicks;
             internal int Gen0Start, Gen0DuringSolve, CollectCalls;
 #endif
-            internal bool MeasureImmediate => R02Rooms>0 || ImmediateStoppedFan;
+            internal bool MeasureImmediate => R02Rooms>0 || ImmediateFan;
             internal long ImmediateSolveEnd;
             internal int StagedCompleted;
             internal bool Immediate;

@@ -418,6 +418,16 @@ namespace AtmosphereOverhaul.RimWorld
                 int c = net.Grilles[g].Port;
                 record.PortAbs[g] = (uint)c < (uint)engine.Size ? Math.Max(1000f, ambient + engine.StoredPressureAt(c)) : DuctNetwork.Pstd;
             }
+            // Observe the actual Finish payload before publication on the powered replay only.
+            if (b10PoweredFan)
+            {
+                var trace = engine.ActiveRegressionSolveTrace;
+                B07bNeed(trace != null && trace.ImmediatePoweredFan && trace.ImmediateWork != null &&
+                    record.GrilleQ.Length == 4, "powered queue without matching solve");
+                trace.ImmediateWork += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ",\"queueDt\":{0:R},\"queueSubsteps\":{1},\"queuedQ\":[{2:R},{3:R},{4:R},{5:R}]",
+                    record.Dt, record.Substeps, record.GrilleQ[0], record.GrilleQ[1], record.GrilleQ[2], record.GrilleQ[3]);
+            }
             // Normal gameplay retains its original queue path. In the isolated
             // evidence path, make the batch visible only after both receipts
             // succeed. Do not hold GasLock during filesystem I/O.

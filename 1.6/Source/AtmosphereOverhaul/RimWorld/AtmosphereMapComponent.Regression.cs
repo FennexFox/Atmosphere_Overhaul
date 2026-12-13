@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
         // Nonpaced, exact isolated replay only. The regression owner retains
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
-        private bool b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate;
+        private bool b10PoweredFan, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate;
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
         private readonly List<string> b10JetBacktracks = new List<string>();
@@ -200,7 +200,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var owner = regressionOwner;
             if (owner == null || !(owner.b10SelectedAccounting && owner.b07bAuditCycle
-                || owner.b10JetCandidate && owner.b10JetStageCycle)) return null;
+                || owner.b10JetCandidate && owner.b10JetStageCycle
+                || owner.b10PoweredFan && owner.b07bLaunchTick >= 0)) return null;
             B07bNeed(ReferenceEquals(owner.engine, candidate), "source stage engine identity");
             return owner;
         }
@@ -277,6 +278,8 @@ namespace AtmosphereOverhaul.RimWorld
         internal void B10AppendSourceStage(string stage, float[] divergence, float[] pending,
             float[] heat, Func<int, float> aux0 = null, Func<int, float> aux1 = null, float aux2 = 0f)
         {
+            if (b10PoweredFan && stage != "afterOddity" && stage != "afterThermal" &&
+                stage != "afterWallSource" && stage != "rhs" && stage != "afterProjection") return;
             var rows = new StringBuilder();
             for (int r = 0; r < b07bAuditRegions.Length; r++)
                 foreach (int i in b07bAuditRegions[r])
@@ -291,7 +294,7 @@ namespace AtmosphereOverhaul.RimWorld
                     rows.AppendFormat(CultureInfo.InvariantCulture,
                         "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}",
                         b07bSynced + 1, b07bLaunchTick, stage, b10JetStageCycle && r == 1 ? "exhaustPath" :
-                            b10JetStageCycle && r == 2 ? "exteriorGrille" : B07bAuditRegionNames[r], i,
+                            b10JetStageCycle && r == 2 ? "exteriorGrille" : b10PoweredFan ? "bathroom" : B07bAuditRegionNames[r], i,
                         mask, d, v, h, t, m, p, a, b, aux2);
                     if (b10JetStageCycle)
                     {
@@ -430,6 +433,16 @@ namespace AtmosphereOverhaul.RimWorld
                 : "82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385";
             bool stoppedFan=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
                 !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:0";
+            bool poweredDoor=B07bRequest("DOOR_SCHEDULE")=="0:0,10:1,30:0" &&
+                B07bRequest("GRILLE_PORT")=="insideA" && B07bRequest("GRILLE_SCHEDULE")=="0:1";
+            bool poweredGrille=B07bRequest("DOOR_SCHEDULE")=="0:0" &&
+                (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside") &&
+                B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1";
+            bool poweredFan=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
+                !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:100" &&
+                B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DUCT_SCHEDULE")=="0:1" &&
+                B07bRequest("B10_SPEED")=="" && B07bRequest("B10_PORT_FLOOR")!="1" &&
+                B07bRequest("B10_COMPLETED_MIST")!="1" && (poweredDoor || poweredGrille);
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
                 B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
@@ -445,7 +458,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool immediateAccounting=immediate && (directNoCoarseLow || openNominal || directR01 || matched) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || openNominal || directR02 || immediateVent || immediateSplit || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || openNominal || directR02 || poweredFan || immediateVent || immediateSplit || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -482,12 +495,12 @@ namespace AtmosphereOverhaul.RimWorld
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
                 && B07bRequest("B07_TIMING") == "Off" && B07bRequest("NATIVE_PROBE") == "None"
-                && (fanDirect ? (immediateSplit || (B07bRequest("FAN_SCHEDULE") == "0:0,8:10,16:50,24:100,32:0" && B07bRequest("VENT_SCHEDULE") == "0:0")
+                && (fanDirect ? (poweredFan || immediateSplit || (B07bRequest("FAN_SCHEDULE") == "0:0,8:10,16:50,24:100,32:0" && B07bRequest("VENT_SCHEDULE") == "0:0")
                     || (B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0")
                     || (fanDirectLong && B07bRequest("VENT_SCHEDULE") == "0:0"))
                     : B07bRequest("FAN_SCHEDULE") == (fanLong ? "0:0,50:10,100:50,150:100,250:0" : "0:0") && B07bRequest("VENT_SCHEDULE") == "0:0")
-                && B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
-                && B07bRequest("GRILLE_SCHEDULE") == "0:1" && (immediateSplit || B07bRequest("DUCT_SCHEDULE") == "0:1")
+                && (poweredFan || (B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA"
+                    && B07bRequest("GRILLE_SCHEDULE") == "0:1")) && (immediateSplit || B07bRequest("DUCT_SCHEDULE") == "0:1")
                 && regressionJacobiSweeps == 0 && B07bRequest("STIFFNESS_DIVISOR") == "0"
                 && !b03bLiveOwned && !regressionTemporalProbe && !temporalPatchManager.Active
                 && !temporalPatchManager.UseGlobalSubcycling, "unsupported replay request");
@@ -528,8 +541,20 @@ namespace AtmosphereOverhaul.RimWorld
                 b10StagedNoCoarse=stagedNoCoarse; b10Immediate=immediate;
                 b10SkyCandidate=skyDirect;
                 b10FanCandidate=fanDirect;
+                b10PoweredFan=poweredFan;
                 b10JetCandidate=jetDirect;
                 if (jetDirect) B10InitJetStages(directory);
+                if (poweredFan)
+                {
+                    // The sealed bathroom has no grille. Observe its forcing independently of port transport.
+                    b07bPacingDirectory=directory;
+                    b07bAuditRegions=new[] { B07bAuditIndices(autoFixture.Bathroom) };
+                    B07bNeed(b07bAuditRegions[0].Length==15, "powered bathroom support");
+                    File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),
+                        "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n");
+                    File.WriteAllText(Path.Combine(directory,"b10-powered-cycles.csv"),
+                        "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
+                }
                 b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
                 if (ordinaryAccounting)
                 {
@@ -579,7 +604,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10DirectAffine=false;
             b10StagedNoCoarse=false; b10Immediate=false;
             b10SkyCandidate=false;
-            b10FanCandidate=false;
+            b10FanCandidate=b10PoweredFan=false;
             b10JetCandidate=false;
             b10JetBacktracks.Clear();
             b10SeedObservations.Clear();
@@ -795,7 +820,7 @@ namespace AtmosphereOverhaul.RimWorld
         private float b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ;
         private void B07bBeforeLaunch()
         {
-            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate && !b10PoweredFan) return;
             B07bCheckPacingSettings();
             int tick = Find.TickManager.TicksGame;
             if (RequireSixTickClock) B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
@@ -820,7 +845,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B07bCapturePreparedAmbient()
         {
-            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate && !b10PoweredFan) return;
             // Preparation refreshes weather fields. Capture the actual launch
             // values, not the previous cycle's settings.
             b07bTemp = settings.AmbientTemperatureCelsius;
@@ -831,7 +856,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B07bAfterSynchronization()
         {
-            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
+            if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate && !b10PoweredFan) return;
             int tick = Find.TickManager.TicksGame;
             B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick
                 && (RequireSixTickClock ? tick == b07bLaunchTick + 1 && lastCompletedSimulationElapsedGameTicks == 6
@@ -853,7 +878,7 @@ namespace AtmosphereOverhaul.RimWorld
                 b10JetStageCycle = false;
             }
             File.AppendAllText(Path.Combine(b07bPacingDirectory, b10JetCandidate ? "b10-jet-stage-cycles.csv"
-                : b10SelectedAccounting ? "b10-accounting-cycles.csv" : "b07b-cycles.csv"),
+                : b10PoweredFan ? "b10-powered-cycles.csv" : b10SelectedAccounting ? "b10-accounting-cycles.csv" : "b07b-cycles.csv"),
                 string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:R},{5:R},{6:R},{7:R},{8:R},{9}\n",
                     ++b07bSynced, b07bLaunchTick, tick, lastCompletedSimulationElapsedGameTicks,
                     b07bDt, b07bTemp, b07bHumidity, b07bWindX, b07bWindZ, pending ? 1 : 0));
@@ -1116,7 +1141,8 @@ namespace AtmosphereOverhaul.RimWorld
                     r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace {
                         DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1),
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
-                        ImmediateStoppedFan=r.Immediate && b10FanCandidate,
+                        ImmediateStoppedFan=r.Immediate && b10FanCandidate && !b10PoweredFan,
+                        ImmediatePoweredFan=r.Immediate && b10PoweredFan,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
                     };
