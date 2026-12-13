@@ -196,6 +196,7 @@ namespace AtmosphereOverhaul.Simulation
             internal long SpeedStart = 0;
             internal int R02Rooms;
             internal bool ImmediateStoppedFan;
+            internal bool ImmediatePortFloor = false;
 #if AO_B10_GMRES
             internal bool MeasureVentCost;
             internal long SolveStart, SolveTicks, CollectPeakTicks, CollectTotalTicks;

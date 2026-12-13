@@ -1,6 +1,6 @@
 import unittest
 
-from inspect_b10_speed import compare, mist_report, mist_wait, rates
+from inspect_b10_speed import PORTS, compare, mist_report, mist_wait, port_floor, rates
 
 
 class SpeedTest(unittest.TestCase):
@@ -75,6 +75,19 @@ class SpeedTest(unittest.TestCase):
         for bad in ({"wallMs": 30}, dict(second, mistCalls=0), dict(second, mistWaitMs=21)):
             with self.assertRaises(ValueError):
                 mist_wait([first, bad])
+
+    def test_floor_receipts_require_matching_record_and_seven_windows(self):
+        sample = dict(portFloorMask=65, components=[0]*4, generation=1, seedPolicy="WorkingOnly",
+                      factorBuilds=1, krylovSteps=36, coarseSkips=0, rawPa=200, storedPa=10,
+                      rawQ=2, storedQ=1, ports=[dict(cell=c, exactQ=1, recordedQ=1) for c in PORTS.values()])
+        states = [{}, {f"flow.{p}.standardVolumeFlow": 1 for p in PORTS}]
+        self.assertEqual(port_floor([sample], states), {1: [1, 7]})
+        for bad in (dict(sample, portFloorMask=128), dict(sample, components=[0, 0, 1, 1])):
+            with self.assertRaises(ValueError):
+                port_floor([bad], states)
+        sample["ports"][0]["recordedQ"] = 0
+        with self.assertRaises(ValueError):
+            port_floor([sample], states)
 
     def test_startup_and_steady_rates_use_different_windows(self):
         result = rates([16, 22, 28], [500, 600, 700], 6)

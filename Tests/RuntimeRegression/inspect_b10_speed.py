@@ -190,6 +190,26 @@ def physical_screen(states):
     }
 
 
+def port_floor(samples, states):
+    discarded = {}
+    for cycle, sample in enumerate(samples, 1):
+        mask = sample.get("portFloorMask")
+        need(type(mask) is int and 0 <= mask < 128, "missing or invalid seven-window floor mask")
+        expect(sample, {"generation": cycle, "components": [0] * 4, "seedPolicy": "WorkingOnly"},
+               "floor topology")
+        need(1 <= sample["factorBuilds"] <= 7 and 0 <= sample["krylovSteps"] <= 36
+             and 0 <= sample["coarseSkips"] <= 3, "floor work")
+        for key, limit in (("rawPa", 2000), ("storedPa", 2000), ("rawQ", 40), ("storedQ", 40)):
+            need(0 <= sample[key] <= limit, "floor envelope")
+        need([p["cell"] for p in sample["ports"]] == list(PORTS.values()), "floor port layout")
+        for port, item in zip(PORTS, sample["ports"]):
+            need(item["exactQ"] == item["recordedQ"] == states[cycle][f"flow.{port}.standardVolumeFlow"]
+                 and abs(item["exactQ"]) <= 4, "floor Record / synchronized flow")
+        if mask:
+            discarded[cycle] = [i + 1 for i in range(7) if mask & (1 << i)]
+    return discarded
+
+
 def load_arm(root, *, diagnose_mist=False):
     result = root / "result"
     launch, run, trace = (obj(path) for path in
@@ -278,6 +298,18 @@ def load_arm(root, *, diagnose_mist=False):
         "lastSyncElapsedTick": ticks[-1],
         "originalPhysicalScreen": None if failed else physical_screen(states),
     }
+    if launch.get("b10PortFloor") is True:
+        need(immediate and speed == "Normal" and launch.get("completedMist") is True,
+             "unexpected port floor scope")
+        arm["portFloorDiscards"] = port_floor(trace["samples"], states)
+        if not failed:
+            nominal = dict(line.split("=", 1) for line in
+                           (result / "b10-ordinary-nominal.txt").read_text(encoding="utf-8-sig").splitlines())
+            expect(nominal, {"schema": "ao.b10.ordinary-nominal.v1", "collections": "40",
+                             "pendingGas": "False", "localConsumed": "True", "gasConsumed": "True",
+                             "failure": "False"}, "floor queue/drain")
+    else:
+        need(all("portFloorMask" not in sample for sample in trace["samples"]), "unrequested port floor")
     if all("cost" in sample for sample in trace["samples"]):
         costs = [sample["cost"] for sample in trace["samples"]]
         need(all(c["frequency"] > 0 and c["solve"] > 0 for c in costs), "invalid worker timing")

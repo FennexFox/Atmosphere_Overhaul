@@ -273,6 +273,18 @@ namespace AtmosphereOverhaul.Simulation
             return GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly;
         }
 
+        internal static void RequireVentFloorScope(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
+            GuardedPortBlock.SeedPolicy entry)
+        {
+            Need(entry==GuardedPortBlock.SeedPolicy.WorkingOnly && a.Width==250 && a.Height==250 &&
+                a.PressureLimitPa==GuardedPortBlock.MaxPa && a.FlowLimitQ==40d && a.CoarseGroups?.Length>0 &&
+                a.Ports?.Length==4 && a.Ports[0]==2346 && a.Ports[1]==2355 && a.Ports[2]==4846 && a.Ports[3]==7346 &&
+                t?.GrilleOpen?.Length==4 && t.GrilleComponents?.Length==4 && t.GrilleComponents[0]>=0,
+                "Immediate port floor requires B v4 VentCycle");
+            for(int i=0;i<4;i++)
+                Need(t.GrilleOpen[i] && t.GrilleComponents[i]==t.GrilleComponents[0],"Immediate port floor topology");
+        }
+
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
@@ -280,9 +292,11 @@ namespace AtmosphereOverhaul.Simulation
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
-                !source.AllowCertifiedExtendedBacktrack && !source.DiscardPortStoreFloorTrial &&
+                !source.AllowCertifiedExtendedBacktrack &&
                 update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
+            if(source.DiscardPortStoreFloorTrial)
+                RequireVentFloorScope(source,topology,entry);
             if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectImmediateSeed(source,topology,entry))
                 entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
             return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry,captureImmediateInputs:captureInputs);

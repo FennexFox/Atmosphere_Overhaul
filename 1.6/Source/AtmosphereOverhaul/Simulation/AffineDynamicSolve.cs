@@ -163,7 +163,7 @@ namespace AtmosphereOverhaul.Simulation
 
         // The same guarded kernel and initial-state checks as the existing
         // affine path. The caller may admit a complete open-boundary block;
-        // bounded seed authority is supplied explicitly; no store-floor trial.
+        // the only Immediate floor trial is checked against compact ports below.
         internal static Result RunPassiveCandidate(GuardedPortBlock.Input atmosphere,long generation,
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
@@ -171,7 +171,9 @@ namespace AtmosphereOverhaul.Simulation
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false)
         {
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
-                && atmosphere.JacobiWeight==1f && !atmosphere.DiscardPortStoreFloorTrial
+                && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
+                    (immediate && !allowOpenBlock && !allowJetBlock && skyComponents==null &&
+                     !stagedNoCoarse && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly))
                 && (!atmosphere.AllowCertifiedExtendedBacktrack || allowJetBlock)
                 && !(allowOpenBlock && allowJetBlock)
                 && (allowOpenBlock || allowJetBlock

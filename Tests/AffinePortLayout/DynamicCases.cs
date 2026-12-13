@@ -616,6 +616,7 @@ internal static partial class Cases
         ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
         ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
+        ImmediateStoreWitness();Console.WriteLine("B10 generation 35 four-port store rejection and exact no-op PASS");
         RowLocalStoreFloor();Console.WriteLine("PR4 row-local store-floor mixed-scale cases PASS");
         SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");
         AggregateBasisPartition();Console.WriteLine("B06 aggregate partition PASS");

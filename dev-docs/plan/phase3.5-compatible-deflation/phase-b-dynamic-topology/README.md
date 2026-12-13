@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What happened on the rejected port store? | [202](202-b10-immediate-port-floor.md) | Exact managed rejection and unchanged store, fresh Native Normal run |
 | Can pawn mist checks avoid worker stalls? | [201](201-b10-completed-mist.md) | C1 throughput, clock drift and Normal energy quarantine |
 | Did the integrated cost trial resolve speed sensitivity? | [200](200-b10-integrated-cost.md) | Matched repeats, main-thread mist wait and scheduling trade-off |
 | How does game speed affect cost and response? | [199](199-b10-speed-goals.md) | Provisional gameplay targets, six matched Native replays and sequencing options |

@@ -1102,6 +1102,12 @@ namespace AtmosphereOverhaul.RimWorld
                             PublishCompletedMist(r, r.StartTick);
                         }
                     }
+                    if (B07bRequest("B10_PORT_FLOOR") == "1")
+                    {
+                        B07bNeed(r.MistView != null && r.LegacyTrace.ImmediateStoppedFan &&
+                            B07bRequest("B10_SPEED") == "Normal", "Port floor requires Normal C1 VentCycle");
+                        r.LegacyTrace.ImmediatePortFloor = true;
+                    }
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
                     r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;

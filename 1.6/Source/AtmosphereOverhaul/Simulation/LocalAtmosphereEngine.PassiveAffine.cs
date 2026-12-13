@@ -375,7 +375,7 @@ namespace AtmosphereOverhaul.Simulation
                 var extraBlock=jetBlock?PreparedJetBlock(net,jets,groups):openBoundary?PreparedOpenBoundaryBlock(net,groups):null;
                 observeSupport?.Invoke(basis,atmospheric,groups);
                 var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,rhs,omega,groups,extraBlock,
-                    dispatch.PressureLimitPa,dispatch.ScratchLimitQ,false);
+                    dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
                 var response=CaptureDynamicResponse(net).Capture();
                 Action require=()=>{
@@ -422,6 +422,7 @@ namespace AtmosphereOverhaul.Simulation
                 require();
                 int recordSweeps=iterations;
 #if AO_B10_GMRES
+                int floorMask=0;
                 if(immediateTrace!=null)
                 {
                     var work=result.Solve;
@@ -429,6 +430,20 @@ namespace AtmosphereOverhaul.Simulation
                         work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==7 &&
                         work.FactorBuilds>=1 && work.FactorBuilds<=7 && work.KrylovSteps>=0 && work.KrylovSteps<=36,
                         "immediate schedule mismatch");
+                    PreparationNeed(work.Final.DiscardPortStoreFloorTrial==immediateTrace.ImmediatePortFloor,
+                        "port floor policy changed");
+                    foreach(var window in work.Windows)
+                    {
+                        var frame=window.Solve.Frames[0];
+                        if(!frame.BlockSkippedEnergy) continue;
+                        PreparationNeed(immediateTrace.ImmediatePortFloor && !frame.ResidualGuardUsed &&
+                            frame.BlockSkippedEnergyUpper>0 && frame.EnergyUpper==0 &&
+                            frame.BlockSkipResidualBefore<=frame.BlockSkipResidualFloor &&
+                            frame.BlockSkipResidualTrial<=frame.BlockSkipResidualFloor, "unexpected port discard");
+                        for(int i=0;i<frame.Before.Length;i++)
+                            PreparationNeed(frame.Before[i]==frame.After[i],"discard changed port store");
+                        floorMask |= 1 << (window.FirstSweep-1);
+                    }
                     recordSweeps=7;
                 }
                 else
@@ -498,6 +513,8 @@ namespace AtmosphereOverhaul.Simulation
                     if(measureImmediate)
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
+                    if(immediateTrace.ImmediatePortFloor)
+                        immediateTrace.ImmediateWork+=",\"portFloorMask\":"+floorMask.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     if(immediateTrace.ImmediateStoppedFan)
                         immediateTrace.ImmediateWork+=",\"generation\":"+serial.ToString(System.Globalization.CultureInfo.InvariantCulture)
                             +",\"components\":["+string.Join(",",response.Components)+"]";
