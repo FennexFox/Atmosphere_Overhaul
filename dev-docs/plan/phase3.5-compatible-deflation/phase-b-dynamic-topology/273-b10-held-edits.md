@@ -31,3 +31,40 @@ duplicate service. Existing 15 s worker watchdog. No unchanged repeat.
    70–120 s from 267, timeout 240 s. Require all 600 joins, 13
    selected independent references, spin recovery, source and damage
    checks. Retain prior physical flags and ideal-power limitation.
+
+## First batch stopped at independent bootstrap
+
+Release c485ada, MVID dabdb8d2-6bcf-4d8d-a1f3-112e85f20391, SHA256
+4767A747AD4FB5340D4A465BEADB4176E8CC66050278B88BE01B3A1BB2B69948.
+Managed admission, 31 runtime groups, both duct preparation variants,
+opt-in and default Release passed.
+
+- 20261214_043733_524_cb36effb9c57442c9639ba93a714b40b. 40/40 StoppedFan and
+  240/240 ticks. Both commands on time, published 72/192, neither
+  retried on its edit tick. All 20 open insideB flows negative,
+  −.33164 to −.02267 Q. B range −5.451 to +4.344 Pa, min 20.606 °C.
+  Original screen passed and no HP, door or roof change. 28 deadlines
+  held over 95 vetoes, 1,586 ms total, longest 399 ms. 43.07 TPS,
+  main work P95/max 6.42/26.83 ms, 1,230 frames. Worker median after
+  five 105.02 ms and 27.06 MB. No new reference or Legacy pair.
+- 20261214_043851_025_4dcb9e96fbf74ff3966c66de6d8e3a87. Bootstrap rejected
+  B10_MIC_INTERVAL before any launch. The independent fixture guard
+  still excluded every clock trial. Both clients spent. No pair.
+
+## Corrected batch B10-0158/0159
+
+Use one held coast predicate at bootstrap, arm and clock validation.
+Independent review also identified legitimate same-tick retries after
+a later prefix vetoes. Retain the pending command until serviced,
+independent of which prefix vetoed. A detached extraction of the
+actual C# checks passed both coast modes, eleven conflicting fields
+and repeated local and downstream attempts on each edit. No change
+to simulation, speed, guards or scope. Python 1,180 with two skips.
+
+At most two new clients on the corrected binary. Run step 2 above
+first, then step 1 only on success. Same fixtures, commands, sweeps,
+clock, estimates, watchdogs and stop conditions. The first build
+cannot provide a matched pair or test the corrected observer.
+Use inspect_b10_coast.py and audit_b10_coast_sources.py with ROOT
+--map-owner --interval-gate, and audit_b10_elapsed_vent.py ROOT
+--interval-gate. Supply --output REPORT to the two trajectory tools.

@@ -121,7 +121,8 @@ def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES):
     return cycles
 
 
-def parse_due(stream, cycles, *, held):
+def parse_due(stream, cycles, *, held, allow_rechecks=False):
+    need(held or not allow_rechecks, "due rechecks require the interval gate")
     attempts = []
     for i, row in enumerate(csv_rows(stream, DUE_HEADER)):
         due = Due(*unsigned_fields(row, len(DUE_HEADER), f"due attempt {i}"))
@@ -140,7 +141,9 @@ def parse_due(stream, cycles, *, held):
     next_launch = next(launches, None)
     last_launch = cycles[0]
     for tick, group in groups.items():
-        need(group[-1].veto == 0 and all(due.veto == 1 for due in group[:-1]),
+        vetoes = sum(due.veto for due in group)
+        need(vetoes < len(group) and [due.veto for due in group] == [1]*vetoes + [0]*(len(group)-vetoes)
+             and (allow_rechecks or vetoes == len(group)-1),
              f"due tick {tick} retries must end in admission")
         need(last_launch.launch <= group[0].timestamp and
              (next_launch is None or group[-1].timestamp <= next_launch.launch),
@@ -150,6 +153,60 @@ def parse_due(stream, cycles, *, held):
             next_launch = next(launches, None)
     need(next_launch is None, "due receipt for every launch after the first")
     return groups
+
+
+def verify_interval_receipts(cycles, due, samples, frequency, *, map_owner):
+    # The frame observer runs immediately before the gate and has a separate QPC stamp.
+    from inspect_b10_interior_vent import interval_gate_receipt
+
+    need(len(samples) == len(cycles) and [c.launch_tick for c in cycles] ==
+         list(range(INTERVAL, INTERVAL * (len(cycles)+1), INTERVAL)), "complete held interval calendar")
+    measured = []
+    for c, sample in zip(cycles, samples, strict=True):
+        label = f"held interval cycle {c.ordinal}"
+        deadline = c.launch_tick + INTERVAL
+        need(type(sample.get("cycle")) is int and type(sample.get("generation")) is int
+             and sample["cycle"] == sample["generation"] == c.ordinal and sample.get("gameTick") == c.sync_tick
+             and sample.get("mapOwner") == map_owner and sample.get("numericalSchedule") == "BoundedInterior"
+             and sample.get("path") == "CoupledRhsSor" and sample.get("sweeps") == 24
+             and c.source_ticks == c.represented_ticks == INTERVAL and c.pending == 0,
+             f"{label} owner, dispatch or clock")
+        raw = sample.get("micTiming")
+        need(isinstance(raw, dict) and all(type(raw.get(key)) is int and raw[key] == value for key, value in (
+                 ("frequency", frequency), ("launchTick", c.launch_tick), ("syncTick", c.sync_tick),
+                 ("sourceElapsedTicks", c.source_ticks)))
+             and all(type(raw.get(k)) is int for k in ("launch", "taskEnd", "sync"))
+             and c.launch <= raw["launch"] <= raw["taskEnd"] <= raw["sync"] <= c.sync,
+             f"{label} worker/frame clocks")
+        gate = interval_gate_receipt(raw, c.ordinal, INTERVAL)
+        attempts = due.get(deadline, ())
+        held = gate["held"]
+        if gate["polls"] == 0:
+            need(all(not row.veto and row.local == row.patch == 0 and row.timestamp >= raw["sync"]
+                     for row in attempts), f"{label} due after early collection")
+        else:
+            need(len(attempts) == gate["polls"] and sum(row.veto for row in attempts) == held
+                 and c.launch <= attempts[0].timestamp <= attempts[-1].timestamp <= raw["sync"],
+                 f"{label} gate/due poll counts or clock")
+            need(all(row.local != 0 and row.patch == 0 and (not row.veto or 1 in (row.local, row.gas))
+                     and (row.gas == 0) == (attempts[0].gas == 0) for row in attempts)
+                 and all(a.local <= b.local and a.gas <= b.gas for a, b in pairwise(attempts)),
+                 f"{label} worker ownership during retries")
+            # Each gate timestamp lies between its observer stamp and the next attempt,
+            # or before collection for the final attempt.
+            settled_end = attempts[held+1].timestamp if held+1 < len(attempts) else raw["sync"]
+            need(raw["taskEnd"] <= settled_end, f"{label} worker body ended after gate admission")
+            if held:
+                need(attempts[held].timestamp - attempts[1].timestamp <= gate["holdTicks"] <=
+                     settled_end - attempts[0].timestamp, f"{label} hold duration outside due timestamps")
+        measured.append(dict(cycle=c.ordinal, **gate))
+    total = sum(row["holdTicks"] for row in measured)
+    return dict(deadlinesPolled=sum(row["polls"] > 0 for row in measured),
+                deadlinesHeld=sum(row["held"] > 0 for row in measured),
+                pollAttempts=sum(row["polls"] for row in measured),
+                vetoAttempts=sum(row["held"] for row in measured),
+                settledRechecks=sum(row["rechecks"] for row in measured),
+                totalHoldTicks=total, totalHoldMs=total*1000/frequency, perCycle=measured)
 
 
 def nearest_ranks(values):
@@ -239,7 +296,7 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
         dueTicks=len(first), attempts=sum(map(len, groups.values())),
         launchTicks=[due.tick for due in launched], skippedBeforeLastLaunchTicks=[due.tick for due in skipped],
         dueAfterLastLaunchTicks=[due.tick for due in tail],
-        vetoAttempts=sum(len(attempts) - 1 for attempts in retried),
+        vetoAttempts=sum(due.veto for attempts in retried for due in attempts),
         retriedTicks=[attempts[0].tick for attempts in retried],
         firstToFinalAttemptMs=milliseconds((g[-1].timestamp - g[0].timestamp for g in retried), frequency),
         firstAttemptWorkers=dict(all=counts(first), launched=counts(launched), skipped=counts(skipped),
@@ -368,20 +425,27 @@ def accelerated_evidence(result, launch, run, speed, cycles, due, frequency, *, 
                 workerBodyEndedByFirstDueAttempt=sum(span >= 0 for span in ready) if bounded else None)
 
 
-def audit(root, *, elapsed=False, speed="Normal"):
+def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
     result = root / "result"
     run = obj(result / "run.json")
     launch = obj(root / "launcher.json")
     identity = validate_identity(root, launch, run, speed=speed)
     need(all(row.get("b10ElapsedVent", False) is elapsed for row in (launch, run))
-         and (not elapsed or (identity["clockMode"] == "ordinary" and speed == "Normal")), "vent command clock identity")
+         and (not elapsed or (identity["clockMode"] == ("held" if interval_gate else "ordinary") and speed == "Normal"))
+         and (not interval_gate or elapsed and identity["solver"] == "RhsOnly"), "vent command clock identity")
+    if interval_gate:
+        need(all(row.get("b10MapOwner") == "StoppedFan" for row in (launch, run)), "held elapsed StoppedFan map owner")
+        need(not any(row.get(key) for row in (launch, run) for key in (
+            "b10Coast", "b10PauseCollector", "b10Save", "b10Resume", "b10PartialDelivery",
+        )), "held elapsed conflicting option")
+        identity["mapOwner"] = "StoppedFan"
     identity["commandClock"] = "elapsed" if elapsed else "completed"
     with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
         frames = parse_frames(stream)
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=identity["solver"] == "RhsOnly")
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
-        due = parse_due(stream, cycles, held=identity["clockMode"] == "held")
+        due = parse_due(stream, cycles, held=identity["clockMode"] == "held", allow_rechecks=interval_gate)
     need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
          and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
          "completed frames inside the measurement window")
@@ -401,6 +465,14 @@ def audit(root, *, elapsed=False, speed="Normal"):
         report["acceleratedEvidence"] = accelerated_evidence(
             result, launch, run, speed, cycles, due, frequency,
             bounded=identity["solver"] == "RhsOnly", held=identity["clockMode"] == "held")
+    if interval_gate:
+        trace = obj(result / "evidence.json")
+        expected = dict(schema="ao.b10.independent-dispatch.v1", mapId=run["mapId"],
+                        startGameTick=run["startTick"], exportGameTick=run["endTick"], completedSolves=CYCLES)
+        need(all(trace.get(key) == value for key, value in expected.items()) and isinstance(trace.get("samples"), list),
+             "held elapsed dispatch identity")
+        report["intervalGate"] = verify_interval_receipts(cycles, due, trace["samples"], frequency,
+                                                         map_owner=identity["mapOwner"])
     return report
 
 
@@ -409,9 +481,10 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--elapsed", action="store_true")
+    parser.add_argument("--interval-gate", action="store_true", help="Require Normal elapsed bounded StoppedFan")
     parser.add_argument("--speed", choices=FRAME_SPEEDS, default="Normal", help="Require the specified frame clock speed")
     args = parser.parse_args()
-    report = audit(args.root, elapsed=args.elapsed, speed=args.speed)
+    report = audit(args.root, elapsed=args.elapsed or args.interval_gate, speed=args.speed, interval_gate=args.interval_gate)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["identity"]["numericalSchedule"], report["identity"]["clockMode"], report["identity"]["timeSpeed"],
           "frames", report["allCompletedFrames"]["frames"], "render-enqueued", report["renderEnqueuedFrames"]["frames"],

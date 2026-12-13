@@ -8,8 +8,8 @@ from pathlib import Path
 
 from audit_b10_frame_clock import parse_cycles, parse_frames
 from audit_b10_jet_mixing import f32
-from inspect_b10_coast import (BOUNDED_SCHEDULE, CYCLES, SELECTED, grille_open, powered_clocks,
-                               terminal, validate_request, validate_sample)
+from inspect_b10_coast import (BOUNDED_SCHEDULE, CYCLES, SELECTED, check_owner, coast_clocks, grille_open,
+                               powered_clocks, terminal, validate_request, validate_sample)
 from inspect_b10_cycle_fault import obj, rows
 from inspect_b10_immediate_r08 import sealed_balance
 from review_observation_checks import TRAJECTORY, need, port_cells, samples
@@ -64,17 +64,21 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures):
     return stencil, proof
 
 
-def inspect(root):
+def inspect(root, *, map_owner=False, interval_gate=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate)
     cells = sorted(fixture.regions["bathroom"])
-    with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        clocks = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
-    with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
-        frames = parse_frames(stream)
     work = trace["samples"]
-    powered_clocks(clocks, rows(result / "b10-powered-cycles.csv"), work, frames[0].frequency)
+    owner = check_owner(launch, run, work, map_owner) if map_owner else None
+    if interval_gate:
+        clocks, _, _, gate_report = coast_clocks(result, run, work, interval_gate=True, owner=owner)
+    else:
+        with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
+            clocks = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
+        with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
+            frames = parse_frames(stream)
+        powered_clocks(clocks, rows(result / "b10-powered-cycles.csv"), work, frames[0].frequency)
     ticks = [run["armTick"], *(clock.sync_tick for clock in clocks)]
     trajectory = [row for row in rows(result / "trajectory.csv") if row["region"] == "bathroom"]
     need(samples(trajectory, CYCLES, "region", ("bathroom",), TRAJECTORY) == ticks
@@ -141,7 +145,7 @@ def inspect(root):
 
     warning = [i for i, row in enumerate(trajectory)
                if max(abs(float(row[key])) for key in ("minGaugePa", "maxGaugePa")) > 500]
-    return dict(schema="ao.b10.coast-bathroom-sources.v1", cycles=CYCLES, cells=count,
+    report = dict(schema="ao.b10.coast-bathroom-sources.v1", cycles=CYCLES, cells=count,
                 assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"],
                 sourceTicks=sum(clock.source_ticks for clock in clocks), solverDt=.2,
                 totals=total(1, CYCLES), initialStopped=total(1, 8), commandedFull=total(9, 40), coast=total(41, CYCLES),
@@ -154,10 +158,16 @@ def inspect(root):
                              "Unsampled remainder can include gauge conversion, diagonal estimation and actual residual.",
                              "Temperature windows do not identify individual producers or accepted heat or mass.",
                              "The 500 Pa screen is diagnostic on this geometry."])
+    if interval_gate:
+        report["intervalGateDueJoin"] = gate_report
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--map-owner", action="store_true")
+    parser.add_argument("--interval-gate", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.root), indent=2, allow_nan=False))
+    print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate),
+                     indent=2, allow_nan=False))

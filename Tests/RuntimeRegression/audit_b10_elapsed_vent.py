@@ -17,7 +17,7 @@ from inspect_b10_interior_vent import (
     BOUNDED_TOTALS, WORK, cost_evidence, key_values, mic_timing_evidence, registration_evidence, sample_work,
     worker_stages,
 )
-from inspect_b10_speed import VENT_FIELDS, changes, expect, matched_ticks
+from inspect_b10_speed import VENT_FIELDS, changes, expect, matched_ticks, physical_screen
 from review_observation_checks import B_REGIONS, TRAJECTORY, need, port_cells, samples, window
 
 
@@ -81,7 +81,7 @@ class Arm:
     damage: Damage | None = None
 
 
-def parse_service(stream, cycles):
+def parse_service(stream, cycles, *, interval_gate=False):
     service = [VentService(*unsigned_fields(row, len(SERVICE_HEADER), "vent service"))
                for row in csv_rows(stream, SERVICE_HEADER)]
     need(len(service) == len(DEADLINES), "both elapsed vent command receipts")
@@ -90,6 +90,7 @@ def parse_service(stream, cycles):
         need(first_safe is not None and edge.requested_tick == deadline and edge.opened == opened
              and edge.cycle == first_safe.ordinal and edge.launch_tick == first_safe.launch_tick,
              f"elapsed vent service at first safe launch for tick {deadline}")
+        need(not interval_gate or edge.launch_tick == deadline, f"held vent service at due tick {deadline}")
     need(service[0].cycle < service[1].cycle, "elapsed vent must apply both edges on distinct solves")
     return tuple(service)
 
@@ -140,7 +141,7 @@ def observations(result, ticks, services):
     return states, initial
 
 
-def bounded_work(result, run, cycles, ticks, states, frequency):
+def bounded_work(result, run, cycles, ticks, states, frequency, *, interval_gate=False):
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections="40", pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
@@ -167,7 +168,7 @@ def bounded_work(result, run, cycles, ticks, states, frequency):
                          for k in ("initialPa", "terminalPa")), "bounded Record and synchronized flow")
     costs = cost_evidence(measured, True, terminal_cycles=())
     registration = registration_evidence([c.source_ticks for c in cycles], ticks, run, True, terminal_cycles=())
-    timing = mic_timing_evidence(measured, registration, run, required=True, terminal_cycles=())
+    timing = mic_timing_evidence(measured, registration, run, required=True, terminal_cycles=(), interval_gate=interval_gate)
     need(timing["stopwatchFrequency"] == costs["stopwatchFrequency"] == frequency, "shared frame and worker clock")
     for c, sample in zip(cycles, measured, strict=True):
         raw = sample["micTiming"]
@@ -365,14 +366,16 @@ def audit_damage(result, final_sync_tick):
     return validate_damage(meta, ticks, events, final_sync_tick)
 
 
-def load(root, *, bounded):
+def load(root, *, bounded, interval_gate=False):
     result = root / "result"
+    need(bounded or not interval_gate, "held elapsed vent requires the bounded arm")
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     need(launch.get("b10ElapsedVent") is True and run.get("b10ElapsedVent") is True,
          "explicit elapsed vent launcher and run markers")
-    clock = audit_clock(root, elapsed=True)
+    clock = audit_clock(root, elapsed=True, interval_gate=interval_gate)
     expected_solver = "BoundedInterior" if bounded else "Legacy"
-    expect(clock["identity"], {"numericalSchedule": expected_solver, "clockMode": "ordinary"}, "elapsed arm")
+    expect(clock["identity"], {"numericalSchedule": expected_solver, "clockMode": "held" if interval_gate else "ordinary"},
+           "elapsed arm")
     need(not clock["cycles"]["pendingCycles"], "elapsed comparison requires no pending duct gas at synchronization")
     fixture = obj(result / "fixture.json")
     expect(fixture, {"fixture": "B", "geometryVersion": 4, "roomGaugePa": 200, "lobePressureDifferencePa": 200,
@@ -380,12 +383,13 @@ def load(root, *, bounded):
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded)
     with (result / "b10-vent-service.csv").open(encoding="utf-8-sig", newline="") as stream:
-        services = parse_service(stream, cycles)
+        services = parse_service(stream, cycles, interval_gate=interval_gate)
     ticks = [run["armTick"], *(cycle.sync_tick for cycle in cycles)]
     window(ticks, run)
     need(ticks[0] <= FIRST_TICK and ticks[-1] >= LAST_TICK, "full matched elapsed tick coverage")
     states, initial = observations(result, ticks, services)
-    work = bounded_work(result, run, cycles, ticks, states, clock["clock"]["stopwatchFrequency"]) if bounded else None
+    work = (bounded_work(result, run, cycles, ticks, states, clock["clock"]["stopwatchFrequency"], interval_gate=interval_gate)
+            if bounded else None)
     return Arm(clock, cycles, ticks, states, services, initial, work, audit_damage(result, run["endTick"]))
 
 
@@ -496,8 +500,16 @@ def open_interval_report(matched, legacy, bounded):
     return report
 
 
-def compare(legacy_root, bounded_root):
-    legacy, bounded = load(legacy_root, bounded=False), load(bounded_root, bounded=True)
+def inspect_held(root):
+    arm = load(root, bounded=True, interval_gate=True)
+    ticks = [(tick, bisect_right(arm.ticks, tick)-1) for tick in range(FIRST_TICK, LAST_TICK+1)]
+    return dict(schema="ao.b10.elapsed-vent-held.v1", bounded=arm_report(arm, root, ticks, 1),
+                intervalGate=arm.clock["intervalGate"], physicalScreen=physical_screen(arm.states))
+
+
+def compare(legacy_root, bounded_root, *, interval_gate=False):
+    legacy = load(legacy_root, bounded=False)
+    bounded = load(bounded_root, bounded=True, interval_gate=interval_gate)
     need(all(legacy.clock["identity"][field] == bounded.clock["identity"][field] for field in IDENTITY)
          and legacy.initial == bounded.initial, "unmatched B-v4 build, prepared save, clocks or seed observations")
     need(legacy.damage.initial_buildings == bounded.damage.initial_buildings
@@ -532,7 +544,7 @@ def compare(legacy_root, bounded_root):
     def phase_counts(pairs):
         return [dict(legacy=a, bounded=b, ticks=count) for (a, b), count in sorted(pairs.items())]
 
-    return dict(
+    report = dict(
         schema="ao.b10.elapsed-vent-comparison.v1",
         window=dict(firstTick=FIRST_TICK, lastTick=LAST_TICK, matchedTicks=len(matched)),
         comparisonBasis=("Each game tick uses the newest synchronized snapshot, including the prepared seed before the first sync. "
@@ -552,15 +564,27 @@ def compare(legacy_root, bounded_root):
                                  servicedAndPublished=open_interval_report(both_serviced_and_published_open, legacy, bounded)),
         sharedLaunchSlots=aligned,
     )
+    if interval_gate:
+        report["bounded"]["intervalGate"] = bounded.clock["intervalGate"]
+        report["bounded"]["physicalScreen"] = physical_screen(bounded.states)
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("legacy", type=Path)
-    parser.add_argument("bounded", type=Path)
+    parser.add_argument("legacy", type=Path, help="Legacy root, or held bounded root for a single-arm inspection")
+    parser.add_argument("bounded", type=Path, nargs="?")
+    parser.add_argument("--interval-gate", action="store_true", help="Require Normal elapsed bounded StoppedFan")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    report = compare(args.legacy, args.bounded)
+    if args.bounded is None and not args.interval_gate:
+        parser.error("a Legacy and bounded root are required without --interval-gate")
+    report = (inspect_held(args.legacy) if args.bounded is None
+              else compare(args.legacy, args.bounded, interval_gate=args.interval_gate))
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print(report["window"]["matchedTicks"], "matched ticks",
-          len(report["sharedLaunchSlots"]), "shared launch slots and source intervals")
+    if args.bounded is None:
+        print(report["bounded"]["fullRunClock"]["cycles"], "held elapsed cycles",
+              report["intervalGate"]["vetoAttempts"], "busy vetoes")
+    else:
+        print(report["window"]["matchedTicks"], "matched ticks",
+              len(report["sharedLaunchSlots"]), "shared launch slots and source intervals")

@@ -50,6 +50,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        private bool HeldCoastReplay => CoastReplay && B07bRequest("B10_MIC_INTERVAL") == "1" &&
+            B07bRequest("B10_MAP_OWNER") == "EndpointFan" && B07bRequest("B10_SAVE") == "" &&
+            B07bRequest("B10_SPEED") == "" && B07bRequest("B10_PAUSE") == "" &&
+            B07bRequest("B10_MIC_TIMING") == "" && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectFan";
+
         private bool BoundedR01Replay => fixtureScenario == "R10" && autoFixture?.Name == "C"
             && (autoFixture.DuctPressurePa == 600 || autoFixture.DuctPressurePa == 1600 || autoFixture.DuctPressurePa == 4000)
             && autoFixture.LobePressureDifferencePa == 200 && B07bRequest("B10_MAP_OWNER") == ""
@@ -586,8 +591,10 @@ namespace AtmosphereOverhaul.RimWorld
                 if (B07bRequest(flag) != "0") throw new InvalidOperationException("Conflicting BIndependent flag: " + flag);
             foreach (string flag in new[] { "B04_AFFINE", "B04_ARM", "B04_FAULT", "B04_CONTROL_ROWS", "B05_AFFINE",
                 "B05_CONTROL_ROWS", "B05_JET_FAULT", "B06_PROJECTION", "B10_IMMEDIATE_FAULT", "B10_MIC_TIMING",
-                "B10_MIC_INTERVAL", "B10_MATCHED_R10", "B10_SPEED", "B10_PORT_FLOOR", "B10_COMPLETED_MIST" })
+                "B10_MATCHED_R10", "B10_SPEED", "B10_PORT_FLOOR", "B10_COMPLETED_MIST" })
                 if (B07bRequest(flag) != "") throw new InvalidOperationException("Conflicting BIndependent protocol: " + flag);
+            if (B07bRequest("B10_MIC_INTERVAL") != "" && !(operation == "run" && HeldCoastReplay))
+                throw new InvalidOperationException("BIndependent interval requires the pinned map-owned coast replay.");
             if (operation == "prepare")
             {
                 const string rawHash = "64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18";

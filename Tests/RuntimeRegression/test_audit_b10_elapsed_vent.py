@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from audit_b10_elapsed_vent import (
     Arm, CELLS, CONSTRUCTED_ROOF, DAMAGE_PROBES, DAMAGE_SETTINGS, DEADLINES, Damage, IDENTITY, PORTS, VentService,
-    compare, expected_damage_layout, flow_summary, load, observations, parse_service, validate_damage,
+    compare, expected_damage_layout, flow_summary, inspect_held, load, observations, parse_service, validate_damage,
 )
 from audit_b10_frame_clock import Cycle
 
@@ -135,6 +135,29 @@ class ElapsedVentTests(unittest.TestCase):
             tables["vent"][2]["gameTick"] = "72"
             with self.assertRaisesRegex(ValueError, "vent sync clock"):
                 observations(Path("."), ticks, edges)
+
+    def test_held_service_requires_exactly_one_edge_on_each_due_tick(self):
+        header = "requestedTick,launchTick,cycle,open\n"
+        exact = header + "66,66,11,1\n186,186,31,0\n"
+        cycles = arm(bounded=False).cycles
+        self.assertEqual(parse_service(StringIO(exact), cycles, interval_gate=True),
+                         (VentService(66, 66, 11, 1), VentService(186, 186, 31, 0)))
+        with self.assertRaisesRegex(ValueError, "both elapsed vent command receipts"):
+            parse_service(StringIO(exact + "66,66,11,1\n"), cycles, interval_gate=True)
+        late = arm(bounded=True)
+        stream = header + "".join(f"{v.requested_tick},{v.launch_tick},{v.cycle},{v.opened}\n" for v in late.services)
+        with self.assertRaisesRegex(ValueError, "held vent service at due tick 66"):
+            parse_service(StringIO(stream), late.cycles, interval_gate=True)
+
+    def test_single_held_arm_has_service_and_physical_screen_without_legacy(self):
+        instance = arm(bounded=False)
+        instance.clock["intervalGate"] = {"vetoAttempts": 3}
+        with patch("audit_b10_elapsed_vent.load", return_value=instance) as loaded:
+            report = inspect_held(Path("bounded"))
+        loaded.assert_called_once_with(Path("bounded"), bounded=True, interval_gate=True)
+        self.assertEqual(report["bounded"]["ventService"]["open"]["serviceDelayTicks"], 0)
+        self.assertEqual(report["intervalGate"]["vetoAttempts"], 3)
+        self.assertFalse(report["physicalScreen"]["withinOriginalScreen"])
 
     def test_same_elapsed_ticks_keep_publications_and_launches_separate(self):
         old, new = arm(bounded=False), arm(bounded=True)

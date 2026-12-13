@@ -19,8 +19,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 B07bNeed(r.Coast && CoastReplay && r.Window.MeasureTarget == 150 && r.Window.WarmupTarget == 0 &&
                     r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly &&
-                    (r.Gate == null || (r.MapOwner == "EndpointFan" && B07bRequest("B10_SAVE") == "" &&
-                        B07bRequest("B10_SPEED") == "")) &&
+                    (r.Gate == null || (r.MapOwner == "EndpointFan" && HeldCoastReplay)) &&
                     !b07bPaced && !regressionTemporalProbe && !b10DeliveryRequested, "coast clock scope");
                 return true;
             }
@@ -108,12 +107,11 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (owner.regressionRun.ElapsedVent && (next == 66 || next == 186))
                 {
-                    // A veto leaves the game tick unchanged. Retain the same
-                    // request until that deadline is serviced exactly once.
+                    // A later prefix can veto even after the local gate releases.
+                    // The unchanged tick identifies the still-pending command.
                     int prior = next == 66 ? 0 : 1;
                     bool retry = dueCount > 0 && attempts[dueCount - 1].Tick == next;
-                    if (ventApplied != prior || ventRequested != prior + (retry ? 1 : 0) ||
-                        (retry && !attempts[dueCount - 1].Veto)) invalid = true;
+                    if (ventApplied != prior || ventRequested != prior + (retry ? 1 : 0)) invalid = true;
                     else if (!retry) ventRequested++;
                 }
                 attempts[dueCount] = new Due { Tick = next, When = Stopwatch.GetTimestamp(),

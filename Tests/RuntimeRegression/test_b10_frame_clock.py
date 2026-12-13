@@ -110,6 +110,34 @@ def write_run(root, *, bounded, held, speed="Normal", final_lag=None):
             lobePressureDifferencePa=200, ventOpenSpeedMps=10, ventX=95, ventZ=29)), encoding="utf-8")
 
 
+def write_elapsed_gate(root):
+    write_run(root, bounded=True, held=True, final_lag=6)
+    result = root / "result"
+    run_path = result / "run.json"
+    for path in (root / "launcher.json", run_path):
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        receipt.update(b10ElapsedVent=True, b10MapOwner="StoppedFan")
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+    cycles = cycle_rows(final_lag=6)
+    cycles[0] = (1, 6, 12, 6, 6, 600, 1195, 0)
+    due = [(12, 1150, 1, 0, 1, 1), (12, 1155, 2, 0, 1, 1),
+           (12, 1160, 2, 0, 2, 0), (12, 1165, 2, 0, 2, 0)]
+    due += [(tick, tick*100-10, 0, 0, 0, 0) for tick in range(18, 241, 6)]
+    due.append((246, 24590, 2, 0, 0, 0))
+    (result / "b10-clock-cycles.csv").write_text(csv_text(CYCLE_HEADER, cycles), encoding="utf-8")
+    (result / "b10-due.csv").write_text(csv_text(DUE_HEADER, due), encoding="utf-8")
+    trace = dict(schema="ao.b10.independent-dispatch.v1", mapId=0, startGameTick=6,
+                 exportGameTick=246, completedSolves=40, samples=[])
+    for c, launch_tick, sync_tick, source, _, launch, sync, _ in cycles:
+        gate = {1: (4, 2, 1, 11), 40: (1, 0, 0, 0)}.get(c, (0, 0, 0, 0))
+        trace["samples"].append(dict(cycle=c, generation=c, gameTick=sync_tick, mapOwner="StoppedFan", sweeps=24,
+            path="CoupledRhsSor", numericalSchedule="BoundedInterior", micTiming=dict(frequency=1000,
+                launchTick=launch_tick, syncTick=sync_tick, sourceElapsedTicks=source, solverDt=.2, launch=launch+1,
+                taskEnd=1159 if c == 1 else sync-2, sync=sync-1,
+                intervalGate=dict(zip(("polls", "held", "rechecks", "holdTicks"), gate)))))
+    (result / "evidence.json").write_text(json.dumps(trace), encoding="utf-8")
+
+
 class FrameClockTests(unittest.TestCase):
     def test_accelerated_progress_must_match_the_selected_speed(self):
         run = dict(startTick=6, endTick=246, measurementCompleted=40)
@@ -213,6 +241,51 @@ class FrameClockTests(unittest.TestCase):
                         audit(root, elapsed=True)
                 else:
                     self.assertEqual(audit(root, elapsed=True)["identity"]["commandClock"], "elapsed")
+
+    def test_held_elapsed_joins_gate_vetoes_and_downstream_rechecks(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_elapsed_gate(root)
+            report = audit(root, elapsed=True, interval_gate=True)
+            self.assertEqual(report["identity"]["mapOwner"], "StoppedFan")
+            self.assertEqual((report["cycles"]["sourceTicks"], report["cycles"]["representedTicks"]), (240, 240))
+            self.assertEqual(report["due"]["vetoAttempts"], 2)
+            gate = report["intervalGate"]
+            self.assertEqual((gate["deadlinesPolled"], gate["vetoAttempts"], gate["settledRechecks"]), (2, 2, 1))
+            self.assertEqual(gate["perCycle"][0]["holdTicks"], 11)
+            with self.assertRaisesRegex(ValueError, "vent command clock"):
+                audit(root, elapsed=True)
+            run_path = root / "result" / "run.json"
+            run = json.loads(run_path.read_text(encoding="utf-8"))
+            run["b10MapOwner"] = "OpenFan"
+            run_path.write_text(json.dumps(run), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "StoppedFan map owner"):
+                audit(root, elapsed=True, interval_gate=True)
+
+    def test_held_elapsed_rejects_crossed_dispatch_attempts_and_timing(self):
+        for field, value, error in (
+            ("generation", 2, "owner, dispatch or clock"), ("mapOwner", "FullFan", "owner, dispatch or clock"),
+            ("polls", 5, "gate/due poll counts"), ("holdTicks", 20, "outside due timestamps"),
+            ("taskEnd", 1170, "worker body ended after gate admission"),
+        ):
+            with self.subTest(field=field), TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_elapsed_gate(root)
+                path = root / "result" / "evidence.json"
+                trace = json.loads(path.read_text(encoding="utf-8"))
+                first = trace["samples"][0]
+                if field in ("polls", "holdTicks"):
+                    gate = first["micTiming"]["intervalGate"]
+                    gate[field] = value
+                    if field == "polls":
+                        gate["rechecks"] += 1
+                elif field == "taskEnd":
+                    first["micTiming"][field] = value
+                else:
+                    first[field] = value
+                path.write_text(json.dumps(trace), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, error):
+                    audit(root, elapsed=True, interval_gate=True)
 
     def test_all_three_arms_and_exact_completion_identity(self):
         for bounded, held in ((False, False), (True, False), (True, True)):

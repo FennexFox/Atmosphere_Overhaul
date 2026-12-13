@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from uuid import UUID
 
+import audit_b10_frame_clock as frame_clock
 from audit_b04d_reference import LIMITS as REFERENCE_LIMITS, reference
 from audit_b10_frame_clock import parse_cycles, parse_due, parse_frames
 from audit_b10_frame_clock import summarize_cycles, summarize_due, summarize_frames
@@ -84,7 +85,23 @@ def fan_observations(fans, queue_dts, clocks, *, command_at=fan_command):
     return history
 
 
-def validate_request(root, launch, run, trace):
+def validate_interval_request(launch, run, *, map_owner, interval_gate):
+    need(not interval_gate or map_owner, "held coast requires explicit EndpointFan map ownership")
+    for receipt in (launch, run):
+        need(receipt.get("b10MicIntervalGate", False) is interval_gate, "coast interval gate launcher/run markers")
+        if interval_gate:
+            need(receipt.get("b10MapOwner") == "EndpointFan"
+                 and not any(key in receipt for key in ("b10Save", "b10Resume", "b10PartialDelivery")),
+                 "held coast requires EndpointFan and excludes checkpoint requests")
+    if interval_gate:
+        frame_clock.validate_speed_request(launch, run, "Normal")
+        spans = run.get("micFrameTicks")
+        need(isinstance(spans, list) and 0 < len(spans) <= 65536
+             and all(type(tick) is int and tick > 0 for tick in spans), "held coast map frame interval receipt")
+
+
+def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False):
+    validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate)
     expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
                         solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=5,
                         warmup=0, measure=CYCLES, roomWidth=12, roomHeight=12, corridorLength=9,
@@ -101,7 +118,7 @@ def validate_request(root, launch, run, trace):
     for receipt in (launch, run):
         need(receipt.get("b10FrameClock") is True and receipt.get("b10Coast") is True
              and not any(receipt.get(key) for key in (
-                 "b10ElapsedVent", "b10MicTimingOnly", "b10MicIntervalGate", "b10Delivery",
+                 "b10ElapsedVent", "b10MicTimingOnly", "b10Delivery",
                  "b10MatchedR10", "b10ImmediateFault", "b10StagedNoCoarse", "speedProbe", "completedMist",
                  "b10PortFloor", "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows",
                  "b07bPacing", "b07bAccounting", "temporalProbe",
@@ -205,10 +222,30 @@ def check_owner(launch, run, work, map_owner):
     return owner
 
 
-def inspect(root, *, map_owner=False):
+def coast_clocks(result, run, work, *, interval_gate, owner):
+    with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
+        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
+    with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
+        due = parse_due(stream, cycles, held=interval_gate, allow_rechecks=interval_gate)
+    with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
+        frames = parse_frames(stream)
+    need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
+         and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
+         "completed frames inside the coast window")
+    powered_clocks(cycles, rows(result / "b10-powered-cycles.csv"), work, frames[0].frequency)
+    if interval_gate:
+        gate_report = frame_clock.verify_interval_receipts(cycles, due, work, frames[0].frequency, map_owner=owner)
+    else:
+        need(all("intervalGate" not in sample["micTiming"] for sample in work),
+             "full ordinary observations without interval holds")
+        gate_report = None
+    return cycles, due, frames, gate_report
+
+
+def inspect(root, *, map_owner=False, interval_gate=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
@@ -217,22 +254,11 @@ def inspect(root, *, map_owner=False):
          "bounded coast ordinary collection without containment")
     file_names = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in SELECTED}
     need({path.name for path in result.glob("b10-direct-terminal-*.json")} == file_names, "coast reference coverage")
-    with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
-    with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
-        due = parse_due(stream, cycles, held=False)
-    with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
-        frames = parse_frames(stream)
-    need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
-         and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
-         "completed frames inside the coast window")
-    frequency = frames[0].frequency
-    clocks = [run["armTick"], *(c.sync_tick for c in cycles)]
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner)
-    need(len(work) == len(cycles) and all("intervalGate" not in s["micTiming"] for s in work),
-         "full ordinary observations without interval holds")
-    powered_clocks(cycles, rows(result / "b10-powered-cycles.csv"), work, frequency)
+    cycles, due, frames, gate_report = coast_clocks(result, run, work, interval_gate=interval_gate, owner=owner)
+    frequency = frames[0].frequency
+    clocks = [run["armTick"], *(c.sync_tick for c in cycles)]
     admission = read(result / "b10-production-topology.csv").splitlines()
     need(admission == [f"{c.launch_tick},{stage},AffineCandidate,FanCandidate"
                        for c in cycles for stage in ("registry", "graph")], "bounded coast launch admissions")
@@ -277,11 +303,20 @@ def inspect(root, *, map_owner=False):
     costs = cost_evidence(work, True, terminal_cycles=SELECTED)
     costs["excludedTerminalExports"] = list(SELECTED)
     registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=SELECTED)
-    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=SELECTED)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=SELECTED,
+                                 interval_gate=interval_gate)
     # This helper also reports a historical 40-cycle comparison subset.
     timing.pop("matchedComparisonCycles", None)
     stages = worker_stages(work, expected_count=CYCLES)
     cycle_report = summarize_cycles(cycles, frequency)
+    clock_report = dict(cycles=cycle_report, due=summarize_due(due, cycles, frequency, cycle_report["missedLaunchSlots"]),
+                        registration=registration, timing=timing, costs=costs, workerStages=stages,
+                        frames=summarize_frames(frames, frequency),
+                        renderEnqueuedFrames=summarize_frames([frame for frame in frames if frame.render_enqueued], frequency))
+    if interval_gate:
+        clock_report["intervalGateDueJoin"] = gate_report
+        clock_report["mapFrameIntervalsMs"] = frame_clock.nearest_ranks(
+            1000 * duration / frequency for duration in run["micFrameTicks"])
     return dict(
         schema="ao.b10.coast-inspection.v1", cycles=CYCLES, numericalSchedule=BOUNDED_SCHEDULE,
         assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"], revision=launch["revision"],
@@ -302,10 +337,7 @@ def inspect(root, *, map_owner=False):
                           for cell in ports.values()},
             maxAbsNetPerCycle=max(abs(math.fsum(q * s["queueDt"] for q in s["queuedQ"])) for s in work)),
         work={key: sum(s[key] for s in work) for key in (*WORK, *BOUNDED_TOTALS)},
-        clock=dict(cycles=cycle_report, due=summarize_due(due, cycles, frequency, cycle_report["missedLaunchSlots"]),
-                   registration=registration, timing=timing, costs=costs, workerStages=stages,
-                   frames=summarize_frames(frames, frequency),
-                   renderEnqueuedFrames=summarize_frames([frame for frame in frames if frame.render_enqueued], frequency)))
+        clock=clock_report)
 
 
 if __name__ == "__main__":
@@ -313,7 +345,8 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--map-owner", action="store_true")
+    parser.add_argument("--interval-gate", action="store_true")
     args = parser.parse_args()
-    report = inspect(args.root, map_owner=args.map_owner)
+    report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

@@ -492,8 +492,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedPower=false;
 #if AO_B10_BOUNDED
             boundedPower=interiorMic && !fanRamp && micTimingRequest=="" &&
-                (B07bRequest("B10_MIC_INTERVAL")=="" || (fanDirectLong && StagedFanReplay) ||
-                    (CoastReplay && B07bRequest("B10_MAP_OWNER")=="EndpointFan" && B07bRequest("B10_SAVE")==""));
+                (B07bRequest("B10_MIC_INTERVAL")=="" || (fanDirectLong && StagedFanReplay) || HeldCoastReplay);
 #endif
             bool coast=boundedPower && CoastReplay && measure==150;
             B07bNeed(B07bRequest("B10_FRAME_CLOCK")!="Coast" || (coast && fanDirect),
