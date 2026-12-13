@@ -53,9 +53,9 @@ def main():
                 (AO / "RimWorld/AtmosphereScribeUtility.cs").read_bytes())
             gas = (AO / "Gases/AtmosphereGasManager.cs").read_text(encoding="utf-8-sig")
             ducts = (AO / "Gases/AtmosphereGasManager.Ducts.cs").read_text(encoding="utf-8-sig")
-            stubs = stubs.replace("{ DuctNetworkAdvection }", "{ DuctNetworkAdvection, DuctGasTransfer }")
+            stubs = stubs.replace("{ DuctNetworkAdvection }", "{ DuctNetworkAdvection, DuctGasTransfer, DuctGasTransport }")
             bodies = [
-                ducts[ducts.index("private void MoveDuctGas("):ducts.rindex("    }")],
+                ducts[ducts.index("private void ApplyPendingDuctGas("):ducts.rindex("    }")],
                 extract(gas, "private float ReadGasDensity(", "private float SamplePatchGas("),
                 extract(gas, "private void SetPackedDirect(", "private void DirtyGasCell("),
                 extract(gas, "private static byte ClampGasDensity(", "private static byte ApplyGasDelta("),
@@ -63,7 +63,7 @@ def main():
                 extract(gas, "public void ExposeData()", "public bool TryGetDensity(AtmosphereGasDef"),
             ]
             (folder / "Gas.cs").write_text(
-                "using System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
+                "#define AO_B10_BOUNDED\nusing System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
                 "partial class BoundaryTransfer { sealed partial class Receiver {\n"
                 + "\n".join(bodies) + "}}", encoding="utf-8")
             for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs"):

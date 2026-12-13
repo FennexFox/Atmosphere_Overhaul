@@ -12,6 +12,8 @@ namespace AtmosphereOverhaul.RimWorld
         // Isolated, nonserialized, map-local opt-in. Selection depends on
         // the registered devices and settled graph, never on a solve ordinal.
         private DuctNetwork boundedMapGraph;
+        private int boundedMapId;
+        private object boundedGasGrid;
         private MapKind boundedMapKind;
         private bool boundedLaunchActive;
         private int? boundedCloseGrilleId;
@@ -38,7 +40,9 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool BoundedReceiversIntact() =>
-            !ductTopologyDirty && ductNetwork==boundedMapGraph && BoundedHardwareMatches(boundedMapGraph);
+            !ductTopologyDirty && ductNetwork==boundedMapGraph && map.uniqueID==boundedMapId &&
+            boundedGasGrid!=null && ReferenceEquals(map.gasGrid,boundedGasGrid) &&
+            BoundedHardwareMatches(boundedMapGraph);
 
         // Match the actual registry bindings used to build the settled graph.
         // Commands may change while a worker is running, hardware may not.
@@ -115,6 +119,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if(closeGrilleId.Value<=0 || matches!=1)
                     throw new InvalidOperationException("Endpoint requires one installed floor grille.");
             }
+            boundedGasGrid=map.gasGrid;
+            boundedMapId=map.uniqueID;
             boundedMapGraph=ductNetwork;
             boundedMapKind=kind;
             boundedCloseGrilleId=closeGrilleId;

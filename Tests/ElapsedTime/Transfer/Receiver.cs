@@ -31,6 +31,8 @@ partial class BoundaryTransfer
             public static int RoundToInt(float x) => (int)Math.Round(x);
             public static float Clamp(float x,float lo,float hi) => Math.Clamp(x,lo,hi);
         }
+        DuctNetwork Ducts;
+        readonly List<DuctGasStep> ductStepsScratch=new List<DuctGasStep>();
         readonly (int x,int z) Size=(11,5);
         double[] ductSrc=new double[3],ductOut=new double[3],ductAcc=new double[3];
         double[][] ductField=new double[1][],ductSrcField=new double[1][],ductOutField=new double[1][];
@@ -127,6 +129,37 @@ partial class BoundaryTransfer
                 PortAbs=new[]{DuctNetwork.Pstd,DuctNetwork.Pstd,DuctNetwork.Pstd}, Dt=.2, Substeps=1 };
         }
 
+        void EditedReceiver()
+        {
+            var net=Ducts=SmokeGraph();
+            var cycle=new BoundedDuctCycle(net);
+            var step=SmokeStep(net,0,-.625);
+            net.Recorded=true;
+            net.LastDt=step.Dt;
+            net.FPerQ=2;
+            for(int i=0;i<net.GrilleQ.Length;i++)
+            {
+                net.GrilleQ[i]=step.GrilleQ[i];
+                net.FRecorded[i]=step.GrilleQ[i]*net.FPerQ;
+            }
+            step.Amount=(double[])net.NodeAmount.Clone();
+            WriteGasDensity(gases[Smoke],24,100);
+            packed[Cell]=FreeSmokeWord;
+            cycle.Enqueue(net,step);
+            // A later closed command must not undo this published transfer.
+            net.GrilleOpening[2]=0;
+            cycle.RequireQueued(net,Ducts,true);
+            ApplyPendingDuctGas();
+            cycle.Complete(net,Ducts);
+            double remaining=net.GasGiveCarry[SmokeSpecies][2];
+            Need(ReadGasDensity(gases[Smoke],24)==98 && packed[Cell]==FreeSmokeWord+1 &&
+                remaining>0 && remaining<1 && net.GasAmountRef==step.Amount,"old command gas receipt");
+            ApplyPendingDuctGas();
+            Need(ReadGasDensity(gases[Smoke],24)==98 && packed[Cell]==FreeSmokeWord+1 &&
+                remaining==net.GasGiveCarry[SmokeSpecies][2] && net.PendingGas.Count==0,"duplicate old command");
+            Console.WriteLine($"PASS original cell after later closure, paid once, retained {remaining:R}");
+        }
+
         void NativeR07Carry()
         {
             var net=SmokeGraph();
@@ -214,6 +247,7 @@ partial class BoundaryTransfer
         internal void Test()
         {
             new Receiver().DrainAndRemove();
+            new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
             new Receiver().RetireR07Carry();
             // Existing reload precision is a separate baseline from changing
@@ -261,6 +295,17 @@ namespace AtmosphereOverhaul.RimWorld
     sealed class AtmosphereMapComponent
     {
         public static AtmosphereMapComponent B07bGasAuditOwner(object manager) => null;
+        public static AtmosphereMapComponent B10DeliveryOwner(object manager) => null;
+        internal static class BoundedDelivery { internal const string Species="AO_BlindSmoke"; }
+        public void BeginDrain(params object[] args) => throw new NotSupportedException();
+        public void EndDrain(params object[] args) => throw new NotSupportedException();
+        public void BeginTracer(object net,object step,bool bridge,float cap,double[] takes,double[] gives,
+            Func<int,float> read,Action<int,float> write) => throw new NotSupportedException();
+        public void BeginGives(params object[] args) => throw new NotSupportedException();
+        public void RecordTake(params object[] args) => throw new NotSupportedException();
+        public void RecordGive(params object[] args) => throw new NotSupportedException();
+        public void FinishTracer(params object[] args) => throw new NotSupportedException();
+        public void B07bAuditDrain(params object[] args) => throw new NotSupportedException();
         public bool B09TracerArmed => false;
         public bool B09TracerSeedPending => false;
         public bool B09TracerRepeat => false;

@@ -153,6 +153,9 @@ partial class Cases
         Late(()=>patchSimulationTask=Task.CompletedTask,()=>patchSimulationTask=null);
         Late(()=>ordinaryCycleFailure=new Exception(),()=>ordinaryCycleFailure=null);
         Late(()=>gasManager.HasPendingDuctGas=true,()=>gasManager.HasPendingDuctGas=false);
+        var grid=map.gasGrid;
+        Late(()=>map.gasGrid=new object(),()=>map.gasGrid=grid);
+        Late(()=>map.uniqueID++,()=>map.uniqueID--);
         Late(()=>boundedMapGraph=null,()=>boundedMapGraph=ductNetwork);
         if (!inactive) Late(()=>masksDirty=true,()=>masksDirty=false);
         var otherMap=new Map(this);
@@ -184,6 +187,27 @@ partial class Cases
         Rejected(()=>Prepare(dispatch,inactive));
         jet.PostDeSpawn(map);
         CheckSupportBudget(dispatch,inactive);
+    }
+
+    void CheckInFlightEdit()
+    {
+        // Hardware is pinned, while the next command and door mask can
+        // change before the old worker is collected.
+        ductFanComps[0].EffectiveSpeed=1;
+        CheckSupportBudget(new Dispatch(boundedMapKind,ductNetwork),false);
+        ductFanComps[0].EffectiveSpeed=0;
+        ductGrilleComps[0].EffectiveOpening=0;
+        masksDirty=true;
+        if(!BoundedReceiversIntact())throw new Exception("Pending command redirected a finished step");
+        var grid=map.gasGrid;
+        map.gasGrid=new object();
+        if(BoundedReceiversIntact())throw new Exception("Replaced grid accepted a finished step");
+        map.gasGrid=grid;
+        map.uniqueID++;
+        if(BoundedReceiversIntact())throw new Exception("Changed map accepted a finished step");
+        map.uniqueID--;
+        ductGrilleComps[0].parent.Position=new(2,1);
+        if(BoundedReceiversIntact())throw new Exception("Moved grille accepted a finished step");
     }
 
     void CheckStoppedFan()
@@ -264,6 +288,7 @@ partial class Cases
         new Cases(false).Check(false);
         new Cases(false).Check(true);
         new Cases(true).Check(false);
+        new Cases(true).CheckInFlightEdit();
         new Cases(true,stopped:true).CheckStoppedFan();
         new Cases(false).CheckDetached();
         Console.WriteLine("PASS bounded owner, callback and support budget checks");

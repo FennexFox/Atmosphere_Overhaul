@@ -150,6 +150,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [281](phase-b-dynamic-topology/281-b10-shared-entry.md) moves shared entry arithmetic into Simulation, retaining test-only PCG. No changed acceptance.
 
+[282](phase-b-dynamic-topology/282-b10-inflight-delivery.md) pins the active map and gas grid through collection. No physical transfer rule change.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
