@@ -92,6 +92,17 @@ namespace AtmosphereOverhaul.RimWorld
                 if (gasManager.HasPendingDuctGas) throw new InvalidOperationException("Duct gas batch is still pending.");
                 if (simulationTask != null || patchSimulationTask != null) throw new InvalidOperationException("Simulation task remains pending.");
                 string jacobiRequest = Environment.GetEnvironmentVariable("AO_REGRESSION_JACOBI_SWEEPS");
+                if (B07bRequest("B10_STIFF_CAPTURE") != "")
+                {
+#if AO_B10_BOUNDED
+                    B07bNeed(B07bRequest("B10_STIFF_CAPTURE") == "1" && replay && jacobiRequest == "23"
+                        && B07bRequest("GUARDED_PORT") == "1" && B07bRequest("GUARDED_PORT_FAULT") == "None"
+                        && B07bRequest("FIXTURE") == "B" && B07bRequest("B10_SCHEDULE") == "Off"
+                        && B07bRequest("B10_DELIVERY") == "", "unsupported stiffness capture");
+#else
+                    throw new InvalidOperationException("Stiffness capture requires the bounded trial build.");
+#endif
+                }
                 if (!string.IsNullOrEmpty(jacobiRequest) && jacobiRequest != "0")
                 {
                     int sweeps = ReadRegressionInt("AO_REGRESSION_JACOBI_SWEEPS", 1, 64);

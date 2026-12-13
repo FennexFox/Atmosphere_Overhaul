@@ -1,13 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0113 clock comparison complete**
+**2026-12-14 · Phase B open · B10-0114 bridge and stiffness checks**
 
 ## Current decision
 
-**What actually reaches a map cell after Finish and synchronization?**
-[243](phase-b-dynamic-topology/243-b10-bounded-stores.md) reduced allocation.
-Ordinary missed 20 of 39 deadlines. Holding achieved 240/240 at 46.11 TPS.
-Do not adopt that policy. Queue volume alone does not verify gas delivery.
+**Does recorded volume correspond to accepted gas at the original cell?**
+[244](phase-b-dynamic-topology/244-b10-bounded-transport.md) sets the
+R07Bridge budget. Keep earlier gas and clock limits open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,8 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the 243 budget to measure ordinary gaps before held deadlines.
-   Keep full R14-C, source and accepted delivery open. No policy adoption.
+3. Offline tracer checks precede one R07 observation. Apply the separate
+   stiffness budget only control first. Preserve the historical adapter
+   pin, review receipts and retire the temporary capture wiring.
 
 ## Gate snapshot
 

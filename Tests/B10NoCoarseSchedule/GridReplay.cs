@@ -40,6 +40,22 @@ internal static class GridReplay
             AirStamp = 1, DuctPrepareSerial = 1, GrilleComponents = Read<int[]>("components"),
             GrilleOpen = Enumerable.Repeat(true, ports.Length).ToArray()
         };
+        if (raw.TryGetProperty("boundedR14Full", out var stiff) && stiff.GetBoolean())
+        {
+#if AO_B10_BOUNDED
+            if (!Read<bool>("interior") || !Read<bool>("mic") || a.Width != 250 || a.Height != 250 ||
+                Read<double>("pressureLimitPa") != 16 || a.FlowLimitQ != 32 || Read<double>("recordLimitQ") != .05 ||
+                !ports.SequenceEqual(new[] { 2346,2355,4846,7346 }) ||
+                !topology.GrilleComponents.SequenceEqual(new[] { 0,0,0,0 }) || groups.Length == 0)
+                throw new InvalidDataException("R14-C detached scope");
+            a.PressureLimitPa = 16;
+            a.Sweeps = 24;
+            a.Omega = Read<float[]>("omega");
+            return LocalComparison.Write(a,topology,.05,0,output,"mic",single:true);
+#else
+            throw new InvalidDataException("R14-C requires the bounded build");
+#endif
+        }
         if (raw.TryGetProperty("interior", out var interior) && interior.GetBoolean())
         {
             a.Sweeps = 24;

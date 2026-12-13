@@ -437,6 +437,9 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
+    tracer = launch.get("b10Delivery")
+    need(tracer == run.get("b10Delivery") and (tracer is None or
+         tracer == "R07Bridge" and bounded and arm == "R07" and not independent), "unexpected tracer arm")
     fixture = validate_request(root, launch, run, trace, arm, bounded=bounded, save_sha256=save_sha256)
     ports = fixture.ports if fixture is not None else PORTS
     port_by_cell = {cell: name for name, cell in ports.items()}
@@ -638,6 +641,10 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
         physicalDisposition=("NOT_FULL_WINDOW_PREFIX_ONLY" if prefix_failure else
                              "PASS_ORIGINAL_B04_SCREEN" if physical_pass else "HOLD_ORIGINAL_B04_SCREEN"),
     )
+    if tracer:
+        report["b10Delivery"] = tracer
+        report["physicalScreen"]["diagnosticOnly"] = True
+        report["physicalDisposition"] = "DIAGNOSTIC_B04_SCREEN_TRACER"
     if independent:
         report["fixtureOrigin"] = fixture.origin
         report["sameLayoutControl"] = False

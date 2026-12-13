@@ -218,7 +218,11 @@ namespace AtmosphereOverhaul.Simulation
             if (Environment.GetEnvironmentVariable("AO_REGRESSION_GUARDED_PORT") == "1")
             {
                 if (diagnosticRun == null) throw new InvalidOperationException("GuardedPortBlock requires a measurement-owned diagnostic session.");
-                return RunGuardedPortBlock(iterations, omegaMap, alpha, beta, pn, rhs, mode, net, diagnosticSession, diagnosticRun);
+                return RunGuardedPortBlock(iterations, omegaMap, alpha, beta, pn, rhs, mode, net, diagnosticSession, diagnosticRun
+#if AO_B10_BOUNDED
+                    , settings, sky
+#endif
+                );
             }
             B04CaptureControlRows(false, net, iterations, sor, mode, omegaMap, alpha, beta, pn, rhs, diagnosticRun);
             bool postSmooth = FrozenPostSmoothActive;

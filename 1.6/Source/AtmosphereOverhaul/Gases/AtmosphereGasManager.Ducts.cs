@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using AtmosphereOverhaul.Simulation;
 using UnityEngine;
+#if AO_B10_BOUNDED
+using RimWorld;
+using Verse;
+#endif
 
 namespace AtmosphereOverhaul.Gases
 {
@@ -63,8 +67,14 @@ namespace AtmosphereOverhaul.Gases
             if (ductSrc.Length < m) { ductSrc = new double[Math.Max(1, m)]; ductOut = new double[Math.Max(1, m)]; }
             if (ductAcc.Length < net.NodeCount) ductAcc = new double[net.NodeCount];
             var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bGasAuditOwner(this);
+#if AO_B10_BOUNDED
+            var delivery = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B10DeliveryOwner(this);
+#endif
             foreach (DuctGasStep step in ductStepsScratch)
             {
+#if AO_B10_BOUNDED
+                delivery?.BeginDrain(net, step, ductStepsScratch.Count);
+#endif
                 int b07bSpeciesCount = 0;
                 if (b07bAudit != null)
                 {
@@ -85,6 +95,9 @@ namespace AtmosphereOverhaul.Gases
                         for (int n = 0; n < conc.Length; n++) conc[n] *= net.GasAmountRef[n] / step.Amount[n];
                 net.GasAmountRef = step.Amount;
                 for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step);
+#if AO_B10_BOUNDED
+                delivery?.EndDrain(net, step);
+#endif
                 if (b07bAudit != null) b07bAudit.B07bAuditDrain(step, true, b07bSpeciesCount);
             }
             ductStepsScratch.Clear();
@@ -107,6 +120,18 @@ namespace AtmosphereOverhaul.Gases
             bool any = false;
             if (conc != null) for (int n = 0; n < conc.Length && !any; n++) if (conc[n] > 0) any = true;
             double[] takeCarry = Carry(net.GasTakeCarry, def.defName, m), giveCarry = Carry(net.GasGiveCarry, def.defName, m);
+#if AO_B10_BOUNDED
+            var delivery = def.defName == AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.BoundedDelivery.Species
+                ? AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B10DeliveryOwner(this) : null;
+            Func<int, float> deliveryRead = null;
+            if (delivery != null)
+            {
+                deliveryRead = cell => ReadGasDensity(state, cell);
+                delivery.BeginTracer(net, step, bridge && def.backingVanillaGasType == GasType.BlindSmoke
+                    && def.maxDensity == 255f, cap, takeCarry, giveCarry, deliveryRead,
+                    (cell, value) => WriteGasDensity(state, cell, value));
+            }
+#endif
             bool tracer = b07bAudit != null && b07bAudit.B09TracerArmed && def.defName == "AO_BlindSmoke";
             if (tracer)
             {
@@ -153,6 +178,9 @@ namespace AtmosphereOverhaul.Gases
                     takeCarry[g] = Math.Min(1, total - take);
                 }
                 else take = Math.Min(amount, density);
+#if AO_B10_BOUNDED
+                delivery?.RecordTake(g, amount, take);
+#endif
                 if (take <= 0)
                 {
                     if (tracer && b07bAudit.B09TracerRepeat) b07bAudit.B09TracerReceipt(step, "take", g, c, density, amount, tracerCarryBefore, take, takeCarry[g], ReadGasDensity(state, c), volume, 0);
@@ -165,8 +193,14 @@ namespace AtmosphereOverhaul.Gases
                 ductSrc[g] = take / volume;
                 any = true;
             }
+#if AO_B10_BOUNDED
+            delivery?.BeginGives(ductSrc, takeCarry, deliveryRead);
+#endif
             if (!any)
             {
+#if AO_B10_BOUNDED
+                delivery?.FinishTracer(net, ductOut, giveCarry, false, deliveryRead);
+#endif
                 if (tracer && b07bAudit.B09TracerRepeat)
                 {
                     b07bAudit.B09TracerReceipt(step, "idle", 0, -1, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -196,10 +230,16 @@ namespace AtmosphereOverhaul.Gases
                     WriteGasDensity(state, c, (float)(receiver + give));
                     if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "give", def.defName, g, c, give, receiver, ReadGasDensity(state, c));
                 }
+#if AO_B10_BOUNDED
+                delivery?.RecordGive(g, give);
+#endif
                 if (tracer) b07bAudit.B09TracerReceipt(step, "give", g, c, receiver, ductOut[g], tracerGiveBefore, room,
                     give, giveCarry[g], ReadGasDensity(state, c), total);
             }
             for (int n = 0; n < conc.Length; n++) if (conc[n] < 0) conc[n] = 0;
+#if AO_B10_BOUNDED
+            delivery?.FinishTracer(net, ductOut, giveCarry, true, deliveryRead);
+#endif
             if (tracer)
             {
                 for (int n = 0; n < net.NodeCount; n++)

@@ -424,6 +424,9 @@ namespace AtmosphereOverhaul.RimWorld
                 var trace = engine.ActiveRegressionSolveTrace;
                 B07bNeed(trace != null && trace.ImmediatePoweredFan && trace.ImmediateWork != null &&
                     record.GrilleQ.Length == 4, "powered queue without matching solve");
+#if AO_B10_BOUNDED
+                if (b10DeliveryRequested) B10DeliveryEnqueue(record);
+#endif
                 trace.ImmediateWork += string.Format(System.Globalization.CultureInfo.InvariantCulture,
                     ",\"queueDt\":{0:R},\"queueSubsteps\":{1},\"queuedQ\":[{2:R},{3:R},{4:R},{5:R}]",
                     record.Dt, record.Substeps, record.GrilleQ[0], record.GrilleQ[1], record.GrilleQ[2], record.GrilleQ[3]);

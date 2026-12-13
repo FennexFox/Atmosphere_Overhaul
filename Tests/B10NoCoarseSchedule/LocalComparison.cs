@@ -104,7 +104,7 @@ internal static class LocalComparison
     }
 
     internal static Dictionary<string,Sample> Measure(Block.Input a, DynamicOperatorEpoch.Topology t,
-        double terminalQ, int seed, string only = null)
+        double terminalQ, int seed, string only = null, bool single = false)
     {
         void Evaluate(float[] p, double[] f)
         {
@@ -120,7 +120,7 @@ internal static class LocalComparison
         var ms = new double[3,3];
         var bytes = new long[3,3];
         // Warm each once, then rotate the order through three measured rounds.
-        for (int round = -1; round < 3; round++)
+        for (int round = -1; round < (single ? 0 : 3); round++)
         for (int slot = 0; slot < arms.Length; slot++)
         {
             int i = (slot + Math.Max(0,round)) % arms.Length;
@@ -147,7 +147,15 @@ internal static class LocalComparison
             }
             double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             long allocated = GC.GetAllocatedBytesForCurrentThread()-before;
-            if (round < 0) samples.Add(method,Describe(method,a,result));
+            if (round < 0)
+            {
+                samples.Add(method,Describe(method,a,result));
+                if (single)
+                {
+                    samples[method].ElapsedMs = elapsed;
+                    samples[method].AllocatedBytes = allocated;
+                }
+            }
             else
             {
                 Require(result.Final.Pressure.SequenceEqual(samples[method].Pressure) &&
@@ -160,16 +168,16 @@ internal static class LocalComparison
         {
             if (only != null && arms[i] != only) continue;
             if (only != null) samples[only].PeakWorkingSetBytes = Process.GetCurrentProcess().PeakWorkingSet64;
-            if (samples[arms[i]].Rejection != null) continue;
+            if (single || samples[arms[i]].Rejection != null) continue;
             samples[arms[i]].ElapsedMs = Enumerable.Range(0,3).Select(k => ms[i,k]).Order().ElementAt(1);
             samples[arms[i]].AllocatedBytes = Enumerable.Range(0,3).Select(k => bytes[i,k]).Order().ElementAt(1);
         }
         return samples;
     }
 
-    internal static int Write(Block.Input a, DynamicOperatorEpoch.Topology t, double terminalQ, int seed, string path, string only = null)
+    internal static int Write(Block.Input a, DynamicOperatorEpoch.Topology t, double terminalQ, int seed, string path, string only = null, bool single = false)
     {
-        var report = Measure(a,t,terminalQ,seed,only);
+        var report = Measure(a,t,terminalQ,seed,only,single);
         File.WriteAllText(path, JsonSerializer.Serialize(only == "mic" ? (object)report[only] : report,new JsonSerializerOptions {
             IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
