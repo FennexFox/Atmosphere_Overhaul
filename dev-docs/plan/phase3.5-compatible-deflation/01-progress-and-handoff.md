@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0128 nominal R10**
+**2026-12-14 · Phase B open · B10-0128 strict R10 verified**
 
 ## Current decision
 
-**Can strict bounded R10 pass the previous nominal rejection?**
-[258](phase-b-dynamic-topology/258-b10-bounded-r10.md) owns the
-selected comparison. [257](phase-b-dynamic-topology/257-b10-paused-collection.md)
-verified one paused in-flight collection. No general pause policy.
+**Does the changed worker preserve both passive R02 layouts?**
+[258](phase-b-dynamic-topology/258-b10-bounded-r10.md) passed strict
+nominal R10 including cycle 3. Its pre-tick hold and selected ledger
+do not establish ordinary cadence or complete transport.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Audit all 40 matched receipts against the nominal controls, including
-   source, individual regional and accepted-flow evidence. Keep the
-   earlier failed trial. No high-seed replay or clock adoption.
+3. Check archived 189/190 starts and late terminals offline first.
+   Keep B2 WorkingOnly and the B v1 raw rejection. Require a qualified
+   detached first store before considering a three-room launch.
 
 ## Gate snapshot
 

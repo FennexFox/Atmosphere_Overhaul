@@ -2,11 +2,12 @@
 import copy
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from inspect_b10_matched_r10 import (candidate_clock, compare_inputs, compare_thermal, compare_trajectory,
                                      discarded_windows, physical)
-from inspect_b10_immediate_r01 import inspect as inspect_r01, terminal
+from inspect_b10_immediate_r01 import bounded_matched_evidence, inspect as inspect_r01, terminal
 
 
 class MatchedR10Tests(unittest.TestCase):
@@ -106,3 +107,44 @@ class MatchedR10Tests(unittest.TestCase):
                                                          recordedQ=q) for cell, q in [(2578, 7), (2585, -7)]])
         with self.assertRaisesRegex(ValueError, 'port limits'):
             terminal(sample, {(1,2578):(7,7), (1,2585):(7,-7)}, {}, dict(dt=.2, elapsedTicks=6, launchTick=6), 200)
+
+    @patch('inspect_b10_immediate_r01.obj')
+    def test_bounded_requires_nominal_matched_identity(self, obj):
+        for seed, matched, marker in ((4000, True, True), (20, True, True), (200, False, False), (200, True, False)):
+            obj.side_effect = [dict(ductPressurePa=seed, b10MatchedR10=marker), dict(b10MatchedR10=marker), {}]
+            with self.subTest(seed=seed, matched=matched, marker=marker), self.assertRaisesRegex(ValueError, 'R10 scope'):
+                inspect_r01(Path(), matched=matched, bounded=True)
+
+    def test_bounded_nominal_work_remains_strict(self):
+        sample = dict(cycle=1, gameTick=7, path='CoupledRhsSor', numericalSchedule='BoundedInterior', sweeps=24,
+                      generation=1, components=[0, 0], seedPolicy='WorkingOnly', windows=7, callbacks=6,
+                      coarseCorrections=0, coarseSkips=0, epoch=1, gc0=0, factorBuilds=1,
+                      micRows=0, micSteps=0, micReuses=0, micCapped=0, boundedRows=496, boundedBuilds=1,
+                      boundedNonzeros=8000, boundedWork=70000, triangularVisits=300000, liftVisits=24000,
+                      rawPa=200, storedPa=200, frameMaxPa=200, rawQ=20, storedQ=20, frameMaxQ=20,
+                      solveMs=10, solveToSyncMs=20,
+                      ports=[dict(cell=cell, initialPa=0, terminalPa=0, exactQ=q, recordedQ=q)
+                             for cell, q in ((2578, 6), (2585, -6))])
+        flows = {(1, 2578): (7, 6), (1, 2585): (7, -6)}
+        clock = dict(dt=.2, elapsedTicks=6, launchTick=6)
+        self.assertEqual(terminal(sample, flows, {}, clock, 200, bounded=True)['inside']['recordedQ'], 6)
+        for key, value in (('portFloorMask', 0), ('discardPortStoreFloorTrial', False), ('sweeps', 7), ('callbacks', 5),
+                           ('coarseCorrections', 3), ('frameMaxQ', 21), ('rawPa', 2001), ('boundedBuilds', 0)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                terminal(dict(sample, **{key: value}), flows, {}, clock, 200, bounded=True)
+        sample['ports'][0].update(exactQ=7, recordedQ=7)
+        flows[1, 2578] = (7, 7)
+        with self.assertRaisesRegex(ValueError, 'Record and synchronized state'):
+            terminal(sample, flows, {}, clock, 200, bounded=True)
+
+    def test_bounded_rejects_failure_artifacts_and_missing_reference(self):
+        for artifact in ('bootstrap-error.txt', 'result/failure.txt', 'result/b10-ordinary-fault.txt',
+                         'result/b10-port-block-rejected-0003.csv'):
+            with self.subTest(artifact=artifact), TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root/'result').mkdir()
+                with self.assertRaisesRegex(ValueError, 'terminal coverage'):
+                    bounded_matched_evidence(root, {}, {}, {})
+                (root/artifact).touch()
+                with self.assertRaisesRegex(ValueError, 'failure or rejection'):
+                    bounded_matched_evidence(root, {}, {}, {})

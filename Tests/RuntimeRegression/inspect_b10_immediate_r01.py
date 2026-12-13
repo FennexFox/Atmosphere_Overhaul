@@ -1,6 +1,7 @@
 """Inspect one 40-cycle R01 Immediate run. Decay diagnostics do not grant physical acceptance."""
 import argparse
 import csv
+from itertools import accumulate
 import json
 import math
 from pathlib import Path
@@ -11,7 +12,10 @@ from inspect_b06_r10_candidate import (REGIONS, SAVE, SELECTED, check_observatio
                                        quality, regional_math)
 from inspect_b10_accounting import inspect as accounting, need, rows
 from inspect_b10_cycle_fault import obj, read
-from inspect_b10_no_coarse import PORTS, join_record_flows
+from inspect_b10_interior_vent import (BOUNDED_SCHEDULE, BOUNDED_WORK, WORK as INTERIOR_WORK,
+                                      key_values, mic_timing_evidence)
+from inspect_b10_no_coarse import (PORTS, join_record_flows, validate_bounded_identity,
+                                  verify_bounded_admissions, verify_bounded_sample, verify_bounded_terminal)
 
 # Detached seed Pa/Q, working Q and Record Q. Working pressure remains 2000 Pa.
 LIMITS = {600: (2000, 200, 20, 6), 1600: (2000, 200, 20, 20), 4000: (4500, 400, 40, 40)}
@@ -68,13 +72,17 @@ def decay(series):
                 tailOverFirst=max(values[-5:])/values[0] if values[0] else 'NOT_DEFINED')
 
 
-def terminal(sample, flow, receipt, clock, seed):
+def terminal(sample, flow, receipt, clock, seed, *, bounded=False):
     c = sample['cycle']
     entry_pa, _, _, record_q = (2000, 20, 20, 6) if seed == 200 else LIMITS[seed]
-    need(sample['numericalSchedule'] == 'ImmediateGmres' and sample['sweeps'] == 7
-         and all(type(sample[k]) is int and sample[k] >= 0 for k in (*WORK, 'epoch', 'coarseSkips'))
-         and 1 <= sample['factorBuilds'] <= 7 and sample['krylovSteps'] <= 36
-         and sample['coarseSkips'] <= 3, 'Immediate work receipt')
+    if bounded:
+        need(seed == 200, 'bounded matched R10 nominal seed')
+        verify_bounded_sample(sample, c, flow)
+    else:
+        need(sample['numericalSchedule'] == 'ImmediateGmres' and sample['sweeps'] == 7
+             and all(type(sample[k]) is int and sample[k] >= 0 for k in (*WORK, 'epoch', 'coarseSkips'))
+             and 1 <= sample['factorBuilds'] <= 7 and sample['krylovSteps'] <= 36
+             and sample['coarseSkips'] <= 3, 'Immediate work receipt')
     ports = {p['cell']: p for p in sample['ports']}
     need(len(sample['ports']) == 2 and ports.keys() == PORTS.keys(), 'terminal cells')
     out = dict(cycle=c, gameTick=sample['gameTick'], dt=float(clock['dt']), elapsedTicks=int(clock['elapsedTicks']),
@@ -94,7 +102,7 @@ def terminal(sample, flow, receipt, clock, seed):
     return out
 
 
-def reference_sample(result, sample):
+def reference_sample(result, sample, *, bounded_sample=None):
     from audit_b04d_reference import reference
     c = sample['cycle']
     a = obj(result/f'b10-direct-terminal-{c:04d}.json')
@@ -102,6 +110,8 @@ def reference_sample(result, sample):
          and len(a['portCells']) == 2 and set(a['portCells']) == set(PORTS) and a['open'] == [1, 1]
          and not a.get('nozzlePumps') and a['exactFlow'] == a['recordedFlow'] and a['fPerQ'] > 0
          and a['paPerUnit'] == 12, 'selected R10 terminal identity')
+    if bounded_sample is not None:
+        verify_bounded_terminal(a, bounded_sample, expect_coarse=True)
     for g, cell in enumerate(a['portCells']):
         p = sample[PORTS[cell]]
         need(a['recordedFlow'][g]/a['fPerQ'] == p['recordedQ']
@@ -195,29 +205,61 @@ def temperature_stages(result, clocks, seed):
     return out
 
 
-def inspect(root, *, matched=False):
+def bounded_matched_evidence(root, launch, run, trace):
+    result = root/'result'
+    need(not any(row.get(k) for row in (launch, run) for k in (
+        'b10PauseCollector', 'b10ElapsedVent', 'b10FrameSpeed', 'b09TracerControl', 'b09TracerRepeat',
+        'b09R01RecordEnvelope', 'b09R01HighSeedTracer', 'b08R01Transport')), 'bounded matched R10 conflicting arm')
+    need(not (root/'bootstrap-error.txt').exists() and not any((result/file).exists() for file in (
+        'failure.txt', 'b10-ordinary-fault.txt', 'b09-tracer.csv'))
+         and not any(result.glob('b10-port-block-rejected-*.csv')), 'bounded matched R10 unexpected failure or rejection')
+    need({file.name for file in result.glob('b10-direct-terminal-*.json')} ==
+         {f'b10-direct-terminal-{i:04d}.json' for i in SELECTED}, 'bounded matched R10 terminal coverage')
+    return validate_bounded_identity(root, launch, run, trace, obj(result/'fixture.json'), matched=True)
+
+
+def bounded_matched_timing(result, trace, run, elapsed, clocks):
+    need(elapsed == [6]*40, 'bounded matched R10 represented time')
+    verify_bounded_admissions(result, elapsed)
+    timing = mic_timing_evidence(trace['samples'], {'registeredTicks': list(accumulate(elapsed))}, run,
+                                 required=True, terminal_cycles=SELECTED)
+    for row, measured in zip(clocks, timing['perCycle'], strict=True):
+        need(all(int(row[key]) == measured[key] for key in ('cycle', 'launchTick', 'syncTick'))
+             and int(row['elapsedTicks']) == measured['sourceElapsedTicks']
+             and float(row['dt']) == measured['solverDt'], 'bounded matched R10 accounting clock and solver receipt')
+    return timing['allSynchronized']
+
+
+def inspect(root, *, matched=False, bounded=False):
     result = root/'result'
     launch, run, trace = obj(root/'launcher.json'), obj(result/'run.json'), obj(result/'evidence.json')
     seed = launch['ductPressurePa']
+    seeds_allowed = (200,) if bounded else (200, 4000) if matched else LIMITS
     need(all(x.get('b10MatchedR10', False) is matched for x in (launch, run))
-         and seed in ((200, 4000) if matched else LIMITS), 'R10 scope')
+         and (not bounded or matched) and seed in seeds_allowed, 'R10 scope')
+    schedule = BOUNDED_SCHEDULE if bounded else 'ImmediateGmres'
     need(launch['fixture'] == 'C' and launch['lobePressureDifferencePa'] == 200
          and launch['baseSaveSha256'].lower() == SAVE and launch['b10CycleFault'] == 'OrdinaryDirect'
          and launch['assemblyMvid'].lower() == run['assemblyMvid'].lower() and not launch['matrixTrace']
          and not launch.get('b10ImmediateFault') and not launch.get('b07bPacing')
          and all(x['scenario'] == 'R10' and x['solver'] == 'RhsOnly' and x['profile'] == 'Off'
-                 and x['b10Schedule'] == 'ImmediateGmres' and x['b07bAccounting'] == 'SelectedOrdinaryV1'
-                 and not x.get('b05Affine') for x in (launch, run)), 'R01 Immediate request')
+                 and x['b10Schedule'] == schedule and x['b07bAccounting'] == 'SelectedOrdinaryV1'
+                 and not x.get('b05Affine') for x in (launch, run)),
+         'R01 bounded matched request' if bounded else 'R01 Immediate request')
+    identity = bounded_matched_evidence(root, launch, run, trace) if bounded else None
     need(run['b10DirectAffine'] is True and not run.get('temporalProbe') and not run['jacobiConfigured']
          and run['pressureIterations'] == 24 and run['status'] == 'completed' and run['reason'] == 'target_reached'
          and run['measurementTarget'] == run['measurementCompleted'] == launch['measure'] == 40
          and run['warmupTarget'] == run['warmupCompleted'] == launch['warmup'] == 0
          and trace['schema'] == 'ao.b10.independent-dispatch.v1' and trace['completedSolves'] == 40, 'completion')
-    need(dict(line.split('=', 1) for line in read(result/'b10-ordinary-nominal.txt').splitlines()) ==
+    drain_file = result/'b10-ordinary-nominal.txt'
+    drain = key_values(drain_file) if bounded else dict(line.split('=', 1) for line in read(drain_file).splitlines())
+    need(drain ==
          dict(schema='ao.b10.ordinary-nominal.v1', collections='40', pendingGas='False',
               localConsumed='True', gasConsumed='True', failure='False'), 'queue/drain completion')
     selected = accounting(root, trace, run)
     clocks = rows(result/'b10-accounting-cycles.csv')
+    timing = bounded_matched_timing(result, trace, run, selected['elapsedTicks'], clocks) if bounded else None
     if seed == 200:
         need(not (result/'b10-r01-seeds.csv').exists(), 'nominal detached seed')
         seeds = [{} for _ in clocks]
@@ -236,20 +278,26 @@ def inspect(root, *, matched=False):
             (int(r['gameTick']), float(r['standardVolumeFlow'])) for r in flows}
     need(len(flow) == len(flows) == 82 and all(flow[0, p][1] == 0 for p in PORTS), 'grille coverage')
     join_record_flows(rows(result/'b10-record-flow.csv'), flow)
-    series = [terminal(s, flow, r, k, seed) for s, r, k in zip(trace['samples'], seeds, clocks)]
+    series = [terminal(s, flow, r, k, seed, bounded=bounded) for s, r, k in zip(trace['samples'], seeds, clocks)]
     port_history(series, seed)
     regional_history(tr, rows(result/'b07b-state.csv'), seed)
     thermal = temperature_stages(result, clocks, seed)
-    refs = [reference_sample(result, series[c-1]) for c in SELECTED]
+    refs = [reference_sample(result, series[c-1], bounded_sample=trace['samples'][c-1] if bounded else None)
+            for c in SELECTED]
     metrics = dict(maxGaugePa=max(abs(float(t[k])) for t in tr for k in ('minGaugePa', 'maxGaugePa')),
                    maxWindMps=max(float(t['maxWindMps']) for t in tr), minTempC=min(float(t['minTempC']) for t in tr),
                    maxTempC=max(float(t['maxTempC']) for t in tr), maxGrilleQ=max(abs(q) for _, q in flow.values()))
     room = sorted((r for r in tr if r['region'] == 'ductRoom'), key=lambda r: int(r['cycle']))
-    return dict(ductPressurePa=seed, assemblyMvid=run['assemblyMvid'], assemblySha256=launch['assemblySha256'],
-                revision=launch['revision'], work={k: sum(s[k] for s in trace['samples']) for k in WORK},
-                decay=decay(series), signedQueue=signed_queue(result, series),
-                temperatureStages=thermal, series=series, synchronizedRoom=room, references=refs, metrics=metrics,
-                screens=quality(refs, metrics), selected=selected, physicalDisposition='HOLD')
+    work_fields = (*INTERIOR_WORK, *BOUNDED_WORK) if bounded else WORK
+    report = dict(ductPressurePa=seed, assemblyMvid=run['assemblyMvid'], assemblySha256=launch['assemblySha256'],
+                  revision=launch['revision'], work={k: sum(s[k] for s in trace['samples']) for k in work_fields},
+                  decay=decay(series), signedQueue=signed_queue(result, series),
+                  temperatureStages=thermal, series=series, synchronizedRoom=room, references=refs, metrics=metrics,
+                  screens=quality(refs, metrics), selected=selected, physicalDisposition='HOLD')
+    if bounded:
+        report.update(numericalSchedule=schedule, identity=identity, timing=timing,
+                      timingScope='MATCHED_PRE_TICK_WITH_SELECTED_REFERENCE_EXPORTS')
+    return report
 
 
 if __name__ == '__main__':

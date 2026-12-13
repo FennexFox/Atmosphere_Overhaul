@@ -1,4 +1,4 @@
-"""Compare one isolated six-tick Immediate R10 arm against its pinned paced control."""
+"""Compare one isolated six-tick R10 arm against its pinned paced control."""
 import argparse
 import json
 import math
@@ -118,13 +118,13 @@ def physical(clock):
     return dict(afterStart=metrics, afterStartFlags=flags)
 
 
-def inspect(root, archives):
+def inspect(root, archives, *, bounded=False):
     result = root/'result'
-    report = immediate(root, matched=True)
+    report = immediate(root, matched=True, bounded=bounded)
     candidate = candidate_clock(result)
     seed = report['ductPressurePa']
     high = seed == 4000
-    discarded = discarded_windows(obj(result/'evidence.json')['samples'], seed)
+    discarded = {} if bounded else discarded_windows(obj(result/'evidence.json')['samples'], seed)
     archive, run = control_archive(archives, seed)
     with zipfile.ZipFile(archive) as z:
         control = zipfile.Path(z, run + '/')
@@ -155,8 +155,9 @@ if __name__ == '__main__':
     parser.add_argument('root', type=Path)
     parser.add_argument('--archives', type=Path, default=Path.home()/'Downloads')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--bounded', action='store_true', help='Require the strict nominal 200 Pa BoundedInterior arm')
     args = parser.parse_args()
-    result = inspect(args.root, args.archives)
+    result = inspect(args.root, args.archives, bounded=args.bounded)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False)+'\n', encoding='utf-8')
     print(result['screens'], result['candidatePhysical'], result['inputs'])
     need(result['screens']['referenceWithinGate'] and result['screens']['regionalWithinGate'], 'numerical gate')

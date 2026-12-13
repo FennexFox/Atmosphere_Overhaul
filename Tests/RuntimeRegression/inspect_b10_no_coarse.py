@@ -23,7 +23,7 @@ ACCOUNTING = 'SelectedOrdinaryV1'
 
 def no_floor(receipt):
     need(not any(k in receipt for k in ('portFloorMask', 'b10PortFloor', 'discardPortStoreFloorTrial')),
-         'bounded open passive floor or retention')
+         'bounded passive floor or retention')
 
 
 def verify_bounded_sample(sample, cycle, by_cycle):
@@ -31,21 +31,21 @@ def verify_bounded_sample(sample, cycle, by_cycle):
     components = sample.get('components')
     need(type(sample.get('cycle')) is int and type(sample.get('generation')) is int
          and isinstance(components, list) and all(type(value) is int for value in components),
-         'bounded open passive cycle, generation and components')
+         'bounded passive cycle, generation and components')
     sample_work(sample, cycle, bounded=True, port_rows=len(PORTS), expected_components=(0, 0))
     need(sample['boundedWork'] <= 112_000_000 and 0 < sample['boundedNonzeros'] <= 1_048_576 + 250**2,
-         'bounded open passive direct factor work')
+         'bounded passive direct factor work')
     need(max(sample[k] for k in ('rawQ', 'storedQ', 'frameMaxQ')) <= 20,
-         'bounded open passive scratch flow')
+         'bounded passive scratch flow')
     ports = sample.get('ports')
     need(isinstance(ports, list) and [p.get('cell') for p in ports] == list(PORTS),
-         'bounded open passive observed ports')
+         'bounded passive observed ports')
     for port in ports:
         synced_q = by_cycle[cycle, port['cell']][1]
         need(all(type(port.get(k)) in (int, float) and port[k] == synced_q for k in ('exactQ', 'recordedQ'))
              and abs(synced_q) <= 6
              and all(type(port.get(k)) in (int, float) and math.isfinite(port[k]) and abs(port[k]) <= 2000
-                     for k in ('initialPa', 'terminalPa')), 'bounded open passive Record and synchronized state')
+                     for k in ('initialPa', 'terminalPa')), 'bounded passive Record and synchronized state')
 
 
 def verify(scenario, flows, samples, immediate=False, *, bounded=False):
@@ -112,16 +112,17 @@ def join_record_flows(records, by_cycle):
     need(seen == {key for key in by_cycle if key[0] > 0}, 'Record coverage')
 
 
-def validate_bounded_identity(root, launch, run, evidence, fixture):
+def validate_bounded_identity(root, launch, run, evidence, fixture, *, matched=False):
     for label, receipt in (('launcher', launch), ('run', run)):
         no_floor(receipt)
         need(receipt.get('b10Schedule') == BOUNDED_SCHEDULE
              and receipt.get('b07bAccounting') == ACCOUNTING
+             and receipt.get('b10MatchedR10', False) is matched
              and not any(receipt.get(k) for k in (
                  'b06Projection', 'b06R10ControlRows', 'b06VentAffine', 'b10ImmediateFault',
-                 'b10StagedNoCoarse', 'b10MatchedR10', 'b10MicTimingOnly', 'b10MicIntervalGate',
+                 'b10StagedNoCoarse', 'b10MicTimingOnly', 'b10MicIntervalGate',
                  'b10FrameClock', 'b10Delivery', 'completedMist', 'speedProbe', 'temporalProbe')),
-             f'bounded open passive {label} scope')
+             f'bounded passive {label} scope')
     need(launch.get('schema') == 'ao.regression-launch.v1' and launch.get('operation') == 'run'
          and launch.get('geometryVersion') == 1 and launch.get('gameVersion') == '1.7.5028 rev893'
          and launch.get('loadMethod') == 'ExplicitGameDataSaveLoader'
@@ -130,26 +131,26 @@ def validate_bounded_identity(root, launch, run, evidence, fixture):
               launch.get('corridorWidth')) == (12, 12, 9, 1)
          and not any(launch.get(k) for k in (
              'ventSchedule', 'doorSchedule', 'grillePort', 'grilleSchedule', 'ductSchedule', 'fanSchedule')),
-         'bounded open passive C-v1 launch geometry')
+         'bounded passive C-v1 launch geometry')
     digest, revision = launch.get('assemblySha256'), launch.get('revision')
     loaded = UUID(launch['assemblyMvid'])
     need(loaded.int != 0 and loaded == UUID(run['assemblyMvid']) == UUID(read(root/'isolated-ready.txt').strip())
          and isinstance(digest, str) and re.fullmatch(r'[0-9a-fA-F]{64}', digest)
          and isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision),
-         'bounded open passive loaded assembly identity')
+         'bounded passive loaded assembly identity')
     need(run.get('schema') == 'ao.regression-window.v1'
          and type(run.get('mapId')) is int and type(run.get('endTick')) is int
          and run.get('armTick') == 1 and run.get('startTick') == run.get('intervalTicks') == 6
          and evidence.get('mapId') == run['mapId'] and evidence.get('startGameTick') == run['startTick']
-         and evidence.get('exportGameTick') == run['endTick'], 'bounded open passive ordinary clocks')
+         and evidence.get('exportGameTick') == run['endTick'], 'bounded passive ordinary clocks')
     need(fixture.get('schema') == 'ao.regression-fixture.v1' and fixture.get('fixture') == 'C'
-         and fixture.get('scenario') == SCENARIO and fixture.get('geometryVersion', 1) == 1
+         and fixture.get('scenario') == ('R10' if matched else SCENARIO) and fixture.get('geometryVersion', 1) == 1
          and (fixture.get('originX'), fixture.get('originZ')) == (71, 5)
          and (fixture.get('ductRoomCells'), fixture.get('aCells'), fixture.get('bCells'),
               fixture.get('corridorCells')) == (35, 144, 144, 9)
          and fixture.get('roomGaugePa') == launch['ductPressurePa']
          and fixture.get('lobePressureDifferencePa') == launch['lobePressureDifferencePa'],
-         'bounded open passive prepared fixture receipt')
+         'bounded passive prepared fixture receipt')
     return dict(revision=revision, assemblySha256=digest.lower(), assemblyMvid=str(loaded),
                 baseSaveSha256=launch['baseSaveSha256'].lower())
 
@@ -157,33 +158,34 @@ def validate_bounded_identity(root, launch, run, evidence, fixture):
 def verify_bounded_admissions(result, elapsed):
     launches = list(accumulate(elapsed))
     need(len(launches) == 40 and launches[0] == 6 and all(e > 0 and e % 6 == 0 for e in elapsed),
-         'bounded open passive ordinary launch cadence')
+         'bounded passive ordinary launch cadence')
     with (result/'b10-production-topology.csv').open(encoding='utf-8-sig', newline='') as stream:
         observed = list(csv.reader(stream))
     expected = [[str(tick), stage, 'AffineCandidate', 'PassiveCandidate']
                 for tick in launches for stage in ('registry', 'graph')]
-    need(observed == expected, 'bounded open passive registry and graph admissions')
+    need(observed == expected, 'bounded passive registry and graph admissions')
 
 
-def verify_bounded_terminal(a, sample):
+def verify_bounded_terminal(a, sample, *, expect_coarse=False):
     no_floor(a)
+    groups = a.get('coarseGroups')
     need(a.get('generation') == sample['generation'] and a.get('portCells') == list(PORTS)
          and a.get('counts') == [2] and a.get('starts') == a.get('offsets') == [0]
-         and a.get('order') == [0, 1] and a.get('coarseGroups') == []
+         and a.get('order') == [0, 1] and isinstance(groups, list) and bool(groups) is expect_coarse
          and not any(k in a for k in ('baseRhs', 'nozzlePumps', 'protocol', 'windowWitness', 'numericalSchedule')),
-         'bounded open passive terminal source and packed identity')
+         'bounded passive terminal source and packed identity')
     pa, fq = a.get('paPerUnit'), a.get('fPerQ')
     need(all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in (pa, fq))
-         and len(a['exactFlow']) == len(PORTS), 'bounded open passive terminal scales')
+         and len(a['exactFlow']) == len(PORTS), 'bounded passive terminal scales')
     for field in ('pn', 'pressure'):
         values = a.get(field)
         need(vector(values, 250**2) and np.array_equal(values, np.asarray(values, dtype=np.float32)),
-             f'bounded open passive terminal {field} binary32 expansion')
+             f'bounded passive terminal {field} binary32 expansion')
     packed, intercept = a.get('packedY'), a.get('f0')
     need(isinstance(packed, list) and len(packed) == 4
          and isinstance(intercept, list) and len(intercept) == 2
          and all(type(v) in (int, float) and math.isfinite(v) for v in (*packed, *intercept)),
-         'bounded open passive packed response')
+         'bounded passive packed response')
     for index, port in enumerate(sample['ports']):
         cell, flow = port['cell'], a['exactFlow'][index]
         affine = sum((coefficient * a['pressure'][p]
@@ -191,7 +193,7 @@ def verify_bounded_terminal(a, sample):
         need(math.isclose(affine, flow, rel_tol=1e-12, abs_tol=1e-12)
              and port['initialPa'] == a['pn'][cell] * pa and port['terminalPa'] == a['pressure'][cell] * pa
              and port['exactQ'] == port['recordedQ'] == flow / fq,
-             'bounded open passive terminal matching Record and pressure')
+             'bounded passive terminal matching Record and pressure')
 
 
 def inspect(root, *, bounded=False):
