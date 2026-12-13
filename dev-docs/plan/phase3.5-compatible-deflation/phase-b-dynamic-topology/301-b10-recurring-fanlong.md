@@ -49,3 +49,42 @@ with two skipped. Test the warm split against off-grid dispatch too.
 Selection coincides with command changes. Do not attribute misses to
 the exports or exempt any from the full history. Test the same commands
 without reference serialization before changing the solver.
+
+## 0199 — one isolated timing control
+
+Under 0099, same one-launch budget, Normal unheld settings, commands,
+350 cycles, 8,400 pairs, 2,450 windows, checks and stop rules as above.
+Allow 300 s, expect about two minutes from 0198. Temporary a7c6fcd
+Release plus only StagedFan SelectFanReference returning false. This
+removes selected terminal capture and file output at their common
+selector. The ordinary full inspector must still reject missing files.
+No reference credit. Require no terminal files, exact probe DLL, all
+work, command, port, clock, queue and physical checks. Report all
+workers including former export positions. No replay for noise.
+Retire the patch. Retain every post-start miss.
+
+## 0199 result — one launch spent, selector patch retired
+
+20261214_080246_823_e7c61a321a9b463bb926141bd909bd74, MVID
+5ff29ecc-a8fe-4fc7-9b74-54707b0f901e, SHA256
+0e43d3b52541f7da0acc05ce2c0191aefac82a348e193755f80d99077136c22c.
+Local ao192/noexport199.patch SHA256
+d193b50082c3878bfd4a9017e24d873c7e77f75398ea930129b6becb278524fc.
+ao192/audit199.py verifies the identity, nominal drain, all tasks,
+ports, fan history, signed trajectory, command response and absence
+of terminal files. Full inspector rejects missing references as expected.
+No new numerical credit. Keep source and port diagnostics in the scope.
+
+* 2,196/2,100 ticks, 16 missed slots overall. After the first six,
+  2,112/2,064 ticks, no incoming miss, eight later misses in 343 gaps.
+  All 344 workers included. 60.004 TPS, P95 age 12 and sync gap 7 ticks.
+  Prepared P50/P95/max 41.50/63.16/84.12 ms. Worker 54.58/83.02/140.79 ms.
+* Misses followed 29, 45–47, 51, 62, 252 and 256. Seven task bodies
+  exceeded 100 ms. At 29 the worker ended 84.65 ms after launch but
+  synchronization took 100.93 ms. Exact due polling unavailable.
+  At former export positions other than 51, ordinary launch gaps
+  recovered. Variation elsewhere left the same count. No causal claim
+  or evidence that export removal alone solves sustained service.
+* Full screen within limits, 17.06056–21.14474 °C, 1,176.20 Pa,
+  .05693 m/s and 1.492 Q. Fan stopped at 343. Max net queued volume
+  below 1.22e−14 per cycle. Keep the physical HOLD and original failures.

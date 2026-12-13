@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0198 ordinary powered check**
+**2026-12-14 · Phase B open · B10-0199 sustained timing control**
 
 ## Current decision
 
-**Do the sustained misses recur without selected reference exports?**
-[301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md) passed ten
-selected references, with seven of eight post-start misses adjacent to
-exports. Keep the physical HOLD and prior FAIL.
+**How does the packed route serve both ordinary layouts after startup?**
+[301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md) retained
+eight recurring misses even without selected terminal exports. No
+blanket exemption for delayed updates. Preserve physical HOLD and prior FAIL.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
@@ -29,10 +29,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Isolate reference serialization on ordinary FanLong before any
-   gameplay change. Keep full physical history and all misses. Both
-   unheld layouts, all-map publication before feedback or exit and
-   single-build review remain open.
+3. Use one normal opt-in binary without temporary timing patches for
+   the independent unheld branch and original elapsed vent. Account
+   for edits, damage, post-load deadlines and export scope. Keep all-map
+   publication before feedback or exit and single-build review open.
 
 ## Gate snapshot
 
@@ -56,7 +56,9 @@ The independent review and root audit leave B open. [264](phase-b-dynamic-topolo
 missed 53 slots with 2,418 source ticks versus 2,100 represented.
 Its 16.855 °C minimum failed the original thermal screen. A held
 control covered all ticks at 55.13 TPS and reached 17.152 °C. The
-unheld FAIL and physical HOLD stand. In 294, one held DLL served
+unheld FAIL and physical HOLD stand. [301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md)
+passed the short thermal screen in both newer 350-cycle runs, with eight
+post-start misses each. In 294, one held DLL served
 both layouts, then ordinary reload represented six of twelve ticks.
 The paused restore and synthetic exit controls cannot qualify stock
 manual, automatic or permadeath save success and all-map disposal.
@@ -69,7 +71,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194 through 0196 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+0194–0196 and 0198–0199 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
