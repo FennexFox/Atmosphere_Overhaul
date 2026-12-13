@@ -265,7 +265,7 @@ class PacedBoundaryTests(unittest.TestCase):
         self.assertIn('request.Direct && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null)', self.main)
         self.assertIn('new AffineRequest(b10DirectAffine,b10SkyCandidate', self.main)
         self.assertIn('AffineRegressionSolvePolicy.HistoricalRecordQ);', self.main)
-        self.assertIn('!request.Direct,request.Seed,request.Backend)', self.main)
+        self.assertIn('!request.Direct,request.Seed,request.Backend,mapOwner)', self.main)
         self.assertIn('b10R01SeedPa==4000?GuardedPortBlock.SeedPolicy.HighInitialCoarse:', self.main)
         self.assertIn('b10R01SeedPa=directR01?', self.reg)
 

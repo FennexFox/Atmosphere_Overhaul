@@ -535,6 +535,10 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("GRILLE_SCHEDULE")=="0:1" && B07bRequest("DUCT_SCHEDULE")=="0:1";
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
+            string mapOwner=B07bRequest("B10_MAP_OWNER");
+            B07bNeed(mapOwner=="" || (mapOwner=="PassivePair" && boundedMatched) ||
+                (mapOwner=="FullFan" && delivery=="R07Bridge" && B07bRequest("B10_SAVE")==""),
+                "unsupported bounded map request");
             B07bNeed(!interiorMic || boundedR02 || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
             string matchedRequest = B07bRequest("B10_MATCHED_R10");
             bool matched = matchedRequest == "1";
@@ -665,6 +669,16 @@ namespace AtmosphereOverhaul.RimWorld
                         "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
                 }
                 b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
+#if AO_B10_BOUNDED
+                // The harness grants map opt-in, then observes the normal
+                // issuer. Detached seeds, split and coast remain separate.
+                if (mapOwner!="")
+                {
+                    OptInBoundedMap();
+                    B07bNeed(boundedMapKind==(boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
+                        AffineCycleAdmission.MapKind.FullFan), "unexpected bounded map domain");
+                }
+#endif
                 if (ordinaryAccounting)
                 {
                     b07bPacingDirectory=directory;
@@ -714,6 +728,8 @@ namespace AtmosphereOverhaul.RimWorld
             b10StagedNoCoarse=false; b10Immediate=false; b10InteriorMic=false;
             b10MicTimingOnly = false;
 #if AO_B10_BOUNDED
+            boundedMapGraph=null;
+            boundedMapKind=AffineCycleAdmission.MapKind.Off;
             if (b10DeliveryRequested) B10ClearDelivery();
             b10DeliveryMode = null;
 #endif
@@ -1027,7 +1043,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
-            internal string Delivery;
+            internal string Delivery, MapOwner;
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
             internal bool FrameClock, ElapsedVent, PauseProbe;
@@ -1090,6 +1106,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
 #if AO_B10_BOUNDED
                 run.Delivery = b10DeliveryMode;
+                run.MapOwner = boundedMapGraph==null ? "" : boundedMapKind.ToString();
 #if AO_B10_INTERVAL
                 run.FrameClock = FrameClockRequest(run);
                 if (B07bRequest("B10_PAUSE") != "")
@@ -1266,6 +1283,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
                 && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
 #if AO_B10_BOUNDED
+                    && B07bRequest("B10_MAP_OWNER") == r.MapOwner
                     && B07bRequest("B10_DELIVERY") == (b10DeliveryMode ?? "")
 #endif
                     && B07bRequest("B10_MIC_TIMING") == (r.MicTimingOnly ? "1" : "")
@@ -1837,6 +1855,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                 if (checkpointPayload != null) b.Append(",\"b10Save\":\"Capture\"");
 #endif
+                if (!string.IsNullOrEmpty(r.MapOwner)) b.Append(",\"b10MapOwner\":\"").Append(r.MapOwner).Append('"');
                 if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");

@@ -411,7 +411,8 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool TrySelectAffineLaunch(AffineRequest request,ref LocalAtmosphereEngine.AffineDispatch affineDispatch,
             out bool inactiveSelection,out DuctNetwork inactiveGraph,out AffineCycleAdmission.TopologyDecision decision,
-            out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null)
+            out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null,
+            AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off)
         {
             inactiveGraph=null;
             if (request.Direct && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null))
@@ -431,7 +432,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!inactiveSelection && decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
             if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(decision,
                 (int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,request.Scratch,request.Record,
-                !request.Direct,request.Seed,request.Backend);
+                !request.Direct,request.Seed,request.Backend,mapOwner);
 
             // Rebuild/cache transfer precedes source consumption. Reject an unsettled graph.
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
@@ -749,6 +750,18 @@ namespace AtmosphereOverhaul.RimWorld
                     var affineDispatch = engine.CaptureAffineDispatch();
                     bool inactiveSelection=false;
                     DuctNetwork inactiveGraph=null;
+#if AO_B10_BOUNDED
+                    if (boundedMapGraph!=null)
+                    {
+                        if (!SelectBoundedMap(ref affineDispatch,out inactiveSelection,out inactiveGraph,
+                            out var admission,out string sourceStage,ObserveProductionAffineCandidate))
+                        {
+                            if (B10OrdinaryFaultOwned && RejectIndependentPreflight(admission,sourceStage)) return;
+                            throw new InvalidOperationException("Unsupported bounded map at "+sourceStage+": "+admission.Reason);
+                        }
+                    }
+                    else
+#endif
                     if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)
                     {
                         if(!TrySelectAffineLaunch(IndependentWitnessRequest(),ref affineDispatch,
@@ -763,6 +776,8 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Uncollected bounded transport at launch.");
                     if (affineDispatch?.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior)
                     {
+                        if (affineDispatch.MapOwner!=boundedMapKind)
+                            throw new InvalidOperationException("Missing map dispatch owner.");
                         if (!OrdinaryScheduler || gasManager.Ducts!=ductNetwork || map.gasGrid==null)
                             throw new InvalidOperationException("Bounded transport receiver unavailable.");
                         boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
@@ -3151,7 +3166,8 @@ namespace AtmosphereOverhaul.RimWorld
 
 #if AO_B10_BOUNDED
             boundedDuctCycle?.RequireQueued(ductNetwork,gasManager.Ducts,
-                OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null);
+                OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null &&
+                (boundedMapGraph==null || BoundedReceiversIntact()));
 #endif
             PruneApiRegions();
             lock (engineLock)

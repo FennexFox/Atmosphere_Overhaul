@@ -1,14 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0131 owned queue**
+**2026-12-14 · Phase B open · B10-0131 bounded map trial**
 
 ## Current decision
 
-**Can the isolated map issue an ordinary cycle from live devices?**
-[260](phase-b-dynamic-topology/260-b10-bounded-map.md) adds an owned
-Finish and drain check independent of the regression assertion. No
-Native credit yet. [259](phase-b-dynamic-topology/259-b10-bounded-r02.md)
-retains the isolated three-room seed authority.
+**Does the isolated map own dispatch and the completed transport on both domains?**
+[260](phase-b-dynamic-topology/260-b10-bounded-map.md) binds a settled
+graph and requires the same live receiver before draining. No rollout.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bind a default-off owner to a settled graph. Validate inactive
-   and excluded layouts and prepared support independently from
-   observers. Verify the ordinary Finish join with the changed issuer.
+3. Run the registered -B10MapOwner R07Bridge first. Check 40
+   FullFan rows and accepted transfers before nominal PassivePair.
+   Preserve the older observer routes. Stop the batch on failure.
 
 ## Gate snapshot
 

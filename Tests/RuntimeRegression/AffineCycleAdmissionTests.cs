@@ -80,6 +80,23 @@ internal static class AffineCycleAdmissionTests
         A.TopologyDecision Bound(int id,int mask) =>
             A.RestrictPowered(fan,4,3,1f,true,layout:new A.PoweredLayout(id,ids,mask));
         var prior=Bound(15,7).Powered;
+        Check(A.MapDomain(1,2,0,0,true)==A.MapKind.PassivePair &&
+            A.MapDomain(1,4,1,0,true)==A.MapKind.FullFan,"settled map domains");
+        foreach(var invalid in new[]{A.MapDomain(2,4,1,0,true),A.MapDomain(1,4,0,0,true),
+            A.MapDomain(1,4,2,0,true), A.MapDomain(1,2,0,1,true),A.MapDomain(1,4,1,1,true),
+            A.MapDomain(1,2,0,0,false),A.MapDomain(1,4,1,0,false)})
+            Check(invalid==A.MapKind.Off,"unsettled or excluded map");
+        Check(A.MapSupports(A.MapKind.FullFan,1,4,2,true,prior) &&
+            A.MapSupports(A.MapKind.FullFan,1,4,3,true,prior) &&
+            A.MapSupports(A.MapKind.PassivePair,1,2,1,true,default),"map support");
+        Check(!A.MapSupports(A.MapKind.FullFan,2,4,3,true,prior) &&
+            !A.MapSupports(A.MapKind.FullFan,1,4,1,true,prior) &&
+            !A.MapSupports(A.MapKind.FullFan,1,4,3,false,prior) &&
+            !A.MapSupports(A.MapKind.FullFan,1,4,3,true,default) &&
+            !A.MapSupports(A.MapKind.PassivePair,1,2,1,true,prior) &&
+            !A.MapSupports(A.MapKind.PassivePair,1,2,0,true,default) &&
+            !A.MapSupports(A.MapKind.PassivePair,1,3,1,true,default) &&
+            !A.MapSupports(A.MapKind.Off,1,2,1,true,default),"map support exclusions");
         Check(prior.Matches(Bound(15,7).Powered) && !prior.Matches(Bound(16,7).Powered) &&
               !prior.Matches(Bound(15,11).Powered), "ordered powered identities");
         Check(prior.MatchesPrepared(new[]{true,true,true,false}) &&

@@ -22,6 +22,28 @@ namespace AtmosphereOverhaul.Simulation
         internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
             NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable, UnsupportedPoweredLayout }
 
+        // A settled map can opt in to a narrower domain than the detached
+        // numerical probes. The kind is pinned across command changes.
+        internal enum MapKind { Off, PassivePair, FullFan }
+
+        internal static MapKind MapDomain(int components,int grilles,int fans,int skies,bool settled)
+        {
+            if(!settled || components!=1 || skies!=0) return MapKind.Off;
+            if(fans==0 && grilles==2) return MapKind.PassivePair;
+            if(fans==1 && grilles==4) return MapKind.FullFan;
+            return MapKind.Off;
+        }
+
+        internal static bool MapSupports(MapKind kind,int components,int grilles,int ductGroups,
+            bool hasJointSupport,PoweredCommand command)
+        {
+            if(components!=1 || !hasJointSupport) return false;
+            if(kind==MapKind.PassivePair)
+                return grilles==2 && ductGroups==1 && command.Policy==PoweredPolicy.None && !command.Active;
+            return kind==MapKind.FullFan && grilles==4 && (ductGroups==2 || ductGroups==3) &&
+                command.Policy==PoweredPolicy.FixedFull && command.BoundedEligible;
+        }
+
         internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan }
 
         // A count alone cannot distinguish two different closed grilles.

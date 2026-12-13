@@ -372,6 +372,10 @@ namespace AtmosphereOverhaul.Simulation
                 if(groups.Length==0)groups=null;
                 var powered=dispatch.Powered;
                 bool bounded=dispatch.Backend==AffineBackend.BoundedInterior;
+                if(dispatch.MapOwner!=AffineCycleAdmission.MapKind.Off)
+                    PreparationNeed(bounded && AffineCycleAdmission.MapSupports(dispatch.MapOwner,net.ComponentCount,
+                        net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered) &&
+                        (immediateTrace==null || immediateTrace.R02Rooms==0), "prepared map domain mismatch");
                 PreparationNeed(!bounded || (!dispatch.ObserveRegression && !stagedNoCoarse && !captureWindows &&
                     !dispatch.SkyCandidate && jets==null && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly &&
                     (!dispatch.FanCandidate || net.FanSpeed[0]==powered.Target) &&
@@ -649,6 +653,8 @@ namespace AtmosphereOverhaul.Simulation
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"boundedRows\":{0},\"boundedBuilds\":{1},\"boundedNonzeros\":{2},\"boundedWork\":{3},\"triangularVisits\":{4},\"liftVisits\":{5}",
                             work.BoundedRows,work.BoundedBuilds,work.BoundedNonzeros,work.BoundedWork,work.TriangularVisits,work.LiftVisits);
+                        if(dispatch.MapOwner!=AffineCycleAdmission.MapKind.Off)
+                            immediateTrace.ImmediateWork+=",\"mapOwner\":\""+dispatch.MapOwner+"\"";
                         if(work.SeedFactorBuilds>0)
                             immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                                 ",\"seedFactorBuilds\":{0},\"seedKrylovSteps\":{1},\"seedFullProducts\":{2},\"seedGridSolves\":{3},\"seedProjectionProducts\":{4}",

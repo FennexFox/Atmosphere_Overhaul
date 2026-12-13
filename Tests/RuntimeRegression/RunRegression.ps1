@@ -53,6 +53,7 @@ param(
     [switch]$B10BoundedPowered,
     [switch]$B10BoundedOpen,
     [switch]$B10BoundedR10,
+    [switch]$B10MapOwner,
     [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
@@ -207,6 +208,7 @@ if ($B10MatchedR10) {
     $matchedKeys = @('B10MatchedR10','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
         'Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault',$matchedSelector,
         'B10SelectedAccounting','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10BoundedR10) { $matchedKeys += 'B10MapOwner' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $matchedKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'C' -or $Scenario -cne 'R10' -or $Solver -cne 'RhsOnly' -or
         $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
@@ -289,6 +291,10 @@ $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
+if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($B10BoundedR10 -or
+    ($B10Delivery -and -not $B10DeliveryRelease -and -not $B10SaveDelivery)))) {
+    throw 'B10MapOwner requires the bounded nominal matched or R07Bridge arm without a checkpoint.'
+}
 if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
     throw 'B10Delivery requires explicit bounded R07 on B v4 without inherited tracer state.'
@@ -306,7 +312,7 @@ if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10Imm
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
-    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery') }
+    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
         $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
@@ -725,7 +731,7 @@ if (-not $PrepareFixture -and -not $B10RestoreDelivery) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -777,6 +783,7 @@ try {
         }
         $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$launchMeasure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
+        if ($B10MapOwner) { $launch['b10MapOwner'] = if ($B10BoundedR10) { 'PassivePair' } else { 'FullFan' } }
         if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }
         if ($SpeedProbe) { $launch['speedProbe'] = $SpeedProbe }
@@ -865,6 +872,7 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_PAUSE'] = $(if ($B10PauseCollector) { '1' } else { '' })
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
+        $vals['B10_MAP_OWNER'] = $(if ($B10MapOwner) { $launch['b10MapOwner'] } else { '' })
         $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
         $vals['B10_SAVE'] = $deliverySave
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
@@ -1027,6 +1035,10 @@ try {
                     # Direct trace is not coupled diagnostics or a Legacy residual record.
                     $dispatch = Get-Content -LiteralPath (Join-Path $root 'result\evidence.json') -Raw | ConvertFrom-Json
                     if ($run.status -ne 'completed' -or $run.reason -ne 'target_reached' -or $run.measurementCompleted -ne $Measure -or $run.measurementTarget -ne $Measure -or -not $run.b10DirectAffine -or $run.b05Affine -or $dispatch.schema -ne 'ao.b10.independent-dispatch.v1' -or $dispatch.completedSolves -ne $Measure -or $dispatch.samples.Count -ne $Measure) { throw 'Direct affine completion/trace mismatch.' }
+                    if ([string]$run.b10MapOwner -cne [string]$launch['b10MapOwner'] -or
+                        @($dispatch.samples | Where-Object { [string]$_.mapOwner -cne [string]$launch['b10MapOwner'] }).Count) {
+                        throw 'Unexpected or missing bounded map owner.'
+                    }
                     if ([string]$run.b10Delivery -cne [string]$launch['b10Delivery']) { throw 'Unexpected R07 tracer mode.' }
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }

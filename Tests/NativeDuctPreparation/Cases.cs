@@ -281,7 +281,17 @@ namespace AtmosphereOverhaul.Simulation
                 2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,5,false,backend:bounded),"bounded backend envelope");
             Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,20,6,false,backend:bounded),"bounded backend envelope");
-            var selected=CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded);
+            var pair=AffineCycleAdmission.MapKind.PassivePair;
+            var fullFan=AffineCycleAdmission.MapKind.FullFan;
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,mapOwner:pair),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded,mapOwner:fullFan),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded,mapOwner:fullFan),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,mapOwner:pair),"map ownership");
+            var issued=CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,mapOwner:fullFan);
+            using(EnterAffineDispatch(BindIndependentPassiveGraph(issued,powered,graph)))
+                Check(ActiveRegressionSolveTrace==null && RequireAffineDispatch().MapOwner==fullFan,
+                    "map-owned fan without observer");
+            var selected=CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded,mapOwner:pair);
             Check(selected.IndependentPassive && selected.Backend==bounded && selected.Graph==null,"explicit bounded selection");
             Reject(()=>EnterAffineDispatch(selected),"unbound independent");
             Reject(()=>new LocalAtmosphereEngine().BindIndependentPassiveGraph(selected,passive,graph),"graph not admitted");
@@ -289,7 +299,7 @@ namespace AtmosphereOverhaul.Simulation
             var bound=BindIndependentPassiveGraph(selected,passive,graph);
             Reject(()=>new LocalAtmosphereEngine().EnterAffineDispatch(bound),"foreign independent");
             Reject(()=>BindIndependentPassiveGraph(bound,passive,new DuctNetwork()),"graph not admitted");
-            Check(bound.Backend==bounded && bound.Graph==graph && !bound.Matches(selected) && !bound.Matches(existing),
+            Check(bound.MapOwner==pair && bound.Backend==bounded && bound.Graph==graph && !bound.Matches(selected) && !bound.Matches(existing),
                 "bound backend and ownership");
             using(EnterAffineDispatch(bound))
             {
