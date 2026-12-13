@@ -1,13 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0129 passive R02**
+**2026-12-14 · Phase B open · B10-0129 B2 verified**
 
 ## Current decision
 
-**Does the changed worker preserve both passive R02 layouts?**
-[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) owns the
-preflight and B2 budget. [258](phase-b-dynamic-topology/258-b10-bounded-r10.md)
-passed nominal R10 under pre-tick settlement only.
+**Can the detached first B v1 correction safely feed the bounded worker?**
+[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) passed B2
+including all 300 port joins. 774 source ticks for 600 represented.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the registered B2 arm and verify 100 ordinary solves. Keep the
-   B v1 raw rejection. Qualify a separate detached first correction
-   before considering a three-room launch.
+3. Preserve the failed 23.50424 Q WorkingOnly start. Qualify the
+   isolated four-port projection before a new three-room launch.
+   No blanket admission, live timing policy or save adoption.
 
 ## Gate snapshot
 

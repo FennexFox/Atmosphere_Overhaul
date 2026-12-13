@@ -35,3 +35,24 @@ exact passive R02 replay in that classifier, retaining the ordinary
 dispatch, base hash, component, clock and conflict checks. One new
 B2 launch with the same budget above after rebuilding, stop on failure.
 Closed the failed disposable client after checking path and save root.
+
+## B2 outcome
+
+07e4d27, MVID ecbd8f55-ece4-4199-8547-ee6519a015b7, SHA-256
+D0E773289FAA4B5B66CF91597DE745EDDBDD57DE6F3BE4B6895FC1105F2D86D4.
+Run 20261214_023207_253_5841e07ed22141e48846737500f62afc,
+`inspect_b10_immediate_r02.py ROOT --bounded`. 100/100 collected.
+234 direct rows, 2,764 nonzeros, 100 builds, 2,400 pairs, 700 windows,
+600 callbacks. Epoch one throughout, no floor, coarse or MIC.
+All 300 exact/Record/synchronized flows agreed. Peak 2.118243 Q.
+The three ports, two 35-cell rooms and disjoint 163-cell group match.
+Max sampled errors .00250410 Pa and .000017169 Q. Joint projected
+residual max 9.079e−7. Final ductRoom/A means −1.28752/−1.27466 Pa.
+Historical frozen cycle 100 in the disjoint group already reached
++603.60 Pa in 189 and +579.38 Pa in 190 with matching sparse results.
+Separate ported trajectory from whole-grid peaks. Physical HOLD.
+
+774 source ticks versus 600 represented, sync at 783, 22/99 gaps late,
+worker median 79.18 ms, launch to sync P95 150.10 ms, 60.04 TPS.
+No nonzero species or cadence credit. Discovery ran 1,130 tests with
+two skips. Retained historical results and bootstrap failure.
