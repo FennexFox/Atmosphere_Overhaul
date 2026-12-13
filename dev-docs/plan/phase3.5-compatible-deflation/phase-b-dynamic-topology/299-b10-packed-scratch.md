@@ -101,3 +101,58 @@ before Record and reporting. Full worker includes them. Frame and
 device observers also remain. These are diagnostic measurements.
 Test the solver with internal observers disabled before interpreting
 its cost as ordinary service. Keep guard and terminal checks.
+
+## 0195 — external solver timing budget
+
+0194 cannot separate experimental overhead. One fresh isolated RW1.7
+Normal launch under 0099, 180 s timeout, expect 1–2 minutes from 0194.
+Repeat only arm 1 above with the identical fixture, clock, commands,
+zero warmup, 40 cycles of 24 sweep pairs and no holds. Stop on the
+first identity, guard, scheduling receipt or safety defect. Keep every
+miss. No rerun for noise or numerical credit. If startup misses persist
+outside pressure, address that dependency before more solver tuning.
+
+Temporary Release build on 92af9f3 with ao192/outer195.patch SHA256
+6e5ac127f9799d1532f668a82068d5b4f14fe58da54a9d716be73201e78ece17.
+Omit Stage calls, raw seed reporting scan and interior clocks. Pass no
+trace or experimental callbacks into RunPreparedPassiveAffine. Keep
+outer stopwatches and worker allocation endpoints. Read actual work
+counters at synchronization. Keep trace eligibility, live guards,
+rollback, Record, transport, clock and map observations. No invented
+stage, reference, pressure or port receipts. Check frame clock, source
+intervals, solver work and timing containment directly. The ordinary
+stage and reference inspectors require evidence absent in this arm.
+Retire the instrumentation after the trial.
+
+## 0195 result — budget spent, patch retired
+
+20261214_074834_762_5f60558ffeea484eb5b933bd74a7a2d1,
+MVID dcba91cd-9384-480c-8680-bf0d975910e2, SHA256
+748b6dee7f34cebd2fb31a127efc5a6cd259c82368ab444d4fb07ac763231474.
+The frame-clock elapsed audit and mic_timing_evidence pass. Local
+ao192/audit195.py joins all 40 launch, source and sync ticks and checks
+clock containment and receipts against the 0194 workload. Both runs
+had 40 builds, 719,460 bounded work, 6,118,728 triangular and 999,744
+lift visits. Same fixture and work counts, different elapsed inputs.
+
+| ms | first five median | subsequent 35 median | subsequent P95 | subsequent max |
+| --- | ---: | ---: | ---: | ---: |
+| Prepared solve | 50.01 | 43.99 | 57.73 | 60.71 |
+| Compressible pressure including Record | 62.73 | 46.96 | 64.04 | 68.51 |
+| Outside pressure | 207.44 | 13.93 | 24.16 | 42.93 |
+| Worker | 265.41 | 59.27 | 82.95 | 100.60 |
+
+Median subsequent worker allocation 19.41 MB. 60.07 TPS, 1,144 frames,
+P95 6.73 ms, max 34.63 ms. Prior age and sync gap P95 36 and 17 ticks.
+Coverage still fails, 318 source versus 240 represented. Misses after
+workers 1–6 were 4/2/2/2/2/1, none later. First five outside pressure
+alone 238.60/153.13/150.51/207.44/213.42 ms. Even a free pressure solve
+cannot recover those at a nominal 100 ms per update.
+
+Independent code review confirmed selection, guarded sweeps and schedule.
+The prepared solve retains full-row residual summaries with finite checks,
+epoch validation and per-store guards. The outer worker still includes
+trace eligibility and boundary timestamps. Main-thread diagnostics and
+compact reporting after sync remain. Do not use solveToSyncMs here as
+it includes formatting. No proof of a causal speedup, physical equivalence
+or production timing. Keep timing and numerical validation separate.

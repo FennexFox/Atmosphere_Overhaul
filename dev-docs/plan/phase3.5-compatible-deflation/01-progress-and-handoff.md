@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0194 service and compact reload checked**
+**2026-12-14 · Phase B open · B10-0195 external timing**
 
 ## Current decision
 
-**How much of the unheld update cost remains with solver diagnostics off?**
-[0194](phase-b-dynamic-topology/299-b10-packed-scratch.md) keeps detached
-intermediate flow. Ordinary service missed 14 slots, 13 after the first
-five workers. [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
+**Can the cold nonpressure work fit ordinary service without a hold?**
+[0194 and 0195](phase-b-dynamic-topology/299-b10-packed-scratch.md)
+missed 14 and 13 slots. Even with internal timing off, the first five
+workers spent over 150 ms each outside pressure alone.
+[0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
 keeps holds as controls and authorizes only necessary save changes.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
@@ -26,10 +27,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Separate external timing from stage, reference and reporting costs.
-   Verify the same guarded work before measuring. Keep cold and recurring
-   service separate, all-map publication before feedback or exit, both
-   unheld layouts and the single-build closure review open.
+3. Check the actual backend and first-use costs of the provisional
+   steps. Use a matched offline field control before a Native trial.
+   Respect the [248](phase-b-dynamic-topology/248-b10-early-rows.md)
+   parity stop. Preserve cold and recurring service separately, all-map
+   publication before feedback or exit and both unheld layouts.
 
 ## Gate snapshot
 
@@ -66,7 +68,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194 spent all three launches. D NOT RUN and Phase 4 BLOCKED.
+0194 and 0195 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
