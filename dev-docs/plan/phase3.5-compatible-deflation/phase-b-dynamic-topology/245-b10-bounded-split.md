@@ -58,3 +58,36 @@ including Scribe and 1,089 RuntimeRegression tests (two skipped) passed
 at preflight. The corrected opt-in build and Python suite were rechecked.
 Independent review identified post-edit containment and live hardware
 checks, both incorporated before the first launch.
+
+## Native result
+
+Run `20261214_005846_155_7a20a1be595f460baf8058d40a7a86ba`, 9d0062b, MVID
+90a03744-63b7-4925-a7ed-e4278572d324, SHA-256
+6541AE6365AED1781CD5E0FF68E02E014F2611E1AE2C7B7734D23D0C300146B6.
+Uncommitted test-only Receiver.cs and the existing test README did
+not enter the game assembly. Inspect with
+inspect_b10_immediate_r08.py ROOT --bounded --output REPORT and
+audit_b10_powered_bathroom.py ROOT --bounded --split.
+
+- 40/40 completed, no pending duct batch at synchronization. Each stage
+  at 10 and 30 retained 41 nodes, the one fan chain and all four grilles.
+  The ensuing solves independently joined both changes to the expected
+  two packed blocks then one, including recorded, queued and synchronized Q.
+  No nonzero species in reset receipts. Cell 3602 removed at 6.24704 °C,
+  vapor 3.57471 and 90885.04 Pa absolute. Reinserted at 5.11458 °C,
+  vapor 4.96439 and 101325 Pa. Both had .5 amount, zero mist and 21% O2.
+  The detached harness exercised nonzero debt and rejected an unsettled
+  graph, stale devices and invalid donor. No live nonzero debt credit.
+- Six independent terminal references passed. Worst individual pressure
+  error .002505 Pa, flow error .00001756 Q, stored residual RMS .000337 Pa.
+  One additional active cell at index 33634 between samples 31 and 40
+  (58,047 → 58,048). Each reference used the actual mask. This is outside
+  the edited duct. No source attribution for that map change.
+- Original pressure and physical screens passed on this trace. Peak
+  magnitude 369.867 Pa, wind .056925, temperature 19.7704–21.1447 °C,
+  peak 1.491967 Q. The sealed bathroom changed −269.855782 Pa across
+  40 cycles. Thermal −275.841572, wall +8.364005, velocity below .000001,
+  diagonal estimate −2.378832, unassigned +.000617 Pa. Keep the 193 FAIL.
+  402 source vs 240 represented ticks, 19/39 missed adjacent deadlines,
+  final synchronization at 411. Do not infer a matched-play improvement.
+  The earlier 13-solve rejection and execution HOLD remain visible.
