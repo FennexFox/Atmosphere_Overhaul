@@ -1,6 +1,8 @@
 # Duct pressure coupling — development roadmap
 
-Start with the [live Phase 3.5 handoff](phase3.5-compatible-deflation/01-progress-and-handoff.md). It gives the minimum reading order and links to approval boundaries, open work and evidence. Use this roadmap for project goals and phase dependencies.
+Resume from the [live decision](phase3.5-compatible-deflation/01-progress-and-handoff.md#current-decision)
+and its [next steps](phase3.5-compatible-deflation/01-progress-and-handoff.md#resume).
+The handoff owns work order. This roadmap owns project goals and phase dependencies.
 
 ## Goal and sequence
 
@@ -10,13 +12,14 @@ physical models, unaffected rooms, no-duct behavior and existing saves.
 Judge the same build on stability, accepted transport, responsiveness and
 safe operation through edits and reloads.
 
-**Current priority.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
+**Why feasibility matters during Phase B.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
 connects a reproducible Legacy failure to a specific pressure correction
-and flow record mismatch. Controlled candidates suppress the symptom.
-Ordinary play remains unverified. Within Phase 3.5-B, check the cost of a
-correct fix before investing further in scheduler or save changes. The
-next owner decision concerns one offline comparison. Existing gates,
-the sole approved integration candidate and the Legacy default still apply.
+and flow record mismatch. Delayed updates change the forcing experienced
+by the player. Compare accuracy and whole-update cost together before
+expanding into scheduling or persistence. Keep numerical acceptance and
+Phase 4 optimization separate. Use the [owner decisions](phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions)
+for scope and the [matrix](phase3.5-compatible-deflation/02-regression-matrix.md)
+for acceptance.
 
 | Phase | Scope | Status / exit gate |
 |---|---|---|
@@ -49,21 +52,22 @@ the sole approved integration candidate and the Legacy default still apply.
 
 ## Shared working rules
 
-Use small, reviewable commits. Record source revision (including dirty diff),
-loaded DLL identity, game version, mod list, solver configuration, save/scenario
-and test result. Keep a clean legacy/reference path available for comparison.
+Use small, reviewable commits. Record the revision, relevant dirty inputs
+and test results. For runtime evidence include loaded DLL identity, game
+version, mod list, solver configuration, clocks and save or scenario.
+Keep a clean Legacy/reference path available for comparison on fresh state.
 Keep local tools, saves, logs, binaries, generated objects and machine-specific
 paths outside upstream changes. Do not mutate Workshop files or activate both
 AO copies sharing the same package ID. Use disposable saves.
 
 Preserve shared 1.6/1.7 sources and existing runtime layout. No new save fields
 or physical-model changes without explicit design review. Keep numerical
-and performance diagnostics separate and off by default; distinguish a
+and performance diagnostics separate and off by default. Distinguish a
 projected residual from full-cell convergence and both from physical mass/energy
 conservation. Do not silently change old metric definitions. Record PASS, FAIL,
-NOT RUN, or BLOCKED per scenario; lack of an error log is not proof of success.
+NOT RUN, HOLD or BLOCKED per scenario. Verify the requested outcome directly.
 
-Proceed to the next phase only after review of the previous phase's gates;
+Proceed to the next phase only after review of the previous phase's gates.
 Phase 3.5 and Phase 4 require separate design/implementation review. No automatic
 upstream submission, production default switch, or release is authorized by this
-roadmap. Future decisions below are proposed, not completed work.
+roadmap.

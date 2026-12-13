@@ -6,7 +6,7 @@ and [model reference](../../simulation-model/README.md) document the original eq
 
 ## Navigation and document ownership
 
-- Start with [01 — live handoff](01-progress-and-handoff.md) and [03 — owner decisions](03-decisions-and-backlog.md). Follow the handoff's reading order.
+- Start with [01 — live handoff](01-progress-and-handoff.md#current-decision). Read [05 — playability review](05-playability-review.md) for rationale and [03 — owner decisions](03-decisions-and-backlog.md#owner-decisions) for scope.
 - Use [02 — acceptance contract](02-regression-matrix.md) for the exact gates. Trace supporting observations through the [B topic index](phase-b-dynamic-topology/README.md).
 - See [A](phase-a-atmospheric-correction/README.md), [C](phase-c-base-coupling/README.md), [A/C integration](04-ac-integration-and-cleanup.md), [D](phase-d-physical-accounting/README.md) and [evidence](evidence/README.md) for stage-specific records.
 
@@ -21,13 +21,19 @@ See [scope and platform decisions](03-decisions-and-backlog.md#owner-decisions) 
 
 Prevent growing duct oscillations while keeping mixed maps playable.
 Retain the useful convergence of the enclosure and aggregate hierarchy
-where needed for accurate pressure and transport. The [playability review](05-playability-review.md)
-sets the next B decision and its stopping conditions. Test feasibility
+where needed for accurate pressure and transport. The
+[reviewed comparison](05-playability-review.md#work-order-after-challenge)
+is a proposal subject to owner decisions. Test feasibility
 early because delayed updates change the inputs. Production optimization
 still requires numerical acceptance. Retain isolated v4 for controlled
 comparisons on fresh state. Never switch paths on a partially mutated step.
 
 ## Design and investigation
+
+The designs below explain the original alternatives and mathematical
+constraints. The [handoff](01-progress-and-handoff.md) identifies which
+questions still affect delivery. Do not restart the full design search
+or repeat past runs on the strength of this section.
 
 At fixed linearization, write `B = A + S Ys S^T`, `r = b - Ap - S F(p)`, with
 `F(p) = F0 + Ys S^T p`. Each retained coarse level with basis Z must use

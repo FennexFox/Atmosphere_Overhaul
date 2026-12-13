@@ -1,51 +1,83 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · Playability review after B10-0098 · 2026-12-13**
-
-Branch `feat/phase35-production-admission`. The five original bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
+**2026-12-13 · Phase B open · Playability review `8ba0671` after B10-0098**
 
 ## Current decision
 
-The stopped-fan B v4 vent reproduces violent reversals on Legacy. Immediate
-suppresses them in a short controlled history but misses the ordinary cadence.
-**No playable fix has been admitted.** The [review and replay](05-playability-review.md)
-explain why final flow recording and pressure correction must change together.
+**Pending owner approval for one offline comparison.** Can a small change to
+the existing pressure correction prevent the B v4 vent oscillation, preserve
+regional accuracy and leave enough time for a normal game update?
 
-**Recommended next owner decision** — authorize one offline comparison of a
-smaller repair retaining native aggregate resolution and consistent final flow.
-Use the [bounded inputs and stop rules](05-playability-review.md#work-order-after-challenge).
-No launch or implementation authority follows from this review. Immediate 36/7
-remains the sole approved integration candidate. Keep Legacy default, ordinary
-powered coverage and all B/D obligations. Do not move directly to live tick
-interception or the partial-save choice in 228.
+Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
+sweeps) is the sole approved integration candidate under 0052. It controlled
+the short vent history but missed cadence. No playable fix is admitted.
+The [review](05-playability-review.md) explains why recording flow later
+alone risks publishing a much larger reversal.
 
 ## Resume
 
-1. Read this page and **Owner decisions** in [03](03-decisions-and-backlog.md#owner-decisions). Check the actual branch, working diff and applicable repository instructions.
-2. Use the [playability review](05-playability-review.md) for work order and [02](02-regression-matrix.md#b--dynamic-and-excluded-conditions) for the applicable gate. Follow the matching [topic](phase-b-dynamic-topology/README.md) for evidence and [00](00-master-plan.md) for design context.
-3. Check that the proposed work addresses an open question below. A historical run request supplies evidence about its own revision. It grants no new execution scope.
+1. Check the actual branch and dirty tree. The review was on
+   `feat/phase35-production-admission`. Read the [work order and stop rules](05-playability-review.md#work-order-after-challenge),
+   [owner decisions](03-decisions-and-backlog.md#owner-decisions) and applicable
+   [B gates](02-regression-matrix.md#b--dynamic-and-excluded-conditions).
+   Check for later owner instructions before acting. A dated run plan
+   or passing inspector grants no new trial.
+2. **Before approval**, reuse the [archived controls](05-playability-review.md#archived-comparison-inputs)
+   if their availability or identity is uncertain. The existing evidence
+   already establishes the symptom. If the decision is still open, recommend
+   the bounded comparison below with its cost and limits. Do not start a
+   new implementation, repeat a Native baseline or resume the save fork.
+3. **If approved**, compare one detached repair with the refined SOR24 control
+   and Immediate on the same twelve inputs. Retain the native aggregate
+   partition and packed sweep semantics where valid. Recompute the residual
+   after storage, include duct response in the remaining enclosure correction
+   and record exact flow once at accepted pressure. Keep successive sweeps
+   within each solve. **Zero game launches.** No production switch.
+4. **Report the decision.** Show control fidelity, worst cell, regional and
+   flow errors, guard outcomes, allocation, measured work and estimated
+   whole-update cost. Stop on failed reconstruction, regression or inadequate
+   margin. Mark unknowns explicitly. A pass supports review of wider tests
+   only. A narrow result needs a domain decision. On failure keep Immediate
+   and identify a credible cost reduction or an explicit gameplay trade-off.
+   No tuning sweep, automatic fallback or acceptance change.
 
 ## Gate snapshot
 
-| Area | Evidence and remaining work |
+Use this table to find relevant constraints. These are separate evidence
+boundaries, not a sequence of tasks. See the [design](00-master-plan.md),
+[full matrix](02-regression-matrix.md) and [B evidence index](phase-b-dynamic-topology/README.md).
+
+| Area | Retained result and remaining boundary |
 | --- | --- |
-| A, E4, C | Bounded A investigations, E4 measurement and frozen passive C complete. Integrated A/B OPEN. Preserve A eligibility, stored-energy and regional checks. |
-| B numerical | Active-port no-coarse structure PASS, general numerical qualification HOLD. ExistingMap and staged failures stand. The specialized 0044 solver passed bounded 20/200 Pa tests. Generalized grid IC-GMRES passed 14 fixed managed comparisons. [184](phase-b-dynamic-topology/184-b10-immediate.md) and [211](phase-b-dynamic-topology/211-b10-open-passive.md) passed the 20 and 200 Pa Native no-coarse screens. Open physical quality remains HOLD. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) passed three bounded Native R01 numerical checks. No production selection. [168](phase-b-dynamic-topology/168-b10-fixed-operator-convergence.md) [173](phase-b-dynamic-topology/173-b10-managed-convergence.md) |
-| Dynamic operator | Immediate GMRES is the sole candidate. [184](phase-b-dynamic-topology/184-b10-immediate.md) verifies cold and changing compiled Choke feedback. [178](phase-b-dynamic-topology/178-b10-branch-effects.md) explains why the local jet differs. Predictor is historical. [191](phase-b-dynamic-topology/191-b10-immediate-vent.md) verified live coefficient and support changes between solves on B v4 with a stopped fan. [195](phase-b-dynamic-topology/195-b10-immediate-live-epoch.md) passed six live changes within one controlled projection through Record. Natural onset and transport were outside that test. |
-| R05–R07 | [215](phase-b-dynamic-topology/215-b10-powered-store.md) All three 100% fan histories completed. Numerical checks, transitions and 480 flow joins accepted within scope (0087). Bathroom physical HOLD on all three. Preserve the [214](phase-b-dynamic-topology/214-b10-powered-transitions.md) strict failure and quarantine. |
-| R01–R04 | Generalized R01 decay and selected execution accepted within the three controlled histories (0082). [194](phase-b-dynamic-topology/194-b10-r01-accounting.md) signed decay at 600/1600/4000 Pa and opposing flow explained at four selected states. The [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) Record, queue and synchronized flow join is complete for both ports across these 120 cycles. [205](phase-b-dynamic-topology/205-b10-r01-transport.md) verified scalar proposals and all interior writes. [206](phase-b-dynamic-topology/206-b10-r01-continuity.md) verified all 234 port transitions and bounded initialization. Preserve R10 physical HOLD. Keep post-start physical flags for D and exclude high-pressure gameplay. [208](phase-b-dynamic-topology/208-b10-matched-r10.md) matched 4000 Pa over 40 cycles including nonzero smoke and all applied settings. Both arms breach nominal pressure, flow and temperature screens. R02 has six historical passive controls (600 cycles). [189](phase-b-dynamic-topology/189-b10-immediate-r02-native.md) completed B2. [190](phase-b-dynamic-topology/190-b10-immediate-r02-entry.md) completed B with detached first entry. Both fan-absent R02 layouts passed within scope. Paced R03/R04 coverage accepted within its recorded scope. [169](phase-b-dynamic-topology/169-b10-original-gate-evidence-reconciliation.md) [175](phase-b-dynamic-topology/175-b10-physical-screen-audit.md) |
-| Physical quality and selected accounting | Partial, overall HOLD. R10 wall and temperature-source contributions and Jet grille writes measured. [198](phase-b-dynamic-topology/198-b10-temperature-gap.md) reconciles the 4000 Pa first exterior write to single-cell capacity. [212](phase-b-dynamic-topology/212-b10-jet-exterior.md) traced the incoming air to exterior provisional evolution and temperature arrivals. Keep Jet physical HOLD, unsampled flow excursions and unmatched forcing open. Reuse the local mixing results in 172. [170](phase-b-dynamic-topology/170-b10-r10-content.md) [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md) |
-| Production | Unapproved. Legacy default. Bounded dispatch and containment only. [196](phase-b-dynamic-topology/196-b10-matched-vent-cost.md) measured 232.42 vs 4.09 ms median worker solve and 17 vs 6 ticks median spacing on VentCycle. [188](phase-b-dynamic-topology/188-b10-immediate-cost.md) retains allocation evidence. Decouple execution from regression tracing before activation. D NOT RUN. Phase 4 BLOCKED. [126](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) [137](phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) |
+| A, E4, C | Bounded [A investigations](phase-a-atmospheric-correction/21-a-consolidated-disposition.md), E4 measurement and [frozen passive C](02-regression-matrix.md#historical-c-comparison) complete. Integrated A/B OPEN. Keep eligibility, stored-energy, unrelated-region and R14-C checks. |
+| B numerical | [Immediate](phase-b-dynamic-topology/184-b10-immediate.md) and [open passive](phase-b-dynamic-topology/211-b10-open-passive.md) passed bounded 20/200 Pa screens. General qualification HOLD. Preserve [nonport error](phase-b-dynamic-topology/155-b10-independent-dispatch-checkpoint.md) and [late failures](phase-b-dynamic-topology/162-b10-staged-native-checkpoint.md). [VentCycle](phase-b-dynamic-topology/191-b10-immediate-vent.md) changed support between solves. [Six live changes](phase-b-dynamic-topology/195-b10-immediate-live-epoch.md) reached Record in a controlled projection only. |
+| R01–R04 | 0082 accepts [signed decay](phase-b-dynamic-topology/194-b10-r01-accounting.md) and selected execution at 600/1600/4000 Pa. Keep [transport](phase-b-dynamic-topology/205-b10-r01-transport.md), [continuity](phase-b-dynamic-topology/206-b10-r01-continuity.md) and post-start flags. High-pressure gameplay and the original AO_Test save are excluded. [R02](phase-b-dynamic-topology/190-b10-immediate-r02-entry.md) passed both fan-absent layouts. Paced R03/R04 credit is bounded by the [screen dispositions](03-decisions-and-backlog.md#physical-screen-dispositions). |
+| Ordinary powered target | 0085 includes conventional fan, door and grille changes. 0087 credits [R05–07](phase-b-dynamic-topology/215-b10-powered-store.md) at 100% within scope. Keep [R06 rejection](phase-b-dynamic-topology/214-b10-powered-transitions.md), bathroom HOLD and special-boundary exclusions. [Short FanRamp](phase-b-dynamic-topology/217-b10-immediate-fan-ramp.md) covers coast-down onset only. [R08](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) credits stopped-fan split, rejoin and synchronized flow. Retain 500 Pa FAIL and [execution HOLD](phase-b-dynamic-topology/192-b10-immediate-r08.md). Preserve failure capture. |
+| Accounting and physics | Selected B source and accepted-flow checks remain partial. Use [checks by changed path](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md) and [integrated scope](phase-b-dynamic-topology/213-b10-integrated-scope.md), including inactive R09. Preserve [R10 rejection and smoke](phase-b-dynamic-topology/208-b10-matched-r10.md), [nominal credit](phase-b-dynamic-topology/209-b10-passive-store.md), [thermal history](phase-b-dynamic-topology/210-b10-wall-history.md) and [Jet HOLD](phase-b-dynamic-topology/212-b10-jet-exterior.md). No repeat of R08, FanLong, nominal or high seeds on old authority. D NOT RUN. Phase 4 BLOCKED. |
+| Admission and recovery | [Powered dispatch](phase-b-dynamic-topology/218-b10-powered-dispatch-and-time.md) is bounded. Remove regression dependencies before activation. Verify topology, numerical eligibility and resources before mutation. [Containment](phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) does not establish [recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md). Never retry or switch on partially mutated state. |
 
 ## Open work by dependency
 
-- **Integration.** [207](phase-b-dynamic-topology/207-b10-nominal-regional.md) passed three nominal fixed-input regional comparisons. [209](phase-b-dynamic-topology/209-b10-passive-store.md) passed matched nominal R10, including cycle 3 window 4 retention, and both R02 layouts. Preserve the [208](phase-b-dynamic-topology/208-b10-matched-r10.md) strict rejection. Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer in that open control. See 208 for matched R10 smoke. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) verified direct first-cycle correction with unchanged working and Record guards. The R01 starts stayed at epoch 1.
-- **R08 bounded credit.** [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) split, rejoin and synchronized flows accepted. Six sealed bathroom balances show dominant RHS forcing. Retain the 500 Pa FAIL for thermal attribution and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) execution HOLD. No repeat. Keep failure capture enabled on the next applicable run.
-- **Feasibility.** Use [199](phase-b-dynamic-topology/199-b10-speed-goals.md) as provisional goals. Check actual covered game time alongside TPS, frame tails, memory and through-sync cost. Preserve [204](phase-b-dynamic-topology/204-b10-subcycling-scope.md) clock limits, [219](phase-b-dynamic-topology/219-b10-elapsed-time.md) offline reference, [220](phase-b-dynamic-topology/220-b10-full-map-capacity.md) cold twelve rejection, [223](phase-b-dynamic-topology/223-b10-work-budget.md) 36/7 reference and [224](phase-b-dynamic-topology/224-b10-structural-trial.md) missed launches. C1 remains experimental and C2 unapproved. No speed policy or Phase 4 entry.
-- **Conditional scheduler and save work.** [225](phase-b-dynamic-topology/225-b10-deadline-feasibility.md) assumes safe overlap. [226](phase-b-dynamic-topology/226-b10-boundary-batching.md) through [227](phase-b-dynamic-topology/227-b10-reset-accounting.md) bound offline batching, resets and source ownership. [228](phase-b-dynamic-topology/228-b10-delivery-save.md) verified original-cell delivery and detached RW1.7 serialization. Keep 0097–98 obligations. Live grid, spin/take persistence, pause, save/load and exit safety remain open. Revisit partial-interval persistence versus subdivision only if needed. Require verified pre-tick ownership, producer-free collection, all-map publication and successful save before exit on that path. See upstream [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
-- **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). [210](phase-b-dynamic-topology/210-b10-wall-history.md) reconciled the observed 4000 Pa temperature difference and applied thermal sources. The open-passive numerical pair is complete. The owner accepted bounded R01 credit in [0082](03-decisions-and-backlog.md#owner-decisions). [213](phase-b-dynamic-topology/213-b10-integrated-scope.md) completed the nominal control comparison and 24 frozen transition checks. The owner selected the ordinary powered target. [214](phase-b-dynamic-topology/214-b10-powered-transitions.md) verified special-boundary exclusions. Bounded R05–R07 credit approved. Keep the 500 Pa thermal flags open for D. [216](phase-b-dynamic-topology/216-b10-powered-preflight.md) verified earlier rejection conditions and live R06 preflight. The approved [217](phase-b-dynamic-topology/217-b10-immediate-fan-ramp.md) short FanRamp passed ten references, four command changes, 160 flow joins and original B06 screens. Preserve the separate bathroom flag, elapsed-time gap and limits on shutdown credit. No FanLong repeat. No production or gate change. No nominal or high-seed repeat. Preserve post-start flags and separate domain decisions. Preserve bounded R02 and R08 credit. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
-- **Admission.** [218](phase-b-dynamic-topology/218-b10-powered-dispatch-and-time.md) binds the powered command through graph selection, verified in managed tests. Native 220 verified that binding in the warm FanRamp. The structural build remains opt-in. Immediate schedule and other diagnostic dependencies remain. Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
+- **Feasibility belongs alongside correctness.** Use [provisional goals](phase-b-dynamic-topology/199-b10-speed-goals.md).
+  Compare actual game time covered, source ticks, update age, frame tails,
+  TPS and memory. Keep the [cold twelve rejection](phase-b-dynamic-topology/220-b10-full-map-capacity.md),
+  [failed shorter schedules](phase-b-dynamic-topology/223-b10-work-budget.md)
+  and [missed launches](phase-b-dynamic-topology/224-b10-structural-trial.md).
+  C1 remains experimental. C2 and higher-speed policy are unapproved.
+- **Conditional only.** [Waiting](phase-b-dynamic-topology/225-b10-deadline-feasibility.md),
+  [batching](phase-b-dynamic-topology/226-b10-boundary-batching.md) and
+  partial-interval persistence require a demonstrated dependency. Keep 0097
+  [reset accounting](phase-b-dynamic-topology/227-b10-reset-accounting.md)
+  and 0098 [original-cell gas obligations](phase-b-dynamic-topology/228-b10-delivery-save.md).
+  Detached save checks leave the live grid, spin/take state, pause and reload
+  unresolved. A live hold would need safe pre-tick ownership, producer-free
+  collection and all-map save success before exit. See upstream
+  [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
 
 ## Maintaining this snapshot
 
-Replace the snapshot at each logical increment. Follow the [commit and evidence discipline](03-decisions-and-backlog.md#evidence-and-commit-boundary). Record evidence, failures, provenance and reproduction details once in the numbered topic record. Add an index link when it aids discovery. Change 02 only for an authorized gate change and 03 for a decision or explicit supersession. Keep proposals labelled until approved. Before PR or phase closure, check links, obsolete instructions and temporary experiment ownership. See the [roadmap rules](../README.md#shared-working-rules) and [historical handoff](checkpoint-history.md) for provenance.
+Replace the active decision here when it changes. Keep [05](05-playability-review.md)
+as the dated rationale. Record approvals in [03](03-decisions-and-backlog.md#owner-decisions)
+and change [02](02-regression-matrix.md) only for authorized gate changes.
+Use the [shared rules](../README.md#shared-working-rules) and [evidence discipline](03-decisions-and-backlog.md#evidence-and-commit-boundary).
+Past [handoffs](checkpoint-history.md) and experiment instructions are historical.

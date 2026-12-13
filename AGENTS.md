@@ -1,69 +1,47 @@
 # Working on Atmosphere Overhaul
 
-- **Language:** Default to English for repository docs, code comments, issues, and PRs. Use the user's language in conversation. Closer `AGENTS.md` files take precedence.
-- **Mission:** Fix **Atmosphere Overhaul**'s existing problems and deliver a stable, practical in-game implementation suitable for upstream contribution. Manage scope, schedule, cost, risk, and quality together. Treat research, verification, and documentation strictly as means to that end, not independent goals.
-- **Posture:** These instructions define objectives, decision boundaries, and operating principles—not a mandatory checklist. Apply them proportionately to task complexity, risk, and consequence.
+Use the user's language in conversation. Use English by default for repository docs, code comments, issues and PRs. Closer `AGENTS.md` files take precedence.
 
----
+**Mission.** Stop the violent airflow reversals and cooling that can occur when ducts connect complex rooms. Deliver a stable, playable RW1.7 fix that is small enough to review upstream. Judge the same build on the original symptom, unaffected rooms, accepted transport, timely updates and safe edits and reloads. Treat research, tests and documentation as tools for reaching that outcome. Apply these principles proportionately to risk.
 
 ## Start Here (Source of Truth)
 
-Enter via the **project roadmap** (`dev-docs/plan/README.md`) for the current stage and shared working rules.
+Enter through the [project roadmap and shared rules](dev-docs/plan/README.md). Inspect the actual branch, revision and staged, unstaged and untracked changes before editing.
 
-For **Phase 3.5**, consult:
-- **Live handoff** (`dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md`) — current status, blockers, and next actions.
-- **Owner decisions** (`dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions`) — approved scope and policy.
-- **Master plan** (`dev-docs/plan/phase3.5-compatible-deflation/00-master-plan.md`) — objectives, design context, and phase boundaries.
-- **Regression matrix** (`dev-docs/plan/phase3.5-compatible-deflation/02-regression-matrix.md`) — acceptance requirements.
-- **Phase B evidence** (`dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/README.md`) — historical results and technical rationale.
+For Phase 3.5, use these sources in order.
 
-> **Historical Context Warning:** Dated run instructions reflect original experiments, not necessarily current policy. Reconcile against the latest decisions and evidence before inheriting constraints. Inspect the actual branch, revision, and dirty tree before editing.
-
----
+1. [Live handoff](dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md) owns the active decision, remaining gaps and next action. Match it to the latest user instruction.
+2. [Playability review](dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md) explains the failure, alternatives, cost evidence and stopping rules. Read it before choosing a solver or scheduling task.
+3. [Owner decisions](dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions) define approved scope. Apply the relevant [regression gates](dev-docs/plan/phase3.5-compatible-deflation/02-regression-matrix.md) with those amendments. A proposed experiment does not grant permission. Honor approval already given for the specific work.
+4. Use the [master plan](dev-docs/plan/phase3.5-compatible-deflation/00-master-plan.md) for design and the [Phase B index](dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/README.md) for the relevant evidence. Historical “current”, “next”, commands and launch budgets in protocols or test READMEs expire with their checkpoint. The newest experiment number does not set priorities.
 
 ## Governance & Decision Authority
 
-- **Critical Path Focus:** Tie every substantial task to the requirement it serves and its closing condition. Maintain a concise view of remaining requirements, dependencies, and blockers. Prioritize by contribution to completion—not technical novelty or ease of testing—and re-prioritize when new evidence shifts the critical path.
-- **Scope Discipline:** Separate **mandatory**, **conditional**, and **optional** work. Log out-of-scope discoveries for later stages unless they materially affect correctness, safety, or acceptance. Prefer incremental, verifiable progress and explicitly bounded usable domains over waiting to resolve every optional edge case. Do not bypass mandatory acceptance or safety requirements.
-- **Bounded Investigation:** Establish decision value, evidence gaps, a proportionate investigation budget, and stopping conditions before any substantial investigation. Deprioritize experiments whose outcomes will not change the next action, and tie parameter sweeps to explicit hypotheses rather than hunting for passing configurations. Stop and reconsider approach or scope if iterations fail to reduce uncertainty.
-- **Autonomy vs. Escalation:** Execute routine engineering decisions autonomously within approved scope. Escalate to the owner for material changes to requirements, scope, acceptance criteria, production behavior, supported-domain policy, physical models, or major trade-offs—presenting evidence, alternatives, trade-offs, and a clear recommendation while continuing independent approved work.
-- **Definition of Done:** Close work once agreed requirements are met and residual risks/limitations are managed. Do not treat every remaining uncertainty as a completion blocker.
-
----
+- **Choose work by its effect on delivery.** Identify the requirement, missing evidence, decision it changes, budget and stopping condition. Keep one active decision in the handoff. Separate mandatory work from conditional dependencies and optional improvements. Record unrelated discoveries briefly for later.
+- **Prefer the smallest adequate change.** Compare feasible choices on accuracy, whole-update time, memory, integration risk and maintenance. Reuse existing code and verified controls. Require a demonstrated dependency before expanding into global tick control, batching, persistence or new physics. Preserve outstanding safety obligations on affected paths.
+- **Bound experiments.** Compare like inputs and challenge a promising result with known failures. Stop if results cannot change the decision, assumptions fail or further iterations stop reducing uncertainty. Avoid tuning fixtures to pass. Close completed work once requirements are met and residual risks are managed.
+- **Use approved autonomy.** Handle routine work within scope. Escalate material changes to requirements, acceptance, supported domain, solver selection, production behavior, physics or major trade-offs with evidence, alternatives and a recommendation. Continue independent authorized work. Keep a limited experiment separate from any decision to deploy it.
 
 ## Acceptance, Stages & Verification
 
-### Evaluation Principles
-- **Diagnostic Precision:** Distinguish test `FAIL`, `HOLD`, implementation defects, inherited physical-model limitations, and unverified conditions. A failed empirical screen is not automatic proof of a defect.
-- **Criterion Integrity:** Verify a criterion's basis and intended scope before applying it to new fixtures (e.g., R12Jet reconciliation in `dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md#physical-screen-dispositions`). If a criterion no longer fits, preserve original criteria, results, and failed controls; document the rationale and seek owner approval before altering acceptance.
-- **Baseline Separation:** Keep numerical accuracy, execution safety, physical quality, and Legacy agreement distinct. Legacy is a comparison baseline, not an automatic numerical or physical reference. Investigate material transients only to the depth required by the current gate, separating unexplained anomalies from valid physical responses.
-
-### Stage Boundaries
-Respect stage ownership; do not defer mandatory current-stage obligations or pull forward later-stage work without a demonstrated dependency:
-- **Phase B:** Numerical and execution consistency, including required selected source and flow accounting.
-- **Phase D:** Broader physical accounting, model validity, and consolidated regression.
-- **Phase 4:** Performance optimization post-numerical acceptance.
-
-### Verification Strategy
-- **Proportionate Evidence:** Reuse pinned raw evidence and existing inspectors. Use independent numerical references where applicable. Compare candidates offline first, use source-linked managed tests in `Tests`, and reserve isolated Native runs for specific unanswered runtime questions.
-- **Traceability:** Record verification inputs, source revision, build identity, results, work/memory costs, and limitations, distinguishing directly verified results from historical reports. For planned Native runs, specify scenarios, launch counts, cycle/sweep budgets, and expected runtime from comparable workloads.
-- **Smart Batching:** Group verifiable changes together and scale testing/builds to risk. Retain required acceptance checks without repeating unaffected validation.
-
----
+- **Preserve criteria.** Distinguish FAIL, HOLD, unverified conditions, defects and inherited model limitations. Preserve original screens and failed controls. Check applicability and [approved dispositions](dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md#physical-screen-dispositions) before applying a screen elsewhere. Document the rationale and obtain owner approval before changing acceptance. Fixture limits do not define universal production rules.
+- **Measure the symptom.** Track sustained signed flow and pressure excursions, cooling, wind, damage and recovery under documented forcing. A transient reversal can decay. Check individual cells and unrelated regions against independent references. Room sums can hide cancellation. Keep numerical accuracy, execution safety, physical quality and Legacy comparisons distinct.
+- **Measure feasibility early.** Late updates change inputs. Separate equal-input numerical comparisons from ordinary play at matched elapsed ticks. Report represented time, source ticks, synchronization gaps, end-to-end cost and allocation alongside TPS and frame tails when available. Label estimates, missing evidence and provisional goals. The six-tick Normal example is workload-specific.
+- **Keep phase boundaries.** Phase B owns numerical and execution consistency, selected source and flow accounting and authorized feasibility checks. Phase D owns broader physical accounting, model validity and consolidated regression. Phase 4 optimization follows numerical acceptance. A feasibility check grants no phase transition.
+- **Scale verification.** Reuse pinned raw evidence and inspectors. Compare offline first, then use source-linked managed tests in `Tests`. Reserve isolated Native launches for specific unresolved runtime questions. State scenarios, launch count, cycle and sweep budget and runtime estimate from comparable workloads. Batch related checks and avoid repeating unaffected validation.
+- **Keep evidence attributable.** Record the relevant revision and dirty inputs, build and fixture identities, settings, actual work, memory costs, outcomes and limitations. Distinguish direct checks from historical results, a frozen correction from a trajectory and a queued transfer from accepted delivery.
 
 ## Implementation Guardrails
 
-- **Target & Tree Hygiene:** Prioritize `RW1.7` (which consumes shared C# in `1.6/Source`; verify project links before editing). Preserve unrelated changes and keep generated files, local binaries, logs, saves, and ZIPs out of commits.
-- **Architecture & State Safety:** Aim for consistent pressure, flow, and accepted transport across supported maps within a measured work budget. Follow approved solver-selection and admission policies, keeping Legacy as default until changed by approval. Respect ownership boundaries across preparation, solver, `Record`, `Finish`, queue, and synchronization. **Never retry or switch solvers on partially mutated state**; distinguish safe rejection, solve-local restoration, failure containment, and actual recovery.
-- **Simplicity & Separation:** Separate experimental acceptance envelopes, numerical invariants, resource limits, and physical constraints; never promote fixture-specific thresholds to universal production rules without justification and approval. Select algorithms by sufficient accuracy, execution time, memory, integration effort, and maintenance cost rather than numerical superiority alone. Favor shared implementations over fixture-specific paths, check existing code before adding abstractions, and keep experiment-only code out of production—retiring temporary structures once evidence is preserved.
-
----
+- Prioritize RW1.7. Verify [project links](1.7/Source/AtmosphereOverhaul.csproj) before editing shared C# under `1.6/Source`. Preserve unrelated changes, inactive dispatch and existing saves. Keep generated files, binaries, logs, saves and archives out of commits.
+- Preserve the physical model and current admission policy. Legacy stays default until explicitly changed. Use the same current operator for pressure and flow, preserve valid aggregate resolution and check the actual stored pressure through `Record`, `FinishStep`, queue and synchronization.
+- Establish eligibility and resources before mutation. **Never retry or switch solvers on partially mutated state.** Distinguish safe rejection, solve-local restoration, containment and whole-cycle recovery. Keep production execution independent of regression probes and test-only decisions. Retire temporary structures once the evidence is preserved.
 
 ## Handoff & Commit Discipline
 
-- **Living Documentation:** Update the live handoff in place at verified logical boundaries with unambiguous objectives, status, blockers, decisions, and next actions. Record detailed evidence once in the appropriate topic, and reconcile the live plan, decision records, regression matrix, and handoff whenever evidence shifts a decision (resolving conflicting `Current`, `Next`, and `HOLD` states).
-- **Pre-Close Audit:** Before closing a phase or opening a PR, audit repo-wide doc consistency, temporary code, obsolete instructions, duplicate structures, and regression-only dependencies so the next contributor can resume cleanly.
-- **Commit Ownership:** Follow the **shared working rules** (`dev-docs/plan/README.md#shared-working-rules`). Commit at verified logical work boundaries, not after every edit, experiment, or subagent task. Keep related implementation, tests, evidence, and decision records together where practical, and separate genuinely independent changes. The root agent owns commit boundaries and ensures that each commit is coherent, reviewable, and independently verifiable.
+- Replace the live snapshot at a verified logical boundary. State what changed, what remains open, who owns the decision, the next bounded action and when to stop. Record detailed evidence once. Reconcile conflicting guidance and update the owning decision or gate only when authorized.
+- Before closing a phase or opening a PR, audit document consistency, obsolete instructions, duplicate structures, temporary code and regression-only dependencies.
+- Follow the [shared working rules](dev-docs/plan/README.md#shared-working-rules). The root agent commits at verified logical boundaries. Keep related implementation, evidence, tests and decisions together where practical. Separate independent changes and keep each commit reviewable and verifiable.
 
 ---
 

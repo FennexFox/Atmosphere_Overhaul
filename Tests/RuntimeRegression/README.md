@@ -1,4 +1,14 @@
-# Runtime regression harness — Phase 3 entry increment
+# Runtime regression harness — historical protocols
+
+> **Before choosing a run**, read the [live decision](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md#current-decision)
+> and [playability review](../../dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md).
+> The [vent control check](../../dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md#archived-comparison-inputs)
+> reads existing files without launching RimWorld. All “Current” and
+> “NOT RUN” labels below belong to their original checkpoints. For example,
+> [B10-0042 already has archived results](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/170-b10-r10-content.md).
+> No command here authorizes a new run or changes acceptance.
+
+## Phase 3 entry increment
 
 **Development-only, not a game release.** Does not change default solver or
 scribe new fields. The initial generated R01/R10 fixture candidates were not

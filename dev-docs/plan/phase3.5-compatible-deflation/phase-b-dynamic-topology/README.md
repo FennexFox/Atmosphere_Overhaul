@@ -2,6 +2,12 @@
 
 Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner decisions](../03-decisions-and-backlog.md#owner-decisions) and [original gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions) to interpret evidence. Each numbered record describes its own revision. “Current”, “Next”, proposed runs and approval requests inside a record are historical.
 
+For the [playability review](../05-playability-review.md), follow the evidence by question.
+
+- [72](72-b06-b-vent-controls.md#0008-result-review) isolates the Legacy enclosure shift with the fan stopped. [196](196-b10-matched-vent-cost.md) compares the synchronized vent histories and worker cost on different elapsed clocks.
+- [74](74-b06-b-vent-aggregate.md#0010-reviewed-result) shows why the refined room and vent partition matters. The [two archived controls](../05-playability-review.md#archived-comparison-inputs) supply the twelve full-field inputs for the proposed comparison.
+- [155](155-b10-independent-dispatch-checkpoint.md) and [162](162-b10-staged-native-checkpoint.md) limit generalization. [224](224-b10-structural-trial.md) explains the timing risk. Records 225–228 investigate conditional scheduling and persistence work.
+
 ## Find evidence by question
 
 | Question | Read first | Drill down only as needed |

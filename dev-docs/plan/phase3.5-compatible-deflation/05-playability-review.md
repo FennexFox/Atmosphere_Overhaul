@@ -68,6 +68,71 @@ The [default interval](../../../1.6/Source/AtmosphereOverhaul/AtmosphereOverhaul
 
 **Work discipline.** Across 157 commits since the upstream base, 68,135 of 85,908 added lines are in tests and development documents. These counts measure the size of a review. They cannot estimate effort or waste. Keep one active decision in the handoff. Budget evidence by which decision it can change. Limit an eventual upstream diff to the runtime fix, its safety boundaries and maintainable regressions. Separate temporary probes before admission. Retain the [B and D obligations](02-regression-matrix.md), Legacy default, pre-mutation rejection, failure containment and independent release review.
 
+## Archived comparison inputs
+
+The proposed comparison uses the two [B06-0010 histories](phase-b-dynamic-topology/74-b06-b-vent-aggregate.md#0010-reviewed-result).
+The Legacy matrices from 72 isolate one shift. They cannot supply the full
+solve inputs. The synchronized samples from 196 describe the symptom and
+cadence. Their timings do not transfer to a new implementation.
+
+**Read-only control check.** Run from the repository root with Python,
+NumPy and SciPy if the controls need verification. The raw run directories
+are external to Git. Use the local evidence root below or set `$runs` to
+the directory containing the original run folders from the verified
+archive identified in 74. Missing inputs mean the comparison is blocked
+on evidence. Do not substitute other runs or launch the game to fill a gap.
+
+~~~powershell
+$runs = Join-Path $env:LOCALAPPDATA 'AO-DuctDiagnostics/isolated-regression'
+$controls = [ordered]@{
+    OpenAggregate  = '20261209_112431_300_3608d8c1da8946f6b25776f9b9bedada'
+    CycleAggregate = '20261209_112534_560_d3ec7e14d9b94ab6bb75561aa465698f'
+}
+foreach ($arm in $controls.Keys) {
+    $root = Join-Path $runs $controls[$arm]
+    $launch = Get-Content -LiteralPath (Join-Path $root 'launcher.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    if ($launch.assemblyMvid -ne '442012ce-1594-41da-aa40-c9eabe054225' -or
+        $launch.assemblySha256 -ne 'D4967738172920ECA5AC199FDE6097F5CE9BF9768AFF8A7F172226083B7C9CD9') {
+        throw "Unexpected control build for $arm"
+    }
+    $json = python -B Tests/RuntimeRegression/inspect_b06_vent_candidate.py $root $arm
+    if ($LASTEXITCODE -ne 0) { throw "Inspector failed for $arm" }
+    $report = ($json -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+    if ($report.allScreensPass -ne $true -or $report.recordedAndQueued -ne 40 -or
+        ($report.references.solve -join ',') -ne '1,10,11,30,31,40') {
+        throw "Unexpected control result for $arm"
+    }
+    $report | Select-Object arm, cycles, recordedAndQueued, allScreensPass
+}
+~~~
+
+Each arm should have 40 completed cycles and six selected references.
+The [inspector](../../../Tests/RuntimeRegression/inspect_b06_vent_candidate.py)
+checks the pinned B v4 save, topology, refined groups, references and
+flow joins. Full fields exist only in the selected
+`result/b06-vent-record-NNNN.json` files. Use their own `pn`, `omega`,
+coefficients, `packedY`, `f0` and `coarseGroups`. Keep terminal pressure and
+recorded flow as control outputs. Passing these checks validates the
+archives only. See the [live decision](01-progress-and-handoff.md#current-decision)
+before starting any new work.
+
+**First uncertainty after approval.** Can the archived starts reproduce
+the refined SOR24 result and all required guard inputs? The
+[powered replay](../../../Tests/RuntimeRegression/audit_b10_powered.py)
+shows how to unpack the port response. The source-linked
+[GridReplay](../../../Tests/B10NoCoarseSchedule/GridReplay.cs)
+(`--grid-replay`) compares `RunAffine` terminal pressure and flow with
+the archive before `RunImmediate`. Its existing comparison selectors are
+for B04 and R10. No same-start B06 adapter has been verified. Preserve
+the actual B06 partition and input identity. Stop on a missing guard
+input or mismatched control. Do not relabel a B06 record as B04.
+
+Apply the [B06 reference limits](phase-b-dynamic-topology/73-b06-b-vent-affine.md)
+and both original and refined projected checks to the frozen solves.
+The archive's wind, temperature and recovery observations belong to its
+original history. Twelve isolated solves cannot verify those outcomes,
+actual `Record` and transport, or gameplay timing for a new path.
+
 ## Reproduction notes
 
 Documentation change and read-only evidence analysis on `feat/phase35-production-admission`. Existing generated files and the local RuntimeRegression README edit were excluded. No new build or game launch. Git counts use `git rev-list --count ecb798d..d6600b2` and `git diff --shortstat ecb798d d6600b2` with and without `-- Tests dev-docs`.
