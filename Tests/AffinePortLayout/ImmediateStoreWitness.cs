@@ -50,6 +50,7 @@ internal static partial class Cases
 
         CheckStoredProposal(input, rows, before, trial, neighbours, lower, upper);
         CheckMatchedR10Proposal();
+        CheckPassiveFloorScope();
 
         // Check the Immediate admission predicate using the captured port
         // layout in a 250x250 scope descriptor. This does not run the grid solve.
@@ -76,6 +77,41 @@ internal static partial class Cases
         scope.Ports[3]--;
         Reject(() => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.DetachedFourPort),
             "Immediate port floor requires B v4 VentCycle");
+    }
+
+    private static void CheckPassiveFloorScope()
+    {
+        var a = new Input {Width=250, Height=250, FlowLimitQ=20d, CoarseGroups=new[] {new[] {2578}}};
+        int[] ports = {2578,2585};
+        bool[] open = {true,true};
+        int[] components = {0,0};
+        bool Eligible(GuardedPortBlock.SeedPolicy entry = GuardedPortBlock.SeedPolicy.WorkingOnly)
+            => DynamicGuardedSolve.PassiveFloorEligible(a,ports,open,components,entry);
+        Check(Eligible(), "nominal passive floor");
+        foreach(var policy in new[] {GuardedPortBlock.SeedPolicy.InitialCoarse,
+            GuardedPortBlock.SeedPolicy.HighInitialCoarse, GuardedPortBlock.SeedPolicy.DetachedFourPort})
+            Check(!Eligible(policy), "detached floor");
+        foreach(int bad in new[] {-1,2578,2579,2828,62500})
+        {
+            ports[1]=bad;
+            Check(!Eligible(), "invalid, shared or adjacent port");
+        }
+        ports[1]=2585;
+        open[1]=false; Check(!Eligible(), "closed port"); open[1]=true;
+        components[1]=1; Check(!Eligible(), "split component"); components[1]=0;
+        a.AdditionalBlockCells=new[] {2580}; Check(!Eligible(), "extended block"); a.AdditionalBlockCells=null;
+        a.AllowCertifiedExtendedBacktrack=true; Check(!Eligible(), "extended policy"); a.AllowCertifiedExtendedBacktrack=false;
+        a.FlowLimitQ=40; Check(!Eligible(), "different flow envelope"); a.FlowLimitQ=20;
+        a.PressureLimitPa=4500; Check(!Eligible(), "different pressure envelope"); a.PressureLimitPa=2000;
+        for(int n=1;n<=5;n++)
+        {
+            ports=Enumerable.Range(0,n).Select(i=>2578+i*7).ToArray();
+            open=Enumerable.Repeat(true,n).ToArray();
+            components=new int[n];
+            Check(Eligible()==(n>=2 && n<=4), "passive port count");
+        }
+        ports=new[] {2578,2585}; open=new[] {true,true}; components=new int[2];
+        a.CoarseGroups=null; Check(!Eligible(), "missing closed support");
     }
 
     private static void CheckMatchedR10Proposal()

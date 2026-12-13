@@ -4,11 +4,34 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from inspect_b10_matched_r10 import (candidate_clock, compare_inputs, compare_thermal, compare_trajectory, physical)
+from inspect_b10_matched_r10 import (candidate_clock, compare_inputs, compare_thermal, compare_trajectory,
+                                     discarded_windows, physical)
 from inspect_b10_immediate_r01 import inspect as inspect_r01, terminal
 
 
 class MatchedR10Tests(unittest.TestCase):
+    def test_nominal_floor_masks(self):
+        samples = [dict(cycle=i, portFloorMask=0) for i in range(1, 41)]
+        self.assertEqual(discarded_windows(samples, 200), {})
+        samples[2]['portFloorMask'] = 8
+        samples[-1]['portFloorMask'] = 65
+        self.assertEqual(discarded_windows(samples, 200), {3: [4], 40: [1, 7]})
+        for value in (-1, 128, 1.0, True, '1', None):
+            samples[-1]['portFloorMask'] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'floor mask'):
+                discarded_windows(samples, 200)
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            discarded_windows(samples[:-1], 200)
+
+    def test_high_seed_stays_strict(self):
+        samples = [dict(cycle=i) for i in range(1, 41)]
+        self.assertEqual(discarded_windows(samples, 4000), {})
+        with self.assertRaisesRegex(ValueError, 'floor mask'):
+            discarded_windows(samples, 200)
+        samples[-1]['portFloorMask'] = 0
+        with self.assertRaisesRegex(ValueError, 'unexpected high-seed'):
+            discarded_windows(samples, 4000)
+
     def test_paired_thermal_reversals(self):
         rows = [dict(cycle=i, port=p, field=f, acceptedContent=0)
                 for i in range(1,41) for p in ('0', '1') for f in ('temperature','moisture')]

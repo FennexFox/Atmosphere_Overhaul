@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Did passive port retention resolve the rejection? | [209](209-b10-passive-store.md) | Matched nominal R10, R02 and retained strict controls |
 | What happened at the same six-tick cadence? | [208](208-b10-matched-r10.md) | High-pressure trajectory and smoke transfer, nominal stored-energy rejection |
 | Does Immediate preserve nominal A/B accuracy? | [207](207-b10-nominal-regional.md) | Frozen SOR control, independent reference and regional residuals |
 | Did R01 retain state and apply the computed transport? | [206](206-b10-r01-continuity.md) | [205](205-b10-r01-transport.md) scalar writes, historical tracer limits and pressure continuity |

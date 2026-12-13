@@ -14,7 +14,7 @@ import statistics
 from pathlib import Path
 
 from audit_b04d_reference import reference
-from inspect_b10_accounting import need
+from inspect_b10_accounting import need, port_floor_windows
 from inspect_b10_cycle_fault import obj, read
 
 
@@ -235,7 +235,7 @@ def inspect_rejection(root: Path) -> dict:
                 assemblyMvid=run["assemblyMvid"], completed=0)
 
 
-def inspect(root: Path) -> dict:
+def inspect(root: Path, *, passive_floor=False) -> dict:
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
     expected = validate_launch(root, launch, run)
@@ -264,7 +264,14 @@ def inspect(root: Path) -> dict:
                  0 <= sample["storedQ"] <= 20 and 0 <= sample["rawQ"] <= (200 if i == 0 else 20),
                  "seed or stored checkpoint out of bounds")
         need(samples[0]["rawQ"] > 20, "nominal B seed did not exercise the detached entry")
+    discarded = {}
     for cycle, sample in enumerate(samples, 1):
+        if passive_floor and not (cycle == 1 and launch["fixture"] == "B"):
+            windows = port_floor_windows(sample)
+            if windows:
+                discarded[cycle] = windows
+        else:
+            need("portFloorMask" not in sample, "unexpected R02 retention policy")
         need(len(sample["ports"]) == len(ports) and {p["cell"] for p in sample["ports"]} == set(ports),
              "port coverage")
         for p in sample["ports"]:
@@ -320,6 +327,7 @@ def inspect(root: Path) -> dict:
         fixture=launch["fixture"], geometryVersion=launch["geometryVersion"],
         baseSaveSha256=launch["baseSaveSha256"], assemblyMvid=run["assemblyMvid"],
         revision=launch.get("revision"), trajectory=trajectory, work=resource,
+        passiveFloor=passive_floor, discardedWindows=discarded,
         selectedReferences=references,
         observedMaxReferencePressureErrorPa=max(r["independentReference"]["control_error_max_pa"] for r in references),
         observedMaxReferenceFlowErrorQ=max(r["independentReference"]["control_flow_error_q"] for r in references),
@@ -331,9 +339,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--expect-seed-rejection", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--expect-seed-rejection", action="store_true")
+    mode.add_argument("--passive-floor", action="store_true")
     args = parser.parse_args()
-    report = inspect_rejection(args.root) if args.expect_seed_rejection else inspect(args.root)
+    report = inspect_rejection(args.root) if args.expect_seed_rejection else inspect(args.root, passive_floor=args.passive_floor)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["disposition"])
     return 0

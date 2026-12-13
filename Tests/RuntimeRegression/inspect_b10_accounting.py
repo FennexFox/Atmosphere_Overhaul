@@ -3,6 +3,12 @@ import math
 from inspect_b07b_accounting import validate, index, rows, numbers, need, REGIONS
 
 
+def port_floor_windows(sample):
+    mask = sample.get('portFloorMask')
+    need(type(mask) is int and 0 <= mask < 128, 'missing or invalid seven-window floor mask')
+    return [i + 1 for i in range(7) if mask & (1 << i)]
+
+
 def verify(tables, clocks, records, trajectory, trace, run):
     n=run["measurementCompleted"]
     need(n==40 and len(clocks)==n and len(trace["samples"])==n, "ordinary accounting clock coverage")

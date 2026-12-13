@@ -15,6 +15,7 @@ from inspect_b07b_accounting import inspect as control_accounting, need, rows
 from inspect_b07b_pacing import (inspect as paced, observations, require_matched_schedule,
                                  validate_ticks)
 from inspect_b10_cycle_fault import obj
+from inspect_b10_accounting import port_floor_windows
 from inspect_b10_immediate_r01 import inspect as immediate
 
 
@@ -31,6 +32,20 @@ def candidate_clock(result):
                            run['armTick'], run['endTick'])
     need(run['intervalTicks'] == run['startTick'] == clock['launchTicks'][0] == 6, 'six-tick R10')
     return observations(result, clock, 40, 'R10')
+
+
+def discarded_windows(samples, seed):
+    need(seed in (200, 4000) and len(samples) == 40, 'matched floor coverage')
+    discarded = {}
+    for cycle, sample in enumerate(samples, 1):
+        need(sample['cycle'] == cycle, 'matched floor cycle')
+        if seed == 4000:
+            need('portFloorMask' not in sample, 'unexpected high-seed floor')
+            continue
+        windows = port_floor_windows(sample)
+        if windows:
+            discarded[cycle] = windows
+    return discarded
 
 
 def partitions(result, control):
@@ -109,6 +124,7 @@ def inspect(root, archives):
     candidate = candidate_clock(result)
     seed = report['ductPressurePa']
     high = seed == 4000
+    discarded = discarded_windows(obj(result/'evidence.json')['samples'], seed)
     archive, run = control_archive(archives, seed)
     with zipfile.ZipFile(archive) as z:
         control = zipfile.Path(z, run + '/')
@@ -120,7 +136,8 @@ def inspect(root, archives):
     need(species.keys() == base['gasWrites'].keys() and
          (species['AO_BlindSmoke']['writeCount'] > 0) == high and
          (result/'b09-tracer.csv').exists() == high, 'tracer scope')
-    report.update(transport=accepted_writes(result, report), tracer=tracer_audit(root) if high else None,
+    report.update(discardedWindows=discarded, discardedWindowCount=sum(map(len, discarded.values())),
+                  transport=accepted_writes(result, report), tracer=tracer_audit(root) if high else None,
                   controlArchive=archive.name, controlRun=run, inputs=inputs,
                   launchSettingsDifferences=[i for i, (a, b) in enumerate(zip(
                       clock['observedLaunchSettings'], candidate['observedLaunchSettings'], strict=True), 1) if a != b],

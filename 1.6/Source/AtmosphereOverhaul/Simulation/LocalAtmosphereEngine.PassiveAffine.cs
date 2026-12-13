@@ -403,6 +403,18 @@ namespace AtmosphereOverhaul.Simulation
                     RequireR02SeedLayout(response,basis);
                     entry=GuardedPortBlock.SeedPolicy.DetachedFourPort;
                 }
+                // A detached high-pressure dispatch stays strict even after its entry
+                // switches to WorkingOnly. Never inherit a previous cycle's floor flag.
+                bool retainAtFloor=input.DiscardPortStoreFloorTrial;
+#if AO_B10_GMRES
+                if(immediateTrace!=null && !immediateR01 && basis!=null && !dispatch.FanCandidate &&
+                    !dispatch.SkyCandidate && jets==null && dispatch.RecordLimitQ==6d)
+                {
+                    retainAtFloor=DynamicGuardedSolve.PassiveFloorEligible(input,response.PortCells,
+                        response.Open,response.Components,entry);
+                    input.DiscardPortStoreFloorTrial=retainAtFloor;
+                }
+#endif
                 double rawPa=0,rawQ=0;
                 if(immediateR01 || r02Rooms==3 || immediateTrace?.ImmediateStoppedFan==true)
                 {
@@ -433,13 +445,13 @@ namespace AtmosphereOverhaul.Simulation
                         work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==7 &&
                         work.FactorBuilds>=1 && work.FactorBuilds<=7 && work.KrylovSteps>=0 && work.KrylovSteps<=36,
                         "immediate schedule mismatch");
-                    PreparationNeed(work.Final.DiscardPortStoreFloorTrial==immediateTrace.ImmediatePortFloor,
+                    PreparationNeed(work.Final.DiscardPortStoreFloorTrial==retainAtFloor,
                         "port floor policy changed");
                     foreach(var window in work.Windows)
                     {
                         var frame=window.Solve.Frames[0];
                         if(!frame.BlockSkippedEnergy) continue;
-                        PreparationNeed(immediateTrace.ImmediatePortFloor && !frame.ResidualGuardUsed &&
+                        PreparationNeed(retainAtFloor && !frame.ResidualGuardUsed &&
                             frame.BlockSkippedEnergyUpper>0 && frame.EnergyUpper==0 &&
                             frame.BlockSkipResidualBefore<=frame.BlockSkipResidualFloor &&
                             frame.BlockSkipResidualTrial<=frame.BlockSkipResidualFloor, "unexpected port discard");
@@ -516,7 +528,7 @@ namespace AtmosphereOverhaul.Simulation
                     if(measureImmediate)
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
-                    if(immediateTrace.ImmediatePortFloor)
+                    if(retainAtFloor)
                         immediateTrace.ImmediateWork+=",\"portFloorMask\":"+floorMask.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     if(immediateTrace.ImmediateStoppedFan)
                         immediateTrace.ImmediateWork+=",\"generation\":"+serial.ToString(System.Globalization.CultureInfo.InvariantCulture)

@@ -273,6 +273,29 @@ namespace AtmosphereOverhaul.Simulation
             return GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly;
         }
 
+        // Check the full prepared graph before compaction and the represented
+        // ports again on entry. Keep unsupported layouts on strict rejection.
+        internal static bool PassiveFloorEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry)
+        {
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly || a.PressureLimitPa!=GuardedPortBlock.MaxPa ||
+                a.FlowLimitQ!=20d || a.AdditionalBlockCells!=null || a.AllowCertifiedExtendedBacktrack ||
+                a.CoarseGroups==null || a.CoarseGroups.Length==0 || a.Width<=0 || a.Height<=0 ||
+                ports==null || ports.Length<2 || ports.Length>4 || open?.Length!=ports.Length ||
+                components?.Length!=ports.Length || components[0]<0) return false;
+            for(int i=0;i<ports.Length;i++)
+            {
+                int cell=ports[i];
+                if(!open[i] || components[i]!=components[0] || cell<0 || cell>=(long)a.Width*a.Height) return false;
+                for(int j=0;j<i;j++)
+                {
+                    int distance=Math.Abs(cell-ports[j]);
+                    if(distance==0 || distance==1 || distance==a.Width) return false;
+                }
+            }
+            return true;
+        }
+
         internal static void RequireVentFloorScope(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
             GuardedPortBlock.SeedPolicy entry)
         {
@@ -296,7 +319,11 @@ namespace AtmosphereOverhaul.Simulation
                 update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
             if(source.DiscardPortStoreFloorTrial)
-                RequireVentFloorScope(source,topology,entry);
+            {
+                if(source.FlowLimitQ==40d) RequireVentFloorScope(source,topology,entry);
+                else Need(PassiveFloorEligible(source,source.Ports,topology?.GrilleOpen,topology?.GrilleComponents,entry),
+                    "Immediate passive port floor scope");
+            }
             if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectImmediateSeed(source,topology,entry))
                 entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
             return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry,captureImmediateInputs:captureInputs);
