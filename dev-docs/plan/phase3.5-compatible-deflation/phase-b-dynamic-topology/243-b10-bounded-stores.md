@@ -70,3 +70,29 @@ One -B10MicTimingOnly arm, and only if delayed, a second with
 clock evidence or physical failure. Compare worker stages, allocations
 and gaps to 241, then hold cost if needed. No captures or broader
 acceptance. No policy change.
+
+## Clock outcome
+
+Isolated release 5a4b707, MVID 00c99847-564c-4156-8e2b-177f59d28a60,
+SHA256 B7D3ADD17B426D6B3E16C2BEAF9F8A881661015EFCD411E1CD96D26044C2FE85.
+Inspect as 241 with --interval-gate for the second arm. Both passed the
+original B06 physical screen. No independent terminal exports.
+
+| B v4 arm | Source / pressure | Worker median, 6–40 | Worker MB, 6–40 | TPS / Hz |
+| --- | --- | ---: | ---: | ---: |
+| `20261214_003051_023_9f8df3aed4d048a586450b08cb83bd3a` ordinary | 396 / 240 | 94.95 ms | 33.32 | 60.15 / 6.06 |
+| `20261214_003153_969_bcbff30852ab480bb6cc51f4facf9c17` prototype | 240 / 240 | 91.59 ms | 33.31 | 46.11 / 7.72 |
+
+Ordinary missed 20 of 39 adjacent deadlines. First five outside solve
+median 147.23 ms. Observation median after five 18.46 ms vs 18.88 in
+241, insufficient evidence for the extra maximum implementation.
+The measured private allocation improvement holds. Seventeen held
+deadlines cost 1209 ms over 73 busy vetoes. Post-ten 54.42 TPS, update
+gap P95/max 7.14/32.02 ms. These are not full frame costs. No clock
+adoption. Keep buffer reuse and retire the redundant maximum variant.
+
+After retiring that variant, ao113r DLL
+D921CCBC78B1DED125B418808DB5690504DDAE2F6A82CDBA96669E635C5EF106
+retains 17.41 MB with medians 23.42/23.23 ms. All 47 starts, roof and
+boundary reports still match 237 except for cost. Stiff slices and compiled
+feedback repeated their prior outcomes, including imposed failure.

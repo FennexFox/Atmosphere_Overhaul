@@ -1,12 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0113 stored controls and lower allocation**
+**2026-12-14 · Phase B open · B10-0113 clock comparison complete**
 
 ## Current decision
 
-**How much clock intervention remains necessary after reducing worker cost?**
-[243](phase-b-dynamic-topology/243-b10-bounded-stores.md) matched all 47
-archived starts and reduced median managed allocation to 17.41 MB.
+**What actually reaches a map cell after Finish and synchronization?**
+[243](phase-b-dynamic-topology/243-b10-bounded-stores.md) reduced allocation.
+Ordinary missed 20 of 39 deadlines. Holding achieved 240/240 at 46.11 TPS.
+Do not adopt that policy. Queue volume alone does not verify gas delivery.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the

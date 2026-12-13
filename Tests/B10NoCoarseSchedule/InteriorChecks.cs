@@ -31,9 +31,6 @@ internal static class InteriorChecks
             Need(factor.Nonzeros-subset.Length <= fill && factor.Work <= work, "factor bound");
         }
         Rounding();
-#if AO_B10_BOUNDED && AO_B10_STRUCTURE
-        InteriorMaximumChecks.Run();
-#endif
         RuntimeSchedule();
         ResidualReuse();
         Console.WriteLine("Interior checks passed");
