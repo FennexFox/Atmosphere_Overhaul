@@ -402,7 +402,15 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (nativeProbe == "Arm") throw new InvalidOperationException("Arm probe unexpectedly armed.");
                 if (replay) RegressionAutoload.ReleaseReplayTickHold();
-                Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
+                TimeSpeed speed = TimeSpeed.Normal;
+#if AO_B10_GMRES
+                string requested = B07bRequest("B10_SPEED");
+                if (requested == "Fast") speed = TimeSpeed.Fast;
+                else if (requested == "Superfast") speed = TimeSpeed.Superfast;
+                else if (!string.IsNullOrEmpty(requested) && requested != "Normal")
+                    throw new InvalidOperationException("Unknown speed probe.");
+#endif
+                Find.TickManager.CurTimeSpeed = speed;
             }
             catch (Exception ex)
             {

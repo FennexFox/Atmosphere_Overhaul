@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| How does game speed affect cost and response? | [199](199-b10-speed-goals.md) | Provisional gameplay targets, six matched Native replays and sequencing options |
 | Where does the high-seed thermal gap appear? | [198](198-b10-temperature-gap.md) | First exterior cell capacity and accepted write |
 | Could one measured stage restore cadence? | [197](197-b10-frozen-cost-attribution.md) | No single-stage saving suffices on frozen starts |
 | Can Immediate sustain ordinary update cadence? | [196](196-b10-matched-vent-cost.md) | Matched VentCycle shows a worker throughput problem |

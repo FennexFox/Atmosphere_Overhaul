@@ -1085,6 +1085,11 @@ namespace AtmosphereOverhaul.RimWorld
                         autoFixture.Partitioned && r.Window.MeasureTarget == 40 &&
                         (r.Immediate || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
                         B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0";
+                    if (!string.IsNullOrEmpty(B07bRequest("B10_SPEED")))
+                    {
+                        B07bNeed(r.LegacyTrace.MeasureVentCost, "Speed probe requires VentCycle");
+                        r.LegacyTrace.SpeedStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                    }
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
                     r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;
@@ -1127,7 +1132,7 @@ namespace AtmosphereOverhaul.RimWorld
                 trace.ImmediateWork+=",\"solveToSyncMs\":"+elapsed.ToString("R",CultureInfo.InvariantCulture);
                 trace.ImmediateSolveEnd=0;
             }
-            if (trace.DirectReference)
+            if (trace.DirectReference && trace.SpeedStart == 0)
             {
                 if(trace.DirectReferenceError!=null) throw new InvalidOperationException("Direct reference evidence: "+trace.DirectReferenceError);
                 bool selected=b10FanCandidate
@@ -1158,6 +1163,12 @@ namespace AtmosphereOverhaul.RimWorld
                     trace.CollectCalls, trace.CollectTotalTicks, trace.CollectPeakTicks);
                 trace.CollectTotalTicks = trace.CollectPeakTicks = trace.SolveTicks = 0;
                 trace.CollectCalls = 0;
+                if (trace.SpeedStart != 0)
+                {
+                    double wallMs = (System.Diagnostics.Stopwatch.GetTimestamp() - trace.SpeedStart) * 1000d / System.Diagnostics.Stopwatch.Frequency;
+                    sample = sample.Substring(0, sample.Length-1) + string.Format(CultureInfo.InvariantCulture,
+                        ",\"speed\":\"{0}\",\"wallMs\":{1:R}}}", Find.TickManager.CurTimeSpeed, wallMs);
+                }
             }
 #endif
             r.LegacySamples.Add(sample);

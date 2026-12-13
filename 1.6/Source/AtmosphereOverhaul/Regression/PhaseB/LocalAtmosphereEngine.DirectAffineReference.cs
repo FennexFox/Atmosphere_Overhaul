@@ -27,7 +27,7 @@ namespace AtmosphereOverhaul.Simulation
         private Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]>
             DirectReferenceObserver(RegressionSolveTrace trace,AffineDispatch dispatch,float[] baseRhs)
         {
-            if(trace==null || !trace.DirectReference)return null;
+            if(trace==null || !trace.DirectReference || trace.SpeedStart != 0)return null;
             int ordinal=trace.Completed+1;
             trace.DirectReferenceRows=null; trace.DirectReferenceError=null;
             bool selected=dispatch.FanCandidate

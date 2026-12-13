@@ -193,6 +193,7 @@ namespace AtmosphereOverhaul.Simulation
             internal LocalAtmosphereSolverPath Path;
             internal int Sweeps;
             internal bool DirectReference, StagedNoCoarse;
+            internal long SpeedStart = 0;
             internal int R02Rooms;
             internal bool ImmediateStoppedFan;
 #if AO_B10_GMRES
