@@ -104,11 +104,7 @@ namespace AtmosphereOverhaul.Simulation
             b.Append(",\"regionPressure\":");GuardedNumbers(b,cells.Length,i=>answer.Pressure[cells[i]]);
         }
         private LocalAtmosphereSolverPath RunGuardedPortBlock(int iterations,float[] omega,float[] alpha,float[] beta,float[] pn,float[] rhs,
-            ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession diagnosticSession,CoupledDiagnosticRun diagnosticRun
-#if AO_B10_BOUNDED
-            , LocalAtmosphereSettings captureSettings=null,float captureSky=float.NaN
-#endif
-            )
+            ExperimentalDuctSolverMode mode,DuctNetwork net,CoupledDiagnosticSession diagnosticSession,CoupledDiagnosticRun diagnosticRun)
         {
             bool sor=omega!=null;
             // Keep the nominal C path and admit only the exact historical B v4
@@ -160,9 +156,6 @@ namespace AtmosphereOverhaul.Simulation
             var oldScratchValues=(double[])ductPort.Clone();
             bool commitStarted=false;
             string rejectedScratch=null;
-#if AO_B10_BOUNDED
-            MemoryStream fullCapture=null;
-#endif
             try
             {
                 var input=new GuardedPortBlock.Input{Width=Width,Height=Height,Sweeps=iterations,Pressure=oldRead,Mask=ObstacleMask,
@@ -177,10 +170,6 @@ namespace AtmosphereOverhaul.Simulation
                     GuardedPortNeed(basis!=null&&!ExperimentalMultiAggregateBasis,"R14-C native coarse basis unavailable: "+skip);
                     input.CoarseGroups=Array.ConvertAll(basis.Groups,g=>g.Cells);
                     GuardedPortNeed(RegressionGuardedRegionCells!=null&&RegressionGuardedRegionCells.Length>0,"R14-C missing fixture region membership");
-#if AO_B10_BOUNDED
-                    if(Environment.GetEnvironmentVariable("AO_REGRESSION_B10_STIFF_CAPTURE")=="1")
-                        fullCapture=GuardedR14FullInput(root,input,divisor,captureSettings,captureSky);
-#endif
                 }
                 var answer=GuardedPortBlock.Solve(input,fault=="Scratch"?2:0);
                 GuardedPortNeed(fault!="Scratch","injected fault did not fire");
@@ -260,9 +249,6 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortNeed(diagnosticRun.FinalValid&&diagnosticRun.Recorded,"invalid final diagnostic");
                 GuardedWriteEvidence(path,proof);
                 diagnosticSession.Complete(diagnosticRun);
-#if AO_B10_BOUNDED
-                if(fullCapture!=null) GuardedR14FullPublish(root,fullCapture,read,net.FRecorded);
-#endif
                 return sor?LocalAtmosphereSolverPath.CoupledRhsSor:LocalAtmosphereSolverPath.CoupledRhsJacobi;
             }
             catch(Exception ex)
@@ -290,9 +276,6 @@ namespace AtmosphereOverhaul.Simulation
                     +(rejectedScratch==null?"":",\"rejectedScratch\":"+rejectedScratch)+"}");
                 GuardedPortNeed(restored,"rollback verification failed");throw;
             }
-#if AO_B10_BOUNDED
-            finally { fullCapture?.Dispose(); }
-#endif
         }
     }
 }

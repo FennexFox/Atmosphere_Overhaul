@@ -52,7 +52,6 @@ param(
     [switch]$B10BoundedVent,
     [switch]$B10BoundedPowered,
     [switch]$B10Delivery,
-    [switch]$B10StiffCapture,
     [switch]$B10MicTimingOnly,
     [switch]$B10MicIntervalGate,
     [switch]$B10MatchedR10,
@@ -90,10 +89,6 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
-if ($env:AO_REGRESSION_B10_STIFF_CAPTURE -or ($B10StiffCapture -and
-    (-not $GuardedPortBlock -or $Fixture -cne 'B' -or $B10Delivery -or $Repeat -ne 1))) {
-    throw 'B10StiffCapture requires an explicit single guarded R14-C request with no inherited capture.'
-}
 $independentFixture = $Fixture -eq 'BIndependent'
 $pinnedBv4Descriptor = 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD'
 $independentRawSha256 = '64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18'
@@ -524,7 +519,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_MATCHED_R10','B10_STIFF_CAPTURE','B10_DELIVERY','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_DELIVERY','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -593,7 +588,6 @@ try {
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorVent -or $B10BoundedPowered) { $launch['b10Schedule'] = $interiorSchedule }
-        if ($B10StiffCapture) { $launch['b10StiffCapture'] = $true }
         if ($B10Delivery) { $launch['b10Delivery'] = 'R07Bridge' }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
@@ -650,7 +644,6 @@ try {
         $vals['B10_COMPLETED_MIST'] = $(if ($CompletedMist) { '1' } else { '' })
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
-        $vals['B10_STIFF_CAPTURE'] = $(if ($B10StiffCapture) { '1' } else { '' })
         $vals['B10_DELIVERY'] = $(if ($B10Delivery) { 'R07Bridge' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorVent -or $B10BoundedPowered) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })

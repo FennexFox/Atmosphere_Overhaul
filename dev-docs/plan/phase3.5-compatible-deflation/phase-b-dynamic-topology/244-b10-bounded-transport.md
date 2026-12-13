@@ -35,3 +35,52 @@ identity. Keep the original B03b baseline pin intact and retire capture
 wiring after recording the missing operands. No baseline run during
 instrumentation. Keep earlier failures, integrated C credit and current
 B development evidence separate.
+
+## Observations, budgets spent
+
+Revision 672c62d, assembly SHA-256
+594746E811C7BD90FC4BBC12F1DBF823A30308D711994A3D8C86AF101205CC09,
+MVID 81e75ec7-f05e-4b99-b4d7-5f43944da309. Run IDs below are relative to
+LOCALAPPDATA/AO-DuctDiagnostics/isolated-regression.
+
+**R07Bridge** `20261214_004026_909_0d2995c7666a4c5591abff41f8c7a8e7`.
+Run inspect_b10_immediate_powered.py ROOT R07 --bounded and
+audit_b10_bounded_delivery.py ROOT. Six reference joins passed. 40 actual
+drains of 42 nodes each and 160 port readbacks. The seed total of 355
+ended at 350. Debits of 9 and 3 at 2346 and 2355, seven actual credits.
+Final outstanding at 2346/2355/4846/7346 respectively
+0.432739818 / 4.504956843 / 0.026264014 / 0.035819743. Remaining
+0.00021958 in mixing holds within rounding. Fractional take requests do
+not represent withdrawn gas. The sum of graph concentration samples
+times node amounts is not transferable inventory.
+
+Outside 2355 stayed at 255 with zero flow and payment and a 5.504956837
+carry during 11–30. Its three credits at 3/38/40 used space freed by a
+take within the same drain. No independent emptying with idle flow, no
+replacement or persistence credit. Current transport may skip payment
+without tracer or a queued step. Retain [228](228-b10-delivery-save.md)
+obligations for the original cell, storage and recovery.
+
+**R14-C**. Both Native Jacobi23 controls passed, including 92/92 exact
+stores each. The full-grid observer was retired after these captures,
+restoring the historical adapter pin. Independently replay the frozen
+58,047 rows with audit_b10_bounded_stiff_full.py CONTROL --dll DLL,
+then add --control-report FIRST_JSON --stiff STIFF. Managed DLL SHA-256
+25DAC21F58D7C18E29A8D8C408BE70F904E2F4422DC0AC8D509A5F9D5100E060.
+
+| Divisor | Run | Capture SHA-256 |
+| --- | --- | --- |
+| 1 | `20261214_004122_456_3f6767289da3400295a418fda5bee731` | 6a36d34d64031d4dd33a33e1b02407efae25c43ba8334944fd669b6fbc06c7b7 |
+| 128 | `20261214_004425_379_3bc776264b954416b758e1f7a70c45bd` | e9a6c0042e3c98342817f8da0fda6cd7bbaa5d69e40afccbe12f613acfa82956 |
+
+| Divisor | Stiffness | Initial / control / bounded RMS Pa | Native wind | Bounded peak Pa / Q | Bounded final region Pa / Q | Max absolute errors Pa / Q |
+| --- | ---: | --- | ---: | --- | --- | --- |
+| 1 | .044501 | .283596 / .070326 / .000337 | .000742 | 13.90625 / .125235 | 1.792631 / .010328 | .002505 / .00001740 |
+| 128 | 5.696066 | .285326 / .070336 / .000337 | .036245 | 13.90625 / 16.030073 | 1.792631 / .014656 | .002505 / .00002478 |
+
+Both detached comparisons passed with 24 exterior pairs, 260 interior
+rows plus four ports, one factor build, 2,860 entries and 17,983 updates.
+Neither changes earlier no-coarse failures. Bounded Native R14-C and
+its wind and transport remain NOT RUN. After retirement both builds
+passed, RuntimeRegression ran 1,085 with two skips, and Transfer including
+B v4 and RW1.7 Scribe passed.

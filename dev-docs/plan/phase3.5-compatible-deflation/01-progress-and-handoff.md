@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0114 bridge and stiffness checks**
+**2026-12-14 · Phase B open · B10-0114 grid acceptance and frozen stiffness**
 
 ## Current decision
 
-**Does recorded volume correspond to accepted gas at the original cell?**
-[244](phase-b-dynamic-topology/244-b10-bounded-transport.md) sets the
-R07Bridge budget. Keep earlier gas and clock limits open.
+**Can a settled split preserve surviving hardware and accepted gas?**
+[244](phase-b-dynamic-topology/244-b10-bounded-transport.md) measured
+12 withdrawals, seven credits and about five retained units. Its full
+R14-C comparison passed offline. No independent idle discharge, save
+or bounded Native stiffness credit.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -24,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline tracer checks precede one R07 observation. Apply the separate
-   stiffness budget only control first. Preserve the historical adapter
-   pin, review receipts and retire the temporary capture wiring.
+3. Verify a staged split/rejoin with unchanged device identities offline.
+   Reject unsafe ownership before publication. Keep the existing dirty
+   fan restriction outside the isolated stopped-fan case.
 
 ## Gate snapshot
 
