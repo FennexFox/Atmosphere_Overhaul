@@ -178,7 +178,7 @@ internal sealed partial class GridOnlyGmres
         if (entry != GuardedPortBlock.SeedPolicy.WorkingOnly)
         {
             Need(budget == 6 && restart == 12 && symmetricResponse == null, "detached seed scope");
-            Need(DynamicGuardedSolve.SelectInitialCoarse(input, topology, entry, out _),
+            Need(DynamicGuardedSolve.SelectImmediateSeed(input, topology, entry),
                 "expected out-of-work seed");
         }
         else

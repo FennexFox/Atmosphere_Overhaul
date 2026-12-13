@@ -185,6 +185,63 @@ internal static partial class Cases
         s=Fixture();Array.Clear(s.Open,0,s.Open.Length);Array.Clear(s.Y,0,s.Y.Length);Array.Clear(s.F0,0,s.F0.Length);
         prep.Publish(s);a=DynamicGrid(s,true,false);Reject(()=>prep.Run(a),"inactive preparation");prep.Owner.Reject(prep.Lease);
     }
+    private static Input DetachedFourPortInput()
+    {
+        var a=new Input {Width=5,Height=5,Sweeps=24,Pressure=new float[25],Mask=new float[25],
+            X=new float[25],Z=new float[25],Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],
+            Omega=new float[25],Ports=new[]{6,7,8,11},Y=new double[4,4],F0=new double[4],InitialFlow=new double[4],
+            PaPerUnit=1,FPerQ=1,PressureLimitPa=GuardedPortBlock.MaxPa,FlowLimitQ=20,
+            JacobiWeight=1f,CertifyCombinedDominance=true,CoarseGroups=new[]{new[]{6,7,8,11}}};
+        for(int i=0;i<4;i++) { a.Mask[a.Ports[i]]=1f;a.Alpha[a.Ports[i]]=1f;a.Omega[a.Ports[i]]=1f;a.Y[i,i]=1d; }
+        return a;
+    }
+    private static Topology DetachedFourPortTopology() => new Topology {
+        GrilleComponents=new[]{3,3,3,3},GrilleOpen=new[]{true,true,true,true}
+    };
+    private static void DetachedFourPortSeedPolicy()
+    {
+        var a=DetachedFourPortInput();var t=DetachedFourPortTopology();
+        for(int i=0;i<4;i++) { a.Pressure[a.Ports[i]]=40f;a.InitialFlow[i]=40d; }
+        var pressure=(float[])a.Pressure.Clone();var flow=(double[])a.InitialFlow.Clone();
+        int updates=0,evaluations=0;
+        Action runWorking=()=>DynamicGuardedSolve.RunImmediate(a,t,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.WorkingOnly);
+        RejectSeed(runWorking,GuardedPortBlock.SeedQuantity.FlowQ,0,40,20);
+        Check(updates==0&&evaluations==0&&pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),
+            "working-only high seed rejected before callbacks or mutation");
+
+        var high=DetachedFourPortInput();var highTopology=DetachedFourPortTopology();
+        for(int i=0;i<4;i++) { high.Pressure[high.Ports[i]]=201f;high.InitialFlow[i]=201d; }
+        var highPressure=(float[])high.Pressure.Clone();var highFlow=(double[])high.InitialFlow.Clone();
+        RejectSeed(()=>DynamicGuardedSolve.RunImmediate(high,highTopology,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+            GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        Check(updates==0&&evaluations==0&&highPressure.SequenceEqual(high.Pressure)&&highFlow.SequenceEqual(high.InitialFlow),
+            "detached four-port upper seed rejected before callbacks or mutation");
+
+        var malformed=new[]{
+            new Topology {GrilleComponents=new[]{3,3,3,3},GrilleOpen=new[]{true,true,true,false}},
+            new Topology {GrilleComponents=new[]{3,3,4,3},GrilleOpen=new[]{true,true,true,true}},
+            new Topology {GrilleComponents=new[]{-1,-1,-1,-1},GrilleOpen=new[]{true,true,true,true}}
+        };
+        foreach(var bad in malformed)
+        {
+            Reject(()=>DynamicGuardedSolve.RunImmediate(a,bad,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+                "four-port detached");
+            Check(updates==0&&evaluations==0&&pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),
+                "malformed detached topology rejected before callbacks or mutation");
+        }
+        var duplicate=DetachedFourPortInput();duplicate.Ports[3]=duplicate.Ports[2];
+        Reject(()=>DynamicGuardedSolve.RunImmediate(duplicate,t,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+            "four-port detached topology");
+        Check(updates==0&&evaluations==0,"duplicate port rejected before callbacks");
+
+        bool sawCorrectedPressure=false;
+        Reject(()=>DynamicGuardedSolve.RunImmediate(a,t,u=>updates++, (p,f)=>{
+            evaluations++;for(int i=0;i<4;i++)if(p[a.Ports[i]]!=pressure[a.Ports[i]])sawCorrectedPressure=true;
+            for(int i=0;i<4;i++)f[i]=p[a.Ports[i]];
+        },Fault.BeforeReturn,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),"injected before return");
+        Check(updates==6&&evaluations>0&&sawCorrectedPressure,"post-correction injected failure reached detached solve");
+        Check(pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),"post-correction failure mutated caller seed");
+    }
     private static void AdditionalBlockSupport()
     {
         var s=Fixture();var prep=new Preparation(s);var a=DynamicGrid(s,true,false);
@@ -474,6 +531,7 @@ internal static partial class Cases
     }
     private static void DynamicCases()
     {
+        DetachedFourPortSeedPolicy();Console.WriteLine("B10 detached four-port seed policy PASS");
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
         DynamicWindows(false,true);Console.WriteLine("D02 PASS");
         DynamicWindows(true,false);Console.WriteLine("D03 PASS");

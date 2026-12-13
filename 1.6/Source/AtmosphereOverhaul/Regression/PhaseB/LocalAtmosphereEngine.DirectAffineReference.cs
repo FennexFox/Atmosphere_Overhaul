@@ -5,6 +5,23 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class LocalAtmosphereEngine
     {
+        // Only the authenticated B v1 replay can request four-port seed inspection.
+        private void RequireR02SeedLayout(DuctPreparationIdentity.Response response,CoupledCoarseSystem basis)
+        {
+            PreparationNeed(Width==250 && Height==250 && response.PortCells.Length==4 && basis.Groups.Length==3,
+                "R02 seed shape");
+            int[] ports={9*Width+96,9*Width+103,19*Width+96,29*Width+96};
+            for(int i=0;i<ports.Length;i++)
+                PreparationNeed(response.PortCells[i]==ports[i] && response.Open[i],"R02 open port");
+            foreach(int center in new[]{ports[0],ports[2],ports[3]})
+            {
+                var group=Array.Find(basis.Groups,g=>Array.IndexOf(g.Cells,center)>=0);
+                PreparationNeed(group!=null && group.Cells.Length==35,"R02 seed enclosure");
+                for(int dz=-2;dz<=2;dz++) for(int dx=-4;dx<=2;dx++)
+                    PreparationNeed(Array.IndexOf(group.Cells,center+dz*Width+dx)>=0,"R02 seed room cell");
+            }
+        }
+
         // Regression-only observation, never a dispatch authority. A selected
         // snapshot is consumed by the main thread only after synchronization.
         private Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]>

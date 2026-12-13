@@ -6,7 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can Immediate run both passive v1 layouts? | [189](189-b10-immediate-r02-native.md) | B2 completed, B seed rejected, cadence risk |
+| Can Immediate run both passive v1 layouts? | [190](190-b10-immediate-r02-entry.md) | Both completed. [189](189-b10-immediate-r02-native.md) preserves B2 and original B rejection |
 | What does Immediate cost per guarded solve? | [188](188-b10-immediate-cost.md) | Paired R01 cost and integration dependencies |
 | How does Immediate respond to three live R01 starts? | [187](187-b10-immediate-r01-native.md) | Signed decay, transport and physical HOLD |
 | Does Immediate need preliminary coarse correction? | [186](186-b10-immediate-r01-entry.md) | Paired frozen R01 seed and working limits |

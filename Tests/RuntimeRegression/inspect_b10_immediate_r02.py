@@ -77,6 +77,8 @@ def validate_launch(root: Path, launch: dict, run: dict, rejected=False) -> dict
     need(actual["fixture"] == fixture and actual["geometryVersion"] == 1 and
          (actual["originX"], actual["originZ"]) == (89, 4) and
          actual["roomGaugePa"] == actual["lobePressureDifferencePa"] == 200, "fixture seed and geometry")
+    need((actual["ductRoomCells"], actual["aCells"], actual["bCells"], actual["corridorCells"]) ==
+         (35, 35, 35 if fixture == "B" else 0, 0), "fixture room counts")
     for key, value in {
         "operation": "run", "scenario": "Default", "solver": "RhsOnly", "profile": "Off",
         "warmup": 0, "measure": 100,
@@ -254,6 +256,14 @@ def inspect(root: Path) -> dict:
          "PassiveCandidate"] for i, row in enumerate(topology)), "passive admission coverage")
     ports = {(4 + z) * 250 + 89 + x: name for name, (x, z) in PORT_OFFSETS.items()
              if name != "insideB" or launch["fixture"] == "B"}
+    if launch["fixture"] == "B":
+        for i, sample in enumerate(samples):
+            need(sample["seedPolicy"] == ("DetachedFourPort" if i == 0 else "WorkingOnly"),
+                 "four-port entry scope")
+            need(0 <= sample["rawPa"] <= 2000 and 0 <= sample["storedPa"] <= 2000 and
+                 0 <= sample["storedQ"] <= 20 and 0 <= sample["rawQ"] <= (200 if i == 0 else 20),
+                 "seed or stored checkpoint out of bounds")
+        need(samples[0]["rawQ"] > 20, "nominal B seed did not exercise the detached entry")
     for cycle, sample in enumerate(samples, 1):
         need(len(sample["ports"]) == len(ports) and {p["cell"] for p in sample["ports"]} == set(ports),
              "port coverage")
@@ -280,12 +290,32 @@ def inspect(root: Path) -> dict:
     gc0 = [sample["gc0"] for sample in samples]
     resource = dict(
         cycles=100,
+        epochs=sorted({s["epoch"] for s in samples}),
+        coarseSkips=sum(s["coarseSkips"] for s in samples),
+        ticksPerCycle=(run["endTick"]-run["startTick"])/100,
         workTotals=totals,
         solveMs=dict(total=sum(solve_ms), median=statistics.median(solve_ms), maximum=max(solve_ms)),
         solveToSyncMs=dict(total=sum(sync_ms), median=statistics.median(sync_ms), maximum=max(sync_ms),
                            note="includes transport and synchronization"),
         gc0Collections=dict(total=sum(gc0), maximum=max(gc0)),
     )
+    starts = [int(row[0]) for row in topology[::2]]
+    need(all(start <= t and (i == 99 or t <= starts[i+1])
+             for i, (start, t) in enumerate(zip(starts, ticks[1:]))), "launch and sync order")
+    # Descriptive attribution only. Exclude startup, snapshot cycles and solve
+    # spans with observed GC0 activity. Keep all cycles in the totals above.
+    indices = [i for i in range(10, 99) if i+1 not in SELECTED and gc0[i] == 0]
+    if indices:
+        resource["ordinarySpans"] = dict(
+            count=len(indices), minimumSolveMs=min(solve_ms[i] for i in indices),
+            medianSolveMs=statistics.median(solve_ms[i] for i in indices),
+            medianLaunchSpacingTicks=statistics.median(starts[i+1]-starts[i] for i in indices),
+            medianLaunchToSyncTicks=statistics.median(ticks[i+1]-starts[i] for i in indices),
+            medianSyncToNextTicks=statistics.median(starts[i+1]-ticks[i+1] for i in indices))
+    if launch["fixture"] == "B":
+        resource["seed"] = dict(firstRawQ=samples[0]["rawQ"], firstStoredQ=samples[0]["storedQ"],
+                                maxLaterRawQ=max(s["rawQ"] for s in samples[1:]),
+                                maxStoredQ=max(s["storedQ"] for s in samples))
     return dict(
         fixture=launch["fixture"], geometryVersion=launch["geometryVersion"],
         baseSaveSha256=launch["baseSaveSha256"], assemblyMvid=run["assemblyMvid"],

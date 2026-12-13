@@ -249,6 +249,24 @@ namespace AtmosphereOverhaul.Simulation
             return true;
         }
 #if AO_B10_GMRES
+        // The four-port permission is exclusive to Immediate. Never forward it
+        // to the SOR initial-coarse path, even when the seed is within limits.
+        internal static bool SelectImmediateSeed(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
+            GuardedPortBlock.SeedPolicy policy)
+        {
+            if(policy!=GuardedPortBlock.SeedPolicy.DetachedFourPort)
+                return SelectInitialCoarse(a,t,policy,out _);
+            Need(t!=null && t.GrilleComponents?.Length==4 && t.GrilleOpen?.Length==4 &&
+                t.GrilleComponents[0]>=0 && a.Ports.Length==4 && a.CoarseGroups!=null && a.CoarseGroups.Length>0 &&
+                a.PressureLimitPa==GuardedPortBlock.MaxPa && a.FlowLimitQ==20d &&
+                a.Sweeps==24 && a.Omega!=null && a.AdditionalBlockCells==null &&
+                !a.AllowCertifiedExtendedBacktrack && !a.DiscardPortStoreFloorTrial,"four-port detached scope");
+            for(int g=0;g<4;g++)
+                Need(t.GrilleOpen[g] && t.GrilleComponents[g]==t.GrilleComponents[0] && a.F0[g]==0d &&
+                    Array.IndexOf(a.Ports,a.Ports[g])==g,"four-port detached topology");
+            return GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly;
+        }
+
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
@@ -259,8 +277,7 @@ namespace AtmosphereOverhaul.Simulation
                 !source.AllowCertifiedExtendedBacktrack && !source.DiscardPortStoreFloorTrial &&
                 update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
-            // Reuse the two-port envelope classifier without applying its SOR initializer.
-            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectInitialCoarse(source,topology,entry,out _))
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectImmediateSeed(source,topology,entry))
                 entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
             return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry);
         }

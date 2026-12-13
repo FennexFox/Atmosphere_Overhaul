@@ -206,7 +206,7 @@ namespace AtmosphereOverhaul.Simulation
             qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
             paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
         }
-        internal enum SeedPolicy { WorkingOnly, InitialCoarse, HighInitialCoarse }
+        internal enum SeedPolicy { WorkingOnly, InitialCoarse, HighInitialCoarse, DetachedFourPort }
         internal enum SeedDisposition { Working, CoarseSeedOnly }
         internal enum SeedQuantity { PressurePa, FlowQ }
         internal sealed class SeedEnvelopeException : InvalidOperationException

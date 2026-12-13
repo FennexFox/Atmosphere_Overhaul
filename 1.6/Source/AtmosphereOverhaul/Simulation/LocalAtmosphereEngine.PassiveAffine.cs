@@ -391,8 +391,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 // Later cycles must already satisfy the working envelope.
                 var entry=immediateR01 && immediateTrace.Completed>0 ? GuardedPortBlock.SeedPolicy.WorkingOnly : dispatch.SeedPolicy;
+                if(r02Rooms==3 && immediateTrace.Completed==0)
+                {
+                    RequireR02SeedLayout(response,basis);
+                    entry=GuardedPortBlock.SeedPolicy.DetachedFourPort;
+                }
                 double rawPa=0,rawQ=0;
-                if(immediateR01)
+                if(immediateR01 || r02Rooms==3)
                 {
                     foreach(float v in input.Pressure) rawPa=Math.Max(rawPa,Math.Abs((double)v)*net.PaPerUnit);
                     foreach(double v in net.Fs) rawQ=Math.Max(rawQ,Math.Abs(v)/net.FPerQ);
@@ -488,6 +493,13 @@ namespace AtmosphereOverhaul.Simulation
                     if(r02Rooms>0)
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
+                    if(r02Rooms==3)
+                    {
+                        var stored=work.Windows[0].Solve;
+                        immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            ",\"seedPolicy\":\"{0}\",\"rawPa\":{1:R},\"rawQ\":{2:R},\"storedPa\":{3:R},\"storedQ\":{4:R}",
+                            entry,rawPa,rawQ,stored.InitialMaxPa,stored.InitialMaxQ);
+                    }
                     if(immediateR01 || r02Rooms>0)
                     {
                         int skips=0;

@@ -14,7 +14,9 @@ B2 took 26.981 seconds from measurement to export. At interval 6, 100 cycles spa
 
 Median / maximum prepared solve time was 199.94 / 380.06 ms, total 20.594 s. End-of-solve to synchronized observation was 10.27 / 131.44 ms. Process-wide generation-zero collection counts increased by 20 during solve spans. No attribution to individual allocations or retained-memory claim. All solves stayed at epoch 1. Totals were 100 factor builds, 3600 Krylov steps, 5000 full products, 4300 grid solves, 8600 projections and 700 SOR sweeps, with 24 energy skips. See [188](188-b10-immediate-cost.md) for allocation evidence. Require a matched gameplay comparison before production selection. Defer optimization to Phase 4.
 
-## Decision needed
+## Decision at 0058
+
+Approved and exercised in [190](190-b10-immediate-r02-entry.md). The original rejection below remains a control.
 
 The two-port exception in [187](187-b10-immediate-r01-native.md) excludes this four-port network. Recommend a regression-only extension of detached first-entry inspection to the pinned B v1 start, with finite, connected, passive, distinct open ports and exact group membership. Keep the ordinary 2000 Pa / 200 Q detached ceiling, require the first stored correction and all later entries to satisfy 2000 Pa / 20 Q, and retain 6 Q Record. Verify rejection and restoration before one fresh 100-cycle B launch. Stop on guard failure. Alternatively retain the unsupported nominal start. Lowering the seed would leave the original 200/200 Pa case unresolved.
 
