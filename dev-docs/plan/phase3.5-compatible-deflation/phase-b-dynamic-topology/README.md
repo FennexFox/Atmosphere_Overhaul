@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What survives a topology reset? | [227](227-b10-reset-accounting.md) | Change receipts, source and gas ownership, save and removal limits |
 | Can changes be batched at a boundary? | [226](226-b10-boundary-batching.md) | Settings, source cuts, gas ordering and topology resets |
 | Can waiting preserve game time? | [225](225-b10-deadline-feasibility.md) | Deadline costs, event splits and required game hooks |
 | Does the structural trial sustain game time? | [224](224-b10-structural-trial.md) | Parity, Normal cost and missed launches |

@@ -34,6 +34,8 @@ def main():
             stubs + "partial class BoundaryTransfer {\n" +
             fields.replace(" : IExposable", "") + "}\n" + methods + "}\n", encoding="utf-8")
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
+        (folder / "Migration.cs").write_bytes((HERE / "Migration.cs").read_bytes())
+        (folder / "SaveCases.cs").write_bytes((HERE / "SaveCases.cs").read_bytes())
         opened = (AO / "Simulation/LocalAtmosphereEngine.Dissipation.cs").read_text(encoding="utf-8-sig")
         engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
         blocked = extract(engine, "public void SetBlockedCellsToAmbient(", "public float GetTemperature(")

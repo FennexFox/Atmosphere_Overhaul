@@ -22,12 +22,88 @@ partial class Mask
         public static int RoundToInt(float v) => (int)Math.Round(v);
     }
 
+    // Sum only active air. Inactive pressure and vapor can remain in backing
+    // arrays. Use the map temperature receipt weight from 172 for diagnostics.
+    double[] Content(int i)
+    {
+        double w=5*Math.Max(1000d,100000d+StoredPressurePa[i])/101325d;
+        return new[]{w,w*Temperature.Read[i],w*Moisture.Read[i],w*Mist.Read[i],w*Oxygen.Read[i]};
+    }
+
+    double[][] Snapshot()
+    {
+        return Enumerable.Range(0,Size).Select(i=>ObstacleMask[i]>0 ? Content(i) : new double[5]).ToArray();
+    }
+
+    static bool Explained(double[][] before,double[][] after,int changed,double[] signed)
+    {
+        for(int k=0;k<signed.Length;k++)
+        {
+            if(!double.IsFinite(signed[k])) return false;
+            for(int i=0;i<Size;i++)
+                if(i!=changed && before[i][k]!=after[i][k]) return false;
+            double delta=after.Sum(v=>v[k])-before.Sum(v=>v[k]);
+            if(!double.IsFinite(delta) || Math.Abs(delta-signed[k])>1e-10) return false;
+        }
+        return true;
+    }
+
+    void Audit()
+    {
+        for(int i=6;i<=8;i++) ObstacleMask[i]=1;
+        StoredPressurePa[6]=100;
+        StoredPressurePa[7]=400;
+        StoredPressurePa[8]=-100;
+        Temperature.Read[6]=16; Temperature.Read[7]=30; Temperature.Read[8]=24;
+        Moisture.Read[6]=2; Moisture.Read[7]=9; Moisture.Read[8]=4;
+        Mist.Read[6]=1; Mist.Read[7]=4; Mist.Read[8]=3;
+        Oxygen.Read[6]=18; Oxygen.Read[7]=15; Oxygen.Read[8]=22;
+        double[] removed=null, added=null;
+        for(int cycle=0;cycle<3;cycle++)
+        {
+            var before=Snapshot();
+            removed=before[7].Select(v=>-v).ToArray();
+            ObstacleMask[7]=0;
+            SetBlockedCellsToAmbient(20);
+            var closed=Snapshot();
+            if(!Explained(before,closed,7,removed) || Temperature.Read[7]!=20 ||
+                Mist.Read[7]!=0 || Oxygen.Read[7]!=21) throw new Exception("unexplained closure");
+            var old=(float[])ObstacleMask.Clone();
+            ObstacleMask[7]=1;
+            ReconcileOpenedCells(old);
+            double w=5*100000d/101325d;
+            added=new[]{w,20*w,3*w,2*w,20*w};
+            var opened=Snapshot();
+            if(!Explained(closed,opened,7,added) || (cycle>0 && !Explained(before,opened,7,new double[5])))
+                throw new Exception("unexplained opening");
+            if(cycle==0)
+            {
+                Console.WriteLine("removed "+string.Join(",",removed)+" added "+string.Join(",",added));
+                // Opposing weighted errors cancel globally.
+                opened[6][3]+=1;
+                opened[8][3]-=1;
+                if(Explained(closed,opened,7,added)) throw new Exception("hidden neighbor mutation");
+            }
+        }
+        // Without an open donor Legacy leaves stale backing values in place.
+        Array.Clear(ObstacleMask);
+        SetBlockedCellsToAmbient(20);
+        var empty=(float[])ObstacleMask.Clone();
+        Moisture.Read[7]=9;
+        StoredPressurePa[7]=400;
+        ObstacleMask[7]=1;
+        ReconcileOpenedCells(empty);
+        if(Moisture.Read[7]!=9 || StoredPressurePa[7]!=400) throw new Exception("isolated opening");
+        Console.WriteLine("PASS three reset ledgers, opposite neighbor errors detected, isolated stale fields witnessed");
+    }
+
     internal void Run()
     {
         ObstacleMask[6]=ObstacleMask[7]=ObstacleMask[8]=1;
         Mist.Read[6]=1;
         Mist.Read[7]=4;
         Mist.Read[8]=3;
+        new Mask().Audit();
         float initial=Mist.Read.Sum();
         ObstacleMask[7]=0;
         SetBlockedCellsToAmbient(20);

@@ -52,7 +52,8 @@ def main():
   </PropertyGroup>
 </Project>""")
         (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
-        (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
+        for name in ("Cases.cs", "SealedCut.cs"):
+            (folder / name).write_bytes((HERE / name).read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
 
 

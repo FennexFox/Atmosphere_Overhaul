@@ -115,6 +115,8 @@ partial class BoundaryTransfer
             && Inventory(d)==Inventory(c),"new cell initialization");
         Console.WriteLine($"tracer {Inventory(a)} reordered {Inventory(b)} split {Inventory(c)} rejoined {Inventory(d)}");
         Console.WriteLine($"fan {a.RegressionFanSpin(0):R} -> {b.RegressionFanSpin(0)}. Take/give carries and amount reference reset.");
+        CheckSave(a);
+        CheckMigration(a);
     }
 
     void CheckLayers()
@@ -131,13 +133,16 @@ partial class BoundaryTransfer
         var reverse=new DuctNetwork(11,5,new[]{24,24},new DuctNetwork.GrilleSpec[0],
             new DuctNetwork.FanSpec[0],new[]{DuctNetwork.LayerHidden,DuctNetwork.LayerCommon});
         Need(!SameLayout(a,reverse),"changed layer ordering");
-        reverse.GasConc["tracer"]=reverse.NodeLayer.Select((layer,i)=>{
-            int prior=a.NodeOf(reverse.NodeCell[i],DuctNetwork.IsHiddenLayer(layer));
-            Need(prior>=0 && a.NodeLayer[prior]==layer,"layer identity");
-            return a.GasConc["tracer"][prior];
-        }).ToArray();
-        Need(Inventory(reverse)==4 && reverse.GasConc["tracer"].SequenceEqual(new[]{6d,2d}),
+        var migrated=a;
+        Need(Migrate(ref migrated,reverse,true,out var reset) && reset.removed.Length==0 &&
+            reset.added.Length==0,"layer identity");
+        Need(Inventory(migrated)==4 && migrated.GasConc["tracer"].SequenceEqual(new[]{6d,2d}),
             "layer-aware tracer remap");
+        var device=new DuctNetwork(11,5,new[]{24,24},new DuctNetwork.GrilleSpec[0],
+            new DuctNetwork.FanSpec[0],new[]{DuctNetwork.LayerDevice,DuctNetwork.LayerHidden});
+        Need(Migrate(ref migrated,device,true,out reset) && reset.removed.Single()==1 &&
+            reset.added.Single()==0 && migrated.GasConc["tracer"].SequenceEqual(new[]{0d,6d}),
+            "new device volume at existing cell");
         TransferDuctState(a,b);
         Need(b.GasConc["tracer"].SequenceEqual(new[]{6d,6d}),"layer collision witness");
         Console.WriteLine($"two-layer tracer {Inventory(a)} -> {Inventory(b)}");

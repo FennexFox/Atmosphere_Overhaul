@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-// Detached, single-threaded producer and consumer. Only additive inputs are active.
+// Detached source accounting. Only additive inputs are active.
 partial class Cases
 {
     readonly object incomingDeltasLock = new object(), continuousSourcesLock = new object();
@@ -118,6 +118,7 @@ partial class Cases
     {
         new Cases().CheckCut();
         new Cases().Run();
+        new Cases().CheckSealedCut();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }
