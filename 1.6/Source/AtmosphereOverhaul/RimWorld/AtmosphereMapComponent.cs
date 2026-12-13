@@ -3452,6 +3452,12 @@ namespace AtmosphereOverhaul.RimWorld
             bool inactiveNominal = ordinaryNominal && b10DirectAffine && FixtureInactive;
             if (ordinaryNominal && (!OrdinaryScheduler || (!inactiveNominal && !gasManager.HasPendingDuctGas)))
                 throw new InvalidOperationException("B10 ordinary nominal expected owned duct queue.");
+#if AO_B10_BOUNDED
+            if (boundedMapGraph != null && boundedDuctCycle != null &&
+                (completedAirMoverTransfers.Count != 0 || gasManager.PauseHasMoverTransfers ||
+                 masksDirty || !BoundedReceiversIntact()))
+                throw new InvalidOperationException("Conflicting bounded drain owner.");
+#endif
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
@@ -3464,7 +3470,8 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (!OrdinaryScheduler || masksDirty || !BoundedReceiversIntact())
                     throw new InvalidOperationException("Changed receiver before bounded payment.");
-                gasManager.RepaySettledGives(boundedMapGraph,engine.ObstacleMask);
+                if (boundedDuctCycle == null)
+                    gasManager.RepaySettledGives(boundedMapGraph,engine.ObstacleMask);
             }
 #endif
             if (OrdinaryScheduler && gasManager.HasPendingDuctGas)

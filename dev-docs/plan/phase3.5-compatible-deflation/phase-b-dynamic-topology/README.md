@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a failed gas write retain the exact queued step? | [290](290-b10-drain-journal.md) | Linked debit, credit and settled-payment restoration. Conflicts remain quarantined. |
 | Can the inside grille change in flight under the map issuer? | [289](289-b10-inside-command.md) | 40/40, closed zero and reopened .37603 Q. Missed 26/66 slots. |
 | Can a detached map pay after actual removal? | [288](288-b10-retired-grille.md) | At sync 40 after de-spawn, 5 paid once, 0.50534335 due. No successor. |
 | Can a source edit redirect accepted target wind? | [287](287-b10-wind-owner.md) | Consume an ordered worker snapshot once. Preserve already-flushed velocity. |

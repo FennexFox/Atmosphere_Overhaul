@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using Verse;
 using AtmosphereOverhaul.Simulation;
 
@@ -38,9 +39,10 @@ partial class BoundaryTransfer
         double[] ductSrc=new double[3],ductOut=new double[3],ductAcc=new double[3];
         double[][] ductField=new double[1][],ductSrcField=new double[1][],ductOutField=new double[1][];
         int ManagedRevision,dirty;
+        Action<int> observeDirtyCell, beforeRawWrite;
         int uniqueID=7;
         bool gridAvailable=true;
-        void DirtyGasCell(int i) { dirty++; }
+        void DirtyGasCell(int i) { dirty++; observeDirtyCell?.Invoke(i); }
         void EnsureInitialized(int n) { Need(n==55,"grid size"); }
         void ExposeAirMoverGasTransfers() {}
         Receiver map=>this;
@@ -49,7 +51,11 @@ partial class BoundaryTransfer
         int NumGridCells=>55;
         uint[] packed=new uint[55];
         uint GetDirect(int i) => packed[i];
-        void SetDirect(int i,byte a,byte b,byte c,byte d) { packed[i]=(uint)(a | b<<8 | c<<16 | d<<24); }
+        void SetDirect(int i,byte a,byte b,byte c,byte d)
+        {
+            beforeRawWrite?.Invoke(i);
+            packed[i]=(uint)(a | b<<8 | c<<16 | d<<24);
+        }
         readonly List<AtmosphereGasState> gases=new List<AtmosphereGasState>{
             new AtmosphereGasState { Def=new AtmosphereGasDef{ defName="toxic" } },
             new AtmosphereGasState { Def=new AtmosphereGasDef{ defName="test",storageMode=AtmosphereGasStorageMode.ManagedScalar } },
@@ -232,6 +238,124 @@ partial class BoundaryTransfer
                 PortAbs=new[]{DuctNetwork.Pstd,DuctNetwork.Pstd,DuctNetwork.Pstd}, Dt=.2, Substeps=1 };
         }
 
+        static Dictionary<string,(double[] row,double[] values)> SnapshotGasRows(Dictionary<string,double[]> store)
+        {
+            return store.ToDictionary(pair=>pair.Key,pair=>(pair.Value,(double[])pair.Value.Clone()));
+        }
+
+        static void RequireGasRows(Dictionary<string,double[]> store,Dictionary<string,(double[] row,double[] values)> before)
+        {
+            Need(store.Count==before.Count && before.All(pair=>store.TryGetValue(pair.Key,out var row) &&
+                ReferenceEquals(row,pair.Value.row) && row.SequenceEqual(pair.Value.values)),
+                "restored gas dictionary has exactly its original rows, references and values");
+        }
+
+        void BoundedDrain(int failAfterWrites=0,bool failRestore=false,bool legacy=false,float? originalReceiverMask=null,bool foreignQueue=false)
+        {
+            var net=Ducts=SmokeGraph();
+            var step=SmokeStep(net,-.625,0);
+            net.PendingGas.Add(step);
+            var originalQueue=net.PendingGas;
+            var payloadRows=new[]{step.GrilleQ,step.ChainQ,step.Amount,step.PortAbs};
+            var payloadValues=payloadRows.Select(row=>(double[])row.Clone()).ToArray();
+            var priorAmount=net.GasAmountRef=step.Amount.Select(amount=>amount*.8).ToArray();
+            var priorAmountValues=(double[])priorAmount.Clone();
+            net.GasConc["toxic"]=Enumerable.Repeat(3d,net.NodeCount).ToArray();
+            net.GasTakeCarry["toxic"]=new[]{.125,0d,.25};
+            net.GasGiveCarry["toxic"]=new[]{0d,.125,.25};
+            // Smoke has no donor. Its old carry will write only in the settled-payment pass.
+            net.GasGiveCarry[SmokeSpecies]=new[]{0d,0d,R07Carry};
+            var concentration=SnapshotGasRows(net.GasConc);
+            var takes=SnapshotGasRows(net.GasTakeCarry);
+            var gives=SnapshotGasRows(net.GasGiveCarry);
+            const int donor=24,receiver=25,priorRevision=7;
+            packed[donor]=0xa0b06400u;
+            packed[receiver]=0x12340a67u;
+            packed[Cell]=FreeSmokeWord;
+            var originalWords=(uint[])packed.Clone();
+            var density=gases[1].Density;
+            density[donor]=40f;
+            density[receiver]=10f;
+            density[Cell]=.125f;
+            density[12]=7.5f;
+            var priorDensity=(float[])density.Clone();
+            ManagedRevision=priorRevision;
+
+            var foreign=new DuctGasStep();
+            var writeFailure=new InvalidOperationException("injected dirty notification after gas write");
+            var restoreFailure=new IOException("injected raw gas word restore failure");
+            var mask=Enumerable.Repeat(1f,NumGridCells).ToArray();
+            if(originalReceiverMask.HasValue) mask[Cell]=originalReceiverMask.Value;
+            uint writtenDonor=0;
+            observeDirtyCell=cell=>
+            {
+                if(dirty!=failAfterWrites) return;
+                Need(net.PendingGas.Count==0 && net.GasAmountRef==step.Amount &&
+                    packed[donor]==0xa0b06200u && !net.GasConc["toxic"].SequenceEqual(concentration["toxic"].values),
+                    "injection follows a real debit, amount installation and concentration mutation");
+                if(failAfterWrites==1)
+                    Need(cell==donor && packed[receiver]==originalWords[receiver],"first-write failure precedes credit");
+                if(failAfterWrites==2)
+                    Need(cell==receiver && packed[receiver]!=originalWords[receiver],"second-write failure follows a real credit");
+                if(failAfterWrites==3)
+                    Need(cell==Cell && packed[Cell]==FourPaidSmokeWord && ManagedRevision>priorRevision &&
+                        density[donor]<priorDensity[donor] && density[receiver]>priorDensity[receiver] &&
+                        net.GasConc.ContainsKey("test") && net.GasTakeCarry.ContainsKey("test") &&
+                        net.GasGiveCarry.ContainsKey("test"),"settled payment failure follows managed writes and new gas rows");
+                writtenDonor=packed[donor];
+                if(foreignQueue) net.PendingGas.Add(foreign);
+                if(failRestore) beforeRawWrite=i=> { if(i==donor) throw restoreFailure; };
+                throw writeFailure;
+            };
+
+            Exception caught=null;
+            try
+            {
+                if(legacy) ApplyPendingDuctGas();
+                else ApplyBoundedDuctGas(net,mask);
+            }
+            catch(Exception error) { caught=error; }
+            if(failAfterWrites==0 && !originalReceiverMask.HasValue)
+            {
+                Need(caught==null && net.PendingGas.Count==0 && net.GasAmountRef==step.Amount &&
+                    packed[donor]==0xa0b06200u && packed[receiver]!=originalWords[receiver] && packed[Cell]==FourPaidSmokeWord &&
+                    net.GasGiveCarry[SmokeSpecies][2]==R07Carry-4 && ManagedRevision>priorRevision && density[receiver]>priorDensity[receiver],
+                    "fresh bounded drain consumes once and pays old carry");
+                return;
+            }
+            if(originalReceiverMask.HasValue)
+                Need(caught is InvalidOperationException && dirty==0,"invalid zero-flow receiver is rejected before any write");
+            else if(foreignQueue)
+                Need(caught is AggregateException conflict && ReferenceEquals(conflict.InnerExceptions[0],writeFailure) &&
+                    conflict.InnerExceptions[1].Message.Contains("queue changed"),"foreign entry blocks exact restoration");
+            else if(failRestore)
+                Need(caught is AggregateException aggregate && aggregate.InnerExceptions.Count==2 &&
+                    ReferenceEquals(aggregate.InnerExceptions[0],writeFailure) && ReferenceEquals(aggregate.InnerExceptions[1],restoreFailure),
+                    "failed rollback reports the original cause and the restoration failure");
+            else Need(ReferenceEquals(caught,writeFailure),"drain preserves the injected first cause");
+            if(legacy)
+            {
+                Need(net.PendingGas.Count==0 && net.GasAmountRef==step.Amount && packed[donor]!=originalWords[donor],
+                    "legacy failure evidence retains the debit after the queue was removed");
+                return;
+            }
+
+            // Each failure ends at the receiver boundary. The original step is retained as evidence.
+            Need(ReferenceEquals(net.PendingGas,originalQueue) && net.PendingGas.Count==1 && net.PendingGas[0]==(foreignQueue ? foreign : step) &&
+                net.GasAmountRef==priorAmount && priorAmount.SequenceEqual(priorAmountValues) && ductStepsScratch.Count==0,
+                "original amount, complete queue and scratch ownership restored");
+            Need(new[]{step.GrilleQ,step.ChainQ,step.Amount,step.PortAbs}.Select((row,i)=>
+                row==payloadRows[i] && row.SequenceEqual(payloadValues[i])).All(same=>same) &&
+                step.Dt==.2 && step.Substeps==1 && step.SkyQ==null,"retained queue payload is unchanged");
+            RequireGasRows(net.GasConc,concentration);
+            RequireGasRows(net.GasTakeCarry,takes);
+            RequireGasRows(net.GasGiveCarry,gives);
+            if(failRestore) originalWords[donor]=writtenDonor;
+            Need(packed.SequenceEqual(originalWords),"full packed words restored, including sibling bytes and remaining independent cells");
+            Need(gases[1].Density==density && density.SequenceEqual(priorDensity) && ManagedRevision==priorRevision,
+                "managed density and revision restored");
+        }
+
         void EditedReceiver()
         {
             var net=Ducts=SmokeGraph();
@@ -408,6 +532,16 @@ partial class BoundaryTransfer
             new Receiver().NativeR07Carry();
             new Receiver().PayIdleCarry();
             new Receiver().RetireR07Carry();
+            new Receiver().BoundedDrain();
+            new Receiver().BoundedDrain(failAfterWrites:1);
+            new Receiver().BoundedDrain(failAfterWrites:2);
+            new Receiver().BoundedDrain(failAfterWrites:3);
+            new Receiver().BoundedDrain(failAfterWrites:3,failRestore:true);
+            new Receiver().BoundedDrain(failAfterWrites:1,legacy:true);
+            new Receiver().BoundedDrain(failAfterWrites:1,foreignQueue:true);
+            new Receiver().BoundedDrain(originalReceiverMask:0);
+            new Receiver().BoundedDrain(originalReceiverMask:float.NaN);
+            Console.WriteLine("PASS bounded drain restores packed and managed gas, original queue and graph state at debit, credit and settled payment");
             // Existing reload precision is a separate baseline from changing
             // a live trajectory merely by requesting a save.
             float[] pressure={0,50,200};

@@ -1,14 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0179 inside command verified**
+**2026-12-14 · Phase B open · B10-0180 receiver restoration**
 
 ## Current decision
 
-**Can the map retain its exact pending transport if the gas mover
-throws between a debit and a credit?** [269](phase-b-dynamic-topology/269-b10-map-containment.md)
-covered only before and after the drain. [288](phase-b-dynamic-topology/288-b10-retired-grille.md)
-and [289](phase-b-dynamic-topology/289-b10-inside-command.md) verified
-terminal payment and the inside command respectively.
+**Can the active map issue a non-direct solve within its support
+budget and finish safely?** [290](phase-b-dynamic-topology/290-b10-drain-journal.md)
+verified the separate gas collector under injected faults.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +24,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Link the real gas mover to a failure after a write. Check pending
-   identity, prior amount, all affected balances and packed words.
-   Keep quarantine on error. Do not retry, switch or claim cycle recovery.
+3. Check a supported long room that forces the preselected MIC route
+   against a direct control with the actual dispatch and stored state.
+   Reconcile independent room evidence before the next Native budget.
 
 ## Gate snapshot
 

@@ -466,7 +466,12 @@ namespace AtmosphereOverhaul.RimWorld
         {
             DuctNetwork net = ductNetwork;
             if (net == null) return;
-            gasManager.ApplyPendingDuctGasIfIdle();
+#if AO_B10_BOUNDED
+            if (boundedMapGraph != null && boundedDuctCycle != null)
+                gasManager.ApplyBoundedDuctGas(net, engine.ObstacleMask);
+            else
+#endif
+                gasManager.ApplyPendingDuctGasIfIdle();
             DuctReadout r = net.Readout;
             if (r == null) return;
             for (int f = 0; f < ductFanComps.Length && f < r.FanWatts.Length; f++)

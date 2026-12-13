@@ -9,9 +9,7 @@ namespace AtmosphereOverhaul.Gases
 {
     public sealed partial class AtmosphereGasManager
     {
-#if AO_B10_INTERVAL
         internal bool PauseHasMoverTransfers => pendingAirMoverGas.Count != 0;
-#endif
         // Isolated final-sample withdrawal. This intervention is accounted
         // separately from the two real payment attempts at the original cell.
         internal string ReleaseBoundedBridge(DuctDeliveries ledger, int cell, string species, bool restored = false,

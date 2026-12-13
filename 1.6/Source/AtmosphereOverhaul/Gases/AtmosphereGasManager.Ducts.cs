@@ -109,6 +109,121 @@ namespace AtmosphereOverhaul.Gases
         }
 
 #if AO_B10_BOUNDED
+        // The ordinary collector has already authenticated this one Finish
+        // payload. Only the port densities and duct gas stores belong to
+        // this transaction. Failure still quarantines the whole cycle.
+        internal void ApplyBoundedDuctGas(DuctNetwork net, float[] mask)
+        {
+            if (net == null || net != Ducts || !net.BoundedOwnsTransport || net.Prepared ||
+                scheduledGasTask != null || map == null || map.gasGrid == null ||
+                net.Width != map.Size.x || net.Height != map.Size.z || mask?.Length != map.cellIndices.NumGridCells)
+                throw new InvalidOperationException("Unsettled bounded drain.");
+
+            lock (net.GasLock)
+            {
+                if (net.PendingGas.Count != 1 || net.PendingGas[0] == null)
+                    throw new InvalidOperationException("Missing exclusive gas step.");
+                var grid = map.gasGrid;
+                var step = net.PendingGas[0];
+                var priorAmount = net.GasAmountRef;
+                var concentration = new GasRows(net.GasConc, net.NodeCount);
+                var takes = new GasRows(net.GasTakeCarry, net.Grilles.Length);
+                var gives = new GasRows(net.GasGiveCarry, net.Grilles.Length);
+                int count = net.Grilles.Length;
+                var words = new uint[count];
+                var scalar = new float[gases.Count * count];
+                int revision = ManagedRevision;
+                for (int i = 0; i < count; i++)
+                {
+                    int cell = net.Grilles[i].Port;
+                    if ((uint)cell >= (uint)mask.Length || !(mask[cell] > 0) || !float.IsFinite(mask[cell]))
+                        throw new InvalidOperationException("Missing or blocked gas receiver cell.");
+                    words[i] = grid.GetDirect(cell);
+                    for (int k = 0; k < gases.Count; k++)
+                    {
+                        var state = gases[k];
+                        if (state.Def == null || state.Def.storageMode == AtmosphereGasStorageMode.VanillaGasGridBridge)
+                            continue;
+                        if (state.Density?.Length != mask.Length)
+                            throw new InvalidOperationException("Missing scalar receiver.");
+                        scalar[k * count + i] = state.Density[cell];
+                    }
+                }
+                try
+                {
+                    ApplyPendingDuctGas();
+                    if (Ducts != net || !ReferenceEquals(grid, map.gasGrid) ||
+                        net.PendingGas.Count != 0 || net.GasAmountRef != step.Amount)
+                        throw new InvalidOperationException("Lost bounded drain receipt.");
+                    RepaySettledGives(net, mask);
+                    if (!ReferenceEquals(grid, map.gasGrid)) throw new InvalidOperationException("Gas grid replaced.");
+                }
+                catch (Exception failure)
+                {
+                    // Restore the exact references, including the consumed
+                    // queue item. It is evidence, never a retry instruction.
+                    ductStepsScratch.Clear();
+                    if (net.PendingGas.Count == 0) net.PendingGas.Add(step);
+                    net.GasAmountRef = priorAmount;
+                    concentration.Restore();
+                    takes.Restore();
+                    gives.Restore();
+                    ManagedRevision = revision;
+                    Exception restoreFailure = net.PendingGas.Count == 1 && net.PendingGas[0] == step
+                        ? null : new InvalidOperationException("Duct queue changed during recovery.");
+                    for (int i = 0; i < count; i++)
+                    {
+                        int cell = net.Grilles[i].Port;
+                        for (int k = 0; k < gases.Count; k++)
+                        {
+                            var state = gases[k];
+                            if (state.Def != null && state.Def.storageMode != AtmosphereGasStorageMode.VanillaGasGridBridge)
+                                state.Density[cell] = scalar[k * count + i];
+                        }
+                        try
+                        {
+                            if (!ReferenceEquals(grid, map.gasGrid))
+                                throw new InvalidOperationException("Gas grid changed during recovery.");
+                            if (grid.GetDirect(cell) != words[i]) SetPackedDirect(cell, words[i]);
+                            if (!ReferenceEquals(grid, map.gasGrid) || grid.GetDirect(cell) != words[i])
+                                throw new InvalidOperationException("Gas grid restoration mismatch.");
+                        }
+                        catch (Exception error) { restoreFailure = restoreFailure ?? error; }
+                    }
+                    if (restoreFailure != null) throw new AggregateException(failure, restoreFailure);
+                    throw;
+                }
+            }
+        }
+
+        private sealed class GasRows
+        {
+            private readonly Dictionary<string, double[]> store;
+            private readonly (string key, double[] row, double[] before)[] rows;
+
+            internal GasRows(Dictionary<string, double[]> store, int length)
+            {
+                this.store = store;
+                rows = new (string, double[], double[])[store.Count];
+                int i = 0;
+                foreach (var pair in store)
+                {
+                    if (pair.Value?.Length != length) throw new InvalidOperationException("Invalid duct gas row.");
+                    rows[i++] = (pair.Key, pair.Value, (double[])pair.Value.Clone());
+                }
+            }
+
+            internal void Restore()
+            {
+                store.Clear();
+                foreach (var item in rows)
+                {
+                    item.before.CopyTo(item.row, 0);
+                    store.Add(item.key, item.row);
+                }
+            }
+        }
+
         // An idle species with no donor can still own accepted gas. Settle
         // the graph's outstanding gives independently of new advection.
         internal void RepaySettledGives(DuctNetwork net,float[] mask)
