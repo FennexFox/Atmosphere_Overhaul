@@ -1,4 +1,4 @@
-"""Describe completed main-thread frames in one isolated Normal VentCycle run."""
+"""Describe completed main-thread frames in one isolated B-v4 VentCycle run."""
 from __future__ import annotations
 
 import argparse
@@ -6,12 +6,14 @@ import csv
 from dataclasses import dataclass
 from itertools import groupby, pairwise
 import json
+import math
 from pathlib import Path
 import re
 from uuid import UUID
 
 from inspect_b06_vent_candidate import SAVE
 from inspect_b10_cycle_fault import need, obj, read
+from inspect_b10_speed import mist_report, mist_wait
 
 
 FRAME_HEADER = (
@@ -28,6 +30,7 @@ DUE_HEADER = ("tick", "timestamp", "local", "patch", "gas", "veto")
 WORKER_STATE = ("absent", "busy", "completed")
 INTERVAL = 6
 CYCLES = 40
+FRAME_SPEEDS = ("Normal", "Fast", "Superfast")
 
 
 @dataclass(frozen=True)
@@ -244,9 +247,40 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
     )
 
 
-def validate_identity(root, launch, run):
+def validate_speed_request(launch, run, speed):
+    need(speed in FRAME_SPEEDS, "unsupported frame clock speed")
+    if speed == "Normal":
+        need(not launch.get("speedProbe") and not run.get("speedProbe")
+             and "b10FrameSpeed" not in launch and "b10FrameSpeed" not in run,
+             "Normal requires unmarked frame clock speed")
+    else:
+        need(launch.get("speedProbe") == run.get("b10FrameSpeed") == speed
+             and run.get("speedProbe", speed) == speed and launch.get("b10FrameSpeed", speed) == speed
+             and all(row.get("b10FrameClock") is True for row in (launch, run)),
+             "requested and runtime frame clock speed disagree")
+
+
+def speed_observations(samples, launch, run, speed, *, bounded):
+    need(isinstance(samples, list) and bool(samples), "missing actual speed observations")
+    previous = 0
+    for i, sample in enumerate(samples, 1):
+        need(sample.get("cycle") == i and sample.get("speed") == speed and sample.get("sweeps") == 24
+             and sample.get("path") == ("CoupledRhsSor" if bounded else "PackedSor")
+             and (not bounded or sample.get("numericalSchedule") == "BoundedInterior"),
+             f"actual frame clock speed or solver at cycle {i}")
+        wall = sample.get("wallMs")
+        need(type(wall) in (float, int) and math.isfinite(wall) and wall > previous
+             and all(key in sample for key in ("mistCalls", "mistWaitMs", "mistChecks")),
+             f"speed observation fields at cycle {i}")
+        previous = wall
+    return dict(observedSpeed=speed, samples=len(samples), wallMsAtLastSync=previous,
+                lockedMist=mist_report(samples, launch, run, immediate=False), mistWait=mist_wait(samples))
+
+
+def validate_identity(root, launch, run, *, speed="Normal"):
+    validate_speed_request(launch, run, speed)
     solver = launch.get("solver")
-    need(solver in ("Legacy", "RhsOnly"), "Normal VentCycle solver")
+    need(solver in ("Legacy", "RhsOnly"), "VentCycle solver")
     bounded = solver == "RhsOnly"
     held = launch.get("b10MicIntervalGate", False)
     need(type(held) is bool and (bounded or not held), "interval hold requires BoundedInterior")
@@ -274,9 +308,9 @@ def validate_identity(root, launch, run):
              and receipt.get("b10Schedule") == ("BoundedInterior" if bounded else None)
              and receipt.get("b10MicIntervalGate", False) is held
              and receipt.get("b10MicTimingOnly", False) is bounded,
-             f"{label} Normal frame-clock and schedule identity")
+             f"{label} frame-clock and schedule identity")
         need(not any(receipt.get(key) for key in (
-            "speedProbe", "b10PortFloor", "completedMist", "b10Delivery", "b10MatchedR10", "b10ImmediateFault",
+            "b10PortFloor", "completedMist", "b10Delivery", "b10MatchedR10", "b10ImmediateFault",
             "b10StagedNoCoarse", "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows",
             "b07bPacing", "b07bAccounting", "temporalProbe",
         )), f"{label} unexpected VentCycle option")
@@ -294,16 +328,53 @@ def validate_identity(root, launch, run):
     return dict(revision=revision, gameVersion=launch["gameVersion"], assemblyMvid=str(loaded),
                 assemblySha256=digest.lower(), baseSaveSha256=save.lower(), mapId=run["mapId"],
                 solver=solver, numericalSchedule="BoundedInterior" if bounded else "Legacy",
-                clockMode="held" if held else "ordinary", timeSpeed="Normal")
+                clockMode="held" if held else "ordinary", timeSpeed=speed)
 
 
-def audit(root, *, elapsed=False):
+def accelerated_evidence(result, launch, run, speed, cycles, due, frequency, *, bounded, held):
+    trace = obj(result / "evidence.json")
+    expected = dict(schema="ao.b10.independent-dispatch.v1" if bounded else "ao.legacy-regression.v1",
+                    mapId=run["mapId"], startGameTick=run["startTick"], exportGameTick=run["endTick"],
+                    completedSolves=CYCLES)
+    need(all(trace.get(key) == value for key, value in expected.items()), "accelerated dispatch identity")
+    samples = trace.get("samples")
+    need(isinstance(samples, list) and len(samples) == CYCLES, "accelerated synchronized evidence coverage")
+    observed = speed_observations(samples, launch, run, speed, bounded=bounded)
+    need(not any(result.glob("b10-direct-terminal-*.json")), "unexpected terminal exports in frame clock run")
+    deadlines, ready = [], []
+    for cycle, sample in zip(cycles, samples, strict=True):
+        need(sample.get("gameTick") == cycle.sync_tick and sample.get("cost", {}).get("frequency") == frequency,
+             f"accelerated frame/sync clock at cycle {cycle.ordinal}")
+        deadline = due.get(cycle.launch_tick + INTERVAL)
+        if deadline:
+            deadlines.append(deadline[0].timestamp - cycle.launch)
+        if bounded:
+            raw = sample.get("micTiming", {})
+            expected = dict(frequency=frequency, launchTick=cycle.launch_tick, syncTick=cycle.sync_tick,
+                            sourceElapsedTicks=cycle.source_ticks)
+            need(all(raw.get(key) == value for key, value in expected.items())
+                 and all(type(raw.get(key)) is int for key in ("launch", "taskEnd", "sync"))
+                 and cycle.launch <= raw["launch"] <= raw["taskEnd"] <= raw["sync"] <= cycle.sync,
+                 f"accelerated worker/frame clock join at cycle {cycle.ordinal}")
+            need(("intervalGate" in raw) == held, f"accelerated interval marker at cycle {cycle.ordinal}")
+            if deadline:
+                ready.append(deadline[0].timestamp - raw["taskEnd"])
+        if held:
+            need(cycle.source_ticks == INTERVAL and cycle.sync_tick <= cycle.launch_tick + INTERVAL,
+                 f"accelerated interval cadence at cycle {cycle.ordinal}")
+    return dict(speedReadback=observed,
+                launchToFirstDueAttemptMs=milliseconds(deadlines, frequency),
+                workerBodyEndBeforeFirstDueAttemptMs=milliseconds(ready, frequency) if bounded else None,
+                workerBodyEndedByFirstDueAttempt=sum(span >= 0 for span in ready) if bounded else None)
+
+
+def audit(root, *, elapsed=False, speed="Normal"):
     result = root / "result"
     run = obj(result / "run.json")
     launch = obj(root / "launcher.json")
-    identity = validate_identity(root, launch, run)
+    identity = validate_identity(root, launch, run, speed=speed)
     need(all(row.get("b10ElapsedVent", False) is elapsed for row in (launch, run))
-         and (not elapsed or identity["clockMode"] == "ordinary"), "vent command clock identity")
+         and (not elapsed or (identity["clockMode"] == "ordinary" and speed == "Normal")), "vent command clock identity")
     identity["commandClock"] = "elapsed" if elapsed else "completed"
     with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
         frames = parse_frames(stream)
@@ -316,7 +387,7 @@ def audit(root, *, elapsed=False):
          "completed frames inside the measurement window")
     frequency = frames[0].frequency
     cycles_summary = summarize_cycles(cycles, frequency)
-    return dict(
+    report = dict(
         schema="ao.b10.frame-clock-audit.v1", identity=identity,
         clock=dict(stopwatchFrequency=frequency, osThreadId=frames[0].os_thread_id,
                    armTick=run["armTick"], firstLaunchTick=cycles[0].launch_tick, finalSyncTick=cycles[-1].sync_tick,
@@ -326,6 +397,11 @@ def audit(root, *, elapsed=False):
         renderEnqueuedFrames=summarize_frames([f for f in frames if f.render_enqueued], frequency),
         cycles=cycles_summary, due=summarize_due(due, cycles, frequency, cycles_summary["missedLaunchSlots"]),
     )
+    if speed != "Normal":
+        report["acceleratedEvidence"] = accelerated_evidence(
+            result, launch, run, speed, cycles, due, frequency,
+            bounded=identity["solver"] == "RhsOnly", held=identity["clockMode"] == "held")
+    return report
 
 
 if __name__ == "__main__":
@@ -333,9 +409,10 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--elapsed", action="store_true")
+    parser.add_argument("--speed", choices=FRAME_SPEEDS, default="Normal", help="Require the specified frame clock speed")
     args = parser.parse_args()
-    report = audit(args.root, elapsed=args.elapsed)
+    report = audit(args.root, elapsed=args.elapsed, speed=args.speed)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print(report["identity"]["numericalSchedule"], report["identity"]["clockMode"],
+    print(report["identity"]["numericalSchedule"], report["identity"]["clockMode"], report["identity"]["timeSpeed"],
           "frames", report["allCompletedFrames"]["frames"], "render-enqueued", report["renderEnqueuedFrames"]["frames"],
           "missed launch slots", report["cycles"]["missedLaunchSlots"])

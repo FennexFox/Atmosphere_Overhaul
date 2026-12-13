@@ -1,4 +1,4 @@
-"""Synthetic controls for Normal VentCycle clock receipts."""
+"""Synthetic controls for the isolated VentCycle clock receipts."""
 import csv
 from io import StringIO
 import json
@@ -10,6 +10,7 @@ from audit_b10_frame_clock import (
     CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, audit, parse_cycles, parse_due, parse_frames,
     summarize_cycles, summarize_due, summarize_frames,
 )
+from inspect_b10_interior_vent import progress_evidence, request as timing_request
 
 
 def csv_text(header, rows):
@@ -20,12 +21,12 @@ def csv_text(header, rows):
     return stream.getvalue()
 
 
-def cycle_rows(*, miss=False, pending=False):
+def cycle_rows(*, miss=False, pending=False, final_lag=8):
     rows = []
     previous = 0
     for i in range(1, 41):
         launch = 6 * (i + int(miss and i >= 21))
-        sync = launch + (8 if i == 40 else 1)
+        sync = launch + (final_lag if i == 40 else 1)
         rows.append((i, launch, sync, launch - previous, 6, launch * 100, sync * 100, int(pending and i == 4)))
         previous = launch
     return rows
@@ -52,7 +53,7 @@ def frame_rows():
     ]
 
 
-def write_run(root, *, bounded, held):
+def write_run(root, *, bounded, held, speed="Normal", final_lag=None):
     mvid = "d149c429-8235-4645-b16a-33116d2d6720"
     solver = "RhsOnly" if bounded else "Legacy"
     common = dict(solver=solver, profile="Off", scenario="Default", assemblyMvid=mvid, b10FrameClock=True)
@@ -67,7 +68,9 @@ def write_run(root, *, bounded, held):
                   fanSchedule="0:0", ventSchedule="0:0,10:1,30:0", doorSchedule="0:0", grillePort="insideA",
                   grilleSchedule="0:1", ductSchedule="0:1", baseSaveSha256=SAVE, assemblySha256="1" * 64,
                   revision="0" * 40)
-    cycles = cycle_rows(miss=not held, pending=not bounded)
+    if final_lag is None:
+        final_lag = 6 if speed != "Normal" and held else 8
+    cycles = cycle_rows(miss=not held, pending=not bounded, final_lag=final_lag)
     run = dict(**common, schema="ao.regression-window.v1", status="completed", reason="target_reached",
                warmupTarget=0, warmupCompleted=0, measurementTarget=40, measurementCompleted=40,
                pressureIterations=24, jacobiConfigured=False, temporalProbe=False, armTick=1, startTick=6,
@@ -75,6 +78,8 @@ def write_run(root, *, bounded, held):
     if bounded:
         launch["b10CycleFault"] = "OrdinaryDirectFan"
         run["b10DirectAffine"] = True
+    if speed != "Normal":
+        launch["speedProbe"] = run["b10FrameSpeed"] = speed
     result = root / "result"
     result.mkdir()
     (root / "launcher.json").write_text(json.dumps(launch), encoding="utf-8")
@@ -86,9 +91,45 @@ def write_run(root, *, bounded, held):
         ("b10-due.csv", DUE_HEADER, due_rows(cycles, held)),
     ):
         (result / filename).write_text(csv_text(header, rows), encoding="utf-8")
+    if speed != "Normal":
+        evidence = dict(schema="ao.b10.independent-dispatch.v1" if bounded else "ao.legacy-regression.v1",
+                        mapId=0, startGameTick=6, exportGameTick=run["endTick"], completedSolves=40, samples=[])
+        for cycle, launch_tick, sync_tick, source, _, start, end, _ in cycles:
+            sample = dict(cycle=cycle, gameTick=sync_tick, sweeps=24, speed=speed, wallMs=end - 600,
+                          mistCalls=0, mistWaitMs=0, mistChecks=[], cost=dict(frequency=1000),
+                          path="CoupledRhsSor" if bounded else "PackedSor")
+            if bounded:
+                timing = dict(frequency=1000, launchTick=launch_tick, syncTick=sync_tick, sourceElapsedTicks=source,
+                              launch=start, taskEnd=end-1, sync=end)
+                if held:
+                    timing["intervalGate"] = {}
+                sample.update(numericalSchedule="BoundedInterior", micTiming=timing)
+            evidence["samples"].append(sample)
+        (result / "evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+        (result / "fixture.json").write_text(json.dumps(dict(geometryVersion=4, fixture="B", roomGaugePa=200,
+            lobePressureDifferencePa=200, ventOpenSpeedMps=10, ventX=95, ventZ=29)), encoding="utf-8")
 
 
 class FrameClockTests(unittest.TestCase):
+    def test_accelerated_progress_must_match_the_selected_speed(self):
+        run = dict(startTick=6, endTick=246, measurementCompleted=40)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "missing accelerated progress"):
+                progress_evidence(root, run, "Fast")
+            lines = ["measurement\t0/0\t0/40\t6\tFast\t2026-12-13T00:00:00Z",
+                     "measurement\t0/0\t20/40\t126\tFast\t2026-12-13T00:00:02Z",
+                     "exporting\t0/0\t40/40\t246\tPaused\t2026-12-13T00:00:04Z"]
+            path = root / "progress.tsv"
+            path.write_text("\n".join(lines), encoding="utf-8")
+            self.assertEqual(progress_evidence(root, run, "Fast")["observedTps"], 60)
+            with self.assertRaisesRegex(ValueError, "Normal progress"):
+                progress_evidence(root, run)
+            lines[1] = lines[1].replace("Fast", "Normal")
+            path.write_text("\n".join(lines), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Fast progress"):
+                progress_evidence(root, run, "Fast")
+
     def test_nearest_rank_gap_stalls_cycles_and_gc(self):
         frames = parse_frames(StringIO(csv_text(FRAME_HEADER, frame_rows())))
         all_frames = summarize_frames(frames, 1000)
@@ -186,6 +227,53 @@ class FrameClockTests(unittest.TestCase):
                 (root / "isolated-ready.txt").write_text("c149c429-8235-4645-b16a-33116d2d6720", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "MVID"):
                     audit(root)
+
+    def test_accelerated_arms_require_explicit_speed_and_preserve_clock_scope(self):
+        for speed in ("Fast", "Superfast"):
+            for bounded, held in ((False, False), (True, False), (True, True)):
+                with self.subTest(speed=speed, bounded=bounded, held=held), TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    write_run(root, bounded=bounded, held=held, speed=speed)
+                    report = audit(root, speed=speed)
+                    self.assertEqual(report["identity"]["timeSpeed"], speed)
+                    self.assertEqual(report["acceleratedEvidence"]["speedReadback"]["samples"], 40)
+                    self.assertEqual(report["cycles"]["missedLaunchSlots"], 0 if held else 1)
+                    self.assertGreater(report["acceleratedEvidence"]["launchToFirstDueAttemptMs"]["count"], 0)
+                    with self.assertRaisesRegex(ValueError, "Normal requires"):
+                        audit(root)
+                    with self.assertRaisesRegex(ValueError, "clock speed disagree"):
+                        audit(root, speed="Superfast" if speed == "Fast" else "Fast")
+                    if bounded:
+                        launch = json.loads((root / "launcher.json").read_text(encoding="utf-8"))
+                        run = json.loads((root / "result" / "run.json").read_text(encoding="utf-8"))
+                        self.assertIsNone(timing_request(root, launch, run, timing_only=True, interval_gate=held,
+                                                         bounded=True, speed=speed))
+                        with self.assertRaisesRegex(ValueError, "accelerated frame clock timing scope"):
+                            timing_request(root, launch, run, interval_gate=held, bounded=True, speed=speed)
+
+    def test_wrong_actual_speed_and_worker_clock_are_rejected(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_run(root, bounded=True, held=False, speed="Fast")
+            path = root / "result" / "evidence.json"
+            evidence = json.loads(path.read_text(encoding="utf-8"))
+            sample = evidence["samples"][19]
+            sample["speed"] = "Normal"
+            path.write_text(json.dumps(evidence), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "actual frame clock speed.*cycle 20"):
+                audit(root, speed="Fast")
+            sample["speed"] = "Fast"
+            sample["micTiming"]["launchTick"] += 6
+            path.write_text(json.dumps(evidence), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "worker/frame clock join.*cycle 20"):
+                audit(root, speed="Fast")
+
+    def test_accelerated_gate_cannot_admit_late_final_sync(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_run(root, bounded=True, held=True, speed="Superfast", final_lag=8)
+            with self.assertRaisesRegex(ValueError, "accelerated interval cadence at cycle 40"):
+                audit(root, speed="Superfast")
 
 
 if __name__ == "__main__":

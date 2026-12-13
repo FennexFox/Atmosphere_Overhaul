@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0126 accelerated clocks**
+**2026-12-14 · Phase B open · B10-0126 faster clocks measured**
 
 ## Current decision
 
-**What does preserving represented time cost at faster speeds?**
-[256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) extends the
-[247](phase-b-dynamic-topology/247-b10-frame-clock.md) Normal observation.
-[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) verified a
-paused original-cell payment across a real load before graph rebuild.
+**Can a paused map finish an already owned step without running producers?**
+[256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) measured
+a large throughput penalty for full coverage at higher speeds.
+[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) verified one
+settled payment before graph rebuild. Neither covers in-flight pause.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Audit each speed and launch before proceeding. Only compare the
-   isolated veto if ordinary missed a deadline. Keep speed policy,
-   gameplay timing and checkpoint adoption reserved.
+3. Verify a producer-free paused collector offline before an isolated
+   one-map replay. Preserve old ownership through the drain, forbid
+   duplicate collection or a save and keep timing policy reserved.
 
 ## Gate snapshot
 

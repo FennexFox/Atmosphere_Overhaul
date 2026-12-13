@@ -19,6 +19,7 @@ from struct import pack, unpack
 from uuid import UUID
 
 from audit_b04d_reference import reference
+from audit_b10_frame_clock import FRAME_SPEEDS, speed_observations, validate_speed_request
 from audit_b10_vent_clocks import launch_intervals
 from inspect_b06_vent_candidate import PROJECTED_LIMIT, REFERENCE_LIMITS, projected
 from inspect_b10_cycle_fault import need, obj, read
@@ -55,7 +56,9 @@ MIC_SPANS = {
 
 
 def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False,
-            independent=False, save_sha256=None):
+            independent=False, save_sha256=None, speed="Normal"):
+    validate_speed_request(launch, run, speed)
+    need(speed == "Normal" or (bounded and timing_only and not independent), "accelerated frame clock timing scope")
     need(not launch.get('b10ElapsedVent') and not run.get('b10ElapsedVent'),
          "elapsed requests require the elapsed vent comparator")
     need((independent and bounded and not timing_only and not interval_gate and save_sha256 is not None)
@@ -79,7 +82,7 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
     need(not any(launch.get(key) for key in (
         "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows", "b07bPacing",
         "b07bAccounting", "b10ImmediateFault", "b10StagedNoCoarse", "temporalProbe",
-        "b10PortFloor", "completedMist", "speedProbe",
+        "b10PortFloor", "completedMist",
     )), "unexpected VentCycle launch option")
     loaded = UUID(launch["assemblyMvid"])
     digest = launch.get("assemblySha256", "")
@@ -210,19 +213,21 @@ def terminal(result, sample, *, bounded=False, fixture=None):
                 aggregateProjectionPass=all(abs(v) <= PROJECTED_LIMIT for v in aggregate))
 
 
-def progress_evidence(result, run):
+def progress_evidence(result, run, speed="Normal"):
     path = result / "progress.tsv"
     if not path.is_file():
+        need(speed == "Normal", "missing accelerated progress log")
         return None
     lines = [line.split("\t") for line in read(path).splitlines()]
     need(all(len(line) == 6 for line in lines), "progress record shape")
     start = next((line for line in lines if line[:3] == ["measurement", "0/0", "0/40"]), None)
     end = next((line for line in reversed(lines) if line[0] in ("exporting", "aborting")), None)
     if start is None or end is None:
+        need(speed == "Normal", "missing accelerated progress endpoints")
         return None
-    need(int(start[3]) == run["startTick"] and int(end[3]) == run["endTick"] and start[4] == "Normal"
+    need(int(start[3]) == run["startTick"] and int(end[3]) == run["endTick"] and start[4] == speed
          and end[2] == f"{run['measurementCompleted']}/40"
-         and all(line[4] == "Normal" for line in lines if line[0] == "measurement"), "ordinary Normal progress clocks")
+         and all(line[4] == speed for line in lines if line[0] == "measurement"), f"ordinary {speed} progress clocks")
     seconds = (datetime.fromisoformat(end[-1]) - datetime.fromisoformat(start[-1])).total_seconds()
     ticks = run["endTick"] - run["startTick"]
     need(seconds > 0 and ticks >= 0, "measurement progress time")
@@ -513,12 +518,12 @@ def worker_stages(samples, *, expected_count=CYCLES):
 
 
 def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False,
-            bounded=False, require_stages=False, independent=False, save_sha256=None) -> dict:
+            bounded=False, require_stages=False, independent=False, save_sha256=None, speed="Normal") -> dict:
     need(not independent or not require_stages, "BIndependent excludes timing-only worker stages")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     fixture = request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
-                      bounded=bounded, independent=independent, save_sha256=save_sha256)
+                      bounded=bounded, independent=independent, save_sha256=save_sha256, speed=speed)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
@@ -614,6 +619,11 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     registration = registration_evidence(admitted, ticks, run, completed, terminal_cycles=terminal_cycles)
     mic_timing = mic_timing_evidence(samples, registration, run, required=require_timing or timing_only,
                                      terminal_cycles=terminal_cycles, interval_gate=interval_gate)
+    accelerated = None
+    if speed != "Normal" and count:
+        accelerated = speed_observations(samples, launch, run, speed, bounded=True)
+        need(all(row["solverDt"] in GATE_SOLVER_DT for row in mic_timing["perCycle"]), "accelerated solver time step")
+        mic_timing["note"] += " The 60-TPS budget is a fixed comparison baseline for this faster request."
     timings = {}
     for key in ("solveMs", "solveToSyncMs", "gc0"):
         values = [float(sample[key]) for sample in samples]
@@ -665,7 +675,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         physicalScreen=physical, signedFlow=signed, selectedStates={str(c): states[c] for c in expected},
         clock=dict(armTick=ticks[0], firstSyncTick=ticks[1] if count else None, lastSyncTick=ticks[-1],
                    endTick=run["endTick"], syncGapsTicks=elapsed, registrationGapsTicks=admitted,
-                   nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run),
+                   nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run, speed),
                    registrations=registration, unsynchronizedRegistrationTick=unsynchronized_registration),
         work=work,
         queueDrain=drain, failure=None if completed else failure_evidence(root, run),
@@ -676,6 +686,8 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
                       actualSourceDt="UNVERIFIED", acceptedSpeciesContent="UNVERIFIED",
                       frameTails="UNVERIFIED", retainedMemory="UNVERIFIED"),
     )
+    if speed != "Normal":
+        report.update(timeSpeed=speed, speedReadback=accelerated)
     if fixture is not None:
         report["fixture"] = INDEPENDENT_NAME
         report["fixtureOrigin"] = list(fixture.origin)
@@ -706,12 +718,13 @@ def main() -> int:
     parser.add_argument("--independent", action="store_true", help="Inspect the full BIndependent v5 VentCycle")
     parser.add_argument("--save-sha256", help="Pinned BIndependent prepared-save SHA-256")
     parser.add_argument("--require-stages", action="store_true", help="Check 0111 worker timing and allocation receipts")
+    parser.add_argument("--speed", choices=FRAME_SPEEDS, default="Normal", help="Require the specified frame clock speed")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
                          timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate,
                          bounded=args.bounded, require_stages=args.require_stages,
-                         independent=args.independent, save_sha256=args.save_sha256)
+                         independent=args.independent, save_sha256=args.save_sha256, speed=args.speed)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),
