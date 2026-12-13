@@ -370,6 +370,15 @@ def check_owner(launch, run, work, map_owner, *, delivery_checkpoint=False):
     return owner
 
 
+def timed_terminal_exports(run, selected):
+    # A deferred worker only copies fields. Keep its full cost in every timing aggregate.
+    if "b10DeferredTerminalCount" not in run:
+        return selected
+    count = run["b10DeferredTerminalCount"]
+    need(type(count) is int and count == len(selected), "deferred terminal coverage")
+    return ()
+
+
 def coast_clocks(result, run, work, *, interval_gate, owner):
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
@@ -464,10 +473,12 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delive
     limits = dict(zip(metrics, PHYSICAL_LIMITS["R06"], strict=True))
     within_screen = all(metrics[key] >= value if key == "minTempC" else metrics[key] <= value
                         for key, value in limits.items())
-    costs = cost_evidence(work, True, terminal_cycles=selected)
-    costs["excludedTerminalExports"] = list(selected)
-    registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=selected)
-    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=selected,
+    exports = timed_terminal_exports(run, selected)
+    costs = cost_evidence(work, True, terminal_cycles=exports)
+    costs["excludedTerminalExports"] = list(exports)
+    costs["deferredCaptures"] = [] if exports else list(selected)
+    registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=exports)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=exports,
                                  interval_gate=interval_gate)
     # This helper also reports a historical 40-cycle comparison subset.
     timing.pop("matchedComparisonCycles", None)

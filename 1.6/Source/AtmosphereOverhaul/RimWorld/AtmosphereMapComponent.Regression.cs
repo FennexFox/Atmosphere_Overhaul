@@ -1819,9 +1819,6 @@ namespace AtmosphereOverhaul.RimWorld
                 if (e4Timing != null)
                     File.WriteAllText(Path.Combine(r.Directory, "e4-timing.json"), e4Timing, Encoding.UTF8);
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
-                foreach (var reference in r.References)
-                    File.WriteAllText(reference.Path, reference.Fields.Render(reference.Tail));
-                r.References.Clear();
                 if (failure != null)
                 {
                     // Preserve the cause even if a game log is outside the isolated
@@ -1837,6 +1834,10 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Regression failure detail export failed: " + ex); }
                 }
+                int deferredTerminalCount = r.References.Count;
+                foreach (var reference in r.References)
+                    File.WriteAllText(reference.Path, reference.Fields.Render(reference.Tail));
+                r.References.Clear();
                 if (regressionObservation != null)
                 {
                     lock (engineLock)
@@ -1920,6 +1921,7 @@ namespace AtmosphereOverhaul.RimWorld
                     .Append(",\"temporalProbe\":").Append(regressionTemporalProbe ? "true" : "false")
                     .Append(",\"intervalTicks\":").Append(r.StartContext.SimulationIntervalGameTicks)
                     .Append(",\"lastCompletedIntervalAtStart\":").Append(r.StartContext.LastSimulationElapsedGameTicks);
+                if (deferredTerminalCount > 0) b.Append(",\"b10DeferredTerminalCount\":").Append(deferredTerminalCount);
                 if (Environment.GetEnvironmentVariable("AO_REGRESSION_B06_PROJECTION") == "v1") b.Append(",\"b06Projection\":true");
                 if (Environment.GetEnvironmentVariable("AO_REGRESSION_B04_AFFINE") == "v3-b06-vent")
                 {

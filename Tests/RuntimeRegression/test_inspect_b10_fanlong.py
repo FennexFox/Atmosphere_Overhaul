@@ -150,6 +150,16 @@ class FanLongTests(unittest.TestCase):
             self.assertEqual(post["workerMs"]["count"], 344)
             self.assertEqual(post["workerWithoutSelectedExportsMs"]["count"], 335)
             self.assertEqual(report["costs"]["excludedTerminalExports"], list(LONG_SELECTED))
+            deferred = dict(run, b10DeferredTerminalCount=len(LONG_SELECTED))
+            _, _, current = verify_clocks(Path(path), deferred, work, False)
+            self.assertEqual(current["costs"]["retainedCycles"], 350)
+            self.assertEqual(current["costs"]["deferredCaptures"], list(LONG_SELECTED))
+            after = current["afterStartup"]
+            self.assertEqual((after["missedAfterExport"], after["missedAfterDeferredCapture"],
+                              after["missedAfterOther"]), (0, 1, 1))
+            self.assertEqual(after["workerWithoutSelectedExportsMs"]["count"], 344)
+            with self.assertRaisesRegex(ValueError, "deferred terminal coverage"):
+                verify_clocks(Path(path), dict(run, b10DeferredTerminalCount=9), work, False)
             with self.assertRaisesRegex(ValueError, "frame clock inventory"):
                 verify_clocks(Path(path), run, work, True)
             work[1]["micTiming"]["intervalGate"] = {}

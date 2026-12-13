@@ -218,6 +218,11 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertNotIn('GuardedPortRequest(', observer)
         self.assertIn('DirectReference = r.DirectAffine', reg)
         self.assertIn('"b10-direct-terminal-"', reg)
+        finish = reg[reg.index("private void FinishRegression("):]
+        render = finish.index("reference.Fields.Render(reference.Tail)")
+        self.assertLess(finish.index('Path.Combine(r.Directory, "failure.txt")'), render)
+        self.assertLess(render, finish.index('File.Move(tmp, Path.Combine(r.Directory, "run.json"))'))
+        self.assertIn("b10DeferredTerminalCount", finish)
 
     def test_reusable_cores_stay_in_simulation(self):
         for filename in ('AffineDynamicSolve', 'AffinePortLayout', 'GuardedPortBlock',

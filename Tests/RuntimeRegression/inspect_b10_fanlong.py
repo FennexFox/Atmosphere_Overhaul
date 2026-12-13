@@ -11,7 +11,7 @@ from audit_b10_frame_clock import Cycle, INTERVAL, milliseconds, parse_cycles, p
 from audit_b10_frame_clock import summarize_cycles, summarize_due, summarize_frames
 from inspect_b06_vent_candidate import LONG_SELECTED, LONG_STAGES, PHYSICAL_LIMITS, PORTS, REFERENCE_LIMITS, SAVE
 from inspect_b06_vent_candidate import fan_long_report
-from inspect_b10_coast import expect, fan_observations, powered_clocks, validate_sample
+from inspect_b10_coast import expect, fan_observations, powered_clocks, timed_terminal_exports, validate_sample
 from inspect_b10_cycle_fault import obj, read, rows
 from inspect_b10_immediate_powered import FAN_LONG, inspect_terminal, screen_flags
 from inspect_b10_immediate_vent import finite
@@ -78,7 +78,7 @@ def validate_identity(root, launch, run, trace, fixture, *, held=False):
     return frame_mode
 
 
-def recurring_service(cycles, work, frequency):
+def recurring_service(cycles, work, frequency, *, exports=LONG_SELECTED):
     # Count scheduled instants strictly between launches. A pending
     # dispatch can start off the six-tick grid and shorten the next gap.
     def skipped(a, b):
@@ -92,11 +92,12 @@ def recurring_service(cycles, work, frequency):
                    offNominalLaunchTicks=[c.launch_tick for c in rest if c.launch_tick % INTERVAL])
     tasks = [(s["cycle"], s["micTiming"]["taskEnd"] - s["micTiming"]["taskStart"]) for s in work[6:]]
     return dict(firstCycle=rest[0].ordinal, incomingMissedSlots=skipped(cycles[5], rest[0]),
-                cycles=summary, missedAfterExport=sum(n for i, n in gaps if i in LONG_SELECTED),
+                cycles=summary, missedAfterExport=sum(n for i, n in gaps if i in exports),
+                missedAfterDeferredCapture=sum(n for i, n in gaps if i in LONG_SELECTED and i not in exports),
                 missedAfterOther=sum(n for i, n in gaps if i not in LONG_SELECTED),
                 workerMs=milliseconds((ticks for _, ticks in tasks), frequency),
                 workerWithoutSelectedExportsMs=milliseconds(
-                    (ticks for i, ticks in tasks if i not in LONG_SELECTED), frequency))
+                    (ticks for i, ticks in tasks if i not in exports), frequency))
 
 
 def verify_clocks(result, run, work, frame_mode, *, held=False):
@@ -117,9 +118,10 @@ def verify_clocks(result, run, work, frame_mode, *, held=False):
     admission = read(result / "b10-production-topology.csv").splitlines()
     need(admission == [f"{c.launch_tick},{stage},AffineCandidate,FanCandidate"
                        for c in cycles for stage in ("registry", "graph")], "FanLong map admissions")
+    exports = timed_terminal_exports(run, LONG_SELECTED)
     registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True,
-                                         terminal_cycles=LONG_SELECTED)
-    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=LONG_SELECTED, interval_gate=held)
+                                         terminal_cycles=exports)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=exports, interval_gate=held)
     if held:
         need(all(c.launch_tick == 6*c.ordinal and c.source_ticks == 6 for c in cycles),
              "FanLong held service calendar")
@@ -129,12 +131,13 @@ def verify_clocks(result, run, work, frame_mode, *, held=False):
         ms = sorted(v*1000/timing["stopwatchFrequency"] for v in spans)
         timing["mapFrameSpacingMs"] = dict(count=len(ms), p95=ms[(95*len(ms)-1)//100],
                                            maximum=ms[-1], above100=sum(v > 100 for v in ms))
-    costs = cost_evidence(work, True, terminal_cycles=LONG_SELECTED)
+    costs = cost_evidence(work, True, terminal_cycles=exports)
     frequency = timing["stopwatchFrequency"]
     need(costs["stopwatchFrequency"] == frequency, "FanLong clock frequency")
     powered_clocks(cycles, prepared, work, frequency)
     timing.pop("matchedComparisonCycles", None)
-    costs["excludedTerminalExports"] = list(LONG_SELECTED)
+    costs["excludedTerminalExports"] = list(exports)
+    costs["deferredCaptures"] = [] if exports else list(LONG_SELECTED)
     stage_presence = ["workerStages" in sample for sample in work]
     need(not any(stage_presence) or all(stage_presence), "FanLong partial worker stage coverage")
     cycle_report = summarize_cycles(cycles, frequency)
@@ -146,7 +149,7 @@ def verify_clocks(result, run, work, frame_mode, *, held=False):
     report = dict(cycles=cycle_report, registration=registration, timing=timing, costs=costs,
                   workerStages=worker_stages(work, expected_count=CYCLES) if all(stage_presence) else None)
     if not held:
-        report["afterStartup"] = recurring_service(cycles, work, frequency)
+        report["afterStartup"] = recurring_service(cycles, work, frequency, exports=exports)
     present = [(result / name).is_file() for name in FRAME_FILES]
     need(present == [frame_mode]*len(FRAME_FILES), "FanLong frame clock inventory")
     if frame_mode:
