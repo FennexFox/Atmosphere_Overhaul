@@ -38,3 +38,25 @@ or payment failure. No post-intervention solve. No live save, exit,
 redistribution or storage policy. Default and opt-in builds passed,
 RuntimeRegression ran 1,090 tests with two skips, and 244 re-audited
 without a release receipt.
+
+## Result
+
+68c9aab, MVID 2603aac1-d20c-4820-bcb0-919c4c644a99, SHA-256
+7C590D2AEF941AD18119426692092BA5B86C24D2983F8B02513B94DE2FCC2003,
+run `20261214_010412_494_e8e47910250140b8b0a4de51781d2edb`. Both 244 inspectors passed.
+All 40 drains and 160 port receipts joined. Six bounded references
+passed. Tracer physical comparisons stay diagnostic. This trajectory
+withdrew ten and credited two prior to the independent action. Neither
+tally is an invariant across ordinary replay clocks.
+
+At synchronization tick 355, cell 2355 had 6.504956843688443 owed.
+The full bridge accepted zero. After the explicit five-unit withdrawal,
+the grid read back 250 then 255 then 255. Five credited once with no
+new gas step, 1.5049568436884426 still owed there. Other outstanding
+gives were .6411791673, .2729475650 and .5809164240. Graph and queue
+were empty of gives after collection. There were no nonzero sibling
+bytes here. The source-linked replay exercised those separately.
+
+This establishes a single settled payment. General servicing after every
+drain or edit, durable owner state through actual saves, whole-cycle
+recovery and continued play with an outstanding balance are still open.

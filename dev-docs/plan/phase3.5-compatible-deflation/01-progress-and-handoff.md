@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0116 original-cell payment**
+**2026-12-14 · Phase B open · B10-0116 original receiver readback**
 
 ## Current decision
 
-**Can a map repay the original cell without another gas step?**
-[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md) reproduced
-idle starvation and verified the detached ledger. [245](phase-b-dynamic-topology/245-b10-bounded-split.md)
-passed the stopped-fan checks on a late clock.
+**What part of the ordinary six-tick miss is actual worker service,
+and what does backpressure cost the main thread?**
+[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md)
+proved a settled payment with no new flow. General servicing and save
+ownership remain open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run only the isolated R07Release arm in 246. Inspect the last
-   unmodified sample and the independent intervention separately.
-   Retain deadline, recovery, edit and persistence obligations.
+3. Measure real deadline attempts and full main-thread work intervals
+   with a common low-overhead recorder. Keep the clock prototype isolated
+   and distinguish frame work, CPU cycles and elapsed game time.
 
 ## Gate snapshot
 
