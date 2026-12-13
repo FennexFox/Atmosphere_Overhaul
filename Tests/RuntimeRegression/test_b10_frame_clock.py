@@ -154,6 +154,25 @@ class FrameClockTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coverage"):
             parse_due(StringIO(csv_text(DUE_HEADER, rows[:-1])), cycles, held=True)
 
+    def test_elapsed_identity_requires_both_receipts_and_ordinary_clock(self):
+        for held in (False, True):
+            with self.subTest(held=held), TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_run(root, bounded=True, held=held)
+                for path in (root / "launcher.json", root / "result" / "run.json"):
+                    with self.assertRaisesRegex(ValueError, "vent command clock"):
+                        audit(root, elapsed=True)
+                    receipt = json.loads(path.read_text(encoding="utf-8"))
+                    receipt["b10ElapsedVent"] = True
+                    path.write_text(json.dumps(receipt), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "vent command clock"):
+                    audit(root)
+                if held:
+                    with self.assertRaisesRegex(ValueError, "vent command clock"):
+                        audit(root, elapsed=True)
+                else:
+                    self.assertEqual(audit(root, elapsed=True)["identity"]["commandClock"], "elapsed")
+
     def test_all_three_arms_and_exact_completion_identity(self):
         for bounded, held in ((False, False), (True, False), (True, True)):
             with self.subTest(bounded=bounded, held=held), TemporaryDirectory() as directory:

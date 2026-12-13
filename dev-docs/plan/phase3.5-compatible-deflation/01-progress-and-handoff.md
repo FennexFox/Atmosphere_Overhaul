@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0120 inactive verified**
+**2026-12-14 · Phase B open · B10-0121 elapsed vent**
 
 ## Current decision
 
-**How does ordinary B v4 behave under the same elapsed vent requests?**
-[250](phase-b-dynamic-topology/250-b10-inactive-branch.md) confirmed
-ordinary inactive selection and [249](phase-b-dynamic-topology/249-b10-bounded-open.md)
-passed both active open checks. Elapsed source mismatches persist.
+**What happens after the same vent requests at game ticks 66 and 186?**
+[251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) isolates ordinary
+B v4 timing and effects. Preserve [247](phase-b-dynamic-topology/247-b10-frame-clock.md)
+as a separate completed-cycle control.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Record the actual effects on walls and roofs. Compare the last
-   published states at equal game ticks with explicit command service
-   latency. Preserve the original solve-ordinal controls and held trial.
+3. Validate the ordinary Legacy arm before the bounded replay.
+   Join safe edit service, synchronized state, wall and roof observations
+   and worker timing. Distinguish service delay from solver error.
 
 ## Gate snapshot
 

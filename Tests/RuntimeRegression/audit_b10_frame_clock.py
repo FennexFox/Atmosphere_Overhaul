@@ -297,10 +297,14 @@ def validate_identity(root, launch, run):
                 clockMode="held" if held else "ordinary", timeSpeed="Normal")
 
 
-def audit(root):
+def audit(root, *, elapsed=False):
     result = root / "result"
     run = obj(result / "run.json")
-    identity = validate_identity(root, obj(root / "launcher.json"), run)
+    launch = obj(root / "launcher.json")
+    identity = validate_identity(root, launch, run)
+    need(all(row.get("b10ElapsedVent", False) is elapsed for row in (launch, run))
+         and (not elapsed or identity["clockMode"] == "ordinary"), "vent command clock identity")
+    identity["commandClock"] = "elapsed" if elapsed else "completed"
     with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
         frames = parse_frames(stream)
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
@@ -328,8 +332,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--elapsed", action="store_true")
     args = parser.parse_args()
-    report = audit(args.root)
+    report = audit(args.root, elapsed=args.elapsed)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["identity"]["numericalSchedule"], report["identity"]["clockMode"],
           "frames", report["allCompletedFrames"]["frames"], "render-enqueued", report["renderEnqueuedFrames"]["frames"],

@@ -88,6 +88,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [250](phase-b-dynamic-topology/250-b10-inactive-branch.md) rechecks the changed inactive branch without requesting an active solver.
 
+[251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) compares equal elapsed vent requests with actual service delays on ordinary clocks.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

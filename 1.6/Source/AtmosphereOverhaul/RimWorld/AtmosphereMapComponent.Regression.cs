@@ -987,7 +987,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal string Delivery;
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
-            internal bool FrameClock;
+            internal bool FrameClock, ElapsedVent;
 #endif
 #endif
 #if AO_B10_INTERVAL
@@ -1146,18 +1146,31 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Gate != null) BeginIntervalLaunch(r);
 #endif
                 ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted, ref splitCommandIssued);
-                ApplyFixtureVentCommand(r.Window.MeasuredCompleted);
+                int ventSlot = r.Window.MeasuredCompleted;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (r.FrameClock && r.Cadence == null)
+                {
+                    r.Cadence = new PlaybackClock();
+                    if (r.ElapsedVent) BeginPlayDamage();
+                }
+                if (r.ElapsedVent)
+                {
+                    ventSlot = r.Cadence.VentSlot();
+                    // Once a world edit starts, a partial failure must remain contained.
+                    splitCommandIssued |= fixtureVentOpen != fixtureVentSchedule.OpenAt(ventSlot);
+                }
+#endif
+                ApplyFixtureVentCommand(ventSlot);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (r.ElapsedVent) r.Cadence.VentServiced(fixtureVentOpen);
+#endif
                 ApplyFixtureFanCommand(r.Window.MeasuredCompleted);
                 bool first = !r.Window.Started;
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
                 else if (first) WriteRegressionProgress(r, "warmup");
                 B07bBeforeLaunch();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (r.FrameClock)
-                {
-                    if (r.Cadence == null) r.Cadence = new PlaybackClock();
-                    r.Cadence.Launch(this);
-                }
+                if (r.FrameClock) r.Cadence.Launch(this);
 #endif
                 return true;
             }
@@ -1551,7 +1564,11 @@ namespace AtmosphereOverhaul.RimWorld
                 LatchOrdinaryCycleFailure(failure);
             }
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-            try { r.Cadence?.Finish(r.Directory, completed); }
+            try
+            {
+                try { r.Cadence?.Finish(r.Directory, completed); }
+                finally { if (r.ElapsedVent) PublishPlayDamage(r.Directory, completed); }
+            }
             catch (Exception ex)
             {
                 failure = ex;
@@ -1742,6 +1759,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
+                if (r.ElapsedVent) b.Append(",\"b10ElapsedVent\":true");
 #endif
                 if (!string.IsNullOrEmpty(r.Delivery)) b.Append(",\"b10Delivery\":\"").Append(r.Delivery).Append('"');
 #endif

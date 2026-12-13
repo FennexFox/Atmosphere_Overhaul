@@ -15,7 +15,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             string flag = B07bRequest("B10_FRAME_CLOCK");
             if (flag == "") return false;
-            B07bNeed(flag == "1" && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
+            r.ElapsedVent = flag == "ElapsedVent";
+            B07bNeed((flag == "1" || (r.ElapsedVent && r.Gate == null)) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
                 r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
                 !b10BoundedSplit && !b10DeliveryRequested && !regressionTemporalProbe &&
@@ -50,6 +51,27 @@ namespace AtmosphereOverhaul.RimWorld
             private readonly Due[] attempts = new Due[65536];
             private readonly BoundedFrameRecorder frames = new BoundedFrameRecorder();
             private int dueCount, started, synced;
+            private int ventRequested, ventApplied;
+            private readonly string[] ventService = new string[2];
+
+            // The pre-tick observer only timestamps requests. The existing world
+            // edit still runs at a safe launch after collecting the last worker.
+            internal int VentSlot()
+            {
+                int tick = Find.TickManager.TicksGame;
+                B07bNeed(!invalid && tick >= 6 && tick % 6 == 0 && started == synced &&
+                    ventRequested == (tick < 66 ? 0 : tick < 186 ? 1 : 2) &&
+                    ventRequested - ventApplied <= 1, "missing or superseded vent request");
+                return tick / 6 - 1;
+            }
+
+            internal void VentServiced(bool open)
+            {
+                B07bNeed(open == (ventRequested == 1), "elapsed vent state mismatch");
+                if (ventApplied == ventRequested) return;
+                ventService[ventApplied++] = string.Format(CultureInfo.InvariantCulture,
+                    "{0},{1},{2},{3}", open ? 66 : 186, Find.TickManager.TicksGame, started + 1, open ? 1 : 0);
+            }
             private bool invalid;
             private static int State(Task handle) => handle == null ? 0 : handle.IsCompleted ? 2 : 1;
 
@@ -61,6 +83,11 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     invalid = true;
                     return -1;
+                }
+                if (owner.regressionRun.ElapsedVent && (next == 66 || next == 186))
+                {
+                    if (ventRequested != (next == 66 ? 0 : 1)) invalid = true;
+                    else ventRequested++;
                 }
                 attempts[dueCount] = new Due { Tick = next, When = Stopwatch.GetTimestamp(),
                     Local = State(owner.simulationTask), Patch = State(owner.patchSimulationTask),
@@ -101,6 +128,12 @@ namespace AtmosphereOverhaul.RimWorld
                 frames.Finish(directory, completed);
                 if (!completed) return;
                 B07bNeed(!invalid && started == 40 && synced == started, "frame clock evidence incomplete");
+                if (ventRequested != 0)
+                {
+                    B07bNeed(ventApplied == 2, "incomplete elapsed vent edits");
+                    File.WriteAllLines(Path.Combine(directory, "b10-vent-service.csv"),
+                        new[] { "requestedTick,launchTick,cycle,open", ventService[0], ventService[1] });
+                }
                 using (var output = new StreamWriter(Path.Combine(directory,"b10-due.csv")))
                 {
                     output.WriteLine("tick,timestamp,local,patch,gas,veto");

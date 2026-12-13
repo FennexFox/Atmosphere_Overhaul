@@ -56,6 +56,8 @@ MIC_SPANS = {
 
 def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False,
             independent=False, save_sha256=None):
+    need(not launch.get('b10ElapsedVent') and not run.get('b10ElapsedVent'),
+         "elapsed requests require the elapsed vent comparator")
     need((independent and bounded and not timing_only and not interval_gate and save_sha256 is not None)
          or (not independent and save_sha256 is None), "BIndependent requires --bounded --independent --save-sha256 and full captures")
     schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE

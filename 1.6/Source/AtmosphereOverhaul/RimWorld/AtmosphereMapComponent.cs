@@ -697,6 +697,9 @@ namespace AtmosphereOverhaul.RimWorld
             windPassables.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             windRoofs.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             windTransport.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (regressionRun?.ElapsedVent == true) ObservePlayDamage();
+#endif
             TickLocalForcings();
 
             // A task may finish after the synchronization at the top of this
