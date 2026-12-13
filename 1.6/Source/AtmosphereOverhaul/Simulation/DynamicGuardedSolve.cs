@@ -27,6 +27,24 @@ namespace AtmosphereOverhaul.Simulation
 #endif
         }
 
+        // A bounded Native refresh cannot retain these spans. The four
+        // writable rows belong to Detach(source), never to a lease, captured
+        // window, live engine or caller. The accepted pressure is read-only.
+        internal delegate void ScopedStep(ScopedUpdate rows);
+        internal readonly ref struct ScopedUpdate
+        {
+            internal readonly int CompletedSweeps;
+            internal readonly bool IsFinal;
+            internal readonly ReadOnlySpan<float> Pressure;
+            internal readonly Span<float> X, Z, Beta, Rhs;
+
+            internal ScopedUpdate(int completed, bool final, float[] p, float[] x, float[] z, float[] beta, float[] rhs)
+            {
+                CompletedSweeps = completed; IsFinal = final;
+                Pressure = p; X = x; Z = z; Beta = beta; Rhs = rhs;
+            }
+        }
+
         internal sealed class Update
         {
             internal readonly int CompletedSweeps;
@@ -39,6 +57,7 @@ namespace AtmosphereOverhaul.Simulation
                 X = Copy(a.X); Z = Copy(a.Z); Beta = Copy(a.Beta); Rhs = Copy(a.Rhs);
                 pressure = Copy(a.Pressure);
             }
+            internal ScopedUpdate Rows => new ScopedUpdate(CompletedSweeps, IsFinal, pressure, X, Z, Beta, Rhs);
             internal float PressureAt(int cell) => pressure[cell];
             internal float[] CopyPressure() => Copy(pressure);
         }
@@ -157,14 +176,20 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
+            ScopedStep scopedUpdate=null)
         {
+#if AO_B10_BOUNDED
+            Need(scopedUpdate==null || (interiorMic && !captureWindows && update==null),"scoped update conflict");
+#else
+            Need(scopedUpdate==null,"scoped update unavailable");
+#endif
             if(interiorMic)
             {
 #if AO_B10_INTERIOR
                 Need(source!=null && source.Sweeps==24 && source.CertifyCombinedDominance && source.Omega!=null &&
                     source.JacobiWeight==1f && source.AdditionalBlockCells==null && !source.AllowCertifiedExtendedBacktrack &&
-                    !source.DiscardPortStoreFloorTrial && evaluate!=null && update!=null &&
+                    !source.DiscardPortStoreFloorTrial && evaluate!=null && (update!=null || scopedUpdate!=null) &&
                     !immediate && !stagedNoCoarse && !captureImmediateInputs && !poweredFloor &&
 #if !AO_B10_BOUNDED
                     !captureWindows &&
@@ -186,7 +211,7 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                 }
                 return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,
-                    schedule:InteriorSchedule,entry:seedPolicy);
+                    schedule:InteriorSchedule,entry:seedPolicy,scopedUpdate:scopedUpdate);
 #else
                 throw new InvalidOperationException("interior schedule unavailable");
 #endif
@@ -432,7 +457,8 @@ namespace AtmosphereOverhaul.Simulation
 #endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
-            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureImmediateInputs=false)
+            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureImmediateInputs=false,
+            ScopedStep scopedUpdate=null)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
@@ -670,30 +696,36 @@ namespace AtmosphereOverhaul.Simulation
                 if(fault==Fault.AfterWindow && done>=8)throw new InvalidOperationException("DynamicGuardedSolve: injected after window");
                 if(done<total && UpdateAt(done,total))
                 {
-                    var u=new Update(a,first+length-1,done==total-1);
-                    update?.Invoke(u);
-                    // Detach again so retained callback arrays cannot mutate the
-                    // operator used by subsequent sweeps or the final result.
+                    int completed=first+length-1;
+                    bool final=done==total-1;
 #if AO_B10_BOUNDED
-                    if (mic)
-                    {
-                        // Detach(source) owns these four buffers. The callback,
-                        // archived windows and accepted epoch each have separate
-                        // copies. Observe the new rows before any factor reuse.
-                        Array.Copy(u.X,a.X,a.X.Length);
-                        Array.Copy(u.Z,a.Z,a.Z.Length);
-                        Array.Copy(u.Beta,a.Beta,a.Beta.Length);
-                        Array.Copy(u.Rhs,a.Rhs,a.Rhs.Length);
-                    }
+                    if (scopedUpdate!=null)
+                        scopedUpdate(new ScopedUpdate(completed,final,a.Pressure,a.X,a.Z,a.Beta,a.Rhs));
                     else
 #endif
                     {
-                        a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+                        // A callback receiving arrays may retain them. Never
+                        // install those arrays into the next operator.
+                        var u=new Update(a,completed,final);
+                        update?.Invoke(u);
+#if AO_B10_BOUNDED
+                        if (mic)
+                        {
+                            Array.Copy(u.X,a.X,a.X.Length);
+                            Array.Copy(u.Z,a.Z,a.Z.Length);
+                            Array.Copy(u.Beta,a.Beta,a.Beta.Length);
+                            Array.Copy(u.Rhs,a.Rhs,a.Rhs.Length);
+                        }
+                        else
+#endif
+                        {
+                            a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+                        }
                     }
                     if(fault==Fault.AfterUpdate)throw new InvalidOperationException("DynamicGuardedSolve: injected after update");
                     // Install a NEW owned map before observing a relaxation change.
                     // Never mutate an array belonging to an accepted epoch/lease.
-                    bool finalRelaxation=staged && u.IsFinal;
+                    bool finalRelaxation=staged && final;
                     if(finalRelaxation)
                     {
                         a.Omega=new float[a.Omega.Length];
@@ -707,7 +739,7 @@ namespace AtmosphereOverhaul.Simulation
                     if(finalRelaxation)allowed|=DynamicOperatorEpoch.Change.Relaxation;
                     Need((change & ~allowed)==0 &&
                         ((change & DynamicOperatorEpoch.Change.Relaxation)!=0)==finalRelaxation,"unsupported update domain");
-                    result.Transitions.Add(new Transition {CompletedSweeps=u.CompletedSweeps,IsFinal=u.IsFinal,
+                    result.Transitions.Add(new Transition {CompletedSweeps=completed,IsFinal=final,
                         BeforeEpoch=lease.Version,AfterEpoch=epoch.Current.Version,Change=change});
                     // Pressure and Y/F0/ports are unchanged here, so exact affine
                     // flow from the preceding solve remains valid. The next

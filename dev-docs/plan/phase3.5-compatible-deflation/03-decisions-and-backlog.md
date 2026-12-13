@@ -142,6 +142,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [277](phase-b-dynamic-topology/277-b10-save-publication.md) guards publication of an isolated checkpoint. Detached negative and live single-map positive evidence remain distinct. No adoption.
 
+[278](phase-b-dynamic-topology/278-b10-scoped-rows.md) tests a scoped row refresh on the isolated lead under 0099. No change to criteria or policy.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

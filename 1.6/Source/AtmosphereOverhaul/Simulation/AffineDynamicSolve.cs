@@ -169,7 +169,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false,
-            Action<float[],double[]> evaluatePortUnits=null)
+            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null)
         {
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
@@ -187,12 +187,12 @@ namespace AtmosphereOverhaul.Simulation
                 "unsupported passive candidate numerical policy");
             Need(!stagedNoCoarse || (allowNoCoarse && atmosphere.CoarseGroups==null && !allowOpenBlock && !allowJetBlock && skyComponents==null && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),"staged passive scope");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
-            Need(capture!=null && requireCurrent!=null && update!=null,"missing passive candidate owner");
+            Need(capture!=null && requireCurrent!=null && (update!=null || scopedUpdate!=null),"missing passive candidate owner");
             Need(evaluatePortUnits==null || interiorMic,"port-unit evaluator requires InteriorMic");
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate);
         }
 
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
@@ -201,8 +201,9 @@ namespace AtmosphereOverhaul.Simulation
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
-            Action<float[],double[]> evaluatePortUnits=null)
+            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null)
         {
+            Need(scopedUpdate==null || (interiorMic && update==null && !captureWindows),"scoped update conflict");
             Need(atmosphere!=null,"missing input");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
             Need(generation>0 && capture!=null && requireCurrent!=null && evaluateFull!=null,"missing preparation/evaluator");
@@ -287,9 +288,12 @@ namespace AtmosphereOverhaul.Simulation
             var topology=new DynamicOperatorEpoch.Topology {AirStamp=snapshot.AirStamp,
                 DuctPrepareSerial=generation,GrilleComponents=layout.Components,GrilleOpen=open};
             require();
-            var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
-                require();update?.Invoke(u);require();
-            },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy,captureWindows,stagedNoCoarse,immediate,captureImmediateInputs,poweredFloor,interiorMic);
+            Action<DynamicGuardedSolve.Update> detached=null;
+            DynamicGuardedSolve.ScopedStep scoped=null;
+            if(scopedUpdate==null) detached=u=>{ require();update?.Invoke(u);require(); };
+            else scoped=u=>{ require();scopedUpdate(u);require(); };
+            var result=DynamicGuardedSolve.RunAffine(source,topology,detached,
+                (p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy,captureWindows,stagedNoCoarse,immediate,captureImmediateInputs,poweredFloor,interiorMic,scoped);
             var fullFinal=evaluate(result.Final.Pressure,out _,terminal:true);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");

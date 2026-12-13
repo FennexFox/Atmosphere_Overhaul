@@ -558,6 +558,9 @@ namespace AtmosphereOverhaul.Simulation
             var u=new DynamicGuardedSolve.Update(a,4,false);u.X[6]=9;
             Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,null,null,null),"epoch mismatch");
             Check(chokeCalls==0 && rhs[6]==0,"mismatch mutated live fields");u.X[6]=0;
+            u.X[6]=-0.0f;
+            Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,null,null,null),"epoch mismatch");
+            Check(chokeCalls==0,"signed zero change reached choke");u.X[6]=0;
             int stage=0;
             var effective=AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,
                 ()=>{Check(stage++==0 && chokeCalls==0,"pre-choke order");},null,
@@ -582,7 +585,15 @@ namespace AtmosphereOverhaul.Simulation
             result.FullFlow[0]=3;Reject(()=>RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs),"terminal exact flow");
             result.FullFlow[0]=2;var exact=RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs);
             Check(exact[0]==2 && exact[1]==-2 && n.Evaluations==2 && !n.Recorded && dynamicPreparationReceipt==null,
-                "terminal comparison must not Record");AbandonDynamicPreparation();
+                "terminal comparison must not Record");
+            var savedX=FaceOpenX;
+            u=new DynamicGuardedSolve.Update(a,16,false);
+            try {
+                Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,(p,sweep)=>{},null,
+                    (update,next)=>FaceOpenX=new float[Size-1]),"updated affine row shape");
+                Check(u.X[6]==savedX[6],"short row copied a prefix");
+            } finally { FaceOpenX=savedX; }
+            AbandonDynamicPreparation();
         }
         private void LegacyNoop()
         {

@@ -413,24 +413,36 @@ internal static partial class Cases
         // Stages -1 through 5 keep the manufactured solution in the 4 Q Record envelope.
         TargetRhs(a,s,-1);
         a.FlowLimitQ=40;
-        var seed=(float[])a.Pressure.Clone();var seedRhs=(float[])a.Rhs.Clone();
-        var initialFlow=NativeFlows(s,seed);
-        int updates=0,fullCalls=0,portCalls=0;
+        float[][] InputRows() => new[]{a.Pressure,a.Mask,a.X,a.Z,a.Alpha,a.Beta,a.Pn,a.Rhs,a.Omega};
+        var seed=InputRows().Select(row=>(float[])row.Clone()).ToArray();
+        var seedGroups=a.CoarseGroups?.Select(row=>(int[])row.Clone()).ToArray();
+        var initialFlow=NativeFlows(s,seed[0]);
+        int updates=0,fullCalls=0,portCalls=0,observations=0;
         bool failUpdate=false,failFull=false,failClosed=false;
         void Unchanged()
         {
-            Check(seed.SequenceEqual(a.Pressure) && seedRhs.SequenceEqual(a.Rhs) &&
-                a.InitialFlow==null && initialFlow.SequenceEqual(NativeFlows(s,seed)),"bounded caller changed");
+            Check(InputRows().Zip(seed,(row,prior)=>row.SequenceEqual(prior)).All(same=>same) &&
+                (seedGroups==null ? a.CoarseGroups==null : a.CoarseGroups!=null && a.CoarseGroups.Length==seedGroups.Length &&
+                    a.CoarseGroups.Zip(seedGroups,(row,prior)=>row.SequenceEqual(prior)).All(same=>same)) &&
+                a.Ports==null && a.Y==null && a.F0==null && a.InitialFlow==null &&
+                initialFlow.SequenceEqual(NativeFlows(s,seed[0])),"bounded caller changed");
             prep.Require();
+        }
+        void ChangeRhs(int completedSweeps,bool isFinal,Span<float> rhs)
+        {
+            updates++;
+            Check(completedSweeps==(updates==6?23:4*updates) && isFinal==(updates==6),"bounded callback cadence");
+            TargetRhs(reference,s,updates-1);
+            Check(!rhs.SequenceEqual(reference.Rhs),"manufactured callback must change RHS");
+            reference.Rhs.AsSpan().CopyTo(rhs);
         }
         void Update(DynamicGuardedSolve.Update u)
         {
-            updates++;
-            Check(u.CompletedSweeps==(updates==6?23:4*updates) && u.IsFinal==(updates==6),"bounded callback cadence");
-            TargetRhs(reference,s,updates-1);
-            Array.Copy(reference.Rhs,u.Rhs,u.Rhs.Length);
+            ChangeRhs(u.CompletedSweeps,u.IsFinal,u.Rhs);
             if(failUpdate)throw new InvalidOperationException("bounded injected update failure");
         }
+        Response Capture() { observations++; return prep.Response; }
+        void RequireCurrent() { observations++; prep.Require(); }
         void EvaluateFull(float[] p,double[] f)
         {
             fullCalls++;
@@ -447,11 +459,12 @@ internal static partial class Cases
             prep.Evaluate(field,f);
             if(failClosed)f[2]=1d;
         }
+        var portEvaluator=powered?new Action<float[],double[]>(EvaluatePorts):null;
         AffineDynamicSolve.Result Run(bool poweredFloor=false) => AffineDynamicSolve.RunPassiveCandidate(a,
-            prep.Lease.Generation,()=>prep.Response,prep.Require,initialFlow,Update,EvaluateFull,
+            prep.Lease.Generation,Capture,RequireCurrent,initialFlow,Update,EvaluateFull,
             allowNoCoarse:!powered,poweredFloor:poweredFloor,interiorMic:true,
-            evaluatePortUnits:powered?new Action<float[],double[]>(EvaluatePorts):null);
-        void ResetCalls(){updates=fullCalls=portCalls=0;}
+            evaluatePortUnits:portEvaluator);
+        void ResetCalls(){updates=fullCalls=portCalls=observations=0;}
 
         var result=Run();var solve=result.Solve;
         Check(result.Generation==prep.Lease.Generation && solve.Schedule==DynamicGuardedSolve.InteriorSchedule &&
@@ -479,6 +492,76 @@ internal static partial class Cases
         Check(powered?fullCalls==1 && portCalls>0:fullCalls>1 && portCalls==0,"bounded independent full terminal evaluator");
         new AffineDynamicSolve.RecordPolicy(4d,true).RequireLimit(result.FullFlow,s.FPerQ);
         Unchanged();
+
+        var detachedCalls=(fullCalls,portCalls);
+        int failScopedAt=0;
+        void ScopedUpdate(DynamicGuardedSolve.ScopedUpdate u)
+        {
+            Check(u.Pressure.SequenceEqual(solve.Windows[updates].Solve.Pressure) &&
+                u.X.SequenceEqual(a.X) && u.Z.SequenceEqual(a.Z) && u.Beta.SequenceEqual(a.Beta),
+                "scoped callback sees the detached window and represented coefficients");
+            ChangeRhs(u.CompletedSweeps,u.IsFinal,u.Rhs);
+            if(updates!=failScopedAt)return;
+            u.X[6]+=.25f;
+            u.Z[6]+=.25f;
+            u.Beta[6]+=.25f;
+            throw new InvalidOperationException("bounded injected scoped update failure");
+        }
+        AffineDynamicSolve.Result RunScoped(Action<DynamicGuardedSolve.Update> update=null) =>
+            AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,Capture,RequireCurrent,initialFlow,
+                update,EvaluateFull,allowNoCoarse:!powered,interiorMic:true,evaluatePortUnits:portEvaluator,scopedUpdate:ScopedUpdate);
+
+        ResetCalls();
+        var scoped=RunScoped();var scopedSolve=scoped.Solve;
+        Check(updates==6 && detachedCalls==(fullCalls,portCalls) && scoped.Generation==result.Generation &&
+            scopedSolve.Schedule==solve.Schedule && scopedSolve.Final.Sweeps==solve.Final.Sweeps &&
+            scopedSolve.FinalEpoch==solve.FinalEpoch && scopedSolve.Final.Pressure.SequenceEqual(solve.Final.Pressure) &&
+            scopedSolve.Final.Rhs.SequenceEqual(solve.Final.Rhs) && scoped.PortUnits.SequenceEqual(result.PortUnits) &&
+            scoped.FullFlow.SequenceEqual(result.FullFlow),"scoped terminal and evaluator equivalence");
+        Check((scopedSolve.FactorBuilds,scopedSolve.BoundedBuilds,scopedSolve.BoundedRows,scopedSolve.BoundedNonzeros,
+            scopedSolve.BoundedWork,scopedSolve.MicRows,scopedSolve.MicSteps,scopedSolve.MicCapped,scopedSolve.MicReuses,
+            scopedSolve.TriangularVisits,scopedSolve.LiftVisits)==
+            (solve.FactorBuilds,solve.BoundedBuilds,solve.BoundedRows,solve.BoundedNonzeros,solve.BoundedWork,
+            solve.MicRows,solve.MicSteps,solve.MicCapped,solve.MicReuses,solve.TriangularVisits,solve.LiftVisits),"scoped work equivalence");
+        Check(scopedSolve.Windows.Count==solve.Windows.Count && scopedSolve.Transitions.Count==solve.Transitions.Count,
+            "scoped window and transition coverage");
+        for(int i=0;i<solve.Transitions.Count;i++)
+        {
+            var before=solve.Transitions[i];var after=scopedSolve.Transitions[i];
+            Check(after.Change==DynamicOperatorEpoch.Change.Rhs && before.Change==after.Change &&
+                after.AfterEpoch==after.BeforeEpoch+1 &&
+                (after.CompletedSweeps,after.IsFinal,after.BeforeEpoch,after.AfterEpoch)==
+                (before.CompletedSweeps,before.IsFinal,before.BeforeEpoch,before.AfterEpoch),"scoped RHS epoch transition");
+        }
+        for(int i=0;i<solve.Windows.Count;i++)
+        {
+            var before=solve.Windows[i];var after=scopedSolve.Windows[i];
+            Check((after.FirstSweep,after.LastSweep,after.Epoch,after.FactorEpoch,after.FactorBuilds)==
+                (before.FirstSweep,before.LastSweep,before.Epoch,before.FactorEpoch,before.FactorBuilds) &&
+                after.Solve.Pressure.SequenceEqual(before.Solve.Pressure) && after.Solve.Flow.SequenceEqual(before.Solve.Flow) &&
+                after.CapturedInput==null && after.Solve.Cells==null && after.Solve.Frames.Count==before.Solve.Frames.Count,
+                "scoped epoch window equivalence");
+            for(int j=0;j<before.Solve.Frames.Count;j++)
+            {
+                var previous=before.Solve.Frames[j];var current=after.Solve.Frames[j];
+                Check(current.EnergyUpper==previous.EnergyUpper && current.MaxPressurePa==previous.MaxPressurePa &&
+                    current.MaxFlowQ==previous.MaxFlowQ && current.Flow.SequenceEqual(previous.Flow) &&
+                    current.Before==null && current.After==null && current.CoarseRows==null,"scoped frame equivalence");
+            }
+        }
+        Unchanged();
+
+        ResetCalls();
+        Reject(()=>RunScoped(Update),"scoped update conflict");
+        Check(updates==0 && observations==0 && fullCalls==0 && portCalls==0,"conflicting callbacks observed the solve");
+        Unchanged();
+
+        ResetCalls();
+        failScopedAt=3;
+        Reject(()=>RunScoped(),"bounded injected scoped update failure");
+        Check(updates==3 && observations>0 && (powered ? portCalls : fullCalls)>0,"scoped failure did not follow earlier windows");
+        Unchanged();
+        ResetCalls();
 
         if(powered)
         {
@@ -553,7 +636,7 @@ internal static partial class Cases
         SkewCases();
 #if AO_B10_BOUNDED
         BoundedDispatch(false);BoundedDispatch(true);
-        Console.WriteLine("B10 bounded trace-free passive and powered dispatch PASS");
+        Console.WriteLine("B10 bounded trace-free passive and powered dispatch, scoped equivalence and rejection PASS");
 #endif
     }
 }

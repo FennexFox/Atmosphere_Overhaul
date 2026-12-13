@@ -32,6 +32,9 @@ internal static class InteriorChecks
         }
         Rounding();
         RuntimeSchedule();
+#if AO_B10_BOUNDED
+        ScopedSchedule();
+#endif
         ResidualReuse();
         Console.WriteLine("Interior checks passed");
         return 0;
@@ -100,6 +103,52 @@ internal static class InteriorChecks
         Reject(() => DynamicGuardedSolve.RunAffine(a,t,_ => {},(p,f) => {},immediate:true,interiorMic:true),
             "interior schedule scope");
     }
+
+#if AO_B10_BOUNDED
+    private static void ScopedSchedule()
+    {
+        var a = Fixture(250,250,portOnly:true);
+        a.Sweeps = 24;
+        for (int x=1;x<=8;x++) a.Beta[250+x]=0;
+        var t = new DynamicOperatorEpoch.Topology { AirStamp=1, DuctPrepareSerial=1,
+            GrilleComponents=new[]{0,0,0}, GrilleOpen=new[]{true,true,true} };
+        var edges = (float[])a.X.Clone();
+        void Change(DynamicGuardedSolve.ScopedUpdate u) => u.X[251]+=.002f;
+        DynamicGuardedSolve.Result Run(bool scoped,out long bytes,
+            DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None)
+        {
+            long start=GC.GetAllocatedBytesForCurrentThread();
+            try
+            {
+                var result=DynamicGuardedSolve.RunAffine(a,t,scoped?null:u=>Change(u.Rows),
+                    (p,f)=>Flow(a,p).CopyTo(f,0),fault,interiorMic:true,scopedUpdate:scoped?Change:null);
+                bytes=GC.GetAllocatedBytesForCurrentThread()-start;
+                return result;
+            }
+            finally { Need(a.X.SequenceEqual(edges),"scoped face write escaped"); }
+        }
+        Run(true,out _); Run(false,out _);
+        var old=Run(false,out long before);
+        var next=Run(true,out long after);
+        Need(next.FactorBuilds==7 && next.FinalEpoch==7 && old.Final.X.SequenceEqual(next.Final.X) &&
+            old.BoundedWork==next.BoundedWork && next.Windows.Count==7,"scoped face rebuilds");
+        for(int i=0;i<7;i++)
+        {
+            var x=old.Windows[i].Solve; var y=next.Windows[i].Solve;
+            Need(x.Pressure.SequenceEqual(y.Pressure) && x.Flow.SequenceEqual(y.Flow) &&
+                x.InitialResidual.SequenceEqual(y.InitialResidual) && x.FinalResidual.SequenceEqual(y.FinalResidual) &&
+                x.Frames.Select(f=>f.EnergyUpper).SequenceEqual(y.Frames.Select(f=>f.EnergyUpper)),
+                "scoped face window");
+        }
+        Console.WriteLine($"Changing face, 250x250, detached {before}, scoped {after} bytes");
+        // Whole solves also allocate runtime bookkeeping. Report the net change
+        // separately from the exact 30 skipped array payloads.
+        Need(after<before,"scoped row allocation regression");
+        Reject(()=>Run(true,out _,DynamicGuardedSolve.Fault.AfterUpdate),"injected after update");
+        Reject(()=>Run(true,out _,DynamicGuardedSolve.Fault.AfterWindow),"injected after window");
+        Reject(()=>Run(true,out _,DynamicGuardedSolve.Fault.BeforeReturn),"injected before return");
+    }
+#endif
 
     private static void ResidualReuse()
     {

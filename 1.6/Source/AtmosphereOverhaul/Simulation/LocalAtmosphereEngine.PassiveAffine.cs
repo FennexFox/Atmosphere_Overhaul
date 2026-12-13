@@ -271,19 +271,28 @@ namespace AtmosphereOverhaul.Simulation
 #else
             const bool interiorMic=false;
 #endif
-            var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
-                initialFlow,u=>{
-                    beginEpoch?.Invoke();
-                    effectiveRhs=AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs,h,dt,toSolver,k,beforeChoke,null,
-                        p=>{ support(); return sourceRhs==null?rhs:sourceRhs(p); },beforeCopy);
-                    endEpoch?.Invoke();
+            Action<DynamicGuardedSolve.Update> detached=null;
+            DynamicGuardedSolve.ScopedStep scoped=null;
+            void Advance(DynamicGuardedSolve.ScopedUpdate rows,DynamicGuardedSolve.Update snapshot)
+            {
+                beginEpoch?.Invoke();
+                effectiveRhs=AdvancePreparedAffineRows(rows,beta,rhs,effectiveRhs,h,dt,toSolver,k,beforeChoke,null,
+                    p=>{ support(); return sourceRhs==null?rhs:sourceRhs(p); },snapshot,beforeCopy);
+                endEpoch?.Invoke();
 #if AO_B10_GMRES
-                    // Actual sweep one follows the first GMRES correction.
-                    if(immediateTrace?.ImmediateFault=="AfterUpdate" && u.CompletedSweeps==1)
-                        throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
+                // Actual sweep one follows the first GMRES correction.
+                if(immediateTrace?.ImmediateFault=="AfterUpdate" && rows.CompletedSweeps==1)
+                    throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
 #endif
-                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
-                    poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits);
+            }
+#if AO_B10_BOUNDED
+            if(bounded && !captureWindows && beforeCopy==null) scoped=rows=>Advance(rows,null);
+            else
+#endif
+                detached=u=>Advance(u.Rows,u);
+            var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
+                initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
+                    poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scoped);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }

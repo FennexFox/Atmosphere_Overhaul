@@ -101,8 +101,8 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertEqual(pos, sorted(pos))
         update = bridge.split('private float[] AdvancePreparedAffineEpoch(', 1)[1].split('private double[] RequirePreparedAffineTerminal(', 1)[0]
         ordered = ('live/scratch epoch mismatch', 'DynamicRequireUpdateState(', 'beforeChoke?.Invoke()',
-                   'u.CopyPressure()', 'DynamicApplyChoke(', 'afterChoke(updatePressure)', 'beforeCopy?.Invoke(',
-                   'Array.Copy(FaceOpenX,', 'Array.Copy(nextRhs,u.Rhs,Size)')
+                   'rows.Pressure.ToArray()', 'DynamicApplyChoke(', 'afterChoke(updatePressure)', 'beforeCopy?.Invoke(',
+                   'updated affine row shape', 'FaceOpenX.AsSpan().CopyTo(rows.X)', 'nextRhs.AsSpan().CopyTo(rows.Rhs)')
         pos = [update.index(token) for token in ordered]
         self.assertEqual(pos, sorted(pos))
         self.assertNotIn('DynamicApplyChoke(', adapter)
@@ -130,7 +130,10 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertIn('ClassifyAtmosphericSupports(', passive)
         self.assertIn('AffineDynamicSolve.BuildJointAggregateBasis(', passive)
         self.assertIn('RequireDynamicPreparation(net);', passive)
-        self.assertIn('AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs', passive)
+        self.assertIn('AdvancePreparedAffineRows(rows,beta,rhs,effectiveRhs', passive)
+        self.assertIn('bounded && !captureWindows && beforeCopy==null', passive)
+        self.assertIn('detached=u=>Advance(u.Rows,u)', passive)
+        self.assertIn('scoped=rows=>Advance(rows,null)', passive)
         self.assertIn('support(); return sourceRhs==null?rhs:sourceRhs(p);', passive)
         entry = core.split('internal static Result RunPassiveCandidate(', 1)[1].split('internal static Result Run(', 1)[0]
         self.assertIn('requirePassive:true', entry)

@@ -18,6 +18,10 @@ namespace AtmosphereOverhaul.Simulation
                 DiscardPortStoreFloorTrial=discardStoreFloor};
         }
 
+        private static bool SameAffineRow(ReadOnlySpan<float> row,float[] live) =>
+            live!=null && System.Runtime.InteropServices.MemoryMarshal.AsBytes(row).SequenceEqual(
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<float>)live));
+
         // One Native coefficient transition. The normal path uses the existing
         // choke law; a bounded projection witness may wrap that same law with
         // its proof writer. Source/support hooks run after choke and before
@@ -27,19 +31,30 @@ namespace AtmosphereOverhaul.Simulation
             float[] beta,float[] rhs,float[] effectiveRhs,float h,float dt,float toSolver,float k,
             Action beforeChoke,Action<float[],int> projectionChoke,
             Func<float[],float[]> afterChoke,Action<DynamicGuardedSolve.Update,float[]> beforeCopy)
+            => AdvancePreparedAffineRows(u.Rows,beta,rhs,effectiveRhs,h,dt,toSolver,k,beforeChoke,projectionChoke,
+                afterChoke,u,beforeCopy);
+
+        private float[] AdvancePreparedAffineRows(DynamicGuardedSolve.ScopedUpdate rows,
+            float[] beta,float[] rhs,float[] effectiveRhs,float h,float dt,float toSolver,float k,
+            Action beforeChoke,Action<float[],int> projectionChoke,Func<float[],float[]> afterChoke,
+            DynamicGuardedSolve.Update detached=null,Action<DynamicGuardedSolve.Update,float[]> beforeCopy=null)
         {
-            PreparationNeed(GuardedSame(u.X,FaceOpenX)&&GuardedSame(u.Z,FaceOpenZ)
-                &&GuardedSame(u.Beta,beta)&&GuardedSame(u.Rhs,effectiveRhs),"live/scratch epoch mismatch");
+            PreparationNeed(SameAffineRow(rows.X,FaceOpenX)&&SameAffineRow(rows.Z,FaceOpenZ)
+                &&SameAffineRow(rows.Beta,beta)&&SameAffineRow(rows.Rhs,effectiveRhs),"live/scratch epoch mismatch");
             DynamicRequireUpdateState(beta,chokeCandidateStamp);
             beforeChoke?.Invoke();
-            var updatePressure=u.CopyPressure();
-            if(projectionChoke!=null) projectionChoke(updatePressure,u.CompletedSweeps);
+            // The choke and source callbacks still get their own mutable pressure.
+            var updatePressure=rows.Pressure.ToArray();
+            if(projectionChoke!=null) projectionChoke(updatePressure,rows.CompletedSweeps);
             else DynamicApplyChoke(updatePressure,beta,rhs,h,dt,toSolver,k,_=>{});
             var nextRhs=afterChoke==null?rhs:afterChoke(updatePressure);
             PreparationNeed(nextRhs!=null && nextRhs.Length==Size,"invalid updated affine RHS");
-            beforeCopy?.Invoke(u,nextRhs);
-            Array.Copy(FaceOpenX,u.X,Size); Array.Copy(FaceOpenZ,u.Z,Size);
-            Array.Copy(beta,u.Beta,Size); Array.Copy(nextRhs,u.Rhs,Size);
+            beforeCopy?.Invoke(detached,nextRhs);
+            PreparationNeed(FaceOpenX?.Length==Size && FaceOpenZ?.Length==Size && beta?.Length==Size &&
+                nextRhs.Length==Size && rows.Pressure.Length==Size && rows.X.Length==Size &&
+                rows.Z.Length==Size && rows.Beta.Length==Size && rows.Rhs.Length==Size,"updated affine row shape");
+            FaceOpenX.AsSpan().CopyTo(rows.X); FaceOpenZ.AsSpan().CopyTo(rows.Z);
+            beta.AsSpan().CopyTo(rows.Beta); nextRhs.AsSpan().CopyTo(rows.Rhs);
             return nextRhs;
         }
 
@@ -51,11 +66,11 @@ namespace AtmosphereOverhaul.Simulation
             long serial,DynamicStateCheckpoint pressureBefore,float[] beta,float[] effectiveRhs)
         {
             var final=result.Solve.Final;
-            PreparationNeed(result.Generation==serial && pressureBefore.Matches() && GuardedSame(final.X,FaceOpenX)
-                && GuardedSame(final.Z,FaceOpenZ)&&GuardedSame(final.Beta,beta)&&GuardedSame(final.Rhs,effectiveRhs),
+            PreparationNeed(result.Generation==serial && pressureBefore.Matches() && SameAffineRow(final.X,FaceOpenX)
+                && SameAffineRow(final.Z,FaceOpenZ)&&SameAffineRow(final.Beta,beta)&&SameAffineRow(final.Rhs,effectiveRhs),
                 "terminal represented state");
             var exact=new double[net.Grilles.Length]; net.EvaluateFlows(final.Pressure,exact,null);
-            PreparationNeed(GuardedSame(exact,result.FullFlow),"terminal exact flow");
+            PreparationNeed(DynamicStateCheckpoint.Equal(exact,result.FullFlow),"terminal exact flow");
             return exact;
         }
     }
