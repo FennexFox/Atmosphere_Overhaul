@@ -437,7 +437,7 @@ namespace AtmosphereOverhaul.RimWorld
             // succeed. Do not hold GasLock during filesystem I/O.
             if (!b07bAuditCycle && !engine.B04HasPendingTransport)
             {
-                lock (net.GasLock) net.PendingGas.Add(record);
+                PublishDuctStep(net,record);
                 return;
             }
             RegressionEvidencePublication.PublishQueuedStep(
@@ -446,8 +446,20 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bAuditEnqueue(record);
                     engine.B04CaptureQueuedTransport(net, substeps);
                 },
-                () => { lock (net.GasLock) net.PendingGas.Add(record); },
+                () => PublishDuctStep(net,record),
                 () => engine.B04RetireQueuedTransport(net));
+        }
+
+        private void PublishDuctStep(DuctNetwork net,DuctGasStep record)
+        {
+#if AO_B10_BOUNDED
+            if (boundedDuctCycle!=null)
+            {
+                boundedDuctCycle.Enqueue(net,record);
+                return;
+            }
+#endif
+            lock (net.GasLock) net.PendingGas.Add(record);
         }
 
         private void CompleteDuctsMainThread()

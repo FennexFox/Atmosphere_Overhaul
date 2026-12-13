@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0130 passive R02 verified**
+**2026-12-14 · Phase B open · B10-0131 owned queue**
 
 ## Current decision
 
-**Can an isolated bounded map select and own each ordinary cycle without a regression decision?**
-[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) passed B2 and B
-including 700 port joins. Only the latter used a regression-only
-entry projection. Ordinary admission must remain WorkingOnly.
+**Can the isolated map issue an ordinary cycle from live devices?**
+[260](phase-b-dynamic-topology/260-b10-bounded-map.md) adds an owned
+Finish and drain check independent of the regression assertion. No
+Native credit yet. [259](phase-b-dynamic-topology/259-b10-bounded-r02.md)
+retains the isolated three-room seed authority.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace the pre-source selector, ownership and containment from
-   registry through synchronization. Check inactive and excluded
-   layouts before a trace-free isolated trial. No new launches on 259.
+3. Bind a default-off owner to a settled graph. Validate inactive
+   and excluded layouts and prepared support independently from
+   observers. Verify the ordinary Finish join with the changed issuer.
 
 ## Gate snapshot
 

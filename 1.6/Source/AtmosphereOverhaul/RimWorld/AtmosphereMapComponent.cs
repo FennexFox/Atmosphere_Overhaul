@@ -27,6 +27,9 @@ namespace AtmosphereOverhaul.RimWorld
         private Exception patchSimulationException;
         // Main-thread latch. No rollback, automatic resume, or save recovery.
         private Exception ordinaryCycleFailure;
+#if AO_B10_BOUNDED
+        private BoundedDuctCycle boundedDuctCycle;
+#endif
         private bool OrdinaryScheduler => (regressionOwner == null || B10OrdinaryFaultOwned) && !b03bLiveOwned
             && !b03bLiveQuarantined && !b07bPaced && !b07bQuarantined;
         private bool coarseSimulationPending;
@@ -755,6 +758,16 @@ namespace AtmosphereOverhaul.RimWorld
                             return;
                         }
                     }
+#if AO_B10_BOUNDED
+                    if (boundedDuctCycle!=null)
+                        throw new InvalidOperationException("Uncollected bounded transport at launch.");
+                    if (affineDispatch?.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior)
+                    {
+                        if (!OrdinaryScheduler || gasManager.Ducts!=ductNetwork || map.gasGrid==null)
+                            throw new InvalidOperationException("Bounded transport receiver unavailable.");
+                        boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
+                    }
+#endif
                     // Subscribers can change the graph or commands. Validate again before draining inputs.
                     RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
                     if (affineDispatch?.IndependentPassive==true)
@@ -762,6 +775,11 @@ namespace AtmosphereOverhaul.RimWorld
                         engine.ValidateAffineDispatch(affineDispatch);
                         if (!MatchesIndependentGraph(affineDispatch))
                             throw new InvalidOperationException("Independent commands changed before source consumption.");
+#if AO_B10_BOUNDED
+                        if (boundedDuctCycle!=null && (ductNetwork!=gasManager.Ducts ||
+                            gasManager.HasPendingDuctGas || map.gasGrid==null))
+                            throw new InvalidOperationException("Bounded transport receiver changed before source consumption.");
+#endif
                     }
                     if (inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
                         || AssessAffineTopology(true,true,false,false,false,false,null).Reason!=AffineCycleAdmission.TopologyReason.NoCoupling))
@@ -3131,6 +3149,10 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Error("[AtmosphereOverhaul] Local atmosphere simulation failed: " + simulationException);
             }
 
+#if AO_B10_BOUNDED
+            boundedDuctCycle?.RequireQueued(ductNetwork,gasManager.Ducts,
+                OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null);
+#endif
             PruneApiRegions();
             lock (engineLock)
             {
@@ -3153,6 +3175,9 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
             CompleteDuctsMainThread();
+#if AO_B10_BOUNDED
+            boundedDuctCycle?.Complete(ductNetwork,gasManager.Ducts);
+#endif
             if (OrdinaryScheduler && gasManager.HasPendingDuctGas)
                 throw new InvalidOperationException("Ordinary duct drain did not consume pending queue.");
             if ((b07bPaced && b10CycleFault == "AfterDrain")
@@ -3173,6 +3198,9 @@ namespace AtmosphereOverhaul.RimWorld
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;
+#if AO_B10_BOUNDED
+            boundedDuctCycle=null;
+#endif
             simulationTask = null;
             simulationException = null;
             SetOverlayDrawersDirty();

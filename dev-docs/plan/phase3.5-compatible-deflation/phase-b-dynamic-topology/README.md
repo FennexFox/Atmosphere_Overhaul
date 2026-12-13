@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the isolated map own dispatch and completed transport? | [260](260-b10-bounded-map.md) | Active queue receipt and ordinary map selection. |
 | Can bounded R02 retain passive membership and Record? | [259](259-b10-bounded-r02.md) | Frozen preflight and ordinary B2 replay. |
 | Can strict bounded R10 pass the prior nominal rejection? | [258](258-b10-bounded-r10.md) | Matched 200 Pa C v1, closed support and unrelated rooms. |
 | Can a live map worker publish while paused? | [257](257-b10-paused-collection.md) | Single-map collection, drain, recheck and resumption. |

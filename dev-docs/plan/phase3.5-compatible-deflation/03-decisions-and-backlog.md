@@ -106,6 +106,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [259](phase-b-dynamic-topology/259-b10-bounded-r02.md) checks the changed worker on pinned passive R02 under 0099. Retain the failed three-room WorkingOnly control and confine first-entry permission to a separately qualified detached regression.
 
+[260](phase-b-dynamic-topology/260-b10-bounded-map.md) separates map selection and transport ownership from regression observers under 0099. Isolated opt-in only, no default or save change.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
