@@ -170,6 +170,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [291](phase-b-dynamic-topology/291-b10-map-mic.md) retains preselected MIC on factor-bound geometry under the unchanged support budget.
 
+[292](phase-b-dynamic-topology/292-b10-independent-forcing.md) bounds two isolated held Normal clients to check disjoint forcing and integration of the map drain journal. No scheduling or save change adopted.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

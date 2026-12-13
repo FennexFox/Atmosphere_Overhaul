@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using AtmosphereOverhaul.Debugging;
 using AtmosphereOverhaul.Simulation;
@@ -309,10 +310,12 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (B10BathroomWitness && stage != "afterOddity" && stage != "afterThermal" &&
                 stage != "afterWallSource" && stage != "rhs" && stage != "afterProjection") return;
-            var rows = new StringBuilder();
+            var primary = new StringBuilder();
+            var disjoint = B10BathroomWitness && b07bAuditRegions.Length == 2 ? new StringBuilder() : null;
             for (int r = 0; r < b07bAuditRegions.Length; r++)
                 foreach (int i in b07bAuditRegions[r])
                 {
+                    var rows = r == 1 && disjoint != null ? disjoint : primary;
                     float a = aux0 == null ? 0f : aux0(i), b = aux1 == null ? 0f : aux1(i);
                     float d = divergence[i], v = pending == null ? 0f : pending[i];
                     float h = heat == null ? 0f : heat[i], mask = engine.ObstacleMask[i];
@@ -323,7 +326,7 @@ namespace AtmosphereOverhaul.RimWorld
                     rows.AppendFormat(CultureInfo.InvariantCulture,
                         "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}",
                         b07bSynced + 1, b07bLaunchTick, stage, b10JetStageCycle && r == 1 ? "exhaustPath" :
-                            b10JetStageCycle && r == 2 ? "exteriorGrille" : B10BathroomWitness ? "bathroom" : B07bAuditRegionNames[r], i,
+                            b10JetStageCycle && r == 2 ? "exteriorGrille" : B10BathroomWitness ? (r == 0 ? "bathroom" : "disjoint") : B07bAuditRegionNames[r], i,
                         mask, d, v, h, t, m, p, a, b, aux2);
                     if (b10JetStageCycle)
                     {
@@ -333,7 +336,9 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     rows.Append('\n');
                 }
-            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10JetStageCycle ? "b10-jet-source-stages.csv" : "b10-source-stages.csv"), rows.ToString());
+            File.AppendAllText(Path.Combine(b07bPacingDirectory, b10JetStageCycle ? "b10-jet-source-stages.csv" : "b10-source-stages.csv"), primary.ToString());
+            if (disjoint != null)
+                File.AppendAllText(Path.Combine(b07bPacingDirectory, "b10-disjoint-stages.csv"), disjoint.ToString());
         }
         private void B07bAuditEnqueue(DuctGasStep step)
         {
@@ -684,8 +689,15 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                     b07bAuditRegions=new[] { B07bAuditIndices(autoFixture.Bathroom) };
                     B07bNeed(b07bAuditRegions[0].Length==autoFixture.Bathroom.Count, "powered bathroom support");
-                    File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),
-                        "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n");
+                    const string sourceHeader = "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2\n";
+                    File.WriteAllText(Path.Combine(directory,"b10-source-stages.csv"),sourceHeader);
+                    if (coast && independent && mapOwner=="EndpointFan" && B07bRequest("B10_MIC_INTERVAL")=="1")
+                    {
+                        var room = B07bAuditIndices(autoFixture.DisjointRoom);
+                        B07bNeed(room.Length==24 && !room.Intersect(b07bAuditRegions[0]).Any(), "independent sealed room");
+                        b07bAuditRegions = new[] { b07bAuditRegions[0], room };
+                        File.WriteAllText(Path.Combine(directory,"b10-disjoint-stages.csv"),sourceHeader);
+                    }
                     File.WriteAllText(Path.Combine(directory,"b10-powered-cycles.csv"),
                         "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
                 }

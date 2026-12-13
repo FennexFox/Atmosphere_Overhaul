@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0181 mapped MIC verified**
+**2026-12-14 · Phase B open · B10-0182 independent forcing**
 
 ## Current decision
 
-**What causes the continuing pressure drop in the unconnected v5
-room?** [278](phase-b-dynamic-topology/278-b10-scoped-rows.md)
-retained a diagnostic excursion. [290](phase-b-dynamic-topology/290-b10-drain-journal.md)
-changed the map collector and [291](phase-b-dynamic-topology/291-b10-map-mic.md)
-checked the large-support route.
+**Can the unrelated v5 pressure excursion be accounted for at
+the stored cells with the protected map collector?**
+[292](phase-b-dynamic-topology/292-b10-independent-forcing.md)
+bounds the missing source and two-layout checks.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check archived sealed rows, then collect missing disjoint forcing
-   alongside the bathroom if material. Verify the journal on both
-   layouts before crediting gameplay evidence. No policy adoption.
+3. Inspect held EndpointFan first. Stop on any ledger, runtime or
+   numerical discrepancy before the dependent elapsed vent arm.
+   Report actual delays separately. Preserve owner reservations.
 
 ## Gate snapshot
 

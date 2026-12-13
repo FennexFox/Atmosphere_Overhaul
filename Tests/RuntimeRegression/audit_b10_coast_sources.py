@@ -1,4 +1,4 @@
-"""Account for the sealed bathroom's recorded sources in a 150-cycle BIndependent run."""
+"""Account for a sealed room's recorded sources in a 150-cycle BIndependent run."""
 
 import argparse
 from collections import defaultdict
@@ -17,35 +17,48 @@ from review_observation_checks import TRAJECTORY, need, port_cells, samples
 
 STAGES = ("afterOddity", "afterThermal", "afterWallSource", "rhs", "afterProjection")
 FIELDS = ("mask", "divergence", "pendingThermal", "thermalStep", "tempC", "vapor", "gaugePa", "aux0", "aux1", "aux2")
+SOURCE_FILES = {"bathroom": "b10-source-stages.csv", "disjoint": "b10-disjoint-stages.csv"}
+SOURCE_HEADER = ("cycle", "launchTick", "stage", "region", "cell", *FIELDS)
 
 
-def bathroom_stages(result, clocks, cells):
+def region_stages(result, clocks, cells, *, region):
     captured = defaultdict(dict)
-    for row in rows(result / "b10-source-stages.csv"):
+    path = result / SOURCE_FILES[region]
+    need(path.is_file(), f"missing {region} source stages")
+    for row in rows(path):
+        if region == "disjoint":
+            need(tuple(row) == SOURCE_HEADER and all(value is not None for value in row.values()),
+                 "disjoint source stages header or row width")
         cycle, cell, stage = int(row["cycle"]), int(row["cell"]), row["stage"]
-        need(row["region"] == "bathroom" and 1 <= cycle <= CYCLES and cell in cells
-             and int(row["launchTick"]) == clocks[cycle-1].launch_tick, "bathroom source row identity")
+        need(row["region"] == region and 1 <= cycle <= CYCLES and cell in cells
+             and int(row["launchTick"]) == clocks[cycle-1].launch_tick, f"{region} source row identity")
         record = captured[cycle, cell]
-        need(len(record) < len(STAGES) and stage == STAGES[len(record)], "bathroom stage order")
+        need(len(record) < len(STAGES) and stage == STAGES[len(record)], f"{region} stage order")
         record[stage] = {key: f32(row[key]) for key in FIELDS}
-        need(all(map(math.isfinite, record[stage].values())) and record[stage]["mask"] == 1, "bathroom stage values")
+        need(all(map(math.isfinite, record[stage].values())) and record[stage]["mask"] == 1, f"{region} stage values")
     need(len(captured) == CYCLES * len(cells) and all(len(record) == len(STAGES) for record in captured.values()),
-         "bathroom source stage coverage")
+         f"{region} source stage coverage")
     return captured
 
 
-def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, battery=False):
+def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, battery=False, region="bathroom"):
     selected = BATTERY_SELECTED if battery else SELECTED
     expected = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in selected}
-    need({path.name for path in result.glob("b10-direct-terminal-*.json")} == expected, "bathroom terminal coverage")
+    need({path.name for path in result.glob("b10-direct-terminal-*.json")} == expected, f"{region} terminal coverage")
     stencil = None
     proof = {}
     for i in selected:
         direct = obj(result / f"b10-direct-terminal-{i:04d}.json")
-        need(direct["numericalSchedule"] == BOUNDED_SCHEDULE, "bathroom terminal schedule")
+        need(direct["numericalSchedule"] == BOUNDED_SCHEDULE, f"{region} terminal schedule")
         checked = terminal(direct, work[i-1], fixture, grille_open(i, battery=battery), by_flow)
-        index = [set(group) for group in direct["coarseGroups"]].index(set(cells))
-        balance = sealed_balance(direct, checked["projectedCoarseGroups"][index], set(cells), index)
+        reference = checked["independentReference"]["regions"].get(region)
+        need(reference is not None, f"missing {region} independent reference")
+        if region == "disjoint":
+            balance = checked["groups"]["disjointBalance"]
+            need(reference.get("cells") == len(cells), "missing disjoint reference cells")
+        else:
+            index = [set(group) for group in direct["coarseGroups"]].index(set(cells))
+            balance = sealed_balance(direct, checked["projectedCoarseGroups"][index], set(cells), index)
         pa, w = direct["paPerUnit"], direct["width"]
         current = {c: (direct["alpha"][c], direct["x"][c-1], direct["x"][c], direct["z"][c-w], direct["z"][c])
                    for c in cells}
@@ -58,19 +71,22 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, batter
             pressure = direct["pressure"][c] * pa
             after = stages["afterProjection"]["gaugePa"]
             need(stages["rhs"]["aux0"] == direct["rhs"][c] and f32(pressure) == after,
-                 "bathroom terminal RHS and stored pressure")
+                 f"{region} terminal RHS and stored pressure")
             conversion.append((direct["pn"][c] * pa - stages["rhs"]["gaugePa"]) + (after - pressure))
-        proof[i] = dict(balance, gaugeConversionPa=math.fsum(conversion) / len(cells),
-                        reference=checked["independentReference"]["regions"]["bathroom"])
+        proof[i] = dict(balance, gaugeConversionPa=math.fsum(conversion) / len(cells), reference=reference)
     return stencil, proof
 
 
-def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoint=False):
+    need(not disjoint or (map_owner and interval_gate and not battery),
+         "disjoint source audit requires --map-owner and --interval-gate without --battery")
     need(not battery or (map_owner and interval_gate), "battery source audit requires --map-owner and --interval-gate")
+    region = "disjoint" if disjoint else "bathroom"
+    seed_pressure = 0. if disjoint else -100.
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
     fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
-    cells = sorted(fixture.regions["bathroom"])
+    cells = sorted(fixture.regions[region])
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner)
     if interval_gate:
@@ -82,12 +98,12 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
             frames = parse_frames(stream)
         powered_clocks(clocks, rows(result / "b10-powered-cycles.csv"), work, frames[0].frequency)
     ticks = [run["armTick"], *(clock.sync_tick for clock in clocks)]
-    trajectory = [row for row in rows(result / "trajectory.csv") if row["region"] == "bathroom"]
-    need(samples(trajectory, CYCLES, "region", ("bathroom",), TRAJECTORY) == ticks
+    trajectory = [row for row in rows(result / "trajectory.csv") if row["region"] == region]
+    need(samples(trajectory, CYCLES, "region", (region,), TRAJECTORY) == ticks
          and [int(row["cycle"]) for row in trajectory] == list(range(CYCLES + 1))
-         and all(int(row["cells"]) == len(cells) for row in trajectory), "bathroom synchronized trajectory")
-    need(all(float(trajectory[0][key]) == -100 for key in TRAJECTORY[:3])
-         and all(float(trajectory[0][key]) == 21 for key in TRAJECTORY[3:5]), "bathroom seed pressure and temperature")
+         and all(int(row["cells"]) == len(cells) for row in trajectory), f"{region} synchronized trajectory")
+    need(all(float(trajectory[0][key]) == seed_pressure for key in TRAJECTORY[:3])
+         and all(float(trajectory[0][key]) == 21 for key in TRAJECTORY[3:5]), f"{region} seed pressure and temperature")
     flows = rows(result / "flows.csv")
     ports = fixture.ports
     need(samples(flows, CYCLES, "port", ports, ("standardVolumeFlow",)) == ticks, "coast flow clock")
@@ -97,11 +113,12 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
     for i, sample in enumerate(work, 1):
         validate_sample(sample, i, ticks[i], grille_open(i, battery=battery), ports, by_flow)
 
-    captures = bathroom_stages(result, clocks, cells)
-    (pa, stencil), selected = sampled_terminals(result, fixture, work, by_flow, cells, captures, battery=battery)
+    captures = region_stages(result, clocks, set(cells), region=region)
+    (pa, stencil), selected = sampled_terminals(result, fixture, work, by_flow, cells, captures,
+                                               battery=battery, region=region)
     count = len(cells)
     balances = []
-    previous_gauge = dict.fromkeys(cells, -100.)
+    previous_gauge = dict.fromkeys(cells, seed_pressure)
     previous_temp = dict.fromkeys(cells, 21.)
     for i in range(1, CYCLES + 1):
         terms = defaultdict(float)
@@ -113,10 +130,11 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
                  and oddity["thermalStep"] == after["thermalStep"] == 0
                  and all(stage["pendingThermal"] == 0 for stage in (thermal, wall, rhs, after))
                  and all(stage["thermalStep"] == pending for stage in (thermal, wall, rhs)), "thermal source write and consume")
-            need(rhs["divergence"] == w and rhs["aux2"] == 1 and f32(w - velocity) == forcing, "represented bathroom RHS")
+            need(rhs["divergence"] == w and rhs["aux2"] == 1 and f32(w - velocity) == forcing,
+                 f"represented {region} RHS")
             need(rhs["gaugePa"] == previous_gauge[cell]
                  and all(stage[key] == oddity[key] for stage in (thermal, wall, rhs)
-                         for key in ("gaugePa", "tempC", "vapor")), "bathroom pre-projection state continuity")
+                         for key in ("gaugePa", "tempC", "vapor")), f"{region} pre-projection state continuity")
             alpha, left, right, lower, upper = stencil[cell]
             scale = pa / (count * alpha)
             for key, value in (("preThermal", d), ("thermal", e - d), ("wallAir", w - e),
@@ -132,7 +150,7 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
         row = trajectory[i]
         need(math.isclose(math.fsum(previous_gauge.values()) / count, float(row["meanGaugePa"]), rel_tol=0, abs_tol=1e-9)
              and min(previous_gauge.values()) == float(row["minGaugePa"])
-             and max(previous_gauge.values()) == float(row["maxGaugePa"]), "bathroom synchronized pressure extrema")
+             and max(previous_gauge.values()) == float(row["maxGaugePa"]), f"{region} synchronized pressure extrema")
         terms["rhsRounding"] = terms["rhs"] - math.fsum(terms[key] for key in ("preThermal", "thermal", "wallAir", "velocity"))
         terms["unassigned"] = terms["stored"] - terms["rhs"] - terms["estimatedDiagonal"]
         if i in selected:
@@ -149,7 +167,7 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
                if max(abs(float(row[key])) for key in ("minGaugePa", "maxGaugePa")) > 500]
     periods = (dict(powerPolicy="battery_supply", requestedFanPercent=100) if battery else
                dict(initialStopped=total(1, 8), commandedFull=total(9, 40), coast=total(41, CYCLES)))
-    report = dict(schema="ao.b10.coast-bathroom-sources.v1", cycles=CYCLES, cells=count,
+    report = dict(schema=f"ao.b10.coast-{region}-sources.v1", cycles=CYCLES, cells=count,
                 assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"],
                 sourceTicks=sum(clock.source_ticks for clock in clocks), solverDt=.2, totals=total(1, CYCLES), **periods,
                 seed=trajectory[0], final=trajectory[-1], finalMeanAfterProjectionC=math.fsum(previous_temp.values()) / count,
@@ -161,6 +179,8 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
                              "Unsampled remainder can include gauge conversion, diagonal estimation and actual residual.",
                              "Temperature windows do not identify individual producers or accepted heat or mass.",
                              "The 500 Pa screen is diagnostic on this geometry."])
+    if disjoint:
+        report.update(region=region, sourceFile=SOURCE_FILES[region], sourceStageRows=len(captures) * len(STAGES))
     if interval_gate:
         report["intervalGateDueJoin"] = gate_report
     return report
@@ -172,6 +192,8 @@ if __name__ == "__main__":
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
     parser.add_argument("--battery", action="store_true", help="Audit the constant-request battery arm")
+    parser.add_argument("--disjoint", action="store_true", help="Audit the unrelated room in the held ideal-power arm")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate, battery=args.battery),
+    print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate,
+                             battery=args.battery, disjoint=args.disjoint),
                      indent=2, allow_nan=False))

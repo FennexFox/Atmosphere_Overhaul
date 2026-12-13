@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What drives the unrelated v5 pressure excursion? | [292](292-b10-independent-forcing.md) | Eight archived histories, two-layout journal and source budget. |
 | Can an admitted passive support require MIC? | [291](291-b10-map-mic.md) | 2,800-cell linked room, six row changes, no cap, exact manufactured pressure. |
 | Can a failed gas write retain the exact queued step? | [290](290-b10-drain-journal.md) | Linked debit, credit and settled-payment restoration. Conflicts remain quarantined. |
 | Can the inside grille change in flight under the map issuer? | [289](289-b10-inside-command.md) | 40/40, closed zero and reopened .37603 Q. Missed 26/66 slots. |

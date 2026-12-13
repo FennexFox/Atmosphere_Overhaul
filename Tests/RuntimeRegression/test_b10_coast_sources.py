@@ -1,5 +1,7 @@
+import csv
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +9,47 @@ import audit_b10_coast_sources as audit
 
 
 class CoastSourceTests(unittest.TestCase):
+    def test_disjoint_requires_held_nonbattery_map_owner(self):
+        for map_owner, interval_gate, battery in ((False, False, False), (True, False, False),
+                                                 (False, True, False), (True, True, True)):
+            with self.subTest(map_owner=map_owner, interval_gate=interval_gate, battery=battery):
+                with self.assertRaisesRegex(ValueError, "disjoint source audit requires"):
+                    audit.inspect(Path("unused"), map_owner=map_owner, interval_gate=interval_gate,
+                                  battery=battery, disjoint=True)
+
+    def test_disjoint_stages_require_distinct_file_and_exact_scope(self):
+        cells = set(range(4, 28))
+        clocks = [SimpleNamespace(launch_tick=6)]
+        good = [[1, 6, stage, "disjoint", cell, 1, *([0] * (len(audit.FIELDS) - 1))]
+                for cell in sorted(cells) for stage in audit.STAGES]
+        variants = [
+            (("wrong", *audit.SOURCE_HEADER[1:]), good, "header"),
+            (audit.SOURCE_HEADER, [good[0] + [0], *good[1:]], "row width"),
+            (audit.SOURCE_HEADER, [[1, 6, audit.STAGES[0], "bathroom", *good[0][4:]], *good[1:]], "row identity"),
+            (audit.SOURCE_HEADER, [[1, 7, *good[0][2:]], *good[1:]], "row identity"),
+            (audit.SOURCE_HEADER, [[*good[0][:4], 28, *good[0][5:]], *good[1:]], "row identity"),
+            (audit.SOURCE_HEADER, [good[1], good[0], *good[2:]], "stage order"),
+            (audit.SOURCE_HEADER, good[:-1], "stage coverage"),
+        ]
+        with TemporaryDirectory() as tmp, patch.object(audit, "CYCLES", 1):
+            result = Path(tmp)
+            (result / "b10-source-stages.csv").touch()
+            with self.assertRaisesRegex(ValueError, "missing disjoint source stages"):
+                audit.region_stages(result, clocks, cells, region="disjoint")
+            path = result / "b10-disjoint-stages.csv"
+            for header, records, reason in [*variants, (audit.SOURCE_HEADER, good, None)]:
+                with self.subTest(reason=reason):
+                    with path.open("w", encoding="utf-8", newline="") as stream:
+                        writer = csv.writer(stream)
+                        writer.writerow(header)
+                        writer.writerows(records)
+                    if reason:
+                        with self.assertRaisesRegex(ValueError, reason):
+                            audit.region_stages(result, clocks, cells, region="disjoint")
+                    else:
+                        actual = audit.region_stages(result, clocks, cells, region="disjoint")
+                        self.assertEqual(set(actual), {(1, cell) for cell in cells})
+
     def test_battery_requires_both_explicit_flags(self):
         for map_owner, interval_gate in ((False, False), (True, False), (False, True)):
             with self.subTest(map_owner=map_owner, interval_gate=interval_gate):
@@ -51,3 +94,28 @@ class CoastSourceTests(unittest.TestCase):
                 (result / f"b10-direct-terminal-{foreign_cycle:04d}.json").touch()
                 with self.assertRaisesRegex(ValueError, "bathroom terminal coverage"):
                     audit.sampled_terminals(result, None, work, None, [4], captures, battery=battery)
+
+    def test_disjoint_terminal_joins_regional_reference_balance_and_source_rows(self):
+        zero = [0.] * 9
+        direct = dict(numericalSchedule="BoundedInterior", paPerUnit=12, width=3,
+                      alpha=[.0003] * 9, x=zero, z=zero, pressure=zero, rhs=zero, pn=zero)
+        captures = {(1, 4): {"afterProjection": {"gaugePa": 0}, "rhs": {"gaugePa": 0, "aux0": 0}}}
+        terminal_receipt = dict(groups={"disjointBalance": {"residualPa": 0}},
+                                independentReference={"regions": {"disjoint": {"cells": 1}}})
+        with TemporaryDirectory() as tmp, patch.object(audit, "SELECTED", (1,)):
+            result = Path(tmp)
+            (result / "b10-direct-terminal-0001.json").touch()
+            with (patch.object(audit, "obj", return_value=direct),
+                  patch.object(audit, "terminal", return_value=terminal_receipt)):
+                def sample():
+                    return audit.sampled_terminals(result, None, [{"cycle": 1}], None, [4], captures,
+                                                   region="disjoint")
+                _, proof = sample()
+                self.assertEqual(proof[1], {"reference": {"cells": 1}, "residualPa": 0, "gaugeConversionPa": 0})
+                terminal_receipt["independentReference"]["regions"]["disjoint"] = {"cells": 2}
+                with self.assertRaisesRegex(ValueError, "missing disjoint reference cells"):
+                    sample()
+                terminal_receipt["independentReference"]["regions"]["disjoint"] = {"cells": 1}
+                captures[1, 4]["rhs"]["aux0"] = .1
+                with self.assertRaisesRegex(ValueError, "disjoint terminal RHS and stored pressure"):
+                    sample()
