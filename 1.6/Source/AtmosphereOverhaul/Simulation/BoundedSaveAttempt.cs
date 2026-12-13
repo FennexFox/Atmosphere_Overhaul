@@ -8,7 +8,12 @@ namespace AtmosphereOverhaul.Simulation
     // inside deep serialization, so require every receipt before finalization.
     internal sealed class BoundedSaveAttempt
     {
-        private enum Stage { Ready, Wrapped, Checking, Writing, Complete, Published, Returned, Consumed, Failed }
+        private enum Stage
+        {
+            Ready, Scheduling, Queued, Dispatching, Authorized,
+            Wrapped, Checking, Writing, Complete, Published, Returned, Consumed,
+            Publishing, Finished, Failed
+        }
         private readonly Dictionary<int, object> pending = new Dictionary<int, object>();
         private readonly string path;
         private readonly int thread = Environment.CurrentManagedThreadId;
@@ -33,9 +38,56 @@ namespace AtmosphereOverhaul.Simulation
             throw new InvalidOperationException("Invalid or incomplete bounded save attempt.");
         }
 
+        // Only enqueue the guarded action. A caller effect (including a
+        // synthetic exit) cannot be a second event or a scheduled scene.
+        internal void Queue(Action<Action> enqueue, Action validate, Action write,
+            Action publish, Action continuation)
+        {
+            Require(stage == Stage.Ready && enqueue != null && validate != null && write != null
+                && publish != null && continuation != null);
+            try
+            {
+                stage = Stage.Scheduling;
+                validate();
+                Require(stage == Stage.Scheduling);
+                enqueue(() =>
+                {
+                    Require(stage == Stage.Queued);
+                    try
+                    {
+                        stage = Stage.Dispatching;
+                        validate();
+                        Require(stage == Stage.Dispatching);
+                        stage = Stage.Authorized;
+                        write();
+                        Require(stage == Stage.Consumed);
+                        stage = Stage.Publishing;
+                        publish();
+                        Require(stage == Stage.Publishing);
+                        validate();
+                        Require(stage == Stage.Publishing);
+                        stage = Stage.Finished;
+                        continuation();
+                    }
+                    catch
+                    {
+                        stage = Stage.Failed;
+                        throw;
+                    }
+                });
+                Require(stage == Stage.Scheduling);
+                stage = Stage.Queued;
+            }
+            catch
+            {
+                stage = Stage.Failed;
+                throw;
+            }
+        }
+
         internal Action Wrap(string target, Action save, Action check)
         {
-            Require(stage == Stage.Ready && target == path && save != null && check != null);
+            Require((stage == Stage.Ready || stage == Stage.Authorized) && target == path && save != null && check != null);
             stage = Stage.Wrapped;
             return () =>
             {

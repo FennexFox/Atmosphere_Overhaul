@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the queued checkpoint withhold success until final publication? | [279](279-b10-queued-save.md) | Four synthetic routes and one queue protocol. |
 | Can six synchronous refreshes avoid detached grid copies? | [278](278-b10-scoped-rows.md) | Both held layouts saved 7.50 MB per worker. No TPS gain. |
 | Can a missing AO map receipt stop checkpoint publication? | [277](277-b10-save-publication.md) | Linked SafeSaver controls reject incomplete or stale receipts. One live staged capture passes. Real exit remains open. |
 | Can the fan coast and restart under actual supply loss? | [276](276-b10-electrical.md) | One live battery network, 150 updates, 600 joins and 13 selected references. Keep pressure and timing caveats. |

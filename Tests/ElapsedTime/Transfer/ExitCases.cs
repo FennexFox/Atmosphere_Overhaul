@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -124,6 +125,8 @@ partial class BoundaryTransfer
         throw new Exception("Expected save attempt rejection: " + label);
     }
 
+    enum QueuedSaveFault { None, Preflight, ChangedOwner, SkippedWrite, SkippedConsume, PublishThrow, FinalCheck, Inline, EnqueueThrow }
+
     static void SaveAttemptTransitions(string path)
     {
         string wrongPath = path + ".other";
@@ -182,6 +185,91 @@ partial class BoundaryTransfer
         RejectSaveTransition(skippedSave, "stale uninvoked callback after the save call returned");
         RejectSaveTransition(() => skipped.Published(path), "publication after the save call was skipped");
         Need(writes == beforeReplay, "stale skipped action wrote after the save call ended");
+
+        int manualNotifications=0, autoTimerAdvances=0, menuDisposals=0, osShutdowns=0;
+        int[] Effects() => new[]{manualNotifications,autoTimerAdvances,menuDisposals,osShutdowns};
+        var effects=new Action[]{()=>manualNotifications++,()=>autoTimerAdvances++,()=>menuDisposals++,()=>osShutdowns++};
+
+        void Queued(int route,QueuedSaveFault fault,string expected,int expectedWrites)
+        {
+            var attempt=new BoundedSaveAttempt(path,(13,owner));
+            var events=new List<string>();
+            var before=Effects();
+            bool ownerMatches=fault!=QueuedSaveFault.Preflight;
+            int written=0;
+            Action scheduled=null;
+            void Enqueue(Action action)
+            {
+                events.Add("enqueue");
+                scheduled=action;
+                if(fault==QueuedSaveFault.Inline) action();
+                if(fault==QueuedSaveFault.EnqueueThrow) throw new InvalidOperationException("enqueue failed after retaining action");
+            }
+            void Validate()
+            {
+                events.Add("validate");
+                if(!ownerMatches) throw new InvalidOperationException("save owner changed");
+            }
+            void Write()
+            {
+                events.Add("write");
+                if(fault==QueuedSaveFault.SkippedWrite)return;
+                try
+                {
+                    var save=attempt.Wrap(path,()=>{ written++;attempt.Complete(13,owner); },()=>{ });
+                    save();
+                    attempt.Published(path);
+                }
+                finally { attempt.EndCall(); }
+                if(fault!=QueuedSaveFault.SkippedConsume)attempt.Consume(path);
+            }
+            void Publish()
+            {
+                events.Add("publish");
+                if(fault==QueuedSaveFault.PublishThrow)throw new InvalidOperationException("publication failed");
+                if(fault==QueuedSaveFault.FinalCheck)ownerMatches=false;
+            }
+            void Continue()
+            {
+                events.Add("continue");
+                effects[route]();
+            }
+            void Request() => attempt.Queue(Enqueue,Validate,Write,Publish,Continue);
+
+            if(fault==QueuedSaveFault.Preflight || fault==QueuedSaveFault.Inline || fault==QueuedSaveFault.EnqueueThrow)
+                RejectSaveTransition(Request,"queue entry "+fault);
+            else
+            {
+                Request();
+                Need(scheduled!=null && string.Join(",",events)=="validate,enqueue" && Effects().SequenceEqual(before),
+                    "queue ran before dispatch: "+fault);
+                if(fault==QueuedSaveFault.ChangedOwner)ownerMatches=false;
+                if(fault==QueuedSaveFault.None)scheduled();
+                else RejectSaveTransition(scheduled,"queued save "+fault);
+            }
+
+            if(fault==QueuedSaveFault.None)before[route]++;
+            Need((scheduled==null)==(fault==QueuedSaveFault.Preflight),"unexpected retained callback: "+fault);
+            if(scheduled!=null)RejectSaveTransition(scheduled,"replayed queued save "+fault);
+            RejectSaveTransition(Request,"requeued save attempt "+fault);
+            RejectSaveTransition(()=>attempt.Wrap(path,()=>{ },()=>{ }),"reused queued writer "+fault);
+            Need(string.Join(",",events)==expected && written==expectedWrites && Effects().SequenceEqual(before),
+                "queued save order, writer or continuation changed: "+fault);
+        }
+
+        for(int route=0;route<effects.Length;route++)
+        {
+            Queued(route,QueuedSaveFault.None,"validate,enqueue,validate,write,publish,validate,continue",1);
+            Queued(route,QueuedSaveFault.Preflight,"validate",0);
+            Queued(route,QueuedSaveFault.ChangedOwner,"validate,enqueue,validate",0);
+            Queued(route,QueuedSaveFault.SkippedWrite,"validate,enqueue,validate,write",0);
+            Queued(route,QueuedSaveFault.SkippedConsume,"validate,enqueue,validate,write",1);
+            Queued(route,QueuedSaveFault.PublishThrow,"validate,enqueue,validate,write,publish",1);
+            Queued(route,QueuedSaveFault.FinalCheck,"validate,enqueue,validate,write,publish,validate",1);
+            Queued(route,QueuedSaveFault.Inline,"validate,enqueue",0);
+            Queued(route,QueuedSaveFault.EnqueueThrow,"validate,enqueue",0);
+        }
+        Need(Effects().SequenceEqual(new[]{1,1,1,1}),"each queued save continuation has exactly one effect");
     }
 
     static void ExitCases()

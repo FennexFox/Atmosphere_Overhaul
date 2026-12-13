@@ -205,66 +205,99 @@ namespace AtmosphereOverhaul.RimWorld
         {
             checkpointPending = false;
             string root = autoRegressionRoot;
-            try
-            {
-                const string name = CheckpointName;
-                string path = Path.GetFullPath(GenFilePaths.FilePathForSavedGame(name));
-                string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "AO-DuctDiagnostics", "isolated-regression");
-                B07bNeed(B07bRequest("B10_SAVE") == "Capture" && !Find.GameInfo.permadeathMode
-                    && string.Equals(Path.GetDirectoryName(Path.GetFullPath(root)), parent, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(path, Path.Combine(root, "Saves", name + ".rws"), StringComparison.OrdinalIgnoreCase)
-                    && File.ReadAllText(Path.Combine(root, "ao-regression.marker")).Trim() == "ao-regression-v1"
-                    && File.Exists(Path.Combine(root, "result", "run.json")) && !File.Exists(path), "checkpoint path");
-                CheckDeliverySnapshot();
-                var hooks = Harmony.GetPatchInfo(AccessTools.Method(typeof(SafeSaver), "Save",
-                    new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) }));
-                B07bNeed(hooks != null && hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication))
-                    && hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication)),
-                    "checkpoint publication guard missing");
-                string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
-                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this));
-                checkpointStage = stage;
-                checkpointAttempt = attempt;
-                try { GameDataSaveLoader.SaveGame(name); }
-                finally
-                {
-                    attempt.EndCall();
-                    checkpointWriting = false;
-                    checkpointAttempt = null;
-                    checkpointStage = null;
-                }
-                B07bNeed(Scribe.mode == LoadSaveMode.Inactive, "checkpoint serializer still active");
-                CheckDeliverySnapshot();
-                // SaveGame can log a failure without throwing. Verify the staged bytes.
-                string hash;
-                using (var stream = File.OpenRead(stage))
-                using (var sha = SHA256.Create())
-                {
-                    var entries = new System.Collections.Generic.List<(string,string)> {
-                        (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) };
-                    if (partialCapture) entries.Add((IntervalTag, intervalSaved));
-                    foreach (var entry in entries)
-                    {
-                        stream.Position = 0;
-                        using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
-                            B07bNeed(xml.ReadToFollowing(entry.Item1) && xml.ReadElementContentAsString() == entry.Item2
-                                && !xml.IsStartElement(entry.Item1) && !xml.ReadToFollowing(entry.Item1), "saved " + entry.Item1);
-                    }
-                    stream.Position = 0;
-                    hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-                }
-                attempt.Consume(stage);
-                File.Move(stage, path);
-                PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
-                if (partialCapture) PublishIntervalReceipt(root);
-                PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
-            }
-            catch (Exception failure)
+            void Fail(Exception failure)
             {
                 LatchOrdinaryCycleFailure(failure);
                 File.WriteAllText(Path.Combine(root, "bootstrap-error.txt"), failure.ToString(), Encoding.UTF8);
             }
+            try
+            {
+                string path = Path.GetFullPath(GenFilePaths.FilePathForSavedGame(CheckpointName));
+                string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
+                string hash = null;
+                bool moved = false;
+                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this));
+                void Validate()
+                {
+                    string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "AO-DuctDiagnostics", "isolated-regression");
+                    B07bNeed(terminalCheckpoint == this && autoRegressionRoot == root && checkpointAttempt == null
+                        && !checkpointWriting && Scribe.mode == LoadSaveMode.Inactive
+                        && B07bRequest("B10_SAVE") == "Capture" && !Find.GameInfo.permadeathMode
+                        && string.Equals(Path.GetDirectoryName(Path.GetFullPath(root)), parent, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(path, Path.Combine(root, "Saves", CheckpointName + ".rws"), StringComparison.OrdinalIgnoreCase)
+                        && path == Path.GetFullPath(GenFilePaths.FilePathForSavedGame(CheckpointName))
+                        && File.ReadAllText(Path.Combine(root, "ao-regression.marker")).Trim() == "ao-regression-v1"
+                        && File.Exists(Path.Combine(root, "result", "run.json"))
+                        && File.Exists(path) == moved && !File.Exists(stage), "checkpoint path or owner");
+                    CheckDeliverySnapshot();
+                }
+                void Enqueue(Action guarded)
+                {
+                    LongEventHandler.QueueLongEvent(() =>
+                    {
+                        try { guarded(); }
+                        catch (Exception failure) { Fail(failure); }
+                    }, "SavingLongEvent", false, null);
+                }
+                void Publish()
+                {
+                    File.Move(stage, path);
+                    moved = true;
+                    using (var stream = File.OpenRead(path))
+                    using (var sha = SHA256.Create())
+                        B07bNeed(hash == BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", ""),
+                            "published checkpoint changed");
+                    PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
+                    if (partialCapture) PublishIntervalReceipt(root);
+                }
+                // The only caller effect in this disposable client is the
+                // success receipt. Never schedule a level change or shutdown.
+                attempt.Queue(Enqueue, Validate, () => hash = WriteDeliveryStage(stage, attempt), Publish,
+                    () => PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash)));
+            }
+            catch (Exception failure) { Fail(failure); }
+        }
+
+        private string WriteDeliveryStage(string stage, BoundedSaveAttempt attempt)
+        {
+            var hooks = Harmony.GetPatchInfo(AccessTools.Method(typeof(SafeSaver), "Save",
+                new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) }));
+            B07bNeed(hooks != null && hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication))
+                && hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointPublication)),
+                "checkpoint publication guard missing");
+            string hash;
+            checkpointStage = stage;
+            checkpointAttempt = attempt;
+            try { GameDataSaveLoader.SaveGame(CheckpointName); }
+            finally
+            {
+                attempt.EndCall();
+                checkpointWriting = false;
+                checkpointAttempt = null;
+                checkpointStage = null;
+            }
+            B07bNeed(Scribe.mode == LoadSaveMode.Inactive, "checkpoint serializer still active");
+            CheckDeliverySnapshot();
+            // SaveGame can log a failure without throwing. Verify the staged bytes.
+            using (var stream = File.OpenRead(stage))
+            using (var sha = SHA256.Create())
+            {
+                var entries = new System.Collections.Generic.List<(string,string)> {
+                    (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) };
+                if (partialCapture) entries.Add((IntervalTag, intervalSaved));
+                foreach (var entry in entries)
+                {
+                    stream.Position = 0;
+                    using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                        B07bNeed(xml.ReadToFollowing(entry.Item1) && xml.ReadElementContentAsString() == entry.Item2
+                            && !xml.IsStartElement(entry.Item1) && !xml.ReadToFollowing(entry.Item1), "saved " + entry.Item1);
+                }
+                stream.Position = 0;
+                hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+            }
+            attempt.Consume(stage);
+            return hash;
         }
 
         private void RestoreDeliveryCheckpoint(string root)
