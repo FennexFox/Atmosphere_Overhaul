@@ -211,6 +211,12 @@ namespace AtmosphereOverhaul.Simulation
             internal int StagedCompleted;
             internal bool Immediate;
             internal bool InteriorMic;
+            internal bool MicTimingOnly;
+#if AO_B10_INTERIOR
+            internal int MicLaunchTick, MicSyncTick;
+            internal float MicSolverDt;
+            internal long MicLaunch, MicTaskQueued, MicTaskStart, MicTaskEnd, MicSync;
+#endif
             internal string ImmediateWork;
 #if AO_B10_GMRES
             internal string ImmediateFault;
@@ -242,6 +248,9 @@ namespace AtmosphereOverhaul.Simulation
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CompressibleSolve))
             {
             float dt = Mathf.Max(1e-4f, settings.TimeStep);
+#if AO_B10_INTERIOR
+            if (interiorMic) regressionTrace.MicSolverDt = dt;
+#endif
             float h = Mathf.Max(1e-3f, acceleration * 0.5f);
             float toSolver = dt / Mathf.Max(1e-4f, acceleration * AirDensity * CellMetres);
             float standard = AtmosphereColorUtility.StandardPressurePascals;
@@ -302,7 +311,7 @@ namespace AtmosphereOverhaul.Simulation
                 solverPath = affineDispatch.ObserveRegression
                     ? SolveIndependentPassiveWitness(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,ductMode,b04PhysicalX,b04PhysicalZ)
                     : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
-                        observeRecord: DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
+                        observeRecord: regressionTrace?.MicTimingOnly == true ? null : DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
                         // The selected Record observer also gates capture at solves 1, 20 and 40.
                         captureWindows: !immediate && !interiorMic && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
                         stagedNoCoarse:stagedNoCoarse,immediateTrace:(immediate || interiorMic)?regressionTrace:null);

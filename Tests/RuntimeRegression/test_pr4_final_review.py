@@ -137,4 +137,6 @@ class OwnershipLayout(unittest.TestCase):
         s=src.read_text(encoding='utf-8')
         self.assertEqual(s.count('layout.ProjectFlows(full)'),1)
         self.assertNotIn('ProjectFlows(evaluate(',s);self.assertIn('Array.Copy(compact,f,f.Length)',s)
-        self.assertIn('evaluate(result.Final.Pressure,out _)',s);self.assertIn('expanded[g]==fullFinal[g]',s)
+        self.assertIn('evaluate(result.Final.Pressure,out _,terminal:true)',s)
+        self.assertIn('portEvaluator=terminal?null:evaluatePortUnits',s)
+        self.assertIn('expanded[g]==fullFinal[g]',s)

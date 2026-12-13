@@ -469,7 +469,8 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_STRUCTURE && AO_B10_GMRES
                 // Immediate validates on factor creation and at Correct entry.
                 // No external code can run between acquiring this lease and those checks.
-                if(!immediate)
+                // InteriorCache also validates at entry, before any sweep.
+                if(!immediate && !mic)
 #endif
                 epoch.RequireCurrent(lease,a,t);
                 float[] immediateEntryPressure=null,immediateProjectedPressure=null;

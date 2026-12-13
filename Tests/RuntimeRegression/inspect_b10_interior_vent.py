@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
-from itertools import pairwise
+from itertools import accumulate, pairwise
 import json
 import math
 from pathlib import Path
@@ -31,9 +31,23 @@ SIZE = 250
 TRANSITION_SWEEPS = (4, 8, 12, 16, 20, 23)
 WORK = ("factorBuilds", "micSteps", "micCapped", "micReuses", "sweeps", "windows", "callbacks", "coarseCorrections")
 SCREENS = ("referencePass", "ductProjectionPass", "aggregateProjectionPass")
+COST_FIELDS = ("frequency", "solve", "gen0", "collectCalls", "collectTotal", "collectPeak")
+MIC_STAMPS = ("launch", "taskQueued", "taskStart", "solveStart", "solveEnd", "taskEnd", "sync")
+MIC_SPANS = {
+    "launchToQueueMs": ("launch", "taskQueued"),
+    "queueToTaskStartMs": ("taskQueued", "taskStart"),
+    "taskStartToSolveMs": ("taskStart", "solveStart"),
+    "solveMs": ("solveStart", "solveEnd"),
+    "solveEndToTaskEndMs": ("solveEnd", "taskEnd"),
+    "taskEndToSyncMs": ("taskEnd", "sync"),
+    "workerTaskMs": ("taskStart", "taskEnd"),
+    "launchToTaskStartMs": ("launch", "taskStart"),
+    "solveStartToSyncMs": ("solveStart", "sync"),
+    "launchToSyncMs": ("launch", "sync"),
+}
 
 
-def request(root, launch, run, *, mvid=None, sha256=None):
+def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False):
     expect(launch, {
         "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B",
         "scenario": "Default", "solver": "RhsOnly", "profile": "Off", "gameVersion": "1.7.5028 rev893",
@@ -64,6 +78,8 @@ def request(root, launch, run, *, mvid=None, sha256=None):
         "pressureIterations": 24, "jacobiConfigured": False, "temporalProbe": False,
         "armTick": 1, "startTick": 6, "intervalTicks": 6, "b10DirectAffine": True, "b10Schedule": SCHEDULE,
     }, "run")
+    need(launch.get("b10MicTimingOnly", False) is timing_only and run.get("b10MicTimingOnly", False) is timing_only,
+         "timing-only launcher/run markers and explicit inspection mode")
     expect(obj(root / "result" / "fixture.json"), {
         "geometryVersion": 4, "fixture": "B", "roomGaugePa": 200, "lobePressureDifferencePa": 200,
         "ventOpenSpeedMps": 10, "ventX": 95, "ventZ": 29,
@@ -186,10 +202,189 @@ def failure_evidence(root, run):
                 containmentVerified=contained)
 
 
-def inspect(root: Path, *, mvid=None, sha256=None) -> dict:
+def distribution(values):
+    return dict(minimum=min(values), median=median(values), maximum=max(values)) if values else None
+
+
+def cost_evidence(samples, completed, *, terminal_cycles=SELECTED):
+    costs = []
+    frequencies = set()
+    for sample in samples:
+        cycle, raw = sample["cycle"], sample.get("cost")
+        need(isinstance(raw, dict) and all(type(raw.get(k)) is int for k in COST_FIELDS),
+             f"cost counters at solve {cycle}")
+        need(raw["frequency"] > 0 and raw["solve"] > 0 and raw["collectCalls"] > 0
+             and raw["collectTotal"] >= raw["collectPeak"] >= 0 and raw["gen0"] >= sample["gc0"],
+             f"bounded worker and collection measurements at solve {cycle}")
+        frequencies.add(raw["frequency"])
+        scale = 1000 / raw["frequency"]
+        worker = raw["solve"] * scale
+        prepared = float(sample["solveMs"])
+        after_prepared = float(sample["solveToSyncMs"])
+        need(math.isfinite(worker) and 0 < prepared <= worker, f"nested prepared solve timing at solve {cycle}")
+        outside = worker - prepared
+        # The prepared-end timer includes the worker's remaining work. The
+        # receipt only bounds that suffix by the worker time outside preparation.
+        costs.append(dict(cycle=cycle, selectedTerminalExport=cycle in terminal_cycles,
+                          workerSolveMs=worker, preparedSolveMs=prepared, outsidePreparedMs=outside,
+                          preparedEndToSyncMs=after_prepared, preparedStartToSyncMs=prepared + after_prepared,
+                          workerEndToSyncLowerMs=max(0, after_prepared - outside),
+                          workerEndToSyncUpperMs=after_prepared, workerGen0=raw["gen0"],
+                          collectionCalls=raw["collectCalls"], collectionTotalMs=raw["collectTotal"] * scale,
+                          collectionPeakMs=raw["collectPeak"] * scale))
+    need(len(frequencies) <= 1, "inconsistent Stopwatch frequency")
+    retained = [c for c in costs if not c["selectedTerminalExport"]]
+    warm = [c["workerSolveMs"] for c in retained if c["cycle"] > 10 and c["workerGen0"] == 0]
+    spacing = [b["gameTick"] - a["gameTick"] for a, b in pairwise(samples)
+               if a["cycle"] not in terminal_cycles and b["cycle"] not in terminal_cycles]
+    calls = sum(c["collectionCalls"] for c in retained)
+    total = sum(c["collectionTotalMs"] for c in retained)
+    return dict(
+        scope="COMPLETED_RUN" if completed else "SYNCHRONIZED_PREFIX_ONLY",
+        excludedTerminalExports=[c["cycle"] for c in costs if c["cycle"] in SELECTED],
+        retainedCycles=len(retained), stopwatchFrequency=next(iter(frequencies), None),
+        workerSolveMs=distribution([c["workerSolveMs"] for c in retained]),
+        solvesOver100Ms=sum(c["workerSolveMs"] > 100 for c in retained),
+        workerGen0=sum(c["workerGen0"] for c in retained),
+        warmAfter10WithoutObservedGen0=dict(cycles=len(warm), medianWorkerMs=median(warm) if warm else None),
+        collection=dict(calls=calls, totalMs=total, meanCallMs=total/calls if calls else None,
+                        peakCallMs=max((c["collectionPeakMs"] for c in retained), default=None)),
+        adjacentRetainedSyncGaps=dict(count=len(spacing), ticks=distribution(spacing)),
+        preparedSolveMs=distribution([c["preparedSolveMs"] for c in retained]),
+        outsidePreparedMs=distribution([c["outsidePreparedMs"] for c in retained]),
+        preparedEndToSyncMs=distribution([c["preparedEndToSyncMs"] for c in retained]),
+        preparedStartToSyncMs=distribution([c["preparedStartToSyncMs"] for c in retained]),
+        workerEndToSyncBoundsMs=dict(lower=distribution([c["workerEndToSyncLowerMs"] for c in retained]),
+                                     upper=distribution([c["workerEndToSyncUpperMs"] for c in retained])),
+        perCycle=costs,
+        limits={"collection": "polls and drain work, not dedicated wait timing",
+                "workerEndToSync": "bounded because the worker-end timestamp is unavailable",
+                "gen0": "process-wide increments observed during worker spans"},
+    )
+
+
+def registration_evidence(gaps, ticks, run, completed, *, terminal_cycles=SELECTED):
+    if gaps is None:
+        return None
+    starts = list(accumulate(gaps))
+    need(len(starts) == len(ticks)-1 and all(b > a for a, b in pairwise(starts)), "registration order")
+    end = run["endTick"] if completed else max(run["startTick"], ticks[-1])
+    interval = run["intervalTicks"]
+    slots = set(range(run["startTick"], end, interval))
+    observed = set(starts)
+    # The final synchronization tick stops the completed experiment before
+    # dispatch. A failed attempt is also outside a synchronized-prefix count.
+    unoccupied = sorted(slots - observed)
+    retained = [(a, b) for cycle, (a, b) in enumerate(pairwise(starts), 2)
+                if cycle-1 not in terminal_cycles and cycle not in terminal_cycles]
+    return dict(scope="COMPLETED_RUN" if completed else "SYNCHRONIZED_PREFIX_ONLY",
+                nominalStartTick=run["startTick"], endTickExclusive=end,
+                nominalSlots=len(slots), observedRegistrations=len(starts),
+                offNominalRegistrationTicks=sorted(observed - slots),
+                missedNominalSlots=len(unoccupied), missedNominalSlotTicks=unoccupied,
+                registeredTicks=starts, registrationToSyncTicks=[sync-launch for launch, sync in zip(starts, ticks[1:])],
+                adjacentRetainedRegistrationGaps=dict(count=len(retained), ticks=distribution([b-a for a, b in retained]),
+                                                       missedNominalSlots=sum(a < tick < b for a, b in retained
+                                                                              for tick in unoccupied)),
+                note="Unoccupied nominal slots include diagnostic overhead and do not identify its cause")
+
+
+def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles=SELECTED):
+    present = ["micTiming" in sample for sample in samples]
+    if required or any(present):
+        need(all(present), "incomplete MIC timing coverage")
+    if not any(present):
+        return None
+
+    interval = run["intervalTicks"]
+    budget_ms = interval * (1000/60)
+    registered = registration["registeredTicks"] if registration is not None else None
+    measured = []
+    previous = None
+    for ordinal, sample in enumerate(samples):
+        cycle, raw = sample["cycle"], sample["micTiming"]
+        fields = ("frequency", "launchTick", "syncTick", "sourceElapsedTicks", *MIC_STAMPS)
+        need(isinstance(raw, dict) and all(type(raw.get(key)) is int and raw[key] > 0 for key in fields),
+             f"MIC stopwatch/game-tick fields at solve {cycle}")
+        need(type(raw.get("solverDt")) in (int, float) and 0 < finite(raw["solverDt"], "solverDt"),
+             f"MIC solver dt at solve {cycle}")
+        need(raw["frequency"] == sample["cost"]["frequency"]
+             and raw["solveEnd"] - raw["solveStart"] == sample["cost"]["solve"]
+             and all(raw[b] >= raw[a] for a, b in pairwise(MIC_STAMPS))
+             and raw["solveEnd"] > raw["solveStart"], f"MIC stopwatch chain at solve {cycle}")
+        need(raw["launchTick"] <= raw["syncTick"] == sample["gameTick"]
+             and (registered is None or raw["launchTick"] == registered[ordinal]), f"MIC launch/sync identity at solve {cycle}")
+        if previous is None:
+            need(raw["launchTick"] == run["startTick"] and raw["sourceElapsedTicks"] == interval,
+                 "MIC first source interval")
+        else:
+            need(raw["frequency"] == previous["frequency"] and previous["sync"] <= raw["launch"]
+                 and previous["syncTick"] <= raw["launchTick"]
+                 and raw["sourceElapsedTicks"] == raw["launchTick"] - previous["launchTick"],
+                 f"MIC source interval or overlapping update at solve {cycle}")
+        scale = 1000/raw["frequency"]
+        spans = {key: (raw[end] - raw[start])*scale for key, (start, end) in MIC_SPANS.items()}
+        measured.append(dict(cycle=cycle, launchTick=raw["launchTick"], syncTick=raw["syncTick"],
+                             sourceElapsedTicks=raw["sourceElapsedTicks"], solverDt=raw["solverDt"],
+                             **spans, launchToSyncGameTicks=raw["syncTick"] - raw["launchTick"],
+                             launchToSyncVsNominal=spans["launchToSyncMs"]/budget_ms,
+                             solverShareOfLaunchToSync=spans["solveMs"]/spans["launchToSyncMs"],
+                             syncAfterNextNominalTick=raw["syncTick"] > raw["launchTick"] + interval))
+        previous = raw
+
+    intervals = []
+    for a, b in pairwise(samples):
+        before, after = a["micTiming"], b["micTiming"]
+        scale = 1000/before["frequency"]
+        gap = after["launchTick"] - before["launchTick"]
+        intervals.append(dict(fromCycle=a["cycle"], toCycle=b["cycle"], launchGapTicks=gap,
+                              launchGapMs=(after["launch"] - before["launch"])*scale,
+                              syncToNextLaunchMs=(after["launch"] - before["sync"])*scale,
+                              syncToNextLaunchTicks=after["launchTick"] - before["syncTick"],
+                              launchGapVsNominal=gap/interval, missedNominalCadence=gap > interval,
+                              priorSyncAfterNominalTick=before["syncTick"] > before["launchTick"] + interval))
+
+    def summary(excluded):
+        eligible = [row for row in measured if row["cycle"] not in excluded]
+        adjacent = [row for row in intervals if row["fromCycle"] not in excluded and row["toCycle"] not in excluded]
+        spans = {key: distribution([row[key] for row in eligible]) for key in MIC_SPANS}
+        durations = sorted(row["launchToSyncMs"] for row in eligible)
+        source_ticks = sum(row["sourceElapsedTicks"] for row in eligible)
+        late = [row for row in adjacent if row["missedNominalCadence"]]
+        return dict(cycles=len(eligible), adjacentIntervals=len(adjacent), timings=spans,
+                    launchToSyncP95Ms=durations[math.ceil(.95*len(durations))-1] if durations else None,
+                    launchToSyncGameTicks=distribution([row["launchToSyncGameTicks"] for row in eligible]),
+                    launchToSyncVsNominal=distribution([row["launchToSyncVsNominal"] for row in eligible]),
+                    solverShareOfLaunchToSync=distribution([row["solverShareOfLaunchToSync"] for row in eligible]),
+                    launchesOverNominalMs=sum(row["launchToSyncMs"] > budget_ms for row in eligible),
+                    syncAfterNextNominalTick=sum(row["syncAfterNextNominalTick"] for row in eligible),
+                    sourceElapsedTicks=source_ticks, nominalSourceTicks=interval*len(eligible),
+                    sourceElapsedVsNominal=source_ticks/(interval*len(eligible)) if eligible else None,
+                    solverDtSum=sum(row["solverDt"] for row in eligible),
+                    solverDt=distribution([row["solverDt"] for row in eligible]),
+                    missedNominalCadence=len(late),
+                    missedWithPriorSyncAfterNominalTick=sum(row["priorSyncAfterNominalTick"] for row in late),
+                    intervalTimings={key: distribution([row[key] for row in adjacent]) for key in
+                                     ("launchGapTicks", "launchGapMs", "syncToNextLaunchTicks", "syncToNextLaunchMs",
+                                      "launchGapVsNominal")})
+
+    first = samples[0]["micTiming"]
+    wall_ms = (previous["sync"] - first["launch"])*1000/first["frequency"]
+    game_ticks = previous["syncTick"] - first["launchTick"]
+    return dict(status="VERIFIED" if run["status"] == "completed" else "SYNCHRONIZED_PREFIX_ONLY",
+                registrationJoin=registration is not None, stopwatchFrequency=first["frequency"],
+                nominalBudgetAt60TpsMs=budget_ms, launchToFinalSyncMs=wall_ms, launchToFinalSyncTicks=game_ticks,
+                observedTps=game_ticks*1000/wall_ms, synchronizedCyclesPerSecond=len(samples)*1000/wall_ms,
+                actualTerminalExports=[row["cycle"] for row in measured if row["cycle"] in terminal_cycles],
+                allSynchronized=summary(()), matchedComparisonCycles=summary(SELECTED),
+                perCycle=measured, intervals=intervals, p95Method="nearest rank",
+                note="Solver dt is the configured solver time step, in solver seconds. Source elapsed is measured in game ticks.")
+
+
+def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False) -> dict:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
-    request(root, launch, run, mvid=mvid, sha256=sha256)
+    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
@@ -230,22 +425,30 @@ def inspect(root: Path, *, mvid=None, sha256=None) -> dict:
                  and abs(finite(item.get("terminalPa"), "terminal Pa")) <= 2000, "port working/Record envelope")
 
     expected = [cycle for cycle in SELECTED if cycle <= count]
+    terminal_cycles = () if timing_only else SELECTED
+    expected_terminals = [cycle for cycle in terminal_cycles if cycle <= count]
     available = {path.name for path in result.glob("b10-direct-terminal-*.json")}
-    need(available == {f"b10-direct-terminal-{cycle:04d}.json" for cycle in expected}, "selected terminal file coverage")
-    selected = [terminal(result, samples[cycle-1]) for cycle in expected]
+    need(available == {f"b10-direct-terminal-{cycle:04d}.json" for cycle in expected_terminals}, "selected terminal file coverage")
+    selected = [terminal(result, samples[cycle-1]) for cycle in expected_terminals]
     failed_screens = [{"cycle": row["solve"], "screens": [key for key in SCREENS if not row[key]]}
                       for row in selected if not all(row[key] for key in SCREENS)]
     admitted = None
+    unsynchronized_registration = None
     pairs = result / "b10-production-topology.csv"
     if pairs.is_file():
         admission = [line.split(",") for line in read(pairs).splitlines()]
-        if completed or len(admission) == 2 * (count + 1):
+        if completed or len(admission) in (2*count, 2*(count+1)):
+            has_pending = not completed and len(admission) == 2*(count+1)
             if count:
-                admitted = launch_intervals(admission, ticks[1:], not completed)
+                admitted = launch_intervals(admission, ticks[1:], has_pending)
             else:
-                need(admission == [[str(run["startTick"]), stage, "AffineCandidate", "FanCandidate"]
-                                   for stage in ("registry", "graph")], "first rejected admission")
+                if has_pending:
+                    need(admission == [[str(run["startTick"]), stage, "AffineCandidate", "FanCandidate"]
+                                       for stage in ("registry", "graph")], "first unsynchronized registration")
                 admitted = []
+            if has_pending:
+                unsynchronized_registration = int(admission[-2][0])
+                need(ticks[-1] <= unsynchronized_registration <= run["endTick"], "unsynchronized registration clock")
     drain = None
     if completed:
         need(admitted is not None and not (result / "failure.txt").exists()
@@ -254,6 +457,10 @@ def inspect(root: Path, *, mvid=None, sha256=None) -> dict:
         need(drain == {"schema": "ao.b10.ordinary-nominal.v1", "collections": "40", "pendingGas": "False",
                        "localConsumed": "True", "gasConsumed": "True", "failure": "False"}, "queue/drain completion")
 
+    cost = cost_evidence(samples, completed, terminal_cycles=terminal_cycles)
+    registration = registration_evidence(admitted, ticks, run, completed, terminal_cycles=terminal_cycles)
+    mic_timing = mic_timing_evidence(samples, registration, run, required=require_timing or timing_only,
+                                     terminal_cycles=terminal_cycles)
     timings = {}
     for key in ("solveMs", "solveToSyncMs", "gc0"):
         values = [float(sample[key]) for sample in samples]
@@ -270,6 +477,8 @@ def inspect(root: Path, *, mvid=None, sha256=None) -> dict:
                             openAdjacentReversals=sum(a*b < 0 for a, b in pairwise(opened)))
     if not completed:
         disposition = "FAIL_RUNTIME_PREFIX"
+    elif timing_only:
+        disposition = "NOT_RUN_TIMING_ONLY"
     elif failed_screens:
         disposition = "FAIL_SELECTED_REFERENCE_OR_PROJECTION"
     else:
@@ -279,19 +488,25 @@ def inspect(root: Path, *, mvid=None, sha256=None) -> dict:
         revision=launch["revision"], gameVersion=launch["gameVersion"], assemblyMvid=run["assemblyMvid"],
         assemblySha256=launch["assemblySha256"], baseSaveSha256=launch["baseSaveSha256"],
         numericalDisposition=disposition, failedSelectedScreens=failed_screens, selectedReferences=selected,
+        timingOnly=timing_only, timingDisposition=mic_timing["status"] if mic_timing is not None else "NOT_AVAILABLE",
         physicalDisposition=("PREFIX_ONLY" if not completed else
                              "PASS_ORIGINAL_B06_SCREEN" if physical["withinOriginalScreen"] else "HOLD_ORIGINAL_B06_SCREEN"),
         physicalScreen=physical, signedFlow=signed, selectedStates={str(c): states[c] for c in expected},
         clock=dict(armTick=ticks[0], firstSyncTick=ticks[1] if count else None, lastSyncTick=ticks[-1],
                    endTick=run["endTick"], syncGapsTicks=elapsed, registrationGapsTicks=admitted,
-                   nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run)),
+                   nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run),
+                   registrations=registration, unsynchronizedRegistrationTick=unsynchronized_registration),
         work=dict(totals={key: sum(sample[key] for sample in samples) for key in WORK},
                   epochs=sorted({sample["epoch"] for sample in samples}), timings=timings,
+                  retainedCosts=cost, micTiming=mic_timing,
                   cappedCycles=[sample["cycle"] for sample in samples if sample["micCapped"]],
                   perCycle=[{key: sample[key] for key in ("cycle", "epoch", "micRows", "frameMaxPa", "frameMaxQ", "solveMs", "solveToSyncMs", "gc0", *WORK)}
                             for sample in samples]),
         queueDrain=drain, failure=None if completed else failure_evidence(root, run),
         coverage=dict(intraSolveOperatorRows="UNVERIFIED", originalCoarseShiftWitness="NOT RUN",
+                      terminalReferences="NOT_RUN_TIMING_ONLY" if timing_only else "SELECTED_CAPTURES",
+                      sourceElapsedTicks="VERIFIED" if mic_timing is not None else "UNVERIFIED",
+                      solverDt="VERIFIED" if mic_timing is not None else "UNVERIFIED",
                       actualSourceDt="UNVERIFIED", acceptedSpeciesContent="UNVERIFIED",
                       frameTails="UNVERIFIED", retainedMemory="UNVERIFIED"),
     )
@@ -303,9 +518,12 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mvid", help="Expected loaded assembly MVID")
     parser.add_argument("--sha256", help="Expected deployment DLL SHA-256")
+    parser.add_argument("--timing-only", action="store_true", help="Inspect the marked control with no reference exports")
+    parser.add_argument("--require-timing", action="store_true", help="Require MIC stopwatch stamps on every synchronized solve")
     args = parser.parse_args()
     try:
-        report = inspect(args.root, mvid=args.mvid, sha256=args.sha256)
+        report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
+                         timing_only=args.timing_only, require_timing=args.require_timing)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),
@@ -314,8 +532,10 @@ def main() -> int:
                                       if path.is_file()})
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report.get("physicalDisposition", ""))
-    return 0 if (report["numericalDisposition"].startswith("PASS") and
-                 report["physicalDisposition"] == "PASS_ORIGINAL_B06_SCREEN") else 1
+    numerical = report["numericalDisposition"]
+    completed = (numerical == "NOT_RUN_TIMING_ONLY" and report.get("timingDisposition") == "VERIFIED"
+                 if args.timing_only else numerical.startswith("PASS"))
+    return 0 if completed and report["physicalDisposition"] == "PASS_ORIGINAL_B06_SCREEN" else 1
 
 
 if __name__ == "__main__":

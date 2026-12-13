@@ -35,6 +35,7 @@ namespace AtmosphereOverhaul.RimWorld
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
         private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate, b10InteriorMic;
+        private bool b10MicTimingOnly;
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
         private readonly List<string> b10JetBacktracks = new List<string>();
@@ -415,6 +416,9 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERIOR
             interiorMic=stagedRequest=="InteriorMic";
 #endif
+            string micTimingRequest = B07bRequest("B10_MIC_TIMING");
+            B07bNeed(micTimingRequest == "" || (micTimingRequest == "1" && interiorMic),
+                "MIC timing requires the exact InteriorMic replay");
             if (immediate && B07bRequest("B06_PROJECTION") == "v1")
             {
                 B07bNeed(request == "Off" && accounting == "Off" && cycleFault == "None" && immediateFault == ""
@@ -558,6 +562,7 @@ namespace AtmosphereOverhaul.RimWorld
                 b10R01SeedPa=directR01?(int)autoFixture.DuctPressurePa:0;
                 b10DirectAffine=direct;
                 b10StagedNoCoarse=stagedNoCoarse; b10Immediate=immediate; b10InteriorMic=interiorMic;
+                b10MicTimingOnly = micTimingRequest == "1";
                 b10SkyCandidate=skyDirect;
                 b10FanCandidate=fanDirect;
                 b10PoweredFan=poweredFan;
@@ -623,6 +628,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10IndependentPassiveWitness=false;
             b10DirectAffine=false;
             b10StagedNoCoarse=false; b10Immediate=false; b10InteriorMic=false;
+            b10MicTimingOnly = false;
             b10SkyCandidate=false;
             b10FanCandidate=b10PoweredFan=b10FanRamp=false;
             b10JetCandidate=false;
@@ -926,6 +932,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal string Directory;
             internal bool ProgressWriteWarning;
             internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, InteriorMic, MatchedR10;
+            internal bool MicTimingOnly;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
@@ -969,7 +976,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate, InteriorMic=b10InteriorMic, MatchedR10=b10MatchedR10 };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate, InteriorMic=b10InteriorMic, MatchedR10=b10MatchedR10, MicTimingOnly=b10MicTimingOnly };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -1081,6 +1088,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && r.Engine.ActiveCoupledDiagnosticsIdentity == r.DiagnosticIdentity
                 && r.Engine.ActiveRegressionSolveTrace == r.LegacyTrace
                 && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == "InteriorMic"
+                    && B07bRequest("B10_MIC_TIMING") == (r.MicTimingOnly ? "1" : "")
                     && r.DirectAffine && !r.Immediate && !r.StagedNoCoarse))
                 && LocalAtmosphereEngine.ExperimentalDuctMode == r.Solver
                 && (r.StartTick < 0 || (settings.PressureIterations == r.StartContext.PressureIterations
@@ -1167,7 +1175,8 @@ namespace AtmosphereOverhaul.RimWorld
                         ImmediatePoweredFan=r.Immediate && b10PoweredFan,
                         ImmediateFanRamp=r.Immediate && b10FanRamp,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
-                        StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate, InteriorMic=r.InteriorMic
+                        StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate, InteriorMic=r.InteriorMic,
+                        MicTimingOnly=r.MicTimingOnly
                     };
 #if AO_B10_GMRES || AO_B10_INTERIOR
                     r.LegacyTrace.MeasureVentCost = autoFixture != null && autoFixture.Name == "B" &&
@@ -1235,7 +1244,12 @@ namespace AtmosphereOverhaul.RimWorld
                 trace.ImmediateWork+=",\"solveToSyncMs\":"+elapsed.ToString("R",CultureInfo.InvariantCulture);
                 trace.ImmediateSolveEnd=0;
             }
-            if (trace.DirectReference && trace.SpeedStart == 0)
+            if (trace.MicTimingOnly)
+            {
+                if (trace.DirectReferenceRows != null || trace.DirectReferenceError != null)
+                    throw new InvalidOperationException("Unexpected MIC timing-only reference capture.");
+            }
+            else if (trace.DirectReference && trace.SpeedStart == 0)
             {
                 if(trace.DirectReferenceError!=null) throw new InvalidOperationException("Direct reference evidence: "+trace.DirectReferenceError);
                 bool selected=b10FanCandidate
@@ -1257,6 +1271,24 @@ namespace AtmosphereOverhaul.RimWorld
                 if(trace.ImmediateWork==null) throw new InvalidOperationException("Missing schedule receipt.");
                 sample=sample.Substring(0,sample.Length-1)+trace.ImmediateWork+"}";
             }
+#if AO_B10_INTERIOR
+            if (r.InteriorMic)
+            {
+                long solveEnd = trace.SolveStart + trace.SolveTicks;
+                B07bNeed(trace.MicLaunch > 0 && trace.MicLaunchTick == lastSynchronizedSimulationTick
+                    && trace.MicSyncTick >= trace.MicLaunchTick && trace.MicSyncTick <= Find.TickManager.TicksGame
+                    && lastCompletedSimulationElapsedGameTicks > 0 && float.IsFinite(trace.MicSolverDt) && trace.MicSolverDt > 0
+                    && trace.MicLaunch <= trace.MicTaskQueued && trace.MicTaskQueued <= trace.MicTaskStart
+                    && trace.MicTaskStart <= trace.SolveStart && trace.SolveTicks > 0
+                    && solveEnd <= trace.MicTaskEnd && trace.MicTaskEnd <= trace.MicSync, "MIC timing receipt");
+                sample = sample.Substring(0, sample.Length-1) + string.Format(CultureInfo.InvariantCulture,
+                    ",\"micTiming\":{{\"frequency\":{0},\"launchTick\":{1},\"syncTick\":{2},\"sourceElapsedTicks\":{3},\"solverDt\":{4:R},"
+                    + "\"launch\":{5},\"taskQueued\":{6},\"taskStart\":{7},\"solveStart\":{8},\"solveEnd\":{9},\"taskEnd\":{10},\"sync\":{11}}}}}",
+                    System.Diagnostics.Stopwatch.Frequency, trace.MicLaunchTick, trace.MicSyncTick,
+                    lastCompletedSimulationElapsedGameTicks, trace.MicSolverDt, trace.MicLaunch,
+                    trace.MicTaskQueued, trace.MicTaskStart, trace.SolveStart, solveEnd, trace.MicTaskEnd, trace.MicSync);
+            }
+#endif
 #if AO_B10_GMRES || AO_B10_INTERIOR
             if (trace.MeasureVentCost)
             {
@@ -1585,6 +1617,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.DirectAffine) b.Append(",\"b10DirectAffine\":true");
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"InteriorMic\"");
+                if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");
                 if (r.MatchedR10) b.Append(",\"b10MatchedR10\":true");
                 if (r.StagedNoCoarse) b.Append(",\"b10Schedule\":\"DetachedNoCoarse192Then100\"");
                 if (b05.IsAffine) b.Append(",\"b05Affine\":true");

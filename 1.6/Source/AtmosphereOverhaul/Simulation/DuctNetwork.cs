@@ -749,7 +749,21 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-                internal void EvaluateFlows(float[] p, double[] outFlows, double[] portShift)
+#if AO_B10_INTERIOR
+        internal void EvaluateFlows(float[] p, double[] outFlows, double[] portShift)
+            => EvaluateFlowsCore(p, outFlows, portShift, pressureByGrille: false);
+
+        internal void EvaluateFlowsAtPortUnits(float[] portUnits, double[] outFlows)
+        {
+            if (portUnits == null || portUnits.Length != Grilles.Length)
+                throw new ArgumentException("Expected one pressure value per grille.", nameof(portUnits));
+            EvaluateFlowsCore(portUnits, outFlows, null, pressureByGrille: true);
+        }
+
+        private void EvaluateFlowsCore(float[] pressure, double[] outFlows, double[] portShift, bool pressureByGrille)
+#else
+        internal void EvaluateFlows(float[] p, double[] outFlows, double[] portShift)
+#endif
         {
             for (int comp = 0; comp < ComponentCount; comp++)
             {
@@ -764,7 +778,11 @@ namespace AtmosphereOverhaul.Simulation
                         double y = Ys[row + b];
                         if (y == 0) continue;
                         int h = ComponentGrilles[first + b];
+#if AO_B10_INTERIOR
+                        double pv = pressure[pressureByGrille ? h : Grilles[h].Port];
+#else
                         double pv = p[Grilles[h].Port];
+#endif
                         if (portShift != null) pv += portShift[h];
                         sum += y * pv;
                     }

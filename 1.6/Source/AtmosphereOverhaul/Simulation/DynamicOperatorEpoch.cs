@@ -216,6 +216,12 @@ namespace AtmosphereOverhaul.Simulation
         // Invalid capture cannot replace the previously accepted snapshot/lease.
         internal Change Observe(GuardedPortBlock.Input a, Topology t)
         {
+#if AO_B10_INTERIOR && AO_B10_STRUCTURE
+            // Only the single owner can observe here. LiveRow checks every value
+            // against detached finite rows. Never publish the borrowed view.
+            if (current != null && Difference(current,Capture(a,t,detachFloats:false)) == Change.None)
+                return Change.None;
+#endif
             Snapshot next = Capture(a,t);
             Change change = Difference(current,next);
             if (change == Change.None) return change;

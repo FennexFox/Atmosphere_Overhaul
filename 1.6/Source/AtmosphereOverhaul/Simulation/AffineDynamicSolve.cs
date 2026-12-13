@@ -168,7 +168,8 @@ namespace AtmosphereOverhaul.Simulation
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false,
+            Action<float[],double[]> evaluatePortUnits=null)
         {
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
@@ -187,10 +188,11 @@ namespace AtmosphereOverhaul.Simulation
             Need(!stagedNoCoarse || (allowNoCoarse && atmosphere.CoarseGroups==null && !allowOpenBlock && !allowJetBlock && skyComponents==null && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),"staged passive scope");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
             Need(capture!=null && requireCurrent!=null && update!=null,"missing passive candidate owner");
+            Need(evaluatePortUnits==null || interiorMic,"port-unit evaluator requires InteriorMic");
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits);
         }
 
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
@@ -198,7 +200,8 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
+            Action<float[],double[]> evaluatePortUnits=null)
         {
             Need(atmosphere!=null,"missing input");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
@@ -229,7 +232,7 @@ namespace AtmosphereOverhaul.Simulation
                 requireCurrent();
                 Need(snapshot.Matches(capture()),"response changed during solve");
             };
-            // Nested attribution only: six exclusive spans per successful full evaluator.
+            // Nested attribution only: six exclusive spans per successful evaluation.
             // Do not change require/evaluator/pressure verification order or ownership.
             Func<long> stamp=()=>evaluationTiming==null?0L:System.Diagnostics.Stopwatch.GetTimestamp();
             Func<long,int,long> mark=(start,stage)=>{
@@ -238,18 +241,30 @@ namespace AtmosphereOverhaul.Simulation
                 evaluationTiming(stage,end-start);
                 return System.Diagnostics.Stopwatch.GetTimestamp();
             };
-            double[] evaluate(float[] p, out double[] compact)
+            double[] evaluate(float[] p, out double[] compact, bool terminal=false)
             {
                 long evalStamp=stamp();
                 require(); evalStamp=mark(evalStamp,0);
-                // A full evaluator must write every grille (including inactive).
-                // Pass a detached pressure field; reject attempted writes to it.
-                var observed=(float[])p.Clone();
+                var portEvaluator=terminal?null:evaluatePortUnits;
+                // Both evaluators supply full grille flows. Port units follow the
+                // snapshot's grille order and include inactive and repeated cells.
+                float[] observed;
+                if(portEvaluator==null) observed=(float[])p.Clone();
+                else
+                {
+                    observed=new float[layout.FullCount];
+                    for(int g=0;g<observed.Length;g++)observed[g]=p[snapshot.PortCells[g]];
+                }
                 var full=new double[layout.FullCount];
                 for(int g=0;g<full.Length;g++)full[g]=double.NaN;
                 evalStamp=mark(evalStamp,1);
-                evaluateFull(observed,full); evalStamp=mark(evalStamp,2);
-                for(int c=0;c<p.Length;c++)Need(observed[c]==p[c],"evaluator changed pressure");
+                (portEvaluator??evaluateFull)(observed,full); evalStamp=mark(evalStamp,2);
+                if(portEvaluator==null)
+                    for(int c=0;c<p.Length;c++)Need(observed[c]==p[c],"evaluator changed pressure");
+                else
+                    for(int g=0;g<observed.Length;g++)
+                        Need(BitConverter.SingleToInt32Bits(observed[g])==BitConverter.SingleToInt32Bits(p[snapshot.PortCells[g]]),
+                            "evaluator changed port units");
                 evalStamp=mark(evalStamp,3);
                 require(); evalStamp=mark(evalStamp,4);
                 compact=layout.ProjectFlows(full); // finite and exact inactive zeros
@@ -275,7 +290,7 @@ namespace AtmosphereOverhaul.Simulation
             var result=DynamicGuardedSolve.RunAffine(source,topology,u=>{
                 require();update?.Invoke(u);require();
             },(p,f)=>{ evaluate(p,out var compact); Array.Copy(compact,f,f.Length); },fault,timing,initializeCoarse,detachedHighSeed,seedPolicy,captureWindows,stagedNoCoarse,immediate,captureImmediateInputs,poweredFloor,interiorMic);
-            var fullFinal=evaluate(result.Final.Pressure,out _);
+            var fullFinal=evaluate(result.Final.Pressure,out _,terminal:true);
             var expanded=layout.ExpandFlows(result.Final.InitialFlow);
             for(int g=0;g<expanded.Length;g++)Need(expanded[g]==fullFinal[g],"terminal full flow mismatch");
             var units=new double[layout.FullCount];

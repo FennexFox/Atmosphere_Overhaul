@@ -18,6 +18,7 @@ internal static class InteriorChecks
         Reject(() => new InteriorFactor(roof,cells,index), "interior factor budget");
         Rounding();
         RuntimeSchedule();
+        ResidualReuse();
         Console.WriteLine("Interior checks passed");
         return 0;
     }
@@ -60,6 +61,32 @@ internal static class InteriorChecks
         Reject(() => Run(DynamicGuardedSolve.Fault.BeforeReturn,true),"injected before return");
         Reject(() => DynamicGuardedSolve.RunAffine(a,t,_ => {},(p,f) => {},immediate:true,interiorMic:true),
             "interior schedule scope");
+    }
+
+    private static void ResidualReuse()
+    {
+        var a=Fixture(mixedBeta:true);
+        var epoch=new DynamicOperatorEpoch();
+        var t=new DynamicOperatorEpoch.Topology { AirStamp=1, DuctPrepareSerial=1,
+            GrilleComponents=new[]{0,0,0},GrilleOpen=new[]{true,true,true} };
+        var cache=new GuardedPortBlock.InteriorCache(boundary:true);
+        a.Sweeps=24;
+        for(int i=0;i<4;i++)
+        {
+            if(i==2) a.Pressure[10]+=.003f;
+            if(i==3) a.Rhs[10]+=.001f;
+            epoch.Observe(a,t);
+            var fresh=new GuardedPortBlock.InteriorCache(boundary:true).Run(a,epoch,epoch.Current,t,1,null);
+            var result=cache.Run(a,epoch,epoch.Current,t,1,null);
+            Need(fresh.InitialResidual.SequenceEqual(result.InitialResidual) &&
+                fresh.FinalResidual.SequenceEqual(result.FinalResidual) &&
+                fresh.Pressure.SequenceEqual(result.Pressure) && fresh.Flow.SequenceEqual(result.Flow),
+                "shared endpoint changed residual");
+            result.FinalResidual[1]=double.NaN;
+            a.Pressure=result.Pressure;
+            a.InitialFlow=result.Flow;
+        }
+        Need(cache.Builds==2,"reuse after RHS change");
     }
 
     private static void Rounding()

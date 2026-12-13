@@ -49,8 +49,9 @@ internal static partial class Cases
         internal void Require()=>Owner.RequireSolve(Lease,Graph,Response);
         internal void Evaluate(float[] p,double[] f)=>Array.Copy(NativeFlows(Response,p),f,f.Length);
         internal AffineDynamicSolve.Result Run(Input a,Action<DynamicGuardedSolve.Update> update=null,
-            Action<float[],double[]> evaluator=null,Fault fault=Fault.None)
-            => AffineDynamicSolve.Run(a,Lease.Generation,()=>Response,Require,NativeFlows(Response,a.Pressure),update,evaluator??new Action<float[],double[]>(Evaluate),fault);
+            Action<float[],double[]> evaluator=null,Fault fault=Fault.None,Action<float[],double[]> portEvaluator=null)
+            => AffineDynamicSolve.Run(a,Lease.Generation,()=>Response,Require,NativeFlows(Response,a.Pressure),update,
+                evaluator??new Action<float[],double[]>(Evaluate),fault,evaluatePortUnits:portEvaluator);
         internal void Consume()
         {
             var receipt=Owner.MarkRecorded(Lease,Graph,Response);Owner.ConsumeFinish(receipt,Graph,Response);
@@ -172,6 +173,38 @@ internal static partial class Cases
         int calls=0;
         Reject(()=>prep.Run(a,null,(p,f)=>{prep.Evaluate(p,f);if(++calls==54)f[0]+=.125;}),"terminal full flow mismatch");
         Check(calls==54,"terminal evaluation count");prep.Owner.Reject(prep.Lease);
+    }
+    private static void DynamicPortUnitEvaluator()
+    {
+        var s=Fixture();
+        s.PortCells[2]=11; // Closed grille on the independent nonzero pressure row.
+        var prep=new Preparation(s);
+        var a=DynamicGrid(s,false,false);
+        a.Pressure[11]=.5f;
+        var before=(float[])a.Pressure.Clone();
+        int fullCalls=0, portCalls=0, terminalCalls=0;
+        var baseline=prep.Run(a,evaluator:(p,f)=>{fullCalls++;prep.Evaluate(p,f);});
+        Action<float[],double[]> portEvaluator=(units,f)=>{
+            portCalls++;
+            Check(units.Length==s.PortCells.Length && units[0]==units[3] && units[2]==.5f && units[5]==0f,
+                "detached all-grille pressure ordering");
+            var grid=new float[before.Length];
+            for(int g=0;g<units.Length;g++)grid[s.PortCells[g]]=units[g];
+            prep.Evaluate(grid,f);
+        };
+        var compact=prep.Run(a,evaluator:(p,f)=>{terminalCalls++;prep.Evaluate(p,f);},portEvaluator:portEvaluator);
+        Check(portCalls==fullCalls-1 && terminalCalls==1,"port evaluation must retain the independent terminal check");
+        Check(baseline.Solve.Final.Pressure.SequenceEqual(compact.Solve.Final.Pressure)
+            && baseline.FullFlow.SequenceEqual(compact.FullFlow) && baseline.PortUnits.SequenceEqual(compact.PortUnits),
+            "port evaluation changed stored results");
+        foreach(int grille in new[]{2,3,5})
+            Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);p[grille]+=1f;}),"evaluator changed port units");
+        Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);f[5]=double.NaN;}),"inactive/full flow");
+        Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);s.PortCells[2]=12;}),"response changed");
+        s.PortCells[2]=11;
+        Reject(()=>prep.Run(a,evaluator:(p,f)=>{prep.Evaluate(p,f);f[0]+=.125;},portEvaluator:portEvaluator),"terminal full flow mismatch");
+        Check(before.SequenceEqual(a.Pressure),"port evaluator changed caller pressure");
+        prep.Require();prep.Owner.Reject(prep.Lease);
     }
     private static void DynamicPolicy()
     {
@@ -643,6 +676,7 @@ internal static partial class Cases
         DynamicEvaluatorGuards();Console.WriteLine("D08 PASS");
         DynamicPolicy();Console.WriteLine("D09 PASS");
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
+        DynamicPortUnitEvaluator();Console.WriteLine("B10 detached port evaluator equivalence and guards PASS");
         EpochFiniteScan();Console.WriteLine("B07c epoch read-only capture and allocation PASS");
         ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");

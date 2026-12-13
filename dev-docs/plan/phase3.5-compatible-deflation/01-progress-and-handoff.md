@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0104 missed ordinary cadence**
+**2026-12-13 · Phase B open · B10-0105 ordinary update cost**
 
 ## Current decision
 
-**Can the MIC solve fit the ordinary update budget?**
-[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) passed the six
-references and short trajectory on d6bce4d. Normal missed 28/39 launch
-intervals including non-export cycles. Keep these failures and separate
-the cost of full-grid passes, repeated local work and preparation.
+**How much of the MIC launch deficit remains without diagnostic exports?**
+[235](phase-b-dynamic-topology/235-b10-interior-cost.md) retains the original
+guards and numerical work. Compare measured source and solver time after
+the allocation changes. Preserve [234](phase-b-dynamic-topology/234-b10-interior-runtime.md)'s
+28 late intervals.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,11 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline first. Measure the seven-window costs on archived opening and
-   powered cases. Reduce measured repeated work only, preserving operator,
-   stored guards, six callbacks and final flow. Challenge any schedule change
-   against [233](phase-b-dynamic-topology/233-b10-local-comparison.md)'s weak
-   and strong cases before another Native budget. Retain all
+3. Offline controls agree. Use [235](phase-b-dynamic-topology/235-b10-interior-cost.md)'s
+   bounded pair in order, stopping on any failed gate. Compare actual
+   launch and service intervals before deciding whether an isolated time
+   control study is necessary. Keep all
    [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
 
 ## Gate snapshot

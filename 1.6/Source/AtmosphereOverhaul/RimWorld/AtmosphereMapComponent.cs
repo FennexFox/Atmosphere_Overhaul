@@ -602,6 +602,11 @@ namespace AtmosphereOverhaul.RimWorld
                 if (regressionOwner != null && !RegressionBeforeLaunch()) return;
                 try
                 {
+#if AO_B10_INTERIOR
+                    var micTrace = regressionRun?.LegacyTrace;
+                    if (micTrace?.InteriorMic == true)
+                        micTrace.MicLaunch = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                     if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
                     var affineDispatch = engine.CaptureAffineDispatch();
                     bool inactiveSelection=false;
@@ -2750,8 +2755,20 @@ namespace AtmosphereOverhaul.RimWorld
             // Immutable launch-local copy; the worker never accesses the fence.
             string b10FaultForCycle = b07bPaced ? b10CycleFault
                 : B10OrdinaryFaultOwned ? b10OrdinaryFault : null;
+#if AO_B10_INTERIOR
+            var micTrace = regressionRun?.LegacyTrace;
+            if (micTrace?.InteriorMic != true) micTrace = null;
+            if (micTrace != null)
+            {
+                micTrace.MicLaunchTick = synchronizationTick;
+                micTrace.MicTaskQueued = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
             simulationTask = Task.Factory.StartNew(() =>
             {
+#if AO_B10_INTERIOR
+                if (micTrace != null) micTrace.MicTaskStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 try
                 {
                     using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.LocalSimulationStep))
@@ -2855,6 +2872,9 @@ namespace AtmosphereOverhaul.RimWorld
                         temporalPatchManager.AfterGlobalSnapshotPublished();
                     }
                     }
+#if AO_B10_INTERIOR
+                    if (micTrace != null) micTrace.MicTaskEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 }
                 catch (Exception ex)
                 {
@@ -2991,6 +3011,14 @@ namespace AtmosphereOverhaul.RimWorld
             simulationException = null;
             SetOverlayDrawersDirty();
             RaiseStepApplied(previousSynchronizedTick);
+#if AO_B10_INTERIOR
+            var micTrace = regressionRun?.LegacyTrace;
+            if (regressionLastCycleSucceeded && micTrace?.InteriorMic == true)
+            {
+                micTrace.MicSyncTick = Find.TickManager.TicksGame;
+                micTrace.MicSync = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
             if (ordinaryNominal) b10OrdinaryNominalCollections++;
             if (ordinaryNominal && b10R01SeedPa!=0)
                 b10SeedObservations.Add(b10OrdinaryNominalCollections.ToString(System.Globalization.CultureInfo.InvariantCulture)+","+engine.LastIndependentSeedObservation);

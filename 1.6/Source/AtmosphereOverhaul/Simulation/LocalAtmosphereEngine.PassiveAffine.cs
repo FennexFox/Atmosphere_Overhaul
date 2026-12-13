@@ -262,8 +262,10 @@ namespace AtmosphereOverhaul.Simulation
             };
             current(); support();
             float[] effectiveRhs=input.Rhs;
+            Action<float[],double[]> evaluatePortUnits=null;
 #if AO_B10_INTERIOR
             bool interiorMic=immediateTrace?.InteriorMic==true;
+            if(interiorMic)evaluatePortUnits=net.EvaluateFlowsAtPortUnits;
 #else
             const bool interiorMic=false;
 #endif
@@ -279,7 +281,7 @@ namespace AtmosphereOverhaul.Simulation
                         throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
 #endif
                 },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
-                    poweredFloor:poweredFloor,interiorMic:interiorMic);
+                    poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -470,8 +472,6 @@ namespace AtmosphereOverhaul.Simulation
                 int recordSweeps=iterations;
 #if AO_B10_INTERIOR
                 bool interiorMic=immediateTrace?.InteriorMic==true;
-#else
-                const bool interiorMic=false;
 #endif
 #if AO_B10_GMRES
                 int floorMask=0;
@@ -555,7 +555,12 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     PreparationNeed(row==frame.CoarseRows.Length,"independent coarse coverage"); corrections++;
                 }
-                PreparationNeed(corrections==(interiorMic || groups==null?0:3),"independent coarse cadence");
+#if AO_B10_INTERIOR
+                if(interiorMic)
+                    PreparationNeed(corrections==0,"unexpected MIC coarse correction");
+                else
+#endif
+                    PreparationNeed(corrections==(groups==null?0:3),"independent coarse cadence");
                 authority();
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(dispatch.RecordLimitQ,true);
                 try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }

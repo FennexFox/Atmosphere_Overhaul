@@ -56,6 +56,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [234](phase-b-dynamic-topology/234-b10-interior-runtime.md) selects a one-layer MIC experiment for the isolated stopped-fan replay only.
 
+[235](phase-b-dynamic-topology/235-b10-interior-cost.md) retains all 24 corrections and compares optimized service with and without terminal exports.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
