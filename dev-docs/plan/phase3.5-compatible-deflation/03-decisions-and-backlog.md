@@ -138,6 +138,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [275](phase-b-dynamic-topology/275-b10-support-preflight.md) records the delegated pre-drain support bound. Actual worker eligibility and recovery remain separate.
 
+[276](phase-b-dynamic-topology/276-b10-electrical.md) records supply loss and a spinning restart under the isolated deadline veto. The game controlled the consumer. No power or timing policy change.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

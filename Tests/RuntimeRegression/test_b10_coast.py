@@ -157,6 +157,7 @@ class CoastTests(unittest.TestCase):
         joined = battery_fan_observations(fans, queue, clocks, battery)
         self.assertGreater(joined[67]["spin"], 0)
         self.assertGreater(joined[68]["spin"], joined[67]["spin"])
+        self.assertEqual((joined[54]["requestedPercent"], joined[54]["effectiveCommandPercent"]), (100, 0))
         rows[1]["drawWatts"] = 0
         with self.assertRaisesRegex(ValueError, "previously published fan load"):
             battery_fan_observations(fans, queue, clocks, battery)

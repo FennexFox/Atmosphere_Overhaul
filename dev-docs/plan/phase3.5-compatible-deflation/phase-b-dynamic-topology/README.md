@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the fan coast and restart under actual supply loss? | [276](276-b10-electrical.md) | One live battery network, 150 updates, 600 joins and 13 selected references. Keep pressure and timing caveats. |
 | Can a bounded owner detect geometry overflow before draining sources? | [275](275-b10-support-preflight.md) | Linked shape, cap, stale-mask and token checks pass. Keep exact worker checks. |
 | Can a changing operator reach transport on the exact accepted C projection? | [274](274-b10-epoch-transport.md) | One controlled continuation of 237 with 29 checks. |
 | Can elapsed edits and coast-down keep every slot on one build? | [273](273-b10-held-edits.md) | Held Normal, map-owned stopped and endpoint fans only. |

@@ -188,6 +188,9 @@ def battery_fan_observations(fans, queue_dts, clocks, battery):
     need(history[engagement]["spin"] > 0 and any(row["headPa"] > 0 for row in history[engagement:loss])
          and history[loss]["spin"] < history[loss-1]["spin"]
          and history[restart]["spin"] > history[restart-1]["spin"], "initial fan motion, coast-down and powered restart")
+    for cycle, row in enumerate(history):
+        row["effectiveCommandPercent"] = row["requestedPercent"]
+        row["requestedPercent"] = 100 if cycle else 0
     return history
 
 

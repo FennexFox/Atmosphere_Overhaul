@@ -32,7 +32,6 @@ namespace AtmosphereOverhaul.RimWorld
             B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DOOR_SCHEDULE")=="0:0" &&
             B07bRequest("GRILLE_PORT")=="insideA" && B07bRequest("GRILLE_SCHEDULE")=="0:1" &&
             B07bRequest("DUCT_SCHEDULE")=="0:1";
-        private bool BatteryReplay => B07bRequest("B10_BATTERY") == "1";
         private bool CoastReplay
         {
             get
@@ -40,9 +39,9 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 return B07bRequest("B10_FRAME_CLOCK") == "Coast" && autoFixture?.IndependentLayout == true &&
                     B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule && B07bRequest("B10_DELIVERY") == "" &&
-                    B07bRequest("FAN_SCHEDULE") == (BatteryReplay ? "0:100" : "0:0,8:100,40:0") && B07bRequest("VENT_SCHEDULE") == "0:0" &&
+                    B07bRequest("FAN_SCHEDULE") == "0:0,8:100,40:0" && B07bRequest("VENT_SCHEDULE") == "0:0" &&
                     B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
-                    B07bRequest("GRILLE_SCHEDULE") == (BatteryReplay ? "0:1" : "0:1,16:0,32:1") && B07bRequest("DUCT_SCHEDULE") == "0:1" &&
+                    B07bRequest("GRILLE_SCHEDULE") == "0:1,16:0,32:1" && B07bRequest("DUCT_SCHEDULE") == "0:1" &&
                     string.Equals(B07bRequest("BASE_SHA256"),
                         "40DD11459A9A81966D7E90536EFF1A004F70EA6559FC825F82BF5FEBF92A8FA9", StringComparison.OrdinalIgnoreCase);
 #else
@@ -429,8 +428,6 @@ namespace AtmosphereOverhaul.RimWorld
                             : autoFixture.Name != "C" || fixtureScenario != "Default" || measure <= 40))
                         throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
                 }
-                if (B07bRequest("B10_BATTERY") != "" && !(BatteryReplay && HeldCoastReplay && preparedReplay && replay && measure == 150))
-                    throw new InvalidOperationException("Battery trial requires the held endpoint replay.");
                 if (autoFixture.MultiDuctRoom && preparedReplay && !autoFixture.PassiveV1)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
@@ -739,9 +736,6 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (!neutral && FixtureRealJet) SpawnFixtureRealJet(f);
                 if (!neutral && FixtureNoCoarse) OpenPassiveFixtureEnclosures();
-#if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (!neutral && BatteryReplay) InstallTrialBattery(f);
-#endif
                 RefreshCachedMapDataUnsafe(); RebuildDuctNetwork();
                 RefreshWallLeak();
                 ObserveNativeWallLeak("initial", 0);
@@ -750,7 +744,7 @@ namespace AtmosphereOverhaul.RimWorld
                         grille.SetRegressionOpening(!FixtureInactive && grille.parent.Position != FixturePosition(f.Outside));
                 engine.InvalidateAirMoverConnectivity(); engine.EnsureAirMoverConnectivity();
                 ValidateFixtureTopology();
-                if (f.MultiDuctRoom && !f.PassiveV1 && !BatteryReplay) ductFanComps[0].SetRegressionSpeed(0f);
+                if (f.MultiDuctRoom && !f.PassiveV1) ductFanComps[0].SetRegressionSpeed(0f);
                 // A fresh/early raw save may not have executed AdvanceProvisional
                 // yet. Activate the configured pressure mode before writing the
                 // initial field, including an all-zero neutral fixture. The
@@ -853,7 +847,7 @@ namespace AtmosphereOverhaul.RimWorld
                 + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21,\"scenario\":\"" + fixtureScenario + "\""
                 + (f.MultiDuctRoom ? ",\"geometryVersion\":" + f.GeometryVersion
                     + (f.PassiveV1 ? "" : ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
-                        + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"" + (BatteryReplay ? "battery_supply" : "ideal_at_launch") + "\"") : "")
+                        + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"") : "")
                 + (f.Partitioned ? ",\"bathroomCells\":" + f.Bathroom.Count + ",\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
                     + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "")
                 + (f.IndependentLayout ? ",\"disjointRoomCells\":" + f.DisjointRoom.Count
@@ -1159,15 +1153,6 @@ namespace AtmosphereOverhaul.RimWorld
             if (autoFixture == null || !autoFixture.MultiDuctRoom || autoFixture.PassiveV1) return;
             if (fixtureFanSchedule == null || ductNetwork != fixtureFanNetwork || ductTopologyDirty)
                 throw new InvalidOperationException("Regression fan network changed before launch.");
-#if AO_B10_BOUNDED && AO_B10_INTERVAL
-            if (BatteryReplay)
-            {
-                if (!HeldCoastReplay || fixtureFanSchedule.PercentAt(completed)!=100)
-                    throw new InvalidOperationException("Battery command owner changed.");
-                ApplyBatterySupply(completed);
-                return;
-            }
-#endif
             fixtureFanCommand = fixtureFanSchedule.PercentAt(completed);
             ductFanComps[0].SetRegressionSpeed(fixtureFanCommand / 100f);
         }

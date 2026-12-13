@@ -196,13 +196,10 @@ namespace AtmosphereOverhaul.Simulation
             internal long SpeedStart = 0;
             internal int R02Rooms;
             internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateFanRamp, ImmediateNominalR10;
-            internal bool Coast, StagedFan, Battery;
+            internal bool Coast, StagedFan;
             internal bool SelectFanReference(int cycle) => StagedFan
                 ? cycle==1 || cycle==50 || cycle==51 || cycle==100 || cycle==101 || cycle==150 ||
                   cycle==151 || cycle==250 || cycle==251 || cycle==350
-                : Battery
-                ? cycle==1 || cycle==35 || cycle==49 || cycle==50 || cycle==51 || cycle==55 || cycle==60 ||
-                  cycle==61 || cycle==70 || cycle==96 || cycle==100 || cycle==140 || cycle==150
                 : Coast
                 ? cycle==1 || cycle==8 || cycle==9 || cycle==16 || cycle==17 || cycle==32 || cycle==33 ||
                   cycle==40 || cycle==41 || cycle==80 || cycle==130 || cycle==140 || cycle==150

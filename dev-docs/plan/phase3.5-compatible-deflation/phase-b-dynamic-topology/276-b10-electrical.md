@@ -28,3 +28,37 @@ repeat. Use inspect_b10_coast.py and audit_b10_coast_sources.py with
 ROOT --battery --map-owner --interval-gate and --output REPORT for
 the first. Inspect fixture HP and roofs separately. The battery sits
 outside the observed footprint.
+
+## Result
+
+One launch spent. Release 0521b65, MVID ca64522c-8f3a-4c77-9706-6ef0c58f8538,
+SHA256 B22CCBD8D751F1D8412C170EDC9F0826EFCBA0C2FDA64B6B6FDE76CA8FE2EE6E,
+root 20261214_050458_844_847426ff44054823a2e06131f3464870. Both builds
+passed. Independent raw review confirmed these bounded results.
+
+- Fan 42719 and battery 47296 remained on the same one-load net.
+  At tick 306, cut 199.79474 Wd to zero. Last on at 318, first off
+  324. At 366 refill to 200 Wd. Last off at 396, first on 402.
+  Spin fell from .995008 to .271171, then rose to .340529. Trader
+  demand sampled zero during the outage while model watts remained
+  ten. This is command and load readback, not an energy balance.
+- 150/150 EndpointFan with the new support check. 3600 sweeps,
+  1050 windows, 900 live checks, 600 port joins and 13 selected
+  references passed. Worst errors .002617 Pa and .00001893 Q.
+  All queues drained. No accepted tracer or species balance credit.
+- 1.65153 Q, .062475 m/s, 18.6505–21.1657 °C. Retain the diagnostic
+  500 Pa crossing at 102 and 662.444 Pa peak. Bathroom mean change
+  −555.823 Pa from thermal −564.564, wall +22.596, negligible
+  velocity and estimated diagonal −13.858 with +.00362 Pa remaining.
+  All 899 observed ticks retained 188 buildings, 42980 HP and 271 roofs.
+- Source and represented 900/900 under the isolated deadline veto.
+  39 deadlines held, 152 vetoes, 2577 ms total and 478 ms longest.
+  Observed 50.18 TPS. P95 sync gap and prior age 7 and 12 ticks.
+  Main work P95/max 8.56/203.76 ms, one of 4107 frames over 100 ms.
+  Worker after five median 77.37 ms, 27.23 MB, sampled heap 1.65–3.07 GB.
+
+Retire the disposable supply, export and launch hooks. Retain both
+battery-aware inspectors, command vs effective speed distinction and
+negative tests. Historical held and unheld controls still pass their
+own inspectors. No time or electrical policy, ordinary layout extension
+or production activation.

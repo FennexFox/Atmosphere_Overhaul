@@ -58,7 +58,6 @@ param(
     [switch]$B10MapOwner,
     [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
-    [switch]$B10Battery,
     [switch]$B10Delivery,
     [switch]$B10SplitDelivery,
     [switch]$B10DeliveryRelease,
@@ -138,7 +137,6 @@ if ($B10PartialDelivery -and ($B10SaveCoast -or $B10RestoreCoast -or $B10MapOwne
           ($B10RestoreDelivery -and $B10ResumeDelivery -and -not $B10SaveDelivery)))) {
     throw 'B10PartialDelivery requires an isolated delivery capture or a resumed delivery restore.'
 }
-if ($B10Battery -and -not $coastMapInterval) { throw 'Battery trial requires the held map-owned coast replay.' }
 if ($B10SaveCoast -and -not $B10BoundedCoast) { throw 'B10SaveCoast requires B10BoundedCoast.' }
 if ($coastMapInterval -or $stoppedFanMapInterval) {
     if ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1) {
@@ -170,15 +168,12 @@ if ($B10BoundedCoast) {
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($coastMapInterval) { $coastKeys += 'B10MicIntervalGate' }
-    if ($B10Battery) { $coastKeys += 'B10Battery' }
-    $expectedCoastFan = if ($B10Battery) { '0:100' } else { '0:0,8:100,40:0' }
-    $expectedCoastGrille = if ($B10Battery) { '0:1' } else { '0:1,16:0,32:1' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $coastKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'BIndependent' -or $Solver -cne 'RhsOnly' -or
         $Scenario -cne 'Default' -or $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 150 -or $Repeat -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $B10CycleFault -cne 'OrdinaryDirectFan' -or
-        $FanSchedule -cne $expectedCoastFan -or $VentSchedule -cne '0:0' -or $DoorSchedule -cne '0:0' -or
-        $GrillePort -cne 'insideA' -or $GrilleSchedule -cne $expectedCoastGrille -or $DuctSchedule -cne '0:1') {
+        $FanSchedule -cne '0:0,8:100,40:0' -or $VentSchedule -cne '0:0' -or $DoorSchedule -cne '0:0' -or
+        $GrillePort -cne 'insideA' -or $GrilleSchedule -cne '0:1,16:0,32:1' -or $DuctSchedule -cne '0:1') {
         throw 'B10BoundedCoast requires the isolated 150-cycle BIndependent OrdinaryDirectFan coast replay.'
     }
     foreach ($key in @('B04_AFFINE','B04_ARM','B04_FAULT','B04_SOURCE_ENVELOPE','B04_FIXED_OMEGA','B04_ENVELOPE_DIAG','B04_CONTROL_ROWS','B05_CONTROL_ROWS')) {
@@ -921,7 +916,6 @@ if (-not $PrepareFixture -and -not $restoreCheckpoint) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += 'B10_BATTERY'
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
 if ($B10PartialDelivery) { $keys += 'B10_PARTIAL' }
@@ -1014,7 +1008,6 @@ try {
         if ($resumeCheckpoint) { $launch['b10Resume'] = 1 }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast -or $B10RestoreCoast) { $launch['b10Coast'] = $true }
-        if ($B10Battery) { $launch['b10Battery'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
@@ -1073,7 +1066,6 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_PAUSE'] = $(if ($B10PauseCollector) { '1' } else { '' })
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
-        $vals['B10_BATTERY'] = $(if ($B10Battery) { '1' } else { '' })
         $vals['B10_MAP_OWNER'] = [string]$launch['b10MapOwner']
         $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
@@ -1241,10 +1233,6 @@ try {
             if ($saveCheckpoint -and $run.b10Save -cne 'Capture') { throw 'Capture run identity missing; client left open.' }
             if ([bool]$run.b10ElapsedVent -ne [bool]$B10ElapsedVent) { throw 'Unexpected vent command clock.' }
             if ([bool]$run.b10FrameClock -ne $frameClockRequested) { throw 'Unexpected frame clock mode.' }
-            if ([bool]$run.b10Battery -ne [bool]$B10Battery -or ($B10Battery -and
-                ($run.b10Battery -isnot [bool] -or -not (Test-Path -LiteralPath (Join-Path $root 'result/trial-battery.csv') -PathType Leaf)))) {
-                throw 'Unexpected battery trial receipt.'
-            }
             if ([bool]$run.b10Coast -ne [bool]$B10BoundedCoast -or
                 ($B10BoundedCoast -and ($run.b10Coast -isnot [bool] -or $run.b10FrameClock -isnot [bool]))) {
                 throw 'Unexpected coast mode.'
