@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a late Choke update outgrow a direct factor? | [296](296-b10-choke-factor-budget.md) | After 23 sweeps on the old code. Preselected MIC passed all seven epochs. |
 | Can a blocked exterior still reach transport? | [295](295-b10-receiver-preflight.md) | Linked pre-token rejection with intact sealed support. |
 | Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | All four retained. First drain reconciled. Six unrepresented ticks across load. Same-build held vent passed. |
 | Can the powered branch account for nonzero gas across edits? | [293](293-b10-branch-delivery.md) | 600 joins, 171 taken, 169 accepted. Verified later payment from saturated carry. |

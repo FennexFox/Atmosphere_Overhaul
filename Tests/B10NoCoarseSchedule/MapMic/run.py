@@ -1,4 +1,5 @@
 """Link the bounded map geometry and solver into an isolated managed test."""
+import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
@@ -6,6 +7,10 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 SIM = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul/Simulation"
+HISTORICAL_SOURCES = {
+    "GuardedPortBlock.Interior": "8ef83f6798b54aa395384dbe38e2cc689be7062d",
+    "InteriorFactor": "677f524cc4417387ef8a841b332b6ea128d278ae",
+}
 
 
 def section(file, start, end):
@@ -17,16 +22,22 @@ def section(file, start, end):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--historical", action="store_true", help="Reproduce the late direct-budget rejection from 3edd70a")
+    args = parser.parse_args()
     with TemporaryDirectory() as temporary:
         folder = Path(temporary)
         for name in (
             "AffineCycleAdmission", "AffineDynamicSolve", "AffinePortLayout", "BoundedDuctCycle",
             "DuctNetwork", "DuctNetwork.BoundedMigration", "DuctPreparationIdentity",
-            "DynamicGuardedSolve", "DynamicOperatorEpoch", "GridOnlyGmres", "GuardedPortBlock",
+            "DynamicGuardedSolve", "DynamicOperatorEpoch", "DynamicStateCheckpoint", "GridOnlyGmres", "GuardedPortBlock",
             "GuardedPortBlock.Interior", "InteriorFactor", "InteriorKrylov",
-            "LocalAtmosphereEngine.CoupledCoarse", "RestrictedAtmosphericSupport",
+            "LocalAtmosphereEngine.CoupledCoarse", "LocalAtmosphereEngine.AffineOperator", "RestrictedAtmosphericSupport",
         ):
-            (folder / f"{name}.cs").write_bytes((SIM / f"{name}.cs").read_bytes())
+            blob = HISTORICAL_SOURCES.get(name) if args.historical else None
+            source = (subprocess.check_output(["git", "cat-file", "blob", blob], cwd=SIM)
+                      if blob else (SIM / f"{name}.cs").read_bytes())
+            (folder / f"{name}.cs").write_bytes(source)
         geometry = section("LocalAtmosphereEngine.Enclosures.cs", "using System;", "        private float[] coarseP")
         (folder / "Geometry.cs").write_text(geometry + "    }\n}\n", encoding="utf-8")
         supports = section("LocalAtmosphereEngine.PassiveAffine.cs", "        private int[][] ReadPreparedDuctPartition(",
@@ -43,17 +54,28 @@ def main():
         scratch = section("LocalAtmosphereEngine.Ducts.cs", "        private void EnsureDuctScratch(", "        private float DuctPortDiagonal(")
         mode = section("LocalAtmosphereEngine.CoupledDucts.cs", "    internal enum ExperimentalDuctSolverMode",
                        "    public sealed partial class LocalAtmosphereEngine")
+        choke = section("LocalAtmosphereEngine.Choke.cs", "internal static float OpeningDischargeCoefficient",
+                        "        private const int JetRadius")
+        choke_guards = section("LocalAtmosphereEngine.DynamicGuarded.cs", "        private static void DynamicNeed(",
+                               "        private LocalAtmosphereSolverPath SolveDynamicGuardedNative(")
+        pressure_checkpoint = section("LocalAtmosphereEngine.PassiveAffine.cs",
+                                      "        private DynamicStateCheckpoint CaptureAffinePressureCheckpoint(",
+                                      "        private void CaptureAffineFixedInputs(")
         (folder / "Supports.cs").write_text(
             "using System; using System.Collections.Generic;\n"
             "namespace AtmosphereOverhaul.Simulation {\n" + mode + "public sealed partial class LocalAtmosphereEngine {\n"
-            + supports + classifier + dispatch + binding + recorder + end_solve + scratch + "}}\n", encoding="utf-8")
+            + supports + classifier + dispatch + binding + recorder + end_solve + scratch
+            + choke + choke_guards + pressure_checkpoint + "}}\n", encoding="utf-8")
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
         (folder / "MapMic.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
           <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
           <LangVersion>7.3</LangVersion><NoWarn>CS0649</NoWarn>
           <DefineConstants>AO_B10_GMRES;AO_B10_STRUCTURE;AO_B10_INTERIOR;AO_B10_BOUNDED</DefineConstants>
           </PropertyGroup></Project>""", encoding="utf-8")
-        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
+        command = ["dotnet", "run", "-c", "Release", "--project", str(folder)]
+        if args.historical:
+            command.extend(("--", "--expect-late-rejection"))
+        subprocess.run(command, check=True)
 
 
 if __name__ == "__main__":

@@ -94,7 +94,7 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     bool fits = InteriorFactor.Fits(a.Width,grid,ports.Length,out long fill,out long work);
                     Need(bounded != true || fits, "direct support changed beyond preflight");
-                    if (fits)
+                    if (fits && (bounded.HasValue || InteriorFactor.FitsChokeEnvelope(a,portSlot,ports.Length)))
                     {
                         BuildDirect(halo:true);
                         Need(Direct.Nonzeros-grid.Length<=fill && Direct.Work<=work,"direct work exceeded proof");

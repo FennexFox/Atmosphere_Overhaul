@@ -178,6 +178,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [295](phase-b-dynamic-topology/295-b10-receiver-preflight.md) moves existing receiver checks ahead of source consumption. Inactive dispatch unchanged.
 
+[296](phase-b-dynamic-topology/296-b10-choke-factor-budget.md) includes the potential Choke boundary in the initial direct work bound. Preserve the failed late direct control, limits and refusal to switch.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

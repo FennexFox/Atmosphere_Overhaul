@@ -37,6 +37,32 @@ namespace AtmosphereOverhaul.Simulation
                 work+ports*(2*fill+n) <= MaxWork;
         }
 
+#if AO_B10_BOUNDED
+        // A Choke update can move the majority threshold on any face
+        // bordering a zero-beta cell or a port. Include the entire possible
+        // first ring when choosing a backend. Factor only the actual rows.
+        internal static bool FitsChokeEnvelope(GuardedPortBlock.Input a, int[] portSlot, int ports)
+        {
+            // NextChoke floors its multiplier at 1e-4. Count products
+            // that could become subnormal as zero, including FTZ runtimes.
+            bool Core(int c) => portSlot[c] >= 0 ||
+                (a.Mask[c] > 0 && a.Beta[c] * 1e-4f < 1.17549435e-38f);
+
+            int w = a.Width;
+            var possible = new System.Collections.Generic.List<int>();
+            for (int z = 1; z < a.Height - 1; z++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                int c = z*w+x;
+                if (a.Mask[c] <= 0 || portSlot[c] >= 0) continue;
+                if (Core(c) || (x > 1 && Core(c-1)) || (x < w-2 && Core(c+1)) ||
+                    (z > 1 && Core(c-w)) || (z < a.Height-2 && Core(c+w)))
+                    possible.Add(c);
+            }
+            return Fits(w,possible.ToArray(),ports,out _,out _);
+        }
+#endif
+
         internal InteriorFactor(GuardedPortBlock.Input a, int[] cells, int[] index, bool halo = false)
         {
             int count = cells.Length;
