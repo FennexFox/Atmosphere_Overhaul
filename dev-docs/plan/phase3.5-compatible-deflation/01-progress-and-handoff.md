@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0168 queued restore**
+**2026-12-14 · Phase B open · B10-0169 map door**
 
 ## Current decision
 
-**Does the ordinary powered map handle an R05 door edit without a fixture cache refresh?**
-[240](phase-b-dynamic-topology/240-b10-bounded-powered.md) had no map
-issuer. [278](phase-b-dynamic-topology/278-b10-scoped-rows.md) exercised
-other edits. [279](phase-b-dynamic-topology/279-b10-queued-save.md)
-verified a queued partial save and one resumed step, 19 ticks late.
+**Can the [ordinary R05 map issuer](phase-b-dynamic-topology/280-b10-map-door.md)
+pass the door support transition without fixture refresh?**
+Preflight, hardware and callback controls passed. Retain the 19-tick
+late resume in [279](phase-b-dynamic-topology/279-b10-queued-save.md).
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check hardware identity and dirty mask service before consuming
-   sources. Require live support transitions under the ordinary issuer.
-   Stop on a stale graph, hidden refresh, wrong command or failed join.
-   Timing and save adoption remain with the owner.
+3. Spend at most the 280 client. Check both dirty signals, launch
+   receipts and support, then run the powered and bathroom inspectors.
+   Stop on first discrepancy. No change of clock, save or speed policy.
 
 ## Gate snapshot
 

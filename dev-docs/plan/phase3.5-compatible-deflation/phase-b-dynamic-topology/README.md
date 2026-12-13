@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the map issuer handle a powered door without fixture refresh? | [280](280-b10-map-door.md) | R05 with actual invalidation and hardware checks. |
 | Can the queued checkpoint withhold success until final publication? | [279](279-b10-queued-save.md) | Four synthetic routes and one queue protocol. |
 | Can six synchronous refreshes avoid detached grid copies? | [278](278-b10-scoped-rows.md) | Both held layouts saved 7.50 MB per worker. No TPS gain. |
 | Can a missing AO map receipt stop checkpoint publication? | [277](277-b10-save-publication.md) | Linked SafeSaver controls reject incomplete or stale receipts. One live staged capture passes. Real exit remains open. |

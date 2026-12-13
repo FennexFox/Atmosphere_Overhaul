@@ -8,6 +8,7 @@ they are not used as substitutes for each run's represented rows.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import statistics
@@ -436,14 +437,35 @@ def validate_independent_vent_rows(vent_rows: list[dict], clocks: dict, region_s
              "BIndependent sealed vent observation")
 
 
+def validate_map_door(result: Path, launch: dict, run: dict, samples: list[dict], admission: list[list[str]]) -> list[dict]:
+    need(launch.get("b10MapOwner") == run.get("b10MapOwner") == "FullFan" and len(samples) == 40
+         and all(sample.get("mapOwner") == "FullFan" for sample in samples), "map door requires FullFan on every launch")
+    conflicts = ("b10Save", "b10Resume", "checkpointSource", "b10PartialDelivery",
+                 "b10FrameClock", "b10FrameSpeed", "speedProbe", "b10MicIntervalGate", "b10MicTimingOnly",
+                 "b10PauseCollector", "b10ElapsedVent", "b07bPacing", "b10Delivery", "b09Tracer", "b10MapFault")
+    need(not any(receipt.get(key) for receipt in (launch, run) for key in conflicts)
+         and not any((result / name).exists() for name in ("b10-frames.csv", "b10-due.csv", "b10-clock-cycles.csv"))
+         and not list(result.glob("b10-delivery-*.csv"))
+         and not (result.parent / "b10-checkpoint.txt").exists(), "map door requires ordinary checkpoint-free operation")
+    markers = [dict(completed=completed, tick=int(admission[2*completed][0]), open=opened, dirty=1)
+               for completed, opened in ((10, 1), (30, 0))]
+    expected = [["completed", "tick", "open", "dirty"], *[list(map(str, marker.values())) for marker in markers]]
+    with (result / "b10-map-door.csv").open(encoding="utf-8-sig", newline="") as stream:
+        need(list(csv.reader(stream, strict=True)) == expected, "vanilla door invalidations at launches 11 and 31")
+    return markers
+
+
 def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval: bool = False,
-            bounded: bool = False, independent: bool = False, save_sha256: str | None = None) -> dict:
+            bounded: bool = False, independent: bool = False, save_sha256: str | None = None,
+            map_door: bool = False) -> dict:
     need(not bounded or (arm in POWERED_TRANSITIONS and not powered_floor and not warm_interval),
          "bounded powered mode requires R05-R07 without floor retention or a clock trial")
     need(not independent or (bounded and arm == "R06"), "BIndependent requires the bounded R06 arm")
     need(independent == (save_sha256 is not None), "--independent and --save-sha256 must be supplied together")
+    need(not map_door or (bounded and arm == "R05"), "--map-door requires bounded R05")
     need(arm != RAMP or powered_floor, "FanRamp requires powered floor receipts")
     result = root / "result"
+    need((result / "b10-map-door.csv").is_file() == map_door, "map door receipt requires explicit --map-door")
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
     tracer = launch.get("b10Delivery")
@@ -473,6 +495,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     need(all(int(admission[2*i][0]) < sample["gameTick"] and
              (i == 0 or int(admission[2*i][0]) >= samples[i-1]["gameTick"])
              for i,sample in enumerate(samples)), "powered launch and synchronization")
+    door_invalidations = validate_map_door(result, launch, run, samples, admission) if map_door else None
     selected_ordinals = (1, 10, 11) if prefix_failure else (RAMP_SELECTED if arm == RAMP else SELECTED)
     if timing_only:
         selected_ordinals = (40,)
@@ -654,6 +677,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
         report["b10Delivery"] = tracer
         report["physicalScreen"]["diagnosticOnly"] = True
         report["physicalDisposition"] = "DIAGNOSTIC_B04_SCREEN_TRACER"
+    if map_door:
+        report.update(mapOwner="FullFan", mapDoorInvalidations=door_invalidations)
     if independent:
         report["fixtureOrigin"] = fixture.origin
         report["sameLayoutControl"] = False
@@ -704,11 +729,12 @@ def main() -> int:
                         help="require and report the opt-in seven-window powered port-floor receipt")
     solver.add_argument("--bounded", action="store_true",
                         help="require BoundedInterior with the direct factor on each R05-R07 solve")
+    parser.add_argument("--map-door", action="store_true", help="require FullFan and vanilla R05 door invalidations")
     parser.add_argument("--independent", action="store_true", help="require the BIndependent v5 bounded R06 replay")
     parser.add_argument("--save-sha256", help="pinned SHA-256 of the prepared BIndependent v5 save")
     args = parser.parse_args()
     report = inspect(args.root, args.arm, powered_floor=args.powered_floor, bounded=args.bounded,
-                     independent=args.independent, save_sha256=args.save_sha256)
+                     independent=args.independent, save_sha256=args.save_sha256, map_door=args.map_door)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["arm"], report["numericalDisposition"], report["physicalDisposition"])
     return 0

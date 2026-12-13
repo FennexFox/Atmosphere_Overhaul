@@ -10,7 +10,7 @@ from inspect_b10_independent_fixture import IndependentFixture
 from inspect_b10_immediate_powered import (
     BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, BOUNDED_SCHEDULE, SAVE, expected_open,
     powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
-    validate_bounded_work, validate_groups, validate_independent_vent_rows, validate_request,
+    validate_bounded_work, validate_groups, validate_independent_vent_rows, validate_map_door, validate_request,
     validate_transitions, inspect, inspect_ramp, f32,
 )
 
@@ -145,6 +145,43 @@ class ImmediatePoweredTests(unittest.TestCase):
                              ("R07", {"warm_interval": True})):
             with self.subTest(arm=arm, options=options), self.assertRaisesRegex(ValueError, "bounded powered mode"):
                 inspect(Path("."), arm, bounded=True, **options)
+
+    def test_map_door_scope_is_explicit_and_bounded_r05_only(self):
+        for arm, bounded in (("R05", False), ("R06", True), ("R07", True)):
+            with self.subTest(arm=arm, bounded=bounded), self.assertRaisesRegex(ValueError, "requires bounded R05"):
+                inspect(Path("."), arm, bounded=bounded, map_door=True)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "result").mkdir()
+            (root / "result/b10-map-door.csv").touch()
+            with self.assertRaisesRegex(ValueError, "explicit --map-door"):
+                inspect(root, "R05", bounded=True)
+
+    def test_map_door_requires_paired_actual_launches_and_dirty_masks(self):
+        owner = {"b10MapOwner": "FullFan"}
+        samples = [{"mapOwner": "FullFan"} for _ in range(40)]
+        # Ordinary service can skip slots, so an invalidation must use the actual admission tick.
+        admission = [[str(6 + i*12), stage, "AffineCandidate", "FanCandidate"]
+                     for i in range(40) for stage in ("registry", "graph")]
+        with tempfile.TemporaryDirectory() as folder:
+            result = Path(folder)
+            path = result / "b10-map-door.csv"
+            valid = "completed,tick,open,dirty\n10,126,1,1\n30,366,0,1\n"
+            path.write_text(valid, encoding="utf-8")
+            markers = validate_map_door(result, owner, owner, samples, admission)
+            self.assertEqual([row["tick"] for row in markers], [126, 366])
+            for tampered in (valid.replace("126", "66"), valid.replace("366,0,1", "366,0,0"),
+                             valid.replace("366,0,1", "366,1,1"), valid + "31,378,0,1\n"):
+                path.write_text(tampered, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "vanilla door invalidations"):
+                    validate_map_door(result, owner, owner, samples, admission)
+            path.write_text(valid, encoding="utf-8")
+            for mark in (dict(b10Save="Capture"), dict(b10FrameClock=True), dict(b10Delivery="R07Bridge")):
+                with self.subTest(mark=mark), self.assertRaisesRegex(ValueError, "checkpoint-free"):
+                    validate_map_door(result, {**owner, **mark}, owner, samples, admission)
+            samples[10] = {"mapOwner": "OpenFan"}
+            with self.assertRaisesRegex(ValueError, "FullFan on every launch"):
+                validate_map_door(result, owner, owner, samples, admission)
 
     def test_independent_requires_bounded_r06_and_an_explicit_save_pin(self):
         digest = "c" * 64

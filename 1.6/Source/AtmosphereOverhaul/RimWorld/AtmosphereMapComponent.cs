@@ -763,6 +763,13 @@ namespace AtmosphereOverhaul.RimWorld
                 && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
                 RefreshRuntimeSettings();
+#if AO_B10_BOUNDED
+                if (regressionOwner==this && regressionRun?.MapDoor==true)
+                {
+                    try { ApplyMapDoorCommand(regressionRun,currentTick); }
+                    catch (Exception failure) { LatchOrdinaryCycleFailure(failure); return; }
+                }
+#endif
                 if (masksDirty)
                 {
                     RebuildObstacleMask();

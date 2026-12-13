@@ -37,16 +37,36 @@ namespace AtmosphereOverhaul.RimWorld
                 !gasManager.HasPendingDuctGas && map.gasGrid!=null);
         }
 
-        private bool BoundedReceiversIntact()
+        private bool BoundedReceiversIntact() =>
+            !ductTopologyDirty && ductNetwork==boundedMapGraph && BoundedHardwareMatches(boundedMapGraph);
+
+        // Match the actual registry bindings used to build the settled graph.
+        // Commands may change while a worker is running, hardware may not.
+        private bool BoundedHardwareMatches(DuctNetwork net)
         {
-            if(boundedMapGraph==null || ductTopologyDirty || ductNetwork!=boundedMapGraph ||
-                ductGrilleComps.Length!=boundedMapGraph.Grilles.Length) return false;
+            if(net==null || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
+                ductGrilleComps.Length!=net.Grilles.Length) return false;
+            for(int i=0;i<ductFanComps.Length;i++)
+            {
+                var fan=ductFanComps[i];
+                var parent=fan?.parent;
+                var spec=net.Fans[i];
+                if(parent==null || !parent.Spawned || parent.Map!=map || parent.thingIDNumber!=spec.Id ||
+                    parent.Position.z*net.Width+parent.Position.x!=spec.Cell || fan.UsesHiddenGrid!=spec.Hidden)
+                    return false;
+                var direction=parent.Rotation.FacingCell;
+                if(direction.x!=spec.DirX || direction.z!=spec.DirZ) return false;
+            }
             for(int i=0;i<ductGrilleComps.Length;i++)
             {
-                var parent=ductGrilleComps[i]?.parent;
-                var port=boundedMapGraph.Grilles[i];
+                var grille=ductGrilleComps[i];
+                var parent=grille?.parent;
+                var port=net.Grilles[i];
                 if(parent==null || !parent.Spawned || parent.Map!=map || parent.thingIDNumber!=port.Id ||
-                    parent.Position.z*map.Size.x+parent.Position.x!=port.Port) return false;
+                    parent.Position.z*net.Width+parent.Position.x!=port.Port || grille.Props.floor!=port.Floor ||
+                    grille.UsesHiddenGrid!=port.Hidden) return false;
+                var duct=grille.DuctCell;
+                if(duct.z*net.Width+duct.x!=port.Duct) return false;
             }
             return true;
         }
@@ -60,14 +80,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool StoppedFanCommandsIntact()
         {
             var net=ductNetwork;
-            var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
-            var parent=fan?.parent;
-            if(parent==null || !parent.Spawned || parent.Map!=map || fan.EffectiveSpeed!=0f || net.HasFanMomentum ||
-                ductGrilleComps.Length!=net.Grilles.Length) return false;
-            var known=net.Fans[0];
-            var direction=parent.Rotation.FacingCell;
-            if(parent.thingIDNumber!=known.Id || parent.Position.z*net.Width+parent.Position.x!=known.Cell ||
-                direction.x!=known.DirX || direction.z!=known.DirZ || fan.UsesHiddenGrid!=known.Hidden) return false;
+            if(ductFanComps[0].EffectiveSpeed!=0f || net.HasFanMomentum) return false;
             for(int g=0;g<ductGrilleComps.Length;g++)
                 if(!net.Grilles[g].Floor || ductGrilleComps[g]?.EffectiveOpening!=1f) return false;
             return true;
@@ -91,7 +104,7 @@ namespace AtmosphereOverhaul.RimWorld
             if(kind==MapKind.Off || RequiredDomain(kind)!=CurrentBoundedDomain() ||
                 (kind==MapKind.EndpointFan)!=closeGrilleId.HasValue || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
-                boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null ||
+                boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null || !BoundedHardwareMatches(ductNetwork) ||
                 gasManager.B07bPendingTask!=null || kind==MapKind.StoppedFan && !StoppedFanCommandsIntact())
                 throw new InvalidOperationException("Bounded map requires one settled, supported graph.");
             if(closeGrilleId.HasValue)

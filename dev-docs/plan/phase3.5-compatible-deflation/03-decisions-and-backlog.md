@@ -146,6 +146,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [279](phase-b-dynamic-topology/279-b10-queued-save.md) checks caller ordering with synthetic effects and an isolated queued checkpoint. No ordinary save or exit adoption.
 
+[280](phase-b-dynamic-topology/280-b10-map-door.md) checks ordinary door invalidation on the FullFan owner. No new command or speed support.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

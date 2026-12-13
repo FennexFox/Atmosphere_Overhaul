@@ -972,6 +972,36 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.ApplyPendingDuctGasIfIdle();
             return !gasManager.HasPendingDuctGas;
         }
+        private void SetFixtureDoor(bool door)
+        {
+            // Use the actual vanilla door transitions, not a fabricated air mask.
+            // Resolve the exact API at runtime; fail closed if this game changes it.
+            var b = GetFixtureDoor();
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var method = typeof(Building_Door).GetMethod(door ? "DoorOpen" : "DoorTryClose", flags, null, door ? new[] { typeof(int) } : Type.EmptyTypes, null);
+            if (method == null) throw new InvalidOperationException("Vanilla door transition API unavailable.");
+            method.Invoke(b, door ? new object[] { 100000 } : null);
+            if (b.Open != door) throw new InvalidOperationException("Vanilla door transition did not apply.");
+            fixtureDoorOpen = door;
+        }
+#if AO_B10_BOUNDED
+        // Only the isolated R05 issuer moves a vanilla door here. Leave
+        // invalidation to its Harmony patch and refresh to the normal tick.
+        private void ApplyMapDoorCommand(RegressionRun run, int tick)
+        {
+            int completed=run.Window.MeasuredCompleted;
+            bool open=fixtureDoorSchedule.OpenAt(completed);
+            if (open==fixtureDoorOpen) return;
+            B07bNeed(RegressionConditions(run) && OrdinaryScheduler && !masksDirty && !ductTopologyDirty
+                && boundedMapGraph==fixtureFanNetwork && BoundedMapReady() &&
+                (completed==10 && open || completed==30 && !open), "map door owner");
+            SetFixtureDoor(open);
+            B07bNeed(masksDirty, "vanilla door did not invalidate the map");
+            var file=Path.Combine(run.Directory,"b10-map-door.csv");
+            if(open) File.WriteAllText(file,"completed,tick,open,dirty\n",Encoding.UTF8);
+            File.AppendAllText(file,string.Format(Inv,"{0},{1},{2},1\n",completed,tick,open?1:0),Encoding.UTF8);
+        }
+#endif
         private void ApplyFixtureTopologyCommands(int completed, ref bool splitCommandIssued)
         {
             if (autoFixture == null || !autoFixture.Partitioned) return;
@@ -980,15 +1010,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (door != fixtureDoorOpen)
                 {
-                    // Use the actual vanilla door transitions, not a fabricated air mask.
-                    // Resolve the exact API at runtime; fail closed if this game changes it.
-                    var b = GetFixtureDoor();
-                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-                    var method = typeof(Building_Door).GetMethod(door ? "DoorOpen" : "DoorTryClose", flags, null, door ? new[] { typeof(int) } : Type.EmptyTypes, null);
-                    if (method == null) throw new InvalidOperationException("Vanilla door transition API unavailable.");
-                    method.Invoke(b, door ? new object[] { 100000 } : null);
-                    if (b.Open != door) throw new InvalidOperationException("Vanilla door transition did not apply.");
-                    fixtureDoorOpen = door;
+                    SetFixtureDoor(door);
                     RefreshCachedMapDataUnsafe(); RefreshWallLeak(); engine.EnsureAirMoverConnectivity();
                     ObserveNativeWallLeak("door", completed);
                 }

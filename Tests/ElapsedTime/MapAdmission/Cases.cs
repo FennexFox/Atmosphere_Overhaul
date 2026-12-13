@@ -10,7 +10,7 @@ partial class Cases
         internal bool Prepared, HasFanMomentum;
         internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
         internal int[] Skies = [];
-        internal (int Id, int Port, bool Floor)[] Grilles = [];
+        internal (int Id, int Port, int Duct, bool Floor, bool Hidden)[] Grilles = [];
     }
     internal sealed class Map(Cases component)
     {
@@ -45,7 +45,14 @@ partial class Cases
     }
     static class AtmosphereInterface { internal static void UnregisterAirMovers(Map map,Thing t) {} }
     static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; } }
-    record Grille(Thing parent) { internal float EffectiveOpening=1f; }
+    sealed class GrilleProps { internal bool floor=true; }
+    record Grille(Thing parent)
+    {
+        internal readonly GrilleProps Props=new();
+        internal IntVec3 DuctCell=parent.Position;
+        internal float EffectiveOpening=1f;
+        internal bool UsesHiddenGrid;
+    }
     record Fan(Thing parent) { internal float EffectiveSpeed; internal bool UsesHiddenGrid; }
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
     internal record struct AtmosphereAirMoverSettings(float Rate);
@@ -99,10 +106,12 @@ partial class Cases
     {
         map=new Map(this);
         gasManager.Ducts=ductNetwork;
-        ductFanComps=fan ? [new Fan(new Thing(map,7))] : [];
+        ductFanComps=fan ? [new Fan(new Thing(map,7)) { EffectiveSpeed=stopped?0f:1f }] : [];
         ductNetwork.Fans=fan ? [(7,257,1,0,false)] : [];
         ductGrilleComps=Enumerable.Range(1,fan?4:2).Select(i=>new Grille(new Thing(map,i))).ToArray();
-        ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,250+g.parent.Position.x,true)).ToArray();
+        int Cell(IntVec3 position) => position.z*ductNetwork.Width+position.x;
+        ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,Cell(g.parent.Position),
+            Cell(g.DuctCell),g.Props.floor,g.UsesHiddenGrid)).ToArray();
         OptInBoundedMap(stopped?MapKind.StoppedFan:fan?MapKind.FullFan:MapKind.PassivePair);
     }
 
@@ -146,10 +155,30 @@ partial class Cases
         Late(()=>gasManager.HasPendingDuctGas=true,()=>gasManager.HasPendingDuctGas=false);
         Late(()=>boundedMapGraph=null,()=>boundedMapGraph=ductNetwork);
         if (!inactive) Late(()=>masksDirty=true,()=>masksDirty=false);
-        var receiver=ductGrilleComps[0].parent;
+        var otherMap=new Map(this);
+        var grille=ductGrilleComps[0];
+        var receiver=grille.parent;
         Late(()=>receiver.thingIDNumber++,()=>receiver.thingIDNumber--);
         Late(()=>receiver.Position=new(1,2),()=>receiver.Position=new(1,1));
         Late(()=>receiver.Spawned=false,()=>receiver.Spawned=true);
+        Late(()=>receiver.Map=otherMap,()=>receiver.Map=map);
+        Late(()=>ductGrilleComps[0]=null,()=>ductGrilleComps[0]=grille);
+        Late(()=>grille.Props.floor=false,()=>grille.Props.floor=true);
+        Late(()=>grille.UsesHiddenGrid=true,()=>grille.UsesHiddenGrid=false);
+        var lastGrille=ductGrilleComps[ductGrilleComps.Length-1];
+        Late(()=>lastGrille.DuctCell=new(lastGrille.parent.Position.x,2),()=>lastGrille.DuctCell=lastGrille.parent.Position);
+        if(ductFanComps.Length!=0)
+        {
+            var fan=ductFanComps[0];
+            var device=fan.parent;
+            Late(()=>ductFanComps[0]=null,()=>ductFanComps[0]=fan);
+            Late(()=>device.thingIDNumber++,()=>device.thingIDNumber--);
+            Late(()=>device.Position=new(7,2),()=>device.Position=new(7,1));
+            Late(()=>device.Rotation=new(new(0,1)),()=>device.Rotation=new(new(1,0)));
+            Late(()=>fan.UsesHiddenGrid=true,()=>fan.UsesHiddenGrid=false);
+            Late(()=>device.Spawned=false,()=>device.Spawned=true);
+            Late(()=>device.Map=otherMap,()=>device.Map=map);
+        }
         jet.PostSpawnSetup(true);
         callback=()=>throw new Exception("Unsupported map reached callback");
         Rejected(()=>Prepare(dispatch,inactive));

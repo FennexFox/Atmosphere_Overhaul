@@ -550,7 +550,10 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" && B07bRequest("B10_MIC_INTERVAL")=="1" &&
                     B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
-                (mapOwner=="FullFan" && delivery=="R07Bridge" && B07bRequest("B10_SAVE")==""),
+                (mapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
+                    (delivery=="R07Bridge" || (delivery=="" && poweredDoor && poweredFan && boundedPower &&
+                     autoFixture.Name=="B" && !independent && !tracer && B07bRequest("B10_FRAME_CLOCK")=="" &&
+                     B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_PAUSE")==""))),
                 "unsupported bounded map request");
             B07bNeed(!interiorMic || boundedR01 || boundedR02 || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
             string matchedRequest = B07bRequest("B10_MATCHED_R10");
@@ -1060,6 +1063,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
             internal string Delivery, MapOwner;
+            internal bool MapDoor => MapOwner=="FullFan" && string.IsNullOrEmpty(Delivery);
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
             internal bool FrameClock, ElapsedVent, PauseProbe;
@@ -1248,7 +1252,16 @@ namespace AtmosphereOverhaul.RimWorld
                     splitCommandIssued = fixtureGrilleSchedule.OpenAt(r.Window.MeasuredCompleted)!=fixtureGrilleOpen ||
                         r.Window.MeasuredCompleted==8 || r.Window.MeasuredCompleted==40;
                 }
-                ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted, ref splitCommandIssued);
+#if AO_B10_BOUNDED
+                if (r.MapDoor)
+                {
+                    splitCommandIssued = r.Window.MeasuredCompleted==10 || r.Window.MeasuredCompleted==30;
+                    B07bNeed(!masksDirty && fixtureDoorOpen==fixtureDoorSchedule.OpenAt(r.Window.MeasuredCompleted)
+                        && GetFixtureDoor().Open==fixtureDoorOpen, "map door refresh or state");
+                }
+                else
+#endif
+                    ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted, ref splitCommandIssued);
                 int ventSlot = r.Window.MeasuredCompleted;
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (r.FrameClock && r.Cadence == null)
@@ -1263,7 +1276,10 @@ namespace AtmosphereOverhaul.RimWorld
                     splitCommandIssued |= fixtureVentOpen != fixtureVentSchedule.OpenAt(ventSlot);
                 }
 #endif
-                ApplyFixtureVentCommand(ventSlot);
+#if AO_B10_BOUNDED
+                if (!r.MapDoor)
+#endif
+                    ApplyFixtureVentCommand(ventSlot);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (r.ElapsedVent) r.Cadence.VentServiced(fixtureVentOpen);
 #endif
