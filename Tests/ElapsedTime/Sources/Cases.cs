@@ -6,11 +6,11 @@ partial class Cases
 {
     readonly object incomingDeltasLock = new object(), continuousSourcesLock = new object();
     readonly Dictionary<int, ContinuousSource> continuousSources = new Dictionary<int, ContinuousSource>();
-    readonly Engine engine = new Engine();
+    readonly Engine engine;
     readonly object map = new object();
     readonly NoPatch temporalPatchManager = new NoPatch();
     float[] incomingTemperatureDeltas, incomingMoistureDeltas;
-    readonly float[] pendingTemperatureDeltas = new float[2], pendingMoistureDeltas = new float[2];
+    readonly float[] pendingTemperatureDeltas, pendingMoistureDeltas;
     int CurrentGameTick => Find.TickManager.TicksGame;
 
     void DrainMoisture() => DrainExternalIncomingDeltasUnsafe();
@@ -173,11 +173,22 @@ public struct LocalAtmosphereSample { public float VelocityX, VelocityZ; }
 
 partial class Engine
 {
-    public int Size => 2;
-    public int Width => 2;
-    public int Height => 1;
-    public float[] ObstacleMask = { 1, 1 }, externalDivergence = new float[2];
-    public float[] heat = new float[2], water = new float[2];
+    public Engine(int width, int height)
+    {
+        Width = width;
+        Height = height;
+        ObstacleMask = new float[Size];
+        Array.Fill(ObstacleMask, 1f);
+        externalDivergence = new float[Size];
+        heat = new float[Size];
+        water = new float[Size];
+    }
+
+    public int Size => Width * Height;
+    public int Width { get; }
+    public int Height { get; }
+    public float[] ObstacleMask, externalDivergence;
+    public float[] heat, water;
     // Intercept before field clamping, thermodynamics or transport.
     void AddTemperatureDelta(int i, float v) => heat[i] += v;
     void AddMoistureDelta(int i, float v) => water[i] += v;

@@ -21,7 +21,8 @@ namespace AtmosphereOverhaul.RimWorld
             !gasManager.HasPendingDuctGas && !gasManager.PauseHasMoverTransfers && completedAirMoverTransfers.Count == 0 &&
             CurrentBoundedDomain() == Simulation.AffineCycleAdmission.MapKind.FullFan;
 
-        const int PartialInterval = 6, PartialMagic = 0x31534F41, DigestBytes = 32, MaxKeyBytes = 128;
+        const int PartialInterval = 6, PartialMagic = 0x31534F41, CompactPartialMagic = 0x32534F41;
+        const int DigestBytes = 32, MaxKeyBytes = 128, PartialCellBytes = 3 * sizeof(int);
         static readonly Encoding PartialEncoding = new UTF8Encoding(false, true);
         bool partialRestored;
 
@@ -91,9 +92,42 @@ namespace AtmosphereOverhaul.RimWorld
 
         static byte[] SealPayload(byte[] body) => body.Concat(SHA256.HashData(body)).ToArray();
 
+        int PartialMaskByteCount => (int)((engine.Size + 7L) / 8);
+
+        // Only exact +0/+1 masks have a bitset representation. Padding bits are zero.
+        int PartialMaskBits(int firstCell)
+        {
+            int bits = 0, count = Math.Min(8, engine.Size - firstCell);
+            for (int bit = 0; bit < count; bit++)
+            {
+                int mask = Bits(engine.ObstacleMask[firstCell + bit]);
+                if (mask == Bits(1f)) bits |= 1 << bit;
+                else if (mask != 0) return -1;
+            }
+            return bits;
+        }
+
+        byte[] PackPartialMask(out int changedCells)
+        {
+            changedCells = 0;
+            for (int i = 0; i < engine.Size; i++)
+                if ((Bits(incomingTemperatureDeltas[i]) | Bits(incomingMoistureDeltas[i])) != 0) changedCells++;
+            if (PartialMaskByteCount + sizeof(int) + changedCells * (long)PartialCellBytes >= engine.Size * (long)PartialCellBytes)
+                return null;
+
+            var mask = new byte[PartialMaskByteCount];
+            for (int i = 0; i < mask.Length; i++)
+            {
+                int bits = PartialMaskBits(i * 8);
+                if (bits < 0) return null;
+                mask[i] = (byte)bits;
+            }
+            return mask;
+        }
+
         // Both locks stay held while the paused map's accepted inputs are copied.
         // The map's committed fields, graph and other producers belong to its outer save owner.
-        byte[] CapturePartialWindow(int tick)
+        byte[] CapturePartialWindow(int tick, bool compact = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
@@ -102,13 +136,24 @@ namespace AtmosphereOverhaul.RimWorld
                 using (var stream = new MemoryStream())
                 using (var writer = new BinaryWriter(stream, PartialEncoding))
                 {
-                    foreach (int value in new[] { PartialMagic, partialMapId, engine.Width, engine.Height,
+                    int changedCells = 0;
+                    byte[] mask = compact ? PackPartialMask(out changedCells) : null;
+                    foreach (int value in new[] { mask == null ? PartialMagic : CompactPartialMagic,
+                        partialMapId, engine.Width, engine.Height,
                         tick, partialAnchor, continuousSources.Count }) writer.Write(value);
+                    if (mask != null)
+                    {
+                        // Compact cell data stores the mask, then ordered (cell, heat, moisture) records.
+                        writer.Write(mask);
+                        writer.Write(changedCells);
+                    }
                     for (int i = 0; i < engine.Size; i++)
                     {
-                        writer.Write(Bits(engine.ObstacleMask[i]));
-                        writer.Write(Bits(incomingTemperatureDeltas[i]));
-                        writer.Write(Bits(incomingMoistureDeltas[i]));
+                        int t = Bits(incomingTemperatureDeltas[i]), m = Bits(incomingMoistureDeltas[i]);
+                        if (mask != null && (t | m) == 0) continue;
+                        writer.Write(mask == null ? Bits(engine.ObstacleMask[i]) : i);
+                        writer.Write(t);
+                        writer.Write(m);
                     }
                     // Preserve registry order since float additions to a shared cell are ordered.
                     foreach (var source in continuousSources.Values)
@@ -126,13 +171,45 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        bool ReadPartialCells(BinaryReader reader, bool compact, float[] temperature, float[] moisture)
+        {
+            int count = engine.Size;
+            if (compact)
+            {
+                for (int i = 0; i < PartialMaskByteCount; i++)
+                    if (reader.ReadByte() != PartialMaskBits(i * 8)) return false;
+                count = reader.ReadInt32();
+                if ((uint)count > (uint)engine.Size ||
+                    PartialMaskByteCount + sizeof(int) + count * (long)PartialCellBytes >= engine.Size * (long)PartialCellBytes)
+                    return false;
+            }
+
+            int previous = -1;
+            for (int i = 0; i < count; i++)
+            {
+                int maskOrCell = reader.ReadInt32();
+                int cell = compact ? maskOrCell : i;
+                if (compact && ((uint)cell >= (uint)engine.Size || cell <= previous)) return false;
+                if (!compact && maskOrCell != Bits(engine.ObstacleMask[cell])) return false;
+                int tBits = reader.ReadInt32(), mBits = reader.ReadInt32();
+                if (compact && (tBits | mBits) == 0) return false;
+                float t = BitConverter.Int32BitsToSingle(tBits), m = BitConverter.Int32BitsToSingle(mBits);
+                if (!IsFinite(t) || !IsFinite(m) || ((t != 0f || m != 0f) && engine.ObstacleMask[cell] <= 0f))
+                    return false;
+                temperature[cell] = t;
+                moisture[cell] = m;
+                previous = cell;
+            }
+            return true;
+        }
+
         bool RestorePartialWindow(byte[] payload, int tick)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
                 if (partialRestored || !PartialReady(tick) || payload == null || payload.Length < DigestBytes ||
-                    payload.Length > 7L * sizeof(int) + engine.Size * 3L * sizeof(int) +
+                    payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     incomingTemperatureDeltas.Any(v => Bits(v) != 0) || incomingMoistureDeltas.Any(v => Bits(v) != 0))
                     return false;
@@ -149,20 +226,12 @@ namespace AtmosphereOverhaul.RimWorld
                     using (var stream = new MemoryStream(snapshot, 0, bodySize, false))
                     using (var reader = new BinaryReader(stream, PartialEncoding))
                     {
-                        if (reader.ReadInt32() != PartialMagic || reader.ReadInt32() != partialMapId ||
+                        int magic = reader.ReadInt32();
+                        if ((magic != PartialMagic && magic != CompactPartialMagic) || reader.ReadInt32() != partialMapId ||
                             reader.ReadInt32() != engine.Width || reader.ReadInt32() != engine.Height ||
                             reader.ReadInt32() != tick || reader.ReadInt32() != partialAnchor ||
                             reader.ReadInt32() != continuousSources.Count) return false;
-                        for (int i = 0; i < engine.Size; i++)
-                        {
-                            if (reader.ReadInt32() != Bits(engine.ObstacleMask[i])) return false;
-                            float t = BitConverter.Int32BitsToSingle(reader.ReadInt32());
-                            float m = BitConverter.Int32BitsToSingle(reader.ReadInt32());
-                            if (!IsFinite(t) || !IsFinite(m) || ((t != 0f || m != 0f) && engine.ObstacleMask[i] <= 0))
-                                return false;
-                            temperature[i] = t;
-                            moisture[i] = m;
-                        }
+                        if (!ReadPartialCells(reader, magic == CompactPartialMagic, temperature, moisture)) return false;
                         foreach (var source in continuousSources.Values)
                         {
                             if (reader.ReadInt32() != source.Id || reader.ReadInt32() != source.Owner.thingIDNumber ||

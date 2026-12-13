@@ -30,8 +30,8 @@ alone risks publishing a much larger reversal.
    all intermediate checks, every live lease boundary, actual final flow
    and recording. Compare all windows and injected failures before a
    bounded ordinary-clock trial. Stop on any mismatched store or witness.
-   Separate cold non-solver cost from recurring service. For saves verify
-   compact accepted inputs against dense archives before integrating.
+   Separate cold non-solver cost from recurring service. Verify the [compact input](phase-b-dynamic-topology/298-b10-compact-interval.md)
+   on the isolated capture and reload path.
    Keep all-map publication before feedback or exit, actual unheld service
    on both layouts and single-build closure review open.
 

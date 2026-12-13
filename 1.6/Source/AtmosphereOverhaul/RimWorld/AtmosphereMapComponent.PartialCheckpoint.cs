@@ -67,7 +67,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 else
                 {
-                    var bytes=CapturePartialWindow(checkpointTick);
+                    var bytes=CapturePartialWindow(checkpointTick,compact:true);
                     B07bNeed(bytes!=null, "unsupported partial input");
                     intervalSaved=Convert.ToBase64String(bytes);
                 }
@@ -77,7 +77,11 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void CheckIntervalSnapshot()
         {
-            var bytes=CapturePartialWindow(checkpointTick);
+            // Reproduce the original wire format even if a dense archive would
+            // now qualify for compact writing. Always compare the complete bytes.
+            var saved=Convert.FromBase64String(intervalSaved);
+            bool compact=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(saved)==CompactPartialMagic;
+            var bytes=CapturePartialWindow(checkpointTick,compact);
             B07bNeed(bytes!=null && Convert.ToBase64String(bytes)==intervalSaved &&
                 incomingTemperatureDeltas[TrialCell]==Heat && incomingMoistureDeltas[TrialCell]==Water,
                 "partial window changed");

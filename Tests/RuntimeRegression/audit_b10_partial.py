@@ -17,6 +17,7 @@ from inspect_b10_cycle_fault import need, obj, read
 
 SCHEMA = "ao.b10.partial.v1"
 MAGIC = 0x31534F41
+COMPACT_MAGIC = 0x32534F41
 MAP_SIZE = 250
 CELL = 2346
 SOURCE_KEY = "b10-partial"
@@ -30,6 +31,7 @@ SOURCE_ZERO_FIELDS = ("groundTemperaturePerTick", "mistPerTick", "windEastPerTic
                       "targetWindBlendPerTick")
 HEADER = struct.Struct("<7i")
 CELL_BITS = struct.Struct("<3I")
+COMPACT_CELL = struct.Struct("<iiII")  # Count and the isolated fixture's single queued cell.
 SOURCE = struct.Struct("<10iH")
 
 
@@ -67,26 +69,44 @@ def receipt(text, *, restored=False):
 
 def decode_interval(text, saved):
     slot_count = MAP_SIZE**2
-    source_offset = HEADER.size + slot_count * CELL_BITS.size
+    mask_size = (slot_count + 7) // 8
+    dense_offset = HEADER.size + slot_count * CELL_BITS.size
+    compact_offset = HEADER.size + mask_size + COMPACT_CELL.size
     key_bytes = SOURCE_KEY.encode("utf-8")
-    payload_length = source_offset + SOURCE.size + len(key_bytes) + 32
-    need(isinstance(text, str) and len(text) == 4 * ((payload_length + 2) // 3), "partial interval Base64 size")
+    trailer_size = SOURCE.size + len(key_bytes) + 32
+    lengths = (dense_offset + trailer_size, compact_offset + trailer_size)
+    need(isinstance(text, str) and len(text) in {4 * ((length + 2) // 3) for length in lengths},
+         "partial interval Base64 size")
     blob = base64.b64decode(text, validate=True)
-    need(len(blob) == payload_length and base64.b64encode(blob).decode("ascii") == text, "canonical partial interval Base64")
+    need(len(blob) in lengths and base64.b64encode(blob).decode("ascii") == text, "canonical partial interval Base64")
     body, checksum = memoryview(blob)[:-32], blob[-32:]
     need(hashlib.sha256(body).digest() == checksum and hashlib.sha256(blob).hexdigest().upper() == saved["sha256"],
          "partial interval body checksum and receipt byte hash")
-    need(HEADER.unpack_from(body) == (MAGIC, saved["mapId"], MAP_SIZE, MAP_SIZE, saved["tick"], saved["anchor"], 1),
+    magic, *identity = HEADER.unpack_from(body)
+    offsets = {MAGIC: dense_offset, COMPACT_MAGIC: compact_offset}
+    need(magic in offsets and len(blob) == offsets[magic] + trailer_size
+         and identity == [saved["mapId"], MAP_SIZE, MAP_SIZE, saved["tick"], saved["anchor"], 1],
          "partial interval binary header, owner and cursor")
+    source_offset = offsets[magic]
     heat_bits, moisture_bits = struct.unpack("<II", struct.pack("<ff", HEAT, MOISTURE))
-    target_mask = None
-    for cell, (mask, heat, moisture) in enumerate(CELL_BITS.iter_unpack(body[HEADER.size:source_offset])):
-        need(mask & 0x7f800000 != 0x7f800000, "partial interval obstacle mask must be finite")
-        if cell == CELL:
-            target_mask, = struct.unpack("<f", struct.pack("<I", mask))
-            need(target_mask > 0 and (heat, moisture) == (heat_bits, moisture_bits), "active cell and exact queued input bits")
-        else:
-            need(heat == moisture == 0, f"unrelated incoming heat/moisture bits at cell {cell}")
+    if magic == COMPACT_MAGIC:
+        mask_end = HEADER.size + mask_size
+        mask = body[HEADER.size:mask_end]
+        if slot_count % 8:
+            need(mask[-1] >> (slot_count % 8) == 0, "compact partial interval obstacle mask padding")
+        count, cell, heat, moisture = COMPACT_CELL.unpack_from(body, mask_end)
+        need(count == 1 and cell == CELL, "compact partial interval must have exactly one queued input at the source cell")
+        target_mask = float((mask[cell // 8] >> (cell % 8)) & 1)
+        need(target_mask > 0 and (heat, moisture) == (heat_bits, moisture_bits), "active cell and exact queued input bits")
+    else:
+        target_mask = None
+        for cell, (mask, heat, moisture) in enumerate(CELL_BITS.iter_unpack(body[HEADER.size:source_offset])):
+            need(mask & 0x7f800000 != 0x7f800000, "partial interval obstacle mask must be finite")
+            if cell == CELL:
+                target_mask, = struct.unpack("<f", struct.pack("<I", mask))
+                need(target_mask > 0 and (heat, moisture) == (heat_bits, moisture_bits), "active cell and exact queued input bits")
+            else:
+                need(heat == moisture == 0, f"unrelated incoming heat/moisture bits at cell {cell}")
     heat_rate, moisture_rate = struct.unpack("<ii", struct.pack("<ff", HEAT_RATE, MOISTURE_RATE))
     expected = (saved["source"], saved["owner"], CELL, 0, 0, heat_rate, moisture_rate,
                 saved["tick"], saved["tick"], 0, len(key_bytes))

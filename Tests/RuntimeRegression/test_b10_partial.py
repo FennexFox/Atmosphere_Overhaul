@@ -5,6 +5,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from audit_b10_partial import CELL, CELL_BITS, HEADER, MAGIC, MAP_SIZE, SCHEMA, SOURCE, SOURCE_KEY
+from audit_b10_partial import COMPACT_CELL, COMPACT_MAGIC
 from audit_b10_partial import decode_interval, receipt, verify_restore_receipt, verify_saved_source
 
 
@@ -13,18 +14,28 @@ def saved_fields():
                 sha256="A" * 64, heat=.125, moisture=.03125)
 
 
-def encode_interval(*, foreign_bits=0, key=SOURCE_KEY.encode("utf-8"), last_applied=391):
+def encode_interval(*, foreign_bits=0, key=SOURCE_KEY.encode("utf-8"), last_applied=391, compact=False):
     fields = saved_fields()
-    body = bytearray(HEADER.pack(MAGIC, 0, MAP_SIZE, MAP_SIZE, 391, 390, 1))
-    body.extend(bytes(MAP_SIZE**2 * CELL_BITS.size))
-    struct.pack_into("<fff", body, HEADER.size + CELL * CELL_BITS.size, 1, .125, .03125)
-    struct.pack_into("<I", body, HEADER.size + (CELL + 1) * CELL_BITS.size + 4, foreign_bits)
+    body = bytearray(HEADER.pack(COMPACT_MAGIC if compact else MAGIC, 0, MAP_SIZE, MAP_SIZE, 391, 390, 1))
+    if compact:
+        mask = bytearray((MAP_SIZE**2 + 7) // 8)
+        mask[CELL // 8] = 1 << (CELL % 8)
+        heat_bits, moisture_bits = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        body.extend(mask)
+        body.extend(COMPACT_CELL.pack(1, CELL, heat_bits, moisture_bits))
+    else:
+        body.extend(bytes(MAP_SIZE**2 * CELL_BITS.size))
+        struct.pack_into("<fff", body, HEADER.size + CELL * CELL_BITS.size, 1, .125, .03125)
+        struct.pack_into("<I", body, HEADER.size + (CELL + 1) * CELL_BITS.size + 4, foreign_bits)
     heat, moisture = struct.unpack("<ii", struct.pack("<ff", .03125, .015625))
     body.extend(SOURCE.pack(1, 42658, CELL, 0, 0, heat, moisture, last_applied, 391, 0, len(key)))
     body.extend(key)
+    return seal_interval(body, fields)
+
+
+def seal_interval(body, fields):
     payload = bytes(body) + hashlib.sha256(body).digest()
-    fields["sha256"] = hashlib.sha256(payload).hexdigest().upper()
-    return base64.b64encode(payload).decode("ascii"), fields
+    return base64.b64encode(payload).decode("ascii"), {**fields, "sha256": hashlib.sha256(payload).hexdigest().upper()}
 
 
 def key_value_text(fields):
@@ -59,6 +70,37 @@ class PartialTests(unittest.TestCase):
         data[-1] ^= 1
         with self.assertRaisesRegex(ValueError, "body checksum"):
             decode_interval(base64.b64encode(data).decode("ascii"), fields)
+
+    def test_compact_payload_preserves_dense_fixture_semantics(self):
+        dense = decode_interval(*encode_interval())
+        compact = decode_interval(*encode_interval(compact=True))
+        self.assertEqual((dense.pop("payloadBytes"), compact.pop("payloadBytes")), (750113, 7942))
+        self.assertNotEqual(dense.pop("bodySha256"), compact.pop("bodySha256"))
+        self.assertEqual(dense, compact)
+        for change in (dict(last_applied=390), dict(key=b"b11-partial")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "binary continuous-source"):
+                decode_interval(*encode_interval(compact=True, **change))
+
+    def test_compact_payload_rejects_malformed_body_even_when_resealed(self):
+        text, fields = encode_interval(compact=True)
+        body = base64.b64decode(text)[:-32]
+        mask_end = HEADER.size + (MAP_SIZE**2 + 7) // 8
+        for offset, fmt, value, problem in (
+            (0, "<I", MAGIC, "binary header"),
+            (mask_end - 1, "<B", 0x80, "mask padding"),
+            (HEADER.size + CELL // 8, "<B", 0, "active cell"),
+            (mask_end, "<i", -1, "exactly one queued input"),
+            (mask_end, "<i", 2, "exactly one queued input"),
+            (mask_end + 4, "<i", CELL + 1, "source cell"),
+            (mask_end + 8, "<I", 0x7fc00000, "exact queued input bits"),
+            (mask_end + 12, "<I", 0x80000000, "exact queued input bits"),
+        ):
+            with self.subTest(offset=offset, value=value), self.assertRaisesRegex(ValueError, problem):
+                broken = bytearray(body)
+                struct.pack_into(fmt, broken, offset, value)
+                decode_interval(*seal_interval(broken, fields))
+        with self.assertRaisesRegex(ValueError, "partial interval Base64 size"):
+            decode_interval(*seal_interval(body + bytes(4), fields))
 
     def test_scribe_source_allows_defaulted_fields_but_joins_real_owner(self):
         game_map = ET.fromstring("""<li><things><thing>
