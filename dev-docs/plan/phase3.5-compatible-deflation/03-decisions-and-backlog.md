@@ -35,6 +35,9 @@ physics, game rules, speed policy, save format and compatibility, destructive
 user operations, activation, push, submission and release. Legacy stays default.
 Continue independent work while any reserved decision is pending.
 
+**Delegated technical decision.** [229](phase-b-dynamic-topology/229-b10-vent-repair.md)
+rejects the first packed repair on stored-row accuracy. Keep 0052 as reference.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

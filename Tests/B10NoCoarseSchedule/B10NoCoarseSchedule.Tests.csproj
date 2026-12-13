@@ -13,6 +13,9 @@
     <Compile Include="GeneralizedGmres.cs" />
     <Compile Include="GridPcg.cs" />
     <Compile Include="GridReplay.cs" />
+    <Compile Include="VentReplay.cs" />
+    <Compile Include="VentPackedSweep.cs" />
+    <Compile Include="VentRepair.cs" />
     <Compile Include="SeedReplay.cs" />
     <Compile Include="ChangedEpochReplay.cs" />
     <Compile Include="CostReplay.cs" />

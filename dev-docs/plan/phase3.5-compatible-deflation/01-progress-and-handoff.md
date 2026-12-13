@@ -4,13 +4,14 @@
 
 ## Current decision
 
-**Approved offline comparison.** Can a small repair
-match the required pressure and flow accuracy on archived B v4 inputs at
-a cost low enough to justify wider testing? The [Phase B plan](00-master-plan.md#phase-b--from-reproduction-to-play)
-assigns the later oscillation and playability checks to one RW1.7 build.
+**Can the expensive coupled work be localized without missing nonport rows?**
+The [packed repair](phase-b-dynamic-topology/229-b10-vent-repair.md) passed
+4/12. All six completed numerical failures peaked beside the exterior grille
+despite passing projected sums. Refined SOR24 and Immediate passed 12/12,
+but their detached medians were 94 and 153 ms before game integration.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
-sweeps) remains the integration candidate pending the delegated comparison. It controlled
+sweeps) remains the integration candidate. It controlled
 the short vent history but missed cadence. No playable fix is admitted.
 The [review](05-playability-review.md) explains why recording flow later
 alone risks publishing a much larger reversal.
@@ -24,24 +25,15 @@ alone risks publishing a much larger reversal.
    Check for later owner instructions before acting. A dated run plan
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
-   Both [archived controls](05-playability-review.md#archived-comparison-inputs)
-   passed reinspection at `3bd0fe9` with the pinned DLL, 40 Record/queue pairs
-   each and six selected solves each. Same-start managed fidelity remains open.
-3. Compare one detached repair with the refined SOR24 control
-   and Immediate on the same twelve inputs. Retain the native aggregate
-   partition and packed sweep semantics where valid. Recompute the residual
-   after storage, include duct response in the remaining enclosure correction
-   and evaluate terminal flow at the stored pressure. Reproduce archived
-   control outputs first. Advance successive sweeps within each solve.
-   **Zero game launches.** Actual recording, transport and sustained play
-   remain unverified for a new path.
-4. **Report the decision.** Show control fidelity, worst cell, regional and
-   flow errors, guard outcomes, allocation, measured work and estimated
-   whole-update cost. Stop on failed reconstruction, regression or inadequate
-   margin. Mark unknowns explicitly. Challenge a survivor on known failures.
-   A narrow result cannot reduce the domain. If ruled out, retain Immediate,
-   quantify feasible cost reductions and evaluate materially different alternatives.
-   No tuning sweep, automatic fallback or acceptance change.
+   The initial comparison is closed. Do not tune the failed repair.
+3. Offline only, test a coupled subproblem on weakly grounded grid rows and
+   ports, with the remaining grid still advanced by red/black sweeps. Use
+   [171](phase-b-dynamic-topology/171-b10-general-convergence.md)'s no-coarse
+   starts, late failure and nominal control plus both vent opening cases.
+   Compare to independent full solves. Reject any failing schedule. A passing
+   diagnostic still needs bounded fill, guards, changing coefficients, actual
+   work and the [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
+   No new coarse eligibility, state-dependent solver switch or admission.
 
 ## Gate snapshot
 

@@ -10,7 +10,7 @@ namespace AtmosphereOverhaul.Simulation
     // Phase 3.5-C: managed reference candidate. No Unity/native state writes.
     // A is the native float-rounded diagonal and shared face coefficients.
     // A block is grouped by cell, not grille. No lagged RHS or coarse basis.
-    internal static class GuardedPortBlock
+    internal static partial class GuardedPortBlock
     {
         internal static bool SeparatedPorts(int a,int b,int width)
         {
