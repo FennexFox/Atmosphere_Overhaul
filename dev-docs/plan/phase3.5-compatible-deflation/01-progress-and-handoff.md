@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0066 · 2026-12-13**
+**Live snapshot · B10-0067 · 2026-12-13**
 
 Branch `feat/phase35-production-admission`. The five original bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -25,7 +25,7 @@ Branch `feat/phase35-production-admission`. The five original bounded screen dis
 
 - **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) verified direct first-cycle correction with unchanged working and Record guards. The R01 starts stayed at epoch 1.
 - **R08 bounded credit.** [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) split, rejoin and synchronized flows accepted. Six sealed bathroom balances show dominant RHS forcing. Retain the 500 Pa FAIL for thermal attribution and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) execution HOLD. No repeat. Keep failure capture enabled on the next applicable run.
-- **Owner decision.** [196](phase-b-dynamic-topology/196-b10-matched-vent-cost.md) exposes a material throughput risk before wider integration. Decide whether to allow one bounded cost feasibility prototype before further clock-sensitive B/D work or retain the original optimization sequence. No change to cadence, support, safety or Legacy default.
+- **Cost and sequencing.** [197](phase-b-dynamic-topology/197-b10-frozen-cost-attribution.md) exhausted the bounded exception. Even removing the largest isolated cost leaves >100 ms. Continue independent Phase B accounting. Broader optimization before numerical acceptance needs an owner trade-off against deferring it and repeating clock-sensitive checks.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 

@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Could one measured stage restore cadence? | [197](197-b10-frozen-cost-attribution.md) | No single-stage saving suffices on frozen starts |
 | Can Immediate sustain ordinary update cadence? | [196](196-b10-matched-vent-cost.md) | Matched VentCycle shows a worker throughput problem |
 | Does Immediate follow actual changes within a solve? | [195](195-b10-immediate-live-epoch.md) | Controlled live projection through Record, six atmospheric changes |
 | Does Immediate survive a duct split and rejoin? | [192](192-b10-immediate-r08.md) | [193](193-b10-immediate-r08-energy.md) bounded topology and synchronized flow accepted, bathroom FAIL and energy HOLD retained |

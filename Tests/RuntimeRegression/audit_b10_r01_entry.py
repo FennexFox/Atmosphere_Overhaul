@@ -17,7 +17,7 @@ PINS = {
 }
 
 
-def compare(folder, seed):
+def compare(folder, seed, *, dll=None):
     key, digest = PINS[seed]
     archive, = (p for p in folder.glob(f'AO-phase35-b09-{key}-*.zip') if file_sha(p) == digest)
     with ZipFile(archive) as z:
@@ -37,7 +37,7 @@ def compare(folder, seed):
                              'seedMaxPa','seedMaxQ','initialCoarseMaxQ')}
     data.update(ports=c[ports].tolist(), response=y.tolist(), offset=f.tolist(), start=a['pn'],
                 terminal=a['pressure'], r01SeedPa=seed)
-    dll = Path(__file__).parents[1]/'B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll'
+    dll = dll or Path(__file__).parents[1]/'B10NoCoarseSchedule/bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll'
     with tempfile.TemporaryDirectory() as tmp:
         src, out = Path(tmp)/'input.json', Path(tmp)/'result.json'
         src.write_text(json.dumps(data,allow_nan=False))

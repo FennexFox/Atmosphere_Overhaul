@@ -22,7 +22,7 @@ The worker median ratio is 56.81 on these runs. The nested prepared Immediate so
 
 At 60 ticks/s six ticks allow about 100 ms for the entire cycle. The observed worker median alone would need to fall by about 57% just to reach that duration. The historical Phase 4 Packed SOR priority predates Immediate and needs remeasurement before investment. Slower completion also changes elapsed simulation time, so a late cost fix could invalidate ordinary-clock physical comparisons.
 
-## Decision requested
+## Historical proposal approved in 0067
 
 Keep Phase 4 optimization gated. Recommend an explicit narrow exception to prototype cost reduction on frozen, already validated inputs before expanding integrated B/D runs. First attribute prepared work and allocation. Test one dominant removable cost only if the measured upper bound could change feasibility. Preserve schedule, checks, physical law, output and rejection semantics. Stop after one comparison or if no plausible path emerges. Reuse the matched pair for any justified subsequent live check. Alternative: finish B and D in the current order and accept the risk of repeating clock-sensitive evidence. No cadence or supported-domain change is implied.
 
