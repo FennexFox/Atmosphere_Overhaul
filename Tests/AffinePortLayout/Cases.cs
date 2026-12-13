@@ -552,6 +552,48 @@ internal static partial class Cases
         Unchanged();
 
         ResetCalls();
+        var stageTicks=new long[6];
+        AffineDynamicSolve.Result Packed(Action<int,long> timing=null,DynamicGuardedSolve.ScopedStep change=null) =>
+            AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,Capture,RequireCurrent,initialFlow,
+                null,EvaluateFull,timing:timing,allowNoCoarse:!powered,interiorMic:true,
+                scopedUpdate:change??ScopedUpdate,packedScratch:true,packedTiming:stageTicks);
+        var packed=Packed();
+        Check(updates==6 && observations==34 && fullCalls==1 && portCalls==0 &&
+            packed.FullFlow.SequenceEqual(result.FullFlow) && packed.PortUnits.SequenceEqual(result.PortUnits) &&
+            packed.Solve.Windows.Count==7 && packed.Solve.FinalEpoch==solve.FinalEpoch,
+            "packed boundaries and terminal native evaluation");
+        for(int i=0;i<7;i++)
+        {
+            var x=solve.Windows[i];var y=packed.Solve.Windows[i];
+            Check(x.Epoch==y.Epoch && x.FactorEpoch==y.FactorEpoch &&
+                x.Solve.Pressure.SequenceEqual(y.Solve.Pressure) && x.Solve.Flow.SequenceEqual(y.Solve.Flow) &&
+                x.Solve.InitialResidual.SequenceEqual(y.Solve.InitialResidual) &&
+                x.Solve.FinalResidual.SequenceEqual(y.Solve.FinalResidual) &&
+                x.Solve.Frames.Count==y.Solve.Frames.Count,"packed window endpoints");
+            for(int j=0;j<x.Solve.Frames.Count;j++)
+            {
+                var f=x.Solve.Frames[j];var g=y.Solve.Frames[j];
+                Check(f.Flow.SequenceEqual(g.Flow) && f.MaxFlowQ==g.MaxFlowQ &&
+                    f.MaxPressurePa==g.MaxPressurePa && f.EnergyUpper==g.EnergyUpper &&
+                    f.InteriorCoordinate==g.InteriorCoordinate,"packed frame witness");
+            }
+        }
+        Unchanged();
+        ResetCalls();
+        Reject(()=>Packed((slot,ticks)=>{}),"packed scratch ownership");
+        Check(observations==0 && fullCalls==0,"untrusted timing reached packed path");
+        Reject(()=>Packed(change:u=>{ScopedUpdate(u);if(updates==3)prep.Response.F0[0]+=1;}),"response changed");
+        prep.Response.F0[0]-=1;
+        Check(updates==3 && fullCalls==0,"changed live response crossed the update boundary");
+        Unchanged();
+        ResetCalls();
+        failFull=true;
+        Reject(()=>Packed(),"inactive/full flow");
+        Check(updates==6 && fullCalls==1 && portCalls==0,"packed final evaluator bypass");
+        failFull=false;
+        Unchanged();
+
+        ResetCalls();
         Reject(()=>RunScoped(Update),"scoped update conflict");
         Check(updates==0 && observations==0 && fullCalls==0 && portCalls==0,"conflicting callbacks observed the solve");
         Unchanged();

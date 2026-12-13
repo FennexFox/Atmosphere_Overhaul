@@ -161,6 +161,31 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+#if AO_B10_BOUNDED
+        // This private response has already passed AffinePortLayout.Build.
+        // Mirror Native component order and zero skips independently of the
+        // compact Y used by the solver. No live graph access or callbacks.
+        private static double[] PackedFlows(DuctPreparationIdentity.Response s,float[] pressure)
+        {
+            var full=new double[s.PortCells.Length];
+            for(int c=0;c<s.Counts.Length;c++)
+            {
+                int count=s.Counts[c], first=s.Starts[c];
+                for(int i=0;i<count;i++)
+                {
+                    int g=s.Order[first+i], row=s.Offsets[c]+i*count;
+                    double sum=s.F0[g];
+                    for(int j=0;j<count;j++)
+                    {
+                        double y=s.Y[row+j];
+                        if(y!=0d) sum+=y*pressure[s.PortCells[s.Order[first+j]]];
+                    }
+                    full[g]=sum;
+                }
+            }
+            return full;
+        }
+#endif
         // The same guarded kernel and initial-state checks as the existing
         // affine path. The caller may admit a complete open-boundary block;
         // the only Immediate floor trial is checked against compact ports below.
@@ -169,7 +194,8 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false,
-            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null)
+            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
+            bool packedScratch=false,long[] packedTiming=null)
         {
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
@@ -192,7 +218,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,packedTiming:packedTiming);
         }
 
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
@@ -201,9 +227,21 @@ namespace AtmosphereOverhaul.Simulation
             DynamicGuardedSolve.Fault fault=DynamicGuardedSolve.Fault.None,Action<int,long> timing=null,
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
-            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null)
+            Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
+            bool packedScratch=false,long[] packedTiming=null)
         {
             Need(scopedUpdate==null || (interiorMic && update==null && !captureWindows),"scoped update conflict");
+            Need(packedTiming==null || (packedScratch && packedTiming.Length==6),"packed timing shape");
+#if AO_B10_BOUNDED
+            if(packedScratch)
+            {
+                Need(scopedUpdate!=null && requirePassive && evaluatePortUnits==null &&
+                    timing==null && evaluationTiming==null,"packed scratch ownership");
+                if(packedTiming!=null) timing=(slot,ticks)=>packedTiming[slot]+=ticks;
+            }
+#else
+            Need(!packedScratch,"packed scratch unavailable");
+#endif
             Need(atmosphere!=null,"missing input");
             GuardedPortBlock.RequireAffineGridBudget(atmosphere.Width,atmosphere.Height);
             Need(generation>0 && capture!=null && requireCurrent!=null && evaluateFull!=null,"missing preparation/evaluator");
@@ -244,6 +282,16 @@ namespace AtmosphereOverhaul.Simulation
             };
             double[] evaluate(float[] p, out double[] compact, bool terminal=false)
             {
+#if AO_B10_BOUNDED
+                // Live access remains guarded on both sides of each Choke
+                // update and of the full-grid evaluation at the final store.
+                if(packedScratch && !terminal)
+                {
+                    var saved=PackedFlows(snapshot,p);
+                    compact=layout.ProjectFlows(saved);
+                    return saved;
+                }
+#endif
                 long evalStamp=stamp();
                 require(); evalStamp=mark(evalStamp,0);
                 var portEvaluator=terminal?null:evaluatePortUnits;

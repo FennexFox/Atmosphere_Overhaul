@@ -233,7 +233,6 @@ namespace AtmosphereOverhaul.Simulation
                 StageTicks[index]=System.Diagnostics.Stopwatch.GetTimestamp();
                 StageBytes[index]=GC.GetAllocatedBytesForCurrentThread();
             }
-            internal void Charge(int slot,long ticks) { InteriorTicks[slot]+=ticks; }
 #endif
 #endif
             internal string ImmediateWork;

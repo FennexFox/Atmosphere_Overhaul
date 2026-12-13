@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a private packed evaluator remove repeated live checks from scratch work? | [299](299-b10-packed-scratch.md) | Six guarded live updates and a full Native terminal evaluation remain. |
 | Can a pending pair retain exact mask identity without dense delta arrays? | [298](298-b10-compact-interval.md) | Both formats, five offsets, detached receipts. |
 | Can an active replacement coexist with an original-cell payment? | [297](297-b10-replacement-owner.md) | 42 nodes and one chain retained. Three paid once beside a fresh grille. Terminal only. |
 | Can a late Choke update outgrow a direct factor? | [296](296-b10-choke-factor-budget.md) | After 23 sweeps on the old code. Preselected MIC passed all seven epochs. |

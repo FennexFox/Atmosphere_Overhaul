@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0192 partial pressure scans retired**
+**2026-12-14 · Phase B open · B10-0194 detached packed flow trial**
 
 ## Current decision
 
-**Can the bounded candidate keep up without slowing play?**
+**Does [0194](phase-b-dynamic-topology/299-b10-packed-scratch.md) improve
+ordinary service without compromising live flow or transport?**
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
-keeps the hold as a control and authorizes only demonstrably necessary
-persistence. [0192](phase-b-dynamic-topology/264-b10-bounded-fanlong.md#b10-0192--retire-partial-pressure-scans)
-retired partial scans after 0.40 ms median savings.
+keeps the hold as a control and authorizes only necessary save changes.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,14 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Test a private packed response on the bounded scoped path. Preserve
-   all intermediate checks, every live lease boundary, actual final flow
-   and recording. Compare all windows and injected failures before a
-   bounded ordinary-clock trial. Stop on any mismatched store or witness.
-   Separate cold non-solver cost from recurring service. Verify the [compact input](phase-b-dynamic-topology/298-b10-compact-interval.md)
-   on the isolated capture and reload path.
-   Keep all-map publication before feedback or exit, actual unheld service
-   on both layouts and single-build closure review open.
+3. Apply the 0194 budget once. Check exact capture and reload identity.
+   Compare cold and recurring service separately. Keep misses, all-map
+   publication before feedback or exit, unheld service on both layouts
+   and the single-build closure review open.
 
 ## Gate snapshot
 
@@ -70,7 +65,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-No new launch budget. D NOT RUN and Phase 4 BLOCKED.
+Only the 0194 budget applies. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

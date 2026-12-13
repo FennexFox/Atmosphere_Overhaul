@@ -215,7 +215,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false,bool bounded=false,
-            RestrictedAtmosphericSupport.Scratch supportScratch=null)
+            RestrictedAtmosphericSupport.Scratch supportScratch=null,long[] interiorTicks=null)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -290,9 +290,12 @@ namespace AtmosphereOverhaul.Simulation
             else
 #endif
                 detached=u=>Advance(u.Rows,u);
+            bool packed=scoped!=null && timing==null && evaluationTiming==null;
+            if(!packed && interiorTicks!=null) timing=(slot,ticks)=>interiorTicks[slot]+=ticks;
             var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
                 initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
-                    poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scoped);
+                    poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:packed?null:evaluatePortUnits,scopedUpdate:scoped,
+                    packedScratch:packed,packedTiming:packed?interiorTicks:null);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -499,17 +502,17 @@ namespace AtmosphereOverhaul.Simulation
                 bool measureImmediate=immediateTrace?.MeasureImmediate==true;
                 long started=measureImmediate ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
-                Action<int,long> interiorTiming=null;
+                long[] interiorTicks=null;
 #if AO_B10_BOUNDED
                 if(bounded && (immediateTrace?.MicTimingOnly==true || immediateTrace?.Coast==true))
                 {
                     immediateTrace.Stage(10);
-                    interiorTiming=immediateTrace.Charge;
+                    interiorTicks=immediateTrace.InteriorTicks;
                 }
 #endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
-                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,interiorTiming,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
+                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch,interiorTicks:interiorTicks);
 #if AO_B10_BOUNDED
                 immediateTrace?.Stage(11);
 #endif
