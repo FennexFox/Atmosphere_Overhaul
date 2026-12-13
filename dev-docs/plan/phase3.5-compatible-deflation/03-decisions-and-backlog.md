@@ -152,6 +152,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [282](phase-b-dynamic-topology/282-b10-inflight-delivery.md) pins the active map and gas grid through collection. No physical transfer rule change.
 
+[283](phase-b-dynamic-topology/283-b10-settled-issuer.md) derives fixed map profiles before isolated opt-in. Multi-target and detached replay contracts stay separate.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

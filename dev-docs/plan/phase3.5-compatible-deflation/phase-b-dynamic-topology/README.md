@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can fixed profiles be issued without fixture state? | [283](283-b10-settled-issuer.md) | Registry and graph checks under detached controls. First-launch Native integration remains open. |
 | Can a later grille command redirect an outstanding delivery? | [282](282-b10-inflight-delivery.md) | Grid replacement rejected and original packed payment verified. |
 | Can detached high starts be retained without compiling a test source into RW1.7? | [281](281-b10-shared-entry.md) | Three build profiles and four frozen replays matched. |
 | Can the map issuer handle a powered door without fixture refresh? | [280](280-b10-map-door.md) | R05 with actual invalidation and hardware checks. |

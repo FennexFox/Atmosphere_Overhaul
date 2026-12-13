@@ -45,7 +45,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate, b10InteriorMic;
         private bool b10MicTimingOnly;
 #if AO_B10_BOUNDED
-        private string b10DeliveryMode;
+        private string b10DeliveryMode, b10ExpectedMapOwner;
         private bool b10DeliveryRequested => !string.IsNullOrEmpty(b10DeliveryMode);
 #endif
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
@@ -686,16 +686,12 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
 #if AO_B10_BOUNDED
-                // The harness grants map opt-in, then observes the normal
-                // issuer. Detached seeds and split remain separate.
-                if (mapOwner!="")
-                {
-                    OptInBoundedMap(interiorMicVent ? AffineCycleAdmission.MapKind.StoppedFan :
-                        coast ? AffineCycleAdmission.MapKind.EndpointFan :
-                        stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
-                        boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
-                        AffineCycleAdmission.MapKind.FullFan, b10CoastOwner);
-                }
+                // Only the multi-target contracts need an explicit future
+                // command policy. Fixed profiles are derived at first launch.
+                b10ExpectedMapOwner=mapOwner;
+                if (mapOwner!="" && (coast || stagedFan))
+                    OptInBoundedMap(coast ? AffineCycleAdmission.MapKind.EndpointFan :
+                        AffineCycleAdmission.MapKind.StagedFan, b10CoastOwner);
 #endif
                 if (ordinaryAccounting)
                 {
@@ -750,7 +746,7 @@ namespace AtmosphereOverhaul.RimWorld
             boundedCloseGrilleId=null;
             boundedMapKind=AffineCycleAdmission.MapKind.Off;
             if (b10DeliveryRequested) B10ClearDelivery();
-            b10DeliveryMode = null;
+            b10DeliveryMode = b10ExpectedMapOwner = null;
 #endif
             b10SkyCandidate=false;
             b10CoastOwner=null;
@@ -1126,7 +1122,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
 #if AO_B10_BOUNDED
                 run.Delivery = b10DeliveryMode;
-                run.MapOwner = boundedMapGraph==null ? "" : boundedMapKind.ToString();
+                run.MapOwner = b10ExpectedMapOwner ?? "";
                 run.StagedFan = boundedMapKind==AffineCycleAdmission.MapKind.StagedFan;
 #if AO_B10_INTERVAL
                 run.FrameClock = FrameClockRequest(run);
@@ -1242,6 +1238,12 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 var r = regressionRun;
                 if (!RegressionConditions(r)) { FinishRegression(false, "conditions_changed", true); return false; }
+#if AO_B10_BOUNDED
+                // Defer a new opt-in until the normal collector has consumed
+                // any outstanding gas handle. No fixture commands have run yet.
+                if (!r.Window.Started && !string.IsNullOrEmpty(r.MapOwner) &&
+                    boundedMapGraph==null && gasManager.B07bPendingTask!=null) return false;
+#endif
                 if (!FixtureTopologyReady(r.Window.MeasuredCompleted)) return false;
 #if AO_B10_INTERVAL
                 if (r.Gate != null) BeginIntervalLaunch(r);
@@ -1285,6 +1287,13 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                 ApplyFixtureFanCommand(r.Window.MeasuredCompleted);
                 bool first = !r.Window.Started;
+#if AO_B10_BOUNDED
+                if (first && !string.IsNullOrEmpty(r.MapOwner))
+                {
+                    if (boundedMapGraph==null) OptInSettledMap();
+                    B07bNeed(boundedMapKind.ToString()==r.MapOwner, "unexpected settled map profile");
+                }
+#endif
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
                 else if (first) WriteRegressionProgress(r, "warmup");
                 B07bBeforeLaunch();

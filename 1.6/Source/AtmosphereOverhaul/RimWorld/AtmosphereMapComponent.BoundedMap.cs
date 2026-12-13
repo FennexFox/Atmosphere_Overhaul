@@ -31,7 +31,8 @@ namespace AtmosphereOverhaul.RimWorld
         private AffineCycleAdmission.MapKind CurrentBoundedDomain()
         {
             var net=ductNetwork;
-            if (net==null || installedJets.Count!=0 || ductCowls.Count!=0 ||
+            if (net==null || settings==null || !(settings.CompressiblePressure>0f) ||
+                float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || ductCowls.Count!=0 ||
                 airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
                 return MapKind.Off;
             return AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
@@ -102,6 +103,42 @@ namespace AtmosphereOverhaul.RimWorld
         private static MapKind RequiredDomain(MapKind kind) =>
             kind==MapKind.OpenFan || kind==MapKind.StagedFan || kind==MapKind.EndpointFan || kind==MapKind.StoppedFan
                 ? MapKind.FullFan : kind;
+
+        // Explicit isolated opt-in at a settled main-thread boundary.
+        // The caller supplies no solver, seed exception or fixture identity.
+        // Staged targets and a designated closable endpoint require distinct
+        // contracts and cannot be inferred from a single command snapshot.
+        internal void OptInSettledMap()
+        {
+            if (!OrdinaryScheduler || boundedLaunchActive || boundedMapGraph!=null || boundedDuctCycle!=null ||
+                ordinaryCycleFailure!=null || engine==null || masksDirty ||
+                !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
+                gasManager.B07bPendingTask!=null)
+                throw new InvalidOperationException("Bounded opt-in requires an idle map.");
+
+            var kind=CurrentBoundedDomain();
+            if(kind==MapKind.Off || !BoundedHardwareMatches(ductNetwork))
+                throw new InvalidOperationException("Unsupported bounded hardware.");
+            bool fan=kind==MapKind.FullFan;
+            if(fan && StoppedFanCommandsIntact()) kind=MapKind.StoppedFan;
+            var dispatch=engine.CaptureAffineDispatch();
+            var request=AffineRequest.Bounded(fan,kind==MapKind.FullFan);
+            if(!TrySelectAffineLaunch(request,ref dispatch,out bool inactive,out var graph,
+                out var decision,out string stage,mapOwner:kind))
+                throw new InvalidOperationException("Unsupported bounded opt-in at "+stage+": "+decision.Reason);
+            if(inactive)
+            {
+                if(fan || graph!=ductNetwork || dispatch!=null)
+                    throw new InvalidOperationException("Invalid inactive bounded opt-in.");
+            }
+            else
+            {
+                if(dispatch==null || dispatch.MapOwner!=kind || !MatchesIndependentGraph(dispatch))
+                    throw new InvalidOperationException("Bounded opt-in command changed.");
+                engine.RequireBoundedSupportBudget(ductNetwork,kind);
+            }
+            OptInBoundedMap(kind);
+        }
 
         private void OptInBoundedMap(MapKind kind,int? closeGrilleId=null)
         {

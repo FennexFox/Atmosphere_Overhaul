@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0171 in-flight owner**
+**2026-12-14 · Phase B open · B10-0172 settled issuer**
 
 ## Current decision
 
-**Can the isolated candidate derive its ordinary route from actual
-settled hardware and commands without a fixture-selected solver?**
-[282](phase-b-dynamic-topology/282-b10-inflight-delivery.md) pinned the
-gas grid through collection. [280](phase-b-dynamic-topology/280-b10-map-door.md)
-verified stock door invalidation under an explicitly issued FullFan profile.
+**Can an ordinary command change while the bounded worker owns the
+old step, preserving its actual receiver and the next command?**
+[283](phase-b-dynamic-topology/283-b10-settled-issuer.md) derives fixed
+profiles from live inputs. [282](phase-b-dynamic-topology/282-b10-inflight-delivery.md)
+checked a detached receiver after publication. The live join is open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Link registry and graph selection with no observer. Preserve existing
-   domain limits, inactive selection and strict ordinary WorkingOnly.
-   Do not turn detached R02 entry into an ordinary seed exception.
-   No time or save adoption.
+3. On isolated R07Bridge, distinguish launch inputs from later live
+   commands. Require the original receiver through sync and the new
+   command on the next launch. No timing, save or support changes.
 
 ## Gate snapshot
 

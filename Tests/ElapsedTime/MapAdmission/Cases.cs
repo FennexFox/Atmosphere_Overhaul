@@ -1,15 +1,22 @@
+using AtmosphereOverhaul.Simulation;
+using Admission = AtmosphereOverhaul.Simulation.AffineCycleAdmission;
+using Dispatch = Cases.LocalAtmosphereEngine.AffineDispatch;
 using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;
 
 // Stand-ins for spawned hardware, the engine and callbacks. The owner,
 // component lifecycle hooks, registration and launch checks are linked.
 partial class Cases
 {
-    sealed class DuctNetwork
+    internal sealed class DuctNetwork
     {
-        internal int ComponentCount = 1, Width = 250;
+        internal int ComponentCount = 1, Width = 250, NodeCount, ChainCount;
         internal bool Prepared, HasFanMomentum;
         internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
-        internal int[] Skies = [];
+        internal record struct SkySpec(int Duct);
+        internal SkySpec[] Skies = [];
+        internal int[] FanChain = [], FanSign = [], GrilleKey = [], GrilleComponent = [];
+        internal int[] SkyGrille = [], SkyKey = [], KeyComponent = [0];
+        internal int KeyCount => KeyComponent.Length;
         internal (int Id, int Port, int Duct, bool Floor, bool Hidden)[] Grilles = [];
     }
     internal sealed class Map(Cases component)
@@ -22,6 +29,7 @@ partial class Cases
     internal readonly record struct IntVec3(int x, int z)
     {
         public static IntVec3 operator -(IntVec3 a, IntVec3 b) => new(a.x-b.x, a.z-b.z);
+        internal bool InBounds(Map map) => x>=0 && z>=0 && x<map.Size.x && z<map.Size.z;
     }
     internal sealed class Thing(Map world,int id)
     {
@@ -54,8 +62,11 @@ partial class Cases
         internal bool UsesHiddenGrid;
     }
     record Fan(Thing parent) { internal float EffectiveSpeed; internal bool UsesHiddenGrid; }
+    record Node(Thing parent);
+    record Cowl(Thing parent,bool Open);
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
-    internal record struct AtmosphereAirMoverSettings(float Rate);
+    internal record struct AtmosphereAirMoverSettings(float Rate,bool ConditionExhaust=false);
+    record struct AirMoverStep(AtmosphereAirMoverSettings Settings);
     sealed class RegisteredAirMover
     {
         internal Thing Owner;
@@ -69,55 +80,98 @@ partial class Cases
     void UpdateAirMover(Thing owner,int id,IntVec3 a,IntVec3 b,AtmosphereAirMoverSettings c) =>
         throw new Exception("Unexpected mover update");
     readonly List<RegisteredAirMover> airMovers = [];
-    readonly List<int> pendingAirMovers = [], ductCowls = [];
-    int[] preparedAirMovers = [];
-    record Dispatch(MapKind MapOwner,DuctNetwork Graph)
+    readonly List<AirMoverStep> pendingAirMovers = [];
+    readonly List<Cowl> ductCowls = [];
+    AirMoverStep[] preparedAirMovers = [];
+    internal enum ExperimentalDuctSolverMode { RhsOnly=1 }
+    internal sealed class Settings { internal float CompressiblePressure=1f; }
+    sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
+    internal class LocalAtmosphereEngine
     {
-        internal bool IndependentPassive => true;
-        internal LocalAtmosphereEngine.AffineBackend Backend => LocalAtmosphereEngine.AffineBackend.BoundedInterior;
-    }
-    class LocalAtmosphereEngine
-    {
-        internal enum AffineBackend { BoundedInterior }
+        internal enum AffineBackend { Existing, BoundedInterior }
+        internal record AffineDispatch(MapKind MapOwner,DuctNetwork Graph,AffineBackend Backend,
+            Admission.TopologyReason Reason,Admission.PoweredCommand Powered,bool ObserveRegression,
+            GuardedPortBlock.SeedPolicy SeedPolicy,int IsolatedSeedPa,double ScratchLimitQ,double RecordLimitQ)
+        {
+            internal bool IndependentPassive => true;
+            internal bool FanCandidate => Reason==Admission.TopologyReason.FanCandidate;
+            internal bool SkyCandidate => Reason==Admission.TopologyReason.SkyCandidate;
+            internal bool JetCandidate => Reason==Admission.TopologyReason.JetCandidate;
+        }
+        internal object ActiveCoupledDiagnosticsIdentity;
+        internal Dispatch Captured;
+        internal int ScheduleChecks, Captures, Bindings;
+        internal Dispatch CaptureAffineDispatch() => null;
+        internal bool ProductionAffineScheduleEligible(Settings settings) { ScheduleChecks++;return true; }
+        internal Dispatch CaptureIndependentPassiveDispatch(Admission.TopologyDecision decision,int mode,double pressure,
+            double scratch,double record,bool observe,GuardedPortBlock.SeedPolicy seed,AffineBackend backend,MapKind owner,int seedPa)
+        {
+            Captures++;
+            return Captured=new Dispatch(owner,null,backend,decision.Reason,decision.Powered,observe,seed,seedPa,scratch,record);
+        }
+        internal Dispatch BindIndependentPassiveGraph(Dispatch dispatch,Admission.TopologyDecision decision,DuctNetwork graph)
+        {
+            Bindings++;
+            return dispatch with { Graph=graph };
+        }
         internal void ValidateAffineDispatch(Dispatch dispatch) {}
         internal Action<DuctNetwork,MapKind> SupportBudget = (_,_) => throw new Exception("Unexpected support budget check");
         internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind) => SupportBudget(net,kind);
     }
     record BoundedDuctCycle(DuctNetwork Graph);
+    sealed class GasManager
+    {
+        internal DuctNetwork Ducts;
+        internal bool HasPendingDuctGas;
+        internal Task B07bPendingTask;
+        internal void NotifyMapDataDirty() {}
+    }
     BoundedDuctCycle boundedDuctCycle;
     readonly Map map;
     readonly DuctNetwork ductNetwork = new();
     readonly Grille[] ductGrilleComps;
     readonly Fan[] ductFanComps;
+    readonly Grille[] ductGrilles;
+    readonly Fan[] ductFans;
+    readonly Node[] ductNodes;
+    readonly Settings settings=new();
+    readonly TemporalPatchManager temporalPatchManager=new();
     readonly LocalAtmosphereEngine engine=new();
-    (DuctNetwork Ducts, bool HasPendingDuctGas, Task B07bPendingTask) gasManager;
+    readonly GasManager gasManager=new();
     bool OrdinaryScheduler=true, ductTopologyDirty=false, masksDirty;
     Exception ordinaryCycleFailure;
     Task simulationTask, patchSimulationTask;
     Action callback;
-    int drains, graphChecks;
+    int drains;
     void RaiseStepPreparing(int tick) => callback?.Invoke();
-    bool MatchesIndependentGraph(Dispatch dispatch)
-    {
-        graphChecks++;
-        return dispatch.Graph==ductNetwork;
-    }
-    Cases(bool fan,bool stopped=false)
+    void RebuildDuctNetwork() => throw new Exception("Unexpected graph rebuild");
+    Cases(bool fan,bool stopped=false,bool installOwner=true,int passiveGrilles=2)
     {
         map=new Map(this);
         gasManager.Ducts=ductNetwork;
         ductFanComps=fan ? [new Fan(new Thing(map,7)) { EffectiveSpeed=stopped?0f:1f }] : [];
         ductNetwork.Fans=fan ? [(7,257,1,0,false)] : [];
-        ductGrilleComps=Enumerable.Range(1,fan?4:2).Select(i=>new Grille(new Thing(map,i))).ToArray();
+        ductGrilleComps=Enumerable.Range(1,fan?4:passiveGrilles)
+            .Select(i=>new Grille(new Thing(map,i) { Position=new(3*i,5) })).ToArray();
         int Cell(IntVec3 position) => position.z*ductNetwork.Width+position.x;
         ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,Cell(g.parent.Position),
             Cell(g.DuctCell),g.Props.floor,g.UsesHiddenGrid)).ToArray();
-        OptInBoundedMap(stopped?MapKind.StoppedFan:fan?MapKind.FullFan:MapKind.PassivePair);
+        ductNetwork.GrilleKey=new int[ductGrilleComps.Length];
+        ductNetwork.GrilleComponent=new int[ductGrilleComps.Length];
+        ductNetwork.FanChain=fan?[0]:[];
+        ductNetwork.FanSign=fan?[1]:[];
+        ductNetwork.ChainCount=fan?1:0;
+        ductGrilles=(Grille[])ductGrilleComps.Clone();
+        ductFans=(Fan[])ductFanComps.Clone();
+        ductNodes=ductGrilles.Select(g=>new Node(g.parent)).Concat(ductFans.Select(f=>new Node(f.parent))).ToArray();
+        ductNetwork.NodeCount=ductNodes.Length;
+        if(installOwner)OptInBoundedMap(stopped?MapKind.StoppedFan:fan?MapKind.FullFan:MapKind.PassivePair);
     }
 
     void Check(bool inactive)
     {
-        var dispatch=inactive?null:new Dispatch(boundedMapKind,ductNetwork);
+        if(inactive)foreach(var item in ductGrilles)item.EffectiveOpening=0f;
+        var dispatch=Select(out var inactiveGraph,inactive);
         void Rejected(Action act)
         {
             try { act(); }
@@ -128,7 +182,7 @@ partial class Cases
         {
             int called=0;
             callback=()=>{ called++; Rejected(RequireOrdinarySaveEntry); change(); };
-            Rejected(()=>Prepare(dispatch,inactive));
+            Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
             if (called!=1 || drains!=0 || boundedLaunchActive || boundedDuctCycle!=null)
                 throw new Exception("Source drain or owner mutation");
             reset();
@@ -140,12 +194,12 @@ partial class Cases
              ()=>other.PostDeSpawn(map));
         foreach (int open in new[]{0,1})
         {
-            Late(()=>ductCowls.Add(open), ductCowls.Clear);
-            Late(()=>ductNetwork.Skies=[open], ()=>ductNetwork.Skies=[]);
+            Late(()=>ductCowls.Add(new Cowl(jet.parent,open!=0)), ductCowls.Clear);
+            Late(()=>ductNetwork.Skies=[new(open)], ()=>ductNetwork.Skies=[]);
             Late(()=>RegisterAirMover(jet.parent,"nozzle",new(1,2),new(1,3),new(open)),airMovers.Clear);
         }
-        Late(()=>pendingAirMovers.Add(0),pendingAirMovers.Clear);
-        Late(()=>preparedAirMovers=[0],()=>preparedAirMovers=[]);
+        Late(()=>pendingAirMovers.Add(new(new(0))),pendingAirMovers.Clear);
+        Late(()=>preparedAirMovers=[new(new(0))],()=>preparedAirMovers=[]);
         var kind=boundedMapKind;
         Late(()=>boundedMapKind=MapKind.Off,()=>boundedMapKind=kind);
         Late(()=>OrdinaryScheduler=false,()=>OrdinaryScheduler=true);
@@ -157,12 +211,13 @@ partial class Cases
         Late(()=>map.gasGrid=new object(),()=>map.gasGrid=grid);
         Late(()=>map.uniqueID++,()=>map.uniqueID--);
         Late(()=>boundedMapGraph=null,()=>boundedMapGraph=ductNetwork);
-        if (!inactive) Late(()=>masksDirty=true,()=>masksDirty=false);
+        if (!inactive) Late(MarkCachedMapDataDirty,()=>masksDirty=false);
         var otherMap=new Map(this);
         var grille=ductGrilleComps[0];
         var receiver=grille.parent;
+        var receiverPosition=receiver.Position;
         Late(()=>receiver.thingIDNumber++,()=>receiver.thingIDNumber--);
-        Late(()=>receiver.Position=new(1,2),()=>receiver.Position=new(1,1));
+        Late(()=>receiver.Position=new(receiverPosition.x,receiverPosition.z+1),()=>receiver.Position=receiverPosition);
         Late(()=>receiver.Spawned=false,()=>receiver.Spawned=true);
         Late(()=>receiver.Map=otherMap,()=>receiver.Map=map);
         Late(()=>ductGrilleComps[0]=null,()=>ductGrilleComps[0]=grille);
@@ -181,12 +236,15 @@ partial class Cases
             Late(()=>fan.UsesHiddenGrid=true,()=>fan.UsesHiddenGrid=false);
             Late(()=>device.Spawned=false,()=>device.Spawned=true);
             Late(()=>device.Map=otherMap,()=>device.Map=map);
+            Late(()=>fan.EffectiveSpeed=0f,()=>fan.EffectiveSpeed=1f);
+            Late(()=>grille.EffectiveOpening=0f,()=>grille.EffectiveOpening=1f);
         }
+        else if(inactive) Late(()=>grille.EffectiveOpening=1f,()=>grille.EffectiveOpening=0f);
         jet.PostSpawnSetup(true);
         callback=()=>throw new Exception("Unsupported map reached callback");
-        Rejected(()=>Prepare(dispatch,inactive));
+        Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
         jet.PostDeSpawn(map);
-        CheckSupportBudget(dispatch,inactive);
+        CheckSupportBudget(dispatch,inactive,inactiveGraph);
     }
 
     void CheckInFlightEdit()
@@ -194,7 +252,7 @@ partial class Cases
         // Hardware is pinned, while the next command and door mask can
         // change before the old worker is collected.
         ductFanComps[0].EffectiveSpeed=1;
-        CheckSupportBudget(new Dispatch(boundedMapKind,ductNetwork),false);
+        CheckSupportBudget(Select(out _),false);
         ductFanComps[0].EffectiveSpeed=0;
         ductGrilleComps[0].EffectiveOpening=0;
         masksDirty=true;
@@ -212,7 +270,7 @@ partial class Cases
 
     void CheckStoppedFan()
     {
-        var dispatch=new Dispatch(MapKind.StoppedFan,ductNetwork);
+        var dispatch=Select(out _);
         var fan=ductFanComps[0];
         var grille=ductGrilleComps[0];
         void Late(Action change,Action reset)
@@ -240,17 +298,17 @@ partial class Cases
         CheckSupportBudget(dispatch,false);
     }
 
-    void CheckSupportBudget(Dispatch dispatch,bool inactive)
+    void CheckSupportBudget(Dispatch dispatch,bool inactive,DuctNetwork inactiveGraph=null)
     {
         bool expectsBudget=dispatch!=null && dispatch.MapOwner!=MapKind.Off;
         var rejection=new InvalidOperationException("Test support budget rejection");
         bool reject=true;
-        int checksAtEntry=graphChecks, budgetCalls=0, callbackCalls=0;
+        int checksAtEntry=engine.ScheduleChecks, budgetCalls=0, callbackCalls=0;
         callback=()=>callbackCalls++;
         engine.SupportBudget=(graph,owner)=>
         {
             budgetCalls++;
-            if (!expectsBudget || callbackCalls!=budgetCalls || graphChecks-checksAtEntry!=budgetCalls ||
+            if (!expectsBudget || callbackCalls!=budgetCalls || engine.ScheduleChecks-checksAtEntry!=budgetCalls ||
                 graph!=ductNetwork || owner!=dispatch.MapOwner || !boundedLaunchActive || boundedDuctCycle!=null || drains!=0)
                 throw new Exception("Support budget checked outside the selected pre-drain boundary");
             if (reject) throw rejection;
@@ -259,7 +317,7 @@ partial class Cases
         {
             try
             {
-                Prepare(dispatch,inactive);
+                Prepare(dispatch,inactive,inactiveGraph);
                 throw new Exception("Support budget rejection reached source drain");
             }
             catch (InvalidOperationException failure) when (ReferenceEquals(failure,rejection))
@@ -270,7 +328,7 @@ partial class Cases
         }
 
         reject=false;
-        Prepare(dispatch,inactive);
+        Prepare(dispatch,inactive,inactiveGraph);
         if (budgetCalls!=(expectsBudget?2:0) || drains!=1 ||
             (inactive ? boundedDuctCycle!=null : boundedDuctCycle?.Graph!=ductNetwork))
             throw new Exception("Clean launch did not preserve its source and support ownership");
@@ -278,9 +336,113 @@ partial class Cases
 
     void CheckDetached()
     {
-        boundedMapKind=MapKind.Off;
-        boundedMapGraph=null;
-        CheckSupportBudget(new Dispatch(MapKind.Off,ductNetwork),false);
+        Dispatch dispatch=null;
+        if(!TrySelectAffineLaunch(AffineRequest.Bounded(false,false),ref dispatch,out bool inactive,out _,out _,out _) ||
+            inactive || dispatch.MapOwner!=MapKind.Off || dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            throw new Exception("Detached candidate changed");
+        CheckSupportBudget(dispatch,false);
+    }
+
+    Dispatch Select(out DuctNetwork inactiveGraph,bool expectedInactive=false)
+    {
+        var trace=new List<(string Stage,Admission.TopologyDecision Decision)>();
+        var reason=expectedInactive?Admission.TopologyReason.NoCoupling:
+            boundedMapKind==MapKind.PassivePair?Admission.TopologyReason.PassiveCandidate:Admission.TopologyReason.FanCandidate;
+        var route=expectedInactive?Admission.Route.ExistingSelection:Admission.Route.AffineCandidate;
+        Dispatch dispatch=null;
+        if(!SelectBoundedMap(ref dispatch,out bool inactive,out inactiveGraph,out var final,out string stage,
+            (at,decision)=>trace.Add((at,decision))) || inactive!=expectedInactive || stage!="graph" || final.Reason!=reason ||
+            !trace.Select(item=>item.Stage).SequenceEqual(new[]{"registry","graph"}) ||
+            trace.Any(item=>item.Decision.SelectedRoute!=route || item.Decision.Reason!=reason))
+            throw new Exception("Registry and graph did not agree on the selected route");
+        if(expectedInactive)
+        {
+            if(dispatch!=null || inactiveGraph!=ductNetwork)throw new Exception("Inactive selection acquired affine authority");
+        }
+        else
+        {
+            if(dispatch?.Graph!=ductNetwork || inactiveGraph!=null || dispatch.MapOwner!=boundedMapKind || dispatch.ObserveRegression ||
+                dispatch.Backend!=LocalAtmosphereEngine.AffineBackend.BoundedInterior ||
+                dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly || dispatch.IsolatedSeedPa!=0 ||
+                !dispatch.Powered.Matches(trace[0].Decision.Powered) || !dispatch.Powered.Matches(trace[1].Decision.Powered))
+                throw new Exception("Affine dispatch lost the independent map binding");
+        }
+        return dispatch;
+    }
+
+    void CheckSettledOptIn(MapKind expected,bool inactive=false)
+    {
+        if(inactive)foreach(var grille in ductGrilles)grille.EffectiveOpening=0f;
+        int budgetCalls=0;
+        engine.SupportBudget=(graph,owner)=>
+        {
+            budgetCalls++;
+            if(inactive || graph!=ductNetwork || owner!=expected || boundedMapGraph!=null || boundedDuctCycle!=null ||
+                drains!=0 || engine.Captures!=1 || engine.Bindings!=1 || engine.ScheduleChecks!=3 ||
+                engine.Captured.ObserveRegression || engine.Captured.IsolatedSeedPa!=0 ||
+                engine.Captured.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                throw new Exception("Opt-in budget did not use the settled independent selection");
+        };
+        OptInSettledMap();
+        if(boundedMapKind!=expected || boundedMapGraph!=ductNetwork || budgetCalls!=(inactive?0:1) ||
+            engine.Captures!=(inactive?0:1) || engine.Bindings!=(inactive?0:1))
+            throw new Exception("Incorrect settled opt-in ownership");
+        var dispatch=Select(out var inactiveGraph,inactive);
+        if(!inactive && (dispatch.Powered.Active!=(expected==MapKind.FullFan) ||
+            dispatch.Powered.Target!=(expected==MapKind.FullFan?1f:0f)))
+            throw new Exception("Opt-in inferred a different fan command");
+        CheckSupportBudget(dispatch,inactive,inactiveGraph);
+    }
+
+    void RejectOptIn(string reason,int captures=0)
+    {
+        try
+        {
+            OptInSettledMap();
+            throw new Exception("Invalid map opted in");
+        }
+        catch(InvalidOperationException failure) when(failure.Message.Contains(reason))
+        {
+            if(boundedMapKind!=MapKind.Off || boundedMapGraph!=null || boundedDuctCycle!=null || drains!=0 ||
+                engine.Captures!=captures || engine.Bindings!=0)
+                throw new Exception("Rejected opt-in installed an owner or reached sources");
+        }
+    }
+
+    static void CheckIssuer()
+    {
+        new Cases(false,installOwner:false).CheckSettledOptIn(MapKind.PassivePair);
+        new Cases(false,installOwner:false).CheckSettledOptIn(MapKind.PassivePair,inactive:true);
+        new Cases(true,installOwner:false).CheckSettledOptIn(MapKind.FullFan);
+        new Cases(true,stopped:true,installOwner:false).CheckSettledOptIn(MapKind.StoppedFan);
+        foreach(int ports in new[]{3,4})
+            new Cases(false,installOwner:false,passiveGrilles:ports).RejectOptIn("Unsupported bounded hardware");
+
+        foreach(float mode in new[]{0f,-1f,float.NaN,float.PositiveInfinity})
+        {
+            var disabled=new Cases(false,installOwner:false);
+            disabled.settings.CompressiblePressure=mode;
+            disabled.RejectOptIn("Unsupported bounded hardware");
+        }
+        var busy=new Cases(false,installOwner:false);
+        busy.gasManager.B07bPendingTask=Task.CompletedTask;
+        busy.RejectOptIn("idle map");
+        busy.gasManager.B07bPendingTask=null;
+        busy.CheckSettledOptIn(MapKind.PassivePair);
+
+        var dirtyDoor=new Cases(true,installOwner:false);
+        dirtyDoor.MarkCachedMapDataDirty();
+        dirtyDoor.RejectOptIn("idle map");
+        dirtyDoor.masksDirty=false;
+        dirtyDoor.CheckSettledOptIn(MapKind.FullFan);
+
+        var mismatched=new Cases(true,installOwner:false);
+        Array.Reverse(mismatched.ductGrilles);
+        mismatched.RejectOptIn("graph",captures:1);
+
+        var moving=new Cases(true,stopped:true,installOwner:false);
+        moving.ductNetwork.HasFanMomentum=true;
+        moving.RejectOptIn("registry");
     }
 
     static void Main()
@@ -290,7 +452,8 @@ partial class Cases
         new Cases(true).Check(false);
         new Cases(true).CheckInFlightEdit();
         new Cases(true,stopped:true).CheckStoppedFan();
-        new Cases(false).CheckDetached();
-        Console.WriteLine("PASS bounded owner, callback and support budget checks");
+        new Cases(false,installOwner:false).CheckDetached();
+        CheckIssuer();
+        Console.WriteLine("PASS bounded registry, graph, opt-in, callback and support budget checks");
     }
 }

@@ -1,4 +1,4 @@
-"""Exercise the real bounded owner checks with detached map and callback inputs."""
+"""Exercise map selection and pre-source checks with detached map and callback inputs."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
@@ -21,7 +21,7 @@ def main():
     jets = (AO / "Buildings/CompPairedJet.cs").read_text(encoding="utf-8-sig")
     movers = (world / "AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
     body = section(tick, '                    if (boundedDuctCycle!=null)\n',
-                   '                    if (inactiveSelection && (ductTopologyDirty')
+                   '                    PrepareTemperatureSources();')
     if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
             < tick.index("PrepareTemperatureSources();", tick.index(body))
             < tick.index("finally { boundedLaunchActive=false; }")):
@@ -29,10 +29,13 @@ def main():
     generated = "\n".join((
         "using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;",
         "using AtmosphereMapComponent = Cases; using AtmosphereOverhaul.Simulation; partial class Cases {",
-        section(owner, "private DuctNetwork boundedMapGraph;", "private bool SelectBoundedMap("),
+        section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
-        "void Prepare(Dispatch affineDispatch, bool inactiveSelection) { try {",
+        section(tick, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),
+        section(tick, "private readonly struct AffineRequest", "// Evidence only for the authenticated independent candidate witness."),
+        section(tick, "private bool MatchesIndependentGraph(", "private void StartSimulationTask("),
+        "void Prepare(LocalAtmosphereEngine.AffineDispatch affineDispatch, bool inactiveSelection, DuctNetwork inactiveGraph=null) { try {",
         "#if AO_B10_BOUNDED", body, "drains++; } finally { boundedLaunchActive=false; } }",
         "internal partial class CompPairedJet : BaseJet {",
         section(jets, "public override void PostSpawnSetup(", "public override void CompTick()"),
