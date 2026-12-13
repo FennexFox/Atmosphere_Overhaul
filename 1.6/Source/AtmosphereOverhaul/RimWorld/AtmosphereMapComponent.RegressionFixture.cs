@@ -240,8 +240,9 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("InteriorMic is unavailable in this build.");
 #endif
 #if AO_B10_INTERIOR
-                bool boundedPowerRequest=false;
+                bool boundedPowerRequest=false, boundedSplitRequest=false;
 #if AO_B10_BOUNDED
+                boundedSplitRequest=IsBoundedSplitReplay();
                 boundedPowerRequest=B07bRequest("FAN_SCHEDULE")=="0:100" && B07bRequest("VENT_SCHEDULE")=="0:0"
                     && B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_MIC_TIMING")==""
                     && ((B07bRequest("DOOR_SCHEDULE")=="0:0,10:1,30:0" && B07bRequest("GRILLE_PORT")=="insideA"
@@ -257,9 +258,9 @@ namespace AtmosphereOverhaul.RimWorld
                     || B07bRequest("B10_SPEED") != "" || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
                     || B07bRequest("B10_MATCHED_R10") != "" || B07bRequest("B07B_PACING") != "Off"
                     || B07bRequest("B07B_ACCOUNTING") != "Off" || B07bRequest("MATRIX_TRACE") != "0"
-                    || (!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
+                    || (!boundedSplitRequest && ((!boundedPowerRequest && (B07bRequest("FAN_SCHEDULE") != "0:0" || B07bRequest("VENT_SCHEDULE") != "0:0,10:1,30:0"
                         || B07bRequest("DOOR_SCHEDULE") != "0:0" || B07bRequest("GRILLE_PORT") != "insideA"
-                        || B07bRequest("GRILLE_SCHEDULE") != "0:1")) || B07bRequest("DUCT_SCHEDULE") != "0:1"
+                        || B07bRequest("GRILLE_SCHEDULE") != "0:1")) || B07bRequest("DUCT_SCHEDULE") != "0:1"))
                     || (!autoFixture.IndependentLayout && !string.Equals(B07bRequest("BASE_SHA256"),
                         "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD", StringComparison.OrdinalIgnoreCase))))
                     throw new InvalidOperationException("Interior replay requires an authenticated partitioned fixture and schedule.");

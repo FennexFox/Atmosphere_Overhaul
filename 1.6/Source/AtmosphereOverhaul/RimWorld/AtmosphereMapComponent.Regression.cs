@@ -484,11 +484,12 @@ namespace AtmosphereOverhaul.RimWorld
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
-            bool boundedSplit=boundedPower && fanDirect && !directR02 && autoFixture.Name=="B" &&
-                autoFixture.Partitioned && !ordinaryAccounting && immediateFault=="" &&
-                B07bRequest("FAN_SCHEDULE")=="0:0" && B07bRequest("B10_SPEED")=="" &&
-                B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="" &&
-                B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
+            bool boundedSplit=false;
+#if AO_B10_BOUNDED
+            boundedSplit=boundedPower && fanDirect && !directR02 && !ordinaryAccounting && immediateFault=="" &&
+                IsBoundedSplitReplay() && B07bRequest("B10_SPEED")=="" &&
+                B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="";
+#endif
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
                 B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
             // The replay loader verified this descriptor against the saved map and launcher hash.

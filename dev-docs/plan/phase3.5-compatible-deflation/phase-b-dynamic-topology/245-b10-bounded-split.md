@@ -38,3 +38,23 @@ flows, independent stored references on 1/10/11/30/31/40 and check the
 original physical screen. Audit the unported bathroom across the full
 run. No repeat on this budget. An observed trajectory does not establish
 matched game time or prove payment to a removed destination.
+
+### Bootstrap rejection and corrected budget
+
+83cd4e0, MVID 90ef2d8d-d041-4fcf-a8b7-ad1c35a03d75, run
+`20261214_005634_502_124f0f7c27d543ff96f6c09ee571ca8c` spent the first launch.
+The fixture loader rejected the requested schedule before arming. Zero
+solves, no migration. The launcher and runtime owner allowed the case
+but an earlier fixture predicate still required a connected duct in
+every interior trial. Use the same strict R08 predicate in both layers.
+The controller keeps every other flag and pin. Isolated process closed
+after checking its executable and unique save root.
+
+Under 0099 one replacement launch on the corrected build is necessary
+for the still missing B evidence. Same pinned B v4 settings above,
+Normal ordinary, 40 × 24, 1–2 min, 180 s limit and identical stopping
+conditions. No retry on the old build. Both builds, the Transfer suite
+including Scribe and 1,089 RuntimeRegression tests (two skipped) passed
+at preflight. The corrected opt-in build and Python suite were rechecked.
+Independent review identified post-edit containment and live hardware
+checks, both incorporated before the first launch.

@@ -9,6 +9,14 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
+        private bool IsBoundedSplitReplay() =>
+            autoFixture?.Name == "B" && autoFixture.Partitioned && !autoFixture.IndependentLayout &&
+            B07bRequest("B10_SCHEDULE") == "BoundedInterior" && B07bRequest("B10_MIC_INTERVAL") == "" &&
+            B07bRequest("B10_MIC_TIMING") == "" && B07bRequest("FAN_SCHEDULE") == "0:0" &&
+            B07bRequest("VENT_SCHEDULE") == "0:0" && B07bRequest("DOOR_SCHEDULE") == "0:0" &&
+            B07bRequest("GRILLE_PORT") == "insideA" && B07bRequest("GRILLE_SCHEDULE") == "0:1" &&
+            B07bRequest("DUCT_SCHEDULE") == "0:1,10:0,30:1";
+
         // R08 owns the edit under engineLock. Build and validate the entire
         // transfer before issuing the world command. A command or registry
         // mismatch terminates this isolated run without a Legacy retry.
