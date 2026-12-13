@@ -136,6 +136,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [274](phase-b-dynamic-topology/274-b10-epoch-transport.md) checks the exact 237 changing projection through the existing frozen C receiver. This delegated trial confers no gameplay credit.
 
+[275](phase-b-dynamic-topology/275-b10-support-preflight.md) records the delegated pre-drain support bound. Actual worker eligibility and recovery remain separate.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

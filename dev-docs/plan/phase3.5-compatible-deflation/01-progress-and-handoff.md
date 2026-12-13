@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0161 verified epoch transport**
+**2026-12-14 · Phase B open · B10-0162 pre-drain support**
 
 ## Current decision
 
-**Can the map reject out-of-budget supports before draining sources?**
-[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) now ties six
-live coefficient changes to one accepted transport step in the
-controlled C case. Ordinary opt-in checks the grid and grille caps
-early, but counts aggregate groups and cells only in the worker.
+**Does the selected fan path follow loss and restoration of electrical supply?**
+[275](phase-b-dynamic-topology/275-b10-support-preflight.md) checks the
+aggregate bound before the source drain. [273](phase-b-dynamic-topology/273-b10-held-edits.md)
+exercised map-owned commands under ideal launch power only.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,11 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Establish a geometry-based preflight bound on the existing map
-   domain before the source drain. Exercise overflows and changed
-   geometry without invoking a solver or touching player data.
-   Keep runtime operator checks and 0097/0098. Time and save policy
-   remain owner decisions.
+3. Exercise one isolated independent layout with a fixed full slider
+   and vanilla power network. Verify loss, restart, command sampling,
+   current support and accepted flow. Stop on ownership or accounting
+   mismatch. Keep 0097/0098 and reserve timing and save adoption.
 
 ## Gate snapshot
 

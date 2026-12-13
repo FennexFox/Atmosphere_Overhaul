@@ -41,14 +41,19 @@ namespace AtmosphereOverhaul.Simulation
                 command.Policy==PoweredPolicy.EndpointFan &&
                 (kind==MapKind.EndpointFan || kind==MapKind.OpenFan && command.OpenCount==4));
 
+        internal static bool MapSupportShape(MapKind kind,int grilles,int ductGroups)
+        {
+            if(kind==MapKind.PassivePair) return grilles==2 && ductGroups==1;
+            if(kind==MapKind.Off || grilles!=4) return false;
+            return ductGroups==3 || (ductGroups==2 && kind!=MapKind.StagedFan && kind!=MapKind.StoppedFan);
+        }
+
         internal static bool MapSupports(MapKind kind,int components,int grilles,int ductGroups,
             bool hasJointSupport,PoweredCommand command)
         {
-            if(components!=1 || !hasJointSupport) return false;
-            if(kind==MapKind.PassivePair)
-                return grilles==2 && ductGroups==1 && command.Policy==PoweredPolicy.None && !command.Active;
-            if((kind==MapKind.StagedFan || kind==MapKind.StoppedFan) && ductGroups!=3) return false;
-            return grilles==4 && (ductGroups==2 || ductGroups==3) && MapFanCommand(kind,command);
+            if(components!=1 || !hasJointSupport || !MapSupportShape(kind,grilles,ductGroups)) return false;
+            return kind==MapKind.PassivePair ? command.Policy==PoweredPolicy.None && !command.Active
+                : MapFanCommand(kind,command);
         }
 
         internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan, StagedFan }

@@ -825,7 +825,15 @@ namespace AtmosphereOverhaul.RimWorld
                         if (!MatchesIndependentGraph(affineDispatch))
                             throw new InvalidOperationException("Independent commands changed before source consumption.");
 #if AO_B10_BOUNDED
-                        if (boundedWorker) boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
+                        if (boundedWorker)
+                        {
+                            if (ownerAtEntry!=AffineCycleAdmission.MapKind.Off)
+                            {
+                                if (masksDirty) throw new InvalidOperationException("Bounded masks changed before source consumption.");
+                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry);
+                            }
+                            boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
+                        }
 #endif
                     }
                     if (inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)

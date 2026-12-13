@@ -73,6 +73,8 @@ partial class Cases
     {
         internal enum AffineBackend { BoundedInterior }
         internal void ValidateAffineDispatch(Dispatch dispatch) {}
+        internal Action<DuctNetwork,MapKind> SupportBudget = (_,_) => throw new Exception("Unexpected support budget check");
+        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind) => SupportBudget(net,kind);
     }
     record BoundedDuctCycle(DuctNetwork Graph);
     BoundedDuctCycle boundedDuctCycle;
@@ -82,13 +84,17 @@ partial class Cases
     readonly Fan[] ductFanComps;
     readonly LocalAtmosphereEngine engine=new();
     (DuctNetwork Ducts, bool HasPendingDuctGas, Task B07bPendingTask) gasManager;
-    bool OrdinaryScheduler=true, ductTopologyDirty=false;
+    bool OrdinaryScheduler=true, ductTopologyDirty=false, masksDirty;
     Exception ordinaryCycleFailure;
     Task simulationTask, patchSimulationTask;
     Action callback;
-    int drains;
+    int drains, graphChecks;
     void RaiseStepPreparing(int tick) => callback?.Invoke();
-    bool MatchesIndependentGraph(Dispatch dispatch) => dispatch.Graph==ductNetwork;
+    bool MatchesIndependentGraph(Dispatch dispatch)
+    {
+        graphChecks++;
+        return dispatch.Graph==ductNetwork;
+    }
     Cases(bool fan,bool stopped=false)
     {
         map=new Map(this);
@@ -139,6 +145,7 @@ partial class Cases
         Late(()=>ordinaryCycleFailure=new Exception(),()=>ordinaryCycleFailure=null);
         Late(()=>gasManager.HasPendingDuctGas=true,()=>gasManager.HasPendingDuctGas=false);
         Late(()=>boundedMapGraph=null,()=>boundedMapGraph=ductNetwork);
+        if (!inactive) Late(()=>masksDirty=true,()=>masksDirty=false);
         var receiver=ductGrilleComps[0].parent;
         Late(()=>receiver.thingIDNumber++,()=>receiver.thingIDNumber--);
         Late(()=>receiver.Position=new(1,2),()=>receiver.Position=new(1,1));
@@ -147,9 +154,7 @@ partial class Cases
         callback=()=>throw new Exception("Unsupported map reached callback");
         Rejected(()=>Prepare(dispatch,inactive));
         jet.PostDeSpawn(map);
-        callback=null;
-        Prepare(dispatch,inactive);
-        if (drains!=1 || (boundedDuctCycle==null)!=inactive) throw new Exception("Lost clean selection");
+        CheckSupportBudget(dispatch,inactive);
     }
 
     void CheckStoppedFan()
@@ -178,11 +183,51 @@ partial class Cases
         Late(()=>grille.EffectiveOpening=0f,()=>grille.EffectiveOpening=1f);
         Late(()=>fan.parent.thingIDNumber++,()=>fan.parent.thingIDNumber--);
         Late(()=>fan.parent.Rotation=new(new(0,1)),()=>fan.parent.Rotation=new(new(1,0)));
+        Late(()=>masksDirty=true,()=>masksDirty=false);
+        CheckSupportBudget(dispatch,false);
+    }
 
-        callback=null;
-        Prepare(dispatch,false);
-        if (drains!=1 || boundedDuctCycle?.Graph!=ductNetwork)
-            throw new Exception("Stopped fan did not launch on its original graph");
+    void CheckSupportBudget(Dispatch dispatch,bool inactive)
+    {
+        bool expectsBudget=dispatch!=null && dispatch.MapOwner!=MapKind.Off;
+        var rejection=new InvalidOperationException("Test support budget rejection");
+        bool reject=true;
+        int checksAtEntry=graphChecks, budgetCalls=0, callbackCalls=0;
+        callback=()=>callbackCalls++;
+        engine.SupportBudget=(graph,owner)=>
+        {
+            budgetCalls++;
+            if (!expectsBudget || callbackCalls!=budgetCalls || graphChecks-checksAtEntry!=budgetCalls ||
+                graph!=ductNetwork || owner!=dispatch.MapOwner || !boundedLaunchActive || boundedDuctCycle!=null || drains!=0)
+                throw new Exception("Support budget checked outside the selected pre-drain boundary");
+            if (reject) throw rejection;
+        };
+        if (expectsBudget)
+        {
+            try
+            {
+                Prepare(dispatch,inactive);
+                throw new Exception("Support budget rejection reached source drain");
+            }
+            catch (InvalidOperationException failure) when (ReferenceEquals(failure,rejection))
+            {
+                if (budgetCalls!=1 || drains!=0 || boundedLaunchActive || boundedDuctCycle!=null)
+                    throw new Exception("Support budget rejection changed sources or cycle owner");
+            }
+        }
+
+        reject=false;
+        Prepare(dispatch,inactive);
+        if (budgetCalls!=(expectsBudget?2:0) || drains!=1 ||
+            (inactive ? boundedDuctCycle!=null : boundedDuctCycle?.Graph!=ductNetwork))
+            throw new Exception("Clean launch did not preserve its source and support ownership");
+    }
+
+    void CheckDetached()
+    {
+        boundedMapKind=MapKind.Off;
+        boundedMapGraph=null;
+        CheckSupportBudget(new Dispatch(MapKind.Off,ductNetwork),false);
     }
 
     static void Main()
@@ -191,6 +236,7 @@ partial class Cases
         new Cases(false).Check(true);
         new Cases(true).Check(false);
         new Cases(true,stopped:true).CheckStoppedFan();
-        Console.WriteLine("PASS bounded owner and callback checks, passive, inactive, powered and stopped fan");
+        new Cases(false).CheckDetached();
+        Console.WriteLine("PASS bounded owner, callback and support budget checks");
     }
 }

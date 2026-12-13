@@ -132,6 +132,11 @@ namespace AtmosphereOverhaul.Simulation
             // sum(count_c^2) <= count^2 (or one empty-response sentinel).
             Need(count>0 && order<=count && packed<=Math.Max(1,count*count),"response packing bounds");
         }
+        internal static void RequireCoarseBudget(int groups,long cells)
+        {
+            Resource(ResourceKind.CoarseGroups,groups,MaxCoarseGroups);
+            Resource(ResourceKind.CoarseCells,cells,MaxCoarseCells);
+        }
         // Before Detach/epoch copies. Check exact storage shape and actual
         // support sizes. Never omit a group or substitute a different operator.
         internal static void RequireAffineResourceBudget(Input a)
@@ -157,14 +162,14 @@ namespace AtmosphereOverhaul.Simulation
             }
             if(a.CoarseGroups!=null)
             {
-                Resource(ResourceKind.CoarseGroups,a.CoarseGroups.Length,MaxCoarseGroups);
+                RequireCoarseBudget(a.CoarseGroups.Length,0);
                 Need(a.CoarseGroups.Length>0,"coarse group count");
                 long total=0;
                 foreach(var cells in a.CoarseGroups)
                 {
                     Need(cells!=null && cells.Length>0,"empty coarse group");
                     total+=cells.Length;
-                    Resource(ResourceKind.CoarseCells,total,MaxCoarseCells);
+                    RequireCoarseBudget(a.CoarseGroups.Length,total);
                 }
             }
         }
