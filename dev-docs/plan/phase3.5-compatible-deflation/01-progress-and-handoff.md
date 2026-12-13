@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0119 open passive**
+**2026-12-14 · Phase B open · B10-0119 open passive checked**
 
 ## Current decision
 
-**Does the isolated bounded route survive the strict no-coarse histories?**
-[249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks both
-seeds without changing the ordinary clock. [248](phase-b-dynamic-topology/248-b10-early-rows.md)
-retired the startup trial at the parity stop.
+**Does the shared selector preserve ordinary inactive dispatch?**
+[249](phase-b-dynamic-topology/249-b10-bounded-open.md) passed both
+active open histories with selected accounting. Source intervals still
+exceeded represented time. The separate R09 path needs no affine lease.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect the first bounded trajectory before increasing the seed.
-   Keep all earlier late failures and physical holds. Next check the
-   inactive branch of the shared selector.
+3. Check stale activation and all-closed cases, then the live registry
+   and graph branch changed in [239](phase-b-dynamic-topology/239-b10-dispatch.md).
+   Require no affine solution and zero real flow.
 
 ## Gate snapshot
 

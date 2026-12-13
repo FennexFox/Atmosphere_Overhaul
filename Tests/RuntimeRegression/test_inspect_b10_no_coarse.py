@@ -1,5 +1,7 @@
 import unittest
-from inspect_b10_no_coarse import verify, SCENARIO, admitted_seed, join_record_flows
+from inspect_b10_no_coarse import (
+    BOUNDED_SCHEDULE, PORTS, SCENARIO, admitted_seed, join_record_flows, verify, verify_bounded_terminal,
+)
 
 
 def fixture():
@@ -13,6 +15,20 @@ def fixture():
                      for name,x,q in [('inside',78,1),('outside',85,-1)])
         if c: samples.append(dict(cycle=c,gameTick=tick,path='CoupledRhsSor',sweeps=24))
     return scenario,flows,samples
+
+
+def bounded_fixture():
+    scenario, flows, samples = fixture()
+    for s in samples:
+        s.update(numericalSchedule=BOUNDED_SCHEDULE, path='CoupledRhsSor', generation=s['cycle'],
+                 components=[0, 0], seedPolicy='WorkingOnly', windows=7, callbacks=6,
+                 factorBuilds=1, epoch=1, micRows=0, micSteps=0, micReuses=0, micCapped=0, boundedRows=240,
+                 boundedBuilds=1, boundedNonzeros=2400, boundedWork=15500, triangularVisits=14500, liftVisits=6400,
+                 coarseCorrections=0, coarseSkips=0, gc0=0, solveMs=25, solveToSyncMs=1,
+                 rawPa=30, storedPa=30, frameMaxPa=30, rawQ=1, storedQ=1, frameMaxQ=1,
+                 ports=[dict(cell=cell, initialPa=0, terminalPa=int(q > 0), exactQ=q, recordedQ=q)
+                        for cell, q in zip(PORTS, (1, -1), strict=True)])
+    return scenario, flows, samples
 
 
 class NoCoarseWitnessTests(unittest.TestCase):
@@ -32,6 +48,43 @@ class NoCoarseWitnessTests(unittest.TestCase):
         for field,value in [('sweeps',24),('factorBuilds',0),('krylovSteps',37),
                             ('gridSolves',None),('projectionProducts',1),('portFloorMask',0),('numericalSchedule','ExistingMap')]:
             with self.assertRaises(ValueError): verify(a,b,[dict(c[0],**{field:value})]+c[1:],True)
+
+    def test_bounded_mode_requires_exact_direct_schedule_and_port_record(self):
+        scenario, flows, samples = bounded_fixture()
+        self.assertEqual(verify(scenario, flows, samples, bounded=True)[0]['noJointCoarseCycles'], 40)
+        with self.assertRaisesRegex(ValueError, 'bounded sample identity'):
+            verify(scenario, flows, samples)
+        for field, value in (('generation', 2), ('components', [0, 1]), ('seedPolicy', 'InitialCoarse'),
+                             ('frameMaxQ', 21), ('coarseSkips', 1), ('portFloorMask', 0),
+                             ('discardPortStoreFloorTrial', False), ('boundedWork', 112_000_001), ('micRows', 40)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(scenario, flows, [{**samples[0], field: value}, *samples[1:]], bounded=True)
+        samples[0]['ports'][0]['recordedQ'] = 0
+        with self.assertRaisesRegex(ValueError, 'Record and synchronized state'):
+            verify(scenario, flows, samples, bounded=True)
+
+    def test_bounded_mode_rejects_retained_coarse_group(self):
+        scenario, flows, samples = bounded_fixture()
+        scenario[7].update(jointGroups=1, corrections=3)
+        with self.assertRaisesRegex(ValueError, 'requires no coarse groups'):
+            verify(scenario, flows, samples, bounded=True)
+
+    def test_bounded_terminal_matches_nonzero_momentum_intercept(self):
+        _, _, samples = bounded_fixture()
+        sample = samples[0]
+        pressure = [0.] * 250**2
+        pressure[2578] = 1
+        term = dict(generation=1, portCells=list(PORTS), counts=[2], starts=[0], offsets=[0], order=[0, 1],
+                    f0=[0.5, -0.5], packedY=[0.5, -0.5, -0.5, 0.5], coarseGroups=[], paPerUnit=1.,
+                    fPerQ=1., exactFlow=[1., -1.], pressure=pressure, pn=[0.] * len(pressure))
+        verify_bounded_terminal(term, sample)
+        for field, value in (('generation', 20), ('offsets', [1]), ('f0', [0, 0]), ('portFloorMask', 0),
+                             ('f0', [float('nan'), 0]), ('nozzlePumps', []), ('numericalSchedule', 'ImmediateGmres')):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_bounded_terminal({**term, field: value}, sample)
+        pressure[2800] = 0.1
+        with self.assertRaisesRegex(ValueError, 'pressure binary32 expansion'):
+            verify_bounded_terminal(term, sample)
 
     def test_record_join(self):
         _, by_cycle = verify(*fixture())

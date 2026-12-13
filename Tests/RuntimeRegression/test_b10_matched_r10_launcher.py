@@ -18,7 +18,7 @@ $env:AO_REGRESSION_B07B_ACCOUNTING = ''
 $source = Get-Content -LiteralPath ./RunRegression.ps1 -Raw
 $null = [scriptblock]::Create($source)
 $prefix = $source.Substring(0, $source.IndexOf('$repo = (Resolve-Path'))
-$start = $source.IndexOf('if ($B10MatchedR10 -and $descriptor')
+$start = $source.IndexOf('if (($B10MatchedR10 -or $B10BoundedOpen) -and $descriptor')
 $checks = $prefix + $source.Substring($start, $source.IndexOf('$fanFixture =') - $start)
 if ($checks -match 'Start-Process|New-Item|Set-Content') { throw 'Unexpected side effect in preflight.' }
 $validate = [scriptblock]::Create($checks)
@@ -46,7 +46,25 @@ foreach ($change in @(@{B07bPacing=$true}, @{B09TracerControl=$true}, @{MatrixTr
     @{Measure=39}, @{Repeat=2}, @{Warmup=1}, @{DuctPressurePa=1600}, @{LobePressureDifferencePa=20})) {
     Assert-RejectedArm $change 'B10MatchedR10 requires the isolated*'
 }
+$matched = $arm
+$arm = $arm.Clone()
+$arm.Remove('B10MatchedR10')
+$arm.Remove('B10ImmediateGmres')
+$arm.B10BoundedOpen = $true
+$arm.Scenario = 'R10OpenPassive'
+foreach ($pressure in @(20,200)) {
+    $arm.DuctPressurePa = $arm.LobePressureDifferencePa = $pressure
+    & $validate @arm
+}
+Assert-RejectedArm @{B10BoundedVent=$true} 'B10InteriorMic requires*'
+Assert-RejectedArm @{B10MicTimingOnly=$true} 'Interior timing requires*'
+foreach ($change in @(@{B10ImmediateGmres=$true}, @{B10SelectedAccounting=$false},
+    @{Scenario='R10'}, @{Fixture='B'}, @{DuctPressurePa=20}, @{Measure=39})) {
+    Assert-RejectedArm $change 'B10BoundedOpen requires the isolated*'
+}
 $descriptor = $descriptor.Replace('66B7', '66B8')
+Assert-RejectedArm @{} 'B10BoundedOpen requires the pinned*'
+$arm = $matched
 Assert-RejectedArm @{} 'B10MatchedR10 requires the pinned*'
 """
         result = subprocess.run([SHELL, '-NoProfile', '-NonInteractive', '-Command', probe],
