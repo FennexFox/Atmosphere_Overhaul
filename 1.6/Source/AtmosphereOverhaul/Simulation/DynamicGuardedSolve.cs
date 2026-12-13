@@ -122,14 +122,15 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false)
         {
+            Need(!poweredFloor || immediate, "powered floor requires Immediate");
             Need(!captureImmediateInputs || immediate,"Immediate input capture requires Immediate schedule");
             if(immediate)
             {
 #if AO_B10_GMRES
                 Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows,"immediate schedule conflict");
-                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy,captureImmediateInputs);
+                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy,captureImmediateInputs,poweredFloor);
 #else
                 throw new InvalidOperationException("immediate unavailable in this build");
 #endif
@@ -278,15 +279,32 @@ namespace AtmosphereOverhaul.Simulation
         internal static bool PassiveFloorEligible(GuardedPortBlock.Input a, int[] ports,
             bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry)
         {
+            return FloorLayoutEligible(a,ports,open,components,entry,20d,2,false);
+        }
+
+        // Only an authenticated powered dispatch can select this policy. Check the
+        // original graph and then the active rows produced by AffinePortLayout.
+        internal static bool PoweredFloorEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry, bool compact)
+        {
+            return FloorLayoutEligible(a,ports,open,components,entry,40d,compact ? 3 : 4,!compact);
+        }
+
+        private static bool FloorLayoutEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry,
+            double flowLimit, int minPorts, bool allowOneClosed)
+        {
             if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly || a.PressureLimitPa!=GuardedPortBlock.MaxPa ||
-                a.FlowLimitQ!=20d || a.AdditionalBlockCells!=null || a.AllowCertifiedExtendedBacktrack ||
+                a.FlowLimitQ!=flowLimit || a.AdditionalBlockCells!=null || a.AllowCertifiedExtendedBacktrack ||
                 a.CoarseGroups==null || a.CoarseGroups.Length==0 || a.Width<=0 || a.Height<=0 ||
-                ports==null || ports.Length<2 || ports.Length>4 || open?.Length!=ports.Length ||
+                ports==null || ports.Length<minPorts || ports.Length>4 || open?.Length!=ports.Length ||
                 components?.Length!=ports.Length || components[0]<0) return false;
+            int closed=0;
             for(int i=0;i<ports.Length;i++)
             {
                 int cell=ports[i];
-                if(!open[i] || components[i]!=components[0] || cell<0 || cell>=(long)a.Width*a.Height) return false;
+                if(!open[i] && (!allowOneClosed || ++closed>1))return false;
+                if(components[i]!=components[0] || cell<0 || cell>=(long)a.Width*a.Height) return false;
                 for(int j=0;j<i;j++)
                 {
                     int distance=Math.Abs(cell-ports[j]);
@@ -311,14 +329,17 @@ namespace AtmosphereOverhaul.Simulation
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
-            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureInputs=false)
+            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureInputs=false,bool poweredFloor=false)
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
                 !source.AllowCertifiedExtendedBacktrack &&
                 update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
             GuardedPortBlock.RequireAffineResourceBudget(source);
-            if(source.DiscardPortStoreFloorTrial)
+            if(poweredFloor)
+                Need(source.DiscardPortStoreFloorTrial && PoweredFloorEligible(source,source.Ports,
+                    topology?.GrilleOpen,topology?.GrilleComponents,entry,compact:true),"Immediate powered floor scope");
+            else if(source.DiscardPortStoreFloorTrial)
             {
                 if(source.FlowLimitQ==40d) RequireVentFloorScope(source,topology,entry);
                 else Need(PassiveFloorEligible(source,source.Ports,topology?.GrilleOpen,topology?.GrilleComponents,entry),

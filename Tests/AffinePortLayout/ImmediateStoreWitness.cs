@@ -51,6 +51,7 @@ internal static partial class Cases
         CheckStoredProposal(input, rows, before, trial, neighbours, lower, upper);
         CheckMatchedR10Proposal();
         CheckPoweredR06Proposal();
+        CheckPoweredFloorScope();
         CheckPassiveFloorScope();
 
         // Check the Immediate admission predicate using the captured port
@@ -142,6 +143,47 @@ internal static partial class Cases
             new[] {-0.4996011257171631, -0.5126476883888245, -0.5069831609725952, -0.5067009925842285,
                    0.03107215277850628, 0.043627746403217316, 0.0603552870452404, 0.02428804337978363},
             1.7639687763188882E-19, 1.7639711068033568E-19);
+    }
+
+    private static void CheckPoweredFloorScope()
+    {
+        var input=new Input { Width=250, Height=250, FlowLimitQ=40,
+            CoarseGroups=new[]{new[]{2346}}, DiscardPortStoreFloorTrial=true };
+        var full=R08Response(false,1);
+        full.PortCells=new[]{2346,2355,4846,7346};
+        bool Eligible(bool compact=false, GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            => DynamicGuardedSolve.PoweredFloorEligible(input,full.PortCells,full.Open,full.Components,entry,compact);
+        Check(Eligible() && Eligible(true),"powered all-open scope");
+        Check(!Eligible(false,GuardedPortBlock.SeedPolicy.DetachedFourPort),"powered detached exclusion");
+        input.AdditionalBlockCells=new[]{2345}; Check(!Eligible(),"powered extended exclusion");
+        input.AdditionalBlockCells=null;
+        input.FlowLimitQ=20; Check(!Eligible(),"powered flow cap"); input.FlowLimitQ=40;
+        full.Components[3]=1; Check(!Eligible(),"powered split exclusion"); full.Components[3]=0;
+        full.Open[2]=false;
+        Check(Eligible() && !Eligible(true),"powered full versus compact topology");
+        full.PortCells[2]=2347; Check(!Eligible(),"adjacent inactive port"); full.PortCells[2]=4846;
+        full.Open[1]=false; Check(!Eligible(),"two inactive ports"); full.Open[1]=true;
+        // Test both closures with a non-identity packed order and balanced fan intercept.
+        foreach(int closed in new[]{1,2})
+        {
+            var r=full.Capture();
+            r.Open[2]=true; r.Open[closed]=false;
+            r.F0=new[]{.01,0d,0d,-.01};
+            int slot=Array.IndexOf(r.Order,closed);
+            Reject(()=>AffinePortLayout.Build(r,62500),"inactive response");
+            for(int j=0;j<4;j++) r.Y[4*slot+j]=r.Y[4*j+slot]=0;
+            r.F0[closed]=.01;
+            Reject(()=>AffinePortLayout.Build(r,62500),"inactive affine");
+            r.F0[closed]=0;
+            var layout=AffinePortLayout.Build(r,62500);
+            Check(layout.ActiveGrilles.SequenceEqual(r.Order.Where(g=>g!=closed)) &&
+                layout.Ports.SequenceEqual(layout.ActiveGrilles.Select(g=>r.PortCells[g])) &&
+                DynamicGuardedSolve.PoweredFloorEligible(input,layout.Ports,new[]{true,true,true},
+                    layout.Components,GuardedPortBlock.SeedPolicy.WorkingOnly,true),"powered compact mapping");
+            Check(layout.ExpandFlows(layout.ProjectFlows(r.F0)).SequenceEqual(r.F0),"powered zero flow expansion");
+            var bad=(double[])r.F0.Clone(); bad[closed]=1e-10;
+            Reject(()=>layout.ProjectFlows(bad),"inactive/full flow");
+        }
     }
 
     private static void CheckPoweredR06Proposal()

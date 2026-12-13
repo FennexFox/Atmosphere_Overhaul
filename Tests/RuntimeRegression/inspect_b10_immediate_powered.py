@@ -46,6 +46,25 @@ def expected_open(arm: str, cycle: int) -> list[int]:
     return [int(name != closed) for name in PORTS] if closed else [1, 1, 1, 1]
 
 
+def powered_floor_discards(samples: list[dict], arm: str) -> dict[int, list[int]]:
+    """Validate opt-in powered retention receipts and list discarded windows."""
+    need(arm in CONTROL_RUNS, "powered floor arm")
+    discarded = {}
+    for sample in samples:
+        cycle = sample.get("cycle")
+        need(type(cycle) is int and 1 <= cycle <= 40, "powered floor sample cycle")
+        opened = expected_open(arm, cycle)
+        need(sum(opened) in (3, 4)
+             and sample.get("components") == [0] * len(PORTS),
+             "powered floor connected three/four-port topology")
+        mask = sample.get("portFloorMask")
+        need(type(mask) is int and 0 <= mask < 128,
+             "missing or invalid seven-window powered floor mask")
+        if mask:
+            discarded[cycle] = [window + 1 for window in range(7) if mask & (1 << window)]
+    return discarded
+
+
 def validate_transitions(record: dict, final_epoch: int) -> list[dict]:
     need(record.get("numericalSchedule") == "ImmediateGmres", "selected terminal schedule")
     transitions = record.get("scheduleTransitions")
@@ -214,10 +233,11 @@ def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str)
          and len(launch["assemblySha256"]) == 64
          and all(c in "0123456789abcdefABCDEF" for c in launch["assemblySha256"]),
          "source revision and loaded assembly identity")
-    need("portFloorMask" not in launch and not any(launch.get(key) for key in (
+    need("portFloorMask" not in launch
+         and not launch.get("b10PortFloor")
+         and not any(launch.get(key) for key in (
         "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows", "b07bPacing",
         "b07bAccounting", "b10ImmediateFault", "b10StagedNoCoarse", "temporalProbe",
-        "b10PortFloor",
     )), "unexpected powered launch option")
     completed = run.get("status") == "completed"
     n = run.get("measurementCompleted")
@@ -279,7 +299,7 @@ def validate_expected_r06_prefix_failure(root: Path, run: dict, trace: dict) -> 
          "exact positive R06 rejected block witness")
 
 
-def inspect(root: Path, arm: str) -> dict:
+def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
@@ -324,8 +344,8 @@ def inspect(root: Path, arm: str) -> dict:
              and sample.get("numericalSchedule") == "ImmediateGmres" and sample.get("sweeps") == 7,
              "Immediate cycle/schedule")
         need(sample.get("generation") == cycle and sample.get("components") == [0, 0, 0, 0]
-             and "portFloorMask" not in sample,
-             "fresh single-component generation and no floor mask")
+             and ("portFloorMask" in sample if powered_floor else "portFloorMask" not in sample),
+             "fresh single-component generation and floor mode")
         clocks[cycle] = sample.get("gameTick")
         need(sample.get("seedPolicy") == "WorkingOnly"
              and 0 <= finite(sample.get("rawPa"), "rawPa") <= 2000
@@ -364,6 +384,7 @@ def inspect(root: Path, arm: str) -> dict:
                 need(item["exactQ"] == item["recordedQ"] == queued_by_cell[cell] == 0,
                      "closed grille has exactly zero Record/queued flow")
     need(set(clocks) == set(range(n + 1)), "complete solve clocks")
+    floor_discards = powered_floor_discards(samples, arm) if powered_floor else None
 
     traj_by_key = {}
     for row in trajectory:
@@ -433,7 +454,7 @@ def inspect(root: Path, arm: str) -> dict:
     work = {key: sum(s[key] for s in samples) for key in WORK}
     solve_ms = [finite(s["solveMs"], "solveMs") for s in samples]
     sync_ms = [finite(s["solveToSyncMs"], "solveToSyncMs") for s in samples]
-    return dict(
+    report = dict(
         arm=arm, historicalControlRun=CONTROL_RUNS[arm], fixture="B", geometryVersion=4,
         baseSaveSha256=launch["baseSaveSha256"], assemblyMvid=run["assemblyMvid"],
         revision=launch.get("revision"), numericalSchedule="ImmediateGmres", cycles=n,
@@ -451,6 +472,16 @@ def inspect(root: Path, arm: str) -> dict:
         physicalDisposition=("NOT_FULL_WINDOW_PREFIX_ONLY" if prefix_failure else
                              "PASS_ORIGINAL_B04_SCREEN" if physical_pass else "HOLD_ORIGINAL_B04_SCREEN"),
     )
+    report["queuedVolume"] = dict(
+        signedByCell={cell: math.fsum(p["recordedQ"] * s["queueDt"] for s in samples
+                                      for p in s["ports"] if p["cell"] == cell)
+                      for cell in PORTS.values()},
+        maxAbsNetPerCycle=max(abs(math.fsum(q * s["queueDt"] for q in s["queuedQ"]))
+                              for s in samples),
+    )
+    if powered_floor:
+        report["poweredFloorDiscards"] = floor_discards
+    return report
 
 
 def main() -> int:
@@ -458,8 +489,10 @@ def main() -> int:
     parser.add_argument("root", type=Path)
     parser.add_argument("arm", choices=tuple(CONTROL_RUNS))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--powered-floor", action="store_true",
+                        help="require and report the opt-in seven-window powered port-floor receipt")
     args = parser.parse_args()
-    report = inspect(args.root, args.arm)
+    report = inspect(args.root, args.arm, powered_floor=args.powered_floor)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["arm"], report["numericalDisposition"], report["physicalDisposition"])
     return 0

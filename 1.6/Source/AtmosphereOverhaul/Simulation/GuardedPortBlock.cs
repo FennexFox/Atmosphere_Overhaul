@@ -890,6 +890,9 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 stamp=TimingMark(timing,stamp,7);
                 frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                if(frame.BlockSkippedEnergy && a.DiscardPortStoreFloorTrial)
+                    for(int g=0;g<flow.Length;g++)
+                        Need(frame.Flow[g]==flow[g],"discard changed retained flow");
                 stamp=TimingMark(timing,stamp,8);
                 flow=frame.Flow;
                 if(coarse!=null&&(sweep%8==0||sweep==a.Sweeps))

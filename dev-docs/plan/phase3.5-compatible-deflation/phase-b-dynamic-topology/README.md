@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What happened after the grilles reopened? | [215](215-b10-powered-store.md) | Three powered runs, retained stores and bathroom source split |
 | What blocked powered grille verification? | [214](214-b10-powered-transitions.md) | R05 door, R06 strict rejection, thermal attribution and R07 stop |
 | What can the first integrated domain cover? | [213](213-b10-integrated-scope.md) | Direct nominal controls, powered transitions and mixed-map trade-offs |
 | Where did the Jet supply cool? | [212](212-b10-jet-exterior.md) | Exterior stage history, pump transfer and unsampled flow flags |

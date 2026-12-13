@@ -95,6 +95,9 @@ def inspect(root):
         if i in balances:
             need(abs(terms['estimatedDiagonal']-balances[i]['diagonalPa']) < 1e-6, 'diagonal cross-check')
         terms['unassigned'] = terms['stored'] - terms['rhs'] - terms['estimatedDiagonal']
+        if report['warningCycles'][:1] == [i]:
+            report['firstCrossing'] = dict(cycle=i, beforePa=float(trajectory[i-1]['meanGaugePa']),
+                                           afterPa=float(trajectory[i]['meanGaugePa']), changePa=dict(terms))
         for label, v in terms.items():
             totals[label] += v
     report.update(completed=n, totalsPa=dict(totals), elapsedTicks=sum(int(c['elapsedTicks']) for c in cycles))

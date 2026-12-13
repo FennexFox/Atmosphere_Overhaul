@@ -273,7 +273,8 @@ namespace AtmosphereOverhaul.Simulation
                     if(immediateTrace?.ImmediateFault=="AfterUpdate" && u.CompletedSweeps==1)
                         throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
 #endif
-                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null);
+                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null,
+                    poweredFloor:immediateTrace?.ImmediatePoweredFan==true);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -412,7 +413,13 @@ namespace AtmosphereOverhaul.Simulation
                 // switches to WorkingOnly. Never inherit a previous cycle's floor flag.
                 bool retainAtFloor=input.DiscardPortStoreFloorTrial;
 #if AO_B10_GMRES
-                if(immediateTrace!=null && !immediateR01 && basis!=null && !dispatch.FanCandidate &&
+                if(immediateTrace?.ImmediatePoweredFan==true)
+                {
+                    // Independent of the stopped-fan opt-in. Both full and compact
+                    // layouts must qualify before a powered trial can be discarded.
+                    retainAtFloor=input.DiscardPortStoreFloorTrial=true;
+                }
+                else if(immediateTrace!=null && !immediateR01 && basis!=null && !dispatch.FanCandidate &&
                     !dispatch.SkyCandidate && jets==null && dispatch.RecordLimitQ==6d)
                 {
                     retainAtFloor=DynamicGuardedSolve.PassiveFloorEligible(input,response.PortCells,

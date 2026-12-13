@@ -5,7 +5,7 @@ from pathlib import Path
 
 from inspect_b10_immediate_powered import (
     BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, expected_open,
-    screen_flags, transitioned, validate_expected_r06_prefix_failure,
+    powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
     validate_groups, validate_transitions,
 )
 
@@ -40,6 +40,23 @@ class ImmediatePoweredTests(unittest.TestCase):
         self.assertEqual(expected_open("R06", 20), [1, 1, 0, 1])
         self.assertEqual(expected_open("R07", 20), [1, 0, 1, 1])
         self.assertNotEqual(expected_open("R06", 20), expected_open("R07", 20))
+
+    def test_powered_floor_requires_valid_mask_for_connected_three_or_four_ports(self):
+        samples = [dict(cycle=1, components=[0, 0, 0, 0], portFloorMask=0),
+                   dict(cycle=11, components=[0, 0, 0, 0], portFloorMask=65)]
+        self.assertEqual(powered_floor_discards(samples, "R06"), {11: [1, 7]})
+        self.assertEqual(powered_floor_discards(samples, "R05"), {11: [1, 7]})
+        for invalid in (None, True, -1, 128, 255):
+            bad = [dict(samples[0], portFloorMask=invalid)]
+            with self.subTest(mask=invalid), self.assertRaisesRegex(ValueError, "floor mask"):
+                powered_floor_discards(bad, "R05")
+        missing = [dict(cycle=1, components=[0, 0, 0, 0])]
+        with self.assertRaisesRegex(ValueError, "floor mask"):
+            powered_floor_discards(missing, "R06")
+        split = [dict(cycle=1, components=[0, 0, 1, 1], portFloorMask=0)]
+        with self.assertRaisesRegex(ValueError, "connected three/four-port"):
+            powered_floor_discards(split, "R06")
+        self.assertEqual(powered_floor_discards(samples, "R07"), {11: [1, 7]})
 
     def test_epoch_transitions_must_follow_sweep_and_change_bits(self):
         changes = [0, 0, 1, 0, 0, 0]
