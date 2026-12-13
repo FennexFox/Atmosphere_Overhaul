@@ -140,6 +140,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [276](phase-b-dynamic-topology/276-b10-electrical.md) records supply loss and a spinning restart under the isolated deadline veto. The game controlled the consumer. No power or timing policy change.
 
+[277](phase-b-dynamic-topology/277-b10-save-publication.md) guards publication of an isolated checkpoint. Detached negative and live single-map positive evidence remain distinct. No adoption.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

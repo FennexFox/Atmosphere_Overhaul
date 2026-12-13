@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0163 supply interruption**
+**2026-12-14 · Phase B open · B10-0164 staged checkpoint**
 
 ## Current decision
 
-**Can a save with a missing map completion be stopped before publication?**
-[276](phase-b-dynamic-topology/276-b10-electrical.md) covers a live supply
-interruption. [272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md)
-checked a successful partial checkpoint. A caught component failure
-could still publish incomplete data before the post-save checks.
+**Can bounded updates reduce per-step allocation without sharing mutable callback state?**
+[276](phase-b-dynamic-topology/276-b10-electrical.md) still allocated
+27.23 MB per worker after warm-up and held 39 deadlines.
+[277](phase-b-dynamic-topology/277-b10-save-publication.md) verified a
+staged single-map checkpoint. Keep its exit limitations.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Require attempt-specific map completions inside the isolated
-   save action before finalization. Challenge swallowed component
-   failure, wrong owners and a stale attempt. Use synthetic success
-   continuations only. Keep 0097/0098 and reserve time/save adoption.
+3. Attribute the recurring full-grid copies and test the smallest
+   bounded change against retained callbacks, changing leases and
+   the previous work and output. Stop if savings are immaterial or
+   ownership weakens. Preserve time and save adoption for the owner.
 
 ## Gate snapshot
 
