@@ -10,6 +10,9 @@
     <AssemblyName>AtmosphereOverhaul</AssemblyName>
     <RootNamespace>AtmosphereOverhaul</RootNamespace>
     <LangVersion>7.3</LangVersion>
+    <!-- Isolated cold-worker trial. Attributes on row lambdas require C# 10. -->
+    <LangVersion Condition="'$(B10EarlyRows)' == 'true' and '$(B10BoundedDirect)' == 'true'">10.0</LangVersion>
+    <DefineConstants Condition="'$(B10EarlyRows)' == 'true' and '$(B10BoundedDirect)' == 'true' and '$(B10ImmediateIntegration)' == 'true' and '$(B10StructureTrial)' == 'true' and '$(B10InteriorIntegration)' == 'true'">$(DefineConstants);AO_B10_EARLY_ROWS</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <ImplicitUsings>false</ImplicitUsings>

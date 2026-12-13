@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0117 actual busy-worker failures**
+**2026-12-14 · Phase B open · B10-0118 startup costs**
 
 ## Current decision
 
-**Can the startup cost be reduced without changing a single interval?**
-[247](phase-b-dynamic-topology/247-b10-frame-clock.md) caught busy
-workers at all missed slots. The first six updates cost 725 of 892 ms
-of holds. Steady misses remain. No adoption.
+**Does first-use row optimization remove the cold deadline misses?**
+[248](phase-b-dynamic-topology/248-b10-early-rows.md) isolates the
+managed loops responsible for much of the startup work measured in
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md).
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Identify the expensive startup paths and test a source-local change
-   only if the preflight substantiates it. Compare cold service, retained
-   frame counters, numerical parity and ordinary/held clocks.
+3. Run the timed held arm first and compare the same-clock outputs
+   before an ordinary trial. Keep the pressure and transport gates
+   unchanged and preserve every prior clock failure.
 
 ## Gate snapshot
 
