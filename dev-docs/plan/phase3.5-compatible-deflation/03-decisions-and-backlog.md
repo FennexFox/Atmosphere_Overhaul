@@ -4,6 +4,39 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0099 owner delegation — 2026-12-13
+
+The owner authorizes autonomous completion of B through independent review
+and preparation of the D handoff. This supersedes individual approval waits
+within the following limits. Label subsequent technical choices as delegated
+decisions. Preserve the historical evidence, failures and scope of each credit.
+
+- Start with the [twelve frozen starts](05-playability-review.md#work-order-after-challenge)
+  and zero launches. Then investigate, implement and compare alternatives,
+  including replacing 0052's sole B candidate on evidence. Preserve the model,
+  supported domain, admission, numerical limits, safety and acceptance criteria.
+  Prioritize data integrity and recovery, accuracy, symptom and regional
+  regression, timely updates, maintainability and finally development cost.
+- Choose work order and bounded experiments. Use archived and managed checks
+  first. Authorize isolated opt-in RW1.7 builds, deployment and Native checks.
+  Before each batch record scenarios, clock, launches, cycles, sweeps, expected
+  runtime from comparable work and stop conditions. Repeat a previously closed
+  trial only when B requires new evidence and prior credit cannot transfer.
+- Address measured feasibility blockers. Prototype time control, holds,
+  batching or partial saves only in isolation after demonstrating the need.
+  Keep 0097/0098. Adoption of timing, gameplay or save changes remains reserved.
+- Stop failed experiments, preserve controls and pursue viable alternatives.
+  Update the handoff and commit verified boundaries locally. Independently
+  review consequential choices and all B completion gates on the candidate.
+  Stop at D handoff. No D campaign, general Phase 4 work or production change.
+
+The owner retains decisions on requirements, waivers, supported domain,
+physics, game rules, speed policy, save format and compatibility, destructive
+user operations, activation, push, submission and release. Legacy stays default.
+Continue independent work while any reserved decision is pending.
+
+### Prior owner decisions
+
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
 - **Research authorization.** Review selected accounting and original R01–R04 coverage. Compare general finite-budget methods on real inputs, then source-linked managed and only justified limited Native checks. Preserve the operator, flow law, tolerances, safety limits and physical model. [164](phase-b-dynamic-topology/164-b10-owner-approved-convergence-and-gate-plan.md)
 - **B10-0098 owner decision, 2026-12-13.** Select 227 A. Keep [undelivered gives at the original map cell by species](phase-b-dynamic-topology/228-b10-delivery-save.md), independent of removal or replacement. Verify transfer, save compatibility, reload and exit safety. No redistribution or write-off. Mid-interval save semantics and live interception remain open.

@@ -1,16 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · Playability review `8ba0671` after B10-0098**
+**2026-12-13 · Phase B open · B10-0099 owner delegation**
 
 ## Current decision
 
-**Pending owner approval for one offline comparison.** Can a small repair
+**Approved offline comparison.** Can a small repair
 match the required pressure and flow accuracy on archived B v4 inputs at
 a cost low enough to justify wider testing? The [Phase B plan](00-master-plan.md#phase-b--from-reproduction-to-play)
 assigns the later oscillation and playability checks to one RW1.7 build.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
-sweeps) is the sole approved integration candidate under 0052. It controlled
+sweeps) remains the integration candidate pending the delegated comparison. It controlled
 the short vent history but missed cadence. No playable fix is admitted.
 The [review](05-playability-review.md) explains why recording flow later
 alone risks publishing a much larger reversal.
@@ -23,12 +23,11 @@ alone risks publishing a much larger reversal.
    [B gates](02-regression-matrix.md#b--dynamic-and-excluded-conditions).
    Check for later owner instructions before acting. A dated run plan
    or passing inspector grants no new trial.
-2. **Before approval**, reuse the [archived controls](05-playability-review.md#archived-comparison-inputs)
-   if their availability or identity is uncertain. The existing evidence
-   already establishes the symptom. If the decision is still open, recommend
-   the bounded comparison below with its cost and limits. Do not start a
-   new implementation, repeat a Native baseline or resume the save fork.
-3. **If approved**, compare one detached repair with the refined SOR24 control
+2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
+   Both [archived controls](05-playability-review.md#archived-comparison-inputs)
+   passed reinspection at `3bd0fe9` with the pinned DLL, 40 Record/queue pairs
+   each and six selected solves each. Same-start managed fidelity remains open.
+3. Compare one detached repair with the refined SOR24 control
    and Immediate on the same twelve inputs. Retain the native aggregate
    partition and packed sweep semantics where valid. Recompute the residual
    after storage, include duct response in the remaining enclosure correction
@@ -39,9 +38,9 @@ alone risks publishing a much larger reversal.
 4. **Report the decision.** Show control fidelity, worst cell, regional and
    flow errors, guard outcomes, allocation, measured work and estimated
    whole-update cost. Stop on failed reconstruction, regression or inadequate
-   margin. Mark unknowns explicitly. A pass supports review of wider tests
-   only. A narrow result needs a domain decision. If declined or ruled out,
-   keep Immediate and quantify a cost reduction or a gameplay trade-off.
+   margin. Mark unknowns explicitly. Challenge a survivor on known failures.
+   A narrow result cannot reduce the domain. If ruled out, retain Immediate,
+   quantify feasible cost reductions and evaluate materially different alternatives.
    No tuning sweep, automatic fallback or acceptance change.
 
 ## Gate snapshot
