@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a failed map cycle retain the exact queue or accepted writes? | [269](269-b10-map-containment.md) | Two ordinary fault sites with the 260 nominal control. |
 | Does bounded R14-C reach transport within the amended limits? | [268](268-b10-bounded-r14.md) | Both isolated steps passed through queue, wind and synchronization. Override retired. |
 | Can the map own endpoint and grille edits? | [267](267-b10-endpoint-owner.md) | Pinned live grille, four ordered ports, bounded command envelope. |
 | Can a settled independent branch resume without payment? | [266](266-b10-branch-checkpoint.md) | Bounded v5 capture and one-step restore, same-build B v4 check. |

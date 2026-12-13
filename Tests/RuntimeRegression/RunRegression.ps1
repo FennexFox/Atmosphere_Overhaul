@@ -56,6 +56,7 @@ param(
     [switch]$B10BoundedR10,
     [switch]$B10BoundedR01,
     [switch]$B10MapOwner,
+    [ValidateSet('AfterQueue','AfterDrain')][string]$B10MapFault,
     [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
@@ -340,6 +341,22 @@ if ($SpeedProbe -and -not $fastFrameProbe) {
         throw 'SpeedProbe requires the pinned B v4 VentCycle replay.'
     }
 }
+if ($env:AO_REGRESSION_B10_MAP_FAULT) { throw 'Inherited bounded map fault marker.' }
+if ($B10MapFault) {
+    $mapFaultKeys = @('B10MapFault','B10MapOwner','B10BoundedPowered','B10Delivery','FixtureBase','Fixture','Solver',
+        'Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth',
+        'DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule',
+        'DuctSchedule','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10MapFault -cnotin @('AfterQueue','AfterDrain') -or
+        @($PSBoundParameters.Keys | Where-Object { $_ -notin $mapFaultKeys }).Count -or
+        -not ($B10MapOwner -and $B10BoundedPowered -and $B10Delivery) -or $Fixture -cne 'B') {
+        throw 'B10MapFault requires the isolated FullFan R07Bridge replay without another probe.'
+    }
+    if ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1) {
+        throw 'B10MapFault rejects inherited regression settings.'
+    }
+    $B10CycleFault = 'OrdinaryDirectFan'
+}
 $b10ImmediateBv4FanMode = ($B10ImmediateGmres -or $B10BoundedPowered) -and $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10ImmediateBv4FanVentRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanDuctRequest = $b10ImmediateBv4FanMode -and $B10CycleFault -eq 'OrdinaryDirectFan' -and $FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0' -and $DuctSchedule -eq '0:1,10:0,30:1'
@@ -378,6 +395,7 @@ if ($b10ImmediateBv4FanMode) {
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
     if ($B10SplitDelivery) { $allowedBv4ImmediateFanParameters += 'B10SplitDelivery' }
+    if ($B10MapFault) { $allowedBv4ImmediateFanParameters += 'B10MapFault' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
         $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
@@ -865,7 +883,7 @@ if (-not $PrepareFixture -and -not $restoreCheckpoint) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_MAP_FAULT','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
@@ -919,6 +937,7 @@ try {
         $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$launchMeasure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
         if ($B10MapOwner) { $launch['b10MapOwner'] = if ($B10BoundedR10) { 'PassivePair' } elseif ($B10BoundedCoast) { 'EndpointFan' } else { 'FullFan' } }
+        if ($B10MapFault) { $launch['b10MapFault'] = $B10MapFault }
         if ($B10BoundedFanLong) { $launch['b10MapOwner'] = 'StagedFan' }
         if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }
@@ -1011,6 +1030,7 @@ try {
         $vals['B10_PAUSE'] = $(if ($B10PauseCollector) { '1' } else { '' })
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_MAP_OWNER'] = [string]$launch['b10MapOwner']
+        $vals['B10_MAP_FAULT'] = $B10MapFault
         $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
         if ($resumeCheckpoint) { $vals['B10_RESUME'] = '1' }
@@ -1090,6 +1110,43 @@ try {
             if (-not (Test-Path -LiteralPath $dispatched) -or (Get-Content -LiteralPath $dispatched -Raw).Trim() -ne $assembly.MVID -or -not (Test-Path -LiteralPath $confirmed) -or (Get-Content -LiteralPath $confirmed -Raw).Trim() -ne (Get-Content -LiteralPath (Join-Path $root 'baseline.txt') -Raw).Trim()) {
                 throw 'Explicit replay dispatch/loaded identity handshake missing; client left open.'
             }
+        }
+        if ($B10MapFault) {
+            $run = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
+            $faultReceipt = Join-Path $root 'result\b10-ordinary-fault.txt'
+            $transferReceipt = Join-Path $root 'result\b10-map-fault.csv'
+            if ($run.assemblyMvid -ne $assembly.MVID -or $run.status -cne 'aborted' -or
+                $run.reason -cne 'ordinary_quarantined' -or $run.b10Schedule -cne 'BoundedInterior' -or
+                $run.b10MapOwner -cne 'FullFan' -or $run.b10Delivery -cne 'R07Bridge' -or
+                ($run.measurementCompleted -isnot [int] -and $run.measurementCompleted -isnot [long]) -or
+                ($run.measurementTarget -isnot [int] -and $run.measurementTarget -isnot [long]) -or
+                $run.measurementCompleted -ne 0 -or $run.measurementTarget -ne $Measure -or
+                -not (Test-Path -LiteralPath $confirmation -PathType Leaf) -or
+                (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor -or
+                -not (Test-Path -LiteralPath $faultReceipt -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $transferReceipt -PathType Leaf) -or
+                (Get-Item -LiteralPath $transferReceipt).Length -le 0) {
+                throw 'Bounded map fault did not produce the expected quarantine and transfer receipts; client left open.'
+            }
+            $fault = @{}
+            foreach ($line in Get-Content -LiteralPath $faultReceipt) {
+                if ($line -cnotmatch '^([a-z][a-zA-Z]*)=(.+)$' -or $fault.ContainsKey($Matches[1])) {
+                    throw 'Invalid or duplicate bounded map quarantine receipt field; client left open.'
+                }
+                $fault[$Matches[1]] = $Matches[2]
+            }
+            $expectedFault = @{schema='ao.b10.ordinary-fault.v1'; fault=$B10MapFault; paused='True'; settled='True';
+                reentryBlocked='True'; saveEntryRejected='True'; completedSteps='0'; observedSteps='0';
+                pendingGas=[string]($B10MapFault -ceq 'AfterQueue')}
+            foreach ($key in $expectedFault.Keys) {
+                if ($fault[$key] -cne $expectedFault[$key]) { throw "Unexpected bounded map fault $key receipt; client left open." }
+            }
+            if ($CloseOnCompletion -and -not $proc.HasExited) {
+                if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(10000)) { throw "Quarantined client still open: $root" }
+            }
+            Write-Host "Expected bounded map quarantine at $B10MapFault with zero completed cycles. Evidence: $root\result"
+            continue
         }
         if ($B10ImmediateFault -ne 'None') {
             & python (Join-Path $PSScriptRoot 'inspect_b10_immediate_fault.py') $root $B10ImmediateFault $assembly.MVID $assembly.SHA256

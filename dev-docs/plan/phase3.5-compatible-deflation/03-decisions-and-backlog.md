@@ -124,6 +124,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [268](phase-b-dynamic-topology/268-b10-bounded-r14.md) checks the bounded 24-sweep candidate through R14-C transport under 0099, separate from the historical 23-sweep control.
 
+[269](phase-b-dynamic-topology/269-b10-map-containment.md) tests actual first-cycle containment on the bounded FullFan receiver under 0099. No recovery or retry authority.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

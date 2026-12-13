@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0149 bounded R14-C receipts**
+**2026-12-14 · Phase B open · B10-0150 bounded containment**
 
 ## Current decision
 
-**Does bounded map containment preserve the actual transport at both fault sites?**
-[268](phase-b-dynamic-topology/268-b10-bounded-r14.md) passed both
-isolated stiffness cases through transport. The temporary override
-is retired. The managed receiver does not prove actual gas ownership
-after a worker or collector fault.
+**Does a failed bounded map cycle retain the exact transport?**
+[269](phase-b-dynamic-topology/269-b10-map-containment.md) reuses
+the two ordinary fault sites on the actual FullFan map and gas mover.
+The isolated stiffness override from 268 is retired.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use [260](phase-b-dynamic-topology/260-b10-bounded-map.md)'s FullFan
-   control and the 136 fault boundaries. Verify first-cycle quarantine,
-   exact pending versus accepted transfer and save/reentry rejection.
-   Register the fault budget before launching. No replay of nominal.
+3. Follow the 269 budget. Audit the actual AfterQueue receipt against
+   260 before AfterDrain. Stop on a mismatch or unexpected completion.
+   No nominal replay or recovery attempt.
 
 ## Gate snapshot
 
