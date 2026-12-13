@@ -306,10 +306,7 @@ namespace AtmosphereOverhaul.Simulation
                 if(!open[i] && (!allowOneClosed || ++closed>1))return false;
                 if(components[i]!=components[0] || cell<0 || cell>=(long)a.Width*a.Height) return false;
                 for(int j=0;j<i;j++)
-                {
-                    int distance=Math.Abs(cell-ports[j]);
-                    if(distance==0 || distance==1 || distance==a.Width) return false;
-                }
+                    if(!GuardedPortBlock.SeparatedPorts(cell,ports[j],a.Width)) return false;
             }
             return true;
         }

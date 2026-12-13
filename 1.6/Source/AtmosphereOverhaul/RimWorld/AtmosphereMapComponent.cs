@@ -381,6 +381,9 @@ namespace AtmosphereOverhaul.RimWorld
                 return AffineCycleAdmission.AssessTopology(false,false,false,0,0,0,0,0,0,0,false,false,false);
             int nodes=0, grilles=0, nonFloor=0, fans=0, skies=0;
             bool allClosed=true;
+            int openCommands=0;
+            float effectiveSpeed=0f;
+            bool poweredLayout=true;
             bool known=settings!=null && engine!=null && !float.IsNaN(settings.CompressiblePressure)
                 && !float.IsInfinity(settings.CompressiblePressure);
             if (graphBuilt)
@@ -396,6 +399,15 @@ namespace AtmosphereOverhaul.RimWorld
                     if(b10FanCandidate) for(int f=0;f<fans;f++)
                         if(net.FanChain[f]<0 || net.FanChain[f]>=net.ChainCount
                             || (net.FanSign[f]!=1 && net.FanSign[f]!=-1))known=false;
+                    if(b10PoweredFan)
+                    {
+                        // Read the same live comps as PrepareDuctLaunch. The network
+                        // speed and openings still describe the previous launch.
+                        var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
+                        poweredLayout=fans==1 && net.ComponentCount==1 && fan!=null &&
+                            fan.parent.Spawned && fan.parent.Map==map && fan.parent.thingIDNumber==net.Fans[0].Id;
+                        if(poweredLayout) effectiveSpeed=fan.EffectiveSpeed;
+                    }
                     // A cowl must map to an actual floor grille in the graph.
                     // Opening and active response are checked after Prepare.
                     if(b10SkyCandidate) for(int k=0;k<skies;k++)
@@ -418,6 +430,15 @@ namespace AtmosphereOverhaul.RimWorld
                             float opening=comp.EffectiveOpening;
                             if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
                             allClosed &= opening==0f;
+                            if(b10PoweredFan && opening==1f) openCommands++;
+                        }
+                        if(b10PoweredFan && grilles==4)
+                        {
+                            int cell=net.Grilles[g].Port;
+                            poweredLayout &= net.GrilleKey[g]>=0 && net.GrilleComponent[g]==0 &&
+                                AffineCycleAdmission.PoweredPortInBounds(cell,map.Size.x,map.Size.z);
+                            for(int j=0;j<g && poweredLayout;j++)
+                                poweredLayout=GuardedPortBlock.SeparatedPorts(cell,net.Grilles[j].Port,map.Size.x);
                         }
                         if (!net.Grilles[g].Floor) nonFloor++;
                         if (net.GrilleComponent[g]<0) known=false;
@@ -435,11 +456,16 @@ namespace AtmosphereOverhaul.RimWorld
                     float opening=grille.EffectiveOpening;
                     if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
                     allClosed &= opening==0f;
+                    if(b10PoweredFan && opening==1f) openCommands++;
                     if (!grille.parent.Position.InBounds(map) || !grille.DuctCell.InBounds(map)) known=false;
                     if (!grille.Props.floor) nonFloor++;
                 }
                 foreach (var fan in ductFans)
-                    if (fan.parent.Spawned && fan.parent.Map==map) fans++;
+                    if (fan.parent.Spawned && fan.parent.Map==map)
+                    {
+                        fans++;
+                        if(b10PoweredFan) effectiveSpeed=fan.EffectiveSpeed;
+                    }
                 foreach (var cowl in ductCowls)
                     if (cowl.parent.Spawned && cowl.parent.Map==map) skies++;
             }
@@ -462,9 +488,12 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach(var command in preparedAirMovers)if(!command.Settings.ConditionExhaust)known=false;
                 if(owner==null)known=false;
             }
-            return AffineCycleAdmission.AssessTopology(true,known,settings!=null && settings.CompressiblePressure>0f,
+            var decision=AffineCycleAdmission.AssessTopology(true,known,settings!=null && settings.CompressiblePressure>0f,
                 map.Size.x,map.Size.z,nodes,grilles,nonFloor,fans,skies,movers,temporal,
                 engine!=null && engine.ProductionAffineScheduleEligible(settings),b10SkyCandidate,b10FanCandidate,b10JetCandidate,allClosed);
+            // Obstacle state and actual affine rows are verified again after preparation.
+            return b10PoweredFan ? AffineCycleAdmission.RestrictPowered(decision,grilles,openCommands,
+                effectiveSpeed,poweredLayout) : decision;
         }
 
         // Evidence only for the authenticated independent candidate witness.

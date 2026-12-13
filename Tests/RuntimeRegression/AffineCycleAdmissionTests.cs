@@ -52,6 +52,21 @@ internal static class AffineCycleAdmissionTests
         Verify(Assess(fans:1,allowFan:true),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
         Verify(Assess(fans:2,allowFan:true),A.Route.Reject,A.TopologyReason.FanInstalled);
         Verify(Assess(fans:1,skies:1,allowFan:true,allowSky:true),A.Route.Reject,A.TopologyReason.FanInstalled);
+        var fan=Assess(fans:1,allowFan:true,grilles:4);
+        foreach(int n in new[]{3,4})
+            Verify(A.RestrictPowered(fan,4,n,1f,true),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
+        void Reject(A.TopologyDecision decision) =>
+            Verify(decision,A.Route.Reject,A.TopologyReason.UnsupportedPoweredLayout);
+        foreach(float speed in new[]{0f,.1f,.5f,.999f,float.NaN,float.PositiveInfinity})
+            Reject(A.RestrictPowered(fan,4,4,speed,true));
+        foreach(int n in new[]{0,1,2,5}) Reject(A.RestrictPowered(fan,4,n,1f,true));
+        Reject(A.RestrictPowered(fan,3,3,1f,true));
+        Reject(A.RestrictPowered(fan,4,4,1f,false));
+        Reject(A.RestrictPowered(Assess(grilles:0),0,0,1f,true));
+        Reject(A.RestrictPowered(Assess(),4,4,1f,true));
+        Verify(A.RestrictPowered(Assess(known:false),4,4,1f,true),A.Route.Reject,A.TopologyReason.UnknownTopology);
+        foreach(int cell in new[]{2346,2355,4846,7346}) Check(A.PoweredPortInBounds(cell,250,250),"interior");
+        foreach(int cell in new[]{-1,1,250,499,62251,62500}) Check(!A.PoweredPortInBounds(cell,250,250),"border");
         // Powered admission excludes a cowl or an air mover even with closed grilles.
         Verify(Assess(fans:1,allowFan:true,skies:1),A.Route.Reject,A.TopologyReason.FanInstalled);
         Verify(Assess(fans:1,allowFan:true,skies:1,allClosed:true),A.Route.Reject,A.TopologyReason.FanInstalled);

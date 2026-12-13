@@ -20,7 +20,7 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
-            NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable }
+            NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable, UnsupportedPoweredLayout }
 
         internal readonly struct TopologyDecision
         {
@@ -61,6 +61,24 @@ namespace AtmosphereOverhaul.Simulation
             if(allClosed && fans==0 && skies==0 && !airMovers)
                 return new TopologyDecision(true,false,Eligibility.Unknown,TopologyReason.NoCoupling);
             return new TopologyDecision(true,true,Eligibility.Supported,airMovers?TopologyReason.JetCandidate:fans!=0?TopologyReason.FanCandidate:skies==0?TopologyReason.PassiveCandidate:TopologyReason.SkyCandidate);
+        }
+
+        // Restrict only the authenticated full-speed Immediate request. A missing
+        // fan or grille must not reroute that request through inactive dispatch.
+        internal static TopologyDecision RestrictPowered(TopologyDecision decision,
+            int grilles, int openCommands, float speed, bool layoutValid)
+        {
+            if(decision.SelectedRoute==Route.Reject) return decision;
+            if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate &&
+                grilles==4 && (openCommands==3 || openCommands==4) && speed==1f && layoutValid)
+                return decision;
+            return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
+        }
+
+        internal static bool PoweredPortInBounds(int cell,int width,int height)
+        {
+            return width>2 && height>2 && cell>=0 && cell<(long)width*height &&
+                cell%width>0 && cell%width<width-1 && cell/width>0 && cell/width<height-1;
         }
 
         internal static Failure OnFailure(Stage stage, bool workersSettled, bool solveLocalRestored)

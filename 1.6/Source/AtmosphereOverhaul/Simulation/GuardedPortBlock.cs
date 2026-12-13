@@ -9,6 +9,12 @@ namespace AtmosphereOverhaul.Simulation
     // A block is grouped by cell, not grille. No lagged RHS or coarse basis.
     internal static class GuardedPortBlock
     {
+        internal static bool SeparatedPorts(int a,int b,int width)
+        {
+            long distance=Math.Abs((long)a-b);
+            return distance>1 && distance!=width;
+        }
+
         internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
         internal const int MaxCoarseGroups = 16, MaxCoarseCells = 4096;
         internal const double MaxPa = 2000d, MaxQ = 200d;
