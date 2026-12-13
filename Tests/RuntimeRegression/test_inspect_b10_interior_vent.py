@@ -1,6 +1,8 @@
 import unittest
+from pathlib import Path
 
-from inspect_b10_interior_vent import BOUNDED_SCHEDULE, SCHEDULE, sample_work
+from inspect_b10_independent_fixture import IndependentFixture, validate_independent_vent_groups
+from inspect_b10_interior_vent import BOUNDED_SCHEDULE, BOUNDED_WORK, SCHEDULE, request, sample_work
 
 
 def sample(bounded):
@@ -40,6 +42,47 @@ class InteriorVentWork(unittest.TestCase):
     def test_mic_rejects_mixed_work(self):
         with self.assertRaisesRegex(ValueError, "InteriorMic work bounds"):
             sample_work(dict(sample(False), boundedBuilds=2), 11)
+
+    def test_independent_bounded_mic_is_explicit(self):
+        row = dict(sample(True), **dict.fromkeys(BOUNDED_WORK, 0))
+        row.update(micRows=536, micSteps=1510)
+        sample_work(row, 11, bounded=True, allow_bounded_mic=True)
+        with self.assertRaisesRegex(ValueError, "bounded direct work"):
+            sample_work(row, 11, bounded=True)
+        for field, value in (("boundedNonzeros", 1), ("micRows", 4), ("micSteps", 1537)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "bounded MIC work"):
+                sample_work(dict(row, **{field: value}), 11, bounded=True, allow_bounded_mic=True)
+
+    def test_independent_requires_pin_and_full_bounded_capture(self):
+        for options in (dict(independent=True, bounded=True),
+                        dict(independent=True, save_sha256="A"*64),
+                        dict(independent=True, bounded=True, interval_gate=True, save_sha256="A"*64),
+                        dict(independent=True, bounded=True, timing_only=True, save_sha256="A"*64),
+                        dict(bounded=True, save_sha256="A"*64)):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "requires --bounded --independent"):
+                request(Path("."), {}, {}, **options)
+
+    def test_independent_requires_exact_disjoint_group_and_sealed_rows(self):
+        fixture = IndependentFixture((66, 4))
+        rooms = fixture.regions
+        merged = rooms["B"] | rooms["bathroom"] | {fixture.vent_cell}
+        row = dict(
+            ductGroups=[sorted(rooms["ductRoom"]), sorted(rooms["A"]), sorted(merged)],
+            coarseGroups=[*map(sorted, rooms.values()), [fixture.vent_cell]],
+            portCells=list(fixture.ports.values()),
+            mask=dict.fromkeys(rooms["disjoint"], 1), beta=dict.fromkeys(rooms["disjoint"], 0),
+            x=[0]*62500, z=[0]*62500)
+        self.assertEqual(validate_independent_vent_groups(row, True, fixture)["unrelatedRoomCells"], 24)
+        with self.assertRaisesRegex(ValueError, "exact vent-dependent duct support"):
+            validate_independent_vent_groups(row, False, fixture)
+        group = row["coarseGroups"][4]
+        del group[0]
+        with self.assertRaisesRegex(ValueError, "exact vent-dependent joint support"):
+            validate_independent_vent_groups(row, True, fixture)
+        row["coarseGroups"][4] = sorted(rooms["disjoint"])
+        row["x"][min(rooms["disjoint"]) - 1] = .01
+        with self.assertRaisesRegex(ValueError, "boundary crosses an active face"):
+            validate_independent_vent_groups(row, True, fixture)
 
 
 if __name__ == "__main__":

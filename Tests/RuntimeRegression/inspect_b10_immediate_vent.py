@@ -147,10 +147,10 @@ def validate_groups(direct: dict, is_open: bool) -> dict:
             "remainingAtmosphereCells": len(atmosphere)}
 
 
-def vent_faces(direct: dict, cycle: int, *, closed=False) -> list[float]:
-    faces = [direct["x"][i] for i in (VENT_CELL - 1, VENT_CELL)]
+def vent_faces(direct: dict, cycle: int, *, closed=False, vent_cell=VENT_CELL) -> list[float]:
+    faces = [direct["x"][i] for i in (vent_cell - 1, vent_cell)]
     active = not closed and vent_is_open(cycle)
-    need(direct["mask"][VENT_CELL] == int(active), "vent active row")
+    need(direct["mask"][vent_cell] == int(active), "vent active row")
     if active:
         need(all(0 < v <= 1 for v in faces), "open vent conductance")
         if cycle == 11:

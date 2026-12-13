@@ -12,19 +12,23 @@ from inspect_b10_immediate_vent import (BATH, SAVE, PORTS, REGIONS, finite, insp
 
 
 def bathroom_balance(a, projected, *, group_index=4):
+    return sealed_balance(a, projected, BATH, group_index)
+
+
+def sealed_balance(a, projected, support, group_index):
     """Sum the sealed rows in Pa, preserving the production float32 diagonal."""
-    cells = sorted(BATH)
+    cells = sorted(support)
     w = a["width"]
-    need(set(a["coarseGroups"][group_index]) == BATH and not BATH.intersection(a["portCells"]),
-         "unported bathroom")
+    need(set(a["coarseGroups"][group_index]) == support and not support.intersection(a["portCells"]),
+         "unported sealed group")
     alpha = a["alpha"][cells[0]]
     need(alpha > 0 and all(a["mask"][c] and a["alpha"][c] == alpha and a["beta"][c] == 0
-                           for c in cells), "uniform bathroom storage")
+                           for c in cells), "uniform sealed storage")
     rounding = []
     for c in cells:
         faces = (a["x"][c-1], a["x"][c], a["z"][c-w], a["z"][c])
-        need(all(f == 0 or c+j in BATH for j, f in zip((-1, 1, -w, w), faces)),
-             "bathroom boundary flux")
+        need(all(f == 0 or c+j in support for j, f in zip((-1, 1, -w, w), faces)),
+             "sealed boundary flux")
         diagonal = sum(map(np.float32, (*faces, alpha)), np.float32(0))
         rounding.append((math.fsum((*faces, alpha)) - float(diagonal)) * a["pressure"][c])
     scale = a["paPerUnit"] / (len(cells) * alpha)
@@ -33,7 +37,7 @@ def bathroom_balance(a, projected, *, group_index=4):
     correction = scale * math.fsum(rounding)
     residual = scale * projected
     need(math.isclose(delta, forcing + correction - residual, abs_tol=1e-8),
-         "bathroom aggregate identity")
+         "sealed aggregate identity")
     return dict(deltaPa=delta, rhsPa=forcing, diagonalPa=correction, residualPa=residual)
 
 

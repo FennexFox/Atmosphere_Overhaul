@@ -133,22 +133,25 @@ def mist_report(samples, launch, run, immediate):
     }
 
 
-def observations(result, ticks):
+def observations(result, ticks, *, ports=PORTS, region_cells=None, vent_cells=(15, 31), duct_nodes=42,
+                 closed_room_cells=None):
+    if region_cells is None:
+        region_cells = {"ductRoom": 35, "A": 35, "B": 15, "bathroom": 15}
     tables = {name: rows(result / f"{name}.csv")
               for name in ("trajectory", "flows", "vent", "fan", "topology")}
     for name, label, labels, fields in (
-        ("trajectory", "region", B_REGIONS, TRAJECTORY),
-        ("flows", "port", PORTS, ("standardVolumeFlow",)),
+        ("trajectory", "region", region_cells, TRAJECTORY),
+        ("flows", "port", ports, ("standardVolumeFlow",)),
         ("vent", None, (None,), VENT_FIELDS),
         ("fan", None, (None,), ("sampledSpeed", "spinFraction", "fanHeadPa", "fanWatts")),
         ("topology", None, (None,), ()),
     ):
         need(samples(tables[name], len(ticks) - 1, label, labels, fields) == ticks, f"{name} clocks")
-    port_cells(tables["flows"], PORTS)
+    port_cells(tables["flows"], ports)
     states = [{} for _ in ticks]
     for row in tables["trajectory"]:
         region = row["region"]
-        expect(row, {"cells": "35" if region in ("ductRoom", "A") else "15"}, "region")
+        expect(row, {"cells": str(region_cells[region])}, "region")
         states[int(row["cycle"])].update(
             {f"region.{region}.{field}": float(row[field]) for field in TRAJECTORY})
     for row in tables["flows"]:
@@ -156,14 +159,16 @@ def observations(result, ticks):
     for row in tables["vent"]:
         cycle = int(row["cycle"])
         opened = OPEN <= cycle < CLOSE
-        flag, count = ("1", "31") if opened else ("0", "15")
+        flag, count = str(int(opened)), str(vent_cells[opened])
         expect(row, {"commandOpen": flag, "actualOpen": flag, "portCells": count,
                      "bathroomCells": count, "aggregateCount": "3" if opened else "2"}, "vent")
         states[cycle].update({f"vent.{field}": float(row[field]) for field in VENT_FIELDS})
     for row in tables["topology"]:
         expect(row, {"doorOpen": "0", "grillePort": "insideA", "grilleOpen": "1",
-                     "ductConnected": "1", "ductNodes": "42", "ductComponents": "1",
-                     **{f"{port}Component": "0" for port in PORTS}}, "topology")
+                     "ductConnected": "1", "ductNodes": str(duct_nodes), "ductComponents": "1",
+                     **{f"{port}Component": "0" for port in ports}}, "topology")
+        if closed_room_cells is not None:
+            expect(row, {"roomSealed": "1", "roomCells": str(closed_room_cells)}, "sealed primary room")
     for row in tables["fan"]:
         need(all(float(row[field]) == 0 for field in
                  ("commandPercent", "sampledSpeed", "spinFraction", "fanHeadPa", "fanWatts")),

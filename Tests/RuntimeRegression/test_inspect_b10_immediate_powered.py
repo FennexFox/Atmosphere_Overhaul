@@ -4,11 +4,14 @@ import math
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
+from inspect_b10_independent_fixture import IndependentFixture
 from inspect_b10_immediate_powered import (
     BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, BOUNDED_SCHEDULE, SAVE, expected_open,
     powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
-    validate_bounded_work, validate_groups, validate_request, validate_transitions, inspect, inspect_ramp, f32,
+    validate_bounded_work, validate_groups, validate_independent_vent_rows, validate_request,
+    validate_transitions, inspect, inspect_ramp, f32,
 )
 
 
@@ -143,6 +146,50 @@ class ImmediatePoweredTests(unittest.TestCase):
             with self.subTest(arm=arm, options=options), self.assertRaisesRegex(ValueError, "bounded powered mode"):
                 inspect(Path("."), arm, bounded=True, **options)
 
+    def test_independent_requires_bounded_r06_and_an_explicit_save_pin(self):
+        digest = "c" * 64
+        with self.assertRaisesRegex(ValueError, "requires the bounded R06"):
+            inspect(Path("."), "R05", bounded=True, independent=True, save_sha256=digest)
+        with self.assertRaisesRegex(ValueError, "requires the bounded R06"):
+            inspect(Path("."), "R06", independent=True, save_sha256=digest)
+        with self.assertRaisesRegex(ValueError, "must be supplied together"):
+            inspect(Path("."), "R06", bounded=True, independent=True)
+        with self.assertRaisesRegex(ValueError, "must be supplied together"):
+            inspect(Path("."), "R06", bounded=True, save_sha256=digest)
+
+    def test_independent_support_keeps_closed_vent_and_exact_disjoint_room(self):
+        fixture = IndependentFixture((48, 10))
+        rooms = fixture.regions
+        duct = [sorted(rooms[k]) for k in ("ductRoom", "A", "B")]
+        coarse = [*duct, sorted(rooms["bathroom"]), sorted(rooms["disjoint"])]
+        direct = dict(ductGroups=duct, coarseGroups=coarse, portCells=list(fixture.ports.values()),
+                      mask=[0] * 62500, beta=[0] * 62500, x=[0] * 62500, z=[0] * 62500)
+        for cell in rooms["disjoint"]:
+            direct["mask"][cell] = 1
+        report = validate_groups(direct, "R06", 11, fixture)
+        self.assertEqual(report["ductGroupCells"], [48, 36, 20])
+        self.assertEqual(report["unrelatedRoomCells"], 24)
+        with self.assertRaisesRegex(ValueError, "unrelated room support"):
+            validate_groups(dict(direct, coarseGroups=coarse[:-1]), "R06", 11, fixture)
+        direct["mask"][fixture.vent_cell] = 1
+        with self.assertRaisesRegex(ValueError, "sealed powered coarse support"):
+            validate_groups(direct, "R06", 11, fixture)
+        direct["mask"][fixture.vent_cell] = 0
+        direct["x"][min(rooms["disjoint"]) - 1] = 1
+        with self.assertRaisesRegex(ValueError, "boundary crosses an active face"):
+            validate_groups(direct, "R06", 11, fixture)
+
+    def test_independent_vent_must_stay_sealed_even_when_grille_changes(self):
+        clocks = {0: 1, 1: 12}
+        closed = dict(commandOpen="0", actualOpen="0", portCells="20", bathroomCells="20", aggregateCount="2",
+                      speedLimitMps="0", ventGaugePa="0", ventWindMps="0")
+        observations = [dict(closed, cycle=str(c), gameTick=str(t)) for c, t in clocks.items()]
+        regions = {"B": 20, "bathroom": 20}
+        validate_independent_vent_rows(observations, clocks, regions)
+        for key, value in (("actualOpen", "1"), ("portCells", "41"), ("gameTick", "13")):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "sealed vent observation"):
+                validate_independent_vent_rows([observations[0], dict(observations[1], **{key: value})], clocks, regions)
+
     def test_bounded_request_requires_identified_completed_ordinary_replay(self):
         mvid = "abcdef01-1111-2222-3333-444444444444"
         launch = dict(schema="ao.regression-launch.v1", operation="run", fixture="B", scenario="Default",
@@ -178,6 +225,14 @@ class ImmediatePoweredTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "completed bounded powered run"):
                 validate_request(root, launch, dict(run, status="aborted", reason="ordinary_quarantined",
                                                     measurementCompleted=18), trace, "R06", bounded=True)
+            digest = "c" * 64
+            v5 = dict(launch, fixture="BIndependent", geometryVersion=5, repeatIndex=1, baseSaveSha256=digest)
+            fixture = IndependentFixture((48, 10))
+            with patch("inspect_b10_immediate_powered.validate_independent_fixture", return_value=fixture) as authenticate:
+                self.assertIs(validate_request(root, v5, run, trace, "R06", bounded=True, save_sha256=digest), fixture)
+                authenticate.assert_called_once_with(root, v5, run, digest)
+            with self.assertRaisesRegex(ValueError, "powered launch fixture"):
+                validate_request(root, v5, run, trace, "R06", bounded=True)
 
     def test_500_pa_flags_remain_separate_from_source_envelope(self):
         samples = [dict(cycle=1, poweredMaxPa=501, poweredMaxQ=39),

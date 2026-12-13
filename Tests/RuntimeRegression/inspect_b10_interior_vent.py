@@ -1,7 +1,7 @@
-"""Inspect the isolated B-v4 InteriorMic or bounded-direct VentCycle run.
+"""Inspect an isolated B-v4 or BIndependent VentCycle run.
 
-Apply the original B06 reference, projected-group, and trajectory limits to the
-identified build. The selected terminal rows support fixed-operator checks.
+Apply the original B06 limits on B v4 and report them for comparison on
+BIndependent. The selected terminal rows support fixed-operator checks.
 The six transition receipts describe epoch changes without exposing each
 window's operands. Failed and incomplete runs retain their own disposition.
 """
@@ -23,6 +23,7 @@ from audit_b10_vent_clocks import launch_intervals
 from inspect_b06_vent_candidate import PROJECTED_LIMIT, REFERENCE_LIMITS, projected
 from inspect_b10_cycle_fault import need, obj, read
 from inspect_b10_immediate_vent import PORTS, REGIONS, SAVE, SELECTED, finite, rows, validate_groups, vent_faces, vent_is_open
+from inspect_b10_independent_fixture import NAME as INDEPENDENT_NAME, disjoint_balance, validate_independent_fixture, validate_independent_vent_groups
 from inspect_b10_speed import expect, observations, physical_screen
 
 
@@ -53,12 +54,15 @@ MIC_SPANS = {
 }
 
 
-def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False):
+def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False,
+            independent=False, save_sha256=None):
+    need((independent and bounded and not timing_only and not interval_gate and save_sha256 is not None)
+         or (not independent and save_sha256 is None), "BIndependent requires --bounded --independent --save-sha256 and full captures")
     schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
     expect(launch, {
-        "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B",
+        "schema": "ao.regression-launch.v1", "operation": "run", "fixture": INDEPENDENT_NAME if independent else "B",
         "scenario": "Default", "solver": "RhsOnly", "profile": "Off", "gameVersion": "1.7.5028 rev893",
-        "geometryVersion": 4, "warmup": 0, "measure": CYCLES, "roomWidth": 12, "roomHeight": 12,
+        "geometryVersion": 5 if independent else 4, "warmup": 0, "measure": CYCLES, "roomWidth": 12, "roomHeight": 12,
         "corridorLength": 9, "corridorWidth": 1, "matrixTrace": False, "runInBackground": True,
         "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": schedule, "fanSchedule": "0:0",
         "ventSchedule": "0:0,10:1,30:0", "doorSchedule": "0:0", "grillePort": "insideA",
@@ -68,7 +72,8 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
     pressure_default = None if bounded else 200
     need(launch.get("ductPressurePa", pressure_default) == launch.get("lobePressureDifferencePa", pressure_default) == 200,
          "launcher nominal pressure")
-    need(launch.get("baseSaveSha256", "").upper() == SAVE, "pinned B-v4 prepared save")
+    if not independent:
+        need(launch.get("baseSaveSha256", "").upper() == SAVE, "pinned B-v4 prepared save")
     need(not any(launch.get(key) for key in (
         "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows", "b07bPacing",
         "b07bAccounting", "b10ImmediateFault", "b10StagedNoCoarse", "temporalProbe",
@@ -91,13 +96,15 @@ def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, int
          "timing-only launcher/run markers and explicit inspection mode")
     need(launch.get("b10MicIntervalGate", False) is interval_gate and
          run.get("b10MicIntervalGate", False) is interval_gate, "interval-gate launcher/run markers and explicit inspection mode")
+    if independent:
+        return validate_independent_fixture(root, launch, run, save_sha256)
     expect(obj(root / "result" / "fixture.json"), {
         "geometryVersion": 4, "fixture": "B", "roomGaugePa": 200, "lobePressureDifferencePa": 200,
         "ventOpenSpeedMps": 10, "ventX": 95, "ventZ": 29,
     }, "fixture")
 
 
-def sample_work(sample, cycle, *, bounded=False, port_rows=None):
+def sample_work(sample, cycle, *, bounded=False, port_rows=None, allow_bounded_mic=False):
     schedule = BOUNDED_SCHEDULE if bounded else SCHEDULE
     expect(sample, {"cycle": cycle, "path": "CoupledRhsSor", "numericalSchedule": schedule,
                     "generation": cycle, "components": [0] * 4, "seedPolicy": "WorkingOnly",
@@ -112,14 +119,20 @@ def sample_work(sample, cycle, *, bounded=False, port_rows=None):
             need(type(sample.get(field)) is int and sample[field] >= 0, f"invalid {field} at solve {cycle}")
         if port_rows is None:
             port_rows = len(set(PORTS.values()))
-        coupled_rows = sample["boundedRows"]
-        # The selected system contains the distinct port cells and at least
-        # one nonport row. Each nonport row has a stored diagonal entry.
-        need(port_rows < coupled_rows <= (SIZE - 2)**2 and sample["boundedNonzeros"] >= coupled_rows - port_rows
-             and sample["boundedBuilds"] == sample["factorBuilds"]
-             and sample["triangularVisits"] > 0 and sample["liftVisits"] > 0
-             and all(sample[k] == 0 for k in ("micRows", "micSteps", "micCapped", "micReuses")),
-             f"bounded direct work at solve {cycle}")
+        if allow_bounded_mic and sample["boundedBuilds"] == 0:
+            need(not any(sample[k] for k in BOUNDED_WORK)
+                 and port_rows < sample["micRows"] <= (SIZE - 2)**2
+                 and sample["micSteps"] <= 1536 and sample["micCapped"] + sample["micReuses"] <= 24,
+                 f"bounded MIC work at solve {cycle}")
+        else:
+            coupled_rows = sample["boundedRows"]
+            # The selected system contains the distinct port cells and at least
+            # one nonport row. Each nonport row has a stored diagonal entry.
+            need(port_rows < coupled_rows <= (SIZE - 2)**2 and sample["boundedNonzeros"] >= coupled_rows - port_rows
+                 and sample["boundedBuilds"] == sample["factorBuilds"]
+                 and sample["triangularVisits"] > 0 and sample["liftVisits"] > 0
+                 and all(sample[k] == 0 for k in ("micRows", "micSteps", "micCapped", "micReuses")),
+                 f"bounded direct work at solve {cycle}")
     else:
         need(sample["micSteps"] <= 1536 and sample["micCapped"] + sample["micReuses"] <= 24
              and 0 < sample["micRows"] <= SIZE**2 and not any(sample.get(k) for k in BOUNDED_WORK),
@@ -131,20 +144,26 @@ def sample_work(sample, cycle, *, bounded=False, port_rows=None):
         need(finite(sample.get(field), field) >= 0, f"negative {field} at solve {cycle}")
 
 
-def terminal(result, sample, *, bounded=False):
+def terminal(result, sample, *, bounded=False, fixture=None):
     cycle = sample["cycle"]
+    ports = list((PORTS if fixture is None else fixture.ports).values())
     direct = obj(result / f"b10-direct-terminal-{cycle:04d}.json")
     expect(direct, {"schema": "ao.b10.direct-terminal.v1", "solve": cycle, "generation": cycle,
                     "numericalSchedule": BOUNDED_SCHEDULE if bounded else SCHEDULE, "width": SIZE, "height": SIZE,
-                    "portCells": list(PORTS.values()), "components": [0] * 4, "open": [1] * 4,
+                    "portCells": ports, "components": [0] * 4, "open": [1] * 4,
                     "order": list(range(4)), "counts": [4], "starts": [0], "offsets": [0]},
            f"terminal {cycle}")
     need(not any(key in direct for key in ("baseRhs", "protocol", "nozzlePumps")), "unexpected terminal source law")
-    groups = validate_groups(direct, vent_is_open(cycle))
+    if fixture is None:
+        groups = validate_groups(direct, vent_is_open(cycle))
+        groups["ventFaces"] = vent_faces(direct, cycle)
+    else:
+        groups = validate_independent_vent_groups(direct, vent_is_open(cycle), fixture)
+        groups["ventFaces"] = vent_faces(direct, cycle, vent_cell=fixture.vent_cell)
     if bounded:
         represented_support = set(direct["portCells"]).union(*direct["coarseGroups"])
-        need(len(represented_support) <= sample["boundedRows"], f"bounded terminal support at solve {cycle}")
-    groups["ventFaces"] = vent_faces(direct, cycle)
+        need(len(represented_support) <= (sample["boundedRows"] or sample["micRows"]),
+             f"bounded terminal support at solve {cycle}")
     transitions = direct.get("scheduleTransitions")
     need(isinstance(transitions, list) and len(transitions) == len(TRANSITION_SWEEPS), "selected six callback receipts")
     epoch = 1
@@ -160,9 +179,9 @@ def terminal(result, sample, *, bounded=False):
     need(pa > 0 and fq > 0 and direct.get("exactFlow") == direct.get("recordedFlow")
          and len(direct["exactFlow"]) == len(direct["f0"]) == 4 and len(direct["packedY"]) == 16,
          "terminal passive response")
-    for g, (cell, observed) in enumerate(zip(PORTS.values(), sample["ports"])):
+    for g, (cell, observed) in enumerate(zip(ports, sample["ports"])):
         exact = finite(direct["f0"][g], "f0")
-        for j, port in enumerate(PORTS.values()):
+        for j, port in enumerate(ports):
             exact += finite(direct["packedY"][4*g+j], "packedY") * direct["pressure"][port]
         native = finite(direct["exactFlow"][g], "exactFlow")
         need(math.isclose(exact, native, rel_tol=2e-12, abs_tol=2e-12)
@@ -170,11 +189,16 @@ def terminal(result, sample, *, bounded=False):
              and direct["pn"][cell] * pa == observed["initialPa"]
              and direct["pressure"][cell] * pa == observed["terminalPa"], "terminal pressure/flow join")
 
-    scores = reference(direct, direct, SIZE, SIZE)
+    scores = reference(direct, direct, SIZE, SIZE, regions=None if fixture is None else fixture.regions)
+    if fixture is not None:
+        need(all(type(scores[key]) in (float, int) and math.isfinite(scores[key]) and scores[key] >= 0
+                 for key in REFERENCE_LIMITS), "BIndependent finite whole-operator reference metrics")
     duct = projected(direct, direct["ductGroups"])
     aggregate = projected(direct, direct["coarseGroups"])
     need(len(duct) == 3 and len(aggregate) == len(groups["coarseGroupCells"])
          and all(math.isfinite(v) for v in [*duct, *aggregate]), "projected residual coverage")
+    if fixture is not None:
+        groups["disjointBalance"] = disjoint_balance(direct, fixture, aggregate)
     return dict(solve=cycle, tick=sample["gameTick"], epoch=epoch, transitions=transitions,
                 groups=groups, independentReference=scores, projectedDuctGroups=duct,
                 projectedCoarseGroups=aggregate,
@@ -486,11 +510,12 @@ def worker_stages(samples):
 
 
 def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False,
-            bounded=False, require_stages=False) -> dict:
+            bounded=False, require_stages=False, independent=False, save_sha256=None) -> dict:
+    need(not independent or not require_stages, "BIndependent excludes timing-only worker stages")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
-    request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
-            bounded=bounded)
+    fixture = request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
+                      bounded=bounded, independent=independent, save_sha256=save_sha256)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
@@ -504,27 +529,33 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     need(isinstance(samples, list) and len(samples) == count, "synchronized dispatch coverage")
     ticks = [run["armTick"]]
     for cycle, sample in enumerate(samples, 1):
-        sample_work(sample, cycle, bounded=bounded)
+        sample_work(sample, cycle, bounded=bounded, allow_bounded_mic=independent)
         ticks.append(sample["gameTick"])
     need(all(b > a for a, b in pairwise(ticks)) and
          (not count or run["startTick"] <= ticks[1] <= ticks[-1] <= run["endTick"]) and
          (not completed or ticks[-1] == run["endTick"]), "synchronization clock order")
 
-    states, _ = observations(result, ticks)
+    ports = PORTS if fixture is None else fixture.ports
+    regions = REGIONS if fixture is None else fixture.regions
+    if fixture is None:
+        states, _ = observations(result, ticks)
+    else:
+        states, _ = observations(result, ticks, ports=ports, region_cells={name: len(cells) for name, cells in regions.items()},
+                                 vent_cells=(20, 41), duct_nodes=65, closed_room_cells=48)
     for row in rows(result / "vent.csv"):
         cycle = int(row["cycle"])
         limit = 10 if vent_is_open(cycle) else 0
         need(0 <= finite(row["ventWindMps"], "vent wind") <= finite(row["speedLimitMps"], "vent speed limit") == limit,
              f"vent speed envelope at cycle {cycle}")
     for state in states:
-        for region in REGIONS:
+        for region in regions:
             prefix = f"region.{region}."
             need(state[prefix+"minGaugePa"] <= state[prefix+"meanGaugePa"] <= state[prefix+"maxGaugePa"],
                  "regional gauge extrema")
     for sample, state in zip(samples, states[1:]):
-        ports = sample.get("ports", [])
-        need([p.get("cell") for p in ports] == list(PORTS.values()), "sampled port layout")
-        for port, item in zip(PORTS, ports):
+        sample_ports = sample.get("ports", [])
+        need([p.get("cell") for p in sample_ports] == list(ports.values()), "sampled port layout")
+        for port, item in zip(ports, sample_ports):
             q = finite(item.get("recordedQ"), "Record Q")
             need(q == finite(item.get("exactQ"), "exact Q") == state[f"flow.{port}.standardVolumeFlow"]
                  and abs(q) <= 4 and abs(finite(item.get("initialPa"), "initial Pa")) <= 2000
@@ -535,7 +566,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     expected_terminals = [cycle for cycle in terminal_cycles if cycle <= count]
     available = {path.name for path in result.glob("b10-direct-terminal-*.json")}
     need(available == {f"b10-direct-terminal-{cycle:04d}.json" for cycle in expected_terminals}, "selected terminal file coverage")
-    selected = [terminal(result, samples[cycle-1], bounded=bounded) for cycle in expected_terminals]
+    selected = [terminal(result, samples[cycle-1], bounded=bounded, fixture=fixture) for cycle in expected_terminals]
     failed_screens = [{"cycle": row["solve"], "screens": [key for key in SCREENS if not row[key]]}
                       for row in selected if not all(row[key] for key in SCREENS)]
     admitted = None
@@ -587,7 +618,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     physical = physical_screen(states)
     elapsed = [b-a for a, b in pairwise(ticks)]
     signed = {}
-    for name in PORTS:
+    for name in ports:
         flow = [s[f"flow.{name}.standardVolumeFlow"] for s in states]
         nonzero = [value for value in flow if value]
         opened = flow[11:31]  # Index zero is the pre-solve observation.
@@ -600,6 +631,8 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         disposition = "NOT_RUN_TIMING_ONLY"
     elif failed_screens:
         disposition = "FAIL_SELECTED_REFERENCE_OR_PROJECTION"
+    elif independent:
+        disposition = "PASS_INDEPENDENT_EXECUTION_AND_REFERENCE_COVERAGE"
     else:
         disposition = "PASS_BOUNDED_SELECTED_REFERENCE_AND_PROJECTED_GROUPS"
     totals = (*WORK, *BOUNDED_TOTALS) if bounded else WORK
@@ -616,7 +649,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         work["stages"] = worker_stages(samples)
     if bounded:
         work["boundedDistributions"] = {key: distribution([sample[key] for sample in samples]) for key in BOUNDED_WORK}
-    return dict(
+    report = dict(
         schema="ao.b10.interior-vent-inspection.v1", numericalSchedule=BOUNDED_SCHEDULE if bounded else SCHEDULE, cycles=count,
         revision=launch["revision"], gameVersion=launch["gameVersion"], assemblyMvid=run["assemblyMvid"],
         assemblySha256=launch["assemblySha256"], baseSaveSha256=launch["baseSaveSha256"],
@@ -624,6 +657,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         timingOnly=timing_only, intervalGate=interval_gate,
         timingDisposition=mic_timing["status"] if mic_timing is not None else "NOT_AVAILABLE",
         physicalDisposition=("PREFIX_ONLY" if not completed else
+                             "DIAGNOSTIC_ONLY_B06_COMPARISON" if independent else
                              "PASS_ORIGINAL_B06_SCREEN" if physical["withinOriginalScreen"] else "HOLD_ORIGINAL_B06_SCREEN"),
         physicalScreen=physical, signedFlow=signed, selectedStates={str(c): states[c] for c in expected},
         clock=dict(armTick=ticks[0], firstSyncTick=ticks[1] if count else None, lastSyncTick=ticks[-1],
@@ -639,6 +673,21 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
                       actualSourceDt="UNVERIFIED", acceptedSpeciesContent="UNVERIFIED",
                       frameTails="UNVERIFIED", retainedMemory="UNVERIFIED"),
     )
+    if fixture is not None:
+        report["fixture"] = INDEPENDENT_NAME
+        report["fixtureOrigin"] = list(fixture.origin)
+        report["b06ScreenScope"] = "DIAGNOSTIC_ONLY"
+        report["unrelatedRoom"] = dict(
+            cells=len(regions["disjoint"]), observations=len(states),
+            minGaugePa=min(s["region.disjoint.minGaugePa"] for s in states),
+            maxGaugePa=max(s["region.disjoint.maxGaugePa"] for s in states),
+            minTempC=min(s["region.disjoint.minTempC"] for s in states),
+            maxTempC=max(s["region.disjoint.maxTempC"] for s in states),
+            maxWindMps=max(s["region.disjoint.maxWindMps"] for s in states),
+            selectedReferenceCycles=[row["solve"] for row in selected])
+        work["factorMethods"] = {"direct": [s["cycle"] for s in samples if s["boundedBuilds"]],
+                                 "mic": [s["cycle"] for s in samples if not s["boundedBuilds"]]}
+    return report
 
 
 def main() -> int:
@@ -650,13 +699,16 @@ def main() -> int:
     parser.add_argument("--timing-only", action="store_true", help="Inspect the marked control with no reference exports")
     parser.add_argument("--require-timing", action="store_true", help="Require MIC stopwatch stamps on every synchronized solve")
     parser.add_argument("--interval-gate", action="store_true", help="Inspect the marked six-tick gated run with hold receipts")
-    parser.add_argument("--bounded", action="store_true", help="Require BoundedInterior with the direct factor on every solve")
+    parser.add_argument("--bounded", action="store_true", help="Require BoundedInterior (direct on B v4)")
+    parser.add_argument("--independent", action="store_true", help="Inspect the full BIndependent v5 VentCycle")
+    parser.add_argument("--save-sha256", help="Pinned BIndependent prepared-save SHA-256")
     parser.add_argument("--require-stages", action="store_true", help="Check 0111 worker timing and allocation receipts")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
                          timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate,
-                         bounded=args.bounded, require_stages=args.require_stages)
+                         bounded=args.bounded, require_stages=args.require_stages,
+                         independent=args.independent, save_sha256=args.save_sha256)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),
@@ -668,7 +720,8 @@ def main() -> int:
     numerical = report["numericalDisposition"]
     completed = (numerical == "NOT_RUN_TIMING_ONLY" and report.get("timingDisposition") == "VERIFIED"
                  if args.timing_only else numerical.startswith("PASS"))
-    return 0 if completed and report["physicalDisposition"] == "PASS_ORIGINAL_B06_SCREEN" else 1
+    physical = "DIAGNOSTIC_ONLY_B06_COMPARISON" if args.independent else "PASS_ORIGINAL_B06_SCREEN"
+    return 0 if completed and report["physicalDisposition"] == physical else 1
 
 
 if __name__ == "__main__":
