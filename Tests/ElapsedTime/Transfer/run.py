@@ -86,6 +86,19 @@ def main():
         for name in ("DuctNetwork.BoundedMigration.cs", "DuctNetwork.BoundedCheckpoint.cs", "BoundedDuctCycle.cs"):
             source = (AO / "Simulation" / name).read_text(encoding="utf-8-sig")
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
+        fence = (AO / "Simulation/AffineCycleFence.cs").read_text(encoding="utf-8-sig")
+        worker_status = extract(fence, "internal static void RequireSettledSuccess(", "// Completion is not consumption.")
+        (folder / "WorkerStatus.cs").write_text(
+            "using System; using System.Threading.Tasks;\n"
+            "namespace AtmosphereOverhaul.Simulation { static class AffineCycleFence {\n"
+            + worker_status + "}}\n", encoding="utf-8")
+        component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+        guards = extract(component, "private void RequireOrdinaryWorkersHealthy(",
+                         "private void RequireOrdinarySaveBoundary(")
+        (folder / "OrdinaryQueueGuards.cs").write_text(
+            "using System; using AtmosphereOverhaul.Simulation;\n"
+            "partial class BoundaryTransfer { sealed partial class OrdinaryQueueOwner {\n"
+            + guards + "}}\n", encoding="utf-8")
         (folder / "Legacy.cs").write_text(
             "using System; using System.Collections.Generic; using AtmosphereOverhaul.Simulation;\n" +
             stubs + "partial class BoundaryTransfer {\n" +

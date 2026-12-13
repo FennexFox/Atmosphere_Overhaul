@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using AtmosphereOverhaul.Simulation;
 
 partial class BoundaryTransfer
@@ -34,19 +35,20 @@ partial class BoundaryTransfer
         return (graph, cycle, SnapshotGasStep(graph));
     }
 
-    static void RejectQueueAction(Action action, string label, params DuctNetwork[] graphs)
+    static InvalidOperationException RejectQueueAction(Action action, string label, params DuctNetwork[] graphs)
     {
         var queues = graphs.Select(graph => graph.PendingGas.ToArray()).ToArray();
         var amounts = graphs.Select(graph => graph.GasAmountRef).ToArray();
-        bool rejected = false;
+        InvalidOperationException rejected = null;
         try { action(); }
-        catch (InvalidOperationException) { rejected = true; }
-        Need(rejected, label + " accepted");
+        catch (InvalidOperationException error) { rejected = error; }
+        Need(rejected != null, label + " accepted");
         for (int i = 0; i < graphs.Length; i++)
         {
             Need(graphs[i].PendingGas.SequenceEqual(queues[i]), label + " changed pending queue");
             Need(ReferenceEquals(graphs[i].GasAmountRef, amounts[i]), label + " changed gas amount reference");
         }
+        return rejected;
     }
 
     // Apply only the queue consumption and amount-reference write done by the gas mover.
@@ -73,7 +75,67 @@ partial class BoundaryTransfer
         CheckQueuePublicationRejections();
         CheckQueueAuthorizationRejections();
         CheckQueueCompletionRejections();
+        OrdinaryQueueOwner.CheckFaultBoundaries();
         Console.WriteLine("PASS bounded queue publication, exact owner and amount references, and single completion");
+    }
+
+    // run.py links the ordinary map's worker, quarantine, and save-entry guards.
+    // The harness supplies task handles, a clock, and the queue receiver boundary.
+    sealed partial class OrdinaryQueueOwner
+    {
+        Task simulationTask, patchSimulationTask = null;
+        Exception simulationException = null, patchSimulationException = null, ordinaryCycleFailure;
+        readonly GasWorker gasManager = new GasWorker();
+
+        sealed class GasWorker { public Task B07bPendingTask => null; }
+        sealed class Clock
+        {
+            internal bool Paused;
+            public void Pause() { Paused = true; }
+        }
+        static class Find { public static Clock TickManager; }
+        static class Log { public static void Error(string message) { } }
+
+        internal static void CheckFaultBoundaries()
+        {
+            foreach (bool drained in new[] { false, true })
+            {
+                string boundary = drained ? "after drain" : "after queue";
+                var failure = new InvalidOperationException(boundary);
+                var (graph, cycle, step) = QueueTrial();
+                var initialAmount = graph.GasAmountRef;
+                cycle.Enqueue(graph, step);
+                var owner = new OrdinaryQueueOwner {
+                    simulationTask = drained ? Task.CompletedTask : Task.FromException(failure)
+                };
+                Find.TickManager = new Clock();
+
+                void Collect()
+                {
+                    owner.RequireOrdinaryWorkersHealthy();
+                    cycle.RequireQueued(graph, graph, true);
+                    DrainQueue(graph, step);
+                    cycle.Complete(graph, graph);
+                }
+
+                if (drained) Collect();
+                else Need(ReferenceEquals(RejectQueueAction(Collect, boundary, graph), failure),
+                          "worker failure blocked collection before touching the queue");
+
+                owner.LatchOrdinaryCycleFailure(failure);
+                // An absent worker cannot bypass quarantine or replace its cause.
+                owner.simulationTask = null;
+                owner.LatchOrdinaryCycleFailure(new InvalidOperationException("later failure"));
+                Need(Find.TickManager.Paused && ReferenceEquals(
+                    RejectQueueAction(Collect, boundary + " retry", graph).InnerException, failure)
+                    && ReferenceEquals(RejectQueueAction(owner.RequireOrdinarySaveEntry, boundary + " save", graph)
+                        .InnerException, failure), "ordinary fault retained and paused " + boundary);
+                Need(drained ? graph.PendingGas.Count == 0 && ReferenceEquals(graph.GasAmountRef, step.Amount)
+                    : ReferenceEquals(graph.PendingGas.Single(), step) && ReferenceEquals(graph.GasAmountRef, initialAmount),
+                    "exact queue and amount disposition " + boundary);
+            }
+            Console.WriteLine("PASS ordinary fault guards retain a queued batch and preserve a single completed drain");
+        }
     }
 
     static void CheckQueuePublicationRejections()
