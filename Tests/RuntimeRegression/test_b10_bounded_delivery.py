@@ -1,9 +1,10 @@
 import unittest
 from copy import deepcopy
+import math
 
 from audit_b10_bounded_delivery import (
-    CAP, HOLD, PORT_CELLS, SPECIES, accepted_delivery, audit_drain, check_continuity, check_seed, join_cycle,
-    by_cycle, ordered, check_release,
+    CAP, FAN_NODE, HOLD, PORT_CELLS, SPECIES, SPLIT_NODE, accepted_delivery, audit_drain, check_continuity,
+    check_seed, check_split_graph, check_split_transition, join_cycle, by_cycle, ordered, check_release,
 )
 
 
@@ -40,7 +41,96 @@ def example(receiver=0, receiver_port=1, old_outside_carry=0):
     return cycle, ports, nodes, chains
 
 
+def split_fixture(ordinal):
+    def graph(separated, before):
+        left, right = (1, 0) if separated else (0, 1)
+        lower = 2 if separated else left
+        keys = (left, right, lower, lower)
+        cells = {(p, 2): k for p, k in zip(PORT_CELLS, keys, strict=True)}
+        cells.update({(2353, 0): left, FAN_NODE: -1})
+        cells.update({(c, 0): lower if c < 4005 else left for c in range(4000, 4035)})
+        if not separated:
+            cells[SPLIT_NODE] = left
+        nodes = []
+        for (cell, layer), key in (reversed(list(cells.items())) if before else cells.items()):
+            concentration = 0. if before and (cell, layer) == SPLIT_NODE else ((cell % 7) + 1) / 4
+            nodes.append(dict(cell=cell, layer=layer, key=key, chain=0 if (cell, layer) == FAN_NODE else -1,
+                              amountAfter=.5, amountBefore=.5, concentrationBefore=concentration,
+                              concentrationAfter=concentration))
+        ports = [dict(port=g, id=20+g, cell=c, component=int(separated and g >= 2), key=k, open=1,
+                      takeCarryBefore=.1*g, takeCarryAfter=.1*g,
+                      giveCarryBefore=1.5 if g == 1 else .1*g, giveCarryAfter=1.5 if g == 1 else .1*g)
+                 for g, (c, k) in enumerate(zip(PORT_CELLS, keys, strict=True))]
+        chain = [dict(chain=0, startKey=left, endKey=right, q=.01 if before else -.05)]
+        return ports, nodes, chain
+
+    removing = ordinal == 11
+    old_ports, old_nodes, old_chain = graph(not removing, False)
+    ports, nodes, chain = graph(removing, True)
+    previous = dict(cycle=ordinal-1, syncTick=ordinal*6-1,
+                    nodeMassAfter=math.fsum(n["amountAfter"]*n["concentrationAfter"] for n in old_nodes))
+    cycle = dict(cycle=ordinal, hadAmountRef=1, launchTick=ordinal*6, syncTick=ordinal*6+1,
+                 nodeMassBefore=math.fsum(n["amountBefore"]*n["concentrationBefore"] for n in nodes))
+    removed = next((n for n in old_nodes if (n["cell"], n["layer"]) == SPLIT_NODE), None)
+    mass = removed["amountAfter"]*removed["concentrationAfter"] if removed else 0
+    migration = dict(completed=ordinal-1, action="removed" if removing else "added",
+                     cell=SPLIT_NODE[0], layer=SPLIT_NODE[1], survivingNodes=41, survivingChains=1,
+                     state=dict(amount=.5, amountReference=.5), speciesMass={SPECIES: mass})
+    return (cycle, ports, nodes, previous, old_ports, old_nodes, migration), (chain, old_chain)
+
+
 class BoundedDeliveryAudit(unittest.TestCase):
+    def test_r08_split_and_rejoin_compare_cells_through_reindex_and_reset(self):
+        for ordinal in (11, 31):
+            with self.subTest(cycle=ordinal):
+                data, (chain, old_chain) = split_fixture(ordinal)
+                cycle, ports, nodes, previous, old_ports, old_nodes, migration = data
+                check_split_graph(ordinal - 1, old_ports, old_nodes, old_chain)
+                check_split_graph(ordinal, ports, nodes, chain)
+                report = check_split_transition(*data)
+                self.assertEqual(report["originalCellCarries"][2355]["give"], 1.5)
+                self.assertEqual(report["survivingNodes"], 41)
+                self.assertEqual(report["changedNode"]["amountWeightedDiagnosticDelta"],
+                                 -migration["speciesMass"][SPECIES] if ordinal == 11 else 0)
+
+    def test_r08_split_rejects_carry_loss_and_survivor_or_graph_mutation(self):
+        data, (chain, _) = split_fixture(11)
+        for part, index, field, value, error in (
+            (1, 1, "giveCarryBefore", 0, "original-cell take/give carry"),
+            (1, 1, "takeCarryBefore", .05, "original-cell take/give carry"),
+            (1, 1, "id", 999, "original-cell take/give carry"),
+            (2, 0, "amountBefore", .51, "survivor amount references"),
+            (2, 0, "concentrationBefore", 2., "tracer concentrations"),
+            (2, 0, "cell", 5000, "exact split/rejoin graph edit"),
+            (0, None, "nodeMassBefore", 999, "weighted node inventory reset"),
+            (0, None, "hadAmountRef", 0, "amount reference"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                edited = deepcopy(data)
+                target = edited[part] if index is None else edited[part][index]
+                target[field] = value
+                check_split_transition(*edited)
+        with self.assertRaisesRegex(ValueError, "fan chain attachment"):
+            check_split_graph(11, data[1], data[2], [dict(chain[0], endKey=2)])
+        edit = deepcopy(data)
+        for row in edit[1]:
+            row["giveCarryBefore"] = 0
+        for row in edit[4]:
+            row["giveCarryAfter"] = 0
+        with self.assertRaisesRegex(ValueError, "nonzero original-cell give carry"):
+            check_split_transition(*edit)
+
+    def test_r08_reset_receipt_must_match_removed_mass_and_fresh_insert(self):
+        removal, _ = split_fixture(11)
+        removal[-1]["speciesMass"][SPECIES] *= 2
+        with self.assertRaisesRegex(ValueError, "removed inventory"):
+            check_split_transition(*removal)
+        rejoin, _ = split_fixture(31)
+        node = next(n for n in rejoin[2] if (n["cell"], n["layer"]) == SPLIT_NODE)
+        node["concentrationBefore"] = .5
+        with self.assertRaisesRegex(ValueError, "no tracer"):
+            check_split_transition(*rejoin)
+
     def test_release_at_original_cell(self):
         cycle = dict(cycle=40, syncTick=430, mapId=2, species=SPECIES, mapAfter=350)
         debt = 4.504956842734019

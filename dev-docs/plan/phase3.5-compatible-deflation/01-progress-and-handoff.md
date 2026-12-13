@@ -1,13 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0142 exclusive split ownership**
+**2026-12-14 · Phase B open · B10-0142 split ownership verified**
 
 ## Current decision
 
-**Can a settled bounded split keep nonzero debt at the original cells?**
-[265](phase-b-dynamic-topology/265-b10-split-delivery.md) quarantines
-a staged copy until the post-command registry check and retires the
-previous owner. The ordinary timing HOLD and owner decision remain open.
+**Can the independent layout retain a settled graph and resume ordinary service?**
+[265](phase-b-dynamic-topology/265-b10-split-delivery.md) verifies
+nonzero delivery ownership across both B v4 duct edits. [262](phase-b-dynamic-topology/262-b10-first-restored-step.md)
+covered one B v4 step after load. The branched independent layout still
+lacks pause, save and reload evidence. Actual scheduling and storage
+policy decisions remain with the owner.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +27,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Execute 265 once. Verify the original cells, both transitions,
-   queue and gas readbacks before attributing any payment. Preserve
-   all historical physical flags and first failed receipts.
+3. Check the independent hardware, command persistence and restore
+   path before combining the existing isolated checkpoint and 253.
+   Require the same DLL for both clients. No altered commands on load,
+   new save policy or automatic repeat.
 
 ## Gate snapshot
 

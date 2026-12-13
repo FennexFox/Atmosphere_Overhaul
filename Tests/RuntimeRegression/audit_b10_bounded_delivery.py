@@ -14,13 +14,17 @@ from inspect_b09_tracer_control import SPECIES, close
 from inspect_b10_accounting import need
 from inspect_b10_cycle_fault import obj
 from inspect_b10_immediate_powered import PORTS, expected_open, validate_request
+from inspect_b10_immediate_r08 import SPLIT_X, SPLIT_Z, inspect as inspect_r08
 
 
 MODE = "R07Bridge"
+SPLIT_MODE = "R08Bridge"
 ROUNDS = range(1, 41)
 CAP = 255
 HOLD = 1e-6
 PORT_CELLS = tuple(PORTS.values())
+SPLIT_NODE = (SPLIT_Z * 250 + SPLIT_X, 0)
+FAN_NODE = (2354, 2)
 CYCLES = ("cycle,launchTick,syncTick,mapId,species,dt,substeps,advected,hadAmountRef,"
           "seedInside,seedOutside,mapBeforeSeed,mapBefore,mapAfter,bathroomBefore,bathroomAfter,"
           "nodeMassBefore,nodeMassAfter")
@@ -223,7 +227,7 @@ def audit_drain(cycle, ports, nodes, chains):
                 nodeAmountWeightedDiagnosticDelta=cycle["nodeMassAfter"] - cycle["nodeMassBefore"])
 
 
-def join_cycle(run, cycle, ports, sample, clock, flows):
+def join_cycle(run, cycle, ports, sample, clock, flows, *, split=False):
     ordinal = cycle["cycle"]
     need(cycle["species"] == SPECIES and cycle["mapId"] == run["mapId"]
          and cycle["cycle"] == sample["cycle"] == sample["generation"] == clock["cycle"]
@@ -239,12 +243,14 @@ def join_cycle(run, cycle, ports, sample, clock, flows):
     by_port = {row["port"]: row for row in flows}
     need(set(by_port) == set(PORTS) and len({row["id"] for row in ports}) == len(PORTS),
          "unique port entity and synchronized receipts")
-    opened = expected_open("R07", ordinal)
+    opened = [1]*4 if split else expected_open("R07", ordinal)
+    components = [0, 0, 1, 1] if split and 11 <= ordinal <= 30 else [0]*4
+    need(not split or sample.get("components") == components, "split sample component ownership")
     for index, (label, port) in enumerate(zip(PORTS, ports, strict=True)):
         observed = sample["ports"][index]
         flow = by_port[label]
         need(port["cell"] == PORTS[label] == observed["cell"] == flow["z"]*250 + flow["x"]
-             and port["open"] == opened[index] and port["component"] == 0 and port["id"] > 0
+             and port["open"] == opened[index] and port["component"] == components[index] and port["id"] > 0
              and flow["gameTick"] == cycle["syncTick"]
              and port["q"] == observed["exactQ"] == observed["recordedQ"]
              == sample["queuedQ"][index] == flow["standardVolumeFlow"],
@@ -282,10 +288,82 @@ def check_continuity(cycle, ports, nodes, chains, previous_ports, previous_nodes
              "stable node identity and concentration/amount continuity")
 
 
-def accepted_delivery(records):
+def split_node_layout(nodes):
+    layout = {(row["cell"], row["layer"]): row for row in nodes}
+    need(len(layout) == len(nodes) and all(0 <= cell < 250**2 and layer in (0, 2) for cell, layer in layout),
+         "split layered node identities")
+    return layout
+
+
+def check_split_graph(ordinal, ports, nodes, chains):
+    separated = 11 <= ordinal <= 30
+    layout = split_node_layout(nodes)
+    keys = [p["key"] for p in ports]
+    need(len(nodes) == 42 - separated and (SPLIT_NODE in layout) != separated
+         and len(chains) == 1 and chains[0]["chain"] == 0
+         and keys[0] != keys[1] and keys[2] == keys[3]
+         and ((keys[2] not in keys[:2]) if separated else keys[2] == keys[0])
+         and {n["key"] for n in nodes if n["key"] >= 0} == set(keys), "split component and chain graph")
+    for row in (*ports, {"cell": FAN_NODE[0], "key": -1}):
+        node = layout.get((row["cell"], 2))
+        need(node is not None and node["key"] == row["key"], "split device node attachment")
+    # The east-facing fan chain survives the edit with the same end cells.
+    left = layout.get((FAN_NODE[0] - 1, 0))
+    need(left is not None and left["key"] == keys[0] == chains[0]["startKey"]
+         and chains[0]["endKey"] == keys[1] and layout[FAN_NODE]["chain"] == 0,
+         "split directed fan chain attachment")
+
+
+def check_split_transition(cycle, ports, nodes, previous_cycle, previous_ports, previous_nodes, migration):
+    ordinal = cycle["cycle"]
+    removing = ordinal == 11
+    need(ordinal in (11, 31) and previous_cycle["cycle"] == migration["completed"] == ordinal - 1
+         and migration["action"] == ("removed" if removing else "added")
+         and (migration["cell"], migration["layer"]) == SPLIT_NODE
+         and cycle["hadAmountRef"] == 1, "split transition clock and amount reference")
+    previous, current = split_node_layout(previous_nodes), split_node_layout(nodes)
+    removed, inserted = previous.keys() - current.keys(), current.keys() - previous.keys()
+    need((removed, inserted) == ({SPLIT_NODE}, set()) if removing else
+         (removed, inserted) == (set(), {SPLIT_NODE}), "exact split/rejoin graph edit")
+    survivors = previous.keys() & current.keys()
+    need(len(survivors) == migration["survivingNodes"] == 41 and migration["survivingChains"] == 1
+         and all(current[key]["amountBefore"] == previous[key]["amountAfter"]
+                 and current[key]["concentrationBefore"] == previous[key]["concentrationAfter"] for key in survivors),
+         "split survivor amount references and tracer concentrations")
+    carry = {}
+    for row, prior in zip(ports, previous_ports, strict=True):
+        need(row["port"] == prior["port"] and row["id"] == prior["id"] and row["cell"] == prior["cell"]
+             and row["takeCarryBefore"] == prior["takeCarryAfter"]
+             and row["giveCarryBefore"] == prior["giveCarryAfter"], "split original-cell take/give carry continuity")
+        carry[row["cell"]] = dict(id=row["id"], take=row["takeCarryBefore"], give=row["giveCarryBefore"])
+    need(any(row["give"] > 0 for row in carry.values()), "split needs nonzero original-cell give carry at each edit")
+    staged = migration["state"]
+    species_mass = migration["speciesMass"].get(SPECIES, 0.)
+    if removing:
+        item = previous[SPLIT_NODE]
+        amount, concentration = item["amountAfter"], item["concentrationAfter"]
+        need(staged["amount"] == staged["amountReference"] == amount and species_mass == amount*concentration,
+             "split removed inventory matches previous synchronized drain")
+        reset = -species_mass
+    else:
+        item = current[SPLIT_NODE]
+        amount, concentration = item["amountBefore"], item["concentrationBefore"]
+        need(staged["amount"] == staged["amountReference"] == amount == .5 and concentration == species_mass == 0,
+             "split inserted node fresh amount reference and no tracer")
+        reset = 0.
+    need(close(cycle["nodeMassBefore"], previous_cycle["nodeMassAfter"] + reset), "split weighted node inventory reset")
+    return dict(cycle=ordinal, priorSyncTick=previous_cycle["syncTick"], launchTick=cycle["launchTick"],
+                firstSyncTick=cycle["syncTick"], action=migration["action"], cell=SPLIT_NODE[0], layer=SPLIT_NODE[1],
+                survivingNodes=len(survivors), survivingChains=migration["survivingChains"], originalCellCarries=carry,
+                changedNode=dict(amountReference=amount, concentration=concentration,
+                                 amountWeightedDiagnosticDelta=reset))
+
+
+def accepted_delivery(records, *, split=False):
     taken = sum(sum(row["actualTake"]) for row in records)
     given = sum(sum(row["actualGive"]) for row in records)
-    disposition = ("PASS_SELECTED_R07_BRIDGE_DELIVERY" if taken > 0 and given > 0
+    disposition = (("PASS_SELECTED_R08_BRIDGE_DELIVERY" if split else "PASS_SELECTED_R07_BRIDGE_DELIVERY")
+                   if taken > 0 and given > 0
                    else "HOLD_NO_ACTUAL_TAKE_OR_GIVE")
     return dict(disposition=disposition, acceptedTake=taken, acceptedGive=given)
 
@@ -310,13 +388,22 @@ def check_release(row, cycle, port):
                 mapAfter=cycle["mapAfter"]-5+paid, repeatedPayment=0)
 
 
-def audit(root):
+def audit(root, *, split=False):
     result = root/"result"
     launch, run, trace = (obj(path) for path in
                           (root/"launcher.json", result/"run.json", result/"evidence.json"))
     mode = launch.get("b10Delivery")
-    need(mode == run.get("b10Delivery") and mode in (MODE, "R07Release"), "explicit R07Bridge request")
-    validate_request(root, launch, run, trace, "R07", bounded=True)
+    need(mode == run.get("b10Delivery") and mode in ((SPLIT_MODE,) if split else (MODE, "R07Release")),
+         "explicit R08Bridge split request" if split else "explicit R07Bridge request")
+    if split:
+        need(not any(row.get("b10Save") or row.get("b10Resume") for row in (launch, run)),
+             "R08Bridge excludes checkpoint and resume")
+        topology = inspect_r08(root, bounded=True)
+        need(topology["completed"] == 40 and topology["prefixReferencePass"], "R08Bridge selected R08 reference gate")
+        migrations = {row["completed"]+1: row for row in topology["migrationStages"]}
+        need(set(migrations) == {11, 31}, "R08Bridge both migration receipts")
+    else:
+        validate_request(root, launch, run, trace, "R07", bounded=True)
 
     cycles = read_rows(result/"b10-delivery-cycles.csv", CYCLES,
         "cycle launchTick syncTick mapId substeps advected hadAmountRef seedInside seedOutside "
@@ -335,23 +422,29 @@ def audit(root):
          "initial synchronized port rows")
     flows = by_cycle([row for row in flow_rows if row["cycle"] != 0])
 
-    records = []
+    records, split_events = [], []
     for cycle, sample, clock in zip(cycles, trace["samples"], clocks, strict=True):
         ordinal = cycle["cycle"]
         p = ordered(ports[ordinal], "port", len(PORTS))
-        n = ordered(nodes[ordinal], "node", 42)
-        c = ordered(chains[ordinal], "chain", len(chains[1]))
+        n = ordered(nodes[ordinal], "node", 41 if split and 11 <= ordinal <= 30 else 42)
+        c = ordered(chains[ordinal], "chain", 1 if split else len(chains[1]))
         need(len({(row["cell"], row["layer"]) for row in n}) == len(n), "unique layered duct nodes")
-        join_cycle(run, cycle, p, sample, clock, flows[ordinal])
+        join_cycle(run, cycle, p, sample, clock, flows[ordinal], split=split)
+        if split:
+            check_split_graph(ordinal, p, n, c)
         check_seed(cycle, p, n)
         if not cycle["hadAmountRef"]:
             need(all(row["amountBefore"] == row["amountAfter"] for row in n),
                  "initial step amount used for empty node reference")
         if records:
-            previous_sync = cycles[ordinal-2]["syncTick"]
-            need(previous_sync <= cycle["launchTick"]
-                 and cycle["launchTick"] > cycles[ordinal-2]["launchTick"], "drains overlap or launch replayed")
-            check_continuity(cycle, p, n, c, prior_ports, prior_nodes, prior_chains)
+            previous = cycles[ordinal-2]
+            need(previous["syncTick"] <= cycle["launchTick"]
+                 and cycle["launchTick"] > previous["launchTick"], "drains overlap or launch replayed")
+            if split and ordinal in migrations:
+                split_events.append(check_split_transition(cycle, p, n, previous, prior_ports, prior_nodes,
+                                                           migrations[ordinal]))
+            else:
+                check_continuity(cycle, p, n, c, prior_ports, prior_nodes, prior_chains)
         records.append(audit_drain(cycle, p, n, c))
         prior_ports, prior_nodes, prior_chains = p, n, c
 
@@ -364,7 +457,7 @@ def audit(root):
         release = check_release(rows[0], cycles[-1], prior_ports[1])
     else:
         need(not release_path.exists(), "unexpected final receiver release")
-    return dict(**accepted_delivery(records),
+    report = dict(**accepted_delivery(records, split=split),
                 runId=root.name, assemblyMvid=launch["assemblyMvid"], assemblySha256=launch["assemblySha256"],
                 baseSaveSha256=launch["baseSaveSha256"], species=SPECIES, cycles=len(records),
                 portReceipts=len(records)*len(PORTS),
@@ -379,6 +472,12 @@ def audit(root):
                 postDrainRelease=release, finalDeliveryDebtDischarge="UNVERIFIED",
                 betweenDrainSourceAccounting="UNVERIFIED", physicalApproval=False,
                 perCycle=records)
+    if split:
+        report.update(splitContinuityDisposition="PASS_SELECTED_R08_SPLIT_REJOIN_CONTINUITY", splitTransitions=split_events,
+                      splitEvidenceScope="AO_BlindSmoke drain concentrations, amount references, original-cell carries and resets",
+                      r08PhysicalScreenPass=topology["physicalScreenPass"],
+                      r08OriginalPressureScreen=topology["originalPressureScreen"])
+    return report
 
 
 def checkpoint(root, report, restore):
@@ -425,8 +524,10 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--restore", type=Path)
+    parser.add_argument("--split", action="store_true", help="Require the R08Bridge split/rejoin transport arm")
     args = parser.parse_args()
-    report = audit(args.root)
+    need(not (args.split and args.restore), "R08Bridge excludes restore")
+    report = audit(args.root, split=args.split)
     if args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture":
         checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)

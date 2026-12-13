@@ -29,6 +29,9 @@ namespace AtmosphereOverhaul.RimWorld
                 "unexpected split owner or fan");
             ValidateFixtureTopology();
             CheckSplitRegistry(old);
+            if (b10DeliveryMode == "R08Bridge")
+                B07bNeed(old.GasGiveCarry.TryGetValue(BoundedDelivery.Species, out var owed) &&
+                    owed.Any(v => v > 0), "split requires nonzero tracer debt before the edit");
             int cell = FixtureIndex(autoFixture.SplitDuct);
             var cells = new List<int>(old.NodeCell);
             var layers = new List<byte>(old.NodeLayer);
