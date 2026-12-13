@@ -31,7 +31,7 @@ def main():
     parts = ["using System; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
              "void DrainMoisture() { lock (incomingDeltasLock) {" + moist + "} }"]
-    for sig in ("internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
+    for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
                 "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
                 "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
@@ -52,7 +52,12 @@ def main():
   </PropertyGroup>
 </Project>""")
         (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs"):
+        codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")
+        (folder / "Codec.cs").write_text(
+            codec[codec.index("using System;"):codec.index("using Verse;")] +
+            "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
+            encoding="utf-8")
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
 

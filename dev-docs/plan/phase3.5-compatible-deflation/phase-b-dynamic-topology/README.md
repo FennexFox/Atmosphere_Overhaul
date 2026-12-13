@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can pending inputs survive a partial window? | [271](271-b10-partial-inputs.md) | All five managed offsets and a rate change matched two uninterrupted drains. |
 | Can an installed nozzle bypass preflight at zero power? | [270](270-b10-special-preflight.md) | Map-local registration and post-callback owner checks. Detached controls. |
 | Can a failed map cycle retain the exact queue or accepted writes? | [269](269-b10-map-containment.md) | Queue retained and accepted writes preserved through one quarantined reentry. No recovery credit. |
 | Does bounded R14-C reach transport within the amended limits? | [268](268-b10-bounded-r14.md) | Both isolated steps passed through queue, wind and synchronization. Override retired. |

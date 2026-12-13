@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0152 installed boundary checks**
+**2026-12-14 · Phase B open · B10-0153 detached input windows**
 
 ## Current decision
 
-**Can a paused partial interval retain accepted inputs without resubmission?**
-[270](phase-b-dynamic-topology/270-b10-special-preflight.md) guards
-the bounded map before source drains. Check the missing span from
-[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) against
-the source registry and pending inputs. Adoption is reserved.
+**Can the paused map preserve an actual partial launch interval?**
+[271](phase-b-dynamic-topology/271-b10-partial-inputs.md) verified
+the detached codec. Test a source accepted after the last launch
+with existing real gas debt and a verified ordinary restart.
+No change to the reserved scheduling or save policies.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Compare five paused offsets against uninterrupted six-tick
-   delivery with actual source methods. Include a changed rate and
-   malformed restore tests. Preserve timing and checkpoint controls.
-   No new game authorization implied by these tests.
+3. Pin the ordinary terminal worker at launch plus one. Require
+   one producer-free collection, no missed boundary within the cut
+   and next launch exactly six ticks after the prior one. Validate
+   ownership, Scribe identity and actual accepted inputs before
+   considering any broader use. Register the isolated budget first.
 
 ## Gate snapshot
 

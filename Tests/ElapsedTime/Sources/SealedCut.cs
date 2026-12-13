@@ -46,12 +46,12 @@ partial class Cases
         }
     }
 
-    bool Seal(int tick, Action betweenDrains = null)
+    bool Seal(int tick, Action betweenDrains = null, int interval = 12)
     {
         lock (continuousSourcesLock)
         lock (incomingDeltasLock)
         {
-            if (tick != committedTick + 12 || !Ready(tick, false)) return false;
+            if (tick != committedTick + interval || !Ready(tick, false)) return false;
             sealedTick = tick;
             Find.TickManager.TicksGame = tick;
             Array.Clear(pendingTemperatureDeltas);

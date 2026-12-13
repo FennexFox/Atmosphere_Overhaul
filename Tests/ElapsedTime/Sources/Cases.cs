@@ -119,10 +119,11 @@ partial class Cases
         new Cases().CheckCut();
         new Cases().Run();
         new Cases().CheckSealedCut();
+        CheckPartialWindows();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }
-    class Clock { public int TicksGame; }
+    class Clock { public int TicksGame; public bool Paused; }
     class NoPatch
     {
         public bool OwnsCore(int i) => false;
@@ -148,6 +149,7 @@ partial class Cases
 
 public class Thing
 {
+    public int thingIDNumber;
     public object Map;
     public bool Destroyed, Spawned = true;
     public (int x, int z) Position;

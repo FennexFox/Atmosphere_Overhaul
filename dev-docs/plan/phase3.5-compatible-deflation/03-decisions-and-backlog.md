@@ -128,6 +128,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [270](phase-b-dynamic-topology/270-b10-special-preflight.md) closes a dormant nozzle admission gap under 0085. Keep ordinary inactive dispatch, unsupported boundaries and the historical special controls distinct.
 
+[271](phase-b-dynamic-topology/271-b10-partial-inputs.md) tests pending heat, moisture and continuous cursors in the isolated prototype only. No save policy adoption.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
