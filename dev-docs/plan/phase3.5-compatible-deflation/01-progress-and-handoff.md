@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0195 external timing**
+**2026-12-14 · Phase B open · B10-0196 cold row participation**
 
 ## Current decision
 
-**Can the cold nonpressure work fit ordinary service without a hold?**
-[0194 and 0195](phase-b-dynamic-topology/299-b10-packed-scratch.md)
-missed 14 and 13 slots. Even with internal timing off, the first five
-workers spent over 150 ms each outside pressure alone.
+**Can first-use work on a detached engine reduce cold service misses?**
+[0196](phase-b-dynamic-topology/300-b10-cold-rows.md) found substantial
+parallelism even on the slowest rows. [0195](phase-b-dynamic-topology/299-b10-packed-scratch.md)
+missed 13 slots with solver clocks removed. No global pool adjustment.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
 keeps holds as controls and authorizes only necessary save changes.
 
@@ -27,11 +27,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the actual backend and first-use costs of the provisional
-   steps. Use a matched offline field control before a Native trial.
-   Respect the [248](phase-b-dynamic-topology/248-b10-early-rows.md)
-   parity stop. Preserve cold and recurring service separately, all-map
-   publication before feedback or exit and both unheld layouts.
+3. Check detached provisional initialization for shared state and
+   parallel safety. Measure its full cost and field parity offline before
+   considering an isolated game trial. Keep [248](phase-b-dynamic-topology/248-b10-early-rows.md)
+   retired. Preserve both unheld layouts, cold and recurring service,
+   all-map publication before feedback or exit and the single-build review.
 
 ## Gate snapshot
 
@@ -68,7 +68,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194 and 0195 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+0194 through 0196 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

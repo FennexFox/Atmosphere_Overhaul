@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Why do early workers miss ordinary service? | [300](300-b10-cold-rows.md) | [299](299-b10-packed-scratch.md) separates external timing from diagnostic stages. Many threads already participate. |
 | Can a private packed evaluator remove repeated live checks from scratch work? | [299](299-b10-packed-scratch.md) | Six guarded live updates and a full Native terminal evaluation remain. |
 | Can a pending pair retain exact mask identity without dense delta arrays? | [298](298-b10-compact-interval.md) | Both formats, five offsets, detached receipts. |
 | Can an active replacement coexist with an original-cell payment? | [297](297-b10-replacement-owner.md) | 42 nodes and one chain retained. Three paid once beside a fresh grille. Terminal only. |
