@@ -1,11 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0190 settled replacement**
+**2026-12-14 · Phase B open · B10-0190 reviewed, timing and persistence reserved**
 
 ## Current decision
 
-**Can one settled R07 replacement preserve surviving state and service old obligations once at their original cells?**
-[297](phase-b-dynamic-topology/297-b10-replacement-owner.md) follows the detached removal in 288.
+**Which timing and save contract may the integrated B candidate actually use?**
+Owner decision under 0099. Recommend Normal deadline service and optional same-version history, original-cell ledger, clock and pending-input persistence. Preserve ordinary pressure precision, no speed cap and no downgrade promise. No adoption yet.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -23,7 +23,13 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow the single-client 297 budget after linked checks and review. Stop at the terminal receipt, or on first failure. No post-edit solve or save.
+3. Apply any later owner answer to its own scope. If authorized, separate
+   service from the regression clock, preserve due and partial intervals
+   across load, and require successful publication on every map before
+   save feedback or exit. Test failures without real exits. Budget fresh
+   ordinary tests of both layouts on the resulting single candidate
+   before independent closure review. Do not repeat the held pilot to
+   infer ordinary playability.
 
 ## Gate snapshot
 
@@ -38,16 +44,29 @@ All numbers below link to bounded evidence, not general admission.
 | Powered | [240](phase-b-dynamic-topology/240-b10-bounded-powered.md), [280](phase-b-dynamic-topology/280-b10-map-door.md), [284](phase-b-dynamic-topology/284-b10-inflight-grille.md), [289](phase-b-dynamic-topology/289-b10-inside-command.md) and [276](phase-b-dynamic-topology/276-b10-electrical.md) cover selected fan, door, in-flight grille and electrical edits. [245](phase-b-dynamic-topology/245-b10-bounded-split.md) and [265](phase-b-dynamic-topology/265-b10-split-delivery.md) split and rejoin with surviving ports. Preserve [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) physical FAIL and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) execution HOLD. [264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) separates ordinary FanLong thermal HOLD from the held result. |
 | Other regions and boundaries | [250](phase-b-dynamic-topology/250-b10-inactive-branch.md) inactive R09, [258](phase-b-dynamic-topology/258-b10-bounded-r10.md) R10, [270](phase-b-dynamic-topology/270-b10-special-preflight.md) special exclusion including zero request. Retain [212](phase-b-dynamic-topology/212-b10-jet-exterior.md) Jet HOLD, historical negative controls and applicable special regressions. [292](phase-b-dynamic-topology/292-b10-independent-forcing.md) explains selected pressure drift. [293](phase-b-dynamic-topology/293-b10-branch-delivery.md) and [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) reconcile actual branch receipts. Broader physical model accounting belongs to D. |
 | Ordinary use | [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) compares elapsed Legacy and bounded vent. [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) pairs held vent and independent branch on one DLL. No growing open reversal there. Unheld missed deadlines and [256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) fast-speed costs remain. [Goals](phase-b-dynamic-topology/199-b10-speed-goals.md) provisional. No policy adoption. |
-| Ownership and failure | [283](phase-b-dynamic-topology/283-b10-settled-issuer.md) settled issuer, [275](phase-b-dynamic-topology/275-b10-support-preflight.md) support limits, [269](phase-b-dynamic-topology/269-b10-map-containment.md) containment, [290](phase-b-dynamic-topology/290-b10-drain-journal.md) drain journal. Keep [whole-cycle recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) separate. No retry on mutation. [227](phase-b-dynamic-topology/227-b10-reset-accounting.md) and [228](phase-b-dynamic-topology/228-b10-delivery-save.md) require survivor and original-cell accounting. [288](phase-b-dynamic-topology/288-b10-retired-grille.md) removed the actual grille without a successor. |
+| Ownership and failure | [283](phase-b-dynamic-topology/283-b10-settled-issuer.md) settled issuer, [275](phase-b-dynamic-topology/275-b10-support-preflight.md) support limits, [269](phase-b-dynamic-topology/269-b10-map-containment.md) containment, [290](phase-b-dynamic-topology/290-b10-drain-journal.md) drain journal. Keep [whole-cycle recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) separate. No retry on mutation. [227](phase-b-dynamic-topology/227-b10-reset-accounting.md) and [228](phase-b-dynamic-topology/228-b10-delivery-save.md) require survivor and original-cell accounting. [288](phase-b-dynamic-topology/288-b10-retired-grille.md) removed the actual grille. [295](phase-b-dynamic-topology/295-b10-receiver-preflight.md) rejects invalid active ports before source consumption. [297](phase-b-dynamic-topology/297-b10-replacement-owner.md) verified settled replacement and one payment with a live successor. |
 | Saves | [279](phase-b-dynamic-topology/279-b10-queued-save.md) single staged publication with synthetic exit, [286](phase-b-dynamic-topology/286-b10-restored-owners.md) partial inputs on B v4, [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) exact paused balances on independent v5. Cross-load timing, general in-flight saves, all-map success before exit and compatibility remain open. |
 
 ## Open work by dependency
 
-Close pre-consumption receiver eligibility and settled replacement ownership
-before admitting new powered edits. Audit remaining numerical, source,
-transport, recovery and ordinary-play obligations against one candidate.
-Timing and save changes remain isolated prototypes under 0099 pending owner
-decisions. No release or activation. D NOT RUN and Phase 4 BLOCKED.
+The independent review and root audit leave B open. [264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md)
+missed 53 slots with 2,418 source ticks versus 2,100 represented.
+Its 16.855 °C minimum failed the original thermal screen. A held
+control covered all ticks at 55.13 TPS and reached 17.152 °C. The
+unheld FAIL and physical HOLD stand. In 294, one held DLL served
+both layouts, then ordinary reload represented six of twelve ticks.
+The paused restore and synthetic exit controls cannot qualify stock
+manual, automatic or permadeath save success and all-map disposal.
+
+66ef7ae includes the later receiver check, factor bound and settled
+replacement. Only R07Replace ran in that DLL. Do not promote 294's
+pair to its evidence. The 47 matched replays in 296 establish
+numerical agreement only. OptInSettledMap uses live commands and
+hardware. B07bPendingTask reads the real gas handle. The held clock,
+checkpoint writer and terminal edit driver still depend on isolated
+test controls. They are unsuitable as ordinary policy. No post-edit
+step, general save, production activation or recovery credit.
+No new launch budget. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

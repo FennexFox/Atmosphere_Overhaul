@@ -48,3 +48,33 @@ incompatible requests. Independent review added checks before and
 after removal to prevent wiping a co-located occupant. Require the
 same packed word after registration. Bounded Release and focused
 inspectors passed before launch.
+
+## One launch spent
+
+66ef7ae Release, MVID b06a38e2-a22e-4fe0-af41-cd25dc906da5, SHA256
+A692157BCA1154AB10287FF0F35DADC85D9A6FCFEBBBB900590117119760C44F.
+Root `20261214_070431_173_1fb51039b51e45eea495379382a5c494`.
+Run inspect_b10_immediate_powered.py ROOT R07 --bounded and
+audit_b10_bounded_delivery.py ROOT. Independently reviewed raw receipts.
+
+- 40 FullFan updates, each one direct factor, 24 pairs, seven windows,
+  six callbacks, zero MIC steps. Six references within .002505 Pa
+  and .00001398 Q, 160 port joins. Peak 388.206 Pa, 1.275 Q,
+  .05229 m/s, 19.415–21.161 °C. Tracer diagnostics only. 426 source
+  versus 240 represented ticks, 33/73 slots missed, 56.49 TPS from
+  launch one through last sync. Instrumentation included.
+- 13 smoke units taken and nine credited before the edit. At tick
+  440 the paused map replaced 42659 with 47257. Retained 42 nodes
+  and one directed chain. Retired .4429497800273112 unused request.
+  New grille Q and take zero. No gives on either graph. At original
+  cell 2355 the ledger owed 3.505343352388607. Packed word 255,
+  independent withdrawal to 250, payment to 253, repeat 253.
+  Remaining .5053433523886071. Unlike the linked five-unit case
+  the actual offer allowed three. No further launch or save.
+
+Default and opt-in Release 0 errors (6 and 5 warnings). Support,
+MapAdmission, Transfer with Scribe, both NativeDuctPreparation builds,
+31 runtime groups and Python discovery (1,224, two skips) passed.
+The temporary failed split assertion compared staged ownership to
+accepted ownership. Test positive publication and failed publication
+separately. No runtime relaxation.
