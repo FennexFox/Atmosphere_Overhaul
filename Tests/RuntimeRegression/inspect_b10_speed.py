@@ -70,6 +70,69 @@ def mist_wait(samples):
             "totalMs": sum(waits), "fractionOfWall": sum(waits) / previous}
 
 
+def mist_report(samples, launch, run, immediate):
+    completed = launch.get("completedMist", False)
+    need(type(completed) is bool, "launcher.completedMist must be boolean")
+    need(not completed or immediate, "completedMist requires the Immediate solver")
+    present = ["mistChecks" in sample for sample in samples]
+    if not any(present) and not completed:
+        return None
+    need(all(present), "mixed mistChecks coverage")
+    mode = "C1" if completed else "locked"
+    previous_sync = run["startTick"]
+    last_check = None
+    checks = []
+    calls = 0
+    for sample in samples:
+        sample_checks = sample["mistChecks"]
+        need(isinstance(sample_checks, list), "mistChecks must be an array")
+        n, wait_ms = sample.get("mistCalls"), sample.get("mistWaitMs")
+        need(type(n) is int and n >= 0 and type(wait_ms) in (int, float)
+             and math.isfinite(wait_ms) and wait_ms >= 0,
+             "invalid mist call or wait count")
+        need(n == len(sample_checks), "mistCalls does not match mistChecks count")
+        need(not completed or wait_ms == 0, "C1 mist lock wait must be zero")
+        calls += n
+        current_sync = sample["gameTick"]
+        for check in sample_checks:
+            need(isinstance(check, dict), "mist check must be an object")
+            tick, view_tick = check.get("tick"), check.get("viewTick")
+            need(type(tick) is int and type(view_tick) is int, "invalid mist check clock")
+            need(previous_sync <= tick < current_sync,
+                 "mist check must follow collection and precede the next synchronization")
+            need(last_check is None or tick > last_check, "non-monotonic mist check tick")
+            if completed:
+                need(view_tick == previous_sync and tick >= view_tick,
+                     "C1 mist view identity or age mismatch")
+            else:
+                need(view_tick == -1, "locked mist control must have viewTick -1")
+            eligible, active, overrides = (check.get(key) for key in
+                                           ("eligible", "active", "overrides"))
+            need(all(type(value) is int and value >= 0
+                     for value in (eligible, active, overrides)), "invalid mist check counts")
+            need(active <= eligible and overrides <= eligible,
+                 "mist active or overrides exceeds eligible")
+            inputs = {key: check.get(key) for key in ("coarseMax", "effectiveMax")}
+            need(all(type(value) in (int, float) and math.isfinite(value) and value >= 0
+                     for value in inputs.values()), "invalid mist effect inputs")
+            checks.append(check)
+            last_check = tick
+        previous_sync = current_sync
+    need(checks or not completed, "completedMist has no C1 checks")
+    if not checks:
+        return {"mode": mode, "checks": 0, "calls": calls, "ageTicks": None,
+                "effectInputs": None, "counts": None}
+    age = [check["tick"] - check["viewTick"] for check in checks if completed]
+    fields = ("eligible", "active", "overrides", "coarseMax", "effectiveMax")
+    return {
+        "mode": mode, "checks": len(checks), "calls": calls,
+        "ageTicks": distribution(age) if age else None,
+        "effectInputs": {key: {"sum": sum(check[key] for check in checks),
+                               "max": max(check[key] for check in checks)}
+                         for key in fields},
+    }
+
+
 def observations(result, ticks):
     tables = {name: rows(result / f"{name}.csv")
               for name in ("trajectory", "flows", "vent", "fan", "topology")}
@@ -80,7 +143,7 @@ def observations(result, ticks):
         ("fan", None, (None,), ("sampledSpeed", "spinFraction", "fanHeadPa", "fanWatts")),
         ("topology", None, (None,), ()),
     ):
-        need(samples(tables[name], CYCLES, label, labels, fields) == ticks, f"{name} clocks")
+        need(samples(tables[name], len(ticks) - 1, label, labels, fields) == ticks, f"{name} clocks")
     port_cells(tables["flows"], PORTS)
     states = [{} for _ in ticks]
     for row in tables["trajectory"]:
@@ -127,7 +190,7 @@ def physical_screen(states):
     }
 
 
-def load_arm(root):
+def load_arm(root, *, diagnose_mist=False):
     result = root / "result"
     launch, run, trace = (obj(path) for path in
                           (root / "launcher.json", result / "run.json", result / "evidence.json"))
@@ -147,11 +210,25 @@ def load_arm(root):
     }, "launcher")
     expect(fixture, {"fixture": "B", "geometryVersion": 4, "roomGaugePa": 200,
                      "lobePressureDifferencePa": 200, "ventOpenSpeedMps": 10}, "fixture")
+    failed = diagnose_mist and run.get("status") == "aborted"
+    count = run["measurementCompleted"] if failed else CYCLES
+    if failed:
+        need(immediate and launch.get("completedMist") is True and CLOSE <= count < CYCLES,
+             "only a post-reclosure C1 quarantine can supply a diagnostic prefix")
+        fault = dict(line.split("=", 1) for line in
+                     (result / "b10-ordinary-fault.txt").read_text(encoding="utf-8-sig").splitlines())
+        expect(fault, {"schema": "ao.b10.ordinary-fault.v1", "fault": "None", "settled": "True",
+                       "saveEntryRejected": "True", "reentryBlocked": "True", "paused": "True",
+                       "localTask": "Faulted", "pendingGas": "False", "completedSteps": str(count),
+                       "observedSteps": str(count)}, "quarantine")
+        need("uncertified stored block energy" in (result / "failure.txt").read_text(encoding="utf-8-sig")
+             and (result / f"b10-port-block-rejected-{count+1:04}.csv").is_file(), "missing energy rejection")
     expect(run, {
-        "schema": "ao.regression-window.v1", "status": "completed", "reason": "target_reached",
+        "schema": "ao.regression-window.v1", "status": "aborted" if failed else "completed",
+        "reason": "ordinary_quarantined" if failed else "target_reached",
         "solver": solver, "profile": "Off", "scenario": "Default", "armTick": 1, "startTick": 6,
         "warmupTarget": 0, "warmupCompleted": 0, "pressureIterations": 24,
-        "measurementTarget": CYCLES, "measurementCompleted": CYCLES, "jacobiConfigured": False,
+        "measurementTarget": CYCLES, "measurementCompleted": count, "jacobiConfigured": False,
         "intervalTicks": 6,
     }, "run")
     identity = {key: launch[key] for key in IDENTITY}
@@ -160,12 +237,12 @@ def load_arm(root):
     need(run["assemblyMvid"].lower() == identity["assemblyMvid"].lower(), "loaded assembly mismatch")
     expect(trace, {
         "schema": "ao.b10.independent-dispatch.v1" if immediate else "ao.legacy-regression.v1",
-        "completedSolves": CYCLES, "mapId": run["mapId"], "startGameTick": run["startTick"],
+        "completedSolves": count, "mapId": run["mapId"], "startGameTick": run["startTick"],
         "exportGameTick": run["endTick"],
     }, "evidence")
     need(not any(result.glob("b10-direct-terminal-*.json")), "unexpected heavy terminal export")
     clocks, walls = [run["armTick"]], []
-    need(len(trace["samples"]) == CYCLES, "synchronized evidence coverage")
+    need(len(trace["samples"]) == count, "synchronized evidence coverage")
     for cycle, sample in enumerate(trace["samples"], 1):
         expect(sample, {"cycle": cycle, "speed": speed, "sweeps": 7 if immediate else 24}, "sample")
         if immediate:
@@ -178,14 +255,18 @@ def load_arm(root):
         need(wall > (walls[-1] if walls else 0), "non-increasing wall clock")
         clocks.append(tick)
         walls.append(wall)
-    window(clocks, run)
+    if failed:
+        need(clocks[-1] <= int(fault["launchTick"]) <= run["endTick"], "invalid rejected launch")
+    window(clocks, dict(run, endTick=clocks[-1]) if failed else run)
     states, initial = observations(result, clocks)
     ticks = [tick - clocks[0] for tick in clocks]
     arm = {
         "root": str(root),
-        "cycles": CYCLES,
+        "cycles": count,
+        "status": "QUARANTINED_PREFIX_ONLY" if failed else "completed",
         "rates": rates(clocks[1:], walls, run["startTick"]),
         "mistLock": mist_wait(trace["samples"]),
+        "mist": mist_report(trace["samples"], launch, run, immediate),
         "firstSyncElapsedTick": ticks[1],
         "sealedSnapshots": {
             str(t): {"completed": i, "ageTicks": t - ticks[i], "state": states[i]}
@@ -195,7 +276,7 @@ def load_arm(root):
         "firstOpenSyncElapsedTick": ticks[OPEN],
         "firstClosedSyncElapsedTick": ticks[CLOSE],
         "lastSyncElapsedTick": ticks[-1],
-        "originalPhysicalScreen": physical_screen(states),
+        "originalPhysicalScreen": None if failed else physical_screen(states),
     }
     if all("cost" in sample for sample in trace["samples"]):
         costs = [sample["cost"] for sample in trace["samples"]]
@@ -278,12 +359,12 @@ def compare(baseline, candidate):
     }
 
 
-def inspect(roots):
+def inspect(roots, *, diagnose_mist=False, locked_superfast=None):
     evidence = {}
     expected_identity = expected_initial = None
     for root in roots:
         try:
-            key, identity, initial, report, ticks, states = load_arm(root)
+            key, identity, initial, report, ticks, states = load_arm(root, diagnose_mist=diagnose_mist)
             need(key not in evidence, f"duplicate arm {key}")
             if expected_identity is None:
                 expected_identity, expected_initial = identity, initial
@@ -296,24 +377,41 @@ def inspect(roots):
     need(set(keys) == set(evidence), f"missing speed arms: {set(keys) - set(evidence)}")
     need(len({arm["mistLock"] is None for arm, _ in evidence.values()}) == 1,
          "mixed mist timing coverage")
+    if diagnose_mist or locked_superfast is not None:
+        for solver, speed in keys:
+            mist = evidence[solver, speed][0]["mist"]
+            need(mist and mist["mode"] == ("C1" if solver == "Immediate" else "locked"),
+                 "expected C1 and locked Legacy pairing")
     pairs = [((solver, "Normal"), (solver, speed)) for solver in SOLVERS for speed in SPEEDS[1:]]
     pairs += [(("Legacy", speed), ("Immediate", speed)) for speed in SPEEDS]
+    if locked_superfast is not None:
+        key, identity, initial, report, ticks, states = load_arm(locked_superfast)
+        need(key == ("Immediate", "Superfast") and report["mist"]
+             and report["mist"]["mode"] == "locked" and identity == expected_identity
+             and initial == expected_initial, "unmatched locked Superfast control")
+        locked = ("LockedImmediate", "Superfast")
+        keys.append(locked)
+        evidence[locked] = report, (ticks, states)
+        pairs.append((locked, key))
     comparisons = []
     for baseline, candidate in pairs:
         a, b = evidence[baseline], evidence[candidate]
         rate_a, rate_b = a[0]["rates"], b[0]["rates"]
         comparisons.append({
             "baseline": "/".join(baseline), "candidate": "/".join(candidate),
+            "prefixOnly": min(a[0]["cycles"], b[0]["cycles"]) < CYCLES,
             "tpsRatio": rate_b["observedTps"] / rate_a["observedTps"],
             "synchronizationHzRatio": rate_b["synchronizationHz"] / rate_a["synchronizationHz"],
             **compare(a[1], b[1]),
         })
     return {
-        "workload": "B v4 ordinary-clock VentCycle, stopped fan, one 40-cycle run per arm",
+        "workload": "B v4 ordinary-clock VentCycle, stopped fan, 40 requested cycles per arm",
         "identity": expected_identity,
         "method": [
             "Rates use ticks and synchronized cycles per second of measured wall time. "
             "Whole-window rates start at measurement start. Adjacent-sync rates and gaps omit startup.",
+            "A quarantined prefix ends at the last successful sync. Its rates exclude the failed cycle "
+            "and do not qualify the full window. Mist age is time since synchronization, not since launch.",
             "Elapsed game ticks are relative to the cycle-zero observation. Every integer tick uses "
             "the latest synchronized observation at or before that tick, through the earlier run end.",
             "Same-clock comparison covers the interval before either first open synchronization "
@@ -337,10 +435,13 @@ def inspect(roots):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs=6, type=Path)
+    parser.add_argument("--locked-superfast", type=Path, help="Additional same-build Immediate lock control")
+    parser.add_argument("--diagnose-mist", action="store_true",
+                        help="Include a quarantined C1 prefix for diagnosis only. No physical verdict.")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
-        report = inspect(args.roots)
+        report = inspect(args.roots, diagnose_mist=args.diagnose_mist, locked_superfast=args.locked_superfast)
     except ValueError as exc:
         parser.error(str(exc))
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")

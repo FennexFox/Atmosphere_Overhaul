@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0070 · 2026-12-13**
+**Live snapshot · B10-0071 · 2026-12-13**
 
 Branch `feat/phase35-production-admission`. The five original bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -25,7 +25,7 @@ Branch `feat/phase35-production-admission`. The five original bounded screen dis
 
 - **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) verified direct first-cycle correction with unchanged working and Record guards. The R01 starts stayed at epoch 1.
 - **R08 bounded credit.** [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) split, rejoin and synchronized flows accepted. Six sealed bathroom balances show dominant RHS forcing. Retain the 500 Pa FAIL for thermal attribution and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) execution HOLD. No repeat. Keep failure capture enabled on the next applicable run.
-- **Cost and sequencing.** [200](phase-b-dynamic-topology/200-b10-integrated-cost.md) exhausted B. Trial retired. TPS loss 5.67/18.31/29.19%, unchanged 17/47/60-tick median gaps. Superfast mist lock waits took 44.91% of wall time and temperature again failed (16.39 °C). Keep physical qualification on HOLD. [199](phase-b-dynamic-topology/199-b10-speed-goals.md) goals remain provisional. Owner choice pending on C before changing gameplay timing or eligibility. Recommend a bounded last-completed mist publication trial. Continue only independent accounting in the meantime.
+- **Cost and sequencing.** [201](phase-b-dynamic-topology/201-b10-completed-mist.md) C1 opt-in trial removed mist waits. Superfast 233.19 → 358.12 TPS, median spacing 60 → 96 ticks. Fast and Superfast temperature FAIL. Normal quarantined on solve 35 with a verified positive single-ULP store. Keep C1 experimental. Owner decision pending on the bounded unchanged-store policy before retrying this layout. Preserve strict rejection elsewhere. No C2 approval. [199](phase-b-dynamic-topology/199-b10-speed-goals.md) goals provisional, [200](phase-b-dynamic-topology/200-b10-integrated-cost.md) B trial retired.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 

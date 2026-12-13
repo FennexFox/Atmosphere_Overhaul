@@ -3231,9 +3231,26 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+#if AO_B10_GMRES
+        // Called on the map thread before the first launch and only after a
+        // successful synchronized cycle, including the ordinary queue drain.
+        private void PublishCompletedMist(RegressionRun run, int tick)
+        {
+            float threshold = settings.MaxMistDensity * settings.DenseMistThoughtThresholdRatio;
+            run.MistView.Publish(engine.MistSnapshot, temporalPatchManager.PublishedSnapshot, tick,
+                threshold, threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio));
+        }
+#endif
+
         private void ApplyWaterMistPawnEffects()
         {
 #if AO_B10_GMRES
+            var view = regressionRun?.MistView;
+            if (view != null)
+            {
+                ApplyMistToPawns(view.Mist, view.Patch, view.Threshold, view.Release);
+                return;
+            }
             var probe = regressionRun?.LegacyTrace;
             long start = probe != null && probe.SpeedStart != 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 #endif
@@ -3241,51 +3258,67 @@ namespace AtmosphereOverhaul.RimWorld
             {
 #if AO_B10_GMRES
                 if (start != 0)
-                {
                     regressionRun.MistWaitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
-                    regressionRun.MistCalls++;
-                }
 #endif
                 EnsureEngine();
-                float[] mist = engine.MistSnapshot;
-                if (mist == null || mist.Length == 0)
-                {
-                    return;
-                }
-
                 float threshold = settings.MaxMistDensity * settings.DenseMistThoughtThresholdRatio;
-                if (threshold <= 0f)
-                {
-                    return;
-                }
-
-                EnsureMistGameplayStateBuffers(mist.Length);
-                float releaseThreshold = threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio);
-                IReadOnlyList<Pawn> pawns = map.mapPawns.AllPawnsSpawned;
-                for (int i = 0; i < pawns.Count; i++)
-                {
-                    Pawn pawn = pawns[i];
-                    if (pawn == null || pawn.Dead || !pawn.Spawned || pawn.needs == null || pawn.needs.mood == null || pawn.needs.mood.thoughts == null)
-                    {
-                        continue;
-                    }
-
-                    int index = map.cellIndices.CellToIndex(pawn.Position);
-                    if (index < 0 || index >= mist.Length)
-                    {
-                        continue;
-                    }
-
-                    float cellMist = mist[index];
-                    temporalPatchManager.TryGetMist(index, cellMist, out cellMist);
-                    bool active = UpdateHysteresis(
-                        mistDenseGameplayActive[index], cellMist, threshold, releaseThreshold);
-                    mistDenseGameplayActive[index] = active;
-                    if (!active) continue;
-
-                    pawn.needs.mood.thoughts.memories.TryGainMemory(ThoughtMaker.MakeThought(ThoughtDefOf.SoakingWet, 0));
-                }
+                ApplyMistToPawns(engine.MistSnapshot, temporalPatchManager.PublishedSnapshot, threshold,
+                    threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio));
             }
+        }
+
+        private void ApplyMistToPawns(float[] mist, TemporalPatchSnapshot patch, float threshold, float releaseThreshold)
+        {
+            if (mist == null || mist.Length == 0 || threshold <= 0f) return;
+            EnsureMistGameplayStateBuffers(mist.Length);
+#if AO_B10_GMRES
+            int eligible = 0, activeCount = 0, overrides = 0;
+            float coarseMax = 0f, effectiveMax = 0f;
+#endif
+            IReadOnlyList<Pawn> pawns = map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                Pawn pawn = pawns[i];
+                if (pawn == null || pawn.Dead || !pawn.Spawned || pawn.needs == null || pawn.needs.mood == null || pawn.needs.mood.thoughts == null)
+                {
+                    continue;
+                }
+
+                int index = map.cellIndices.CellToIndex(pawn.Position);
+                if (index < 0 || index >= mist.Length)
+                {
+                    continue;
+                }
+
+                float cellMist = mist[index];
+                // Preserve the existing zero on a temporal lookup miss.
+                bool overridden = TemporalPatchManager.TryGetMist(patch, index, cellMist, out cellMist);
+#if AO_B10_GMRES
+                eligible++;
+                if (overridden) overrides++;
+                coarseMax = Mathf.Max(coarseMax, mist[index]);
+                effectiveMax = Mathf.Max(effectiveMax, cellMist);
+#endif
+                bool active = UpdateHysteresis(
+                    mistDenseGameplayActive[index], cellMist, threshold, releaseThreshold);
+                mistDenseGameplayActive[index] = active;
+                if (!active) continue;
+#if AO_B10_GMRES
+                activeCount++;
+#endif
+
+                pawn.needs.mood.thoughts.memories.TryGainMemory(ThoughtMaker.MakeThought(ThoughtDefOf.SoakingWet, 0));
+            }
+#if AO_B10_GMRES
+            var run = regressionRun;
+            if (run?.LegacyTrace != null && run.LegacyTrace.SpeedStart != 0)
+            {
+                run.MistCalls++;
+                run.MistChecks.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{{\"tick\":{0},\"viewTick\":{1},\"eligible\":{2},\"active\":{3},\"overrides\":{4},\"coarseMax\":{5:R},\"effectiveMax\":{6:R}}}",
+                    Find.TickManager.TicksGame, run.MistView?.Tick ?? -1, eligible, activeCount, overrides, coarseMax, effectiveMax));
+            }
+#endif
         }
 
         private float[] previousObstacleMask;

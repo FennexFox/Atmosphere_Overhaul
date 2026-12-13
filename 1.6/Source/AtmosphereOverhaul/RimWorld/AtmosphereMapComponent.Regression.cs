@@ -837,6 +837,8 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_GMRES
             internal long MistWaitTicks;
             internal int MistCalls;
+            internal CompletedMistView MistView;
+            internal readonly List<string> MistChecks = new List<string>();
 #endif
             internal int ProfileGeneration = -1;
             internal object DiagnosticIdentity;
@@ -1093,6 +1095,12 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         B07bNeed(r.LegacyTrace.MeasureVentCost, "Speed probe requires VentCycle");
                         r.LegacyTrace.SpeedStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                        if (B07bRequest("B10_COMPLETED_MIST") == "1")
+                        {
+                            B07bNeed(r.Immediate && !regressionTemporalProbe, "Completed mist requires ordinary Immediate");
+                            r.MistView = new CompletedMistView();
+                            PublishCompletedMist(r, r.StartTick);
+                        }
                     }
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
@@ -1169,11 +1177,13 @@ namespace AtmosphereOverhaul.RimWorld
                 trace.CollectCalls = 0;
                 if (trace.SpeedStart != 0)
                 {
+                    if (r.MistView != null) PublishCompletedMist(r, Find.TickManager.TicksGame);
                     double wallMs = (System.Diagnostics.Stopwatch.GetTimestamp() - trace.SpeedStart) * 1000d / System.Diagnostics.Stopwatch.Frequency;
                     sample = sample.Substring(0, sample.Length-1) + string.Format(CultureInfo.InvariantCulture,
-                        ",\"speed\":\"{0}\",\"wallMs\":{1:R},\"mistCalls\":{2},\"mistWaitMs\":{3:R}}}",
+                        ",\"speed\":\"{0}\",\"wallMs\":{1:R},\"mistCalls\":{2},\"mistWaitMs\":{3:R},\"mistChecks\":[{4}]}}",
                         Find.TickManager.CurTimeSpeed, wallMs, r.MistCalls,
-                        r.MistWaitTicks * 1000d / System.Diagnostics.Stopwatch.Frequency);
+                        r.MistWaitTicks * 1000d / System.Diagnostics.Stopwatch.Frequency, string.Join(",", r.MistChecks));
+                    r.MistChecks.Clear();
                     r.MistWaitTicks = 0;
                     r.MistCalls = 0;
                 }
