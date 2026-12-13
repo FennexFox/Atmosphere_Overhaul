@@ -55,3 +55,36 @@ failure. No automatic retry.
    same three independent terminals, regional, source and thermal
    checks. Compare to the archived strict receipt including trajectory.
    No cadence inference from the held control.
+
+## Result
+
+df0df8b, MVID 2a18f758-0e84-432b-af62-641635fef7f5, SHA-256
+3AB732D551B2C13A736A9E423CAA30AAE189B6829821605001AEF5C9364BCB7C.
+Both builds passed, both NativeDuctPreparation variants, managed
+31/31 and Python 1,131 with two skips. Independent review prompted
+explicit opt-in, a pre-drain dirty-graph and live receiver check, and
+launcher/run/all-sample owner joins. Four valid launcher requests
+reached the path sentinel, ten invalid requests rejected.
+
+- FullFan 20261214_024843_625_8d201bcb498a4fc58dc15c9a16ea1e7a.
+  40/40 map-owned, 160 port receipts, selected and projected checks
+  passed. Max pressure/flow error .00250409 Pa / .000013971 Q. 12
+  packed smoke units taken, five received, 6.99975114947 in outstanding
+  gives and .00024885053 at the key. No write-off. Physical observations
+  diagnostic only. 390 source vs 240 represented, 26 missed slots,
+  including export. Inspect with inspect_b10_immediate_powered.py ROOT
+  R07 --bounded and audit_b10_bounded_delivery.py ROOT.
+- PassivePair 20261214_024946_374_74babfbf483d4429a51119e730cea38d.
+  40/40 map-owned. Use 258's --bounded inspector. Reference, regional,
+  original nominal physical and selected thermal checks passed, physical
+  HOLD remains. Max errors .00250409 Pa / .000014176 Q. 240/240 under
+  pre-tick settlement. Against 258, first terminal byte-identical and
+  120/120 use rows identical. A prepared temperature digest first differs
+  at cycle 12, regional trajectories and flows at 19. Maximum differences
+  in regional mean .002464 Pa, flow .00003452 Q, accepted thermal content
+  .00010267. No identical-history claim.
+
+The map supplied selection and the actual receiver processed each batch.
+Both runs still had observers. A programmatic opt-in is not a general
+play setting. No credit for changed graph recovery, complete payment,
+saved operating state or ordinary update deadlines.
