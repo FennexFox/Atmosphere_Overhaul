@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+from audit_b10_r01_temperature_gap import f32
 from inspect_advanced import verify_scenario_rows
 from inspect_b06_r10_candidate import (REGIONS, SAVE, SELECTED, check_observations,
                                        quality, regional_math)
@@ -99,7 +100,7 @@ def reference_sample(result, sample):
     need(a['schema'] == 'ao.b10.direct-terminal.v1' and a['solve'] == c and a['width'] == a['height'] == 250
          and len(a['portCells']) == 2 and set(a['portCells']) == set(PORTS) and a['open'] == [1, 1]
          and not a.get('nozzlePumps') and a['exactFlow'] == a['recordedFlow'] and a['fPerQ'] > 0
-         and a['paPerUnit'] > 0, 'selected R10 terminal identity')
+         and a['paPerUnit'] == 12, 'selected R10 terminal identity')
     for g, cell in enumerate(a['portCells']):
         p = sample[PORTS[cell]]
         need(a['recordedFlow'][g]/a['fPerQ'] == p['recordedQ']
@@ -115,11 +116,54 @@ def reference_sample(result, sample):
     return dict(solve=c, historyQ=history, pressureQ=pressure, terminal=dict(reference=reference(a, a, 250, 250)), regional=regional_math(a))
 
 
-def temperature_stages(result, clocks):
+def port_history(series, seed):
+    # C-v1 R10 only. Mirror float stores in CompressibleSetupPass and pressure storage.
+    factor = f32(2 * f32(1.2))
+    to_solver = f32(f32(.2) / factor)
+    to_pa = f32(factor / f32(.2))
+    previous = {'inside': seed, 'outside': 0}
+    for step in series:
+        need(step['dt'] == .2, 'R01 nominal step')
+        for side in previous:
+            port = step[side]
+            need(port['initialPa'] == f32(previous[side] * to_solver) * to_pa,
+                 f"port re-entry {step['cycle']} {side}")
+            previous[side] = f32(port['terminalPa'])
+
+
+def regional_history(tr, state, seed):
+    initial = {'ductRoom': (35, seed), 'A': (144, 100), 'B': (144, -100), 'corridor': (9, 0)}
+    for row in tr:
+        if int(row['cycle']) == 0:
+            n, pa = initial[row['region']]
+            need(int(row['cells']) == n and
+                 all(float(row[k]) == pa for k in ('minGaugePa', 'meanGaugePa', 'maxGaugePa')) and
+                 float(row['minTempC']) == float(row['maxTempC']) == 21 and
+                 float(row['maxWindMps']) == 0, 'initial region')
+    # Stage identities and coverage have already been checked by accounting().
+    values = {(int(r['cycle']), r['region'], r['stage']):
+              tuple(float(r[k]) for k in ('gaugePaSum', 'tempCSum', 'moistureSum')) for r in state}
+    for region, (n, pa) in initial.items():
+        need(values[1, region, 'beforeSources'][:2] == (n * pa, n * 21), 'initial source input')
+        for c in range(1, 40):
+            need(values[c, region, 'afterDuct'] == values[c+1, region, 'beforeSources'],
+                 f'regional re-entry {c} {region}')
+
+
+def cell_history(inputs, outputs, seed):
+    for pa, temp, vapor, pending in inputs[1].values():
+        need(pa == seed and temp == 21 and pending == 0 and vapor >= 0, 'initial duct cell')
+    for c in range(1, 40):
+        need(outputs[c] == inputs[c+1], f'duct cell re-entry {c}')
+
+
+def temperature_stages(result, clocks, seed):
     # Track the same cell across stages, rather than subtracting unrelated minima.
     stages = ('input', 'beforeStorage', 'afterLocalAdiabatic', 'afterAdiabaticCorrection',
               'afterProjection', 'afterWallTransport', 'afterJetTransport', 'afterDuctTransport')
     by_cycle = {c: {stage: {} for stage in stages} for c in range(1,41)}
+    inputs = {c: {} for c in by_cycle}
+    outputs = {c: {} for c in by_cycle}
     with (result/'b10-source-stages.csv').open(encoding='utf-8-sig',newline='') as stream:
         for row in csv.DictReader(stream):
             if row['region'] != 'ductRoom' or row['stage'] not in stages:
@@ -129,9 +173,15 @@ def temperature_stages(result, clocks):
             need(cell not in table and math.isfinite(value) and
                  int(row['launchTick']) == int(clocks[c-1]['launchTick']), 'temperature receipt')
             table[cell] = value
+            if row['stage'] in ('input', 'afterDuctTransport'):
+                fields = tuple(float(row[k]) for k in ('gaugePa', 'tempC', 'vapor', 'pendingThermal'))
+                need(all(map(math.isfinite, fields)), 'nonfinite cell state')
+                boundary = inputs if row['stage'] == 'input' else outputs
+                boundary[c][cell] = fields
     cells = by_cycle[1]['input'].keys()
     need(len(cells)==35 and 2578 in cells and 2585 not in cells and
          all(t.keys()==cells for cycle in by_cycle.values() for t in cycle.values()), 'temperature membership')
+    cell_history(inputs, outputs, seed)
     out = {}
     for c in (1,40):
         cell = min(cells, key=by_cycle[c]['afterDuctTransport'].get)
@@ -180,7 +230,9 @@ def inspect(root):
     need(len(flow) == len(flows) == 82 and all(flow[0, p][1] == 0 for p in PORTS), 'grille coverage')
     join_record_flows(rows(result/'b10-record-flow.csv'), flow)
     series = [terminal(s, flow, r, k, seed) for s, r, k in zip(trace['samples'], seeds, clocks)]
-    thermal = temperature_stages(result, clocks)
+    port_history(series, seed)
+    regional_history(tr, rows(result/'b07b-state.csv'), seed)
+    thermal = temperature_stages(result, clocks, seed)
     refs = [reference_sample(result, series[c-1]) for c in SELECTED]
     metrics = dict(maxGaugePa=max(abs(float(t[k])) for t in tr for k in ('minGaugePa', 'maxGaugePa')),
                    maxWindMps=max(float(t['maxWindMps']) for t in tr), minTempC=min(float(t['minTempC']) for t in tr),

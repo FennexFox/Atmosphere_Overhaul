@@ -2,10 +2,37 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from inspect_b10_immediate_r01 import LIMITS, decay, seed_receipts, signed_queue, terminal
+from inspect_b10_immediate_r01 import LIMITS, cell_history, port_history, regional_history, decay, seed_receipts, signed_queue, terminal
 
 
 class ImmediateR01Tests(unittest.TestCase):
+    def test_port_reentry_after_float_storage(self):
+        def step(c, inside):
+            return dict(cycle=c, dt=.2, inside=dict(initialPa=inside, terminalPa=600),
+                        outside=dict(initialPa=0, terminalPa=0))
+        first = step(1, 599.9999542236328)
+        port_history([first, step(2, 599.9999542236328)], 600)
+        for bad in (0, 600):
+            with self.assertRaisesRegex(ValueError, 'port re-entry'):
+                port_history([first, step(2, bad)], 600)
+
+    def test_local_reset_with_unchanged_totals(self):
+        inputs = {i: {1: (600, 21, 2, 0), 2: (600, 21, 3, 0)} for i in range(1, 41)}
+        outputs = dict(inputs)
+        cell_history(inputs, outputs, 600)
+        inputs[40] = {1: inputs[1][2], 2: inputs[1][1]}
+        with self.assertRaisesRegex(ValueError, 'duct cell re-entry 39'):
+            cell_history(inputs, outputs, 600)
+
+    def test_regional_reentry(self):
+        states = [dict(cycle=c, stage=stage, region=g, gaugePaSum=n*pa, tempCSum=n*21, moistureSum=1)
+                  for g, n, pa in [('A',144,100), ('B',144,-100), ('corridor',9,0), ('ductRoom',35,600)]
+                  for c in range(1,41) for stage in ('beforeSources', 'afterDuct')]
+        regional_history([], states, 600)
+        states[2]['moistureSum'] = 2
+        with self.assertRaisesRegex(ValueError, 'regional re-entry'):
+            regional_history([], states, 600)
+
     def test_detached_receipt_and_limits(self):
         for seed, (pa, q, scratch, record) in LIMITS.items():
             lines = [f'{i},ImmediateDetached,0,{pa if i == 1 else 2000},{q if i == 1 else scratch},2000,{scratch},2000,{scratch},{record},3'
