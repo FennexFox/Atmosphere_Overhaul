@@ -15,6 +15,13 @@ namespace AtmosphereOverhaul.RimWorld
         {
             string flag = B07bRequest("B10_FRAME_CLOCK");
             if (flag == "") return false;
+            if (flag == "Coast")
+            {
+                B07bNeed(r.Coast && CoastReplay && r.Window.MeasureTarget == 150 && r.Window.WarmupTarget == 0 &&
+                    r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly && r.Gate == null &&
+                    !b07bPaced && !regressionTemporalProbe && !b10DeliveryRequested, "coast clock scope");
+                return true;
+            }
             r.ElapsedVent = flag == "ElapsedVent";
             B07bNeed((flag == "1" || (r.ElapsedVent && r.Gate == null)) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
@@ -47,7 +54,8 @@ namespace AtmosphereOverhaul.RimWorld
                 internal long Begin, End;
             }
 
-            private readonly Cycle[] cycles = new Cycle[40];
+            private readonly Cycle[] cycles;
+            internal PlaybackClock(int count) { cycles = new Cycle[count]; }
             private readonly Due[] attempts = new Due[65536];
             private readonly BoundedFrameRecorder frames = new BoundedFrameRecorder();
             private int dueCount, started, synced;
@@ -127,7 +135,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 frames.Finish(directory, completed);
                 if (!completed) return;
-                B07bNeed(!invalid && started == 40 && synced == started, "frame clock evidence incomplete");
+                B07bNeed(!invalid && started == cycles.Length && synced == started, "frame clock evidence incomplete");
                 if (ventRequested != 0)
                 {
                     B07bNeed(ventApplied == 2, "incomplete elapsed vent edits");

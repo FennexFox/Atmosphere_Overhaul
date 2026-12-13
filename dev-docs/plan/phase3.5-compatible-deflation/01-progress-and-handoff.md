@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0122 support scratch**
+**2026-12-14 · Phase B open · B10-0123 independent recovery**
 
 ## Current decision
 
-**Does the bounded powered route recover from a full fan shutdown?**
-[252](phase-b-dynamic-topology/252-b10-support-scratch.md) cut managed
-validation allocations. [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md)
-still has service debt and [242](phase-b-dynamic-topology/242-b10-independent-layout.md)
-did not cover coast-down.
+**Does the current lead remain consistent through full fan shutdown?**
+[253](phase-b-dynamic-topology/253-b10-powered-recovery.md) checks
+endpoint admission, one powered edit, a real coast-down and a disjoint
+room. The [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md)
+ordinary service gap remains open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Preflight live on/off target binding and grille identity, then test
-   the independent layout through complete spin-down. Keep reported fan
-   watts separate from grid power. Retain old physical and time limits.
+3. Verify the 150-cycle history and all selected references, clocks
+   and actual synchronized outcomes. Stop at the first execution or
+   admission failure. Preserve the reported electrical and time limits.
 
 ## Gate snapshot
 

@@ -260,10 +260,17 @@ namespace AtmosphereOverhaul.Simulation
             var sky=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,1,false,false,true,true);
             var jet=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,true,false,true,false,false,true);
             var unsupported=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,1,0,false,false,true);
-            var layout=new AffineCycleAdmission.PoweredLayout(10,new[]{11,12,13,14},15);
-            var powered=AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,18,layout);
-            Reject(()=>CaptureIndependentPassiveDispatch(AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,18),
+            var ids=new[]{11,12,13,14};
+            var layout=new AffineCycleAdmission.PoweredLayout(10,ids,15);
+            var powered=AffineCycleAdmission.RestrictPowered(fan,4,4,1f,true,layout:layout);
+            Reject(()=>CaptureIndependentPassiveDispatch(AffineCycleAdmission.RestrictPowered(fan,4,4,1f,true),
                 rhs,2000,40,4,false,backend:bounded),"bounded backend envelope");
+            var ramp=AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,18,layout);
+            var rampDispatch=CaptureIndependentPassiveDispatch(ramp,rhs,2000,40,4,false);
+            Check(BindIndependentPassiveGraph(rampDispatch,ramp,graph).Powered.RampCycle==18,"historical ramp remains existing");
+            Reject(()=>CaptureIndependentPassiveDispatch(ramp,rhs,2000,40,4,false,backend:bounded),"bounded backend envelope");
+            var fullRamp=AffineCycleAdmission.RestrictPowered(fan,4,4,1f,true,25,layout);
+            Reject(()=>CaptureIndependentPassiveDispatch(fullRamp,rhs,2000,40,4,false,backend:bounded),"bounded backend envelope");
             Reject(()=>CaptureIndependentPassiveDispatch(unsupported,rhs,2000,20,6,false,backend:bounded),"topology not admitted");
             Reject(()=>CaptureIndependentPassiveDispatch(sky,rhs,2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
             Reject(()=>CaptureIndependentPassiveDispatch(jet,rhs,2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
@@ -295,7 +302,8 @@ namespace AtmosphereOverhaul.Simulation
             Check(BindIndependentPassiveGraph(stopped,fan,graph).Backend==bounded,"bounded stopped fan");
             var moving=CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded);
             Reject(()=>BindIndependentPassiveGraph(moving,fan,graph),"graph not admitted");
-            var stale=AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,19,layout);
+            var stale=AffineCycleAdmission.RestrictPowered(fan,4,3,1f,true,
+                layout:new AffineCycleAdmission.PoweredLayout(10,ids,11));
             Reject(()=>BindIndependentPassiveGraph(moving,stale,graph),"graph not admitted");
             var boundPowered=BindIndependentPassiveGraph(moving,powered,graph);
             Check(boundPowered.Backend==bounded && boundPowered.FanCandidate && boundPowered.Powered.Matches(powered.Powered),
@@ -303,6 +311,28 @@ namespace AtmosphereOverhaul.Simulation
             Check(CaptureAffineDispatch()==null
                 && CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false).Backend==AffineBackend.Existing,
                 "explicit solve leaves default selection unchanged");
+
+            AffineCycleAdmission.TopologyDecision Endpoint(float target,int closeId,int count=4,int mask=15)
+                => AffineCycleAdmission.RestrictEndpointFan(fan,4,count,target,true,
+                    new AffineCycleAdmission.PoweredLayout(10,ids,mask),closeId);
+            var off=Endpoint(0f,13);
+            var full=Endpoint(1f,13);
+            var closed=Endpoint(1f,13,3,11);
+            Reject(()=>CaptureIndependentPassiveDispatch(off,rhs,2000,40,4,false),"endpoint fan requires bounded backend");
+            foreach(var endpoint in new[]{off,full,closed})
+            {
+                var command=CaptureIndependentPassiveDispatch(endpoint,rhs,2000,40,4,false,backend:bounded);
+                var current=BindIndependentPassiveGraph(command,endpoint,graph);
+                Check(current.Powered.Active && current.Powered.CloseGrilleId==13
+                    && current.Powered.Target==endpoint.Powered.Target && !current.Powered.RampCycle.HasValue,
+                    "bound endpoint preserves target and close owner");
+                using(EnterAffineDispatch(current))
+                    Check(ActiveRegressionSolveTrace==null && ReferenceEquals(RequireAffineDispatch(),current),
+                        "endpoint authority without regression trace");
+            }
+            var endpointFull=CaptureIndependentPassiveDispatch(full,rhs,2000,40,4,false,backend:bounded);
+            foreach(var changed in new[]{off,closed,powered,Endpoint(1f,14)})
+                Reject(()=>BindIndependentPassiveGraph(endpointFull,changed,graph),"graph not admitted");
 #else
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded),
                 "bounded affine backend unavailable in this build");

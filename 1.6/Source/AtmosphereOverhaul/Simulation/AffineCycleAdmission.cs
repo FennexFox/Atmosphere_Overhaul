@@ -22,6 +22,8 @@ namespace AtmosphereOverhaul.Simulation
         internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
             NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable, UnsupportedPoweredLayout }
 
+        internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan }
+
         // A count alone cannot distinguish two different closed grilles.
         // Store ordered identities by value, independent of mutable comp lists.
         internal readonly struct PoweredLayout
@@ -45,6 +47,13 @@ namespace AtmosphereOverhaul.Simulation
             }
             internal bool MatchesDevices(int fanId,int first,int second,int third,int fourth) =>
                 Bound && fan==fanId && a==first && b==second && c==third && d==fourth;
+            internal bool ValidEndpoint(int count,float target,int closeGrilleId)
+            {
+                if(fan<=0 || a<=0 || b<=0 || c<=0 || d<=0 || !Valid(count))return false;
+                int closeBit=closeGrilleId==a?1:closeGrilleId==b?2:closeGrilleId==c?4:closeGrilleId==d?8:0;
+                return closeBit!=0 && ((target==0f && OpenMask==15)
+                    || (target==1f && (OpenMask==15 || OpenMask==(15^closeBit))));
+            }
             internal bool Matches(PoweredLayout other) => fan==other.fan && OpenMask==other.OpenMask &&
                 a==other.a && b==other.b && c==other.c && d==other.d;
         }
@@ -56,12 +65,25 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly int OpenCount;
             internal readonly float Target;
             internal readonly int? RampCycle;
+            internal readonly PoweredPolicy Policy;
+            internal readonly int CloseGrilleId;
             internal bool Active => OpenCount!=0;
             internal readonly PoweredLayout Layout;
             internal PoweredCommand(int count,float target,int? cycle,PoweredLayout layout=default)
-            { OpenCount=count; Target=target; RampCycle=cycle; Layout=layout; }
+                : this(count,target,cycle,layout,cycle.HasValue?PoweredPolicy.HistoricalRamp:PoweredPolicy.FixedFull,0) {}
+            internal PoweredCommand(int count,float target,PoweredLayout layout,int closeGrilleId)
+                : this(count,target,null,layout,PoweredPolicy.EndpointFan,closeGrilleId) {}
+            private PoweredCommand(int count,float target,int? cycle,PoweredLayout layout,PoweredPolicy policy,int closeGrilleId)
+            {
+                OpenCount=count; Target=target; RampCycle=cycle; Layout=layout;
+                Policy=policy; CloseGrilleId=closeGrilleId;
+            }
+            internal bool BoundedEligible => Layout.Bound && !RampCycle.HasValue &&
+                (Policy==PoweredPolicy.FixedFull && Target==1f && (OpenCount==3 || OpenCount==4) && Layout.Valid(OpenCount)
+                || Policy==PoweredPolicy.EndpointFan && Layout.ValidEndpoint(OpenCount,Target,CloseGrilleId));
             internal bool Matches(PoweredCommand other) =>
-                OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle && Layout.Matches(other.Layout);
+                OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle &&
+                Policy==other.Policy && CloseGrilleId==other.CloseGrilleId && Layout.Matches(other.Layout);
             internal bool MatchesPrepared(bool[] open)
             {
                 if(!Active || open?.Length!=4) return false;
@@ -133,6 +155,19 @@ namespace AtmosphereOverhaul.Simulation
                 PoweredSpeedMatches(speed,rampCycle) && layoutValid && layout.Valid(openCommands))
                 return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
                     new PoweredCommand(openCommands,speed,rampCycle,layout));
+            return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
+        }
+
+        // Endpoint operation is independent of solve ordinal and of whether
+        // the same fan is resting or still spinning at a zero target.
+        internal static TopologyDecision RestrictEndpointFan(TopologyDecision decision,
+            int grilles,int openCommands,float speed,bool layoutValid,PoweredLayout layout,int closeGrilleId)
+        {
+            if(decision.SelectedRoute==Route.Reject) return decision;
+            if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate
+                && grilles==4 && layoutValid && layout.ValidEndpoint(openCommands,speed,closeGrilleId))
+                return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
+                    new PoweredCommand(openCommands,speed,layout,closeGrilleId));
             return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
         }
 

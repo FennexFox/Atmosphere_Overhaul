@@ -196,7 +196,11 @@ namespace AtmosphereOverhaul.Simulation
             internal long SpeedStart = 0;
             internal int R02Rooms;
             internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateFanRamp, ImmediateNominalR10;
-            internal bool SelectFanReference(int cycle) => ImmediateFanRamp
+            internal bool Coast;
+            internal bool SelectFanReference(int cycle) => Coast
+                ? cycle==1 || cycle==8 || cycle==9 || cycle==16 || cycle==17 || cycle==32 || cycle==33 ||
+                  cycle==40 || cycle==41 || cycle==80 || cycle==130 || cycle==140 || cycle==150
+                : ImmediateFanRamp
                 ? cycle>=1 && cycle<=40 && (cycle%8==0 || cycle%8==1)
                 : cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40;
             internal bool ImmediateFan => ImmediateStoppedFan || ImmediatePoweredFan;
@@ -221,7 +225,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly long[] StageTicks=new long[14], StageBytes=new long[14], InteriorTicks=new long[6];
             internal void Stage(int index)
             {
-                if(!MicTimingOnly)return;
+                if(!MicTimingOnly && !Coast)return;
                 if(index==0)Array.Clear(InteriorTicks,0,InteriorTicks.Length);
                 StageTicks[index]=System.Diagnostics.Stopwatch.GetTimestamp();
                 StageBytes[index]=GC.GetAllocatedBytesForCurrentThread();

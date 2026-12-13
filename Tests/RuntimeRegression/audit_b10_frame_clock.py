@@ -98,7 +98,7 @@ def parse_frames(stream):
     return frames
 
 
-def parse_cycles(stream, *, end_tick, bounded):
+def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES):
     cycles = []
     for i, row in enumerate(csv_rows(stream, CYCLE_HEADER), 1):
         cycle = Cycle(*unsigned_fields(row, len(CYCLE_HEADER), f"cycle {i}"))
@@ -113,7 +113,7 @@ def parse_cycles(stream, *, end_tick, bounded):
             need(prior.sync_tick <= cycle.launch_tick and prior.sync <= cycle.launch,
                  f"cycle {i} synchronization precedes the next launch")
         cycles.append(cycle)
-    need(len(cycles) == CYCLES and cycles[0].launch_tick == INTERVAL and cycles[-1].sync_tick == end_tick,
+    need(len(cycles) == expected_count and cycles[0].launch_tick == INTERVAL and cycles[-1].sync_tick == end_tick,
          "cycle completion window")
     return cycles
 

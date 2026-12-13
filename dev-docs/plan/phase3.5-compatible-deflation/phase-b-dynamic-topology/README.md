@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can an edited fan coast to rest? | [253](253-b10-powered-recovery.md) | One bounded ideal-power v5 history. |
 | Can repeated support checks allocate less? | [252](252-b10-support-scratch.md) | Detached equivalence and allocation control. |
 | Can the reversal be reproduced at matched request ticks? | [251](251-b10-elapsed-vent.md) | Ordinary B v4 command and response clocks. |
 | Can the changed selector stay inactive? | [250](250-b10-inactive-branch.md) | R09, ordinary Finish and stale requests. |

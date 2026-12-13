@@ -479,7 +479,7 @@ namespace AtmosphereOverhaul.Simulation
                 int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
                 Action<int,long> interiorTiming=null;
 #if AO_B10_BOUNDED
-                if(bounded && immediateTrace?.MicTimingOnly==true)
+                if(bounded && (immediateTrace?.MicTimingOnly==true || immediateTrace?.Coast==true))
                 {
                     immediateTrace.Stage(10);
                     interiorTiming=immediateTrace.Charge;

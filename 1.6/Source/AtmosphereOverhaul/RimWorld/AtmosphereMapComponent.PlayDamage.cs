@@ -67,7 +67,8 @@ namespace AtmosphereOverhaul.RimWorld
                 || !fixture.Partitioned)
                 return;
 
-            playDamageTicks = new PlayDamageTick[2048];
+            // Include delayed updates up to the isolated run's wall timeout at Normal.
+            playDamageTicks = new PlayDamageTick[run.Coast ? 16384 : 2048];
             playDamageChanges = new PlayDamageChange[4096];
             playDamageFixture = fixture.Name;
             playDamageGeometry = fixture.GeometryVersion;
@@ -282,7 +283,7 @@ namespace AtmosphereOverhaul.RimWorld
                     DestructionChanges = destroyedChanges,
                     DoorChanges = doorChanges,
                     Hp = hp,
-                    HpLost = (long)hpLoss,
+                    HpLost = hpLoss,
                     BuildingProbeCount = wallLoadCount,
                     BuildingLoadMax = wallLoadMax,
                     BuildingLoadMean = wallLoadCount == 0 ? 0f : wallLoadSum / wallLoadCount,

@@ -46,6 +46,8 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,
                 AffineCycleAdmission.PoweredCommand powered=default,AffineBackend backend=AffineBackend.Existing)
             {
+                PreparationNeed(powered.Policy!=AffineCycleAdmission.PoweredPolicy.EndpointFan || backend==AffineBackend.BoundedInterior,
+                    "endpoint fan requires bounded backend");
                 if(backend!=AffineBackend.Existing)
                 {
                     PreparationNeed(backend==AffineBackend.BoundedInterior,"unknown affine backend");
@@ -55,7 +57,9 @@ namespace AtmosphereOverhaul.Simulation
                         "bounded backend requires an unobserved WorkingOnly RhsOnly passive or fan dispatch");
                     double workingLimit=fanCandidate?40d:20d, recordLimit=fanCandidate?4d:6d;
                     PreparationNeed(pressure==GuardedPortBlock.MaxPa && scratch==workingLimit && record==recordLimit
-                        && (!powered.Active || (fanCandidate && powered.Layout.Bound)),"bounded backend envelope");
+                        && !powered.RampCycle.HasValue
+                        && (powered.Policy==AffineCycleAdmission.PoweredPolicy.None || fanCandidate && powered.BoundedEligible),
+                        "bounded backend envelope");
 #else
                     PreparationNeed(false,"bounded affine backend unavailable in this build");
 #endif

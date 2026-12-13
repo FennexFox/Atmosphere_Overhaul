@@ -94,6 +94,30 @@ internal static class AffineCycleAdmissionTests
         Reject(A.RestrictPowered(Assess(),4,4,1f,true));
         Reject(A.RestrictPowered(Assess(grilles:4,allClosed:true),4,0,1f,true));
         Verify(A.RestrictPowered(Assess(known:false),4,4,1f,true),A.Route.Reject,A.TopologyReason.UnknownTopology);
+        var endpointIds=new[]{11,12,13,14};
+        A.TopologyDecision Endpoint(float target,int count,int mask,int closeId=13,int fanId=15)
+            => A.RestrictEndpointFan(fan,4,count,target,true,new A.PoweredLayout(fanId,endpointIds,mask),closeId);
+        foreach(var stage in new (float target,int count,int mask)[]{(0f,4,15),(1f,4,15),(1f,3,11),(1f,4,15),(0f,4,15)})
+        {
+            var selected=Endpoint(stage.target,stage.count,stage.mask);
+            Verify(selected,A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
+            Check(selected.Powered.Active && selected.Powered.Policy==A.PoweredPolicy.EndpointFan
+                && selected.Powered.CloseGrilleId==13 && selected.Powered.Target==stage.target
+                && !selected.Powered.RampCycle.HasValue,"ordinal-free endpoint command");
+        }
+        var endpointClosed=Endpoint(1f,3,11).Powered;
+        Check(endpointClosed.MatchesPrepared(new[]{true,true,false,true})
+            && !endpointClosed.MatchesPrepared(new[]{true,true,true,false}),"endpoint prepared close owner");
+        foreach(float target in new[]{-.1f,.1f,.5f,.999f,2f,float.NaN,float.PositiveInfinity})
+            Reject(Endpoint(target,4,15));
+        Reject(Endpoint(0f,3,11)); // A zero target requires all four grilles open.
+        Reject(Endpoint(1f,3,7)); // The other grille has the same open count.
+        Reject(Endpoint(1f,2,3));
+        Reject(Endpoint(1f,4,15,closeId:99));
+        Reject(Endpoint(1f,4,15,fanId:0));
+        Reject(A.RestrictEndpointFan(fan,4,4,0f,true,default,13));
+        Reject(A.RestrictEndpointFan(fan,4,4,0f,false,new A.PoweredLayout(15,endpointIds,15),13));
+        Reject(A.RestrictEndpointFan(Assess(),4,4,0f,true,new A.PoweredLayout(15,endpointIds,15),13));
         foreach(int cell in new[]{2346,2355,4846,7346}) Check(A.PoweredPortInBounds(cell,250,250),"interior");
         foreach(int cell in new[]{-1,1,250,499,62251,62500}) Check(!A.PoweredPortInBounds(cell,250,250),"border");
         // Powered admission excludes a cowl or an air mover even with closed grilles.
