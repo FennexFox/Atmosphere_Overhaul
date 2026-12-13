@@ -1695,9 +1695,14 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (partialRestored) ObserveIntervalInput(1);
 #endif
-                DrainIncomingTemperatureDeltasUnsafe();
-
-                DrainExternalIncomingDeltasUnsafe();
+#if AO_B10_BOUNDED
+                if (boundedLaunchActive) DrainBoundedIncoming();
+                else
+#endif
+                {
+                    DrainIncomingTemperatureDeltasUnsafe();
+                    DrainExternalIncomingDeltasUnsafe();
+                }
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (partialRestored) ObserveIntervalInput(2);
 #endif
@@ -1719,6 +1724,55 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+#if AO_B10_BOUNDED
+        // Registration and removal flush several channels in this order.
+        // Seal both drains against the same queues and current mask.
+        private void DrainBoundedIncoming()
+        {
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                RequireBoundedIncomingTargets();
+                DrainIncomingTemperatureDeltasUnsafe();
+                DrainExternalIncomingDeltasUnsafe();
+            }
+        }
+
+        private void RequireBoundedTarget(float[] values)
+        {
+            if (values==null) return;
+            if (values.Length!=engine.Size)
+                throw new InvalidOperationException("Bounded input grid size changed.");
+            var mask=engine.ObstacleMask;
+            for (int i=0;i<values.Length;i++)
+                if (values[i]!=0f && (!IsFinite(values[i]) || !(mask[i]>0f) || !IsFinite(mask[i])))
+                    throw new InvalidOperationException("Invalid or blocked bounded air input at "+i);
+        }
+
+        private void RequireBoundedIncomingTargets()
+        {
+            if (engine.ObstacleMask?.Length!=engine.Size)
+                throw new InvalidOperationException("Missing bounded input mask.");
+            RequireBoundedTarget(incomingTemperatureDeltas);
+            RequireBoundedTarget(incomingMoistureDeltas);
+            RequireBoundedTarget(incomingMistDeltas);
+            RequireBoundedTarget(incomingVelocityXDeltas);
+            RequireBoundedTarget(incomingVelocityZDeltas);
+            RequireBoundedTarget(incomingPressureDeltas);
+            RequireBoundedTarget(incomingOxygenDeltas);
+            RequireBoundedTarget(incomingExplosionVelocityX);
+            RequireBoundedTarget(incomingExplosionVelocityZ);
+            RequireBoundedTarget(incomingExplosionPressureResidue);
+            RequireBoundedTarget(incomingMixWeight);
+            RequireBoundedTarget(incomingMixHeat);
+            if ((incomingMixWeight==null)!=(incomingMixHeat==null))
+                throw new InvalidOperationException("Incomplete bounded heat mix.");
+            if (incomingMixWeight!=null)
+                for (int i=0;i<engine.Size;i++)
+                    if (incomingMixWeight[i]<0f || (incomingMixWeight[i]==0f && incomingMixHeat[i]!=0f))
+                        throw new InvalidOperationException("Invalid bounded heat mix at "+i);
+        }
+#endif
         private void DrainIncomingTemperatureDeltasUnsafe()
         {
             float[] incoming;
@@ -3284,6 +3338,12 @@ namespace AtmosphereOverhaul.RimWorld
             CompleteDuctsMainThread();
 #if AO_B10_BOUNDED
             boundedDuctCycle?.Complete(ductNetwork,gasManager.Ducts);
+            if (boundedMapGraph!=null && gasManager.B07bPendingTask==null)
+            {
+                if (!OrdinaryScheduler || masksDirty || !BoundedReceiversIntact())
+                    throw new InvalidOperationException("Changed receiver before bounded payment.");
+                gasManager.RepaySettledGives(boundedMapGraph,engine.ObstacleMask);
+            }
 #endif
             if (OrdinaryScheduler && gasManager.HasPendingDuctGas)
                 throw new InvalidOperationException("Ordinary duct drain did not consume pending queue.");

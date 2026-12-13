@@ -47,6 +47,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (b10Delivery == null) return;
             B07bNeed(regressionOwner == this && ReferenceEquals(ductNetwork, gasManager.Ducts)
                 && !gasManager.HasPendingDuctGas, "delivery sync owner");
+            if (boundedMapGraph!=null) b10Delivery.CheckSettledReceiver(ductNetwork,map);
             b10Delivery.Synchronize(ductNetwork, b07bSynced + 1, b07bLaunchTick, Find.TickManager.TicksGame);
         }
 
@@ -243,6 +244,17 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 B07bNeed(Owns(net, payload) && started && finished && !drained, "delivery missing tracer drain");
                 drained = true;
+            }
+
+            // The legacy drain trace ends before idle repayment. Refuse
+            // to certify it if a subsequent payment changed this species.
+            internal void CheckSettledReceiver(DuctNetwork net, Verse.Map owner)
+            {
+                B07bNeed(drained && graph==net && owner.uniqueID==mapId, "settled delivery owner");
+                var outstanding=net.GasGiveCarry[Species];
+                for (int g=0;g<PortCount;g++)
+                    B07bNeed((owner.gasGrid.GetDirect(cells[g]) & 255u)==ports[g].GiveAfter &&
+                        outstanding[g]==ports[g].GiveCarryAfter, "separate idle payment receipt required");
             }
 
             internal void Synchronize(DuctNetwork net, int currentCycle, int launchTick, int syncTick)

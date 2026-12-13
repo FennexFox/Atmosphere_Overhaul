@@ -108,6 +108,49 @@ namespace AtmosphereOverhaul.Gases
             }
         }
 
+#if AO_B10_BOUNDED
+        // An idle species with no donor can still own accepted gas. Settle
+        // the graph's outstanding gives independently of new advection.
+        internal void RepaySettledGives(DuctNetwork net,float[] mask)
+        {
+            if(net==null || net!=Ducts || !net.BoundedOwnsTransport || net.Prepared ||
+                scheduledGasTask!=null || net.PendingGas.Count!=0 || map==null || map.gasGrid==null ||
+                net.Width!=map.Size.x || net.Height!=map.Size.z || mask?.Length!=map.cellIndices.NumGridCells)
+                throw new InvalidOperationException("Unsettled bounded gas receiver.");
+            // Validate every balance before the first write, even if its
+            // species cannot currently be loaded or paid.
+            foreach(var gives in net.GasGiveCarry.Values)
+            {
+                if(gives==null || gives.Length!=net.Grilles.Length)
+                    throw new InvalidOperationException("Invalid bounded receiver storage.");
+                for(int g=0;g<gives.Length;g++)
+                    if(!double.IsFinite(gives[g]) || gives[g]<0 || (uint)net.Grilles[g].Port>=(uint)mask.Length)
+                        throw new InvalidOperationException("Invalid bounded delivery.");
+            }
+            foreach(var state in gases)
+            {
+                var def=state.Def;
+                if(def==null || !net.GasGiveCarry.TryGetValue(def.defName,out var gives)) continue;
+                bool bridge=def.storageMode==AtmosphereGasStorageMode.VanillaGasGridBridge;
+                if(!bridge && state.Density?.Length!=mask.Length) continue;
+                for(int g=0;g<gives.Length;g++)
+                {
+                    double due=gives[g];
+                    if(due==0 || (bridge && due<1)) continue;
+                    int cell=net.Grilles[g].Port;
+                    if(!(mask[cell]>0f) || !float.IsFinite(mask[cell])) continue;
+                    float before=ReadGasDensity(state,cell);
+                    float target=DuctDeliveries.PaymentTarget(due,before,bridge,def.maxDensity);
+                    if(!(target>before)) continue;
+                    WriteGasDensity(state,cell,target);
+                    float after=ReadGasDensity(state,cell);
+                    if(after!=target) throw new InvalidOperationException("Bounded payment readback mismatch.");
+                    gives[g]=due-((double)after-before);
+                }
+            }
+        }
+#endif
+
         private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DuctGasTransfer))

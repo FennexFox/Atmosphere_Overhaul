@@ -13,6 +13,8 @@ partial class Cases
     readonly float[] pendingTemperatureDeltas = new float[2], pendingMoistureDeltas = new float[2];
     int CurrentGameTick => Find.TickManager.TicksGame;
 
+    void DrainMoisture() => DrainExternalIncomingDeltasUnsafe();
+
     void Collect(int tick)
     {
         Find.TickManager.TicksGame = tick;
@@ -120,6 +122,7 @@ partial class Cases
         new Cases().Run();
         new Cases().CheckSealedCut();
         CheckPartialWindows();
+        CheckBoundedIncomingTargets();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }

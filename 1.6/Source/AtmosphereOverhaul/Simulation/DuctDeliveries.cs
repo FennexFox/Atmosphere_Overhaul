@@ -98,6 +98,24 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // Graph and map owners share the same representability rule.
+        internal static float PaymentTarget(double amount,float before,bool bridge,float cap)
+        {
+            if(!float.IsFinite(cap)) return before;
+            if(bridge) cap=Math.Min(cap,255);
+            if(!double.IsFinite(amount) || amount<=0 ||
+                !float.IsFinite(before) || before<0 || before>=cap ||
+                (bridge && before!=Math.Floor(before))) return before;
+            double offer=Math.Min(amount,(double)cap-before);
+            if(bridge) offer=Math.Floor(offer);
+            float target=(float)(before+offer);
+            if((double)target-before>offer) target=MathF.BitDecrement(target);
+            // ManagedScalar save filters densities through 0.001 inclusive.
+            if(target<=before || (!bridge && target<=.001f) ||
+                amount-((double)target-before)==amount) return before;
+            return target;
+        }
+
         // Use a stable view of the destination and verify the actual write. Do not
         // round a fractional bridge delivery up, or debit an invisible float delta.
         internal double Pay(int owner,int cell,string species,bool open,bool bridge,float cap,
@@ -109,18 +127,10 @@ namespace AtmosphereOverhaul.Simulation
             paying=true;
             try
             {
-                if(bridge) cap=Math.Min(cap,255);
                 float before=read();
-                if(!float.IsFinite(before) || before<0 || before>=cap ||
-                    (bridge && before!=Math.Floor(before))) return 0;
-                double offer=Math.Min(amount,(double)cap-before);
-                if(bridge) offer=Math.Floor(offer);
-                float target=(float)(before+offer);
-                if((double)target-before>offer) target=MathF.BitDecrement(target);
-                // ManagedScalar save filters densities through 0.001 inclusive.
-                if(target<=before || (!bridge && target<=.001f)) return 0;
+                float target=PaymentTarget(amount,before,bridge,cap);
+                if(!(target>before)) return 0;
                 double remaining=amount-((double)target-before);
-                if(remaining==amount) return 0;
                 write(target);
                 float after=read();
                 if(after!=target) throw new InvalidOperationException("gas write mismatch");

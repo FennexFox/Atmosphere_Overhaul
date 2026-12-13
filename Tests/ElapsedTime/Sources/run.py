@@ -1,4 +1,4 @@
-"""Compile selected Legacy source accounting paths in a detached fixture."""
+"""Compile selected source accounting paths in a detached fixture."""
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -9,7 +9,7 @@ AO = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul"
 
 def block(text, signature):
     if text.count(signature) != 1:
-        raise ValueError("Legacy site changed: " + signature)
+        raise ValueError("Source site changed: " + signature)
     start = text.index(signature)
     depth = 0
     for i in range(text.index("{", start), len(text)):
@@ -26,17 +26,19 @@ def main():
     source = block(component, "public sealed class ContinuousSource : IExposable")
     fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
     drain = block(component, "private void DrainExternalIncomingDeltasUnsafe(")
+    # Link only moisture from the external drain. Other channels are inspected at the intact cutoff.
     moist = drain[drain.index("float[] moist = incomingMoistureDeltas;"):
                   drain.index("float[] mist = incomingMistDeltas;")]
     parts = ["using System; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
-             "void DrainMoisture() { lock (incomingDeltasLock) {" + moist + "} }"]
+             "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + "} }"]
     for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
                 "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
                 "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
                 "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
-                "private static bool AreSourceRatesFinite("):
+                "private static bool AreSourceRatesFinite(", "private void DrainBoundedIncoming(",
+                "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget("):
         parts.append(block(component, sig))
     parts.append("} partial class Engine {")
     for field in ("Temperature", "Moisture", "Divergence"):
@@ -57,7 +59,7 @@ def main():
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs"):
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
 

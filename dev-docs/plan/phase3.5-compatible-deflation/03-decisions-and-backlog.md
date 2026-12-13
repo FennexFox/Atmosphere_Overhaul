@@ -156,6 +156,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [284](phase-b-dynamic-topology/284-b10-inflight-grille.md) checks command sampling on an active isolated FullFan task under 0099. Keep the original-cell obligation.
 
+[285](phase-b-dynamic-topology/285-b10-settled-inputs.md) protects queued air inputs and repays graph-owned idle balances on settled isolated maps. Retain 0097/0098 and the separate map ledger.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

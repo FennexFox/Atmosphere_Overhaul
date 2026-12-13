@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a new mask or idle donor discard earlier input? | [285](285-b10-settled-inputs.md) | Refuse blocked one-shots intact. Settled graph service pays representable balances once in linked tests. |
 | Can a new grille command precede collection? | [284](284-b10-inflight-grille.md) | Join the old queue and the following command by cell, identity and actual launch tick. |
 | Can fixed profiles be issued without fixture state? | [283](283-b10-settled-issuer.md) | Registry and graph checks under detached controls. First-launch Native integration remains open. |
 | Can a later grille command redirect an outstanding delivery? | [282](282-b10-inflight-delivery.md) | Grid replacement rejected and original packed payment verified. |

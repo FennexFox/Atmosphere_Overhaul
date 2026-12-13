@@ -32,6 +32,7 @@ partial class BoundaryTransfer
             public static float Clamp(float x,float lo,float hi) => Math.Clamp(x,lo,hi);
         }
         DuctNetwork Ducts;
+        object scheduledGasTask;
         readonly List<DuctGasStep> ductStepsScratch=new List<DuctGasStep>();
         readonly (int x,int z) Size=(11,5);
         double[] ductSrc=new double[3],ductOut=new double[3],ductAcc=new double[3];
@@ -184,6 +185,58 @@ partial class BoundaryTransfer
             Console.WriteLine("PASS R07 native idle carry and active sister payment at zero receiver flow");
         }
 
+        void PayIdleCarry()
+        {
+            var net=Ducts=SmokeGraph();
+            var mask=new float[55];
+            var smoke=net.GasGiveCarry[SmokeSpecies]=new[]{0d,0,R07Carry};
+            var scalar=net.GasGiveCarry["test"]=new[]{0d,0,.03125};
+            packed[Cell]=FreeSmokeWord;
+            mask[Cell]=1;
+            void Reject(DuctNetwork graph)
+            {
+                bool rejected=false;
+                try { RepaySettledGives(graph,mask); }
+                catch(InvalidOperationException) { rejected=true; }
+                Need(rejected && dirty==0 && ManagedRevision==0 && smoke[2]==R07Carry &&
+                    scalar[2]==.03125 && packed[Cell]==FreeSmokeWord,"unsettled idle payment");
+            }
+            Reject(SmokeGraph());
+            smoke[0]=double.NaN;
+            Reject(net);
+            smoke[0]=0;
+            Need(DuctDeliveries.PaymentTarget(2,250,true,float.PositiveInfinity)==250,"invalid bridge cap");
+            scheduledGasTask=new object();
+            Reject(net);
+            scheduledGasTask=null;
+            net.PendingGas.Add(new DuctGasStep());
+            Reject(net);
+            net.PendingGas.Clear();
+            net.Prepared=true;
+            Reject(net);
+            net.Prepared=false;
+            mask[Cell]=0;
+            RepaySettledGives(net,mask);
+            Need(dirty==0 && ManagedRevision==0 && smoke[2]==R07Carry && scalar[2]==.03125,"blocked air cell");
+            mask[Cell]=1;
+            net.GrilleOpening[2]=0;
+            packed[Cell]=FullSmokeWord;
+            RepaySettledGives(net,mask);
+            Need(dirty==0 && smoke[2]==R07Carry && ManagedRevision==1 &&
+                gases[1].Density[Cell]==.03125f && scalar[2]==0,"saturated and managed receivers");
+            packed[Cell]=FreeSmokeWord;
+            RepaySettledGives(net,mask);
+            RepaySettledGives(net,mask);
+            Need(packed[Cell]==FourPaidSmokeWord && dirty==1 && ManagedRevision==1 &&
+                smoke[2]==R07Carry-4 && net.GasTakeCarry.Count==0 && net.GasConc.Count==0,"one idle payment");
+            Need(ledger.Collect(7,net,true),"idle remainder handoff");
+            var loaded=Reload();
+            Need(loaded.Pay(Smoke)==0 && loaded.packed[Cell]==FourPaidSmokeWord &&
+                loaded.ledger.Due(Cell,SmokeSpecies)==R07Carry-4 && loaded.gases[1].Density[Cell]==.03125,
+                "idle receipt persisted without replay");
+            Console.WriteLine("PASS idle payment, saturated, blocked, closed, busy, repeat and Scribe");
+        }
+
         void RetireR07Carry()
         {
             var old=SmokeGraph();
@@ -249,6 +302,7 @@ partial class BoundaryTransfer
             new Receiver().DrainAndRemove();
             new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
+            new Receiver().PayIdleCarry();
             new Receiver().RetireR07Carry();
             // Existing reload precision is a separate baseline from changing
             // a live trajectory merely by requesting a save.

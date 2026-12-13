@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0173 live grille**
+**2026-12-14 · Phase B open · B10-0174 accepted inputs**
 
 ## Current decision
 
-**Can a settled bounded map repay an old delivery at the original
-cell when the species is idle and capacity returns?**
-[284](phase-b-dynamic-topology/284-b10-inflight-grille.md) verified
-live command changes and retained 4.50495684 smoke units at 2355.
-The current idle mover skips even payable carries.
+**Can a continuous source advance its cursor past a blocked target
+or move its elapsed input to a different cell during a bounded launch?**
+[285](phase-b-dynamic-topology/285-b10-settled-inputs.md) protects
+queued air inputs and settled idle balances. Continuous rates are
+applied after the two drains.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Preserve the Legacy idle control. Verify repayment after a safe
-   drain and before another snapshot, including blocked cells, old
-   receivers, pending handles, saturation and fractional residue.
-   Do not require a new donor or change save or timing policy.
+3. Check the existing owner, rate and target at the input cut and
+   through continuous application. Retain ground-only support, valid
+   flushed moves and Legacy behavior. No new physics or policy.
 
 ## Gate snapshot
 
