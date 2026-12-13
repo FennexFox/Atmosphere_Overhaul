@@ -19,6 +19,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly int Mode;
             internal readonly bool IndependentPassive, ObserveRegression, SkyCandidate, FanCandidate, JetCandidate;
             internal readonly DuctNetwork Graph;
+            internal readonly AffineCycleAdmission.PoweredCommand Powered;
             internal readonly GuardedPortBlock.SeedPolicy SeedPolicy;
             internal readonly double PressureLimitPa, ScratchLimitQ, RecordLimitQ;
             private readonly bool b04, b05;
@@ -38,8 +39,10 @@ namespace AtmosphereOverhaul.Simulation
             }
             internal AffineDispatch(object engine,int mode,double pressure,double scratch,double record,
                 bool observeRegression,DuctNetwork graph,bool skyCandidate=false,bool fanCandidate=false,bool jetCandidate=false,
-                GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,
+                AffineCycleAdmission.PoweredCommand powered=default)
             {
+                Powered=powered;
                 this.engine=engine; Mode=mode; IndependentPassive=true; ObserveRegression=observeRegression; SkyCandidate=skyCandidate; FanCandidate=fanCandidate; JetCandidate=jetCandidate;
                 RequiresPreparation=JointBasis=true; Graph=graph;
                 PressureLimitPa=pressure; ScratchLimitQ=scratch; RecordLimitQ=record; SeedPolicy=seedPolicy;
@@ -82,19 +85,23 @@ namespace AtmosphereOverhaul.Simulation
                 && decision.Reason==AffineCycleAdmission.TopologyReason.PassiveCandidate
                 && (seedPolicy==GuardedPortBlock.SeedPolicy.InitialCoarse || seedPolicy==GuardedPortBlock.SeedPolicy.HighInitialCoarse)),
                 "initial seed authority requires independent passive candidate");
+            PreparationNeed(!decision.Powered.Active || (decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate
+                && !observeRegression && pressure==GuardedPortBlock.MaxPa && scratch==40d && record==4d),
+                "powered dispatch envelope");
             return new AffineDispatch(this,mode,pressure,scratch,record,observeRegression,null,decision.Reason==AffineCycleAdmission.TopologyReason.SkyCandidate,
-                decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate,decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate,seedPolicy);
+                decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate,decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate,seedPolicy,decision.Powered);
         }
         internal AffineDispatch BindIndependentPassiveGraph(AffineDispatch selected,
             AffineCycleAdmission.TopologyDecision decision,DuctNetwork graph)
         {
             PreparationNeed(selected!=null && selected.IndependentPassive && selected.BelongsTo(this)
+                && selected.Powered.Matches(decision.Powered)
                 && selected.Graph==null && decision.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate
                 && decision.Eligibility==AffineCycleAdmission.Eligibility.Supported
                 && decision.Reason==(selected.JetCandidate?AffineCycleAdmission.TopologyReason.JetCandidate:selected.FanCandidate?AffineCycleAdmission.TopologyReason.FanCandidate:selected.SkyCandidate?AffineCycleAdmission.TopologyReason.SkyCandidate:AffineCycleAdmission.TopologyReason.PassiveCandidate) && graph!=null,
                 "independent passive graph not admitted");
             return new AffineDispatch(this,selected.Mode,selected.PressureLimitPa,selected.ScratchLimitQ,
-                selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy);
+                selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy,selected.Powered);
         }
         internal void ValidateAffineDispatch(AffineDispatch expected)
         {

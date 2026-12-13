@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Which clock should drive the simulation? | [218](218-b10-powered-dispatch-and-time.md) | Powered dispatch, analytical spin comparison and trade-offs |
 | How does the fan coast down? | [217](217-b10-immediate-fan-ramp.md) | Short staged commands, reversal and timing |
 | Which powered requests are rejected before source preparation? | [216](216-b10-powered-preflight.md) | Registry and graph checks, FanRamp decision |
 | What happened after the grilles reopened? | [215](215-b10-powered-store.md) | Three powered runs, retained stores and bathroom source split |

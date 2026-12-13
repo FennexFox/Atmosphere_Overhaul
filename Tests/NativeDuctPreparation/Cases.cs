@@ -152,6 +152,36 @@ namespace AtmosphereOverhaul.Simulation
             var fan=CaptureIndependentPassiveDispatch(fanDecision,2,2000,40,4,false);
             Reject(()=>BindIndependentPassiveGraph(fan,skyDecision,graph),"graph not admitted");
             Check(BindIndependentPassiveGraph(fan,fanDecision,graph).FanCandidate,"fan capability retained");
+            var four=AffineCycleAdmission.AssessTopology(true,true,true,250,250,42,4,0,1,0,false,false,true,false,true);
+            float[] targets={0f,.1f,.5f,1f,0f};
+            for(int cycle=1;cycle<=40;cycle++)
+            {
+                float target=targets[(cycle-1)/8];
+                var registry=AffineCycleAdmission.RestrictPowered(four,4,4,target,true,cycle);
+                var request=CaptureIndependentPassiveDispatch(registry,2,2000,40,4,false);
+                var fresh=AffineCycleAdmission.RestrictPowered(four,4,4,target,true,cycle);
+                var command=BindIndependentPassiveGraph(request,fresh,graph).Powered;
+                Check(command.Active && command.Target==target && command.RampCycle==cycle &&
+                    command.MatchesPrepared(new[]{true,true,true,true}),"ramp command through graph");
+            }
+            var off=AffineCycleAdmission.RestrictPowered(four,4,4,0f,true,33);
+            var coast=CaptureIndependentPassiveDispatch(off,2,2000,40,4,false);
+            var boundCoast=BindIndependentPassiveGraph(coast,off,graph).Powered;
+            Check(boundCoast.Active && boundCoast.Target==0f && boundCoast.RampCycle==33 &&
+                boundCoast.MatchesPrepared(new[]{true,true,true,true}) &&
+                !boundCoast.MatchesPrepared(new[]{true,true,false,true}),"coast-down authority");
+            Reject(()=>CaptureIndependentPassiveDispatch(off,2,2000,40,6,false),"powered dispatch envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(off,2,2000,40,4,true),"powered dispatch envelope");
+            Reject(()=>BindIndependentPassiveGraph(fan,off,graph),"graph not admitted");
+            Reject(()=>BindIndependentPassiveGraph(coast,four,graph),"graph not admitted");
+            Reject(()=>BindIndependentPassiveGraph(coast,AffineCycleAdmission.RestrictPowered(four,4,4,0f,true,1),graph),"graph not admitted");
+            var full=AffineCycleAdmission.RestrictPowered(four,4,4,1f,true);
+            var fixedFan=CaptureIndependentPassiveDispatch(full,2,2000,40,4,false);
+            Reject(()=>BindIndependentPassiveGraph(fixedFan,AffineCycleAdmission.RestrictPowered(four,4,4,1f,true,32),graph),"graph not admitted");
+            var closed=AffineCycleAdmission.RestrictPowered(four,4,3,1f,true);
+            Reject(()=>BindIndependentPassiveGraph(fixedFan,closed,graph),"graph not admitted");
+            Check(closed.Powered.MatchesPrepared(new[]{false,true,true,true}) &&
+                !closed.Powered.MatchesPrepared(new[]{false,false,true,true}),"closed powered mapping");
             var jetDecision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,true,false,true,false,false,true);
             Reject(()=>CaptureIndependentPassiveDispatch(jetDecision,2,2000,20,6,true),"jet candidate cannot use regression observer");
             var jet=CaptureIndependentPassiveDispatch(jetDecision,2,2000,20,6,false);

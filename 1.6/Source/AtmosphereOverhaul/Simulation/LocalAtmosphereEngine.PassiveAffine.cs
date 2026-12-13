@@ -213,7 +213,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update,float[]> beforeCopy,Action endEpoch,
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -274,7 +274,7 @@ namespace AtmosphereOverhaul.Simulation
                         throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
 #endif
                 },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null,
-                    poweredFloor:immediateTrace?.ImmediatePoweredFan==true);
+                    poweredFloor:poweredFloor);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -359,18 +359,20 @@ namespace AtmosphereOverhaul.Simulation
                 var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
+                var powered=dispatch.Powered;
+                PreparationNeed(powered.Active==(immediateTrace?.ImmediatePoweredFan==true) &&
+                    powered.RampCycle.HasValue==(immediateTrace?.ImmediateFanRamp==true) &&
+                    (!powered.RampCycle.HasValue || powered.RampCycle.Value==immediateTrace.Completed+1),
+                    "powered observation differs from dispatch");
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
                     (immediateTrace.ImmediateFan ? dispatch.FanCandidate &&
-                        (immediateTrace.ImmediatePoweredFan
-                            ? AffineCycleAdmission.PoweredSpeedMatches(net.FanSpeed[0],
-                                immediateTrace.ImmediateFanRamp ? immediateTrace.Completed+1 : (int?)null)
-                            : net.FanSpeed[0]==0f) &&
+                        net.FanSpeed[0]==powered.Target &&
                         !immediateR01 && r02Rooms==0 && !dispatch.SkyCandidate && jets==null &&
                         dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d &&
                         net.Grilles.Length==4 && basis!=null && groups!=null &&
-                        (immediateTrace.ImmediatePoweredFan
+                        (powered.Active
                             ? !immediateTrace.ImmediatePortFloor && net.ComponentCount==1 &&
                               (basis.Groups.Length==2 || basis.Groups.Length==3)
                             : basis.Groups.Length==3) :
@@ -390,9 +392,9 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
                 var response=CaptureDynamicResponse(net).Capture();
-                if(immediateTrace?.ImmediateFanRamp==true)
-                    PreparationNeed(immediateTrace.ImmediatePoweredFan && basis.Groups.Length==3 &&
-                        response.Open.Length==4 && Array.TrueForAll(response.Open,open=>open),"FanRamp requires four open ports");
+                if(powered.Active)
+                    PreparationNeed(powered.MatchesPrepared(response.Open) &&
+                        (!powered.RampCycle.HasValue || basis.Groups.Length==3),"powered opening or support changed");
                 Action require=()=>{
                     authority(); RequireDynamicPreparation(net);
                     PreparationNeed(immutable.Matches(),"independent fixed inputs changed");
@@ -419,7 +421,7 @@ namespace AtmosphereOverhaul.Simulation
                 // switches to WorkingOnly. Never inherit a previous cycle's floor flag.
                 bool retainAtFloor=input.DiscardPortStoreFloorTrial;
 #if AO_B10_GMRES
-                if(immediateTrace?.ImmediatePoweredFan==true)
+                if(powered.Active)
                 {
                     // Independent of the stopped-fan opt-in. Both full and compact
                     // layouts must qualify before a powered trial can be discarded.
@@ -444,7 +446,7 @@ namespace AtmosphereOverhaul.Simulation
                 int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace);
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active);
                 double solveMs=0;
                 if(measureImmediate)
                 {

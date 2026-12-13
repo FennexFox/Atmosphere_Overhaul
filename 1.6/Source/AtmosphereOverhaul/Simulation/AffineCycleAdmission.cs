@@ -22,13 +22,35 @@ namespace AtmosphereOverhaul.Simulation
         internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
             NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable, UnsupportedPoweredLayout }
 
+        // Carried by value from registry through graph binding to the worker.
+        // A zero target during coast-down still owns the powered policy.
+        internal readonly struct PoweredCommand
+        {
+            internal readonly int OpenCount;
+            internal readonly float Target;
+            internal readonly int? RampCycle;
+            internal bool Active => OpenCount!=0;
+            internal PoweredCommand(int count,float target,int? cycle)
+            { OpenCount=count; Target=target; RampCycle=cycle; }
+            internal bool Matches(PoweredCommand other) =>
+                OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle;
+            internal bool MatchesPrepared(bool[] open)
+            {
+                if(!Active || open?.Length!=4) return false;
+                int count=0;
+                foreach(bool value in open) if(value) count++;
+                return count==OpenCount;
+            }
+        }
+
         internal readonly struct TopologyDecision
         {
             internal readonly Route SelectedRoute;
             internal readonly Eligibility Eligibility;
             internal readonly TopologyReason Reason;
-            internal TopologyDecision(bool optedIn,bool potential,Eligibility eligibility,TopologyReason reason)
-            { SelectedRoute=Select(optedIn,potential,eligibility); Eligibility=eligibility; Reason=reason; }
+            internal readonly PoweredCommand Powered;
+            internal TopologyDecision(bool optedIn,bool potential,Eligibility eligibility,TopologyReason reason,PoweredCommand powered=default)
+            { Powered=powered; SelectedRoute=Select(optedIn,potential,eligibility); Eligibility=eligibility; Reason=reason; }
         }
 
         // Pure necessary conditions, from actual registry/graph facts. An
@@ -81,7 +103,8 @@ namespace AtmosphereOverhaul.Simulation
             if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate &&
                 grilles==4 && (openCommands==4 || (!rampCycle.HasValue && openCommands==3)) &&
                 PoweredSpeedMatches(speed,rampCycle) && layoutValid)
-                return decision;
+                return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
+                    new PoweredCommand(openCommands,speed,rampCycle));
             return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
         }
 
