@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.Simulation
     }
 }
 
-sealed class Trial
+sealed partial class Trial
 {
     const int W=11, H=5, N=W*H;
     const float Ambient=100000f;
@@ -181,8 +181,10 @@ sealed class Trial
         Console.WriteLine(JsonSerializer.Serialize(report));
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if(args.SequenceEqual(new[]{"--deadline"})) { Deadline.RunChecks(); return; }
+        Check(args.Length==0,"expected --deadline or no arguments");
         Run(60,0); // Warm up the managed path, then start each arm from scratch.
         foreach(int gap in new[]{60,96})
         {
