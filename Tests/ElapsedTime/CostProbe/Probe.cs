@@ -11,6 +11,11 @@ using Block = AtmosphereOverhaul.Simulation.GuardedPortBlock;
 internal static class Probe
 {
     internal static bool Fast;
+    internal static long ValidationTicks;
+    internal static int ValidationCalls;
+    internal static int Budget=36;
+    internal static int Steps(int window) => window<5 ? (Budget==36 ? 6 : Budget==24 ? 4 : 3)
+                                                       : (Budget==36 ? 3 : 2);
     internal static long ProjectionTicks,RefreshTicks;
     internal readonly struct SpanMeter : IDisposable
     {
@@ -63,32 +68,49 @@ internal static class Probe
         var epoch=new DynamicOperatorEpoch();
         epoch.Observe(a,topology);
         var lease=epoch.Current;
-        DynamicGuardedSolve.Result baseline=null;
-        const int rounds=9;
+        bool review=Environment.GetEnvironmentVariable("AO_BUDGET_DIR")!=null;
+        var baselines=new System.Collections.Generic.Dictionary<int,DynamicGuardedSolve.Result>();
+        var arms=review ? new[]{"S36","S24","S19","V36","V24","V19"} : new[]{"B","C","D"};
+        int rounds=review ? 6 : 9;
         for(int round=-3;round<rounds;round++)
-        for(int slot=0;slot<3;slot++)
+        for(int slot=0;slot<arms.Length;slot++)
         {
-            string arm="BCD"[(round+3+slot)%3].ToString();
-            Fast=arm=="D";
+            string arm=arms[(round+3+slot)%arms.Length];
+            Budget=review ? int.Parse(arm.Substring(1)) : 36;
+            Fast=arm=="D" || arm[0]=='V';
             int updates=0;
             FrozenMeter.Clear(); ProjectionTicks=RefreshTicks=0;
+            ValidationTicks=ValidationCalls=0;
             long alloc=GC.GetAllocatedBytesForCurrentThread();
             long start=Stopwatch.GetTimestamp();
             var r=DynamicGuardedSolve.RunImmediate(a,topology,u=>updates++,Evaluate,
                 timing:FrozenMeter.Sweep,poweredFloor:true);
             double ms=Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             long bytes=GC.GetAllocatedBytesForCurrentThread()-alloc;
+            double validation=ValidationTicks*1000d/Stopwatch.Frequency;
+            int validations=ValidationCalls;
             var time=FrozenMeter.Times();
             epoch.RequireCurrent(lease,a,topology);
             Need(Same(pn,a.Pressure) && Same(initial,a.InitialFlow),"seed mutated");
-            Need(r.KrylovSteps==36 && r.Windows.Count==7 && updates==6 && r.FactorBuilds==1 &&
+            Need(r.KrylovSteps==Budget && r.Windows.Count==7 &&
+                r.Windows.Select(w=>w.KrylovSteps).SequenceEqual(Enumerable.Range(0,7).Select(Steps)) && updates==6 && r.FactorBuilds==1 &&
                 r.FinalEpoch==1 && r.Transitions.All(t=>t.Change==DynamicOperatorEpoch.Change.None),"work");
-            Need(Same(saved,r.Final.Pressure),"Native pressure bits "+cycle+" max "+saved.Zip(r.Final.Pressure,(x,z)=>Math.Abs(x-z)).Max());
-            Need(Same(recorded,r.Final.InitialFlow),"Native Record bits");
+            if(Budget==36) Need(Same(saved,r.Final.Pressure),"Native pressure bits "+cycle+" max "+saved.Zip(r.Final.Pressure,(x,z)=>Math.Abs(x-z)).Max());
+            if(Budget==36) Need(Same(recorded,r.Final.InitialFlow),"Native Record bits");
             var check=new double[4];
             Evaluate(r.Final.Pressure,check);
-            Need(Same(check,recorded) && check.All(v=>Math.Abs(v/a.FPerQ)<=4),"flow");
-            baseline??=r;
+            Need(Same(check,r.Final.InitialFlow) && check.All(v=>Math.Abs(v/a.FPerQ)<=4),"flow");
+            if(!baselines.TryGetValue(Budget,out var baseline))
+            {
+                baselines.Add(Budget,baseline=r);
+                if(review)
+                {
+                    string dir=Environment.GetEnvironmentVariable("AO_BUDGET_DIR");
+                    File.WriteAllText(Path.Combine(dir,$"{cycle}-{Budget}.json"),JsonSerializer.Serialize(new {
+                        pressure=r.Final.Pressure.Select(v=>(double)v), exactFlow=check, recordedFlow=r.Final.InitialFlow
+                    }));
+                }
+            }
             for(int w=0;w<7;w++)
             {
                 var x=r.Windows[w].Solve;
@@ -104,7 +126,7 @@ internal static class Probe
             double projection=1000d*ProjectionTicks/Stopwatch.Frequency;
             double refresh=1000d*RefreshTicks/Stopwatch.Frequency;
             if(round>=0) Console.WriteLine(JsonSerializer.Serialize(new {arm,cycle,round,ms,bytes,time,
-                r.FullProducts,r.GridSolves,r.ProjectionProducts,projection,refresh}));
+                r.FullProducts,r.GridSolves,r.ProjectionProducts,projection,refresh,validation,validations}));
         }
     }
     public static void Main(string[] args)

@@ -23,7 +23,7 @@ def patch(file, old, new):
     file.write_text(text.replace(old, new), encoding='utf8')
 
 
-def run(root, output, hot=False):
+def run(root, output, hot=False, budget_dir=None):
     paths = [root / 'result' / f'b10-direct-terminal-{i:04}.json' for i in PINS]
     for path, digest in zip(paths, PINS.values()):
         if sha256(path.read_bytes()).hexdigest().upper() != digest:
@@ -38,6 +38,18 @@ def run(root, output, hot=False):
         patch(proj,'<Compile Include="Cases.cs" />','<Compile Include="Cases.cs" /><Compile Include="Probe.cs" />')
         gmres = project/'GeneralizedGmres.cs'
         dynamic = base/SIM/'DynamicGuardedSolve.cs'
+        env = dict(os.environ, DOTNET_TieredCompilation='0')
+        env.pop('AO_BUDGET_DIR', None)
+        if budget_dir is not None:
+            env['AO_BUDGET_DIR'] = str(budget_dir)
+            epoch = base/SIM/'DynamicOperatorEpoch.cs'
+            site = 'Need(lease != null && ReferenceEquals(lease,Current), "stale lease");'
+            patch(epoch, site, 'long start=System.Diagnostics.Stopwatch.GetTimestamp(); '+site)
+            site = 'Need(Difference(current,Capture(a,t,detachFloats:false)) == Change.None, "unobserved operator change");'
+            patch(epoch, site, site+'''
+            Probe.ValidationTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+            Probe.ValidationCalls++;''')
+            patch(dynamic, 'result.Windows.Count<5 ? 6 : 3', 'Probe.Steps(result.Windows.Count)')
         if hot:
             import kernels
             kernels.apply(base, project, base/SIM, patch)
@@ -52,7 +64,7 @@ def run(root, output, hot=False):
         dll = project/'bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll'
         with output.open('w', encoding='utf8') as f:
             subprocess.run(['dotnet',str(dll),*map(str,paths)], stdout=f, check=True,
-                           env=dict(os.environ, DOTNET_TieredCompilation='0'))
+                           env=env)
 
 
 def reduce_copies(base, gmres, dynamic):
