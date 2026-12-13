@@ -25,6 +25,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly DuctNetwork Graph;
             internal readonly AffineCycleAdmission.PoweredCommand Powered;
             internal readonly GuardedPortBlock.SeedPolicy SeedPolicy;
+            internal readonly int IsolatedSeedPa;
             internal readonly double PressureLimitPa, ScratchLimitQ, RecordLimitQ;
             private readonly bool b04, b05;
             private readonly object engine, diagnostic, trace;
@@ -46,7 +47,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool observeRegression,DuctNetwork graph,bool skyCandidate=false,bool fanCandidate=false,bool jetCandidate=false,
                 GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,
                 AffineCycleAdmission.PoweredCommand powered=default,AffineBackend backend=AffineBackend.Existing,
-                AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off)
+                AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off,int isolatedSeedPa=0)
             {
                 PreparationNeed(mapOwner==AffineCycleAdmission.MapKind.Off ||
                     (backend==AffineBackend.BoundedInterior &&
@@ -54,6 +55,12 @@ namespace AtmosphereOverhaul.Simulation
                      fanCandidate && AffineCycleAdmission.MapFanCommand(mapOwner,powered))),
                     "map ownership domain mismatch");
                 MapOwner=mapOwner;
+                IsolatedSeedPa=isolatedSeedPa;
+                PreparationNeed(isolatedSeedPa==0 || (backend==AffineBackend.BoundedInterior &&
+                    mapOwner==AffineCycleAdmission.MapKind.Off && !fanCandidate && !powered.Active &&
+                    ((isolatedSeedPa==600 || isolatedSeedPa==1600) && seedPolicy==GuardedPortBlock.SeedPolicy.InitialCoarse ||
+                     isolatedSeedPa==4000 && seedPolicy==GuardedPortBlock.SeedPolicy.HighInitialCoarse)),
+                    "invalid isolated seed authority");
                 PreparationNeed(powered.Policy!=AffineCycleAdmission.PoweredPolicy.EndpointFan || backend==AffineBackend.BoundedInterior,
                     "endpoint fan requires bounded backend");
                 if(backend!=AffineBackend.Existing)
@@ -61,9 +68,10 @@ namespace AtmosphereOverhaul.Simulation
                     PreparationNeed(backend==AffineBackend.BoundedInterior,"unknown affine backend");
 #if AO_B10_BOUNDED
                     PreparationNeed(mode==(int)ExperimentalDuctSolverMode.RhsOnly && !observeRegression
-                        && !skyCandidate && !jetCandidate && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,
+                        && !skyCandidate && !jetCandidate && (seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || isolatedSeedPa!=0),
                         "bounded backend requires an unobserved WorkingOnly RhsOnly passive or fan dispatch");
-                    double workingLimit=fanCandidate?40d:20d, recordLimit=fanCandidate?4d:6d;
+                    double workingLimit=fanCandidate || isolatedSeedPa==4000 ? 40d : 20d;
+                    double recordLimit=fanCandidate ? 4d : isolatedSeedPa==4000 ? 40d : isolatedSeedPa==1600 ? 20d : 6d;
                     PreparationNeed(pressure==GuardedPortBlock.MaxPa && scratch==workingLimit && record==recordLimit
                         && !powered.RampCycle.HasValue
                         && (powered.Policy==AffineCycleAdmission.PoweredPolicy.None || fanCandidate && powered.BoundedEligible),
@@ -100,7 +108,7 @@ namespace AtmosphereOverhaul.Simulation
         internal AffineDispatch CaptureIndependentPassiveDispatch(AffineCycleAdmission.TopologyDecision decision,
             int mode,double pressure,double scratch,double record,bool observeRegression,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,
-            AffineBackend backend=AffineBackend.Existing,AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off)
+            AffineBackend backend=AffineBackend.Existing,AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off,int isolatedSeedPa=0)
         {
             PreparationNeed(decision.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate
                 && decision.Eligibility==AffineCycleAdmission.Eligibility.Supported
@@ -121,7 +129,7 @@ namespace AtmosphereOverhaul.Simulation
                 && !observeRegression && pressure==GuardedPortBlock.MaxPa && scratch==40d && record==4d),
                 "powered dispatch envelope");
             return new AffineDispatch(this,mode,pressure,scratch,record,observeRegression,null,decision.Reason==AffineCycleAdmission.TopologyReason.SkyCandidate,
-                decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate,decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate,seedPolicy,decision.Powered,backend,mapOwner);
+                decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate,decision.Reason==AffineCycleAdmission.TopologyReason.JetCandidate,seedPolicy,decision.Powered,backend,mapOwner,isolatedSeedPa);
         }
         internal AffineDispatch BindIndependentPassiveGraph(AffineDispatch selected,
             AffineCycleAdmission.TopologyDecision decision,DuctNetwork graph)
@@ -133,7 +141,7 @@ namespace AtmosphereOverhaul.Simulation
                 && decision.Reason==(selected.JetCandidate?AffineCycleAdmission.TopologyReason.JetCandidate:selected.FanCandidate?AffineCycleAdmission.TopologyReason.FanCandidate:selected.SkyCandidate?AffineCycleAdmission.TopologyReason.SkyCandidate:AffineCycleAdmission.TopologyReason.PassiveCandidate) && graph!=null,
                 "independent passive graph not admitted");
             return new AffineDispatch(this,selected.Mode,selected.PressureLimitPa,selected.ScratchLimitQ,
-                selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy,selected.Powered,selected.Backend,selected.MapOwner);
+                selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy,selected.Powered,selected.Backend,selected.MapOwner,selected.IsolatedSeedPa);
         }
         internal void ValidateAffineDispatch(AffineDispatch expected)
         {

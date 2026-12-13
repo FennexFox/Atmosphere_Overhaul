@@ -112,6 +112,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [262](phase-b-dynamic-topology/262-b10-first-restored-step.md) tests one trace-free ordinary step on an unchanged restored graph. No activation or format adoption.
 
+[263](phase-b-dynamic-topology/263-b10-bounded-r01.md) tests the changed bounded continuation under the isolated 187 limits and 0082 disposition.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

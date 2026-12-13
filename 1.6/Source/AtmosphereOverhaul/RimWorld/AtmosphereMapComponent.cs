@@ -390,16 +390,17 @@ namespace AtmosphereOverhaul.RimWorld
         {
             internal readonly bool Direct, Sky, Fan, Jet, Powered;
             internal readonly int? Ramp, CloseGrilleId;
+            internal readonly int IsolatedSeedPa;
             internal readonly GuardedPortBlock.SeedPolicy Seed;
             internal readonly LocalAtmosphereEngine.AffineBackend Backend;
             internal readonly double Scratch, Record;
 
             internal AffineRequest(bool direct,bool sky,bool fan,bool jet,bool powered,int? ramp,
                 GuardedPortBlock.SeedPolicy seed,double scratch,double record,
-                LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null)
+                LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null, int isolatedSeedPa=0)
             {
                 Direct=direct; Sky=sky; Fan=fan; Jet=jet; Powered=powered; Ramp=ramp;
-                Seed=seed; Scratch=scratch; Record=record; Backend=backend; CloseGrilleId=closeGrilleId;
+                Seed=seed; Scratch=scratch; Record=record; Backend=backend; CloseGrilleId=closeGrilleId; IsolatedSeedPa=isolatedSeedPa;
             }
 
 #if AO_B10_BOUNDED
@@ -435,7 +436,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!inactiveSelection && decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
             if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(decision,
                 (int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,request.Scratch,request.Record,
-                !request.Direct,request.Seed,request.Backend,mapOwner);
+                !request.Direct,request.Seed,request.Backend,mapOwner,request.IsolatedSeedPa);
 
             // Rebuild/cache transfer precedes source consumption. Reject an unsettled graph.
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
@@ -628,6 +629,15 @@ namespace AtmosphereOverhaul.RimWorld
         private AffineRequest IndependentWitnessRequest()
         {
 #if AO_B10_BOUNDED
+            if(b10InteriorMic && b10R01SeedPa!=0)
+            {
+                if(!BoundedR01Replay) throw new InvalidOperationException("Unpinned R01 seed request.");
+                bool high=b10R01SeedPa==4000;
+                return new AffineRequest(true,false,false,false,false,null,
+                    high ? GuardedPortBlock.SeedPolicy.HighInitialCoarse : GuardedPortBlock.SeedPolicy.InitialCoarse,
+                    high ? 40d : 20d,high ? 40d : b10R01SeedPa==1600 ? 20d : 6d,
+                    LocalAtmosphereEngine.AffineBackend.BoundedInterior,isolatedSeedPa:b10R01SeedPa);
+            }
             if(b10InteriorMic)return AffineRequest.Bounded(b10FanCandidate,b10PoweredFan,b10CoastOwner);
 #endif
             return new AffineRequest(b10DirectAffine,b10SkyCandidate,b10FanCandidate,b10JetCandidate,b10PoweredFan,

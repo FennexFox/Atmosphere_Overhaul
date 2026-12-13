@@ -67,12 +67,16 @@ def verify_write(row, queue, before, after, ambient):
     return abs(expected - proposed), accepted - readback
 
 
-def audit(root):
-    report = inspect(root)
-    need(report['revision'] == '491a0f4e465170cb898029b1ed45e2639573515a'
-         and report['assemblyMvid'].lower() == '224b8907-7fb4-4a25-ab0f-6d59ef0ae2f3'
-         and report['assemblySha256'].upper() == '2AA416D5B8346DCA5F749E11228F1E37655209969D6980B66EDEBFD102664690',
-         'B10-0055 build')
+def audit(root, *, bounded=False):
+    report = inspect(root, bounded=bounded)
+    if bounded:
+        need(report['screens']['referenceWithinGate'] and report['screens']['regionalWithinGate'],
+             'bounded R01 selected numerical screen')
+    else:
+        need(report['revision'] == '491a0f4e465170cb898029b1ed45e2639573515a'
+             and report['assemblyMvid'].lower() == '224b8907-7fb4-4a25-ab0f-6d59ef0ae2f3'
+             and report['assemblySha256'].upper() == '2AA416D5B8346DCA5F749E11228F1E37655209969D6980B66EDEBFD102664690',
+             'B10-0055 build')
     result = root / 'result'
     selected = report['selected']
     need(selected['gasSpecies'] == ['AO_BlindSmoke', 'AO_RotStink']
@@ -107,4 +111,6 @@ def accepted_writes(result, report):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('roots', nargs='+', type=Path)
-    print(json.dumps([audit(root) for root in parser.parse_args().roots], indent=2, allow_nan=False))
+    parser.add_argument('--bounded', action='store_true', help='Require unmatched BoundedInterior evidence')
+    args = parser.parse_args()
+    print(json.dumps([audit(root, bounded=args.bounded) for root in args.roots], indent=2, allow_nan=False))

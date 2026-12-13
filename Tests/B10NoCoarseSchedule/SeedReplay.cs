@@ -192,10 +192,40 @@ internal static class SeedReplay
             var firstImmediate = rawIntegrated.Windows[0];
             Need(firstImmediate.EntryPressure.SequenceEqual(start) && firstImmediate.EntryFlow.SequenceEqual(flow),
                 "R01 detached Immediate entry drift");
+#if AO_B10_BOUNDED
+            a.Pressure=start; a.InitialFlow=flow; a.Sweeps=24;
+            var original=(float[])start.Clone();
+            var originalFlow=(double[])flow.Clone();
+            int updates=0;
+            try
+            {
+                DynamicGuardedSolve.RunAffine(a,topology,u=>updates++, (p,f)=>{
+                    Evaluate(p,f);
+                    f[0]+=1;
+                },seedPolicy:policy,interiorMic:true);
+                throw new InvalidDataException("bounded R01 ignored a mismatched evaluator");
+            }
+            catch (InvalidOperationException e) when (e.Message.Contains("immediate affine flow mismatch"))
+            {
+                Need(updates==0 && original.SequenceEqual(start) && originalFlow.SequenceEqual(flow),
+                    "bounded mismatch modified caller inputs or reached Choke");
+            }
+            var live=DynamicGuardedSolve.RunAffine(a,topology,u=>updates++,Evaluate,seedPolicy:policy,interiorMic:true);
+            Need(live.KrylovSteps==6 && live.SeedFactorBuilds==1 && live.FactorBuilds==1 &&
+                live.Windows.Count==7 && updates==6 && live.Final.Sweeps==24 &&
+                live.Windows.All(w=>!w.Solve.InitialCoarseApplied) && original.SequenceEqual(start) &&
+                originalFlow.SequenceEqual(flow),"integrated bounded R01 projection");
+#endif
             a.Pressure = firstImmediate.ProjectedPressure;
             a.InitialFlow = firstImmediate.ProjectedFlow;
             a.Sweeps = 24;
             var continuation = ContinueBounded(a, topology, raw.GetProperty("recordLimitQ").GetDouble(), Evaluate);
+#if AO_B10_BOUNDED
+            var reference=DynamicGuardedSolve.RunAffine(a,topology,u=>{},Evaluate,interiorMic:true);
+            Need(reference.Windows.Zip(live.Windows).All(pair=>
+                pair.First.Solve.Pressure.SequenceEqual(pair.Second.Solve.Pressure) &&
+                pair.First.Solve.Flow.SequenceEqual(pair.Second.Solve.Flow)),"bounded R01 frozen trajectory drift");
+#endif
             report = new { rejection, first.SeedMaxQ, first.InitialMaxQ, direct, preconditioned, costs, seed,
                 entry = "Immediate projected store before first exterior pair", continuation };
         }

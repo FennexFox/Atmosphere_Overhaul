@@ -281,6 +281,21 @@ namespace AtmosphereOverhaul.Simulation
                 2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,5,false,backend:bounded),"bounded backend envelope");
             Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,20,6,false,backend:bounded),"bounded backend envelope");
+            var lowSeed=GuardedPortBlock.SeedPolicy.InitialCoarse;
+            var highSeed=GuardedPortBlock.SeedPolicy.HighInitialCoarse;
+            foreach(int seed in new[]{600,1600,4000})
+            {
+                bool high=seed==4000;
+                var witness=CaptureIndependentPassiveDispatch(passive,rhs,2000,high?40:20,
+                    high?40:seed==1600?20:6,false,high?highSeed:lowSeed,bounded,isolatedSeedPa:seed);
+                Check(BindIndependentPassiveGraph(witness,passive,graph).IsolatedSeedPa==seed,"isolated R01 binding");
+            }
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,lowSeed,bounded,
+                isolatedSeedPa:1600),"bounded backend envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,40,40,false,lowSeed,bounded,
+                isolatedSeedPa:4000),"invalid isolated seed");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,lowSeed,bounded,
+                AffineCycleAdmission.MapKind.PassivePair,600),"invalid isolated seed");
             var pair=AffineCycleAdmission.MapKind.PassivePair;
             var fullFan=AffineCycleAdmission.MapKind.FullFan;
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,mapOwner:pair),"map ownership");

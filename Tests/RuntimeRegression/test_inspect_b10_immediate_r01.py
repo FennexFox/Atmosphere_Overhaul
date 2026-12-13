@@ -1,8 +1,97 @@
+import hashlib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from inspect_b10_immediate_r01 import LIMITS, cell_history, port_history, regional_history, decay, seed_receipts, signed_queue, terminal
+from inspect_b10_immediate_r01 import (
+    BOUNDED_SCHEDULE, LIMITS, PORTS, REGIONS, bounded_timing, cell_history, decay, port_history,
+    regional_history, seed_receipts, signed_queue, terminal, verify_r01_support,
+)
+
+
+def bounded_receipts(ordinal, seed):
+    pa, raw_q, scratch, record = LIMITS[seed]
+    expected_q = raw_q - 1 if ordinal == 1 else scratch - 1
+    raw_pa = pa - 1 if ordinal == 1 else 20
+    policy = ('HighInitialCoarse' if seed == 4000 else 'InitialCoarse') if ordinal == 1 else 'WorkingOnly'
+    s = dict(cycle=ordinal, generation=ordinal, gameTick=6*ordinal + 2, numericalSchedule=BOUNDED_SCHEDULE,
+             path='CoupledRhsSor', seedPolicy=policy, components=[0, 0], factorBuilds=1, epoch=1, gc0=0,
+             rawPa=raw_pa, rawQ=expected_q, storedPa=200, storedQ=scratch, frameMaxPa=210, frameMaxQ=scratch,
+             micRows=0, micSteps=0, micCapped=0, micReuses=0,
+             sweeps=24, windows=7, callbacks=6, coarseCorrections=0, coarseSkips=0,
+             boundedRows=496, boundedBuilds=1, boundedNonzeros=3200, boundedWork=18095, triangularVisits=2000,
+             liftVisits=998, solveMs=30, solveToSyncMs=41,
+             ports=[dict(cell=port, initialPa=seed if index == 0 and ordinal == 1 else 0, terminalPa=0,
+                         exactQ=q, recordedQ=q) for index, (port, q) in enumerate(zip(PORTS, (record, -record)))])
+    if ordinal == 1:
+        s.update(seedFactorBuilds=1, seedKrylovSteps=6, seedFullProducts=8, seedGridSolves=7, seedProjectionProducts=7)
+    flow = {(ordinal, p['cell']): (s['gameTick'], p['recordedQ']) for p in s['ports']}
+    seed_row = dict(rawMaxPa=raw_pa, rawMaxQ=expected_q, firstWorkingMaxPa=200, firstWorkingMaxQ=scratch)
+    clock = dict(cycle=str(ordinal), dt=.2, launchTick=6*ordinal, syncTick=s['gameTick'], elapsedTicks=6)
+    return s, flow, seed_row, clock
+
+
+class BoundedR01Tests(unittest.TestCase):
+    def test_bounded_seed_receipts_are_distinct_from_immediate_and_apply_no_coarse(self):
+        lines = ['1,BoundedDetached,0,3999,231,550,30,2000,40,40,0']
+        lines += [f'{i},BoundedDetached,0,1980,39,1900,30,2000,40,40,0' for i in range(2, 41)]
+        receipts = seed_receipts(lines, 4000, bounded=True)
+        self.assertEqual(receipts[0], dict(rawMaxPa=3999, rawMaxQ=231, firstWorkingMaxPa=550, firstWorkingMaxQ=30))
+        with self.assertRaisesRegex(ValueError, 'detached seed identity'):
+            seed_receipts(lines, 4000)
+        for line, old, bad in ((0, ',0,3999', ',1,3999'), (0, ',40,40,0', ',40,40,3'), (1, ',1980,', ',2100,')):
+            altered = lines[:]
+            altered[line] = altered[line].replace(old, bad)
+            with self.subTest(line=line, bad=bad), self.assertRaises(ValueError):
+                seed_receipts(altered, 4000, bounded=True)
+
+    def test_distinct_seed_authority_and_record_envelope_on_each_arm(self):
+        for seed in LIMITS:
+            first = bounded_receipts(1, seed)
+            later = bounded_receipts(2, seed)
+            self.assertEqual(terminal(*first, seed, bounded=True)['inside']['recordedQ'], LIMITS[seed][3])
+            terminal(*later, seed, bounded=True)
+            with self.subTest(seed=seed), self.assertRaisesRegex(ValueError, 'repeated detached projection'):
+                terminal({**later[0], 'seedKrylovSteps': 6}, *later[1:], seed, bounded=True)
+        s, flow, r, clock = bounded_receipts(1, 4000)
+        for field, bad in (('generation', 2), ('components', [0, 1]), ('seedPolicy', 'InitialCoarse'),
+                           ('rawQ', s['rawQ'] - 1), ('storedPa', 2001), ('frameMaxQ', 41), ('seedKrylovSteps', 5),
+                           ('coarseCorrections', 3), ('coarseSkips', 1), ('micRows', 40), ('boundedRows', 495),
+                           ('portFloorMask', 0), ('discardPortStoreFloorTrial', False)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                terminal({**s, field: bad}, flow, r, clock, 4000, bounded=True)
+        with self.assertRaisesRegex(ValueError, 'clock'):
+            terminal(s, flow, r, {**clock, 'syncTick': 99}, 4000, bounded=True)
+
+    def test_reference_keeps_exact_region_and_auxiliary_group_support(self):
+        aux = list(range(10001, 10164))
+        groups = [REGIONS['ductRoom'], aux, REGIONS['A'], REGIONS['B'], *([cell] for cell in REGIONS['corridor'])]
+        mask = [1] * 250**2
+        terminal = dict(coarseGroups=groups, ductGroups=[REGIONS['ductRoom']], mask=mask)
+        digest = hashlib.sha256(','.join(map(str, aux)).encode()).hexdigest()
+        with patch('inspect_b10_immediate_r01.AUX_SHA256', digest):
+            verify_r01_support(terminal, dict(boundedRows=496))
+            with self.assertRaisesRegex(ValueError, 'exact duct and auxiliary support'):
+                verify_r01_support({**terminal, 'coarseGroups': [groups[0], aux[:-1] + [20001], *groups[2:]]},
+                                   dict(boundedRows=496))
+            with self.assertRaisesRegex(ValueError, 'exact duct and auxiliary support'):
+                verify_r01_support(terminal, dict(boundedRows=495))
+
+    def test_unmatched_clock_accepts_measured_gaps_without_weakening_matched(self):
+        clocks = [{'cycle': '1', 'launchTick': '6', 'syncTick': '12', 'elapsedTicks': '6', 'dt': '.2'},
+                  {'cycle': '2', 'launchTick': '18', 'syncTick': '22', 'elapsedTicks': '12', 'dt': '.2'}]
+        measured = [dict(cycle=1, launchTick=6, syncTick=12, sourceElapsedTicks=6, solverDt=.2),
+                    dict(cycle=2, launchTick=18, syncTick=22, sourceElapsedTicks=12, solverDt=.2)]
+        with (patch('inspect_b10_immediate_r01.verify_bounded_admissions') as launches,
+              patch('inspect_b10_immediate_r01.mic_timing_evidence',
+                    return_value=dict(perCycle=measured, allSynchronized='joined'))):
+            self.assertEqual(bounded_timing(Path(), {'samples': []}, {}, [6, 12], clocks, matched=False), 'joined')
+            launches.assert_called_once_with(Path(), [6, 12])
+            with self.assertRaisesRegex(ValueError, 'matched R10 represented time'):
+                bounded_timing(Path(), {'samples': []}, {}, [6, 12], clocks, matched=True)
+            with self.assertRaisesRegex(ValueError, 'accounting clock'):
+                bounded_timing(Path(), {'samples': []}, {}, [6, 12],
+                               [clocks[0], {**clocks[1], 'syncTick': 23}], matched=False)
 
 
 class ImmediateR01Tests(unittest.TestCase):

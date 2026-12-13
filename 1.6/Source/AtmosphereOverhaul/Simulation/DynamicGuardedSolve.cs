@@ -174,10 +174,13 @@ namespace AtmosphereOverhaul.Simulation
                 if(seedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
                 {
 #if AO_B10_BOUNDED
-                    // The isolated four-port replay seeds a detached copy once.
-                    // No ordinary admission, retry or high seed for exterior sweeps.
-                    Need(seedPolicy==GuardedPortBlock.SeedPolicy.DetachedFourPort && !captureWindows &&
-                        SelectImmediateSeed(source,topology,seedPolicy),"interior detached entry");
+                    // Only a detached projection can see the authorized R01/R02
+                    // envelope. Every exterior sweep requires a working store.
+                    Need(!captureWindows && (seedPolicy==GuardedPortBlock.SeedPolicy.DetachedFourPort ||
+                        (source.Ports.Length==2 && topology?.GrilleOpen?.Length==2 &&
+                         topology.GrilleOpen[0] && topology.GrilleOpen[1] && topology.GrilleComponents?.Length==2 &&
+                         topology.GrilleComponents[0]>=0)) && SelectImmediateSeed(source,topology,seedPolicy),
+                        "interior detached entry");
 #else
                     throw new InvalidOperationException("interior schedule scope");
 #endif
@@ -514,7 +517,7 @@ namespace AtmosphereOverhaul.Simulation
                 int immediateKrylovSteps=0;
                 int immediateFactorBuilds=0;
 #if AO_B10_GMRES
-                if(immediate || (mic && done==0 && entry==GuardedPortBlock.SeedPolicy.DetachedFourPort))
+                if(immediate || (mic && done==0 && entry!=GuardedPortBlock.SeedPolicy.WorkingOnly))
                 {
                     if(captureImmediateInputs) { immediateEntryPressure=Copy(a.Pressure); immediateEntryFlow=Copy(a.InitialFlow); }
                     if(factor==null)

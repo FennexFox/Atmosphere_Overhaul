@@ -18,7 +18,7 @@ $env:AO_REGRESSION_B07B_ACCOUNTING = ''
 $source = Get-Content -LiteralPath ./RunRegression.ps1 -Raw
 $null = [scriptblock]::Create($source)
 $prefix = $source.Substring(0, $source.IndexOf('$repo = (Resolve-Path'))
-$start = $source.IndexOf('if (($B10MatchedR10 -or $B10BoundedOpen) -and $descriptor')
+$start = $source.IndexOf('if (($B10MatchedR10 -or $B10BoundedOpen -or $B10BoundedR01) -and $descriptor')
 $checks = $prefix + $source.Substring($start, $source.IndexOf('$fanFixture =') - $start)
 if ($checks -match 'Start-Process|New-Item|Set-Content') { throw 'Unexpected side effect in preflight.' }
 $validate = [scriptblock]::Create($checks)
@@ -50,6 +50,15 @@ $matched = $arm
 $arm = $arm.Clone()
 $arm.Remove('B10MatchedR10')
 $arm.Remove('B10ImmediateGmres')
+$arm.B10BoundedR01 = $true
+foreach ($pressure in @(600,1600,4000)) {
+    $arm.DuctPressurePa = $pressure
+    & $validate @arm
+}
+foreach ($change in @(@{Measure=39}, @{DuctPressurePa=200}, @{B10SelectedAccounting=$false}, @{Fixture='B'})) {
+    Assert-RejectedArm $change 'B10BoundedR01 requires the isolated*'
+}
+$arm.Remove('B10BoundedR01')
 $arm.B10BoundedOpen = $true
 $arm.Scenario = 'R10OpenPassive'
 foreach ($pressure in @(20,200)) {

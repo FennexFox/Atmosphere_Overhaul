@@ -376,8 +376,13 @@ namespace AtmosphereOverhaul.Simulation
                     PreparationNeed(bounded && AffineCycleAdmission.MapSupports(dispatch.MapOwner,net.ComponentCount,
                         net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered) &&
                         (immediateTrace==null || immediateTrace.R02Rooms==0), "prepared map domain mismatch");
+                bool boundedSeed=dispatch.IsolatedSeedPa!=0;
+                PreparationNeed(!boundedSeed || (bounded && immediateTrace!=null && immediateTrace.InteriorMic &&
+                    !immediateTrace.ImmediateNominalR10 && immediateTrace.R02Rooms==0 &&
+                    net.Grilles.Length==2 && basis!=null && basis.Groups.Length==1 && groups!=null &&
+                    dispatch.MapOwner==AffineCycleAdmission.MapKind.Off), "isolated R01 observer or support");
                 PreparationNeed(!bounded || (!dispatch.ObserveRegression && !stagedNoCoarse && !captureWindows &&
-                    !dispatch.SkyCandidate && jets==null && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly &&
+                    !dispatch.SkyCandidate && jets==null && (boundedSeed || dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly) &&
                     (!dispatch.FanCandidate || net.FanSpeed[0]==powered.Target) &&
                     (immediateTrace==null || immediateTrace.InteriorMic)), "bounded dispatch mismatch");
                 PreparationNeed((bounded && immediateTrace==null) || (powered.Active==(immediateTrace?.ImmediatePoweredFan==true) &&
@@ -388,7 +393,7 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(immediateTrace?.InteriorMic!=true ||
                     ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
                         : dispatch.FanCandidate ? immediateTrace.ImmediateStoppedFan
-                        : bounded && !immediateTrace.ImmediateFan &&
+                        : boundedSeed || bounded && !immediateTrace.ImmediateFan &&
                           (immediateTrace.R02Rooms>0 ? net.Grilles.Length==immediateTrace.R02Rooms+1 :
                               net.Grilles.Length==2 && (immediateTrace.ImmediateNominalR10
                                   ? basis!=null && basis.Groups.Length==1 && groups!=null
@@ -397,7 +402,7 @@ namespace AtmosphereOverhaul.Simulation
                      && !immediateTrace.ImmediatePortFloor &&
                      immediateTrace.ImmediateFault==null && (net.ComponentCount==1 ||
                      (bounded && !powered.Active && immediateTrace.ImmediateStoppedFan && net.ComponentCount==2)) &&
-                     dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),
+                     (boundedSeed || dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly)),
                     "interior observer mismatch");
 #endif
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
@@ -524,7 +529,7 @@ namespace AtmosphereOverhaul.Simulation
                             work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                             work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
 #if AO_B10_BOUNDED
-                            work.SeedFactorBuilds==(entry==GuardedPortBlock.SeedPolicy.DetachedFourPort ? 1 : 0) &&
+                            work.SeedFactorBuilds==(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly ? 1 : 0) &&
                             work.KrylovSteps==6*work.SeedFactorBuilds &&
                             (work.BoundedBuilds==0
                                 ? work.BoundedRows==0 && work.BoundedNonzeros==0 && work.BoundedWork==0 &&
@@ -722,7 +727,7 @@ namespace AtmosphereOverhaul.Simulation
                     var first=result.Solve.Windows[0].Solve;
                     var culture=System.Globalization.CultureInfo.InvariantCulture;
                     LastIndependentSeedObservation=string.Join(",",new[]{
-                        (immediateR01?"ImmediateDetached":dispatch.SeedPolicy.ToString()),first.InitialCoarseApplied?"1":"0",
+                        (boundedSeed?"BoundedDetached":immediateR01?"ImmediateDetached":dispatch.SeedPolicy.ToString()),first.InitialCoarseApplied?"1":"0",
                         (immediateR01?rawPa:first.InitialCoarseApplied?first.SeedMaxPa:first.InitialMaxPa).ToString("R",culture),
                         (immediateR01?rawQ:first.InitialCoarseApplied?first.SeedMaxQ:first.InitialMaxQ).ToString("R",culture),
                         first.InitialMaxPa.ToString("R",culture),first.InitialMaxQ.ToString("R",culture),

@@ -1,6 +1,8 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from audit_b10_r01_transport import verify_write
+from audit_b10_r01_transport import audit, verify_write
 
 
 class R01Transport(unittest.TestCase):
@@ -35,3 +37,21 @@ class R01Transport(unittest.TestCase):
         self.queue['standardFlow'] = '-12'
         self.row.update(outContent='90', proposedContent='30', acceptedContent='29')
         self.assertEqual(self.check(), (0., 4.))
+
+    def test_bounded_mode_checks_existing_numerical_screens_and_species_baseline(self):
+        root = Path()
+        report = dict(screens=dict(referenceWithinGate=True, regionalWithinGate=True),
+                      selected=dict(gasSpecies=['AO_BlindSmoke', 'AO_RotStink'],
+                                    gasWrites={'AO_BlindSmoke': {'writeCount': 0}}))
+        with (patch('audit_b10_r01_transport.inspect', return_value=report) as inspect,
+              patch('audit_b10_r01_transport.accepted_writes', return_value='joined') as accepted):
+            self.assertEqual(audit(root, bounded=True), 'joined')
+            inspect.assert_called_once_with(root, bounded=True)
+            accepted.assert_called_once_with(root/'result', report)
+            report['screens']['regionalWithinGate'] = False
+            with self.assertRaisesRegex(ValueError, 'selected numerical screen'):
+                audit(root, bounded=True)
+            report['screens']['regionalWithinGate'] = True
+            report['selected']['gasWrites']['AO_BlindSmoke']['writeCount'] = 1
+            with self.assertRaisesRegex(ValueError, 'species baseline'):
+                audit(root, bounded=True)

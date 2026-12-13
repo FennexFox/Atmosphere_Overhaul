@@ -112,7 +112,9 @@ def join_record_flows(records, by_cycle):
     need(seen == {key for key in by_cycle if key[0] > 0}, 'Record coverage')
 
 
-def validate_bounded_identity(root, launch, run, evidence, fixture, *, matched=False):
+def validate_bounded_identity(root, launch, run, evidence, fixture, *, matched=False, scenario=None):
+    if scenario is None:
+        scenario = 'R10' if matched else SCENARIO
     for label, receipt in (('launcher', launch), ('run', run)):
         no_floor(receipt)
         need(receipt.get('b10Schedule') == BOUNDED_SCHEDULE
@@ -144,7 +146,7 @@ def validate_bounded_identity(root, launch, run, evidence, fixture, *, matched=F
          and evidence.get('mapId') == run['mapId'] and evidence.get('startGameTick') == run['startTick']
          and evidence.get('exportGameTick') == run['endTick'], 'bounded passive ordinary clocks')
     need(fixture.get('schema') == 'ao.regression-fixture.v1' and fixture.get('fixture') == 'C'
-         and fixture.get('scenario') == ('R10' if matched else SCENARIO) and fixture.get('geometryVersion', 1) == 1
+         and fixture.get('scenario') == scenario and fixture.get('geometryVersion', 1) == 1
          and (fixture.get('originX'), fixture.get('originZ')) == (71, 5)
          and (fixture.get('ductRoomCells'), fixture.get('aCells'), fixture.get('bCells'),
               fixture.get('corridorCells')) == (35, 144, 144, 9)
