@@ -218,7 +218,16 @@ namespace AtmosphereOverhaul.RimWorld
                     || (B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectSky" && FixtureSky) || directJet) && solver == ExperimentalDuctSolverMode.RhsOnly
                     && b05.Kind == AffineRegressionProtocol.None && !b05.Tracer && !b05.Repeat;
                 string b10Schedule = B07bRequest("B10_SCHEDULE");
-#if !AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+                if (b10Schedule == "BoundedInterior" && (!replay || !preparedReplay || autoFixture.Name != "C"
+                    || B07bRequest("B06_PROJECTION") != "v1" || B07bRequest("MATRIX_TRACE") != "0"
+                    || !string.Equals(B07bRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("BoundedInterior requires the pinned isolated C projection.");
+#else
+                if (b10Schedule == "BoundedInterior")
+                    throw new InvalidOperationException("BoundedInterior is unavailable in this build.");
+#endif
+#if !AO_B10_INTERIOR || AO_B10_BOUNDED
                 if (b10Schedule == "InteriorMic")
                     throw new InvalidOperationException("InteriorMic is unavailable in this build.");
 #else

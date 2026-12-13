@@ -12,7 +12,7 @@ namespace AtmosphereOverhaul.Simulation
             => Path.Combine(B04Root(),"result",(B06VentTrial?"b06-vent-":B06R10Trial?"b06-r10-":B06Trial?"b06-":B05Trial?"b05-":"b04-")+stage+"-"+ordinal.ToString("D4",System.Globalization.CultureInfo.InvariantCulture)+".json");
         private static StringBuilder B04Header(string schema,long ordinal)
         {
-            var b = new StringBuilder(); b.Append("{\"schema\":"); MatrixTraceString(b,B06VentTrial?schema.Replace(".b04.",".b06.vent."):B06R10Trial?schema.Replace(".b04.",".b06.r10."):B06ImmediateTrial?schema.Replace(".b04.",".b06.immediate."):B06Trial?schema.Replace(".b04.",".b06."):B05Trial?schema.Replace(".b04.",".b05."):schema);
+            var b = new StringBuilder(); b.Append("{\"schema\":"); MatrixTraceString(b,B06VentTrial?schema.Replace(".b04.",".b06.vent."):B06R10Trial?schema.Replace(".b04.",".b06.r10."):B06BoundedTrial?schema.Replace(".b04.",".b06.bounded."):B06ImmediateTrial?schema.Replace(".b04.",".b06.immediate."):B06Trial?schema.Replace(".b04.",".b06."):B05Trial?schema.Replace(".b04.",".b05."):schema);
             b.Append(",\"assemblyMvid\":"); MatrixTraceString(b,typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
             b.Append(",\"runId\":"); MatrixTraceString(b,Path.GetFileName(B04Root().TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)));
             b.Append(",\"arm\":"); MatrixTraceString(b,GuardedPortRequest(B05Trial||B06Trial?"SCENARIO":"B04_ARM"));
@@ -25,6 +25,7 @@ namespace AtmosphereOverhaul.Simulation
             else if(B08R01DetachedTrial) b.Append(",\"protocol\":\"b08-r01-v2-detached\"");
             else if(B08R01Trial) b.Append(",\"protocol\":\"b08-r01-v1-admission\"");
             else if(B06R10Trial) b.Append(",\"protocol\":\"b06-r10-v2-aggregate\"");
+            else if(B06BoundedTrial) b.Append(",\"protocol\":\"b06-v3-bounded-projection\"");
             else if(B06ImmediateTrial) b.Append(",\"protocol\":\"b06-v2-immediate-projection\"");
             else if(B06Trial) b.Append(",\"protocol\":\"b06-v1-projection\"");
             else if(B05Trial) b.Append(B05JetTrial?",\"protocol\":\"b05-v4-jet\"":B05PositiveTrial?",\"protocol\":\"b05-v3-source\"":B05ZeroTrial?",\"protocol\":\"b05-v2-zero\"":",\"protocol\":\"b05-v1\"");
@@ -269,7 +270,7 @@ namespace AtmosphereOverhaul.Simulation
             var b=B04Header("ao.b04.record.v1",ordinal).Append(",\"generation\":").Append(generation)
                 .Append(",\"width\":").Append(Width).Append(",\"height\":").Append(Height).Append(",\"airStamp\":").Append(s.AirStamp)
                 .Append(",\"finalEpoch\":").Append(answer.Solve.FinalEpoch).Append(",\"sweeps\":").Append(answer.Solve.Final.Sweeps).Append(",\"coarse\":")
-                .Append(basis!=null || (atmospheric!=null && atmospheric.Length>0)?"true":"false");
+                .Append(!B06BoundedRequested && (basis!=null || (atmospheric!=null && atmospheric.Length>0))?"true":"false");
             B04Number(b,"paPerUnit",s.PaPerUnit); B04Number(b,"fPerQ",s.FPerQ);
             if(solvePolicy.CanRecord)
             {

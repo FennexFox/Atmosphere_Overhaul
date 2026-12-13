@@ -52,6 +52,11 @@ namespace AtmosphereOverhaul.Simulation
             internal float[] EntryPressure, ProjectedPressure;
             internal double[] EntryFlow, ProjectedFlow;
             internal int KrylovSteps, FactorBuilds;
+#if AO_B10_BOUNDED
+            internal long FactorEpoch;
+            internal int BoundedBuilds, BoundedNonzeros, MicSteps, MicCapped, MicReuses;
+            internal long BoundedWork;
+#endif
 #if AO_B10_LOCAL_COMPARE
             internal int InteriorNonzeros, ExteriorPairs;
             internal long InteriorWork;
@@ -70,6 +75,10 @@ namespace AtmosphereOverhaul.Simulation
             internal int KrylovSteps, FactorBuilds, FullProducts, GridSolves, ProjectionProducts;
 #if AO_B10_INTERIOR
             internal int MicSteps, MicCapped, MicRows, MicReuses;
+#if AO_B10_BOUNDED
+            internal int BoundedBuilds, BoundedNonzeros, BoundedRows;
+            internal long BoundedWork;
+#endif
 #endif
 #if AO_B10_LOCAL_COMPARE
             internal int InteriorNonzeros, ExteriorPairs;
@@ -148,11 +157,14 @@ namespace AtmosphereOverhaul.Simulation
                 Need(source!=null && source.Sweeps==24 && source.CertifyCombinedDominance && source.Omega!=null &&
                     source.JacobiWeight==1f && source.AdditionalBlockCells==null && !source.AllowCertifiedExtendedBacktrack &&
                     !source.DiscardPortStoreFloorTrial && evaluate!=null && update!=null &&
-                    !immediate && !stagedNoCoarse && !captureWindows && !captureImmediateInputs && !poweredFloor &&
+                    !immediate && !stagedNoCoarse && !captureImmediateInputs && !poweredFloor &&
+#if !AO_B10_BOUNDED
+                    !captureWindows &&
+#endif
                     !initializeCoarse && !detachedHighSeed && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,
                     "interior schedule scope");
                 GuardedPortBlock.RequireAffineResourceBudget(source);
-                return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.InteriorMic);
+                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,schedule:NumericalSchedule.InteriorMic);
 #else
                 throw new InvalidOperationException("interior schedule unavailable");
 #endif
@@ -406,8 +418,11 @@ namespace AtmosphereOverhaul.Simulation
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
             if(affine && entry==GuardedPortBlock.SeedPolicy.WorkingOnly)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
             Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
-                && source.Omega!=null && source.Ports.Length==2 && source.CoarseGroups==null
-                && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
+                && source.Omega!=null && source.Ports.Length==2 && (source.CoarseGroups==null
+#if AO_B10_BOUNDED
+                    || schedule==NumericalSchedule.InteriorMic
+#endif
+                ) && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
 #if AO_B10_GMRES
             Need(!captureImmediateInputs || ((schedule==NumericalSchedule.ImmediateGmres
 #if AO_B10_LOCAL_COMPARE
@@ -442,6 +457,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(immediate || mic || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #endif
 #else
+            const bool mic=false;
             Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #endif
             if(staged)
@@ -524,7 +540,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool initialCoarse=initializeCoarse && done==0;
                 Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
                 var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
-                var captured=captureWindows?Detach(input):null;
+                var captured=captureWindows && !mic?Detach(input):null;
                 GuardedPortBlock.Result solved;
                 try
                 {
@@ -532,12 +548,29 @@ namespace AtmosphereOverhaul.Simulation
                     if(mic)
                     {
                         var current=WindowInput(a,total,true,evaluate);
-                        solved=coupled.Run(current,epoch,lease,t,length,null);
+                        if(captureWindows)captured=Detach(current);
+                        solved=coupled.Run(current,epoch,lease,t,length,null,capture:captureWindows);
                         result.FactorBuilds=immediateFactorBuilds=coupled.Builds;
                         result.MicSteps+=coupled.LastSteps;
                         result.MicCapped+=coupled.LastCapped;
                         result.MicReuses+=coupled.LastReuses;
-                        result.MicRows=Math.Max(result.MicRows,coupled.Rows);
+#if AO_B10_BOUNDED
+                        if(coupled.Nonzeros==0)
+#endif
+                            result.MicRows=Math.Max(result.MicRows,coupled.Rows);
+#if AO_B10_BOUNDED
+                        if(coupled.Nonzeros>0)
+                        {
+                            result.BoundedRows=Math.Max(result.BoundedRows,coupled.Rows);
+                            result.BoundedBuilds=coupled.Builds;
+                            result.BoundedNonzeros=Math.Max(result.BoundedNonzeros,coupled.Nonzeros);
+                            result.BoundedWork+=coupled.BuildWork;
+                        }
+#endif
+#if AO_B10_LOCAL_COMPARE
+                        result.InteriorWork+=coupled.BuildWork;
+                        result.InteriorNonzeros=Math.Max(result.InteriorNonzeros,coupled.Nonzeros);
+#endif
                         coarse=false;
                     }
                     else
@@ -590,6 +623,10 @@ namespace AtmosphereOverhaul.Simulation
                     ProjectedPressure=immediateProjectedPressure,ProjectedFlow=immediateProjectedFlow,
 #if AO_B10_LOCAL_COMPARE
                     ExteriorPairs=exteriorPairs,InteriorWork=interior?.BuildWork??0,InteriorNonzeros=interior?.Nonzeros??0,
+#endif
+#if AO_B10_BOUNDED
+                    FactorEpoch=coupled?.FactorEpoch??0,BoundedBuilds=result.BoundedBuilds,BoundedNonzeros=coupled?.Nonzeros??0,BoundedWork=coupled?.BuildWork??0,
+                    MicSteps=coupled?.LastSteps??0,MicCapped=coupled?.LastCapped??0,MicReuses=coupled?.LastReuses??0,
 #endif
                     KrylovSteps=immediateKrylovSteps,FactorBuilds=immediateFactorBuilds});
                 a.Pressure=solved.Pressure; a.InitialFlow=solved.Flow;

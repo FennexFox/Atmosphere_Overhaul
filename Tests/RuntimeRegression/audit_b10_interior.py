@@ -272,9 +272,17 @@ def compare(dll, label, row, evidence, matched=False, memory=False, mic=False):
             sweeps = SWEEPS
             need(work["factorBuilds"] == 1 and work["sweeps"] == SWEEPS and
                  work["interiorRows"] == count and work["ports"] == len(set(ports)) and
-                 count + work["ports"] <= work["micRows"] <= len(cells) and
-                 0 <= work["micSteps"] <= SWEEPS*64 and 0 <= work["micCapped"] <= SWEEPS,
-                 f"{context}: MIC work")
+                 count + work["ports"] <= work["micRows"] + work.get("boundedRows", 0) <= len(cells),
+                 f"{context}: coupled work")
+            if work.get("boundedRows", 0):
+                need(work["boundedBuilds"] == 1 and work["micRows"] == work["micSteps"] ==
+                     work["micCapped"] == work["micReuses"] == 0 and
+                     work["factorNonzeros"] >= work["boundedRows"] - work["ports"] and
+                     0 <= work["factorWork"] <= 16_000_000, f"{context}: bounded factor work")
+            else:
+                need(work.get("boundedBuilds", 0) == 0 and work["factorWork"] == work["factorNonzeros"] == 0 and
+                     0 <= work["micSteps"] <= SWEEPS*64 and 0 <= work["micCapped"] <= SWEEPS,
+                     f"{context}: MIC work")
         else:
             sweeps = check_work(context, method, work, count, len(set(ports)), matched)
         frames = check_frames(context, report, data["flowLimitQ"], result["responseSkew"] != 0,

@@ -42,7 +42,7 @@ internal static class InteriorRoof
                     a.Pressure = window.Pressure;
                     a.InitialFlow = window.Flow;
                     Need(RawFlow(a.Ports,a.Pressure).SequenceEqual(a.InitialFlow), "boundary affine flow");
-                    trajectory.Add(new { count, cache.Rows, cache.Steps, cache.Reuses, cache.Capped,
+                    trajectory.Add(new { count, cache.Rows, cache.Nonzeros, cache.Steps, cache.Reuses, cache.Capped,
                         error = active.Max(c => Math.Abs((double)a.Pressure[c]-a.Pn[c])),
                         residual = active.Max(c => Math.Abs(RightHandSide(a,c)-Applied(a,c,a.Pressure,a.InitialFlow))),
                         flowError = a.InitialFlow.Zip(RawFlow(a.Ports,a.Pn),(x,y) => Math.Abs(x-y)).Max() });
@@ -207,7 +207,12 @@ internal static class InteriorRoof
         var coordinates = new List<bool>();
         long start = Stopwatch.GetTimestamp();
         GuardedPortBlock.Result result;
-        try { result = GuardedPortBlock.SolveInteriorWindow(a, epoch, epoch.Current, topology, Sweeps, coordinates); }
+        try
+        {
+            var cache = new GuardedPortBlock.InteriorCache(boundary:true);
+            result = cache.Run(a,epoch,epoch.Current,topology,Sweeps,coordinates);
+            Need(cache.Nonzeros == 0 && cache.Steps > 0, "roof requires linear-storage solve");
+        }
         catch (InvalidOperationException ex)
         {
             Console.WriteLine(JsonSerializer.Serialize(new {

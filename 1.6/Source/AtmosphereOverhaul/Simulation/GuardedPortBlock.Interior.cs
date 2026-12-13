@@ -19,7 +19,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly int[][] Rows;
             internal readonly bool Skew;
 
-            internal InteriorSystem(Input input, DynamicOperatorEpoch.Topology topology = null, int seed = 0, bool direct = false, bool boundary = false)
+            internal InteriorSystem(Input input, DynamicOperatorEpoch.Topology topology = null, int seed = 0, bool direct = false, bool boundary = false, bool? bounded = null)
             {
                 a = input;
                 RequireAffineResourceBudget(a);
@@ -85,6 +85,19 @@ namespace AtmosphereOverhaul.Simulation
                 portRhs = new double[m];
 #if AO_B10_LOCAL_COMPARE
                 if (direct) { BuildDirect(); return; }
+#endif
+#if AO_B10_BOUNDED
+                if (boundary && seed == 0 && bounded != false)
+                {
+                    bool fits = InteriorFactor.Fits(a.Width,grid,ports.Length,out long fill,out long work);
+                    Need(bounded != true || fits, "direct support changed beyond preflight");
+                    if (fits)
+                    {
+                        BuildDirect(halo:true);
+                        Need(Direct.Nonzeros-grid.Length<=fill && Direct.Work<=work,"direct work exceeded proof");
+                        return;
+                    }
+                }
 #endif
                 Sparse = new InteriorKrylov(a,grid,ports,boundary);
             }
@@ -171,7 +184,7 @@ namespace AtmosphereOverhaul.Simulation
                 for (int g = 0; g < a.Ports.Length; g++) portRhs[portSlot[a.Ports[g]]] -= flow[g];
                 Array.Copy(gridRhs,gradient,grid.Length);
                 Array.Copy(portRhs,0,gradient,grid.Length,ports.Length);
-#if AO_B10_LOCAL_COMPARE
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
                 if (Direct != null) SolveDirect();
                 else
 #endif
@@ -180,7 +193,7 @@ namespace AtmosphereOverhaul.Simulation
                     if (!Sparse.Converged) Capped++;
                 }
                 bool coordinate = !Skew && !initial && CoordinateRegime(p);
-#if AO_B10_LOCAL_COMPARE
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
                 frame.InteriorCoordinate = coordinate;
 #endif
                 CoordinateSweeps.Add(coordinate);
@@ -199,26 +212,31 @@ namespace AtmosphereOverhaul.Simulation
             private double[] priorFlow, priorResidual;
             internal InteriorCache(bool boundary = false) { this.boundary = boundary; }
             internal int Rows => system.Rows.Length;
-            internal int Steps => system.Sparse.Steps;
+#if AO_B10_BOUNDED
+            internal long FactorEpoch => installed.Version;
+#endif
+            internal int Steps => system.Sparse?.Steps ?? 0;
             internal int Capped => system.Capped;
-            internal int Reuses => system.Sparse.Reuses;
+            internal int Reuses => system.Sparse?.Reuses ?? 0;
             internal int Builds { get; private set; }
             internal int LastSteps { get; private set; }
             internal int LastCapped { get; private set; }
             internal int LastReuses { get; private set; }
-#if AO_B10_LOCAL_COMPARE
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
             internal long BuildWork { get; private set; }
             internal int Nonzeros => system.Direct?.Nonzeros ?? 0;
 #endif
 
             internal Result Run(Input input, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
                 DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates, bool direct = false,
-                SeedPolicy entry = SeedPolicy.WorkingOnly)
+                SeedPolicy entry = SeedPolicy.WorkingOnly, bool capture = false)
             {
                 epoch.RequireCurrent(lease,input,topology);
                 Need(sweeps >= 1 && sweeps <= 4, "interior window length");
-#if AO_B10_LOCAL_COMPARE
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
                 BuildWork = 0;
+#endif
+#if AO_B10_LOCAL_COMPARE
                 int seed = entry == SeedPolicy.WorkingOnly ? 0 :
                     (int)Math.Round(input.Pressure.Max(x => Math.Abs((double)x))*input.PaPerUnit);
 #else
@@ -228,8 +246,10 @@ namespace AtmosphereOverhaul.Simulation
                 if (!ReferenceEquals(lease,installed))
                 {
                     Need(!boundary || !direct, "boundary extension only in iterative solve");
-                    system = new InteriorSystem(input,topology,seed,direct,boundary);
-#if AO_B10_LOCAL_COMPARE
+                    // The first preflight fixes the backend for this solve.
+                    bool? selected = system == null ? (bool?)null : system.Sparse == null;
+                    system = new InteriorSystem(input,topology,seed,direct,boundary,selected);
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
                     BuildWork = system.Direct?.Work ?? 0;
 #endif
                     priorResidual = null;
@@ -239,7 +259,7 @@ namespace AtmosphereOverhaul.Simulation
                 else
                 {
 #if AO_B10_LOCAL_COMPARE
-                    Need((system.Direct != null) == direct && seed == 0, "changed interior method");
+                    Need((boundary || (system.Direct != null) == direct) && seed == 0, "changed interior method");
 #endif
                     system.Rebind(input);
                 }
@@ -250,7 +270,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool same = priorResidual != null &&
                     priorPressure.AsSpan().SequenceEqual(input.Pressure) &&
                     priorFlow.AsSpan().SequenceEqual(input.InitialFlow);
-                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null);
+                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null,capture);
                 if (priorPressure == null || priorPressure.Length != result.Pressure.Length)
                     priorPressure = new float[result.Pressure.Length];
                 Array.Copy(result.Pressure,priorPressure,priorPressure.Length);
@@ -265,9 +285,10 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null)
+        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false)
         {
             var result = new Result();
+            if (capture) result.Cells = Array.ConvertAll(system.Rows,row => row[0]);
             var p = (float[])a.Pressure.Clone();
             var old = new float[p.Length];
             var flow = Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ,seed != 0,seed == 4000);
@@ -286,6 +307,7 @@ namespace AtmosphereOverhaul.Simulation
                     Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 }
                 Array.Copy(p,old,p.Length);
+                if (capture) frame.Before = Array.ConvertAll(result.Cells,c => (double)old[c]);
                 system.Correct(p,flow,frame,sweep == 0);
                 flow = Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 frame.Flow = flow;
@@ -302,6 +324,7 @@ namespace AtmosphereOverhaul.Simulation
                         throw new InvalidOperationException($"interior energy sweep {sweep}, upper={upper:R}");
                     frame.EnergyUpper = upper;
                 }
+                if (capture) frame.After = Array.ConvertAll(result.Cells,c => (double)p[c]);
                 result.Frames.Add(frame);
             }
             result.Pressure = p;

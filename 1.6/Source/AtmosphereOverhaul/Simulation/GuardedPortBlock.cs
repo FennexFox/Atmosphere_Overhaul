@@ -50,7 +50,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal double[] Before, After, Neighbours, Flow;
             internal double MaxPressurePa, MaxFlowQ, EnergyUpper;
-#if AO_B10_LOCAL_COMPARE
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
             internal bool InteriorCoordinate;
 #endif
             // Extended affine block only: a discarded near-store-floor trial

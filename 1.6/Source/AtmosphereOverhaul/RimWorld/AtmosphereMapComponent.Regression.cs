@@ -413,7 +413,7 @@ namespace AtmosphereOverhaul.RimWorld
             immediate=stagedRequest=="ImmediateGmres";
 #endif
             bool interiorMic=false;
-#if AO_B10_INTERIOR
+#if AO_B10_INTERIOR && !AO_B10_BOUNDED
             interiorMic=stagedRequest=="InteriorMic";
 #endif
 #if AO_B10_INTERVAL
@@ -425,13 +425,17 @@ namespace AtmosphereOverhaul.RimWorld
             string micTimingRequest = B07bRequest("B10_MIC_TIMING");
             B07bNeed(micTimingRequest == "" || (micTimingRequest == "1" && interiorMic),
                 "MIC timing requires the exact InteriorMic replay");
-            if (immediate && B07bRequest("B06_PROJECTION") == "v1")
+            if ((immediate
+#if AO_B10_BOUNDED
+                || stagedRequest=="BoundedInterior"
+#endif
+                ) && B07bRequest("B06_PROJECTION") == "v1")
             {
                 B07bNeed(request == "Off" && accounting == "Off" && cycleFault == "None" && immediateFault == ""
                     && autoFixture != null && autoFixture.Name == "C" && fixtureScenario == "Default"
                     && solver == ExperimentalDuctSolverMode.RhsOnly && autoFixture.DuctPressurePa == 1
                     && autoFixture.LobePressureDifferencePa == 1600 && measure == 1 && warmup == 0
-                    && profile == LocalAtmosphereProfileMode.Off && !b05.IsAffine, "invalid Immediate projection");
+                    && profile == LocalAtmosphereProfileMode.Off && !b05.IsAffine, "invalid isolated projection");
                 return;
             }
             B07bNeed(immediateFault=="" || (immediate && (immediateFault=="AfterUpdate" || immediateFault=="AfterRecord")),
@@ -1636,6 +1640,10 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 var b05 = B05RegressionRequest;
                 if (r.DirectAffine) b.Append(",\"b10DirectAffine\":true");
+#if AO_B10_BOUNDED
+                if (B07bRequest("B06_PROJECTION") == "v1" && B07bRequest("B10_SCHEDULE") == "BoundedInterior")
+                    b.Append(",\"b10Schedule\":\"BoundedInterior\"");
+#endif
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"InteriorMic\"");
                 if (r.MicTimingOnly) b.Append(",\"b10MicTimingOnly\":true");

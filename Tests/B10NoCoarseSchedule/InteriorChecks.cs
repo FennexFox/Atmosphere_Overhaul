@@ -16,6 +16,20 @@ internal static class InteriorChecks
         var index = Enumerable.Repeat(-1,roof.Mask.Length).ToArray();
         for (int i = 0; i < cells.Length; i++) index[cells[i]] = i;
         Reject(() => new InteriorFactor(roof,cells,index), "interior factor budget");
+        Need(!InteriorFactor.Fits(roof.Width,cells,2,out _,out _), "connected roof must stay iterative");
+        Need(!InteriorFactor.Fits(8,Array.Empty<int>(),2,out _,out _), "port-only method");
+        foreach (int width in new[] { 8, 17, 32, 61 })
+        foreach (bool disconnected in new[] { false, true })
+        {
+            var sample = Fixture(width,15,disconnected);
+            var subset = Enumerable.Range(0,sample.Mask.Length)
+                .Where(c => sample.Mask[c] > 0 && c % 11 != 0 && !sample.Ports.Contains(c)).ToArray();
+            int[] slots = Enumerable.Repeat(-1,sample.Mask.Length).ToArray();
+            for (int i=0; i<subset.Length; i++) slots[subset[i]] = i;
+            Need(InteriorFactor.Fits(width,subset,2,out long fill,out long work), "small factor rejected");
+            var factor = new InteriorFactor(sample,subset,slots);
+            Need(factor.Nonzeros-subset.Length <= fill && factor.Work <= work, "factor bound");
+        }
         Rounding();
         RuntimeSchedule();
         ResidualReuse();
@@ -50,6 +64,13 @@ internal static class InteriorChecks
         foreach (bool mutate in new[] {false,true})
         {
             var result = Run(mutate:mutate);
+#if AO_B10_BOUNDED
+            Need(result.MicRows == 0 && result.BoundedBuilds == result.FactorBuilds && result.BoundedWork > 0 &&
+                result.Windows.Sum(w => w.BoundedWork) == result.BoundedWork &&
+                result.Windows.All(w => w.FactorEpoch == w.Epoch && w.BoundedBuilds == w.FactorBuilds && w.BoundedNonzeros > 0 &&
+                    (w.BoundedWork > 0) == (mutate || w.FirstSweep == 1) && w.MicSteps == 0 &&
+                    w.Solve.Frames.All(f => f.Before == null && f.After == null)), "bounded factor receipts");
+#endif
             Need(result.Windows.Count == 7 && result.FactorBuilds == (mutate ? 7 : 1) &&
                 result.FactorBuilds == result.FinalEpoch && result.Final.Sweeps == 24 &&
                 result.Transitions.Select(u => u.CompletedSweeps).SequenceEqual(new[] {4,8,12,16,20,23}) &&

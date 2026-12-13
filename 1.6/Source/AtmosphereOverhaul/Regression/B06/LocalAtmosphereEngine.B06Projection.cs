@@ -13,6 +13,13 @@ namespace AtmosphereOverhaul.Simulation
         private bool B06Requested => B06Trial && B03bLiveOwned && ActiveCoupledDiagnosticsIdentity!=null;
         private static bool B06ImmediateTrial => B06Trial && B04Field("B10_SCHEDULE","ImmediateGmres");
         private bool B06ImmediateRequested => B06ImmediateTrial && B03bLiveOwned && ActiveCoupledDiagnosticsIdentity!=null;
+#if AO_B10_BOUNDED
+        private static bool B06BoundedTrial => B06Trial && B04Field("B10_SCHEDULE","BoundedInterior");
+#else
+        private const bool B06BoundedTrial=false;
+#endif
+        private bool B06BoundedRequested => B06BoundedTrial && B03bLiveOwned && ActiveCoupledDiagnosticsIdentity!=null;
+        private int B06WitnessMagic => B06BoundedRequested?0x42303633:B06ImmediateRequested?0x42303632:0x42303631;
         private bool b06RecordComplete;
         private void B06Validate(int iterations,LocalAtmosphereSettings settings,ExperimentalDuctSolverMode mode)
         {
@@ -28,8 +35,16 @@ namespace AtmosphereOverhaul.Simulation
                 && Width==250 && Height==250 && !string.IsNullOrEmpty(B04Root()) && File.Exists(Path.Combine(B04Root(),"ao-regression.marker"))
                 && string.Equals(GuardedPortRequest("BASE_SHA256"),"66b7e4f32d1ccbb551b5ee71f099701c84c7a99950fea5e7654b037592af0b5d",StringComparison.OrdinalIgnoreCase),"B06 isolated projection scope");
             string schedule=GuardedPortRequest("B10_SCHEDULE");
-            B04Need(B06ImmediateRequested ? schedule=="ImmediateGmres" : string.IsNullOrEmpty(schedule) || schedule=="Off",
+            B04Need(B06BoundedRequested ? schedule=="BoundedInterior" :
+                B06ImmediateRequested ? schedule=="ImmediateGmres" : string.IsNullOrEmpty(schedule) || schedule=="Off",
                 "B06 projection schedule pairing");
+            if(B06BoundedRequested)
+            {
+                B04Need(B04Field("B10_CYCLE_FAULT","None") && B04Field("B07_TIMING","Off")
+                    && B04Field("B07B_PACING","Off") && B04Field("B07B_ACCOUNTING","Off"),"B06 bounded projection scope");
+                foreach(string flag in new[]{"B10_MIC_INTERVAL","B10_MIC_TIMING","B10_SPEED","B10_PORT_FLOOR","B10_COMPLETED_MIST","B10_IMMEDIATE_FAULT"})
+                    B04Need(string.IsNullOrEmpty(GuardedPortRequest(flag)),"B06 bounded conflicting request "+flag);
+            }
             foreach(string flag in new[]{"B03B_LIVE","B03B_OBSERVE","B03B_MANUFACTURED","B03B_TRANSPORT","B03B_WEIGHTED_JACOBI","DYNAMIC_PORT","DYNAMIC_PORT_COARSE","MATRIX_TRACE","FROZEN_PRESSURE","FROZEN_COUPLED","FROZEN_POST_SMOOTH","FROZEN_TERMINAL_PROJECTION","ATMOSPHERIC_CORRECTION","VENT_TRANSITION","MULTI_AGGREGATE","TEMPORAL_PROBE","E4_TIMING","C_BASE_SWEEP","GUARDED_PORT"})
                 B04Need(B04Field(flag,"0"),"B06 conflicting flag "+flag);
             foreach(string flag in new[]{"B04_AFFINE","B04_ARM","B04_FAULT","B04_CONTROL_ROWS","B04_FIXED_OMEGA","B04_SOURCE_ENVELOPE","B04_ENVELOPE_DIAG","B05_AFFINE","B05_CONTROL_ROWS","B05_JET_FAULT","DYNAMIC_PORT_PROTOCOL"})
@@ -84,18 +99,25 @@ namespace AtmosphereOverhaul.Simulation
         private void B06RequirePinnedImmediateSeed(MemoryStream proof,long layoutStart,long layoutEnd,float[] omega,
             float[] pressure,double[] flow,float[] beta,float[] rhs)
         {
-            B04Need(B06ImmediateRequested && proof!=null && layoutStart>=0 && layoutEnd>layoutStart,"B06 Immediate pinned span");
+            B04Need((B06ImmediateRequested || B06BoundedRequested) && proof!=null && layoutStart>=0 && layoutEnd>layoutStart,"B06 pinned span");
             var bytes=proof.ToArray();
             B04Need(layoutEnd<=bytes.Length && B06HashBytes(bytes,(int)layoutStart,(int)(layoutEnd-layoutStart))
-                =="5015d217f11f63c9cd7d084e7824666387bfd94db12924d5fbe889e292e8c8e2","B06 Immediate fixed operator/support differs from 0009");
-            B04Need(DynamicArrayHash(omega)=="9db1900cc201180342394f182a89a7520ebe9324edf2dd545ae719d33e8fdf73","B06 Immediate omega differs from 0009");
+                =="5015d217f11f63c9cd7d084e7824666387bfd94db12924d5fbe889e292e8c8e2","B06 fixed operator/support differs from 0009");
+            B04Need(DynamicArrayHash(omega)=="9db1900cc201180342394f182a89a7520ebe9324edf2dd545ae719d33e8fdf73","B06 omega differs from 0009");
             B04Need(B06HashCurrentSeed(pressure,flow,beta,rhs)=="6d491b8907bed21aa2050bf73bf5ea716890810c4165e84d254d58431df1c315",
-                "B06 Immediate live seed differs from 0009");
+                "B06 live seed differs from 0009");
         }
         private static string B06BinaryPath(long ordinal) => Path.ChangeExtension(B04Path("choke",ordinal),".bin");
         private void B06WriteWitness(long ordinal,AffineDynamicSolve.Result answer,DuctNetwork net,MemoryStream raw,List<string> updates,string terminal,RegressionEvidencePublication publication,string initialization=null)
         {
             B04Need(updates.Count==6 && !string.IsNullOrEmpty(terminal),"B06 witness coverage");
+#if AO_B10_BOUNDED
+            if(B06BoundedRequested)
+            {
+                B06PublishWitness(ordinal,raw,B06BoundedWitness(ordinal,answer,updates,terminal,initialization),publication);
+                return;
+            }
+#endif
             var b=B04Header("ao.b04.windows.v1",ordinal).Append(",\"generation\":").Append(answer.Generation)
                 .Append(",\"updates\":[").Append(string.Join(",",updates)).Append("],\"terminalProbe\":").Append(terminal)
                 .Append(",\"windows\":[");
@@ -145,11 +167,15 @@ namespace AtmosphereOverhaul.Simulation
                     .Append(",\"projectionProducts\":").Append(answer.Solve.ProjectionProducts).Append('}');
 #endif
             }
-            b.Append('}'); string path=B06BinaryPath(ordinal);
+            B06PublishWitness(ordinal,raw,b.Append('}').ToString(),publication);
+        }
+        private static void B06PublishWitness(long ordinal,MemoryStream raw,string json,RegressionEvidencePublication publication)
+        {
+            string path=B06BinaryPath(ordinal);
             publication.WriteNew(path,stream=> { raw.Position=0; raw.CopyTo(stream); });
             publication.WriteNew(B04Path("windows",ordinal),stream=>
             {
-                byte[] bytes=new UTF8Encoding(false).GetBytes(b.ToString());
+                byte[] bytes=new UTF8Encoding(false).GetBytes(json);
                 stream.Write(bytes,0,bytes.Length);
             });
         }

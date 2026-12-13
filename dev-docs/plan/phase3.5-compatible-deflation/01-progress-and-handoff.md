@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0106 exact intervals at a cost**
+**2026-12-13 · Phase B open · B10-0107 bounded direct proof**
 
 ## Current decision
 
-**Can small local systems use the measured faster direct factor safely?**
-[236](phase-b-dynamic-topology/236-b10-interval-trial.md) aligned all 40
-cycles, but Normal timing cost 1.16 s of holds and 46.56 TPS. Keep this
-clock experimental. No policy adoption.
+**Does the small direct factor survive live changes?**
+[237](phase-b-dynamic-topology/237-b10-bounded-interior.md) reduced
+detached median cost to about 25 ms with the same 47 applicable passes.
+The [interval trial](phase-b-dynamic-topology/236-b10-interval-trial.md)
+remains experimental.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -25,12 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline only, bound the direct factor's fill and work before choosing
-   it for small interiors. Keep MIC on larger domains, no retry or change
-   of method after a solve starts. Stop for any stored guard or coverage
-   loss. Use the same controls as 234 and 235 including the connected roof
-   and strong boundary, with real build and per-window costs. Preserve the
-   [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
+3. Offline controls passed within their recorded limits. Use only the
+   one controlled projection budget in 237. Stop on any mismatch, retain
+   the prefix and diagnose before another decision. No timing inference
+   from an instrumented projection.
 
 ## Gate snapshot
 

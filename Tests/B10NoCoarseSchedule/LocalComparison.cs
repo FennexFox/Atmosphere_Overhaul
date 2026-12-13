@@ -96,6 +96,9 @@ internal static class LocalComparison
                 interiorRows = rows, ports = ports.Count,
                 factorWork = result.InteriorWork, factorNonzeros = result.InteriorNonzeros,
                 result.FactorBuilds, result.KrylovSteps, result.FullProducts, result.GridSolves,
+#if AO_B10_BOUNDED
+                result.BoundedRows, result.BoundedBuilds,
+#endif
                 result.ProjectionProducts, result.MicSteps, result.MicCapped, result.MicRows, result.MicReuses
             } };
     }

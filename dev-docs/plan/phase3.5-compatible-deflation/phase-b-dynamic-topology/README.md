@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can bounded direct handle live coefficient changes? | [237](237-b10-bounded-interior.md) | 47 detached passes, controlled C projection budget |
 | Can a due-tick veto close the gap? | [236](236-b10-interval-trial.md) | 40 aligned intervals, 46.56 TPS timing arm, no adoption |
 | Can fixed-work savings close launch gaps? | [235](235-b10-interior-cost.md) | 420 source ticks for 240 nominal pressure ticks without exports |
 | Can the enlarged interior meet cadence? | [234](234-b10-interior-runtime.md) | Six references passed, 28/39 starts late |

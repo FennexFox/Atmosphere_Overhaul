@@ -9,72 +9,6 @@ namespace AtmosphereOverhaul.Simulation;
 
 internal static partial class GuardedPortBlock
 {
-    private sealed partial class InteriorSystem
-    {
-        internal InteriorFactor Direct;
-        private int[] gridSlot;
-        private double[][] lift;
-        private double[,] schur;
-
-        private void BuildDirect()
-        {
-            int m = ports.Length;
-            gridSlot = new int[a.Pressure.Length];
-            Array.Fill(gridSlot,-1);
-            for (int i = 0; i < grid.Length; i++) gridSlot[grid[i]] = i;
-            Direct = new InteriorFactor(a,grid,gridSlot);
-            lift = new double[m][];
-            var block = new double[m,m];
-            for (int j = 0; j < m; j++)
-            {
-                int c = ports[j];
-                var col = new double[grid.Length];
-                block[j,j] = Diag(a,c);
-                for (int k = 0; k < 4; k++)
-                {
-                    int nb = Neighbour(c,a.Width,k);
-                    if (gridSlot[nb] >= 0) col[gridSlot[nb]] += Face(a,c,k);
-                    if (portSlot[nb] >= 0) block[j,portSlot[nb]] -= Face(a,c,k);
-                }
-                Direct.Solve(col);
-                lift[j] = col;
-            }
-            for (int g = 0; g < a.Ports.Length; g++)
-            for (int h = 0; h < a.Ports.Length; h++)
-                block[portSlot[a.Ports[g]],portSlot[a.Ports[h]]] += a.Y[g,h];
-            for (int i = 0; i < m; i++)
-            for (int j = 0; j < m; j++)
-                block[i,j] -= FromGrid(ports[i],lift[j]);
-            // The represented equation and residual always retain raw Y.
-            SymmetricPreconditioner(block);
-            schur = CheckedPortFactor(block);
-        }
-
-        private double FromGrid(int c, double[] x)
-        {
-            double sum = 0;
-            for (int k = 0; k < 4; k++)
-            {
-                int j = gridSlot[Neighbour(c,a.Width,k)];
-                if (j >= 0) sum += Face(a,c,k)*x[j];
-            }
-            return sum;
-        }
-
-
-        private void SolveDirect()
-        {
-            Direct.Solve(gridRhs);
-            for (int j = 0; j < ports.Length; j++) portRhs[j] += FromGrid(ports[j],gridRhs);
-            var delta = SolveFactor(schur,portRhs);
-            for (int j = 0; j < ports.Length; j++)
-            {
-                portRhs[j] = delta[j];
-                for (int i = 0; i < grid.Length; i++) gridRhs[i] += delta[j]*lift[j][i];
-            }
-        }
-    }
-
     internal static void ExteriorPairs(Input a, int pairs, ref double peakPa, ref double peakQ)
     {
         if (pairs == 0) return;
@@ -112,7 +46,8 @@ internal static partial class GuardedPortBlock
             result.Flow.All(f => Math.Abs(f)/a.FPerQ <= terminalQ), "interior terminal flow");
         var ports = a.Ports.Distinct().Count();
         var work = new { sweeps = a.Sweeps, interiorRows = system.Rows.Count(row => a.Beta[row[0]] == 0 && !a.Ports.Contains(row[0])), micRows = system.Rows.Length,
-            ports, steps = system.Sparse.Steps, reuses = system.Sparse.Reuses, capped = system.Capped, factorNonzeros = system.Sparse.Nonzeros, factorWork = system.Sparse.Work };
+            ports, steps = system.Sparse?.Steps ?? 0, reuses = system.Sparse?.Reuses ?? 0, capped = system.Capped,
+            factorNonzeros = system.Sparse?.Nonzeros ?? system.Direct.Nonzeros, factorWork = system.Sparse?.Work ?? system.Direct.Work };
         return new Trial(result.Pressure,result.Flow,frames,work);
     }
 

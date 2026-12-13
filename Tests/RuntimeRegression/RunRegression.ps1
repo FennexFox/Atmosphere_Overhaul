@@ -48,6 +48,7 @@ param(
     [switch]$B10StagedNoCoarse,
     [switch]$B10ImmediateGmres,
     [switch]$B10InteriorMic,
+    [switch]$B10BoundedProjection,
     [switch]$B10MicTimingOnly,
     [switch]$B10MicIntervalGate,
     [switch]$B10MatchedR10,
@@ -118,19 +119,23 @@ if ($B10MatchedR10) {
     }
 }
 $immediateProjection = $B06Projection -and $B10ImmediateGmres
-if ($immediateProjection) {
-    $allowedProjection = @('B06Projection','B06CheckpointArchive','B10ImmediateGmres','FixtureBase',
+if ($B10BoundedProjection -and (-not $B06Projection -or $B10ImmediateGmres)) {
+    throw 'BoundedInterior requires the isolated B06 projection without Immediate.'
+}
+if ($immediateProjection -or $B10BoundedProjection) {
+    $selector = if ($immediateProjection) { 'B10ImmediateGmres' } else { 'B10BoundedProjection' }
+    $allowedProjection = @('B06Projection','B06CheckpointArchive',$selector,'FixtureBase',
         'Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa',
         'LobePressureDifferencePa','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedProjection }).Count -or
         -not $B06CheckpointArchive -or -not (Test-Path -LiteralPath $B06CheckpointArchive -PathType Leaf) -or
         (Get-FileHash -LiteralPath $B06CheckpointArchive -Algorithm SHA256).Hash -ne
         '163B7C55B1A9BB7318AAFBE69E4ACE3EE2268CB6BB9026E106F5178FBFC9159F') {
-        throw 'Immediate B06 requires only the isolated projection and pinned 0009 archive.'
+        throw 'Scheduled B06 requires only the isolated projection and pinned 0009 archive.'
     }
     $B06CheckpointArchive = (Resolve-Path -LiteralPath $B06CheckpointArchive).Path
 } elseif ($PSBoundParameters.ContainsKey('B06CheckpointArchive')) {
-    throw 'B06CheckpointArchive requires both B06Projection and B10ImmediateGmres.'
+    throw 'B06CheckpointArchive requires B06Projection with Immediate or BoundedInterior.'
 }
 if ($B10R02V1) {
     $allowedR02V1Parameters = @('B10R02V1','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres','CloseOnCompletion','GameDir','BuildManifest')
@@ -503,6 +508,7 @@ try {
         if ($B10ImmediateFault -ne 'None') { $launch['b10ImmediateFault'] = $B10ImmediateFault }
         if ($B10ImmediateGmres) { $launch['b10Schedule'] = 'ImmediateGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
+        if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($B10InteriorMic) { $launch['b10Schedule'] = 'InteriorMic' }
         if ($B10MicTimingOnly) { $launch['b10MicTimingOnly'] = $true }
         if ($B10MicIntervalGate) { $launch['b10MicIntervalGate'] = $true }
@@ -560,7 +566,7 @@ try {
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
-        $vals['B10_SCHEDULE'] = $(if ($B10InteriorMic) { 'InteriorMic' } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($B10InteriorMic) { 'InteriorMic' } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -751,7 +757,10 @@ try {
                     & python (Join-Path $PSScriptRoot 'inspect_b06_aggregate_rollback.py') $root
                     if ($LASTEXITCODE -ne 0) { throw "B06 aggregate rollback evidence invalid. See $root." }
                 } elseif ($B06Projection) {
-                    if ($immediateProjection) {
+                    if ($B10BoundedProjection) {
+                        if ($run.b10Schedule -cne 'BoundedInterior') { throw 'Missing bounded projection identity.' }
+                        & python -B (Join-Path $PSScriptRoot 'inspect_b10_bounded_epoch.py') $root $B06CheckpointArchive --engine $deployed $game --output (Join-Path $root 'summary.json')
+                    } elseif ($immediateProjection) {
                         & python (Join-Path $PSScriptRoot 'inspect_b06_immediate.py') $root $B06CheckpointArchive --output (Join-Path $root 'summary.json')
                     } else {
                         & python (Join-Path $PSScriptRoot 'inspect_b06_projection.py') $root
