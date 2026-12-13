@@ -245,6 +245,9 @@ def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, hi
          and ("b10Delivery" not in loaded if delivery is None else loaded.get("b10Delivery") == DELIVERY_MODE)
          and Path(loaded["checkpointSource"]).is_absolute()
          and Path(loaded["checkpointSource"]).resolve() == capture.resolve(), "coast restore provenance")
+    if delivery is not None:
+        need(loaded.get("b10Battery", False) is False and loaded.get("b10MicIntervalGate", False) is False
+             and "b10PartialDelivery" not in loaded, "coast delivery restore uses the paused ordinary step")
     verify_launch(launch, loaded, read(capture / "isolated-ready.txt"), read(restore / "isolated-ready.txt"))
     verify_no_release(restore)
     need(not (restore / "result/run.json").exists() and not (restore / "result/evidence.json").exists()

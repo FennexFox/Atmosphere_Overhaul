@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | One protected capture, one resumed step and same-build vent budget. |
+| Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | All four retained. First drain reconciled. Six unrepresented ticks across load. Same-build held vent passed. |
 | Can the powered branch account for nonzero gas across edits? | [293](293-b10-branch-delivery.md) | 600 joins, 171 taken, 169 accepted. Verified later payment from saturated carry. |
 | What drives the unrelated v5 pressure excursion? | [292](292-b10-independent-forcing.md) | Held 900 + 240 ticks. Thermal forcing explains disjoint drift. No open reversals in B v4. |
 | Can an admitted passive support require MIC? | [291](291-b10-map-mic.md) | 2,800-cell linked room, six row changes, no cap, exact manufactured pressure. |

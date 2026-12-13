@@ -1,11 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0185 independent branch checkpoint**
+**2026-12-14 · Phase B open · B10-0185–0187 checkpoint receipts verified**
 
 ## Current decision
 
-**Can the stopped independent branch retain the exact pending balances across a real save and the next ordinary drain?**
-[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) combines the pending payments in 293 with the empty checkpoint control in 266.
+**Can an invalid exterior grille pass the pre-source check if the sealed group is intact?**
+[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) preserved all four balances at pause but left a launch gap across load.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -23,42 +23,31 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Spend only the 294 budget. Verify capture before restore and the resumed drain before the same-build vent. Preserve any cross-load clock gap.
+3. Challenge blocked and unbound exterior ports before issuing the transport token. Preserve inactive dispatch. No game launch.
 
 ## Gate snapshot
 
-Use this table to find relevant constraints. These are separate evidence
-boundaries, not a sequence of tasks. See the [design](00-master-plan.md),
-[full matrix](02-regression-matrix.md) and [B evidence index](phase-b-dynamic-topology/README.md).
+Use the [matrix](02-regression-matrix.md), [master plan](00-master-plan.md)
+and [B index](phase-b-dynamic-topology/README.md) for applicability and limits.
+All numbers below link to bounded evidence, not general admission.
 
-| Area | Retained result and remaining boundary |
+| Area | Evidence and limits |
 | --- | --- |
-| A, E4, C | Bounded [A investigations](phase-a-atmospheric-correction/21-a-consolidated-disposition.md), E4 measurement and [frozen passive C](02-regression-matrix.md#historical-c-comparison) complete. Integrated A/B OPEN. Keep eligibility, stored-energy, unrelated-region and R14-C checks. |
-| B numerical | [Immediate](phase-b-dynamic-topology/184-b10-immediate.md) and [open passive](phase-b-dynamic-topology/211-b10-open-passive.md) passed bounded 20/200 Pa screens. General qualification HOLD. Preserve [nonport error](phase-b-dynamic-topology/155-b10-independent-dispatch-checkpoint.md) and [late failures](phase-b-dynamic-topology/162-b10-staged-native-checkpoint.md). [VentCycle](phase-b-dynamic-topology/191-b10-immediate-vent.md) changed support between solves. [Six live changes](phase-b-dynamic-topology/274-b10-epoch-transport.md) reached synchronized transport on one controlled bounded cycle. Ordinary repetition remains uncredited. |
-| R01–R04 | 0082 accepts [signed decay](phase-b-dynamic-topology/194-b10-r01-accounting.md) and selected execution at 600/1600/4000 Pa. Keep [transport](phase-b-dynamic-topology/205-b10-r01-transport.md), [continuity](phase-b-dynamic-topology/206-b10-r01-continuity.md) and post-start flags. High-pressure gameplay and the original AO_Test save are excluded. [R02](phase-b-dynamic-topology/190-b10-immediate-r02-entry.md) passed both fan-absent layouts. Paced R03/R04 credit is bounded by the [screen dispositions](03-decisions-and-backlog.md#physical-screen-dispositions). |
-| Ordinary powered target | 0085 includes conventional fan, door and grille changes. 0087 credits [R05–07](phase-b-dynamic-topology/215-b10-powered-store.md) at 100% within scope. Keep [R06 rejection](phase-b-dynamic-topology/214-b10-powered-transitions.md), bathroom HOLD and special-boundary exclusions. [Short FanRamp](phase-b-dynamic-topology/217-b10-immediate-fan-ramp.md) covers coast-down onset only. [R08](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) credits stopped-fan split, rejoin and synchronized flow. Retain 500 Pa FAIL and [execution HOLD](phase-b-dynamic-topology/192-b10-immediate-r08.md). Preserve failure capture. |
-| Accounting and physics | Selected B source and accepted-flow checks remain partial. Use [checks by changed path](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md) and [integrated scope](phase-b-dynamic-topology/213-b10-integrated-scope.md), including inactive R09. Preserve [R10 rejection and smoke](phase-b-dynamic-topology/208-b10-matched-r10.md), [nominal credit](phase-b-dynamic-topology/209-b10-passive-store.md), [thermal history](phase-b-dynamic-topology/210-b10-wall-history.md) and [Jet HOLD](phase-b-dynamic-topology/212-b10-jet-exterior.md). No repeat of R08, FanLong, nominal or high seeds on old authority. D NOT RUN. Phase 4 BLOCKED. |
-| Admission and recovery | [Powered dispatch](phase-b-dynamic-topology/218-b10-powered-dispatch-and-time.md) is bounded. Remove regression dependencies before activation. Verify topology, numerical eligibility and resources before mutation. [Containment](phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) does not establish [recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md). Never retry or switch on partially mutated state. |
+| A and C | Preserve [A support](phase-a-atmospheric-correction/21-a-consolidated-disposition.md), E4 and [frozen passive C](02-regression-matrix.md#historical-c-comparison). Integrated A/B remains open. Preserve nonport [155](phase-b-dynamic-topology/155-b10-independent-dispatch-checkpoint.md) and late [162](phase-b-dynamic-topology/162-b10-staged-native-checkpoint.md) failures. [249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks the pinned bounded no-coarse replacement. Matched [233](phase-b-dynamic-topology/233-b10-local-comparison.md) declined unmodified replacements. [237](phase-b-dynamic-topology/237-b10-bounded-interior.md) and [291](phase-b-dynamic-topology/291-b10-map-mic.md) cover bounded factor selection and limited MIC. [268](phase-b-dynamic-topology/268-b10-bounded-r14.md) covers R14-C under its exposure limit. [274](phase-b-dynamic-topology/274-b10-epoch-transport.md) shows six actual changes within one solve through transport. |
+| R01–04 | [263](phase-b-dynamic-topology/263-b10-bounded-r01.md) retains signed decay and post-start physical flags at 600/1600/4000 Pa. Exclude original AO_Test. [259](phase-b-dynamic-topology/259-b10-bounded-r02.md) needs detached entry for pinned passive replays. Keep original rejection and [R03/R04 dispositions](03-decisions-and-backlog.md#physical-screen-dispositions). |
+| Powered | [240](phase-b-dynamic-topology/240-b10-bounded-powered.md), [280](phase-b-dynamic-topology/280-b10-map-door.md), [284](phase-b-dynamic-topology/284-b10-inflight-grille.md), [289](phase-b-dynamic-topology/289-b10-inside-command.md) and [276](phase-b-dynamic-topology/276-b10-electrical.md) cover selected fan, door, in-flight grille and electrical edits. [245](phase-b-dynamic-topology/245-b10-bounded-split.md) and [265](phase-b-dynamic-topology/265-b10-split-delivery.md) split and rejoin with surviving ports. Preserve [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) physical FAIL and [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) execution HOLD. [264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) separates ordinary FanLong thermal HOLD from the held result. |
+| Other regions and boundaries | [250](phase-b-dynamic-topology/250-b10-inactive-branch.md) inactive R09, [258](phase-b-dynamic-topology/258-b10-bounded-r10.md) R10, [270](phase-b-dynamic-topology/270-b10-special-preflight.md) special exclusion including zero request. Retain [212](phase-b-dynamic-topology/212-b10-jet-exterior.md) Jet HOLD, historical negative controls and applicable special regressions. [292](phase-b-dynamic-topology/292-b10-independent-forcing.md) explains selected pressure drift. [293](phase-b-dynamic-topology/293-b10-branch-delivery.md) and [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) reconcile actual branch receipts. Broader physical model accounting belongs to D. |
+| Ordinary use | [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) compares elapsed Legacy and bounded vent. [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) pairs held vent and independent branch on one DLL. No growing open reversal there. Unheld missed deadlines and [256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) fast-speed costs remain. [Goals](phase-b-dynamic-topology/199-b10-speed-goals.md) provisional. No policy adoption. |
+| Ownership and failure | [283](phase-b-dynamic-topology/283-b10-settled-issuer.md) settled issuer, [275](phase-b-dynamic-topology/275-b10-support-preflight.md) support limits, [269](phase-b-dynamic-topology/269-b10-map-containment.md) containment, [290](phase-b-dynamic-topology/290-b10-drain-journal.md) drain journal. Keep [whole-cycle recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) separate. No retry on mutation. [227](phase-b-dynamic-topology/227-b10-reset-accounting.md) and [228](phase-b-dynamic-topology/228-b10-delivery-save.md) require survivor and original-cell accounting. [288](phase-b-dynamic-topology/288-b10-retired-grille.md) removed the actual grille without a successor. |
+| Saves | [279](phase-b-dynamic-topology/279-b10-queued-save.md) single staged publication with synthetic exit, [286](phase-b-dynamic-topology/286-b10-restored-owners.md) partial inputs on B v4, [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) exact paused balances on independent v5. Cross-load timing, general in-flight saves, all-map success before exit and compatibility remain open. |
 
 ## Open work by dependency
 
-- **Feasibility belongs alongside correctness.** Use [provisional goals](phase-b-dynamic-topology/199-b10-speed-goals.md).
-  Compare actual game time covered, source ticks, update age, frame tails,
-  TPS and memory. Keep the [cold twelve rejection](phase-b-dynamic-topology/220-b10-full-map-capacity.md),
-  [failed shorter schedules](phase-b-dynamic-topology/223-b10-work-budget.md)
-  and [missed launches](phase-b-dynamic-topology/224-b10-structural-trial.md).
-  C1 remains experimental. C2 and higher-speed policy are unapproved.
-- **Conditional only.** [Waiting](phase-b-dynamic-topology/225-b10-deadline-feasibility.md),
-  [batching](phase-b-dynamic-topology/226-b10-boundary-batching.md) and
-  partial-interval persistence require a demonstrated dependency. Keep 0097
-  [reset accounting](phase-b-dynamic-topology/227-b10-reset-accounting.md)
-  and 0098 [original-cell gas obligations](phase-b-dynamic-topology/228-b10-delivery-save.md).
-  The [paused checkpoint](phase-b-dynamic-topology/255-b10-paused-delivery.md)
-  and [settled history](phase-b-dynamic-topology/261-b10-settled-history.md)
-  cover one restored receiver, spin, take requests and same-hardware
-  rebuild. [One resumed endpoint](phase-b-dynamic-topology/262-b10-first-restored-step.md) reached sync. In-flight saves and continuous service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
-  collection and all-map save success before exit. See upstream
-  [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
+Close pre-consumption receiver eligibility and settled replacement ownership
+before admitting new powered edits. Audit remaining numerical, source,
+transport, recovery and ordinary-play obligations against one candidate.
+Timing and save changes remain isolated prototypes under 0099 pending owner
+decisions. No release or activation. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

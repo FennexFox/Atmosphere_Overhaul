@@ -68,7 +68,8 @@ audit_b10_powered_bathroom.py ROOT --bounded --split.
   on this tracer arm. Peak 360.421 Pa, .05693 m/s and 1.492 Q. Temperatures
   19.851–21.145 °C. Bathroom mean change −260.408 Pa, residual after
   estimated diagonal and measured forcing +.00063 Pa. 378 source vs
-  240 represented ticks. This cannot supersede 245's 500 Pa FAIL.
+  240 represented ticks. Preserve 193's historical 500 Pa FAIL.
+  The bounded control in 245 peaked at 369.867 Pa.
 - Review moved the positive debt prerequisite ahead of the world edit,
   retaining the measured post-edit check. No further game run. Both
   builds passed again. Python discovery ran 1156 tests, two skipped.

@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 
 from audit_b10_coast_checkpoint import CHECKPOINT_CELL, EMPTY_LEDGER, FAN_CELL, PORTS
 from audit_b10_coast_checkpoint import verify_checkpoint_save, verify_no_release, verify_ports, verify_restore
-from audit_b10_coast_checkpoint import (verify_delivery_terminal, verify_paused_grid, verify_resumed_mixer,
+from audit_b10_coast_checkpoint import (inspect, verify_delivery_terminal, verify_paused_grid, verify_resumed_mixer,
                                        verify_smoke_ledger, verify_stopped_history)
 from audit_b10_bounded_delivery import CHAINS, CYCLES as DELIVERY_CYCLES, NODES, PORT_ROWS, SPECIES
 from audit_b10_history import COMPONENT, History
@@ -105,6 +105,21 @@ def write_rows(path, schema, rows):
 
 
 class CoastCheckpointTests(unittest.TestCase):
+    def test_delivery_checkpoint_mode_requires_both_explicit_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "result").mkdir()
+            launch, run = root / "launcher.json", root / "result/run.json"
+            clean = {"b10Save": "Capture"}
+            marked = dict(clean, b10Delivery="CoastCheckpoint")
+            launch.write_text(json.dumps(marked), encoding="utf-8")
+            run.write_text(json.dumps(clean), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "explicit coast delivery capture"):
+                inspect(root, delivery_checkpoint=True)
+            run.write_text(json.dumps(marked), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "explicit clean coast capture"):
+                inspect(root)
+
     def test_saved_hardware_packed_receiver_and_owner_ledger(self):
         history = synthetic_history()
         with tempfile.TemporaryDirectory() as tmp:
