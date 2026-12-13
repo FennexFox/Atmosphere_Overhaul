@@ -445,8 +445,48 @@ def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles
     return result
 
 
+def worker_stages(samples):
+    names = ("acquire", "ground", "sources", "velocity", "advection", "diffusion", "thermo",
+             "phaseEnd", "prepare", "assemble", "affine", "record", "publish")
+    inner = ("factorAndRebind", "endpoints", "exterior", "observe", "correct", "guard")
+    rows = []
+    for sample in samples:
+        w, t = sample.get("workerStages"), sample["micTiming"]
+        need(isinstance(w, dict), "missing worker stages")
+        for name, width in (("ticks", 14), ("allocated", 14), ("interior", 6)):
+            values = w.get(name)
+            need(isinstance(values, list) and len(values) == width and
+                 all(type(v) is int and v >= 0 for v in values), f"stage counters {name}")
+        stamps, alloc, blocks = w["ticks"], w["allocated"], w["interior"]
+        need(stamps == sorted(stamps) and alloc == sorted(alloc) and
+             t["taskQueued"] <= stamps[0] <= t["taskStart"] <= stamps[1] and
+             stamps[9] <= t["solveStart"] < stamps[10] < stamps[11] <= stamps[12] <=
+             t["solveEnd"] <= stamps[13] <= t["taskEnd"], "stage order")
+        need(min(blocks) > 0 and sum(blocks) <= stamps[11]-stamps[10], "interior duration")
+        need(type(w.get("heapBytes")) is int and w["heapBytes"] > 0, "heap sample")
+        ms = 1000 / t["frequency"]
+        costs = {k: (b-a)*ms for k, (a, b) in zip(names, pairwise(stamps))}
+        costs.update({k: v*ms for k, v in zip(inner, blocks)})
+        costs["otherAffine"] = costs["affine"]-sum(blocks)*ms
+        costs["worker"] = (stamps[-1]-stamps[0])*ms
+        costs["outsideSolve"] = costs["worker"]-(t["solveEnd"]-t["solveStart"])*ms
+        rows.append(dict(cycle=sample["cycle"], ms=costs, heapBytes=w["heapBytes"],
+                         allocated={k: b-a for k, (a, b) in zip(names, pairwise(alloc))},
+                         workerBytes=alloc[-1]-alloc[0], gen0DuringSolve=sample["cost"]["gen0"]))
+
+    def describe(group):
+        return dict(ms={k: distribution([row["ms"][k] for row in group]) for k in rows[0]["ms"]},
+                    workerBytes=distribution([row["workerBytes"] for row in group]),
+                    heapBytes=distribution([row["heapBytes"] for row in group]),
+                    gen0DuringSolve=sum(row["gen0DuringSolve"] for row in group))
+
+    need(len(rows) == CYCLES, "worker stage coverage")
+    return dict(firstFive=describe(rows[:5]), remaining=describe(rows[5:]), cycles=rows,
+                scope="Worker thread allocation, elapsed wall time, sampled managed heap. Inner spans nest in affine.")
+
+
 def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False,
-            bounded=False) -> dict:
+            bounded=False, require_stages=False) -> dict:
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
@@ -571,6 +611,9 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
                 retainedCosts=cost, micTiming=mic_timing, mapUpdateIntervals=frames,
                 cappedCycles=[sample["cycle"] for sample in samples if sample["micCapped"]],
                 perCycle=[{key: sample[key] for key in per_cycle} for sample in samples])
+    if require_stages:
+        need(bounded and timing_only and completed, "worker stage scope")
+        work["stages"] = worker_stages(samples)
     if bounded:
         work["boundedDistributions"] = {key: distribution([sample[key] for sample in samples]) for key in BOUNDED_WORK}
     return dict(
@@ -608,11 +651,12 @@ def main() -> int:
     parser.add_argument("--require-timing", action="store_true", help="Require MIC stopwatch stamps on every synchronized solve")
     parser.add_argument("--interval-gate", action="store_true", help="Inspect the marked six-tick gated run with hold receipts")
     parser.add_argument("--bounded", action="store_true", help="Require BoundedInterior with the direct factor on every solve")
+    parser.add_argument("--require-stages", action="store_true", help="Check 0111 worker timing and allocation receipts")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
                          timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate,
-                         bounded=args.bounded)
+                         bounded=args.bounded, require_stages=args.require_stages)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),
