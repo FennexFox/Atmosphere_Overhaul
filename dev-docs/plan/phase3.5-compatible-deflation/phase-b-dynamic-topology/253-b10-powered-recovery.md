@@ -78,3 +78,18 @@ inspect_b10_coast.py ROOT --output REPORT.
   This explains the stored pressure update, leaving source history
   and physical interpretation open. No transfer of thresholds or
   clearance of the historical physical flags.
+
+## Bathroom source audit (same archive, no new launches)
+
+Run `python -B Tests/RuntimeRegression/audit_b10_coast_sources.py <run>`.
+All 15,000 cell/stage rows chain to synchronized extrema and means.
+From −100 Pa, mean pressure fell 623.576443 Pa. Thermal input accounts
+for −643.588820 Pa, delayed wall air +36.247962 Pa, net velocity below
+.000001 Pa and estimated binary32 diagonal rounding −16.239919 Pa.
+The sampled 13 terminals account for +.000291 Pa by gauge conversion
+and signed residual. The remaining 137 steps leave +.004042 Pa
+unassigned using the sampled stencil. This is no evidence for relaxing
+solver criteria. Of the mean cooling to 18.914930 °C, only .000268 °C
+accumulated from RHS through projection. The other 2.084802 °C accrued
+between the previous post-projection and next after-oddity samples.
+Individual thermal producers and physical validity remain unresolved.
