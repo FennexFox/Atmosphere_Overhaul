@@ -89,7 +89,7 @@ def verify_ports(ports, terminal, payment, history):
             give = payment["remaining"]
         need(row["takeBefore"] == saved["takeCarryAfter"] == take and row["giveBefore"] == give,
              "resume before-drain carry from saved history and paused payment")
-        need(0 <= row["takeAfter"] < 1 and math.isfinite(row["giveAfter"]) and row["giveAfter"] >= 0,
+        need(0 <= row["takeAfter"] <= 1 and math.isfinite(row["giveAfter"]) and row["giveAfter"] >= 0,
              "resume next-cycle carry bounds")
         before, after = row["before"], row["after"]
         need(all(type(value) is int and 0 <= value <= 0xffffffff for value in (before, after))
@@ -140,6 +140,7 @@ def audit(capture, restore):
     ports = verify_ports(ports, terminal, payment, history)
     return dict(schema="ao.b10.resume.audit.v1", assemblyMvid=reload_launch["assemblyMvid"],
                 assemblySha256=reload_launch["assemblySha256"], history=history, resume=resumed, command=command,
+                pausedPayment={key: payment[key] for key in ("cell", "paid", "remaining")},
                 ports=ports, recollectedLedger=verify_ledger(read(restore / "b10-resumed-ledger.txt"), ports, history),
                 ledgerScope="Smoke obligations are checked against give carry. Other species are ledger observations.",
                 readbackScope="The packed bytes bracket the resumed drain. Their net change is an observed grid change.")

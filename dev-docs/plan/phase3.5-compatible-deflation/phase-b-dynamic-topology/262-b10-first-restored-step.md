@@ -51,3 +51,36 @@ It cannot prove partial-interval retention, equality to uninterrupted
 play, end-to-end gas accounting, independent terminal accuracy after
 load, a second save, safe exit or timely service. Ordinary gas workers
 may run before duct collection. No save or time policy adoption.
+
+## First ordinary step verified, clock discontinuity retained
+
+Both launches spent and closed. cf6366c, MVID 1c11075f-5803-4a59-b591-de7feb0e49ae,
+DLL SHA-256 184C99E687D612D7D8382560322224AC257D0B89FB5C7FE69FBBD66AB87DC38D.
+Python auditor adjusted for the existing inclusive take cap and to
+report payment. No limit change in the game. 1,141 tests, two skipped.
+
+- 20261214_030918_384_7f2ea252df404c21b2debb54b86821dc passed the 261 producer
+  checks. 11 taken, four given, 160 port records. Last launch 390,
+  synchronized and saved at 401. Save SHA-256
+  5C9C86BA2E190624362D19012A678A02019FBC7E27BFAE9BD35C6D41841EBEF0.
+- 20261214_031023_231_bdc1f3c7b612482495b1a7d672d7f1d0 loaded at 401, 3,311
+  identical bytes. Five paid then zero, .5048994060705851 remaining
+  at 2355. Power and switch on, target one without test intervention.
+  First launch 402, synchronized at 415. BoundedInterior, 24 pairs.
+  No regression run, no solver trace, no pending transport. Spin
+  .9816843622029628 → .9834273256107423. `audit_b10_resume.py CAPTURE
+  RESTORE` verifies both histories, command, payment and updated ledger.
+  Every carry before drain matches the saved value adjusted for payment.
+  Packed smoke at 2355 changed 255 → 151 between paused payment and
+  pre-drain observation. No packed change during this local drain. The
+  104-unit difference needs independent gas/source attribution. Four
+  original-cell obligations remained, no transfer to a replacement.
+
+**Timing limit.** Across load, the two launches are twelve ticks apart.
+Eleven elapsed before save while work was in flight, one after load.
+A launch at 396 was already missed before saving. Fresh-load
+StartSimulationTask defaults the source interval to six when the prior
+synchronized launch is unknown. Pressure and spin use .2 s either way.
+Preserving a cursor alone could give wall/source effects twelve ticks
+against six of transport. Do not infer a new six-tick loss caused by
+serialization or adopt that partial fix. No mid-interval recovery claim.

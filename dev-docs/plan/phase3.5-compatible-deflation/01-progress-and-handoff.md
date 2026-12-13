@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0135 first-step preflight**
+**2026-12-14 · Phase B open · B10-0135 first restored step verified**
 
 ## Current decision
 
-**Can a restored map perform the next ordinary cycle without a regression solver trace?**
-[262](phase-b-dynamic-topology/262-b10-first-restored-step.md) preflights an
-all-open endpoint fan and same-hardware return of original-cell balances.
-No change to the ordinary save policy.
+**Can the bounded solver reproduce generalized R01 without broadening high-pressure admission?**
+[262](phase-b-dynamic-topology/262-b10-first-restored-step.md) verified one
+ordinary step after load. Twelve elapsed ticks straddled the save, six
+represented. Independent pre-drain smoke change and interval retention
+remain open. No new storage or timing policy.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run 262's fresh Capture and only after validation one Restore with
-   the explicit resume flag. Stop on the first discrepancy. Preserve
-   paused checkpoints as separate evidence.
+3. Reuse 243's detached first projection and 187's exact three seed
+   envelopes for a regression-only R01 continuation. Keep the original
+   physical flags and working-only ordinary entry. Verify the stored
+   projection and guard failures before any new Native budget.
 
 ## Gate snapshot
 
