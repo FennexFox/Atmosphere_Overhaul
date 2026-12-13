@@ -4,6 +4,21 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0197 owner clarification — 2026-12-14
+
+For RW1.7 the owner accepts one-time warmup just after load, including
+compilation. Exclude that latency from playability decisions. Continue
+to measure recurring stalls, including those after edits and changes in
+forcing. This does not waive numerical, thermal, save, delivery, elapsed
+input or safety requirements. Do not hide repeated delays as startup.
+
+**Delegated application.** Keep untrimmed receipts and the actual
+launch clock. For the current B v4 Normal comparisons report workers
+7 onward separately, based on [300](phase-b-dynamic-topology/300-b10-cold-rows.md).
+This is a local analysis convention. It specifies neither a production
+warmup count nor a universal cutoff. Preserve the incoming source gap
+and all later misses. Stop detached startup optimization. No new holds.
+
 ### B10-0191 owner clarification — 2026-12-14
 
 The owner considers waiting for the atmosphere worker unsuitable for play

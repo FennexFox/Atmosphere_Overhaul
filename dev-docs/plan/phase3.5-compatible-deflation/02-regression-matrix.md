@@ -8,6 +8,9 @@ Use [Phase 3 historical matrix](../phase2-native-duct-pressure/02-regression.md)
 and [Phase 3 closure](../phase3-runtime-regression/06-validation-closure.md)
 for the complete R01–R14 history. No blanket authorization to modify physics.
 
+Apply the [RW1.7 warmup clarification](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
+when interpreting playability. Retain full histories for the other gates.
+
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The

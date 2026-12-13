@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_b10_frame_clock import (
-    CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, audit, parse_cycles, parse_due, parse_frames,
+    CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, after_startup, audit, parse_cycles, parse_due, parse_frames,
     summarize_cycles, summarize_due, summarize_frames,
 )
 from inspect_b10_interior_vent import progress_evidence, request as timing_request
@@ -223,6 +223,27 @@ class FrameClockTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coverage"):
             parse_due(StringIO(csv_text(DUE_HEADER, rows[:-1])), cycles, held=True)
 
+    def test_startup_boundary_preserves_incoming_source_and_later_misses(self):
+        rows = cycle_rows(miss=True)
+        for i in range(6, len(rows)):
+            n, start, end, source, represented, a, b, pending = rows[i]
+            rows[i] = (n, start + 6, end + 6, source + (6 if i == 6 else 0),
+                       represented, a + 600, b + 600, pending)
+        cycles = parse_cycles(StringIO(csv_text(CYCLE_HEADER, rows)), end_tick=rows[-1][2], bounded=True)
+        due = parse_due(StringIO(csv_text(DUE_HEADER, due_rows(rows))), cycles, held=False)
+        frames = parse_frames(StringIO(csv_text(FRAME_HEADER, [
+            (0, 1, 47, 48, 4790, 4801, 1000, 100, 0, 0, 0, 1),
+            (1, 1, 48, 49, 4810, 4815, 1000, 100, 0, 0, 0, 1),
+        ])))
+        post = after_startup(cycles, frames, due, 1000)
+        self.assertEqual(post["incomingMissedSlots"], 1)
+        self.assertEqual(post["cycles"]["missedLaunchSlots"], 1)
+        self.assertEqual(post["cycles"]["sourceMinusRepresentedTicks"], 12)
+        self.assertEqual(post["due"]["skippedBeforeLastLaunchTicks"], [132])
+        self.assertEqual(post["due"]["dueAfterLastLaunchTicks"], [258])
+        self.assertEqual(post["allCompletedFrames"]["frames"], 1)
+        self.assertEqual(summarize_cycles(cycles, 1000)["missedLaunchSlots"], 2)
+
     def test_elapsed_identity_requires_both_receipts_and_ordinary_clock(self):
         for held in (False, True):
             with self.subTest(held=held), TemporaryDirectory() as directory:
@@ -240,7 +261,10 @@ class FrameClockTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "vent command clock"):
                         audit(root, elapsed=True)
                 else:
-                    self.assertEqual(audit(root, elapsed=True)["identity"]["commandClock"], "elapsed")
+                    report = audit(root, elapsed=True)
+                    self.assertEqual(report["identity"]["commandClock"], "elapsed")
+                    self.assertEqual(report["afterStartup"]["firstCycle"], 7)
+                    self.assertEqual(report["afterStartup"]["cycles"]["cycles"], 34)
 
     def test_held_elapsed_joins_gate_vetoes_and_downstream_rechecks(self):
         with TemporaryDirectory() as directory:
@@ -248,6 +272,7 @@ class FrameClockTests(unittest.TestCase):
             write_elapsed_gate(root)
             report = audit(root, elapsed=True, interval_gate=True)
             self.assertEqual(report["identity"]["mapOwner"], "StoppedFan")
+            self.assertNotIn("afterStartup", report)
             self.assertEqual((report["cycles"]["sourceTicks"], report["cycles"]["representedTicks"]), (240, 240))
             self.assertEqual(report["due"]["vetoAttempts"], 2)
             gate = report["intervalGate"]

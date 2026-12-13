@@ -304,6 +304,25 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
     )
 
 
+def after_startup(cycles, frames, due, frequency):
+    # B-v4 elapsed VentCycle only. Keep the fixed six-worker split from
+    # the startup analysis independent of which deadlines happened to slip.
+    rest = cycles[6:]
+    first = rest[0]
+    summary = summarize_cycles(rest, frequency)
+    # Source ticks belong to the receiving cycle. The gap leading into
+    # the first retained launch belongs to the preceding worker.
+    incoming = first.source_ticks // INTERVAL - 1
+    need(summary["sourceMinusRepresentedTicks"] == (incoming + summary["missedLaunchSlots"]) * INTERVAL,
+         "post-start source intervals")
+    retained = [frame for frame in frames if frame.start >= first.launch]
+    later_due = {tick: attempts for tick, attempts in due.items() if tick > first.launch_tick}
+    return dict(firstCycle=first.ordinal, firstLaunchTick=first.launch_tick,
+                incomingMissedSlots=incoming, cycles=summary,
+                allCompletedFrames=summarize_frames(retained, frequency),
+                due=summarize_due(later_due, rest, frequency, summary["missedLaunchSlots"]))
+
+
 def validate_speed_request(launch, run, speed):
     need(speed in FRAME_SPEEDS, "unsupported frame clock speed")
     if speed == "Normal":
@@ -461,6 +480,8 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
         renderEnqueuedFrames=summarize_frames([f for f in frames if f.render_enqueued], frequency),
         cycles=cycles_summary, due=summarize_due(due, cycles, frequency, cycles_summary["missedLaunchSlots"]),
     )
+    if elapsed and not interval_gate:
+        report["afterStartup"] = after_startup(cycles, frames, due, frequency)
     if speed != "Normal":
         report["acceleratedEvidence"] = accelerated_evidence(
             result, launch, run, speed, cycles, due, frequency,

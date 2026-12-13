@@ -69,6 +69,26 @@ three passes each. First pair 9.39/9.80/9.98 ms including reflection,
 same final digest. This does not replicate full game load, input
 or the stage including oxygen and conservation. No causal JIT claim.
 
-Next isolate first-use work on a detached engine before play. Require
-identical live inputs and count preparation cost. No artificial game
-ticks, global pool policy, delayed update or hidden warmup exclusion.
+## 0197 — post-load interpretation
+
+[Owner clarification](../03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
+ends the cold optimization work. No detached warmup on the game path.
+The launcher still records from the first tick. For B v4 elapsed Normal,
+audit_b10_frame_clock.py --elapsed now adds afterStartup. Count launches
+7–40, their 33 internal gaps, complete frames within that window, and
+any final due observations separately. Worker 6 can delay launch 7.
+That incoming miss stays in its source ticks and is reported separately.
+
+| Arm | Incoming missed slots | Later missed slots | Source / represented | Worker P50 / P95 ms | TPS | Frame P95 ms | Age / sync gap P95 ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0194 stage clocks | 0 | 1 | 210 / 204 | 63.09 / 94.91 | 59.61 | 5.45 | 13 / 9 |
+| 0195 external | 1 | 0 | 210 / 204 | 59.01 / 77.98 | 60.02 | 4.56 | 11 / 7 |
+| 0196 row probe | 1 | 2 | 222 / 204 | 60.26 / 157.47 | 60.09 | 5.21 | 16 / 11 |
+
+Nearest ranks. Worker durations use micTiming taskStart to taskEnd, not
+stage clocks. No final due ticks in these three windows. 0195 prepared
+solve P50/P95 42.26/57.73 ms. This short window cannot rule out later
+stalls. In the older [264](264-b10-bounded-fanlong.md) ordinary powered
+trace, retaining cycles 7–350 still gives 41 missed slots across 343 gaps.
+The old build and its selected exports preclude a current timing claim.
+Keep its thermal FAIL and HOLD. Python discovery 1,227 tests, two skipped.

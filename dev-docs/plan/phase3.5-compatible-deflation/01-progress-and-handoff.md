@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0196 cold row participation**
+**2026-12-14 · Phase B open · B10-0197 startup disposition**
 
 ## Current decision
 
-**Can first-use work on a detached engine reduce cold service misses?**
-[0196](phase-b-dynamic-topology/300-b10-cold-rows.md) found substantial
-parallelism even on the slowest rows. [0195](phase-b-dynamic-topology/299-b10-packed-scratch.md)
-missed 13 slots with solver clocks removed. No global pool adjustment.
+**Does the packed candidate sustain powered play after startup?**
+[0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
+excludes one-time load latency from playability. [300](phase-b-dynamic-topology/300-b10-cold-rows.md)
+shows no later miss on the short external-clock run. Earlier sustained
+powered service still missed 41 slots after worker six.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
 keeps holds as controls and authorizes only necessary save changes.
 
@@ -27,11 +28,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check detached provisional initialization for shared state and
-   parallel safety. Measure its full cost and field parity offline before
-   considering an isolated game trial. Keep [248](phase-b-dynamic-topology/248-b10-early-rows.md)
-   retired. Preserve both unheld layouts, cold and recurring service,
-   all-map publication before feedback or exit and the single-build review.
+3. Check sustained unheld FanLong on the packed candidate. Preserve
+   selected references and all thermal history. Separate recurring
+   delays from export and startup costs. Both unheld layouts, all-map
+   publication before feedback or exit and single-build review remain open.
 
 ## Gate snapshot
 
