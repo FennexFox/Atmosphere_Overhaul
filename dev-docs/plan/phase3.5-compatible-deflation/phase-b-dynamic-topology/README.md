@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| How do both ordinary layouts perform on one packed build? | [302](302-b10-ordinary-pair.md) | Independent post-start misses remain outside selected exports. |
 | Does sustained powered work fit after load? | [301](301-b10-recurring-fanlong.md) | Keep [264](264-b10-bounded-fanlong.md) and distinguish selected exports. |
 | Why do early workers miss ordinary service? | [300](300-b10-cold-rows.md) | [299](299-b10-packed-scratch.md) separates external timing from diagnostic stages. Many threads already participate. |
 | Can a private packed evaluator remove repeated live checks from scratch work? | [299](299-b10-packed-scratch.md) | Six guarded live updates and a full Native terminal evaluation remain. |

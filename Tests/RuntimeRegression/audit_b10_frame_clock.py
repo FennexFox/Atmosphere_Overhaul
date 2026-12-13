@@ -305,7 +305,7 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
 
 
 def after_startup(cycles, frames, due, frequency):
-    # B-v4 elapsed VentCycle only. Keep the fixed six-worker split from
+    # Paired unheld layouts only. Keep the fixed six-worker split from
     # the startup analysis independent of which deadlines happened to slip.
     rest = cycles[6:]
     first = rest[0]

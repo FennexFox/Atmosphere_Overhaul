@@ -477,6 +477,8 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delive
                         registration=registration, timing=timing, costs=costs, workerStages=stages,
                         frames=summarize_frames(frames, frequency),
                         renderEnqueuedFrames=summarize_frames([frame for frame in frames if frame.render_enqueued], frequency))
+    if map_owner and not interval_gate:
+        clock_report["afterStartup"] = frame_clock.after_startup(cycles, frames, due, frequency)
     if interval_gate:
         clock_report["intervalGateDueJoin"] = gate_report
         clock_report["mapFrameIntervalsMs"] = frame_clock.nearest_ranks(
