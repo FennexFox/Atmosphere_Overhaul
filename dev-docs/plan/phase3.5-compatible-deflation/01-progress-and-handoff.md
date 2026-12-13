@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0108 B v4 cadence**
+**2026-12-13 · Phase B open · B10-0108 clock mismatch confirmed**
 
 ## Current decision
 
-**Can the bounded factor restore cadence without a clock change?**
-The live [237](phase-b-dynamic-topology/237-b10-bounded-interior.md)
-proof ends at Record. [238](phase-b-dynamic-topology/238-b10-bounded-cadence.md)
-owns the conditional B v4 budget.
+**Can the bounded solver operate independently of regression selection?**
+[238](phase-b-dynamic-topology/238-b10-bounded-cadence.md) preserved the
+short B v4 screens. Ordinary replay still covered only 240 of 390 source
+ticks. Experimental holds aligned the intervals at 47.90 TPS. Do not
+adopt a clock or persistence policy.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -25,9 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline and projection evidence justify the first 238 run. Inspect
-   direct work, stored states and launch gaps before each conditional arm.
-   Keep any interval gate experimental.
+3. Offline first. Bind the bounded backend to the immutable dispatch
+   before source preparation. Check the trace-free path, graph identity,
+   strict stores, inactive and disabled paths and powered eligibility.
+   Do not transfer 238 credit to new dispatches. Resolve startup and edit
+   ownership before proposing a scheduling policy.
 
 ## Gate snapshot
 
