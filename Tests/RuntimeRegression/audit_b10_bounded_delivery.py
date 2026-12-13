@@ -1,4 +1,4 @@
-"""Audit accepted AO_BlindSmoke writes within each isolated R07Bridge drain."""
+"""Audit accepted AO_BlindSmoke writes within each isolated bounded drain."""
 
 import argparse
 import csv
@@ -19,12 +19,17 @@ from inspect_b10_immediate_r08 import SPLIT_X, SPLIT_Z, inspect as inspect_r08
 
 MODE = "R07Bridge"
 SPLIT_MODE = "R08Bridge"
+COAST_MODE = "CoastBridge"
 ROUNDS = range(1, 41)
+COAST_ROUNDS = range(1, 151)
 CAP = 255
 HOLD = 1e-6
 PORT_CELLS = tuple(PORTS.values())
 SPLIT_NODE = (SPLIT_Z * 250 + SPLIT_X, 0)
 FAN_NODE = (2354, 2)
+COAST_PORTS = dict(zip(PORTS, (2323, 2341, 4829, 7323), strict=True))
+COAST_PORT_IDS = (42715, 42716, 42717, 42718)
+COAST_FAN_NODE = (2340, 2)
 CYCLES = ("cycle,launchTick,syncTick,mapId,species,dt,substeps,advected,hadAmountRef,"
           "seedInside,seedOutside,mapBeforeSeed,mapBefore,mapAfter,bathroomBefore,bathroomAfter,"
           "nodeMassBefore,nodeMassAfter")
@@ -56,11 +61,11 @@ def read_rows(path, columns, integers="", strings=""):
         return rows
 
 
-def by_cycle(rows):
+def by_cycle(rows, rounds=ROUNDS):
     result = defaultdict(list)
     for row in rows:
         result[row["cycle"]].append(row)
-    need(set(result) == set(ROUNDS), "40-cycle delivery coverage")
+    need(set(result) == set(rounds), f"{len(rounds)}-cycle delivery coverage")
     return result
 
 
@@ -228,7 +233,7 @@ def audit_drain(cycle, ports, nodes, chains):
                 nodeAmountWeightedDiagnosticDelta=cycle["nodeMassAfter"] - cycle["nodeMassBefore"])
 
 
-def join_cycle(run, cycle, ports, sample, clock, flows, *, split=False):
+def join_cycle(run, cycle, ports, sample, clock, flows, *, split=False, coast=False):
     ordinal = cycle["cycle"]
     need(cycle["species"] == SPECIES and cycle["mapId"] == run["mapId"]
          and cycle["cycle"] == sample["cycle"] == sample["generation"] == clock["cycle"]
@@ -239,18 +244,24 @@ def join_cycle(run, cycle, ports, sample, clock, flows, *, split=False):
          and clock["elapsedTicks"] == sample["micTiming"]["sourceElapsedTicks"]
          and cycle["dt"] == sample["queueDt"] and close(cycle["dt"], clock["dt"])
          and cycle["substeps"] == sample["queueSubsteps"], "delivery generation/queue/sync join")
-    need(len(sample["ports"]) == len(sample["queuedQ"]) == len(ports) == len(PORTS)
-         and len(flows) == len(PORTS), "four-port queue and synchronization rows")
+    cells = COAST_PORTS if coast else PORTS
+    need(len(sample["ports"]) == len(sample["queuedQ"]) == len(ports) == len(cells)
+         and len(flows) == len(cells), "four-port queue and synchronization rows")
     by_port = {row["port"]: row for row in flows}
-    need(set(by_port) == set(PORTS) and len({row["id"] for row in ports}) == len(PORTS),
+    need(set(by_port) == set(cells) and len({row["id"] for row in ports}) == len(cells),
          "unique port entity and synchronized receipts")
-    opened = [1]*4 if split else expected_open("R07", ordinal)
+    if coast:
+        from inspect_b10_coast import grille_open
+
+        opened = [1, 1, int(grille_open(ordinal)), 1]
+    else:
+        opened = [1]*4 if split else expected_open("R07", ordinal)
     components = [0, 0, 1, 1] if split and 11 <= ordinal <= 30 else [0]*4
     need(not split or sample.get("components") == components, "split sample component ownership")
-    for index, (label, port) in enumerate(zip(PORTS, ports, strict=True)):
+    for index, (label, port) in enumerate(zip(cells, ports, strict=True)):
         observed = sample["ports"][index]
         flow = by_port[label]
-        need(port["cell"] == PORTS[label] == observed["cell"] == flow["z"]*250 + flow["x"]
+        need(port["cell"] == cells[label] == observed["cell"] == flow["z"]*250 + flow["x"]
              and port["open"] == opened[index] and port["component"] == components[index] and port["id"] > 0
              and flow["gameTick"] == cycle["syncTick"]
              and port["q"] == observed["exactQ"] == observed["recordedQ"]
@@ -287,6 +298,51 @@ def check_continuity(cycle, ports, nodes, chains, previous_ports, previous_nodes
              and row["concentrationBefore"] == previous["concentrationAfter"]
              and row["amountBefore"] == previous["amountAfter"],
              "stable node identity and concentration/amount continuity")
+
+
+def check_coast_graph(ports, nodes, chains, fan):
+    layout = {(row["cell"], row["layer"]): row for row in nodes}
+    need(len(layout) == 65 and all(0 <= cell < 250**2 and layer in (0, 2) for cell, layer in layout)
+         and tuple(port["id"] for port in ports) == COAST_PORT_IDS, "coast layered graph and pinned grille identities")
+    for port in ports:
+        node = layout.get((port["cell"], 2))
+        need(node is not None and node["key"] == port["key"], "coast device attaches to its original node and key")
+    fan_node = layout.get(COAST_FAN_NODE)
+    west = layout.get((COAST_FAN_NODE[0]-1, 0))
+    need(fan_node is not None and fan_node["key"] == -1 and fan_node["chain"] == 0 and west is not None
+         and len(chains) == 1 and chains[0]["chain"] == 0
+         and chains[0]["startKey"] == west["key"] and chains[0]["endKey"] == ports[1]["key"]
+         and chains[0]["q"] == fan["chainStandardFlow"], "coast original fan node and directed synchronized chain flow")
+
+
+def coast_port_readbacks(ports, record):
+    return [dict(port=name, cell=row["cell"], open=bool(row["open"]), q=row["q"], newOffer=row["offered"],
+                 acceptedTake=record["actualTake"][i], acceptedGive=record["actualGive"][i],
+                 takeBefore=row["takeBefore"], giveBefore=row["giveBefore"], giveAfter=row["giveAfter"],
+                 giveCarryBefore=row["giveCarryBefore"], giveCarryAfter=row["giveCarryAfter"],
+                 receiverSaturated=record["receiverSaturated"][i])
+            for i, (name, row) in enumerate(zip(COAST_PORTS, ports, strict=True))]
+
+
+def coast_saturation_payments(records):
+    saturation_cycles = {}
+    payments = []
+    for record in records:
+        cycle = record["cycle"]
+        for port in record["ports"]:
+            identity = port["port"], port["cell"]
+            previous = saturation_cycles.get(identity)
+            if (previous is not None and port["open"] and port["q"] > 0 and port["newOffer"] == 0
+                    and port["takeBefore"] == CAP
+                    and 0 < port["acceptedGive"] <= port["acceptedTake"]):
+                payments.append(dict(port, saturationCycle=previous, paymentCycle=cycle))
+            # A fresh offer can mix with the old carry. A saturated drain documents
+            # the remaining debt again, otherwise retain attribution only with no new offer.
+            if port["receiverSaturated"] and port["giveCarryAfter"] >= 1:
+                saturation_cycles[identity] = cycle
+            elif port["newOffer"] or port["giveCarryAfter"] < 1:
+                saturation_cycles.pop(identity, None)
+    return payments
 
 
 def split_node_layout(nodes):
@@ -360,12 +416,16 @@ def check_split_transition(cycle, ports, nodes, previous_cycle, previous_ports, 
                                  amountWeightedDiagnosticDelta=reset))
 
 
-def accepted_delivery(records, *, split=False):
+def accepted_delivery(records, *, split=False, coast=False):
     taken = sum(sum(row["actualTake"]) for row in records)
     given = sum(sum(row["actualGive"]) for row in records)
-    disposition = (("PASS_SELECTED_R08_BRIDGE_DELIVERY" if split else "PASS_SELECTED_R07_BRIDGE_DELIVERY")
-                   if taken > 0 and given > 0
-                   else "HOLD_NO_ACTUAL_TAKE_OR_GIVE")
+    if coast:
+        need(taken > 0 and given > 0, "CoastBridge requires actual accepted take and give")
+        disposition = "PASS_SELECTED_COAST_BRIDGE_DELIVERY"
+    elif taken > 0 and given > 0:
+        disposition = "PASS_SELECTED_R08_BRIDGE_DELIVERY" if split else "PASS_SELECTED_R07_BRIDGE_DELIVERY"
+    else:
+        disposition = "HOLD_NO_ACTUAL_TAKE_OR_GIVE"
     return dict(disposition=disposition, acceptedTake=taken, acceptedGive=given)
 
 
@@ -447,22 +507,29 @@ def check_retired_grille(path, release, cycle, port):
     return row
 
 
-def audit(root, *, split=False, inflight_grille=False):
+def audit(root, *, split=False, inflight_grille=False, coast=False):
     result = root/"result"
+    need(not (coast and (split or inflight_grille)), "CoastBridge requires a dedicated --coast audit")
     need(not (split and inflight_grille), "in-flight grille requires the non-split R07Bridge arm")
     inflight_path = result/"b10-inflight-grille.csv"
     need(inflight_path.is_file() == inflight_grille, "in-flight grille receipt and explicit --inflight-grille must agree")
     launch, run, trace = (obj(path) for path in
                           (root/"launcher.json", result/"run.json", result/"evidence.json"))
     mode = launch.get("b10Delivery")
-    need(mode == run.get("b10Delivery") and mode in ((SPLIT_MODE,) if split else (MODE, "R07Release")),
+    modes = (COAST_MODE,) if coast else (SPLIT_MODE,) if split else (MODE, "R07Release")
+    need(mode == run.get("b10Delivery") and mode in modes,
+         "explicit CoastBridge --coast request" if coast or mode == COAST_MODE else
          "explicit R08Bridge split request" if split else "explicit R07Bridge request")
     if inflight_grille:
         need(mode == MODE, "in-flight grille requires R07Bridge delivery")
         check_full_fan_owner(launch, run, trace["samples"], scope="in-flight grille")
     retired_path = result/"b10-retired-grille.csv"
     retired_release = check_retired_grille_scope(retired_path, mode, launch, run, trace["samples"])
-    if split:
+    if coast:
+        from inspect_b10_coast import inspect as inspect_coast
+
+        coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery=True)
+    elif split:
         need(not any(row.get("b10Save") or row.get("b10Resume") for row in (launch, run)),
              "R08Bridge excludes checkpoint and resume")
         topology = inspect_r08(root, bounded=True)
@@ -472,32 +539,36 @@ def audit(root, *, split=False, inflight_grille=False):
     else:
         validate_request(root, launch, run, trace, "R07", bounded=True)
 
+    rounds = COAST_ROUNDS if coast else ROUNDS
+    port_names = COAST_PORTS if coast else PORTS
     cycles = read_rows(result/"b10-delivery-cycles.csv", CYCLES,
         "cycle launchTick syncTick mapId substeps advected hadAmountRef seedInside seedOutside "
         "mapBeforeSeed mapBefore mapAfter bathroomBefore bathroomAfter", "species")
-    need([row["cycle"] for row in cycles] == list(ROUNDS), "40 unique ordered synchronized drains")
+    need([row["cycle"] for row in cycles] == list(rounds), f"{len(rounds)} unique ordered synchronized drains")
     ports = by_cycle(read_rows(result/"b10-delivery-ports.csv", PORT_ROWS,
-        "cycle port id cell key component open roomBefore roomAfter takeBefore take takeAfter giveBefore give giveAfter"))
-    nodes = by_cycle(read_rows(result/"b10-delivery-nodes.csv", NODES, "cycle node cell layer key keyOwner chain"))
-    chains = by_cycle(read_rows(result/"b10-delivery-chains.csv", CHAINS, "cycle chain startKey endKey"))
+        "cycle port id cell key component open roomBefore roomAfter takeBefore take takeAfter giveBefore give giveAfter"), rounds)
+    nodes = by_cycle(read_rows(result/"b10-delivery-nodes.csv", NODES, "cycle node cell layer key keyOwner chain"), rounds)
+    chains = by_cycle(read_rows(result/"b10-delivery-chains.csv", CHAINS, "cycle chain startKey endKey"), rounds)
     clocks = read_rows(result/"b10-powered-cycles.csv", POWERED,
                        "cycle launchTick syncTick elapsedTicks pendingDuctGasAfterSync")
-    need([row["cycle"] for row in clocks] == list(ROUNDS), "40 powered queue/drain clocks")
+    need([row["cycle"] for row in clocks] == list(rounds), f"{len(rounds)} powered queue/drain clocks")
     flow_rows = read_rows(result/"flows.csv", FLOWS, "cycle gameTick x z", "port")
     initial_flows = [row for row in flow_rows if row["cycle"] == 0]
-    need(len(initial_flows) == len(PORTS) and {row["port"] for row in initial_flows} == set(PORTS),
+    need(len(initial_flows) == len(port_names) and {row["port"] for row in initial_flows} == set(port_names),
          "initial synchronized port rows")
-    flows = by_cycle([row for row in flow_rows if row["cycle"] != 0])
+    flows = by_cycle([row for row in flow_rows if row["cycle"] != 0], rounds)
 
     records, split_events = [], []
     for cycle, sample, clock in zip(cycles, trace["samples"], clocks, strict=True):
         ordinal = cycle["cycle"]
-        p = ordered(ports[ordinal], "port", len(PORTS))
-        n = ordered(nodes[ordinal], "node", 41 if split and 11 <= ordinal <= 30 else 42)
-        c = ordered(chains[ordinal], "chain", 1 if split else len(chains[1]))
+        p = ordered(ports[ordinal], "port", len(port_names))
+        n = ordered(nodes[ordinal], "node", 65 if coast else 41 if split and 11 <= ordinal <= 30 else 42)
+        c = ordered(chains[ordinal], "chain", 1 if split or coast else len(chains[1]))
         need(len({(row["cell"], row["layer"]) for row in n}) == len(n), "unique layered duct nodes")
-        join_cycle(run, cycle, p, sample, clock, flows[ordinal], split=split)
-        if split:
+        join_cycle(run, cycle, p, sample, clock, flows[ordinal], split=split, coast=coast)
+        if coast:
+            check_coast_graph(p, n, c, coast_report["fan"]["history"][ordinal])
+        elif split:
             check_split_graph(ordinal, p, n, c)
         check_seed(cycle, p, n)
         if not cycle["hadAmountRef"]:
@@ -512,7 +583,10 @@ def audit(root, *, split=False, inflight_grille=False):
                                                            migrations[ordinal]))
             else:
                 check_continuity(cycle, p, n, c, prior_ports, prior_nodes, prior_chains)
-        records.append(audit_drain(cycle, p, n, c))
+        record = audit_drain(cycle, p, n, c)
+        if coast:
+            record["ports"] = coast_port_readbacks(p, record)
+        records.append(record)
         prior_ports, prior_nodes, prior_chains = p, n, c
 
     release_path = result/"b10-delivery-release.csv"
@@ -525,10 +599,10 @@ def audit(root, *, split=False, inflight_grille=False):
         release = check_release(release_row, cycles[-1], prior_ports[1])
     else:
         need(not release_path.exists(), "unexpected final receiver release")
-    report = dict(**accepted_delivery(records, split=split),
+    report = dict(**accepted_delivery(records, split=split, coast=coast),
                 runId=root.name, assemblyMvid=launch["assemblyMvid"], assemblySha256=launch["assemblySha256"],
                 baseSaveSha256=launch["baseSaveSha256"], species=SPECIES, cycles=len(records),
-                portReceipts=len(records)*len(PORTS),
+                portReceipts=len(records)*len(port_names),
                 saturatedReceiverOpportunityCount=sum(sum(r["receiverSaturated"]) for r in records),
                 finalGiveCarry=[row["giveCarryAfter"] for row in prior_ports],
                 finalTakeCarry=[row["takeCarryAfter"] for row in prior_ports],
@@ -550,6 +624,14 @@ def audit(root, *, split=False, inflight_grille=False):
             read_rows(inflight_path, INFLIGHT_GRILLE, INFLIGHT_GRILLE.replace(",", " ")), cycles, ports))
     if retired_release:
         report.update(mapOwner="FullFan", retiredGrille=check_retired_grille(retired_path, release_row, cycles[-1], prior_ports[1]))
+    if coast:
+        saturation_payments = coast_saturation_payments(records)
+        report.update(mapOwner="EndpointFan", deliveryMode=COAST_MODE, portCells=port_names,
+                      numericalDisposition=coast_report["numericalDisposition"],
+                      saturationRecovery="PASS_ORIGINAL_CELL_DURING_RUN" if saturation_payments else "UNVERIFIED",
+                      postSaturationPayments=saturation_payments,
+                      closedPortAcceptedGive=sum(port["acceptedGive"] for record in records
+                                                 for port in record["ports"] if not port["open"]))
     return report
 
 
@@ -599,9 +681,11 @@ def main():
     parser.add_argument("--restore", type=Path)
     parser.add_argument("--split", action="store_true", help="Require the R08Bridge split/rejoin transport arm")
     parser.add_argument("--inflight-grille", action="store_true", help="Require both FullFan in-flight outside grille edits")
+    parser.add_argument("--coast", action="store_true", help="Audit the held EndpointFan CoastBridge trial")
     args = parser.parse_args()
     need(not (args.split and args.restore), "R08Bridge excludes restore")
-    report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille)
+    need(not (args.coast and args.restore), "CoastBridge excludes restore")
+    report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille, coast=args.coast)
     if args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture":
         checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)

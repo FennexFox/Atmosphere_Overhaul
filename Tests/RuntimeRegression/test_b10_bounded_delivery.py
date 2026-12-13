@@ -5,9 +5,10 @@ from pathlib import Path
 import tempfile
 
 from audit_b10_bounded_delivery import (
-    CAP, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS, RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
-    check_continuity, check_full_fan_owner, check_inflight_grille, check_retired_grille, check_retired_grille_scope,
-    check_seed, check_split_graph,
+    CAP, COAST_FAN_NODE, COAST_PORT_IDS, COAST_PORTS, COAST_ROUNDS, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS,
+    RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
+    check_coast_graph, check_continuity, check_full_fan_owner, check_inflight_grille, check_retired_grille,
+    check_retired_grille_scope, check_seed, check_split_graph, coast_port_readbacks, coast_saturation_payments,
     check_split_transition, join_cycle, by_cycle, ordered, check_release, read_rows,
 )
 
@@ -304,6 +305,93 @@ class BoundedDeliveryAudit(unittest.TestCase):
         sample["queuedQ"][1] = 0
         with self.assertRaisesRegex(ValueError, "exact/Record/Finish"):
             join_cycle({"mapId": 2}, cycle, ports, sample, clock, flows)
+
+    def test_coast_joins_held_four_ports_and_inside_a_closure(self):
+        for ordinal in (16, 17, 32, 33, 150):
+            launch = ordinal*6
+            closed = ordinal in (17, 32)
+            ports = [dict(id=ident, cell=cell, open=int(name != "insideA" or not closed), component=0, q=0)
+                     for (name, cell), ident in zip(COAST_PORTS.items(), COAST_PORT_IDS, strict=True)]
+            cycle = dict(cycle=ordinal, launchTick=launch, syncTick=launch+5, mapId=0, species=SPECIES, dt=.2, substeps=1)
+            clock = dict(cycle=ordinal, launchTick=launch, syncTick=launch+5, elapsedTicks=6, dt=.2, pendingDuctGasAfterSync=0)
+            sample = dict(cycle=ordinal, generation=ordinal, gameTick=launch+5,
+                          micTiming=dict(launchTick=launch, syncTick=launch+5, sourceElapsedTicks=6),
+                          queueDt=.2, queueSubsteps=1, queuedQ=[0]*4,
+                          ports=[dict(cell=cell, exactQ=0, recordedQ=0) for cell in COAST_PORTS.values()])
+            flows = [dict(port=name, z=cell//250, x=cell%250, gameTick=launch+5, standardVolumeFlow=0)
+                     for name, cell in COAST_PORTS.items()]
+            with self.subTest(ordinal=ordinal):
+                join_cycle({"mapId": 0}, cycle, ports, sample, clock, flows, coast=True)
+                ports[2]["open"] = int(closed)
+                with self.assertRaisesRegex(ValueError, "port identity"):
+                    join_cycle({"mapId": 0}, cycle, ports, sample, clock, flows, coast=True)
+
+    def test_coast_graph_retains_exact_device_keys_and_synchronized_signed_chain(self):
+        ports = [dict(id=ident, cell=cell, key=1 if name == "outside" else 0)
+                 for (name, cell), ident in zip(COAST_PORTS.items(), COAST_PORT_IDS, strict=True)]
+        nodes = [dict(cell=port["cell"], layer=2, key=port["key"], chain=-1) for port in ports]
+        nodes += [dict(cell=COAST_FAN_NODE[0], layer=2, key=-1, chain=0),
+                  dict(cell=COAST_FAN_NODE[0]-1, layer=0, key=0, chain=-1)]
+        nodes += [dict(cell=cell, layer=0, key=0, chain=-1) for cell in range(59)]
+        chain = dict(chain=0, startKey=0, endKey=1, q=-.03)
+        fan = dict(chainStandardFlow=-.03)
+        check_coast_graph(ports, nodes, [chain], fan)
+        with self.assertRaisesRegex(ValueError, "directed synchronized chain"):
+            check_coast_graph(ports, nodes, [{**chain, "q": .03}], fan)
+        nodes[4]["cell"] += 2
+        with self.assertRaisesRegex(ValueError, "original fan node"):
+            check_coast_graph(ports, nodes, [chain], fan)
+
+    def test_coast_reports_closed_carry_payment_without_new_flow(self):
+        cycle, ports, nodes, chains = example(receiver_port=2, old_outside_carry=2.25)
+        ports[1], ports[2] = ports[2], ports[1]
+        for index, (row, cell) in enumerate(zip(ports, COAST_PORTS.values(), strict=True)):
+            row.update(port=index, cell=cell)
+        record = audit_drain(cycle, ports, nodes, chains)
+        closed = coast_port_readbacks(ports, record)[2]
+        self.assertEqual((closed["port"], closed["open"], closed["q"], closed["newOffer"], closed["acceptedGive"]),
+                         ("insideA", False, 0, 0, 2))
+        self.assertEqual(accepted_delivery([record], coast=True)["disposition"], "PASS_SELECTED_COAST_BRIDGE_DELIVERY")
+        with self.assertRaisesRegex(ValueError, "actual accepted take and give"):
+            accepted_delivery([{**record, "actualGive": [0]*4}], coast=True)
+
+    def test_coast_reports_old_saturation_debt_paid_when_take_frees_space(self):
+        saturated = dict(port="outside", cell=2341, open=True, q=-0.13, newOffer=.25, acceptedTake=0,
+                         acceptedGive=0, takeBefore=255, giveBefore=255, giveAfter=255,
+                         giveCarryBefore=7.5, giveCarryAfter=7.75, receiverSaturated=True)
+        partial = dict(saturated, q=.33, newOffer=0, acceptedTake=3, acceptedGive=3, giveBefore=252,
+                       giveCarryBefore=7.75, giveCarryAfter=4.75)
+        paid = dict(partial, q=.37, acceptedTake=4, acceptedGive=4, giveBefore=251,
+                    giveCarryBefore=4.75, giveCarryAfter=.75, receiverSaturated=False)
+        records = [dict(cycle=i, ports=[row]) for i, row in enumerate((saturated, partial, paid), start=3)]
+        observed = coast_saturation_payments(records)
+        self.assertEqual([(p["saturationCycle"], p["paymentCycle"], p["acceptedGive"], p["giveCarryAfter"])
+                          for p in observed], [(3, 4, 3, 4.75), (4, 5, 4, .75)])
+
+    def test_coast_does_not_attribute_unsaturated_or_mixed_or_independently_freed_debt(self):
+        sat = dict(port="outside", cell=2341, open=True, q=-.13, newOffer=.25, acceptedTake=0, acceptedGive=0,
+                   takeBefore=255, giveBefore=255, giveAfter=255, giveCarryBefore=7.5, giveCarryAfter=7.75,
+                   receiverSaturated=True)
+        payment = dict(sat, q=.33, newOffer=0, acceptedTake=3, acceptedGive=3, giveBefore=252,
+                       giveCarryBefore=7.75, giveCarryAfter=4.75)
+        mixed = dict(sat, giveCarryBefore=7.75, giveCarryAfter=.75, acceptedGive=8, takeBefore=247,
+                     giveBefore=247, receiverSaturated=False)
+        for receipts in ((payment,), (sat, dict(payment, newOffer=.25, q=-.1, acceptedTake=0, takeBefore=252)),
+                         (sat, dict(payment, acceptedTake=0, takeBefore=252)), (sat, dict(payment, acceptedGive=0)),
+                         (sat, dict(payment, cell=4829)), (sat, mixed, dict(payment, giveCarryBefore=.75))):
+            with self.subTest(receipts=receipts):
+                self.assertEqual(coast_saturation_payments([dict(cycle=i, ports=[p])
+                                                            for i, p in enumerate(receipts, 1)]), [])
+
+    def test_coast_requires_dedicated_scope_and_all_150_drains(self):
+        rows = [dict(cycle=cycle) for cycle in COAST_ROUNDS]
+        self.assertEqual(len(by_cycle(rows, COAST_ROUNDS)), 150)
+        with self.assertRaisesRegex(ValueError, "150-cycle delivery coverage"):
+            by_cycle(rows[:-1], COAST_ROUNDS)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "dedicated --coast"):
+                audit(root, coast=True, split=True)
 
     def test_inflight_edit_joins_old_sample_and_next_launch(self):
         cycles = [dict(cycle=i, launchTick=i*12, syncTick=i*12+9) for i in range(1, 41)]
