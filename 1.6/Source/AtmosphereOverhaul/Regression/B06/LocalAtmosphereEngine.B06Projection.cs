@@ -206,7 +206,7 @@ namespace AtmosphereOverhaul.Simulation
 
         private void AuthorizeEpochTransport()
         {
-            B04Need(B06BoundedRequested && epochProofVerified && !B03bTransportAuthorized &&
+            B04Need(B06BoundedRequested && epochProofVerified && epochTransportReceipt==null && !B03bTransportAuthorized &&
                 B04Field("B10_EPOCH_TRANSPORT","1") && B04Field("B03B_TRANSPORT","0") &&
                 LastSolveSweeps==24 && GuardedSame(Ducts.FRecorded,Ducts.Fs),"epoch transport ownership");
             B06RequirePassive(Ducts);
@@ -217,6 +217,7 @@ namespace AtmosphereOverhaul.Simulation
                 "{\"schema\":\"ao.b10-epoch-transport-authorized.v1\",\"runId\":\""+Directory.GetParent(B03bTransportDirectory).Name
                 +"\",\"assemblyMvid\":\""+typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D")
                 +"\",\"solver\":\"RhsOnly\",\"projectionSha256\":\""+EpochTransportDigest+"\",\"sweeps\":24,\"transportAuthorized\":true}");
+            epochTransportReceipt=dynamicPreparationReceipt;
             B03bTransportAuthorized=true;
         }
 #endif

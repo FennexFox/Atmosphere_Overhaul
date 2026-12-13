@@ -1,8 +1,8 @@
-"""Audit the bounded coupled-interior B06 projection through Native Record.
+"""Audit the bounded coupled-interior B06 projection and optional Native transport.
 
 Authenticate the 0009 initializer, replay the candidate-driven Choke callbacks,
 reconstruct the rounded exterior and coupled stores, and solve the represented
-operator independently at each boundary. Transport is outside this receipt.
+operator independently at each boundary. The historical mode stops at Record.
 """
 
 import argparse
@@ -34,9 +34,13 @@ MAGIC = 0x42303633
 SCHEDULE = 'BoundedInterior'
 WORK = ('boundedBuilds', 'boundedNonzeros', 'boundedWork', 'micSteps', 'micCapped', 'micReuses')
 ARCHIVED_SHIFT_SWEEPS = (8, 16, 24)
+PASS_PROJECTION = 'PASS_CONTROLLED_BOUNDED_LIVE_EPOCH_PROJECTION'
+PASS_TRANSPORT = 'PASS_CONTROLLED_BOUNDED_LIVE_EPOCH_TRANSPORT'
 
 
-def identity(root, launch, run, record, evidence, stop, quarantine):
+def identity(root, launch, run, record, evidence, stop, quarantine, *, transport=False):
+    need(all(p.get('b10EpochTransport', False) is transport for p in (launch, run)),
+         'bounded epoch transport requires matching launcher/run markers and explicit inspection mode')
     need(launch.get('schema') == 'ao.regression-launch.v1' and launch.get('operation') == 'run'
          and launch.get('fixture') == 'C' and launch.get('scenario') == 'Default'
          and launch.get('solver') == 'RhsOnly' and launch.get('profile') == 'Off'
@@ -56,24 +60,40 @@ def identity(root, launch, run, record, evidence, stop, quarantine):
     mid = launch['assemblyMvid'].lower()
     need(re.fullmatch(r'[0-9a-f]{64}', launch['assemblySha256'].lower()), 'assembly SHA-256')
     need(run.get('schema') == 'ao.regression-window.v1' and run.get('assemblyMvid', '').lower() == mid
-         and run.get('b06Projection') is True and run.get('b10Schedule') == SCHEDULE and run.get('status') == 'aborted'
-         and run.get('reason') == 'simulation_failed'
-         and run.get('measurementCompleted') == run.get('warmupCompleted') == 0
+         and run.get('b06Projection') is True and run.get('b10Schedule') == SCHEDULE
+         and run.get('warmupCompleted') == 0
          and run.get('measurementTarget') == 1 and run.get('pressureIterations') == 24
          and run.get('jacobiConfigured') is False and run.get('solver') == 'RhsOnly'
-         and run.get('scenario') == 'Default' and run.get('profile') == 'Off', 'zero-cycle bounded projection termination')
-    for payload, suffix in ((record, 'record'), (evidence, 'windows'), (stop, 'stop')):
+         and run.get('scenario') == 'Default' and run.get('profile') == 'Off', 'bounded projection run identity')
+    if transport:
+        need(stop is quarantine is None and all(p.get('b03bTransport', False) is False for p in (launch, run))
+             and launch.get('loadMethod') == 'ExplicitGameDataSaveLoader' and launch.get('geometryVersion') == 1
+             and run.get('status') == 'completed' and run.get('reason') == 'target_reached'
+             and type(run.get('measurementCompleted')) is int and run['measurementCompleted'] == 1
+             and run.get('warmupTarget') == 0, 'one-cycle bounded epoch transport termination')
+    else:
+        need(run.get('status') == 'aborted' and run.get('reason') == 'simulation_failed'
+             and run.get('measurementCompleted') == 0, 'zero-cycle bounded projection termination')
+    artifacts = ((record, 'record'), (evidence, 'windows'))
+    if not transport:
+        artifacts += ((stop, 'stop'),)
+    for payload, suffix in artifacts:
         need(payload.get('schema') == f'{SCHEMA}.{suffix}.v1' and payload.get('protocol') == PROTOCOL
              and payload.get('solve') == 1 and payload.get('arm') == 'Default', 'bounded protocol ' + suffix)
-    need(quarantine.get('schema') == 'ao.b03b-live-quarantine.v1', 'quarantine schema')
+    receipts = [p for p, _ in artifacts]
+    if not transport:
+        need(quarantine.get('schema') == 'ao.b03b-live-quarantine.v1', 'quarantine schema')
+        receipts.append(quarantine)
     need(all(p.get('runId') == root.name and p.get('assemblyMvid', '').lower() == mid
-             for p in (record, evidence, stop, quarantine)), 'bounded projection evidence identity')
+             for p in receipts), 'bounded projection evidence identity')
     need(evidence.get('generation') == record.get('generation') == 1
          and record.get('ambientPa') == 2000 and record.get('pressureLimitPa') == 2000
          and record.get('flowLimitQ') == .1 and record.get('coarse') is False
-         and record.get('sweeps') == stop.get('sweeps') == 24, 'bounded Record scope and retained support')
+         and record.get('sweeps') == 24, 'bounded Record scope and retained support')
+    if transport:
+        return
     need(stop.get('stage') == 'afterAffineRecordBeforeGradient' and stop.get('recorded') is True
-         and stop.get('transportAuthorized') is False, 'bounded projection stop')
+         and stop.get('transportAuthorized') is False and stop.get('sweeps') == 24, 'bounded projection stop')
     need(all(quarantine.get(k) is True for k in (
         'expectedStop', 'hadPrepared', 'hadRecorded', 'noPendingDuctGas', 'clearedDucts',
         'normalSynchronizationSkipped',
@@ -361,17 +381,33 @@ def append_choke(wire, pressure, after, change):
         wire.extend(after[key].tobytes())
 
 
-def inspect(root, archive, engine=None):
+def termination_receipts(root, *, transport):
     result = root / 'result'
-    launch, run = read(root / 'launcher.json'), read(result / 'run.json')
-    record, evidence, stop = [read(result / f'b06-{label}-0001.json') for label in ('record', 'windows', 'stop')]
-    quarantine = read(result / 'b03b-live-quarantine.json')
-    identity(root, launch, run, record, evidence, stop, quarantine)
-    for label, extension in (('record', 'json'), ('windows', 'json'), ('stop', 'json'), ('choke', 'bin')):
+    for label, extension in (('record', 'json'), ('windows', 'json'), ('choke', 'bin')):
         need([p.name for p in result.glob(f'b06-{label}-*')] == [f'b06-{label}-0001.{extension}'],
              'one bounded witness per artifact')
-    need(not list(result.glob('b06-queued-*')) and not list(result.glob('b06-rejection-*'))
-         and not (result / 'b03b-live-rejection.txt').exists(), 'unexpected transport or rejection')
+    need(not any(result.glob('b06-rejection-*')) and not (result / 'b03b-live-rejection.txt').exists(),
+         'unexpected projection rejection')
+    stops = [p.name for p in result.glob('b06-stop-*')]
+    if transport:
+        need(not stops and not any(result.glob('b03b-live-stop*'))
+             and not any(result.glob('b03b-live-quarantine*')) and not any(result.glob('b03b-*rejection*'))
+             and not (result / 'failure.txt').exists() and not (root / 'bootstrap-error.txt').exists(),
+             'unexpected stop, quarantine or failure in epoch transport')
+        return None, None
+    need(stops == ['b06-stop-0001.json'] and not any(result.glob('b06-queued-*'))
+         and not any(result.glob('b03b-transport-*')),
+         'historical projection requires one stop and no transport')
+    return read(result / stops[0]), read(result / 'b03b-live-quarantine.json')
+
+
+def inspect(root, archive, engine=None, *, transport=False):
+    need(not transport or bool(engine) and len(engine) == 2, 'compiled Choke oracle --engine required for transport')
+    result = root / 'result'
+    launch, run = read(root / 'launcher.json'), read(result / 'run.json')
+    stop, quarantine = termination_receipts(root, transport=transport)
+    record, evidence = [read(result / f'b06-{label}-0001.json') for label in ('record', 'windows')]
+    identity(root, launch, run, record, evidence, stop, quarantine, transport=transport)
 
     choke_inputs = []
     pinned = archived_windows(archive, choke_inputs=choke_inputs)
@@ -442,16 +478,21 @@ def inspect(root, archive, engine=None):
     changed = any(t['mask'] & 1 for t in transitions)
     screens = dict(rms=terminal['rmsPa'] <= .30, maximum=terminal['maxPa'] <= 5.5,
                    terminalProbe=metric['reportedChange'] <= .02, storedCoupledGuards=True)
+    passed = PASS_TRANSPORT if transport else PASS_PROJECTION
     disposition = ('FAIL_INHERITED_NUMERICAL_SCREEN' if not all(screens.values()) else
-                   'PASS_CONTROLLED_BOUNDED_LIVE_EPOCH_PROJECTION' if changed else
-                   'HOLD_NO_REPRESENTED_ATMOSPHERE_CHANGE')
-    return dict(disposition=disposition, runId=root.name, archiveRunId=RUN, archiveSha256=ARCHIVE_SHA,
-                build={k: launch[k] for k in ('revision', 'gameVersion', 'assemblyMvid', 'assemblySha256')},
-                initialization=initial, work=work, transitions=transitions, windows=reviewed,
-                reference=references, terminal=terminal, terminalProbe=metric, screens=screens,
-                recordedFlowQ=[f/header['fq'] for f in record['recordedFlow']],
-                originalCoarseShiftWitness='NOT_RUN', compiledChokeOracle='PASS' if engine else 'NOT_RUN',
-                completedCycles=0, transportAuthorized=False)
+                   passed if changed else 'HOLD_NO_REPRESENTED_ATMOSPHERE_CHANGE')
+    report = dict(disposition=disposition, runId=root.name, archiveRunId=RUN, archiveSha256=ARCHIVE_SHA,
+                  build={k: launch[k] for k in ('revision', 'gameVersion', 'assemblyMvid', 'assemblySha256')},
+                  initialization=initial, work=work, transitions=transitions, windows=reviewed,
+                  reference=references, terminal=terminal, terminalProbe=metric, screens=screens,
+                  recordedFlowQ=[f/header['fq'] for f in record['recordedFlow']],
+                  originalCoarseShiftWitness='NOT_RUN', compiledChokeOracle='PASS' if engine else 'NOT_RUN',
+                  completedCycles=1 if transport else 0, transportAuthorized=transport)
+    if transport:
+        from inspect_b10_epoch_transport import inspect_transport
+        report['transport'] = inspect_transport(root, record)
+        need(report['transport'].get('transportCompatible') is True, 'epoch transport compatibility receipt')
+    return report
 
 
 def main():
@@ -459,16 +500,19 @@ def main():
     parser.add_argument('root', type=Path)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--engine', type=Path, nargs=2, metavar=('AO_DLL', 'GAME_DIR'))
+    parser.add_argument('--transport', action='store_true', help='Require the authenticated one-cycle epoch transport arm')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    report = inspect(args.root, args.archive, args.engine)
+    if args.transport and not args.engine:
+        parser.error('--transport requires --engine AO_DLL GAME_DIR for compiled Choke replay')
+    report = inspect(args.root, args.archive, args.engine, transport=args.transport)
     rendered = json.dumps(report, indent=2, allow_nan=False)
     if args.output is None:
         print(rendered)
     else:
         args.output.write_text(rendered + '\n', encoding='utf-8')
         print(report['disposition'])
-    return int(report['disposition'] != 'PASS_CONTROLLED_BOUNDED_LIVE_EPOCH_PROJECTION')
+    return int(report['disposition'] != (PASS_TRANSPORT if args.transport else PASS_PROJECTION))
 
 
 if __name__ == '__main__':

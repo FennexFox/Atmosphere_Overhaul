@@ -48,3 +48,25 @@ projection and independent references as 237 plus signed per-cell
 flow, actual Finish, advection, final fields, one consumed step,
 amount reference and no pending gas. This isolated continuation
 retains the existing one-shot receiver and quarantine behavior.
+
+## Finish guard rejection and corrected budget
+
+51682ea, MVID f2fc0965-a318-4f18-a0c6-0930834fb500, SHA256
+FAD01FF82830ACBF165A11B631DE046E567100A00A84768F47DA6966BEF59602,
+20261214_044907_144_7e0c3990823447af89a74a26d13bf552. One launch spent. The
+entire projection matched. The separate historical projection guard
+in ConsumeDynamicFinish then rejected the receipt before FinishStep.
+Quarantine had Prepared and Record, no pending gas, normal sync
+skipped and zero completed cycles. This was a failed continuation.
+The disposable client was closed. No retry on this state.
+
+Carry a single-use reference from the verified projection to the
+native preparation owner. Keep the prohibition for every projection
+lacking that exact receipt. Both source-linked duct preparation modes
+and 31 runtime groups passed, including old projection rejection,
+stale receipt, fresh Finish and duplicate rejection.
+
+B10-0161 has one new isolated client on a fresh copy with this guard
+change. Same pinned 1/1600, exact Normal six-tick start, four seed
+and 24 candidate sweeps, one step at most, same 274 checks and stops.
+Estimate 50–90 s from 0160. Timeout 180 s. No other trial.

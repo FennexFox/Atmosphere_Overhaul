@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0160 controlled epoch continuation**
+**2026-12-14 · Phase B open · B10-0161 guarded Finish continuation**
 
 ## Current decision
 
-**Does the changed operator reach accepted transport?** The held
-[273](phase-b-dynamic-topology/273-b10-held-edits.md) pair kept all
-slots at 48–51 TPS. [274](phase-b-dynamic-topology/274-b10-epoch-transport.md)
-targets the gap between 237's sixth actual change and a completed
-transport step. Keep this isolated from ordinary map ownership.
+**Does the changed operator reach accepted transport?** The first
+[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) client
+matched the projection but stopped at a second Finish guard. No gas
+was pending. The corrected guard requires the identical one-shot
+receipt and retains the historical rejection.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow 274's single frozen C trial. Require the previously verified
-   projection digest before transport and independent receipt review.
-   Stop at any mismatch. No timing or persistence adoption.
+3. Use the fresh 0161 budget in 274, no retry on the earlier state.
+   Stop on any mismatch. Inspect the exact projection and transport
+   before credit. Keep timing and save adoption reserved.
 
 ## Gate snapshot
 
