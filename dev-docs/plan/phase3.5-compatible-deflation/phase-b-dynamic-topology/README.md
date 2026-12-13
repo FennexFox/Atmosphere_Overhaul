@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can fixed-work kernel changes close the gap? | [222](222-b10-kernel-feasibility.md) | Paired cost, parity and service projection |
 | Can the full map sustain 12 ticks per update? | [220](220-b10-full-map-capacity.md), [221](221-b10-overload-design.md) | Cold rejection, warm service deficit and proposed overload handling |
 | Can bounded substeps cover 60 and 96 ticks? | [219](219-b10-elapsed-time.md) | Sealed input, accepted transport, workload and pending time |
 | Which clock should drive the simulation? | [218](218-b10-powered-dispatch-and-time.md) | Powered dispatch, analytical spin comparison and trade-offs |

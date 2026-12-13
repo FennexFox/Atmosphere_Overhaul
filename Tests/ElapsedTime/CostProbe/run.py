@@ -23,7 +23,7 @@ def patch(file, old, new):
     file.write_text(text.replace(old, new), encoding='utf8')
 
 
-def run(root, output):
+def run(root, output, hot=False):
     paths = [root / 'result' / f'b10-direct-terminal-{i:04}.json' for i in PINS]
     for path, digest in zip(paths, PINS.values()):
         if sha256(path.read_bytes()).hexdigest().upper() != digest:
@@ -36,32 +36,40 @@ def run(root, output):
         proj = project/'B10NoCoarseSchedule.Tests.csproj'
         patch(proj,'<OutputType>Exe</OutputType>', '<OutputType>Exe</OutputType><StartupObject>Probe</StartupObject>')
         patch(proj,'<Compile Include="Cases.cs" />','<Compile Include="Cases.cs" /><Compile Include="Probe.cs" />')
-        # Under single ownership compare immutable rows before deciding to clone.
-        # A new lease must still own detached copies. Keep all finite checks.
-        epoch = base/SIM/'DynamicOperatorEpoch.cs'
-        patch(epoch, 'Snapshot next = Capture(a,t);','Snapshot next = Capture(a,t,detachFloats:!Probe.Fast);')
-        patch(epoch, 'current = next;', 'current = Probe.Fast ? Capture(a,t) : next;')
-        # The caller retains input.Pressure separately from reusable scratch.
-        # No caller consumes the duplicate diagnostic output arrays on this path.
         gmres = project/'GeneralizedGmres.cs'
-        patch(gmres,'result.Pressure = (float[])stored.Clone();','result.Pressure = Probe.Fast ? input.Pressure : (float[])stored.Clone();')
-        patch(gmres,'result.Flow = (double[])flow.Clone();','result.Flow = Probe.Fast ? input.InitialFlow : (double[])flow.Clone();')
+        dynamic = base/SIM/'DynamicGuardedSolve.cs'
+        if hot:
+            import kernels
+            kernels.apply(base, project, base/SIM, patch)
+        else:
+            reduce_copies(base, gmres, dynamic)
         # Both projections are nested inside Precondition. Separate them for attribution.
         for site in ('q = coarse.Solve(v);', 'ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);'):
             patch(gmres, site, 'using var projectionMeter=new Probe.SpanMeter(true); '+site)
-        dynamic = base/SIM/'DynamicGuardedSolve.cs'
         patch(dynamic, 'var u=new Update(a,first+length-1,done==total-1);',
               'using var refreshMeter=new Probe.SpanMeter(false); var u=new Update(a,first+length-1,done==total-1);')
-        # The solver already detached a from the caller. Preserve the separation
-        # from callback buffers and reuse the solver-owned destinations.
-        old='a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);'
-        reuse=' '.join(f'Array.Copy(u.{name},a.{name},a.{name}.Length);' for name in ('X','Z','Beta','Rhs'))
-        patch(dynamic, old, 'if(Probe.Fast) { '+reuse+' } else { '+old+' }')
         subprocess.run(['dotnet','build',str(project),'-c','Release'], check=True)
         dll = project/'bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll'
         with output.open('w', encoding='utf8') as f:
             subprocess.run(['dotnet',str(dll),*map(str,paths)], stdout=f, check=True,
                            env=dict(os.environ, DOTNET_TieredCompilation='0'))
+
+
+def reduce_copies(base, gmres, dynamic):
+    # Under single ownership compare immutable rows before deciding to clone.
+    # A new lease must still own detached copies. Keep all finite checks.
+    epoch = base/SIM/'DynamicOperatorEpoch.cs'
+    patch(epoch, 'Snapshot next = Capture(a,t);','Snapshot next = Capture(a,t,detachFloats:!Probe.Fast);')
+    patch(epoch, 'current = next;', 'current = Probe.Fast ? Capture(a,t) : next;')
+    # The caller retains input.Pressure separately from reusable scratch.
+    # No caller consumes the duplicate diagnostic output arrays on this path.
+    patch(gmres,'result.Pressure = (float[])stored.Clone();','result.Pressure = Probe.Fast ? input.Pressure : (float[])stored.Clone();')
+    patch(gmres,'result.Flow = (double[])flow.Clone();','result.Flow = Probe.Fast ? input.InitialFlow : (double[])flow.Clone();')
+    # The solver already detached a from the caller. Preserve the separation
+    # from callback buffers and reuse the solver-owned destinations.
+    old='a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);'
+    reuse=' '.join(f'Array.Copy(u.{name},a.{name},a.{name}.Length);' for name in ('X','Z','Beta','Rhs'))
+    patch(dynamic, old, 'if(Probe.Fast) { '+reuse+' } else { '+old+' }')
 
 
 def summarize(output):
@@ -70,6 +78,8 @@ def summarize(output):
     if len(rows) != 9 * 3 * len(PINS):
         raise ValueError('Incomplete measurement')
     for r in rows:
+        if (r['FullProducts'], r['GridSolves'], r['ProjectionProducts']) != (50, 43, 86):
+            raise ValueError('Unexpected operator work')
         t = r['time']
         r.update(setup=t[4], ic=t[0]-r['projection'], matrix=t[3], vector=t[1]+t[2],
                  windowOther=t[6]-sum(t[:4]), sweep=t[5], outer=r['ms']-sum(t[4:7])-r['refresh'])
@@ -87,7 +97,32 @@ def summarize(output):
         for a,b in ('BC','CD'):
             print(cycle, a+'-'+b, 'paired median ms',
                   round(median(x['ms']-y['ms'] for x,y in zip(samples[a],samples[b])),3))
+    return rows
+
+
+def project_capacity(rows, native):
+    # Sensitivity calculation only. Give the entire Native solve the measured
+    # paired speed ratio, leaving observed non-solve time unchanged.
+    from statistics import median
+    lookup = {(r['cycle'], r['round'], r['arm']): r['ms'] for r in rows}
+    solve = native['solve']['mean']
+    rest = native['throughSync']['mean'] - solve
+    print('Normal solve reduction required', 1 - (200 - rest) / solve)
+    for cycle in PINS:
+        ratios = [lookup[cycle, i, 'D']/lookup[cycle, i, 'C'] for i in range(9)]
+        ms = rest + solve*median(ratios)
+        print(cycle, 'paired reduction', 1-median(ratios), 'wins', sum(v<1 for v in ratios),
+              'projected ms', ms, 'Hz', 1000/ms, 'ticks/sec', 12000/ms)
+
 
 if __name__=='__main__':
-    run(Path(sys.argv[1]), Path(sys.argv[2]))
-    summarize(Path(sys.argv[2]))
+    if sys.argv[3:] not in ([], ['--kernels']):
+        raise SystemExit('expected ROOT OUTPUT [--kernels]')
+    run(Path(sys.argv[1]), Path(sys.argv[2]), bool(sys.argv[3:]))
+    rows = summarize(Path(sys.argv[2]))
+    if sys.argv[3:]:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from audit_capacity import IMMEDIATE, arm
+        root = Path(sys.argv[1])
+        if root.name == IMMEDIATE:
+            project_capacity(rows, arm(root, False)['ordinary12'])

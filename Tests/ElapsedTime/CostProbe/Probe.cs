@@ -107,5 +107,9 @@ internal static class Probe
                 r.FullProducts,r.GridSolves,r.ProjectionProducts,projection,refresh}));
         }
     }
-    public static void Main(string[] args) { foreach(string path in args) Replay(path); }
+    public static void Main(string[] args)
+    {
+        Console.Error.WriteLine($"Vector hardware {System.Numerics.Vector.IsHardwareAccelerated}, doubles {System.Numerics.Vector<double>.Count}");
+        foreach(string path in args) Replay(path);
+    }
 }
