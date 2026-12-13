@@ -84,7 +84,12 @@ partial class Cases
     readonly List<Cowl> ductCowls = [];
     AirMoverStep[] preparedAirMovers = [];
     internal enum ExperimentalDuctSolverMode { RhsOnly=1 }
-    internal sealed class Settings { internal float CompressiblePressure=1f; }
+    static class AtmosphereOverhaulSettings { internal static int SimulationIntervalTicks=6; }
+    internal sealed class Settings
+    {
+        internal float CompressiblePressure=1f, EnableTemporalPatches=1f;
+        internal int PatchActivationIntervalTicks=20;
+    }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
     internal class LocalAtmosphereEngine
     {
@@ -203,6 +208,9 @@ partial class Cases
         var kind=boundedMapKind;
         Late(()=>boundedMapKind=MapKind.Off,()=>boundedMapKind=kind);
         Late(()=>OrdinaryScheduler=false,()=>OrdinaryScheduler=true);
+        Late(()=>settings.PatchActivationIntervalTicks=6,()=>settings.PatchActivationIntervalTicks=20);
+        Late(()=>temporalPatchManager.Active=true,()=>temporalPatchManager.Active=false);
+        Late(()=>temporalPatchManager.UseGlobalSubcycling=true,()=>temporalPatchManager.UseGlobalSubcycling=false);
         Late(()=>simulationTask=Task.CompletedTask,()=>simulationTask=null);
         Late(()=>patchSimulationTask=Task.CompletedTask,()=>patchSimulationTask=null);
         Late(()=>ordinaryCycleFailure=new Exception(),()=>ordinaryCycleFailure=null);
@@ -424,6 +432,12 @@ partial class Cases
             disabled.settings.CompressiblePressure=mode;
             disabled.RejectOptIn("Unsupported bounded hardware");
         }
+        var latent=new Cases(true,installOwner:false);
+        latent.settings.PatchActivationIntervalTicks=6;
+        latent.RejectOptIn("Unsupported bounded hardware");
+        latent.settings.EnableTemporalPatches=0;
+        latent.CheckSettledOptIn(MapKind.FullFan);
+
         var busy=new Cases(false,installOwner:false);
         busy.gasManager.B07bPendingTask=Task.CompletedTask;
         busy.RejectOptIn("idle map");

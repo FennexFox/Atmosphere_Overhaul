@@ -348,7 +348,18 @@ namespace AtmosphereOverhaul.RimWorld
                 if (intervalSaved!=null) PrepareIntervalTrial(true);
                 if (!IndependentCheckpoint)
                 {
-                    string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species, true);
+                    string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species, true,
+                        partialRestored ? engine.ObstacleMask : null, checkpointHistory, checkpointTick);
+                    if (partialRestored)
+                    {
+                        B07bNeed(completedSteps==0 && engine.ActiveRegressionSolveTrace==null &&
+                            !gasManager.HasPendingDuctGas && simulationTask==null && Find.TickManager.Paused,
+                            "idle payment crossed a step");
+                        PublishDeliveryReceipt(Path.Combine(root,"b10-idle-payment.txt"),new[] {
+                            "schema=ao.b10.idle.v1", "tick="+checkpointTick.ToString(Inv), "steps=0",
+                            "cell="+CheckpointCell.ToString(Inv), "species="+BoundedDelivery.Species,
+                            "receiver=settled_graph", "pending=0", "release="+result });
+                    }
                     File.WriteAllText(Path.Combine(root, "result", "b10-delivery-release.csv"),
                         "cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,paid,remaining,second,graphGives,pending\n"
                         + string.Format(Inv, "40,{0},{1},{2},{3},{4}\n", checkpointTick, map.uniqueID,

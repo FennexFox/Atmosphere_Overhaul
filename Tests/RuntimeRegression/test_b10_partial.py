@@ -32,6 +32,18 @@ def key_value_text(fields):
 
 
 class PartialTests(unittest.TestCase):
+    def test_idle_payment_requires_same_receiver_and_result_before_any_step(self):
+        from audit_b10_partial import verify_idle_payment
+        result = "255,250,254,254,4.5,4,0.5,0,0,0"
+        csv = f"header\n40,391,0,2355,AO_BlindSmoke,{result}\n"
+        text = ("schema=ao.b10.idle.v1\ntick=391\nsteps=0\ncell=2355\nspecies=AO_BlindSmoke\n"
+                f"receiver=settled_graph\npending=0\nrelease={result}\n")
+        self.assertEqual(verify_idle_payment(text, csv, 391)["release"], result)
+        for before, after in (("steps=0", "steps=1"), ("pending=0", "pending=1"),
+                              ("2355", "2356"), ("4.5", "4.6"), ("settled_graph", "ledger")):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                verify_idle_payment(text.replace(before, after), csv, 391)
+
     def test_byte_payload_matches_scope_checksum_and_cursor(self):
         text, fields = encode_interval()
         self.assertEqual(decode_interval(text, fields)["lastAppliedTick"], 391)

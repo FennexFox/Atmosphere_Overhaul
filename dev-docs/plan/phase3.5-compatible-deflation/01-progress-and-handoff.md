@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0174 accepted inputs**
+**2026-12-14 · Phase B open · B10-0175 restored ownership**
 
 ## Current decision
 
-**Can a continuous source advance its cursor past a blocked target
-or move its elapsed input to a different cell during a bounded launch?**
-[285](phase-b-dynamic-topology/285-b10-settled-inputs.md) protects
-queued air inputs and settled idle balances. Continuous rates are
-applied after the two drains.
+**Does the restored owner retain each queued input, rate cursor
+and settled payment before its first untraced update?**
+[286](phase-b-dynamic-topology/286-b10-restored-owners.md) joins
+the continuous registry to the input check and isolates the new
+graph payment path from advection.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the existing owner, rate and target at the input cut and
-   through continuous application. Retain ground-only support, valid
-   flushed moves and Legacy behavior. No new physics or policy.
+3. Use 286's two-client capture then restore budget. Require all
+   original joins and the new idle-payment receipt before credit.
+   Neither time nor persistence changes are approved for adoption.
 
 ## Gate snapshot
 

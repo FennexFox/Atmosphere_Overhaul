@@ -137,7 +137,21 @@ def verify_restore_receipt(saved, restored, resumed):
     return observed
 
 
-def audit(capture, restore=None):
+def verify_idle_payment(text, release_csv, tick):
+    # The standard resume audit checks the packed words, ledger and payment arithmetic.
+    rows = release_csv.splitlines()
+    need(len(rows) == 2, "idle payment release row")
+    identity = f"40,{tick},0,2355,AO_BlindSmoke,"
+    need(rows[1].startswith(identity), "idle payment release identity")
+    expected = dict(schema="ao.b10.idle.v1", tick=str(tick), steps="0", pending="0", cell="2355",
+                    species="AO_BlindSmoke", receiver="settled_graph", release=rows[1][len(identity):])
+    actual = exact_fields(text, set(expected), "idle payment")
+    need(actual == expected, "idle payment, original cell and settled graph")
+    return actual
+
+
+def audit(capture, restore=None, *, idle_payment=False):
+    need(not idle_payment or restore is not None, "idle payment requires a restore")
     launch = obj(capture / "launcher.json")
     need(launch.get("b10PartialDelivery") is True and launch.get("b10Save") == "Capture"
          and launch.get("b10Delivery") == "R07Bridge" and "b10Resume" not in launch, "explicit partial delivery capture")
@@ -153,6 +167,11 @@ def audit(capture, restore=None):
         need(read(restore / "baseline.txt").strip() == read(restore / "autoload-identity-confirmed.txt").strip()
              == checkpoint_owner, "restored paused checkpoint tick and map owner")
         resume = audit_resume(capture, restore)
+        receipt_path = restore / "b10-idle-payment.txt"
+        need(receipt_path.is_file() == idle_payment, "idle payment requires matching --idle-payment")
+        if idle_payment:
+            resume["idlePayment"] = verify_idle_payment(
+                read(receipt_path), read(restore / "result/b10-delivery-release.csv"), resume["resume"]["tick"])
         history = resume["history"]
     cycles = read_rows(capture / "result/b10-delivery-cycles.csv", CYCLES, "cycle launchTick syncTick mapId", "species")
     terminal = cycles[-1]
@@ -180,5 +199,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("restore", type=Path, nargs="?")
+    parser.add_argument("--idle-payment", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(audit(args.capture, args.restore), indent=2, allow_nan=False))
+    print(json.dumps(audit(args.capture, args.restore, idle_payment=args.idle_payment), indent=2, allow_nan=False))

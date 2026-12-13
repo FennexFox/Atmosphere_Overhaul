@@ -28,10 +28,17 @@ namespace AtmosphereOverhaul.RimWorld
             else installedJets.Remove(jet);
         }
 
+        // An initially inactive patch can acquire sources in CommitDetection.
+        // Match its early-out predicate before the first incoming drain.
+        private bool FixedBoundedInterval() =>
+            settings!=null && !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
+            (settings.EnableTemporalPatches<=0f ||
+             AtmosphereOverhaulSettings.SimulationIntervalTicks<settings.PatchActivationIntervalTicks);
+
         private AffineCycleAdmission.MapKind CurrentBoundedDomain()
         {
             var net=ductNetwork;
-            if (net==null || settings==null || !(settings.CompressiblePressure>0f) ||
+            if (net==null || !FixedBoundedInterval() || !(settings.CompressiblePressure>0f) ||
                 float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || ductCowls.Count!=0 ||
                 airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
                 return MapKind.Off;
@@ -93,7 +100,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void RequireBoundedLaunchOwner(MapKind owner)
         {
-            if (!OrdinaryScheduler || ordinaryCycleFailure!=null || boundedDuctCycle!=null ||
+            if (!OrdinaryScheduler || !FixedBoundedInterval() || ordinaryCycleFailure!=null || boundedDuctCycle!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 owner!=boundedMapKind || ductNetwork!=gasManager.Ducts || gasManager.HasPendingDuctGas ||
                 map.gasGrid==null || (owner==MapKind.Off ? boundedMapGraph!=null : !BoundedMapReady()))

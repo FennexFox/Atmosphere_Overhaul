@@ -1695,27 +1695,17 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (partialRestored) ObserveIntervalInput(1);
 #endif
+                int currentTick;
 #if AO_B10_BOUNDED
-                if (boundedLaunchActive) DrainBoundedIncoming();
+                if (boundedLaunchActive)
+                    currentTick=DrainBoundedIncoming(coarseInterval);
                 else
 #endif
                 {
                     DrainIncomingTemperatureDeltasUnsafe();
                     DrainExternalIncomingDeltasUnsafe();
+                    currentTick=CommitDetectedSourcesUnsafe(coarseInterval);
                 }
-#if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (partialRestored) ObserveIntervalInput(2);
-#endif
-
-                int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-                ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
-                SeedRegressionTemporalDetection(coarseInterval);
-                temporalPatchManager.CommitDetection(engine, settings, coarseInterval,
-                    currentTick, lastSimulationLaunchTick, pendingGroundSunPower,
-                    pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
-                temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
-
-                ApplyContinuousSourcesUnsafe();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (partialRestored) ObserveIntervalInput(3);
 #endif
@@ -1724,17 +1714,61 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        private int CommitDetectedSourcesUnsafe(int coarseInterval)
+        {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (partialRestored) ObserveIntervalInput(2);
+#endif
+            int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+            ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
+            SeedRegressionTemporalDetection(coarseInterval);
+            temporalPatchManager.CommitDetection(engine, settings, coarseInterval,
+                currentTick, lastSimulationLaunchTick, pendingGroundSunPower,
+                pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
+            temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
+            ApplyContinuousSourcesUnsafe();
+            return currentTick;
+        }
+
 #if AO_B10_BOUNDED
         // Registration and removal flush several channels in this order.
-        // Seal both drains against the same queues and current mask.
-        private void DrainBoundedIncoming()
+        // Keep the registry stable through rate application. Subsequent
+        // one-shots may enter the next batch once both drains finish.
+        private int DrainBoundedIncoming(int coarseInterval)
         {
             lock (continuousSourcesLock)
-            lock (incomingDeltasLock)
             {
-                RequireBoundedIncomingTargets();
-                DrainIncomingTemperatureDeltasUnsafe();
-                DrainExternalIncomingDeltasUnsafe();
+                lock (incomingDeltasLock)
+                {
+                    RequireBoundedIncomingTargets();
+                    RequireBoundedRateTargets(CurrentGameTick);
+                    DrainIncomingTemperatureDeltasUnsafe();
+                    DrainExternalIncomingDeltasUnsafe();
+                }
+                return CommitDetectedSourcesUnsafe(coarseInterval);
+            }
+        }
+
+        private void RequireBoundedRateTargets(int tick)
+        {
+            foreach (var src in continuousSources.Values)
+            {
+                if (src==null || src.LastAppliedTick<0 || src.LastAppliedTick>tick ||
+                    !AreSourceRatesFinite(src.RatesPerTick))
+                    throw new InvalidOperationException("Invalid bounded source cursor or rate.");
+                if (src.LastAppliedTick==tick) continue;
+                var r=src.RatesPerTick;
+                bool air=r.TemperaturePerTick!=0 || r.MoisturePerTick!=0 || r.MistPerTick!=0 ||
+                    r.PressurePerTick!=0 || r.OxygenPercentPerTick!=0 || r.WindPerTick.x!=0 ||
+                    r.WindPerTick.y!=0 || r.MaintainTargetWind;
+                if (!air && r.GroundTemperaturePerTick==0) continue;
+                int c=src.CellIndex;
+                var owner=src.Owner;
+                if (owner==null || owner.Destroyed || !owner.Spawned || owner.Map!=map ||
+                    (uint)c>=(uint)engine.Size || (long)owner.Position.x+src.OwnerOffsetX!=c%engine.Width ||
+                    (long)owner.Position.z+src.OwnerOffsetZ!=c/engine.Width ||
+                    (air && (!(engine.ObstacleMask[c]>0f) || !IsFinite(engine.ObstacleMask[c]))))
+                    throw new InvalidOperationException("Unsettled bounded source target.");
             }
         }
 

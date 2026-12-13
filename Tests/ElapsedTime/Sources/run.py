@@ -37,7 +37,7 @@ def main():
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
                 "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
                 "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
-                "private static bool AreSourceRatesFinite(", "private void DrainBoundedIncoming(",
+                "private static bool AreSourceRatesFinite(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
                 "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget("):
         parts.append(block(component, sig))
     parts.append("} partial class Engine {")
