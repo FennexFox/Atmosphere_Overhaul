@@ -64,6 +64,7 @@ param(
     [switch]$B10SaveDelivery,
     [switch]$B10RestoreDelivery,
     [switch]$B10ResumeDelivery,
+    [switch]$B10PartialDelivery,
     [switch]$B10SaveCoast,
     [switch]$B10RestoreCoast,
     [string]$CheckpointRun,
@@ -124,8 +125,14 @@ $resumeCheckpoint = $B10ResumeDelivery -or $B10RestoreCoast
 $deliverySave = if ($saveCheckpoint) { 'Capture' } elseif ($restoreCheckpoint) { 'Restore' } else { '' }
 if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
 if ($env:AO_REGRESSION_B10_RESUME) { throw 'Inherited delivery resume marker.' }
+if (Test-Path Env:AO_REGRESSION_B10_PARTIAL) { throw 'Inherited partial delivery marker.' }
 if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
     throw 'B10ResumeDelivery requires B10RestoreDelivery.'
+}
+if ($B10PartialDelivery -and ($B10SaveCoast -or $B10RestoreCoast -or $B10MapOwner -or
+    -not (($B10SaveDelivery -and -not $B10RestoreDelivery) -or
+          ($B10RestoreDelivery -and $B10ResumeDelivery -and -not $B10SaveDelivery)))) {
+    throw 'B10PartialDelivery requires an isolated delivery capture or a resumed delivery restore.'
 }
 if ($B10SaveCoast -and -not $B10BoundedCoast) { throw 'B10SaveCoast requires B10BoundedCoast.' }
 if ($B10RestoreCoast) {
@@ -139,6 +146,7 @@ if ($B10RestoreCoast) {
     $Solver = 'RhsOnly'
 } elseif ($B10RestoreDelivery) {
     $restoreKeys = @('B10RestoreDelivery','B10ResumeDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10PartialDelivery) { $restoreKeys += 'B10PartialDelivery' }
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $restoreKeys }).Count) {
         throw 'Delivery restore requires an isolated Capture root and only client options.'
     }
@@ -377,6 +385,7 @@ if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
+    if ($B10PartialDelivery) { $allowedBv4ImmediateFanParameters += 'B10PartialDelivery' }
     if ($B10SplitDelivery) { $allowedBv4ImmediateFanParameters += 'B10SplitDelivery' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
@@ -483,6 +492,29 @@ function Get-CheckpointCaptureRoot([string]$Path) {
     return $capture
 }
 
+function Assert-PartialDeliveryReceipt([string]$Root) {
+    $receiptPath = Get-DeliveryPath (Join-Path $Root 'b10-partial.txt')
+    if ([string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $receiptPath -Raw))) {
+        throw "Missing partial delivery evidence: $receiptPath"
+    }
+}
+
+function Assert-PartialDeliverySave([string]$Path) {
+    $reader = [Xml.XmlReader]::Create($Path)
+    try {
+        $found = $false
+        while (-not $reader.EOF) {
+            if ($reader.NodeType -eq [Xml.XmlNodeType]::Element -and $reader.Name -ceq 'aoDuctInterval') {
+                if ($found -or [string]::IsNullOrWhiteSpace($reader.ReadElementContentAsString())) {
+                    throw 'Partial delivery save requires exactly one nonempty aoDuctInterval element.'
+                }
+                $found = $true
+            } else { [void]$reader.Read() }
+        }
+        if (-not $found) { throw 'Partial delivery save lacks aoDuctInterval.' }
+    } finally { $reader.Dispose() }
+}
+
 function Read-DeliveryCapture([string]$Path) {
     $capture = Get-CheckpointCaptureRoot $Path
     $captureLaunch = Get-Content -LiteralPath (Get-DeliveryPath (Join-Path $capture 'launcher.json')) -Raw | ConvertFrom-Json
@@ -496,6 +528,11 @@ function Read-DeliveryCapture([string]$Path) {
         assemblySha256=$assembly.SHA256; baseSaveSha256=$pinnedBv4Descriptor.Split(',')[-1]}
     foreach ($key in $expectedLaunch.Keys) {
         if ($captureLaunch.$key -ne $expectedLaunch[$key]) { throw "Capture launcher identity mismatch: $key" }
+    }
+    $partialMarker = $captureLaunch.PSObject.Properties['b10PartialDelivery']
+    if (($null -ne $partialMarker) -ne [bool]$B10PartialDelivery -or
+        ($null -ne $partialMarker -and ($partialMarker.Value -isnot [bool] -or -not $partialMarker.Value))) {
+        throw 'Capture partial delivery selection mismatch.'
     }
     if ($captureRun.schema -cne 'ao.regression-window.v1' -or $captureRun.status -cne 'completed' -or $captureRun.reason -cne 'target_reached' -or
         $captureRun.b10Save -cne 'Capture' -or $captureRun.b10Delivery -cne 'R07Bridge' -or $captureRun.b10Schedule -cne 'BoundedInterior' -or
@@ -521,6 +558,10 @@ function Read-DeliveryCapture([string]$Path) {
     }
     $save = Get-DeliveryPath (Join-Path $capture 'Saves\ao-b10-checkpoint.rws')
     if ((Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $receipt.sha256) { throw 'Capture checkpoint SHA-256 mismatch.' }
+    if ($B10PartialDelivery) {
+        Assert-PartialDeliverySave $save
+        Assert-PartialDeliveryReceipt $capture
+    }
     return @{Root=$capture; Save=$save; Receipt=$receipt}
 }
 
@@ -867,6 +908,7 @@ $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WAR
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
+if ($B10PartialDelivery) { $keys += 'B10_PARTIAL' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -948,6 +990,7 @@ try {
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }
+        if ($B10PartialDelivery) { $launch['b10PartialDelivery'] = $true }
         if ($restoreCheckpoint) { $launch['checkpointSource'] = $capture.Root }
         if ($resumeCheckpoint) { $launch['b10Resume'] = 1 }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
@@ -1014,6 +1057,7 @@ try {
         $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
         if ($resumeCheckpoint) { $vals['B10_RESUME'] = '1' }
+        if ($B10PartialDelivery) { $vals['B10_PARTIAL'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorReplay) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
@@ -1142,6 +1186,7 @@ try {
                 (Test-Path -LiteralPath (Join-Path $root 'result\run.json'))) { throw 'Restore payment receipt missing or a replay started; client left open.' }
             if ((Get-Item -LiteralPath (Get-DeliveryPath $releaseReceipt)).Length -le 0) { throw 'Restore payment receipt empty; client left open.' }
             Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result)
+            if ($B10PartialDelivery) { Assert-PartialDeliveryReceipt $root }
             & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $capture.Root --restore $root --output (Join-Path $root 'delivery.json')
             if ($LASTEXITCODE -ne 0) { throw 'Restored delivery audit failed; client left open.' }
             if ($B10ResumeDelivery) {
@@ -1384,4 +1429,13 @@ try {
         if (-not $PrepareFixture) { Write-Host "Evidence: $root\result (physical verdict still requires review)" }
     }
 }
-finally { foreach ($k in $keys) { [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,$old[$k],'Process') }; [Environment]::SetEnvironmentVariable('AO_R02_V1',$oldR02V1,'Process') }
+finally {
+    foreach ($k in $keys) {
+        if ($k -ceq 'B10_PARTIAL') {
+            [Environment]::SetEnvironmentVariable('AO_REGRESSION_B10_PARTIAL',[NullString]::Value,'Process')
+        } else {
+            [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,$old[$k],'Process')
+        }
+    }
+    [Environment]::SetEnvironmentVariable('AO_R02_V1',$oldR02V1,'Process')
+}

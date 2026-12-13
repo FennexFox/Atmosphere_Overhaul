@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0153 detached input windows**
+**2026-12-14 · Phase B open · B10-0154 partial checkpoint trial**
 
 ## Current decision
 
-**Can the paused map preserve an actual partial launch interval?**
-[271](phase-b-dynamic-topology/271-b10-partial-inputs.md) verified
-the detached codec. Test a source accepted after the last launch
-with existing real gas debt and a verified ordinary restart.
-No change to the reserved scheduling or save policies.
+**Does a partial checkpoint preserve delivered and not-yet-consumed inputs?**
+[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) combines
+the ordinary R07Bridge with a live final pause. Restrict the comparison
+to one incomplete interval without missing a deadline inside it.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,11 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Pin the ordinary terminal worker at launch plus one. Require
-   one producer-free collection, no missed boundary within the cut
-   and next launch exactly six ticks after the prior one. Validate
-   ownership, Scribe identity and actual accepted inputs before
-   considering any broader use. Register the isolated budget first.
+3. Follow 272. Stop the batch on any discrepancy. Validate the first
+   client and saved XML before loading the same bytes. No time policy,
+   save schema or production adoption.
 
 ## Gate snapshot
 

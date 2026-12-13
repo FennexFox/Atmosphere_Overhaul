@@ -64,6 +64,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 Scribe_Values.Look(ref checkpointLoaded, CheckpointTag);
                 Scribe_Values.Look(ref checkpointHistory, HistoryTag);
+                Scribe_Values.Look(ref intervalSaved, IntervalTag);
                 checkpointRead++;
             }
             if (Scribe.mode == LoadSaveMode.Saving && checkpointWriting)
@@ -73,6 +74,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Scribe_Values.Look(ref data, CheckpointTag);
                 string history = checkpointHistory;
                 Scribe_Values.Look(ref history, HistoryTag);
+                if (partialCapture) Scribe_Values.Look(ref intervalSaved, IntervalTag);
                 checkpointWrote++;
             }
         }
@@ -112,6 +114,9 @@ namespace AtmosphereOverhaul.RimWorld
                     due = ductNetwork.GasGiveCarry[BoundedDelivery.Species][1];
                     B07bNeed(double.IsFinite(due) && due >= 1, "missing integer debt");
                 }
+                checkpointTick = Find.TickManager.TicksGame;
+                B07bNeed(intervalSaved==null, "unexpected saved partial state");
+                if (partialCapture) PrepareIntervalTrial(false);
                 boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
                 B07bNeed(boundedDeliveryLedger.Collect(map.uniqueID, ductNetwork, true)
                     && boundedDeliveryLedger.Due(CheckpointCell, BoundedDelivery.Species) == due
@@ -119,7 +124,6 @@ namespace AtmosphereOverhaul.RimWorld
                 checkpointPayload = boundedDeliveryLedger.Capture();
                 B07bNeed(DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointPayload).Capture()
                     == checkpointPayload, "checkpoint encoding");
-                checkpointTick = Find.TickManager.TicksGame;
                 checkpointPacked = map.gasGrid.GetDirect(CheckpointCell);
                 checkpointHistory = ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true);
                 checkpointPending = true;
@@ -135,6 +139,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true) == checkpointHistory
                 && boundedDeliveryLedger.Capture() == checkpointPayload,
                 "checkpoint moved");
+            if (partialCapture) CheckIntervalSnapshot();
         }
 
         private string[] DeliveryIdentity(string hash) => new[] {
@@ -175,7 +180,10 @@ namespace AtmosphereOverhaul.RimWorld
                 using (var stream = File.OpenRead(path))
                 using (var sha = SHA256.Create())
                 {
-                    foreach (var entry in new[] { (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) })
+                    var entries = new System.Collections.Generic.List<(string,string)> {
+                        (CheckpointTag, checkpointPayload), (HistoryTag, checkpointHistory) };
+                    if (partialCapture) entries.Add((IntervalTag, intervalSaved));
+                    foreach (var entry in entries)
                     {
                         stream.Position = 0;
                         using (var xml = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
@@ -185,6 +193,7 @@ namespace AtmosphereOverhaul.RimWorld
                     stream.Position = 0;
                     string hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
                     PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
+                    if (partialCapture) PublishIntervalReceipt(root);
                     PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
                 }
             }
@@ -214,6 +223,9 @@ namespace AtmosphereOverhaul.RimWorld
                 "expected=" + expected + "\nactual=" + actual, Encoding.UTF8);
             B07bNeed(expected == actual, "checkpoint map or tick");
             File.WriteAllText(Path.Combine(root, "autoload-identity-confirmed.txt"), actual, Encoding.UTF8);
+            B07bNeed(B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
+                (intervalSaved==null || (!IndependentCheckpoint && B07bRequest("B10_RESUME")=="1")),
+                "partial selection mismatch");
             var restored = DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointLoaded);
             checkpointPayload = restored.Capture();
             string[] identity = DeliveryIdentity(B07bRequest("BASE_SHA256"));
@@ -237,6 +249,7 @@ namespace AtmosphereOverhaul.RimWorld
                 ductGrilleComps = grilles;
                 gasManager.Ducts = ductNetwork = next;
                 boundedDeliveryLedger = restored;
+                if (intervalSaved!=null) PrepareIntervalTrial(true);
                 if (!IndependentCheckpoint)
                 {
                     string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species, true);

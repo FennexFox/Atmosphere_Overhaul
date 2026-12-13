@@ -130,6 +130,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [271](phase-b-dynamic-topology/271-b10-partial-inputs.md) tests pending heat, moisture and continuous cursors in the isolated prototype only. No save policy adoption.
 
+[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) combines a live pause, a pending input and the settled R07 ledger in two isolated clients. Timing and save adoption remain reserved.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

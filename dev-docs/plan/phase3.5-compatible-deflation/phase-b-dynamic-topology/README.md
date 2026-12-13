@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a real paused interval retain accepted heat and moisture? | [272](272-b10-partial-checkpoint.md) | One terminal collection and a conditional resumed step. |
 | Can pending inputs survive a partial window? | [271](271-b10-partial-inputs.md) | All five managed offsets and a rate change matched two uninterrupted drains. |
 | Can an installed nozzle bypass preflight at zero power? | [270](270-b10-special-preflight.md) | Map-local registration and post-callback owner checks. Detached controls. |
 | Can a failed map cycle retain the exact queue or accepted writes? | [269](269-b10-map-containment.md) | Queue retained and accepted writes preserved through one quarantined reentry. No recovery credit. |

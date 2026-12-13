@@ -885,6 +885,9 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 catch (Exception ex) when (OrdinaryScheduler) { LatchOrdinaryCycleFailure(ex); return; }
             }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (partialCapture) TryBeginPartialPause(currentTick);
+#endif
         }
 
         private void CollectFinishedTasks()
@@ -936,6 +939,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
 #if AO_B10_INTERVAL
 #if AO_B10_BOUNDED
+            if (partialPauseOwner == this) { ServicePartialPause(); return; }
             if (pausedCollector == this) { ServiceCollectorProbe(); return; }
 #endif
             if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
@@ -1669,9 +1673,15 @@ namespace AtmosphereOverhaul.RimWorld
 
                 pendingGroundSunPower = ComputeCurrentSunPower();
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (partialRestored) ObserveIntervalInput(1);
+#endif
                 DrainIncomingTemperatureDeltasUnsafe();
 
                 DrainExternalIncomingDeltasUnsafe();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (partialRestored) ObserveIntervalInput(2);
+#endif
 
                 int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
                 ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
@@ -1682,6 +1692,9 @@ namespace AtmosphereOverhaul.RimWorld
                 temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
 
                 ApplyContinuousSourcesUnsafe();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (partialRestored) ObserveIntervalInput(3);
+#endif
                 temporalPatchManager.AdvanceTo(engine, settings, currentTick, pendingGroundSunPower, ApplyPatchTargetWindAfterSolverUnsafe);
                 PrepareAirMovers(currentTick);
             }
@@ -3035,6 +3048,15 @@ namespace AtmosphereOverhaul.RimWorld
                             B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
                             B07bAuditState("beforeSources");
                             if (b10SelectedAccounting || b10JetStageCycle) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                            if (partialRestored)
+                            {
+                                B07bNeed(inputStage==3, "partial worker order");
+                                heatAtWorker=pendingTemperatureDeltas[TrialCell];
+                                waterAtWorker=pendingMoistureDeltas[TrialCell];
+                                inputStage=4;
+                            }
+#endif
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
                             engine.B10CaptureSourceStage("afterTemperature");
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);

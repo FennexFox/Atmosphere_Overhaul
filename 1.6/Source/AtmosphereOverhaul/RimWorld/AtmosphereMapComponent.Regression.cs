@@ -506,6 +506,9 @@ namespace AtmosphereOverhaul.RimWorld
                 (stagedFan || coast || fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
             string delivery = B07bRequest("B10_DELIVERY");
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+            partialCapture=B07bRequest("B10_PARTIAL")=="1";
+            B07bNeed(B07bRequest("B10_PARTIAL")=="" || (partialCapture && delivery=="R07Bridge" &&
+                B07bRequest("B10_SAVE")=="Capture" && B07bRequest("B10_RESUME")==""), "partial scope");
             B07bNeed(B07bRequest("B10_SAVE")=="" || (B07bRequest("B10_SAVE")=="Capture" &&
                 ((delivery=="R07Bridge" && B07bRequest("B10_FRAME_CLOCK")=="") ||
                     (coast && poweredFan && IndependentCheckpoint))), "invalid checkpoint capture");

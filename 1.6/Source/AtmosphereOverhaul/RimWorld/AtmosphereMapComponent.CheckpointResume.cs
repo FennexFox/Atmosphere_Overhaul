@@ -49,6 +49,11 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
                     checkpointHistory, checkpointTick), "resume delivery owner");
             resumeSpin = ductNetwork.RegressionFanSpin(0);
+            if (partialRestored)
+            {
+                CheckIntervalSnapshot();
+                lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = partialAnchor;
+            }
             resumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
@@ -144,6 +149,7 @@ namespace AtmosphereOverhaul.RimWorld
                 "observer=0", "pending=0", "speed=" + ductNetwork.FanSpeed[0].ToString("R", Inv),
                 "spinBefore=" + resumeSpin.ToString("R", Inv), "spinAfter=" + ductNetwork.RegressionFanSpin(0).ToString("R", Inv),
                 "dt=" + ductNetwork.LastDt.ToString("R", Inv) });
+            if (partialRestored) PublishIntervalReceipt(autoRegressionRoot);
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-reloaded.txt"), resumeIdentity);
             resumeIdentity = null;
         }

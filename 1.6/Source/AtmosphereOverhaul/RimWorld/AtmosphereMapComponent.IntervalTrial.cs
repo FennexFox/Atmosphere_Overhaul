@@ -58,7 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             var owner = regressionOwner;
             var r = owner?.regressionRun;
 #if AO_B10_BOUNDED
-            if (pausedCollector != null) return true;
+            if (pausedCollector != null || partialPauseOwner != null) return true;
             if (terminalCheckpoint != null) return terminalCheckpoint.HoldCheckpointTick(clock);
             int attempt = r?.Cadence?.Observe(owner, clock) ?? -1;
 #endif
