@@ -12,6 +12,8 @@
     <Compile Include="../B10NoCoarseSchedule/GeneralizedGmres.cs" Link="GeneralizedGmres.cs" />
     <Compile Include="Trial.cs" />
     <Compile Include="Deadline.cs" />
+    <Compile Include="Boundary.cs" />
+    <Compile Include="BoundaryGas.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffineCycleAdmission.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffineCycleFence.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs" />

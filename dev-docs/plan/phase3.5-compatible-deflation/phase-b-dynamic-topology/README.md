@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can changes be batched at a boundary? | [226](226-b10-boundary-batching.md) | Settings, source cuts, gas ordering and topology resets |
 | Can waiting preserve game time? | [225](225-b10-deadline-feasibility.md) | Deadline costs, event splits and required game hooks |
 | Does the structural trial sustain game time? | [224](224-b10-structural-trial.md) | Parity, Normal cost and missed launches |
 | Can fewer GMRES steps qualify? | [223](223-b10-work-budget.md) | Full-map timing, changing Choke and R01 seed failures |

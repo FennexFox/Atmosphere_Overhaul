@@ -8,7 +8,7 @@ using AtmosphereOverhaul.Simulation;
 // The gas task is synthetic. Model the real FIFO payload without a live gas grid.
 sealed partial class Trial
 {
-    sealed class Deadline
+    sealed partial class Deadline
     {
         readonly Trial worker = new Trial();
         readonly AffineCycleFence fence = new AffineCycleFence();

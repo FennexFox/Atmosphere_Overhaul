@@ -1,0 +1,60 @@
+"""Compile selected Legacy source accounting paths in a detached fixture."""
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+AO = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul"
+
+
+def block(text, signature):
+    if text.count(signature) != 1:
+        raise ValueError("Legacy site changed: " + signature)
+    start = text.index(signature)
+    depth = 0
+    for i in range(text.index("{", start), len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if not depth:
+            return text[start:i + 1]
+    raise ValueError(signature)
+
+
+def main():
+    component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+    engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
+    api = (AO / "RimWorld/AtmosphereInterface.cs").read_text(encoding="utf-8-sig")
+    source = block(component, "public sealed class ContinuousSource : IExposable")
+    fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
+    drain = block(component, "private void DrainExternalIncomingDeltasUnsafe(")
+    moist = drain[drain.index("float[] moist = incomingMoistureDeltas;"):
+                  drain.index("float[] mist = incomingMistDeltas;")]
+    parts = ["using System; using System.Collections.Generic;",
+             block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
+             "void DrainMoisture() { lock (incomingDeltasLock) {" + moist + "} }"]
+    for sig in ("internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
+                "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
+                "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
+                "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
+                "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
+                "private static bool AreSourceRatesFinite("):
+        parts.append(block(component, sig))
+    parts.append("} partial class Engine {")
+    for field in ("Temperature", "Moisture", "Divergence"):
+        parts.append(block(engine, f"public void Apply{field}Deltas(float[] deltas, float scale)"))
+    parts.append("}")
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / "Sources.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+</Project>""")
+        (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
+        (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
+        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
+
+
+if __name__ == "__main__":
+    main()

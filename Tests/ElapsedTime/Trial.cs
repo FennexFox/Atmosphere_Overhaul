@@ -184,7 +184,8 @@ sealed partial class Trial
     static void Main(string[] args)
     {
         if(args.SequenceEqual(new[]{"--deadline"})) { Deadline.RunChecks(); return; }
-        Check(args.Length==0,"expected --deadline or no arguments");
+        if(args.SequenceEqual(new[]{"--boundary"})) { Deadline.Batched(); BoundaryGas(); return; }
+        Check(args.Length==0,"expected --deadline, --boundary or no arguments");
         Run(60,0); // Warm up the managed path, then start each arm from scratch.
         foreach(int gap in new[]{60,96})
         {
