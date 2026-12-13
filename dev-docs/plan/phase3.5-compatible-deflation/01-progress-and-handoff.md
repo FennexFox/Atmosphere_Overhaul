@@ -1,14 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0178 terminal payment verified**
+**2026-12-14 · Phase B open · B10-0179 inside command**
 
 ## Current decision
 
 **Does the live map issuer preserve strict R06 stored results when
-the inside grille changes in flight?** [240](phase-b-dynamic-topology/240-b10-bounded-powered.md)
-used fixture dispatch, [284](phase-b-dynamic-topology/284-b10-inflight-grille.md)
-covered outside commands and [288](phase-b-dynamic-topology/288-b10-retired-grille.md)
-proved terminal payment after removal.
+the inside grille changes in flight?** [289](phase-b-dynamic-topology/289-b10-inside-command.md)
+extends the [outside witness](phase-b-dynamic-topology/284-b10-inflight-grille.md).
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +24,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse the in-flight command witness on the inside port under
-   FullFan. Keep the unheld ordinary clock, closed-flow and selected
-   stored-state gates. Bound execution before launching.
+3. Spend only the 289 budget. Inspect both commands, all stored joins,
+   six references, closed flow and the original physical dispositions.
 
 ## Gate snapshot
 

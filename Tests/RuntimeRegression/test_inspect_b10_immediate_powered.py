@@ -10,7 +10,8 @@ from inspect_b10_independent_fixture import IndependentFixture
 from inspect_b10_immediate_powered import (
     BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, BOUNDED_SCHEDULE, SAVE, expected_open,
     powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
-    validate_bounded_work, validate_groups, validate_independent_vent_rows, validate_map_door, validate_request,
+    validate_bounded_work, validate_groups, validate_independent_vent_rows, validate_map_door, validate_map_grille,
+    validate_request,
     validate_transitions, inspect, inspect_ramp, f32,
 )
 
@@ -182,6 +183,61 @@ class ImmediatePoweredTests(unittest.TestCase):
             samples[10] = {"mapOwner": "OpenFan"}
             with self.assertRaisesRegex(ValueError, "FullFan on every launch"):
                 validate_map_door(result, owner, owner, samples, admission)
+
+    def test_map_grille_scope_is_explicit_and_bounded_r06_b_v4_only(self):
+        for arm, options in (("R06", {}), ("R05", {"bounded": True}), ("R07", {"bounded": True}),
+                             ("R06", {"bounded": True, "independent": True, "save_sha256": "a"*64})):
+            with self.subTest(arm=arm, options=options), self.assertRaisesRegex(ValueError, "requires bounded R06 on B v4"):
+                inspect(Path("."), arm, map_grille=True, **options)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "explicit --map-grille"):
+                inspect(root, "R06", bounded=True, map_grille=True)
+            (root / "result").mkdir()
+            (root / "result/b10-inflight-grille.csv").touch()
+            with self.assertRaisesRegex(ValueError, "explicit --map-grille"):
+                inspect(root, "R06", bounded=True)
+
+    def test_map_grille_joins_pinned_id_launch_openings_and_zero_closed_flow(self):
+        owner = {"b10MapOwner": "FullFan"}
+        samples = [{"mapOwner": "FullFan"} for _ in range(40)]
+        admission = [[str(6 + i*12), stage, "AffineCandidate", "FanCandidate"]
+                     for i in range(40) for stage in ("registry", "graph")]
+        topology = {10: {"grilleOpen": "1"}, 11: {"grilleOpen": "0"}, 30: {"grilleOpen": "0"}, 31: {"grilleOpen": "1"}}
+        flow = {(cycle, 4846): (12*cycle, q) for cycle, q in ((10, .2), (11, 0), (30, 0), (31, -.1))}
+        valid = "cycle,launchTick,grilleId,port,sampledOpen,liveOpen,incomplete\n10,114,42660,4846,1,0,1\n30,354,42660,4846,0,1,1\n"
+        with tempfile.TemporaryDirectory() as folder, patch("inspect_b10_immediate_powered.save_digest", return_value=SAVE) as digest:
+            result = Path(folder) / "result"
+            result.mkdir()
+            path = result / "b10-inflight-grille.csv"
+            path.write_text(valid, encoding="utf-8-sig")
+            markers = validate_map_grille(result, owner, owner, samples, admission, topology, flow)
+            digest.assert_called_with(result.parent / "Saves/ao-regression-base.rws")
+            self.assertEqual([(m["sampledQ"], m["followingCycle"], m["followingQ"]) for m in markers],
+                             [(.2, 11, 0), (0, 31, -.1)])
+            for changed in (valid.replace("114", "60"), valid.replace("42660", "42659"),
+                            valid.replace("4846", "2355"), valid.replace("1,0,1", "1,0,0")):
+                path.write_text(changed, encoding="utf-8-sig")
+                with self.subTest(row=changed.splitlines()[1]), self.assertRaisesRegex(ValueError, "original insideA grille"):
+                    validate_map_grille(result, owner, owner, samples, admission, topology, flow)
+            path.write_text(valid, encoding="utf-8-sig")
+            digest.return_value = "0"*64
+            with self.assertRaisesRegex(ValueError, "pinned B v4 replay save"):
+                validate_map_grille(result, owner, owner, samples, admission, topology, flow)
+            digest.return_value = SAVE
+            flow[11, 4846] = (132, .001)
+            with self.assertRaisesRegex(ValueError, "exact zero flow"):
+                validate_map_grille(result, owner, owner, samples, admission, topology, flow)
+            flow[11, 4846] = (132, 0)
+            topology[11]["grilleOpen"] = "1"
+            with self.assertRaisesRegex(ValueError, "changes the next launch"):
+                validate_map_grille(result, owner, owner, samples, admission, topology, flow)
+            for conflict in (dict(b10FrameClock=True), dict(b10Save="Capture"), dict(b10Delivery="R07Bridge")):
+                with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, "checkpoint-free operation"):
+                    validate_map_grille(result, {**owner, **conflict}, owner, samples, admission, topology, flow)
+            samples[29] = {"mapOwner": "OpenFan"}
+            with self.assertRaisesRegex(ValueError, "FullFan on every launch"):
+                validate_map_grille(result, owner, owner, samples, admission, topology, flow)
 
     def test_independent_requires_bounded_r06_and_an_explicit_save_pin(self):
         digest = "c" * 64

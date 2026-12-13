@@ -365,11 +365,11 @@ $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
-$boundedMapDoor = $B10BoundedPowered -and $b10ImmediateBv4PoweredR05Request -and $Fixture -ceq 'B'
-if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapDoor -or $B10BoundedR10 -or $stoppedFanMapInterval -or
+$boundedMapEdit = $B10BoundedPowered -and $Fixture -ceq 'B' -and ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request)
+if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapEdit -or $B10BoundedR10 -or $stoppedFanMapInterval -or
     ($B10BoundedCoast -and -not $B10SaveCoast) -or
     ($B10Delivery -and -not $B10SaveDelivery)))) {
-    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R07Bridge, R07Release, or elapsed VentCycle interval replay without a checkpoint.'
+    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, R07Release, or elapsed VentCycle interval replay without a checkpoint.'
 }
 if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
@@ -395,7 +395,7 @@ if ($B10BoundedPowered -and (-not ($b10ImmediateBv4PoweredR05Request -or $b10Imm
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
-    if ($boundedMapDoor) { $allowedBv4ImmediateFanParameters += 'B10MapOwner' }
+    if ($boundedMapEdit) { $allowedBv4ImmediateFanParameters += 'B10MapOwner' }
     if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
     if ($B10PartialDelivery) { $allowedBv4ImmediateFanParameters += 'B10PartialDelivery' }
     if ($B10SplitDelivery) { $allowedBv4ImmediateFanParameters += 'B10SplitDelivery' }

@@ -37,7 +37,7 @@ from inspect_b10_interior_vent import (
 )
 from inspect_b10_independent_fixture import (
     NAME as INDEPENDENT_NAME, IndependentFixture, group_sets,
-    disjoint_balance, validate_disjoint_support, validate_independent_fixture,
+    disjoint_balance, save_digest, validate_disjoint_support, validate_independent_fixture,
 )
 
 ATMOSPHERE_CELLS = 163
@@ -51,6 +51,9 @@ CONTROL_RUNS[RAMP] = "20261210_191919_870_8cc57cce99f0488d803196171022952e"
 DOOR_SCHEDULE = {RAMP: "0:0", "R05": "0:0,10:1,30:0", "R06": "0:0", "R07": "0:0"}
 GRILLE_PORT = {RAMP: "insideA", "R05": "insideA", "R06": "insideA", "R07": "outside"}
 GRILLE_SCHEDULE = {RAMP: "0:1", "R05": "0:1", "R06": "0:1,10:0,30:1", "R07": "0:1,10:0,30:1"}
+# AO_FloorVentGrille42660 at (96, 0, 19) in the byte-pinned B v4 save (SAVE).
+MAP_GRILLE_ID = 42660
+MAP_GRILLE_HEADER = ("cycle", "launchTick", "grilleId", "port", "sampledOpen", "liveOpen", "incomplete")
 
 
 def transitioned(arm: str, cycle: int) -> bool:
@@ -437,16 +440,20 @@ def validate_independent_vent_rows(vent_rows: list[dict], clocks: dict, region_s
              "BIndependent sealed vent observation")
 
 
-def validate_map_door(result: Path, launch: dict, run: dict, samples: list[dict], admission: list[list[str]]) -> list[dict]:
+def validate_map_edit_owner(result: Path, launch: dict, run: dict, samples: list[dict], *, label: str) -> None:
     need(launch.get("b10MapOwner") == run.get("b10MapOwner") == "FullFan" and len(samples) == 40
-         and all(sample.get("mapOwner") == "FullFan" for sample in samples), "map door requires FullFan on every launch")
+         and all(sample.get("mapOwner") == "FullFan" for sample in samples), f"{label} requires FullFan on every launch")
     conflicts = ("b10Save", "b10Resume", "checkpointSource", "b10PartialDelivery",
                  "b10FrameClock", "b10FrameSpeed", "speedProbe", "b10MicIntervalGate", "b10MicTimingOnly",
                  "b10PauseCollector", "b10ElapsedVent", "b07bPacing", "b10Delivery", "b09Tracer", "b10MapFault")
     need(not any(receipt.get(key) for receipt in (launch, run) for key in conflicts)
          and not any((result / name).exists() for name in ("b10-frames.csv", "b10-due.csv", "b10-clock-cycles.csv"))
          and not list(result.glob("b10-delivery-*.csv"))
-         and not (result.parent / "b10-checkpoint.txt").exists(), "map door requires ordinary checkpoint-free operation")
+         and not (result.parent / "b10-checkpoint.txt").exists(), f"{label} requires ordinary checkpoint-free operation")
+
+
+def validate_map_door(result: Path, launch: dict, run: dict, samples: list[dict], admission: list[list[str]]) -> list[dict]:
+    validate_map_edit_owner(result, launch, run, samples, label="map door")
     markers = [dict(completed=completed, tick=int(admission[2*completed][0]), open=opened, dirty=1)
                for completed, opened in ((10, 1), (30, 0))]
     expected = [["completed", "tick", "open", "dirty"], *[list(map(str, marker.values())) for marker in markers]]
@@ -455,17 +462,45 @@ def validate_map_door(result: Path, launch: dict, run: dict, samples: list[dict]
     return markers
 
 
+def validate_map_grille(result: Path, launch: dict, run: dict, samples: list[dict], admission: list[list[str]],
+                        topology: dict[int, dict], by_flow: dict) -> list[dict]:
+    validate_map_edit_owner(result, launch, run, samples, label="map grille")
+    need(save_digest(result.parent / "Saves/ao-regression-base.rws") == SAVE, "map grille pinned B v4 replay save bytes")
+    port = PORTS["insideA"]
+    expected = [(cycle, int(admission[2*(cycle-1)][0]), MAP_GRILLE_ID, port, sampled, live, 1)
+                for cycle, sampled, live in ((10, 1, 0), (30, 0, 1))]
+    with (result / "b10-inflight-grille.csv").open(encoding="utf-8-sig", newline="") as stream:
+        table = list(csv.reader(stream, strict=True))
+    need(table == [list(MAP_GRILLE_HEADER), *[list(map(str, row)) for row in expected]],
+         "in-flight edits at actual launches 10 and 30 on the original insideA grille with an incomplete worker")
+    markers = []
+    for row in expected:
+        cycle, _, _, _, sampled, live, _ = row
+        need(int(topology[cycle]["grilleOpen"]) == sampled and int(topology[cycle+1]["grilleOpen"]) == live,
+             "in-flight insideA edit preserves the sampled opening and changes the next launch")
+        sampled_q, next_q = by_flow[cycle, port][1], by_flow[cycle+1, port][1]
+        need((sampled_q if not sampled else next_q) == 0, "closed insideA grille has exact zero flow")
+        markers.append(dict(zip(MAP_GRILLE_HEADER, row, strict=True), sampledQ=sampled_q,
+                            followingCycle=cycle+1, followingQ=next_q))
+    return markers
+
+
 def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval: bool = False,
             bounded: bool = False, independent: bool = False, save_sha256: str | None = None,
-            map_door: bool = False) -> dict:
+            map_door: bool = False, map_grille: bool = False) -> dict:
     need(not bounded or (arm in POWERED_TRANSITIONS and not powered_floor and not warm_interval),
          "bounded powered mode requires R05-R07 without floor retention or a clock trial")
     need(not independent or (bounded and arm == "R06"), "BIndependent requires the bounded R06 arm")
     need(independent == (save_sha256 is not None), "--independent and --save-sha256 must be supplied together")
     need(not map_door or (bounded and arm == "R05"), "--map-door requires bounded R05")
+    need(not map_grille or (bounded and arm == "R06" and not independent and not map_door),
+         "--map-grille requires bounded R06 on B v4")
     need(arm != RAMP or powered_floor, "FanRamp requires powered floor receipts")
     result = root / "result"
     need((result / "b10-map-door.csv").is_file() == map_door, "map door receipt requires explicit --map-door")
+    if arm == "R06":
+        need((result / "b10-inflight-grille.csv").is_file() == map_grille,
+             "R06 in-flight grille receipt requires explicit --map-grille")
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
     tracer = launch.get("b10Delivery")
@@ -635,6 +670,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     for cycle, sample in zip(range(1, n + 1), samples):
         need(all(by_flow[cycle, cell][0] == sample["gameTick"] for cell in ports.values()),
              "flow/dispatch synchronization")
+    grille_edits = (validate_map_grille(result, launch, run, samples, admission, topology_by_cycle, by_flow)
+                    if map_grille else None)
     references = [inspect_terminal(result, sample, by_flow, arm, bounded=bounded, fixture=fixture)
                   for sample in selected]
     need(all(item["referenceWithinOriginalLimits"] and item["projectedWithinLimit"]
@@ -679,6 +716,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
         report["physicalDisposition"] = "DIAGNOSTIC_B04_SCREEN_TRACER"
     if map_door:
         report.update(mapOwner="FullFan", mapDoorInvalidations=door_invalidations)
+    if map_grille:
+        report.update(mapOwner="FullFan", inflightGrille=grille_edits)
     if independent:
         report["fixtureOrigin"] = fixture.origin
         report["sameLayoutControl"] = False
@@ -729,12 +768,15 @@ def main() -> int:
                         help="require and report the opt-in seven-window powered port-floor receipt")
     solver.add_argument("--bounded", action="store_true",
                         help="require BoundedInterior with the direct factor on each R05-R07 solve")
-    parser.add_argument("--map-door", action="store_true", help="require FullFan and vanilla R05 door invalidations")
+    map_edit = parser.add_mutually_exclusive_group()
+    map_edit.add_argument("--map-door", action="store_true", help="require FullFan and vanilla R05 door invalidations")
+    map_edit.add_argument("--map-grille", action="store_true", help="require FullFan and R06 in-flight insideA grille edits")
     parser.add_argument("--independent", action="store_true", help="require the BIndependent v5 bounded R06 replay")
     parser.add_argument("--save-sha256", help="pinned SHA-256 of the prepared BIndependent v5 save")
     args = parser.parse_args()
     report = inspect(args.root, args.arm, powered_floor=args.powered_floor, bounded=args.bounded,
-                     independent=args.independent, save_sha256=args.save_sha256, map_door=args.map_door)
+                     independent=args.independent, save_sha256=args.save_sha256, map_door=args.map_door,
+                     map_grille=args.map_grille)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["arm"], report["numericalDisposition"], report["physicalDisposition"])
     return 0

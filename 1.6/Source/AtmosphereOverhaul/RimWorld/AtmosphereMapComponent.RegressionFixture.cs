@@ -998,9 +998,9 @@ namespace AtmosphereOverhaul.RimWorld
             int cycle=run.Window.MeasuredCompleted+1;
             if (cycle!=10 && cycle!=30) return;
             bool open=fixtureGrilleSchedule.OpenAt(cycle);
-            int port=FixtureIndex(autoFixture.Outside);
+            int port=FixtureIndex(run.InsideGrille ? autoFixture.InsideA : autoFixture.Outside);
             int index=Array.FindIndex(ductNetwork.Grilles,g=>g.Port==port);
-            B07bNeed(index>=0 && fixtureGrillePort=="outside" && fixtureGrilleOpen!=open &&
+            B07bNeed(index>=0 && fixtureGrillePort==(run.InsideGrille ? "insideA" : "outside") && fixtureGrilleOpen!=open &&
                 !run.NextGrilleOpen.HasValue && run.IssuedMapOwner=="FullFan" &&
                 boundedMapGraph==fixtureFanNetwork && boundedDuctCycle!=null && ductNetwork==boundedMapGraph &&
                 simulationTask!=null && !simulationTask.IsCompleted, "in-flight grille ownership");

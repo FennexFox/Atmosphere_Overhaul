@@ -555,7 +555,8 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                     delivery=="R07Release" ||
 #endif
-                    (delivery=="" && poweredDoor && poweredFan && boundedPower &&
+                    (delivery=="" && (poweredDoor || (poweredGrille && B07bRequest("GRILLE_PORT")=="insideA")) &&
+                     poweredFan && boundedPower &&
                      autoFixture.Name=="B" && !independent && !tracer && B07bRequest("B10_FRAME_CLOCK")=="" &&
                      B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_PAUSE")==""))),
                 "unsupported bounded map request");
@@ -1063,9 +1064,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool MicTimingOnly;
 #if AO_B10_BOUNDED
             internal string Delivery, MapOwner, IssuedMapOwner;
-            internal bool InflightGrille => MapOwner=="FullFan" && Delivery=="R07Bridge";
+            internal bool InsideGrille;
+            internal bool InflightGrille => MapOwner=="FullFan" && (InsideGrille || Delivery=="R07Bridge");
             internal bool? NextGrilleOpen;
-            internal bool MapDoor => MapOwner=="FullFan" && string.IsNullOrEmpty(Delivery);
+            internal bool MapDoor => MapOwner=="FullFan" && !InsideGrille && string.IsNullOrEmpty(Delivery);
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
             internal bool FrameClock, ElapsedVent, PauseProbe;
@@ -1129,6 +1131,8 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
                 run.Delivery = b10DeliveryMode;
                 run.MapOwner = b10ExpectedMapOwner ?? "";
+                run.InsideGrille = run.MapOwner=="FullFan" && string.IsNullOrEmpty(run.Delivery) &&
+                    B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1";
                 run.StagedFan = boundedMapKind==AffineCycleAdmission.MapKind.StagedFan;
 #if AO_B10_INTERVAL
                 run.FrameClock = FrameClockRequest(run);

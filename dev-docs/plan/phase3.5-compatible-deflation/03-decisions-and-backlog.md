@@ -164,6 +164,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [288](phase-b-dynamic-topology/288-b10-retired-grille.md) bounds one terminal R07Release after a settled removal. Detached map payment is isolated. No successor, save or timing policy is adopted.
 
+[289](phase-b-dynamic-topology/289-b10-inside-command.md) bounds the actual FullFan insideA in-flight edit. Preserve 214's historical strict rejection.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
