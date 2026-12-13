@@ -88,12 +88,22 @@ namespace AtmosphereOverhaul.RimWorld
         private static int CheckpointCell => IndependentCheckpoint ? 2341 : 2355;
         private const string EmptyIndependentLedger = "1:0:250:250:0";
 
+        private static bool BranchGasCheckpoint => IndependentCheckpoint &&
+            B07bRequest("B10_DELIVERY") == "CoastCheckpoint";
+
         private static void CheckStoppedBranch(DuctNetwork net)
         {
             B07bNeed(net.Grilles.Select(g => g.Port).SequenceEqual(new[] {2323,2341,4829,7323}) &&
                 net.Fans.Length == 1 && net.Fans[0].Cell == 2340 && !net.HasFanMomentum &&
-                net.RegressionFanSpin(0) == 0 && net.GasTakeCarry.Values.All(row => row.All(v => v == 0)) &&
-                net.GasConc.Values.All(row => row.All(v => v == 0)), "unexpected stopped branch history");
+                net.RegressionFanSpin(0) == 0, "unexpected stopped branch history");
+            bool smoke = BranchGasCheckpoint;
+            foreach (var store in new[] { net.GasTakeCarry, net.GasConc, net.GasGiveCarry })
+                foreach (var pair in store)
+                    B07bNeed(pair.Value.All(v => double.IsFinite(v) && v >= 0 &&
+                        (v == 0 || smoke && pair.Key == BoundedDelivery.Species)), "unexpected coast gas");
+            if (smoke)
+                B07bNeed(net.GasTakeCarry[BoundedDelivery.Species].All(v => v <= 1) &&
+                    net.GasConc[BoundedDelivery.Species].Length == 65, "missing branch gas history");
         }
         private const string CheckpointTag = "aoDuctDelivery";
         private const string HistoryTag = "aoDuctHistory";
@@ -103,6 +113,17 @@ namespace AtmosphereOverhaul.RimWorld
         private BoundedSaveAttempt checkpointAttempt;
         private string checkpointStage;
         private uint checkpointPacked;
+        private DuctNetwork branchCheckpointGraph;
+        private uint[] branchCheckpointWords;
+
+        // Fixture and dispatch ownership are cleared before the queued
+        // writer runs. Preserve only the exact terminal capture identity.
+        private bool BranchCaptureIntact() =>
+            CoastDeliveryCapture && BranchGasCheckpoint && branchCheckpointGraph != null &&
+            ductNetwork == branchCheckpointGraph && gasManager.Ducts == branchCheckpointGraph &&
+            !ductTopologyDirty && BoundedHardwareMatches(branchCheckpointGraph) &&
+            map.uniqueID == boundedMapId && ReferenceEquals(map.gasGrid, boundedGasGrid) &&
+            branchCheckpointWords.SequenceEqual(ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)));
 
         private void ExposeDeliveryCheckpoint()
         {
@@ -136,7 +157,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && map.uniqueID == 0 && map.Size.x == 250 && map.Size.z == 250 && checkpointRead == 1
                 && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
                 && !gasManager.HasPendingDuctGas && engine.ObstacleMask[CheckpointCell] > 0
-                && (IndependentCheckpoint ? map.gasGrid.GetDirect(CheckpointCell) == 0
+                && (IndependentCheckpoint ? (BranchGasCheckpoint ? map.gasGrid.GetDirect(CheckpointCell) <= 255u : map.gasGrid.GetDirect(CheckpointCell) == 0)
                     : (map.gasGrid.GetDirect(CheckpointCell) & 255u) == 255u), "checkpoint owner or receiver");
         }
 
@@ -148,7 +169,9 @@ namespace AtmosphereOverhaul.RimWorld
                 CheckDeliveryOwner();
                 B07bNeed(checkpointLoaded == null && checkpointHistory == null && boundedDeliveryLedger == null && regressionOwner == this
                     && (IndependentCheckpoint
-                        ? CoastReplay && regressionRun.Coast && b10Delivery == null && b07bSynced == 150
+                        ? CoastReplay && regressionRun.Coast && b07bSynced == 150 &&
+                            (BranchGasCheckpoint ? b10Delivery != null && HeldCoastReplay && BoundedReceiversIntact()
+                                : b10Delivery == null)
                         : b10Delivery != null && b10DeliveryMode == "R07Bridge" && b07bSynced == 40)
                     && ductNetwork == fixtureFanNetwork && gasManager.Ducts == ductNetwork && !ductTopologyDirty
                     && !ductNetwork.Prepared && ductNetwork.Grilles[1].Port == CheckpointCell, "checkpoint collection");
@@ -156,8 +179,14 @@ namespace AtmosphereOverhaul.RimWorld
                 if (IndependentCheckpoint)
                 {
                     CheckStoppedBranch(ductNetwork);
-                    B07bNeed(ductNetwork.GasGiveCarry.Values.All(row => row.All(v => v == 0)),
-                        "unexpected coast debt");
+                    if (BranchGasCheckpoint)
+                    {
+                        var gives = ductNetwork.GasGiveCarry[BoundedDelivery.Species];
+                        B07bNeed(gives.Any(v => v > 0), "missing coast debt");
+                        due = gives[1];
+                        branchCheckpointGraph = ductNetwork;
+                        branchCheckpointWords = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
+                    }
                 }
                 else
                 {
@@ -187,6 +216,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && map.gasGrid.GetDirect(CheckpointCell) == checkpointPacked && !ductNetwork.Prepared
                 && !ductTopologyDirty && ductNetwork == gasManager.Ducts
                 && ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true) == checkpointHistory
+                && (!BranchGasCheckpoint || BranchCaptureIntact())
                 && boundedDeliveryLedger.Capture() == checkpointPayload,
                 "checkpoint moved");
             if (partialCapture) CheckIntervalSnapshot();
@@ -309,7 +339,9 @@ namespace AtmosphereOverhaul.RimWorld
             EnterTerminalCheckpoint();
             CheckDeliveryOwner();
             B07bNeed(B07bRequest("OPERATION") == "reload" &&
-                (IndependentCheckpoint ? B07bRequest("B10_RESUME") == "1" && checkpointLoaded == EmptyIndependentLedger
+                (IndependentCheckpoint ? B07bRequest("B10_RESUME") == "1" &&
+                    (BranchGasCheckpoint ? checkpointLoaded != EmptyIndependentLedger :
+                        B07bRequest("B10_DELIVERY") == "" && checkpointLoaded == EmptyIndependentLedger)
                     : B07bRequest("FIXTURE") == "B")
                 && B07bRequest("MEASURE") == "0" && B07bRequest("SAVE_BASE") == "0" && Find.TickManager.Paused
                 && regressionRun == null && boundedDeliveryLedger == null && !string.IsNullOrEmpty(checkpointLoaded)
@@ -349,6 +381,16 @@ namespace AtmosphereOverhaul.RimWorld
                 ductGrilleComps = grilles;
                 gasManager.Ducts = ductNetwork = next;
                 boundedDeliveryLedger = restored;
+                if (BranchGasCheckpoint)
+                {
+                    var ports = new StringBuilder("port,id,cell,packed\n");
+                    for (int i = 0; i < next.Grilles.Length; i++)
+                    {
+                        var g = next.Grilles[i];
+                        ports.AppendFormat(Inv, "{0},{1},{2},{3}\n", i, g.Id, g.Port, map.gasGrid.GetDirect(g.Port));
+                    }
+                    File.WriteAllText(Path.Combine(root, "result", "b10-restored-grid.csv"), ports.ToString());
+                }
                 if (intervalSaved!=null) PrepareIntervalTrial(true);
                 if (!IndependentCheckpoint)
                 {

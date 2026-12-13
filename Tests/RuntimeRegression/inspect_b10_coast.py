@@ -194,14 +194,17 @@ def battery_fan_observations(fans, queue_dts, clocks, battery):
     return history
 
 
-def validate_interval_request(launch, run, *, map_owner, interval_gate):
+def validate_interval_request(launch, run, *, map_owner, interval_gate, delivery_checkpoint=False):
     need(not interval_gate or map_owner, "held coast requires explicit EndpointFan map ownership")
+    problem = ("held CoastCheckpoint requires EndpointFan capture without resume or partial delivery"
+               if delivery_checkpoint else "held coast requires EndpointFan and excludes checkpoint requests")
     for receipt in (launch, run):
         need(receipt.get("b10MicIntervalGate", False) is interval_gate, "coast interval gate launcher/run markers")
         if interval_gate:
             need(receipt.get("b10MapOwner") == "EndpointFan"
-                 and not any(key in receipt for key in ("b10Save", "b10Resume", "b10PartialDelivery")),
-                 "held coast requires EndpointFan and excludes checkpoint requests")
+                 and (receipt.get("b10Save") == "Capture" if delivery_checkpoint else "b10Save" not in receipt)
+                 and not any(key in receipt for key in ("b10Resume", "b10PartialDelivery")),
+                 problem)
     if interval_gate:
         frame_clock.validate_speed_request(launch, run, "Normal")
         spans = run.get("micFrameTicks")
@@ -214,10 +217,18 @@ def validate_battery_request(launch, run, *, map_owner, interval_gate, battery):
     need(all(item.get("b10Battery", False) is battery for item in (launch, run)), "explicit battery launcher/run markers")
 
 
-def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, battery, delivery):
+def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, battery, delivery,
+                              delivery_checkpoint=False):
+    need(not (delivery and delivery_checkpoint), "--delivery and --delivery-checkpoint are mutually exclusive")
     need(not delivery or (map_owner and interval_gate and not battery),
          "CoastBridge requires --map-owner and --interval-gate without --battery")
-    if delivery:
+    if delivery_checkpoint:
+        need(map_owner and interval_gate and not battery,
+             "CoastCheckpoint requires --map-owner and --interval-gate without --battery")
+        need(all(receipt.get("b10Delivery") == "CoastCheckpoint" and receipt.get("b10Save") == "Capture"
+                 for receipt in (launch, run)), "CoastCheckpoint requires exact launcher/run Capture and delivery markers")
+        need(not (root / "b10-reloaded.txt").exists(), "CoastCheckpoint excludes restore artifacts")
+    elif delivery:
         need(all(receipt.get("b10Delivery") == "CoastBridge" for receipt in (launch, run)),
              "CoastBridge requires exact launcher/run delivery markers")
         need(not any((root / path).exists() for path in (
@@ -226,13 +237,15 @@ def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, ba
     else:
         need(all("b10Delivery" not in receipt for receipt in (launch, run))
              and not any((root / "result").glob("b10-delivery-*.csv")),
-             "coast delivery markers or receipts require explicit --delivery")
+             "coast delivery markers or receipts require explicit --delivery or --delivery-checkpoint")
 
 
-def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False, delivery=False):
+def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False,
+                     delivery=False, delivery_checkpoint=False):
     validate_delivery_request(root, launch, run, map_owner=map_owner, interval_gate=interval_gate,
-                              battery=battery, delivery=delivery)
-    validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate)
+                              battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint)
+    validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate,
+                              delivery_checkpoint=delivery_checkpoint)
     validate_battery_request(launch, run, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
                         solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=5,
@@ -347,9 +360,11 @@ def powered_clocks(cycles, prepared, work, timing):
             finite(row[field], field)
 
 
-def check_owner(launch, run, work, map_owner):
+def check_owner(launch, run, work, map_owner, *, delivery_checkpoint=False):
     owner = "EndpointFan" if map_owner else None
-    need(all(item.get("b10MapOwner") == owner and (not map_owner or "b10Save" not in item)
+    need(all(item.get("b10MapOwner") == owner
+             and (map_owner and item.get("b10Save") == "Capture" if delivery_checkpoint
+                  else not map_owner or "b10Save" not in item)
              for item in (launch, run)) and len(work) == CYCLES
          and all(row.get("mapOwner") == owner for row in work), "coast map owner or checkpoint mismatch")
     return owner
@@ -375,11 +390,11 @@ def coast_clocks(result, run, work, *, interval_gate, owner):
     return cycles, due, frames, gate_report
 
 
-def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delivery=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delivery=False, delivery_checkpoint=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
     fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate,
-                               battery=battery, delivery=delivery)
+                               battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
@@ -390,7 +405,7 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delive
     file_names = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in selected}
     need({path.name for path in result.glob("b10-direct-terminal-*.json")} == file_names, "coast reference coverage")
     work = trace["samples"]
-    owner = check_owner(launch, run, work, map_owner)
+    owner = check_owner(launch, run, work, map_owner, delivery_checkpoint=delivery_checkpoint)
     cycles, due, frames, gate_report = coast_clocks(result, run, work, interval_gate=interval_gate, owner=owner)
     frequency = frames[0].frequency
     clocks = [run["armTick"], *(c.sync_tick for c in cycles)]
@@ -486,8 +501,8 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delive
             maxAbsNetPerCycle=max(abs(math.fsum(q * s["queueDt"] for q in s["queuedQ"])) for s in work)),
         work={key: sum(s[key] for s in work) for key in (*WORK, *BOUNDED_TOTALS)},
         clock=clock_report)
-    if delivery:
-        report["delivery"] = "CoastBridge"
+    if delivery or delivery_checkpoint:
+        report["delivery"] = launch["b10Delivery"]
     return report
 
 
@@ -498,9 +513,11 @@ if __name__ == "__main__":
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
     parser.add_argument("--battery", action="store_true")
-    parser.add_argument("--delivery", action="store_true", help="Inspect the held CoastBridge experiment")
+    delivery_group = parser.add_mutually_exclusive_group()
+    delivery_group.add_argument("--delivery", action="store_true", help="Inspect the held CoastBridge experiment")
+    delivery_group.add_argument("--delivery-checkpoint", action="store_true", help="Inspect the held CoastCheckpoint capture")
     args = parser.parse_args()
     report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate,
-                     battery=args.battery, delivery=args.delivery)
+                     battery=args.battery, delivery=args.delivery, delivery_checkpoint=args.delivery_checkpoint)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

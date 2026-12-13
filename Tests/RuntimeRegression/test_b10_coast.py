@@ -129,6 +129,37 @@ class CoastTests(unittest.TestCase):
             with self.subTest(problem=problem), self.assertRaisesRegex(ValueError, problem):
                 coast.validate_request(root, launch, run | patch, {}, map_owner=True, interval_gate=True, delivery=True)
 
+    def test_delivery_checkpoint_requires_exact_held_capture_on_both_receipts(self):
+        root = Path("unused")
+        launch = {"b10Delivery": "CoastCheckpoint", "b10Save": "Capture",
+                  "b10MapOwner": "EndpointFan", "b10MicIntervalGate": True}
+        run = dict(launch, micFrameTicks=[1000])
+        scope = dict(map_owner=True, interval_gate=True, battery=False, delivery=False, delivery_checkpoint=True)
+        coast.validate_delivery_request(root, launch, run, **scope)
+        validate_interval_request(launch, run, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+        work = [{"mapOwner": "EndpointFan"} for _ in range(CYCLES)]
+        self.assertEqual(check_owner(launch, run, work, True, delivery_checkpoint=True), "EndpointFan")
+        for candidate in ({"b10Save": "Restore"}, {"b10Save": None}, {"b10Delivery": "CoastBridge"},
+                          {"b10Delivery": "coastcheckpoint"}, {"b10Delivery": None}):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, "exact launcher/run Capture"):
+                coast.validate_delivery_request(root, launch, run | candidate, **scope)
+        for candidate, problem in (
+            (dict(map_owner=False), "requires --map-owner"), (dict(interval_gate=False), "requires --map-owner"),
+            (dict(battery=True), "without --battery"), (dict(delivery=True), "mutually exclusive"),
+            (dict(delivery_checkpoint=False), "require explicit --delivery"),
+            (dict(delivery_checkpoint=False, delivery=True), "exact launcher/run delivery markers"),
+        ):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, problem):
+                coast.validate_delivery_request(root, launch, run, **(scope | candidate))
+
+        for candidate in ({"b10Resume": "Delivery"}, {"b10PartialDelivery": True}, {"b10MapOwner": "FullFan"}):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, "held CoastCheckpoint"):
+                coast.validate_request(root, launch, run | candidate, {}, map_owner=True, interval_gate=True,
+                                       delivery_checkpoint=True)
+        work[0]["mapOwner"] = "FullFan"
+        with self.assertRaisesRegex(ValueError, "coast map owner"):
+            check_owner(launch, run, work, True, delivery_checkpoint=True)
+
     def battery_rows(self, loss=54, restart=68):
         battery, cycles = [], []
         for cycle in range(1, CYCLES + 1):

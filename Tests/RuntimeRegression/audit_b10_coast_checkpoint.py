@@ -2,11 +2,15 @@
 
 import argparse
 import json
+import math
+import re
 from pathlib import Path
 from uuid import UUID
 from xml.etree import ElementTree as ET
 
-from audit_b10_bounded_delivery import read_rows
+from audit_b10_bounded_delivery import (CHAINS, CYCLES as DELIVERY_CYCLES, NODES, PORT_ROWS, SPECIES,
+                                        audit as audit_delivery, check_mix, give_readback, ordered,
+                                        read_rows, take_readback)
 from audit_b10_history import decode_history, history_sidecar, map_component, saved_cell, verify_saved_graph
 from audit_b10_resume import PORT_SCHEMA, SIBLING_BYTES, SMOKE_BYTE, exact_fields, verify_command, verify_launch, verify_receipt
 from audit_b10_resume_smoke import grid_data
@@ -16,6 +20,7 @@ from inspect_b10_independent_fixture import NAME, save_digest
 
 
 EMPTY_LEDGER = "1:0:250:250:0"
+DELIVERY_MODE = "CoastCheckpoint"
 PORTS = dict(inside=2323, outside=2341, insideA=4829, insideB=7323)
 CHECKPOINT_CELL = PORTS["outside"]
 FAN_CELL = 2340
@@ -23,6 +28,9 @@ CHECKPOINT_FIELDS = {"tick", "mapId", "mvid", "packed", "payload", "sha256"}
 CHECKPOINT_SAVE = Path("Saves/ao-b10-checkpoint.rws")
 INPUT_SAVE = Path("Saves/ao-regression-base.rws")
 HARDWARE = {"AO_VentDuct": 0, "AO_FloorVentGrille": 2, "AO_DuctFan": 2}
+RESTORED_GRID = "port,id,cell,packed"
+RESUMED_GAS = "port,portAbs,chainQ,dt,substeps"
+RESUMED_NODES = "node,cell,layer,amount,smoke"
 
 
 def stopped_hardware(game_map):
@@ -48,31 +56,39 @@ def stopped_hardware(game_map):
     return hardware
 
 
-def verify_checkpoint_save(save, prepared_save, history_text, history, tick):
+def verify_checkpoint_save(save, prepared_save, history_text, history, tick, *, delivery=None):
     xml, game_map, component = map_component(save, history_text)
     verify_saved_graph(xml, game_map, component, history, tick)
     tags = xml.findall(".//aoDuctDelivery")
-    need(len(tags) == 1 and tags[0] is component.find("aoDuctDelivery")
-         and len(tags[0]) == 0 and tags[0].text == EMPTY_LEDGER, "coast empty saved owner ledger")
+    need(len(tags) == 1 and tags[0] is component.find("aoDuctDelivery") and len(tags[0]) == 0
+         and tags[0].text == (EMPTY_LEDGER if delivery is None else delivery["ledger"]),
+         "coast empty saved owner ledger" if delivery is None else "coast saved smoke owner ledger")
     grid = grid_data(game_map.find("gasGrid"), "gasDensity", "<I", 250**2)
-    need(grid[CHECKPOINT_CELL] == 0, "coast saved packed receiver is not empty")
+    packed = {cell: grid[cell] for cell in PORTS.values()}
+    if delivery is None:
+        need(packed[CHECKPOINT_CELL] == 0, "coast saved packed receiver is not empty")
+    else:
+        need(all((packed[row["cell"]] & SMOKE_BYTE) == row["giveAfter"] for row in delivery["ports"]),
+             "coast saved smoke at all four original ports matches terminal delivery")
     hardware = stopped_hardware(game_map)
     prepared_map = ET.parse(prepared_save).find("./game/maps/li")
     need(hardware == stopped_hardware(prepared_map), "coast checkpoint hardware differs from the pinned fixture")
     need(set(history.nodes) == {(cell, HARDWARE[kind]) for cell, (kind, _, _) in hardware.items()},
          "coast history nodes differ from saved hardware")
-    return grid[CHECKPOINT_CELL]
+    return packed[CHECKPOINT_CELL] if delivery is None else packed
 
 
-def verify_stopped_history(history, tick, fans, flows):
+def verify_stopped_history(history, tick, fans, flows, *, delivery_checkpoint=False):
     need((history.map_id, history.tick, history.width, history.height) == (0, tick, 250, 250)
          and len(history.nodes) == 65 and tuple(g[1] for g in history.grilles) == tuple(PORTS.values())
          and history.fan[1:] == (FAN_CELL, 1, 0), "coast history owner, clock and ordered ports")
     chain_cells = tuple(tuple(history.nodes[i][0] for i in chain) for chain in history.chains)
     need(chain_cells == ((FAN_CELL - 1, FAN_CELL, FAN_CELL + 1),), "coast history fan chain")
-    need(history.fields["spin"] == (0,) and all(not any(values) for values in history.take.values())
-         and all(not any(values) for values in history.concentration.values()),
-         "coast history must have settled spin and zero species balances")
+    need(history.fields["spin"] == (0,), "coast history must have settled fan spin")
+    if not delivery_checkpoint:
+        need(all(not any(values) for values in history.take.values())
+             and all(not any(values) for values in history.concentration.values()),
+             "coast history must have zero species balances")
     for cycle, q_field, chain_field in ((CYCLES - 1, "previousGrilleFlow", "previousChainFlow"),
                                         (CYCLES, "grilleFlow", "chainFlow")):
         fan = fans[cycle]
@@ -82,19 +98,134 @@ def verify_stopped_history(history, tick, fans, flows):
              f"coast saved flow and fan state at cycle {cycle}")
 
 
-def verify_ports(port_rows, history):
+def verify_smoke_ledger(text, history, expected, label):
+    header, *records = text.split("|")
+    need(header == f"1:{history.map_id}:{history.width}:{history.height}:{len(records)}", f"{label} owner and count")
+    balances = {}
+    previous = -1
+    cells = {str(grille[1]) for grille in history.grilles}
+    for record in records:
+        fields = record.split(":")
+        need(len(fields) == 3 and fields[0] in cells and fields[1] == SPECIES
+             and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", fields[2]),
+             f"{label} smoke-only original-cell row")
+        cell, amount = int(fields[0]), float(fields[2])
+        need(cell > previous and math.isfinite(amount) and amount > 0, f"{label} ordered positive balances")
+        balances[cell] = amount
+        previous = cell
+    need(balances == expected, f"{label} give carry mismatch")
+    return balances
+
+
+def verify_delivery_terminal(result, history, fans, ledger):
+    def terminal(name, schema, integers, strings="", cycles=(CYCLES,)):
+        return [row for row in read_rows(result / name, schema, integers, strings) if row["cycle"] in cycles]
+
+    cycle, = terminal("b10-delivery-cycles.csv", DELIVERY_CYCLES,
+                      "cycle launchTick syncTick mapId advected hadAmountRef substeps", "species")
+    ports = ordered(terminal("b10-delivery-ports.csv", PORT_ROWS,
+                             "cycle port id cell key component open takeBefore take takeAfter giveBefore give giveAfter"), "port", 4)
+    nodes = ordered(terminal("b10-delivery-nodes.csv", NODES, "cycle node cell layer key keyOwner chain"), "node", 65)
+    chain_rows = terminal("b10-delivery-chains.csv", CHAINS, "cycle chain startKey endKey", cycles=(CYCLES - 1, CYCLES))
+    need(len(chain_rows) == 2, "coast terminal and previous chain coverage")
+    previous, chain = sorted(chain_rows, key=lambda row: row["cycle"])
+    need(cycle["syncTick"] == history.tick and cycle["mapId"] == history.map_id
+         and cycle["species"] == SPECIES and cycle["hadAmountRef"] == 1, "coast terminal delivery owner and amount reference")
+    need([(p["id"], p["cell"]) for p in ports] == [g[:2] for g in history.grilles]
+         and history.nodes == tuple((n["cell"], n["layer"]) for n in nodes)
+         and all(p["open"] == 1 for p in ports)
+         and history.fields["grilleFlow"] == tuple(p["q"] for p in ports), "coast terminal port, node and flow joins")
+    amount = tuple(n["amountAfter"] for n in nodes)
+    smoke = tuple(n["concentrationAfter"] for n in nodes)
+    take = tuple(p["takeCarryAfter"] for p in ports)
+    need(history.fields["amount"] == history.fields.get("amountReference") == amount, "coast terminal node amounts")
+    need(history.concentration.get(SPECIES) == smoke and any(smoke)
+         and all(not any(values) for key, values in history.concentration.items() if key != SPECIES),
+         "coast terminal smoke concentrations")
+    need(history.take.get(SPECIES) == take
+         and all(not any(values) for key, values in history.take.items() if key != SPECIES), "coast terminal take carries")
+    start, middle, end = (nodes[index] for index in history.chains[0])
+    need((previous["cycle"], chain["cycle"]) == (CYCLES - 1, CYCLES)
+         and all(row["chain"] == 0 and (row["startKey"], row["endKey"]) == (start["key"], end["key"])
+                 for row in chain_rows) and middle["chain"] == 0
+         and history.fields["chainFlow"] == (chain["q"],) and history.fields["previousChainFlow"] == (previous["q"],)
+         and chain["q"] == fans[CYCLES]["chainStandardFlow"] and previous["q"] == fans[CYCLES - 1]["chainStandardFlow"],
+         "coast terminal directed chain history")
+    gives = {p["cell"]: p["giveCarryAfter"] for p in ports if p["giveCarryAfter"] > 0}
+    need(gives, "coast capture must retain a positive smoke balance")
+    return dict(ledger=ledger, balances=verify_smoke_ledger(ledger, history, gives, "coast checkpoint ledger"),
+                ports=ports, nodes=nodes, chain=chain)
+
+
+def verify_ports(port_rows, history, *, delivery=None):
     need([row["port"] for row in port_rows] == list(range(len(PORTS)))
          and [(row["id"], row["cell"]) for row in port_rows] == [grille[:2] for grille in history.grilles],
          "coast resumed grille IDs, cells and order")
     for row in port_rows:
         before, after = row["before"], row["after"]
-        need(all(0 <= value <= 0xffffffff and (value & SMOKE_BYTE) == 0 for value in (before, after))
+        need(all(type(value) is int and 0 <= value <= 0xffffffff
+                 and (delivery is not None or (value & SMOKE_BYTE) == 0) for value in (before, after))
              and (before & SIBLING_BYTES) == (after & SIBLING_BYTES), "coast resumed packed gas readback")
-        need(all(row[field] == 0 for field in ("takeBefore", "giveBefore", "takeAfter", "giveAfter")),
-             "coast resumed take/give balance")
-        need(abs(row["q"]) <= 4, "coast resumed standard flow bound")
+        if delivery is None:
+            need(all(row[field] == 0 for field in ("takeBefore", "giveBefore", "takeAfter", "giveAfter")),
+                 "coast resumed take/give balance")
+        else:
+            saved = delivery["ports"][row["port"]]
+            need(row["takeBefore"] == saved["takeCarryAfter"] and row["giveBefore"] == saved["giveCarryAfter"],
+                 "coast resumed pre-drain carry matches capture")
+            need(0 <= row["takeAfter"] <= 1 and math.isfinite(row["giveAfter"]) and row["giveAfter"] >= 0,
+                 "coast resumed next-cycle carry bounds")
+        need(math.isfinite(row["q"]) and abs(row["q"]) <= 4, "coast resumed standard flow bound")
     need(any(row["q"] != 0 for row in port_rows), "coast resume has no nonzero standard flow")
     return port_rows
+
+
+def verify_paused_grid(rows, history, packed):
+    rows = ordered(rows, "port", 4)
+    need([(row["id"], row["cell"]) for row in rows] == [grille[:2] for grille in history.grilles]
+         and all(row["packed"] == packed[row["cell"]] for row in rows), "coast paused reload packed port identity")
+    return rows
+
+
+def verify_resumed_mixer(ports, gas_rows, node_rows, delivery, resumed):
+    gas = ordered(gas_rows, "port", 4)
+    new_nodes = ordered(node_rows, "node", 65)
+    node_by_cell = {(row["cell"], row["layer"]): row for row in new_nodes}
+    need(len(node_by_cell) == 65 and set(node_by_cell) == {(n["cell"], n["layer"]) for n in delivery["nodes"]},
+         "coast resumed node cell/layer coverage")
+    dt, substeps, chain_q = gas[0]["dt"], gas[0]["substeps"], gas[0]["chainQ"]
+    need(dt == resumed["dt"] and substeps == 1
+         and all((r["dt"], r["substeps"], r["chainQ"]) == (dt, substeps, chain_q) and r["portAbs"] >= 1000 for r in gas),
+         "coast resumed queued gas settings and chain identity")
+    nodes = []
+    for old in delivery["nodes"]:
+        new = node_by_cell[old["cell"], old["layer"]]
+        nodes.append(dict(old, amountBefore=old["amountAfter"], concentrationBefore=old["concentrationAfter"],
+                          amountAfter=new["amount"], concentrationAfter=new["smoke"]))
+    after_keys = {row["key"]: row["concentrationAfter"] for row in nodes if row["keyOwner"]}
+    mixer_ports = []
+    takes = []
+    for port, saved, step in zip(ports, delivery["ports"], gas, strict=True):
+        before, after = (port[key] & SMOKE_BYTE for key in ("before", "after"))
+        volume = port["q"] * dt
+        demand = before * volume / 5 * 101325 / max(1000., step["portAbs"]) if volume > 0 and before else 0.
+        taken = min(math.floor(demand + port["takeBefore"]), before) if volume > 0 and before else 0
+        row = dict(key=saved["key"], q=port["q"], portAbs=step["portAbs"], takeRequested=demand, take=taken,
+                   takeBefore=before, takeAfter=before - taken, takeCarryBefore=port["takeBefore"],
+                   takeCarryAfter=port["takeAfter"], source=taken / volume if taken else 0.,
+                   giveBefore=before - taken, give=after - before + taken, giveAfter=after,
+                   giveCarryBefore=port["giveBefore"], giveCarryAfter=port["giveAfter"])
+        takes.append(take_readback(row, dt))
+        mixer_ports.append(row)
+    active = int(any(takes) or any(row["concentrationBefore"] > 0 for row in nodes))
+    for row in mixer_ports:
+        row["offered"] = max(0., -row["q"] * dt) * after_keys[row["key"]] if active else 0.
+    chain = dict(delivery["chain"], q=chain_q)
+    hold, imbalance, _ = check_mix(mixer_ports, nodes, [chain], dt, active, takes, True)
+    gives = [give_readback(row, active)[0] for row in mixer_ports]
+    return dict(chainQ=chain_q, dt=dt, substeps=substeps, nodes=len(nodes), actualTake=takes, actualGive=gives,
+                newOffer=[row["offered"] for row in mixer_ports], keyHoldDelta=hold,
+                modeledSignedVolumeCorrection=imbalance)
 
 
 def verify_no_release(root):
@@ -103,14 +234,15 @@ def verify_no_release(root):
          "coast checkpoint release or failure artifact")
 
 
-def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes):
+def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes, *, delivery=None, packed=None):
     loaded = obj(restore / "launcher.json")
     expected = dict(schema="ao.regression-launch.v1", fixture=NAME, geometryVersion=5, operation="reload",
                     measure=0, b10Save="Restore", gameVersion=launch["gameVersion"],
                     revision=launch["revision"], assemblySha256=launch["assemblySha256"],
                     baseSaveSha256=receipt["sha256"], loadMethod=launch["loadMethod"])
     need(all(loaded.get(key) == value for key, value in expected.items())
-         and loaded.get("b10Coast") is True and "b10Delivery" not in loaded
+         and loaded.get("b10Coast") is True
+         and ("b10Delivery" not in loaded if delivery is None else loaded.get("b10Delivery") == DELIVERY_MODE)
          and Path(loaded["checkpointSource"]).is_absolute()
          and Path(loaded["checkpointSource"]).resolve() == capture.resolve(), "coast restore provenance")
     verify_launch(launch, loaded, read(capture / "isolated-ready.txt"), read(restore / "isolated-ready.txt"))
@@ -129,52 +261,85 @@ def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, hi
     need(resumed["speed"] == resumed["spinBefore"] == resumed["spinAfter"] == command["target"] == 0
          and command["switchOn"], "coast resumed fan must remain stopped")
     port_rows = read_rows(restore / "result/b10-resumed-ports.csv", PORT_SCHEMA, "port id cell before after")
-    ports = verify_ports(port_rows, history)
-    need(read(restore / "b10-resumed-ledger.txt").splitlines() == [EMPTY_LEDGER], "coast resumed empty ledger")
-    return dict(step=resumed, command=command, ports=ports, ledger=EMPTY_LEDGER)
+    ports = verify_ports(port_rows, history, delivery=delivery)
+    ledger_lines = read(restore / "b10-resumed-ledger.txt").splitlines()
+    if delivery is None:
+        need(ledger_lines == [EMPTY_LEDGER], "coast resumed empty ledger")
+        return dict(step=resumed, command=command, ports=ports, ledger=EMPTY_LEDGER)
+    result = restore / "result"
+    paused = verify_paused_grid(read_rows(result / "b10-restored-grid.csv", RESTORED_GRID, "port id cell packed"), history, packed)
+    mixer = verify_resumed_mixer(ports, read_rows(result / "b10-resumed-gas.csv", RESUMED_GAS, "port substeps"),
+                                 read_rows(result / "b10-resumed-nodes.csv", RESUMED_NODES, "node cell layer"), delivery, resumed)
+    need(len(ledger_lines) == 1, "coast resumed smoke ledger single line")
+    balances = verify_smoke_ledger(ledger_lines[0], history,
+                                  {row["cell"]: row["giveAfter"] for row in ports if row["giveAfter"] > 0},
+                                  "coast resumed ledger")
+    return dict(step=resumed, command=command, ports=ports, ledger=ledger_lines[0], balances=balances,
+                pausedPorts=paused, resumedMixer=mixer,
+                pausedToPreDrainSmokeDelta=[(row["before"] & SMOKE_BYTE) - (saved["packed"] & SMOKE_BYTE)
+                                             for row, saved in zip(ports, paused, strict=True)],
+                accountingScope="Resumed drain only. Paused-to-drain vanilla gas changes are separate observations.")
 
 
-def inspect(capture, restore=None):
+def inspect(capture, restore=None, *, delivery_checkpoint=False):
     launch = obj(capture / "launcher.json")
     run = obj(capture / "result/run.json")
     need(launch.get("b10Save") == run.get("b10Save") == "Capture" and "b10Resume" not in launch
-         and all("b10Delivery" not in item for item in (launch, run)), "explicit clean coast capture")
+         and all(item.get("b10Delivery") == DELIVERY_MODE if delivery_checkpoint else "b10Delivery" not in item
+                 for item in (launch, run)), "explicit coast delivery capture" if delivery_checkpoint else "explicit clean coast capture")
     verify_no_release(capture)
-    coast = inspect_coast(capture)
+    coast = (inspect_coast(capture, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+             if delivery_checkpoint else inspect_coast(capture))
+    if delivery_checkpoint:
+        delivery_audit = audit_delivery(capture, coast=True, delivery_checkpoint=True)
+        need(delivery_audit["deliveryMode"] == DELIVERY_MODE, "explicit audited coast delivery checkpoint")
     path = capture / "b10-checkpoint.txt"
     receipt_bytes = path.read_bytes()
     receipt = exact_fields(receipt_bytes.decode("utf-8-sig"), CHECKPOINT_FIELDS, "coast checkpoint receipt")
     tick = run["endTick"]
-    need(receipt["tick"] == str(tick) and receipt["mapId"] == "0" and receipt["packed"] == "0"
-         and receipt["payload"] == EMPTY_LEDGER and UUID(receipt["mvid"]) == UUID(coast["assemblyMvid"])
+    need(receipt["tick"] == str(tick) and receipt["mapId"] == "0"
+         and (delivery_checkpoint or receipt["packed"] == "0" and receipt["payload"] == EMPTY_LEDGER)
+         and UUID(receipt["mvid"]) == UUID(coast["assemblyMvid"])
          and receipt["sha256"] == save_digest(capture / CHECKPOINT_SAVE), "coast checkpoint producer identity")
     history_bytes, history_text = history_sidecar(capture)
     history = decode_history(history_text)
     flows = {(int(row["cycle"]), row["port"]): float(row["standardVolumeFlow"])
              for row in rows(capture / "result/flows.csv")}
-    verify_stopped_history(history, tick, coast["fan"]["history"], flows)
-    packed = verify_checkpoint_save(capture / CHECKPOINT_SAVE, capture / INPUT_SAVE, history_text, history, tick)
+    fans = coast["fan"]["history"]
+    verify_stopped_history(history, tick, fans, flows, delivery_checkpoint=delivery_checkpoint)
+    delivery = (verify_delivery_terminal(capture / "result", history, fans, receipt["payload"])
+                if delivery_checkpoint else None)
+    packed = verify_checkpoint_save(capture / CHECKPOINT_SAVE, capture / INPUT_SAVE, history_text, history, tick,
+                                     delivery=delivery)
+    receiver = packed[CHECKPOINT_CELL] if delivery_checkpoint else packed
+    need(receipt["packed"] == str(receiver), "coast checkpoint receipt packed receiver")
     resumed = (None if restore is None else
-               verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes))
-    return dict(schema="ao.b10.coast-checkpoint-audit.v1", cycles=CYCLES, tick=tick, mapId=history.map_id,
+               verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes,
+                              delivery=delivery, packed=packed))
+    report = dict(schema="ao.b10.coast-checkpoint-audit.v1", cycles=CYCLES, tick=tick, mapId=history.map_id,
                 numericalDisposition=coast["numericalDisposition"], selectedReferences=coast["selectedReferences"],
                 firstSnappedCycle=coast["fan"]["firstSnappedCycle"], assemblyMvid=coast["assemblyMvid"],
                 assemblySha256=coast["assemblySha256"], baseSaveSha256=coast["baseSaveSha256"],
-                checkpointSha256=receipt["sha256"], checkpointCell=CHECKPOINT_CELL, packed=packed,
-                ledger=EMPTY_LEDGER, historySha256=history.checksum, historyBytes=history.size,
+                checkpointSha256=receipt["sha256"], checkpointCell=CHECKPOINT_CELL, packed=receiver,
+                ledger=receipt["payload"], historySha256=history.checksum, historyBytes=history.size,
                 nodes=len(history.nodes), fanId=history.fan[0], spin=history.fields["spin"][0],
                 ports=[dict(port=name, id=grille[0], cell=grille[1], q=q)
                        for name, grille, q in zip(PORTS, history.grilles, history.fields["grilleFlow"], strict=True)],
                 resumed=resumed)
+    if delivery_checkpoint:
+        report.update(deliveryMode=DELIVERY_MODE, packedPorts=packed, balances=delivery["balances"])
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("restore", type=Path, nargs="?")
+    parser.add_argument("--delivery-checkpoint", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = json.dumps(inspect(args.capture, args.restore), indent=2, allow_nan=False) + "\n"
+    report = json.dumps(inspect(args.capture, args.restore, delivery_checkpoint=args.delivery_checkpoint),
+                        indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(report, encoding="utf-8")
     else:

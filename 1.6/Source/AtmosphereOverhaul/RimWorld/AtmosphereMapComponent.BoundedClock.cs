@@ -21,7 +21,7 @@ namespace AtmosphereOverhaul.RimWorld
                     r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly &&
                     (r.Gate == null || (r.MapOwner == "EndpointFan" && HeldCoastReplay)) &&
                     !b07bPaced && !regressionTemporalProbe && (!b10DeliveryRequested ||
-                    (r.Gate != null && HeldCoastReplay && r.Delivery == "CoastBridge")), "coast clock scope");
+                    (r.Gate != null && HeldCoastReplay && (r.Delivery == "CoastBridge" || CoastDeliveryCapture))), "coast clock scope");
                 return true;
             }
             r.ElapsedVent = flag == "ElapsedVent";

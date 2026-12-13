@@ -9,20 +9,26 @@ import audit_b10_coast_sources as audit
 
 
 class CoastSourceTests(unittest.TestCase):
-    def test_delivery_joins_source_audit_validation_with_optional_disjoint(self):
-        held = {"b10Delivery": "CoastBridge", "b10MapOwner": "EndpointFan", "b10MicIntervalGate": True}
-        run = dict(held, micFrameTicks=[1000])
+    def test_delivery_modes_join_source_audit_validation_with_optional_disjoint(self):
         root = Path("unused")
-        for disjoint in (False, True):
-            with self.subTest(disjoint=disjoint), patch.object(audit, "obj", side_effect=(held, run, {})):
-                with self.assertRaisesRegex(ValueError, "require explicit --delivery"):
-                    audit.inspect(root, map_owner=True, interval_gate=True, disjoint=disjoint)
-            with (patch.object(audit, "obj", side_effect=(held, run, {})),
-                  patch.object(audit, "validate_request", side_effect=ValueError("validated request")) as validate):
-                with self.assertRaisesRegex(ValueError, "validated request"):
-                    audit.inspect(root, map_owner=True, interval_gate=True, disjoint=disjoint, delivery=True)
-                validate.assert_called_once_with(root, held, run, {}, map_owner=True, interval_gate=True,
-                                                 battery=False, delivery=True)
+        for checkpoint in (False, True):
+            held = {"b10Delivery": "CoastCheckpoint" if checkpoint else "CoastBridge",
+                    "b10MapOwner": "EndpointFan", "b10MicIntervalGate": True}
+            if checkpoint:
+                held["b10Save"] = "Capture"
+            run = dict(held, micFrameTicks=[1000])
+            mode = dict(delivery=not checkpoint, delivery_checkpoint=checkpoint)
+            for disjoint in (False, True):
+                with self.subTest(disjoint=disjoint, checkpoint=checkpoint):
+                    with patch.object(audit, "obj", side_effect=(held, run, {})):
+                        with self.assertRaisesRegex(ValueError, "require explicit --delivery"):
+                            audit.inspect(root, map_owner=True, interval_gate=True, disjoint=disjoint)
+                    with (patch.object(audit, "obj", side_effect=(held, run, {})),
+                          patch.object(audit, "validate_request", side_effect=ValueError("validated request")) as validate):
+                        with self.assertRaisesRegex(ValueError, "validated request"):
+                            audit.inspect(root, map_owner=True, interval_gate=True, disjoint=disjoint, **mode)
+                        validate.assert_called_once_with(root, held, run, {}, map_owner=True, interval_gate=True,
+                                                         battery=False, **mode)
 
     def test_disjoint_requires_held_nonbattery_map_owner(self):
         for map_owner, interval_gate, battery in ((False, False, False), (True, False, False),

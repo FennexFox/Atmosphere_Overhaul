@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void B10InitDelivery(string directory)
         {
             bool split = b10DeliveryMode == "R08Bridge";
-            bool coast = b10DeliveryMode == "CoastBridge";
+            bool coast = b10DeliveryMode == "CoastBridge" || CoastDeliveryCapture;
             B07bNeed(coast || split || b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release", "delivery mode");
             B07bNeed(b10Delivery == null && b10InteriorMic && !b10FanRamp && !b10MicTimingOnly
                 && !b07bPaced && !b07bAuditEnabled && !b07bAuditCycle, "delivery isolation");

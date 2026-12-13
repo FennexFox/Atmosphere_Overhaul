@@ -43,7 +43,9 @@ namespace AtmosphereOverhaul.RimWorld
                 && !inactive && dispatch.MapOwner == AffineCycleAdmission.MapKind.OpenFan,
                 "resume graph or command");
             if (IndependentCheckpoint)
-                B07bNeed(dispatch.Powered.Target == 0 && boundedDeliveryLedger.Capture() == EmptyIndependentLedger &&
+                B07bNeed(dispatch.Powered.Target == 0, "running coast restore");
+            if (IndependentCheckpoint && !BranchGasCheckpoint)
+                B07bNeed(boundedDeliveryLedger.Capture() == EmptyIndependentLedger &&
                     ductNetwork.GasGiveCarry.Count == 0, "nonempty or running coast restore");
             else
                 B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
@@ -101,9 +103,19 @@ namespace AtmosphereOverhaul.RimWorld
             resumeGrid = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
             resumeTakes = (double[])ductNetwork.GasTakeCarry[BoundedDelivery.Species].Clone();
             // The empty coast ledger has nothing to hand back to the graph.
-            resumeGives = IndependentCheckpoint ? new double[ductNetwork.Grilles.Length]
+            resumeGives = IndependentCheckpoint && !BranchGasCheckpoint ? new double[ductNetwork.Grilles.Length]
                 : (double[])ductNetwork.GasGiveCarry[BoundedDelivery.Species].Clone();
-            B07bNeed(!IndependentCheckpoint || ductNetwork.GasGiveCarry.Count == 0, "unexpected pre-drain gives");
+            B07bNeed(!IndependentCheckpoint || BranchGasCheckpoint || ductNetwork.GasGiveCarry.Count == 0,
+                "unexpected pre-drain gives");
+            if (BranchGasCheckpoint)
+            {
+                var step = ductNetwork.PendingGas.Single();
+                var rows = new StringBuilder("port,portAbs,chainQ,dt,substeps\n");
+                for (int i = 0; i < resumeGrid.Length; i++)
+                    rows.AppendFormat(Inv, "{0},{1:R},{2:R},{3:R},{4}\n", i, step.PortAbs[i],
+                        step.ChainQ.Single(), step.Dt, step.Substeps);
+                File.WriteAllText(Path.Combine(autoRegressionRoot, "result", "b10-resumed-gas.csv"), rows.ToString());
+            }
         }
 
         private void EndCheckpointResume()
@@ -124,8 +136,15 @@ namespace AtmosphereOverhaul.RimWorld
             if (IndependentCheckpoint)
             {
                 CheckStoppedBranch(ductNetwork);
-                B07bNeed(ductNetwork.GasGiveCarry.Values.All(row => row.All(v => v == 0)),
-                    "unexpected resumed coast debt");
+                if (BranchGasCheckpoint)
+                {
+                    var nodes = new StringBuilder("node,cell,layer,amount,smoke\n");
+                    var gas = ductNetwork.GasConc[BoundedDelivery.Species];
+                    for (int i = 0; i < ductNetwork.NodeCount; i++)
+                        nodes.AppendFormat(Inv, "{0},{1},{2},{3:R},{4:R}\n", i, ductNetwork.NodeCell[i],
+                            ductNetwork.NodeLayer[i], ductNetwork.GasAmountRef[i], gas[i]);
+                    File.WriteAllText(Path.Combine(autoRegressionRoot, "result", "b10-resumed-nodes.csv"), nodes.ToString());
+                }
             }
             var rows = new StringBuilder("port,id,cell,before,after,takeBefore,giveBefore,takeAfter,giveAfter,q\n");
             for (int i = 0; i < ductNetwork.Grilles.Length; i++)

@@ -1,4 +1,5 @@
 import base64
+import csv
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -9,7 +10,9 @@ from xml.etree import ElementTree as ET
 
 from audit_b10_coast_checkpoint import CHECKPOINT_CELL, EMPTY_LEDGER, FAN_CELL, PORTS
 from audit_b10_coast_checkpoint import verify_checkpoint_save, verify_no_release, verify_ports, verify_restore
-from audit_b10_coast_checkpoint import verify_stopped_history
+from audit_b10_coast_checkpoint import (verify_delivery_terminal, verify_paused_grid, verify_resumed_mixer,
+                                       verify_smoke_ledger, verify_stopped_history)
+from audit_b10_bounded_delivery import CHAINS, CYCLES as DELIVERY_CYCLES, NODES, PORT_ROWS, SPECIES
 from audit_b10_history import COMPONENT, History
 from audit_b10_resume import PORT_SCHEMA
 from inspect_b10_coast import CYCLES
@@ -32,7 +35,7 @@ def synthetic_history():
                    {}, {"AO_BlindSmoke": (0, 0, 0, 0)}, "digest", 1)
 
 
-def write_save(path, history, *, ledger=EMPTY_LEDGER, packed=0, open_grilles=True):
+def write_save(path, history, *, ledger=EMPTY_LEDGER, packed=0, packed_ports=None, open_grilles=True):
     root = ET.Element("savegame")
     game = ET.SubElement(root, "game")
     ET.SubElement(ET.SubElement(game, "tickManager"), "ticksGame").text = str(TICK)
@@ -54,20 +57,51 @@ def write_save(path, history, *, ledger=EMPTY_LEDGER, packed=0, open_grilles=Tru
         if cell == PORTS["insideA"] and not open_grilles:
             ET.SubElement(thing, "switchOn").text = "False"
     data = bytearray(250**2 * 4)
-    struct.pack_into("<I", data, 4 * CHECKPOINT_CELL, packed)
+    for cell, word in ({CHECKPOINT_CELL: packed} if packed_ports is None else packed_ports).items():
+        struct.pack_into("<I", data, 4 * cell, word)
     ET.SubElement(ET.SubElement(map_node, "gasGrid"), "gasDensity").text = base64.b64encode(data).decode("ascii")
     owner = ET.SubElement(ET.SubElement(map_node, "components"), "li", Class=COMPONENT)
     ET.SubElement(owner, "aoDuctHistory").text = "synthetic history text"
     ET.SubElement(owner, "aoDuctDelivery").text = ledger
     duct_cells = ET.SubElement(owner, "ductCells")
-    for cell, _ in history.nodes:
-        ET.SubElement(ET.SubElement(duct_cells, "li"), "c").text = str(cell)
+    for index, (cell, _) in enumerate(history.nodes):
+        row = ET.SubElement(duct_cells, "li")
+        ET.SubElement(row, "c").text = str(cell)
+        for species, values in history.concentration.items():
+            if values[index] > 0:
+                ET.SubElement(ET.SubElement(row, "gas"), "li").text = species
+                ET.SubElement(ET.SubElement(row, "gasConc"), "li").text = str(values[index])
     flows = ET.SubElement(owner, "ductGrilleFlows")
     keys, values = ET.SubElement(flows, "keys"), ET.SubElement(flows, "values")
     for grille, flow in zip(history.grilles, history.fields["grilleFlow"], strict=True):
         ET.SubElement(keys, "li").text = str(grille[0])
         ET.SubElement(values, "li").text = str(flow)
     ET.ElementTree(root).write(path, encoding="utf-8")
+
+
+def smoke_history():
+    history = synthetic_history()
+    history = replace(history, concentration={SPECIES: (50.,) * 65}, take={SPECIES: (0., .5, 0., 0.)})
+    quantities = history.fields["grilleFlow"]
+    carries = (.5, 0., .7, 0.)
+    smoke = (150, 200, 54, 32)
+    ports = [dict(cycle=CYCLES, port=i, id=g[0], cell=g[1], key=int(i == 1), open=1, q=q,
+                  giveAfter=smoke[i], takeCarryAfter=history.take[SPECIES][i], giveCarryAfter=carries[i])
+             for i, (g, q) in enumerate(zip(history.grilles, quantities, strict=True))]
+    nodes = [dict(cycle=CYCLES, node=i, cell=cell, layer=layer, key=-1 if i == 1 else int(i == 2),
+                  keyOwner=int(i in (0, 2)), chain=0 if i == 1 else -1, amountAfter=.5, concentrationAfter=50.)
+             for i, (cell, layer) in enumerate(history.nodes)]
+    chain = dict(cycle=CYCLES, chain=0, startKey=0, endKey=1, q=-.2)
+    ledger = "1:0:250:250:2|2323:AO_BlindSmoke:0.5|4829:AO_BlindSmoke:0.7"
+    return history, dict(ports=ports, nodes=nodes, chain=chain, ledger=ledger)
+
+
+def write_rows(path, schema, rows):
+    fields = schema.split(",")
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows({field: row.get(field, 0) for field in fields} for row in rows)
 
 
 class CoastCheckpointTests(unittest.TestCase):
@@ -164,6 +198,73 @@ class CoastCheckpointTests(unittest.TestCase):
             restored_save.write_bytes(b"different")
             with self.assertRaisesRegex(ValueError, "restored checkpoint bytes"):
                 audit()
+
+    def test_delivery_terminal_validates_ledger_history_and_saved_words(self):
+        history, delivery = smoke_history()
+        fans = {CYCLES - 1: dict(chainStandardFlow=-.21), CYCLES: dict(chainStandardFlow=-.2)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_rows(root / "b10-delivery-cycles.csv", DELIVERY_CYCLES, [dict(
+                cycle=CYCLES, syncTick=TICK, mapId=0, species=SPECIES, hadAmountRef=1)])
+            write_rows(root / "b10-delivery-ports.csv", PORT_ROWS, delivery["ports"])
+            write_rows(root / "b10-delivery-nodes.csv", NODES, delivery["nodes"])
+            write_rows(root / "b10-delivery-chains.csv", CHAINS,
+                       [dict(delivery["chain"], cycle=CYCLES - 1, q=-.21), delivery["chain"]])
+            terminal = verify_delivery_terminal(root, history, fans, delivery["ledger"])
+            self.assertEqual(terminal["balances"], {2323: .5, 4829: .7})
+            for changed, reason in ((replace(history, take={SPECIES: (0.,) * 4}), "take carries"),
+                                    (replace(history, concentration={SPECIES: (49.,) * 65}), "smoke concentrations")):
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    verify_delivery_terminal(root, changed, fans, delivery["ledger"])
+            for bad in (delivery["ledger"].replace("0.7", "0.8"), delivery["ledger"].replace("4829", "7323"),
+                        delivery["ledger"].replace(SPECIES, "AO_ToxGas"), EMPTY_LEDGER):
+                with self.subTest(ledger=bad), self.assertRaisesRegex(ValueError, "ledger"):
+                    verify_smoke_ledger(bad, history, terminal["balances"], "capture ledger")
+            prepared, saved = root / "prepared.rws", root / "saved.rws"
+            write_save(prepared, history)
+            packed = {p["cell"]: 0x123400 | p["giveAfter"] for p in delivery["ports"]}
+            write_save(saved, history, ledger=delivery["ledger"], packed_ports=packed)
+            self.assertEqual(verify_checkpoint_save(saved, prepared, "synthetic history text", history, TICK,
+                                                    delivery=terminal), packed)
+            paused = [dict(port=i, id=g[0], cell=g[1], packed=packed[g[1]]) for i, g in enumerate(history.grilles)]
+            self.assertEqual(verify_paused_grid(paused, history, packed), paused)
+            with self.assertRaisesRegex(ValueError, "paused reload packed port identity"):
+                verify_paused_grid([dict(paused[0], packed=paused[0]["packed"] ^ 0x100), *paused[1:]], history, packed)
+            write_save(saved, history, ledger=delivery["ledger"], packed_ports=packed | {PORTS["insideB"]: 0})
+            with self.assertRaisesRegex(ValueError, "saved smoke at all four original ports"):
+                verify_checkpoint_save(saved, prepared, "synthetic history text", history, TICK, delivery=terminal)
+
+    def test_resumed_mixer_checks_give_and_carry_once(self):
+        history, delivery = smoke_history()
+        dt = .2
+        takes, gives = (0, 2, 0, 0), (1, 0, 1, 0)
+        ports = []
+        for old, take, give in zip(delivery["ports"], takes, gives, strict=True):
+            volume = old["q"] * dt
+            before = old["giveAfter"]
+            take_before, give_before = old["takeCarryAfter"], old["giveCarryAfter"]
+            take_after = before * volume / 5 + take_before - take if volume > 0 else take_before
+            give_after = max(0., -volume) * 50 + give_before - give
+            ports.append(dict(port=old["port"], id=old["id"], cell=old["cell"], q=old["q"], before=before,
+                              after=before - take + give, takeBefore=take_before, giveBefore=give_before,
+                              takeAfter=take_after, giveAfter=give_after))
+        gas = [dict(port=i, portAbs=101325, chainQ=-.2, dt=dt, substeps=1) for i in range(4)]
+        nodes = [dict(node=n["node"], cell=n["cell"], layer=n["layer"], amount=.5, smoke=50.) for n in delivery["nodes"]]
+        self.assertEqual(verify_ports(ports, history, delivery=delivery), ports)
+        actual = verify_resumed_mixer(ports, gas, nodes, delivery, dict(dt=dt))
+        self.assertEqual(actual["actualTake"], list(takes))
+        self.assertEqual(actual["actualGive"], list(gives))
+        with self.assertRaisesRegex(ValueError, "pre-drain carry"):
+            verify_ports([dict(ports[0], giveBefore=.6), *ports[1:]], history, delivery=delivery)
+        with self.assertRaisesRegex(ValueError, "actual bridge give"):
+            verify_resumed_mixer([dict(ports[0], after=ports[0]["after"] + 1), *ports[1:]], gas, nodes,
+                                 delivery, dict(dt=dt))
+        with self.assertRaisesRegex(ValueError, "actual bridge take"):
+            verify_resumed_mixer([ports[0], dict(ports[1], takeAfter=0), *ports[2:]], gas, nodes, delivery, dict(dt=dt))
+        with self.assertRaisesRegex(ValueError, "node mixer concentration"):
+            verify_resumed_mixer(ports, gas, [dict(nodes[0], smoke=49.), *nodes[1:]], delivery, dict(dt=dt))
+        with self.assertRaisesRegex(ValueError, "queued gas settings"):
+            verify_resumed_mixer(ports, [dict(gas[0], chainQ=.2), *gas[1:]], nodes, delivery, dict(dt=dt))
 
 
 if __name__ == "__main__":

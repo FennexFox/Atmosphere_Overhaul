@@ -32,6 +32,8 @@ namespace AtmosphereOverhaul.RimWorld
             B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DOOR_SCHEDULE")=="0:0" &&
             B07bRequest("GRILLE_PORT")=="insideA" && B07bRequest("GRILLE_SCHEDULE")=="0:1" &&
             B07bRequest("DUCT_SCHEDULE")=="0:1";
+        private bool CoastDeliveryCapture => B07bRequest("B10_DELIVERY") == "CoastCheckpoint" &&
+            B07bRequest("B10_SAVE") == "Capture" && B07bRequest("B10_RESUME") == "";
         private bool CoastReplay
         {
             get
@@ -39,7 +41,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 return B07bRequest("B10_FRAME_CLOCK") == "Coast" && autoFixture?.IndependentLayout == true &&
                     B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule &&
-                    (B07bRequest("B10_DELIVERY") == "" || B07bRequest("B10_DELIVERY") == "CoastBridge") &&
+                    (B07bRequest("B10_DELIVERY") == "" || B07bRequest("B10_DELIVERY") == "CoastBridge" || CoastDeliveryCapture) &&
                     B07bRequest("FAN_SCHEDULE") == "0:0,8:100,40:0" && B07bRequest("VENT_SCHEDULE") == "0:0" &&
                     B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
                     B07bRequest("GRILLE_SCHEDULE") == "0:1,16:0,32:1" && B07bRequest("DUCT_SCHEDULE") == "0:1" &&
@@ -52,7 +54,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool HeldCoastReplay => CoastReplay && B07bRequest("B10_MIC_INTERVAL") == "1" &&
-            B07bRequest("B10_MAP_OWNER") == "EndpointFan" && B07bRequest("B10_SAVE") == "" &&
+            B07bRequest("B10_MAP_OWNER") == "EndpointFan" && (B07bRequest("B10_SAVE") == "" || CoastDeliveryCapture) &&
             B07bRequest("B10_SPEED") == "" && B07bRequest("B10_PAUSE") == "" &&
             B07bRequest("B10_MIC_TIMING") == "" && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectFan";
 

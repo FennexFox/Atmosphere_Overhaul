@@ -1,14 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0184 powered transfer verified**
+**2026-12-14 · Phase B open · B10-0185 independent branch checkpoint**
 
 ## Current decision
 
-**Can the paused independent branch preserve all four outstanding
-balances across a real save and first resumed drain?**
-[293](phase-b-dynamic-topology/293-b10-branch-delivery.md) measured
-nonzero payments. [266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md)
-only reloaded an empty ledger.
+**Can the stopped independent branch retain the exact pending balances across a real save and the next ordinary drain?**
+[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) combines the pending payments in 293 with the empty checkpoint control in 266.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +23,7 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Join the existing checkpoint and tracer evidence in isolation.
-   Check every port, node, history and first ordinary step. Require
-   exact paused identity before resuming. No adoption of clock or save policy.
+3. Spend only the 294 budget. Verify capture before restore and the resumed drain before the same-build vent. Preserve any cross-load clock gap.
 
 ## Gate snapshot
 

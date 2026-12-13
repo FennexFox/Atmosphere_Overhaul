@@ -110,9 +110,19 @@ namespace AtmosphereOverhaul.RimWorld
                 gate.Polls,gate.Held,gate.HoldTicks,gate.Rechecks);
         }
 
-        internal static bool RejectIntervalSave()
+        internal static bool RejectIntervalSave(string name)
         {
             var owner = regressionOwner;
+#if AO_B10_BOUNDED
+            // Both Harmony prefixes must permit this exact call, in either
+            // order. The checkpoint prefix still owns the single-use latch.
+            var terminal = terminalCheckpoint;
+            if (owner == null && terminal?.checkpointAttempt != null &&
+                terminal.checkpointStage != null && terminal.regressionRun == null &&
+                terminal.ordinaryCycleFailure == null && name == CheckpointName && terminal.BranchCaptureIntact() &&
+                Find.TickManager.Paused && Find.TickManager.TicksGame == terminal.checkpointTick)
+                return false;
+#endif
             // The prefix is installed only for this disposable process.
             // Keep the veto through terminal pause and client shutdown.
             if (owner?.regressionRun?.Gate == null) return true;
@@ -132,7 +142,7 @@ namespace AtmosphereOverhaul.RimWorld
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AO_REGRESSION_ROOT"));
 
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix() => !AtmosphereMapComponent.RejectIntervalSave();
+        private static bool Prefix(string __0) => !AtmosphereMapComponent.RejectIntervalSave(__0);
     }
 }
 #endif

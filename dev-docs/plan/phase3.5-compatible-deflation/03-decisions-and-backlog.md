@@ -174,6 +174,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [293](phase-b-dynamic-topology/293-b10-branch-delivery.md) checks actual accepted gas on the independent powered branch with the original isolated tracer intervention. No checkpoint or release.
 
+[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) combines the isolated nonempty independent branch with one paused checkpoint and first ordinary drain. No policy adoption.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

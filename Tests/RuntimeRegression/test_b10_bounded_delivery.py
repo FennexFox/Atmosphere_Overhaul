@@ -1,15 +1,17 @@
 import unittest
 from copy import deepcopy
+import json
 import math
 from pathlib import Path
 import tempfile
+from unittest.mock import patch
 
 from audit_b10_bounded_delivery import (
     CAP, COAST_FAN_NODE, COAST_PORT_IDS, COAST_PORTS, COAST_ROUNDS, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS,
     RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
     check_coast_graph, check_continuity, check_full_fan_owner, check_inflight_grille, check_retired_grille,
     check_retired_grille_scope, check_seed, check_split_graph, coast_port_readbacks, coast_saturation_payments,
-    check_split_transition, join_cycle, by_cycle, ordered, check_release, read_rows,
+    check_split_transition, join_cycle, by_cycle, main, ordered, check_release, read_rows,
 )
 
 
@@ -392,6 +394,39 @@ class BoundedDeliveryAudit(unittest.TestCase):
             root = Path(folder)
             with self.assertRaisesRegex(ValueError, "dedicated --coast"):
                 audit(root, coast=True, split=True)
+
+    def test_coast_checkpoint_requires_both_capture_markers_and_explicit_scope(self):
+        marker = dict(b10Delivery="CoastCheckpoint", b10Save="Capture")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            result = root / "result"
+            result.mkdir()
+            (result / "evidence.json").write_text('{"samples": []}', encoding="utf-8")
+            (root / "launcher.json").write_text(json.dumps(marker), encoding="utf-8")
+            for run in (dict(marker, b10Save="Restore"), dict(marker, b10Delivery="CoastBridge"), marker):
+                (result / "run.json").write_text(json.dumps(run), encoding="utf-8")
+                with self.subTest(run=run):
+                    with self.assertRaisesRegex(ValueError, "requires --coast"):
+                        audit(root, delivery_checkpoint=True)
+                    with self.assertRaisesRegex(ValueError, "exact launcher/run Capture markers"):
+                        audit(root, coast=True)
+                    if run != marker:
+                        with self.assertRaisesRegex(ValueError, "exact launcher/run Capture markers"):
+                            audit(root, coast=True, delivery_checkpoint=True)
+            with patch("inspect_b10_coast.inspect", side_effect=ValueError("coast validator called")) as inspect_coast:
+                with self.assertRaisesRegex(ValueError, "coast validator called"):
+                    audit(root, coast=True, delivery_checkpoint=True)
+                inspect_coast.assert_called_once_with(root, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+
+    def test_coast_checkpoint_cli_skips_r07_checkpoint_verification(self):
+        argv = ["audit_b10_bounded_delivery.py", "capture", "--coast", "--delivery-checkpoint"]
+        with (patch("sys.argv", argv), patch("builtins.print"),
+              patch("audit_b10_bounded_delivery.audit", return_value={}) as audit_call,
+              patch("audit_b10_bounded_delivery.checkpoint") as older_checkpoint):
+            main()
+        audit_call.assert_called_once_with(Path("capture"), split=False, inflight_grille=False, coast=True,
+                                           delivery_checkpoint=True)
+        older_checkpoint.assert_not_called()
 
     def test_inflight_edit_joins_old_sample_and_next_launch(self):
         cycles = [dict(cycle=i, launchTick=i*12, syncTick=i*12+9) for i in range(1, 41)]

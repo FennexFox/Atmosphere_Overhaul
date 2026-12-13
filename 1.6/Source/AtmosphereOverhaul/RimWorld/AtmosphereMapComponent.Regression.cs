@@ -516,7 +516,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("B10_SAVE")=="Capture" && B07bRequest("B10_RESUME")==""), "partial scope");
             B07bNeed(B07bRequest("B10_SAVE")=="" || (B07bRequest("B10_SAVE")=="Capture" &&
                 ((delivery=="R07Bridge" && B07bRequest("B10_FRAME_CLOCK")=="") ||
-                    (coast && poweredFan && IndependentCheckpoint))), "invalid checkpoint capture");
+                    (coast && poweredFan && IndependentCheckpoint && (delivery=="" || CoastDeliveryCapture)))), "invalid checkpoint capture");
 #else
             B07bNeed(B07bRequest("B10_SAVE")=="", "checkpoint trial unavailable");
 #endif
@@ -528,7 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="";
 #endif
             B07bNeed(delivery == "" || (delivery == "R08Bridge" && boundedSplit) ||
-                (delivery == "CoastBridge" && coast && HeldCoastReplay && poweredFan && !tracer) ||
+                ((delivery == "CoastBridge" || CoastDeliveryCapture) && coast && HeldCoastReplay && poweredFan && !tracer) ||
                 ((delivery == "R07Bridge" || delivery == "R07Release") && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
@@ -551,7 +551,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
             string mapOwner=B07bRequest("B10_MAP_OWNER");
             B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
-                (mapOwner=="EndpointFan" && coast && poweredFan && B07bRequest("B10_SAVE")=="") ||
+                (mapOwner=="EndpointFan" && coast && poweredFan && (B07bRequest("B10_SAVE")=="" || CoastDeliveryCapture)) ||
                 (mapOwner=="StoppedFan" && interiorMicVent && !independent && micTimingRequest=="1" &&
                     B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" && B07bRequest("B10_MIC_INTERVAL")=="1" &&
                     B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||

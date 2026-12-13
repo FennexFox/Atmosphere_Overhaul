@@ -20,6 +20,7 @@ from inspect_b10_immediate_r08 import SPLIT_X, SPLIT_Z, inspect as inspect_r08
 MODE = "R07Bridge"
 SPLIT_MODE = "R08Bridge"
 COAST_MODE = "CoastBridge"
+COAST_CHECKPOINT_MODE = "CoastCheckpoint"
 ROUNDS = range(1, 41)
 COAST_ROUNDS = range(1, 151)
 CAP = 255
@@ -507,8 +508,9 @@ def check_retired_grille(path, release, cycle, port):
     return row
 
 
-def audit(root, *, split=False, inflight_grille=False, coast=False):
+def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_checkpoint=False):
     result = root/"result"
+    need(not delivery_checkpoint or coast, "--delivery-checkpoint requires --coast")
     need(not (coast and (split or inflight_grille)), "CoastBridge requires a dedicated --coast audit")
     need(not (split and inflight_grille), "in-flight grille requires the non-split R07Bridge arm")
     inflight_path = result/"b10-inflight-grille.csv"
@@ -516,7 +518,12 @@ def audit(root, *, split=False, inflight_grille=False, coast=False):
     launch, run, trace = (obj(path) for path in
                           (root/"launcher.json", result/"run.json", result/"evidence.json"))
     mode = launch.get("b10Delivery")
-    modes = (COAST_MODE,) if coast else (SPLIT_MODE,) if split else (MODE, "R07Release")
+    coast_mode = COAST_CHECKPOINT_MODE if delivery_checkpoint else COAST_MODE
+    if delivery_checkpoint or mode == COAST_CHECKPOINT_MODE or run.get("b10Delivery") == COAST_CHECKPOINT_MODE:
+        need(delivery_checkpoint and all(receipt.get("b10Delivery") == COAST_CHECKPOINT_MODE
+                                         and receipt.get("b10Save") == "Capture" for receipt in (launch, run)),
+             "CoastCheckpoint requires --coast --delivery-checkpoint and exact launcher/run Capture markers")
+    modes = (coast_mode,) if coast else (SPLIT_MODE,) if split else (MODE, "R07Release")
     need(mode == run.get("b10Delivery") and mode in modes,
          "explicit CoastBridge --coast request" if coast or mode == COAST_MODE else
          "explicit R08Bridge split request" if split else "explicit R07Bridge request")
@@ -528,7 +535,10 @@ def audit(root, *, split=False, inflight_grille=False, coast=False):
     if coast:
         from inspect_b10_coast import inspect as inspect_coast
 
-        coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery=True)
+        if delivery_checkpoint:
+            coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+        else:
+            coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery=True)
     elif split:
         need(not any(row.get("b10Save") or row.get("b10Resume") for row in (launch, run)),
              "R08Bridge excludes checkpoint and resume")
@@ -626,7 +636,7 @@ def audit(root, *, split=False, inflight_grille=False, coast=False):
         report.update(mapOwner="FullFan", retiredGrille=check_retired_grille(retired_path, release_row, cycles[-1], prior_ports[1]))
     if coast:
         saturation_payments = coast_saturation_payments(records)
-        report.update(mapOwner="EndpointFan", deliveryMode=COAST_MODE, portCells=port_names,
+        report.update(mapOwner="EndpointFan", deliveryMode=mode, portCells=port_names,
                       numericalDisposition=coast_report["numericalDisposition"],
                       saturationRecovery="PASS_ORIGINAL_CELL_DURING_RUN" if saturation_payments else "UNVERIFIED",
                       postSaturationPayments=saturation_payments,
@@ -681,12 +691,14 @@ def main():
     parser.add_argument("--restore", type=Path)
     parser.add_argument("--split", action="store_true", help="Require the R08Bridge split/rejoin transport arm")
     parser.add_argument("--inflight-grille", action="store_true", help="Require both FullFan in-flight outside grille edits")
-    parser.add_argument("--coast", action="store_true", help="Audit the held EndpointFan CoastBridge trial")
+    parser.add_argument("--coast", action="store_true", help="Audit held EndpointFan tracer delivery")
+    parser.add_argument("--delivery-checkpoint", action="store_true", help="Require a CoastCheckpoint capture with --coast")
     args = parser.parse_args()
     need(not (args.split and args.restore), "R08Bridge excludes restore")
     need(not (args.coast and args.restore), "CoastBridge excludes restore")
-    report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille, coast=args.coast)
-    if args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture":
+    report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille, coast=args.coast,
+                   delivery_checkpoint=args.delivery_checkpoint)
+    if not args.delivery_checkpoint and (args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture"):
         checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)
     if args.output:
