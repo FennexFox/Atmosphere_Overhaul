@@ -84,3 +84,28 @@ from 190 and 0129, timeout 180 s. Same Record limits, four independent
 terminals, cold launch and stop conditions as B2. No floor, retry,
 reduced seed, special clock or permission to accept high starts outside
 this replay.
+
+## B v1 outcome
+
+7c5bf4e, MVID 49bb8be4-a0cf-482a-8685-ad758f4310d3, SHA-256
+73D40462DDA8AEC77AB58A8C6786C43D2F3DCA405E77B953B758B39C3339638E.
+Run 20261214_023605_836_281d6ab5d76a419fba44a9cb40827af3.
+Same --bounded inspector. Independent entry review plus a managed
+evaluator disagreement stopped before continuation with inputs intact.
+
+Raw 23.50424018 Q. The single detached factor took six Krylov steps,
+eight full products, seven grid solves and fourteen projection products.
+First store 19.274121 Pa / 1.51417497 Q. Maximum later raw 2.08748413 Q.
+100 bounded builds (269 rows, 2,981 nonzeros), 2,400 pairs, 700 windows,
+600 callbacks, epoch one, no MIC or floor. 400/400 port joins match,
+peak 1.513794 Q. Three exact rooms and the auxiliary group match.
+1/20/40/100 max errors .00015810 Pa / .000016316 Q and maximum joint
+projected residual 6.906e−7. Final room means −1.60647, −1.59385,
+−1.56916 Pa. 798 source ticks versus 600 represented, sync at 807,
+24/99 late gaps, worker median 86.02 ms, launch to sync P95 199.15 ms,
+59.06 TPS. As on B2, the clock includes selected snapshot overhead.
+
+Retain the changed-path passive numerical and synchronized-flow evidence
+for both pinned replays. The original ordinary rejection stands.
+No general seed exception, matched elapsed history, nonzero delivery,
+physical approval or playable cadence follows from these runs.

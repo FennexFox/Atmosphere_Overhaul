@@ -1,12 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0130 detached B v1**
+**2026-12-14 · Phase B open · B10-0130 passive R02 verified**
 
 ## Current decision
 
-**Does the B v1 first correction preserve the full passive trajectory?**
-[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) owns the isolated
-budget and B2 result. Independent entry review and managed checks passed.
+**Can an isolated bounded map select and own each ordinary cycle without a regression decision?**
+[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) passed B2 and B
+including 700 port joins. Only the latter used a regression-only
+entry projection. Ordinary admission must remain WorkingOnly.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -24,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the 0130 three-room arm once. Require the original raw
-   rejection, one isolated Immediate projection, 24 bounded pairs,
-   exact membership and all four independent references. Stop on fault.
+3. Trace the pre-source selector, ownership and containment from
+   registry through synchronization. Check inactive and excluded
+   layouts before a trace-free isolated trial. No new launches on 259.
 
 ## Gate snapshot
 
