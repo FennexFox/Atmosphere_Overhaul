@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0125 settled delivery**
+**2026-12-14 · Phase B open · B10-0125 paused reload verified**
 
 ## Current decision
 
-**Can a real isolated save preserve a saturated receiver's unpaid debt?**
-[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) owns the
-bounded test. The [253 source audit](phase-b-dynamic-topology/253-b10-powered-recovery.md)
-located most sealed bathroom cooling before the RHS. [254](phase-b-dynamic-topology/254-b10-current-vent.md)
-still missed deadlines.
+**What does preserving represented time cost at faster speeds?**
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) covers Normal.
+[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) verified a
+paused original-cell payment across a real load before graph rebuild.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Verify the paused 40-drain capture before a zero-step reload. Stop
-   on the first mismatch. Preserve 0097/0098, legacy loads and the
-   distinction between a disposable prototype and adoption.
+3. Compare the same ordinary and held frame observations on the stopped
+   B v4 vent case. Keep exact launch identity and per-speed controls.
+   No production holds, speed policy or checkpoint adoption.
 
 ## Gate snapshot
 
@@ -58,8 +57,9 @@ boundaries, not a sequence of tasks. See the [design](00-master-plan.md),
   partial-interval persistence require a demonstrated dependency. Keep 0097
   [reset accounting](phase-b-dynamic-topology/227-b10-reset-accounting.md)
   and 0098 [original-cell gas obligations](phase-b-dynamic-topology/228-b10-delivery-save.md).
-  Detached save checks leave the live grid, spin/take state, pause and reload
-  unresolved. A live hold would need safe pre-tick ownership, producer-free
+  The [paused checkpoint](phase-b-dynamic-topology/255-b10-paused-delivery.md)
+  covers one restored receiver. Spin, take requests, graph rebuild,
+  in-flight saves and resumed service remain unresolved. A live hold would need safe pre-tick ownership, producer-free
   collection and all-map save success before exit. See upstream
   [#8](https://github.com/h7lu/Atmosphere_Overhaul/issues/8) and [#9](https://github.com/h7lu/Atmosphere_Overhaul/issues/9).
 
