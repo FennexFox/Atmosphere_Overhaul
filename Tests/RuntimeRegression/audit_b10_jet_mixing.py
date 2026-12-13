@@ -21,6 +21,10 @@ def f32(value):
 
 
 def rows(archive, name):
+    if isinstance(archive, Path):
+        with (archive / f"{name}.csv").open(encoding="utf-8-sig") as member:
+            yield from csv.DictReader(member)
+        return
     with archive.open(f"native/result/{name}.csv") as member:
         yield from csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig"))
 

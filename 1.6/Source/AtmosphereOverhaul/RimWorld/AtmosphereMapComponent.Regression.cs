@@ -217,7 +217,10 @@ namespace AtmosphereOverhaul.RimWorld
             for (int z = center.z - 1; z <= center.z + 1; z++)
                 for (int x = 1; x <= center.x - 2; x++) exhaust.Add(z * engine.Width + x);
             B07bNeed(room.Length == 35 && exhaust.Count == 210, "Jet stage support");
-            b07bAuditRegions = new[] { room, exhaust.ToArray() };
+            // The outdoor grille supplies the incoming duct temperature independently of the Jet exhaust.
+            int outside = FixtureIndex(autoFixture.Outside);
+            B07bNeed(outside == 2585, "Jet exterior grille identity");
+            b07bAuditRegions = new[] { room, exhaust.ToArray(), new[] { outside } };
             b07bPacingDirectory = directory;
             File.WriteAllText(Path.Combine(directory, "b10-jet-source-stages.csv"),
                 "cycle,launchTick,stage,region,cell,mask,divergence,pendingThermal,thermalStep,tempC,vapor,gaugePa,aux0,aux1,aux2,vx,vz\n");
@@ -287,7 +290,8 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bAuditFinite(t); B07bAuditFinite(m); B07bAuditFinite(p);
                     rows.AppendFormat(CultureInfo.InvariantCulture,
                         "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13:R},{14:R}",
-                        b07bSynced + 1, b07bLaunchTick, stage, b10JetStageCycle && r == 1 ? "exhaustPath" : B07bAuditRegionNames[r], i,
+                        b07bSynced + 1, b07bLaunchTick, stage, b10JetStageCycle && r == 1 ? "exhaustPath" :
+                            b10JetStageCycle && r == 2 ? "exteriorGrille" : B07bAuditRegionNames[r], i,
                         mask, d, v, h, t, m, p, a, b, aux2);
                     if (b10JetStageCycle)
                     {
