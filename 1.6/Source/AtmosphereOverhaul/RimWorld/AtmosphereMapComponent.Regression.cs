@@ -1070,6 +1070,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal object DiagnosticIdentity;
             internal LocalAtmosphereEngine.RegressionSolveTrace LegacyTrace;
             internal List<string> LegacySamples;
+            internal readonly List<(string Path, LocalAtmosphereEngine.TerminalFields Fields, string Tail)> References =
+                new List<(string, LocalAtmosphereEngine.TerminalFields, string)>();
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
@@ -1535,8 +1537,14 @@ namespace AtmosphereOverhaul.RimWorld
                     ? trace.SelectFanReference(cycle)
                     : cycle==1 || cycle==20 || cycle==40 || (trace.R02Rooms>0 && cycle==100);
                 if(selected!=(trace.DirectReferenceRows!=null))throw new InvalidOperationException("Direct reference selection mismatch.");
-                if(selected) System.IO.File.WriteAllText(System.IO.Path.Combine(r.Directory,
-                    "b10-direct-terminal-"+cycle.ToString("D4",CultureInfo.InvariantCulture)+".json"),trace.DirectReferenceRows);
+                if (selected)
+                {
+                    string pathName = Path.Combine(r.Directory,
+                        "b10-direct-terminal-"+cycle.ToString("D4",CultureInfo.InvariantCulture)+".json");
+                    if (trace.DeferredFields == null) File.WriteAllText(pathName, trace.DirectReferenceRows);
+                    else r.References.Add((pathName, trace.DeferredFields, trace.DirectReferenceRows));
+                }
+                trace.DeferredFields = null;
                 trace.DirectReferenceRows=null;
             }
             if(trace.StagedNoCoarse && trace.StagedCompleted!=cycle)
@@ -1811,6 +1819,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (e4Timing != null)
                     File.WriteAllText(Path.Combine(r.Directory, "e4-timing.json"), e4Timing, Encoding.UTF8);
                 WriteRegressionProgress(r, completed ? "exporting" : "aborting");
+                foreach (var reference in r.References)
+                    File.WriteAllText(reference.Path, reference.Fields.Render(reference.Tail));
+                r.References.Clear();
                 if (failure != null)
                 {
                     // Preserve the cause even if a game log is outside the isolated

@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0208 ordinary attribution**
+**2026-12-14 · Phase B open · B10-0209 deferred references**
 
 ## Current decision
 
-**What explains the independent disjoint excursion without a hold?**
-[308](phase-b-dynamic-topology/308-b10-ordinary-disjoint.md) stops
-the snapshot reuse experiment and adds missing ordinary room attribution.
-The [292](phase-b-dynamic-topology/292-b10-independent-forcing.md)
-held result does not cover that history.
+**Can ordinary service and full reference evidence coexist?**
+[309](phase-b-dynamic-topology/309-b10-deferred-reference.md) moves
+large reference formatting out of active work. [308](phase-b-dynamic-topology/308-b10-ordinary-disjoint.md)
+attributes the ordinary disjoint shift to thermal forcing.
 [307](phase-b-dynamic-topology/307-b10-sustained-observers.md) found
 three later misses (32, 52 and 65) in 350 FanLong workers with observer
 writes removed. [305](phase-b-dynamic-topology/305-b10-ordinary-observers.md)
@@ -37,8 +36,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the one ordinary v5 source audit from 308. Stop on incomplete
-   cell joins or reference error. No timing credit from diagnostic writes.
+3. Run the bounded pair in 309. Validate all 23 terminal exports and
+   stop on any missing reference, command, ownership or safety receipt.
 
 ## Gate snapshot
 
@@ -77,7 +76,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-0194–0196 and 0198–0200 and 0202–0203 and 0205–0206 launch budgets spent. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0208 spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

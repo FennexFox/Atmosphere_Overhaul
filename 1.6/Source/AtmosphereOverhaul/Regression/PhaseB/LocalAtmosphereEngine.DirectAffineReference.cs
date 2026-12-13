@@ -22,6 +22,31 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // Only compact strings and private field copies cross the synchronization
+        // boundary. Reassemble in the original order with the same formatter.
+        internal sealed class TerminalFields
+        {
+            private readonly System.Collections.Generic.List<(string Prefix, string Name, float[] Values)> parts =
+                new System.Collections.Generic.List<(string, string, float[])>(9);
+
+            internal void Capture(StringBuilder b, string name, float[] values)
+            {
+                parts.Add((b.ToString(), name, (float[])values.Clone()));
+                b.Clear();
+            }
+
+            internal string Render(string tail)
+            {
+                var b = new StringBuilder();
+                foreach (var part in parts)
+                {
+                    b.Append(part.Prefix);
+                    B04FieldArray(b, part.Name, part.Values);
+                }
+                return b.Append(tail).ToString();
+            }
+        }
+
         // Regression-only observation, never a dispatch authority. A selected
         // snapshot is consumed by the main thread only after synchronization.
         private Action<long,DuctPreparationIdentity.Response,CoupledCoarseSystem,RestrictedAtmosphericSupport.Decision[],AffineDynamicSolve.Result,double[]>
@@ -30,6 +55,7 @@ namespace AtmosphereOverhaul.Simulation
             if(trace==null || !trace.DirectReference || trace.SpeedStart != 0)return null;
             int ordinal=trace.Completed+1;
             trace.DirectReferenceRows=null; trace.DirectReferenceError=null;
+            trace.DeferredFields=null;
             bool selected=dispatch.FanCandidate
                 ? trace.SelectFanReference(ordinal)
                 : ordinal==1 || ordinal==20 || ordinal==40 || (trace.R02Rooms>0 && ordinal==100);
@@ -43,14 +69,20 @@ namespace AtmosphereOverhaul.Simulation
                     B04Number(b,"paPerUnit",response.PaPerUnit); B04Number(b,"fPerQ",response.FPerQ);
                     B04IntArray(b,"portCells",response.PortCells); B04IntArray(b,"order",response.Order);
                     if(trace.ImmediateFan) B04IntArray(b,"components",response.Components);
-                    if(trace.ImmediatePoweredFan) B04FieldArray(b,"omega",a.Omega);
+                    var fields=trace.Coast || trace.StagedFan ? new TerminalFields() : null;
+                    void Field(string name, float[] values)
+                    {
+                        if(fields==null) B04FieldArray(b,name,values);
+                        else fields.Capture(b,name,values);
+                    }
+                    if(trace.ImmediatePoweredFan) Field("omega",a.Omega);
                     B04IntArray(b,"counts",response.Counts); B04IntArray(b,"starts",response.Starts); B04IntArray(b,"offsets",response.Offsets);
                     B04Vector(b,"open",response.Open.Length,i=>response.Open[i]?1:0);
                     B04DoubleArray(b,"packedY",response.Y); B04DoubleArray(b,"f0",response.F0);
                     B04DoubleArray(b,"exactFlow",exact); B04DoubleArray(b,"recordedFlow",Ducts.FRecorded);
-                    B04FieldArray(b,"pressure",a.Pressure); B04FieldArray(b,"mask",a.Mask);
-                    B04FieldArray(b,"x",a.X); B04FieldArray(b,"z",a.Z); B04FieldArray(b,"alpha",a.Alpha);
-                    B04FieldArray(b,"beta",a.Beta); B04FieldArray(b,"pn",a.Pn); B04FieldArray(b,"rhs",a.Rhs);
+                    Field("pressure",a.Pressure); Field("mask",a.Mask);
+                    Field("x",a.X); Field("z",a.Z); Field("alpha",a.Alpha);
+                    Field("beta",a.Beta); Field("pn",a.Pn); Field("rhs",a.Rhs);
                     b.Append(",\"coarseGroups\":[");
                     if(a.CoarseGroups!=null)for(int g=0;g<a.CoarseGroups.Length;g++)
                     {
@@ -122,6 +154,7 @@ namespace AtmosphereOverhaul.Simulation
                         b.Append(']');
                     }
                     trace.DirectReferenceRows=b.Append('}').ToString();
+                    trace.DeferredFields=fields;
                 }
                 catch(Exception ex) { trace.DirectReferenceError=ex.ToString(); }
             };

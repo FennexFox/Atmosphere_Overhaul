@@ -240,6 +240,7 @@ namespace AtmosphereOverhaul.Simulation
             internal string ImmediateFault;
             internal string ImmediateRestoration;
 #endif
+            internal TerminalFields DeferredFields;
             internal string DirectReferenceRows;
             internal string DirectReferenceError;
         }
