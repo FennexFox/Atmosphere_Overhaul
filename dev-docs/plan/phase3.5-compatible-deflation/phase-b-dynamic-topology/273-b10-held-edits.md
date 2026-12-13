@@ -68,3 +68,43 @@ cannot provide a matched pair or test the corrected observer.
 Use inspect_b10_coast.py and audit_b10_coast_sources.py with ROOT
 --map-owner --interval-gate, and audit_b10_elapsed_vent.py ROOT
 --interval-gate. Supply --output REPORT to the two trajectory tools.
+
+## Corrected paired results
+
+Both clients spent. Release d479174, MVID b9060b61-3f3f-46b5-a4a1-f68c2bdce15f,
+SHA256 B39BDB1050A617E3BCF8E523A67D348614BC04497888C6897B67DFA219BD8CC0.
+The same experimental veto kept the six-tick launch calendar. Neither
+run had a settled recheck, and neither edit deadline required a veto.
+Retrial at those exact deadlines has detached coverage only.
+
+| Normal | Independent v5 | B v4 |
+| --- | ---: | ---: |
+| Updates / sweeps | 150 / 3600 | 40 / 960 |
+| Source / represented ticks | 900 / 900 | 240 / 240 |
+| Held deadlines / vetoes | 27 / 142 | 13 / 58 |
+| Sum / longest hold ms | 2840 / 494 | 965 / 392 |
+| P95 sync gap / prior age ticks | 7 / 12 | 7 / 12 |
+| TPS | 50.51 | 48.41 |
+| Main work P95 / max ms | 8.62 / 164.72 | 8.59 / 27.67 |
+| Frames over 100 ms / total | 2 / 4080 | 0 / 1152 |
+| Worker median after five ms / MB | 78.41 / 27.28 | 86.85 / 27.06 |
+| Sampled heap after five GB | 1.65–3.24 | 1.69–3.37 |
+
+- 20261214_044117_221_4c5fee4b51ab453e9e10c94c209f1a51. EndpointFan throughout,
+  all 600 port joins, 13 selected references, worst .002505 Pa and
+  .00001992 Q. Exact stop 132. Peak 1.81525 Q, .06867 m/s, range
+  18.651–21.149 °C. The damage event file is byte-identical to 267.
+  All 899 tracked ticks retain 188 buildings, 42,980 HP and 271 roofs.
+  Keep 662.068 Pa diagnostic. Bathroom mean change −548.826 Pa from
+  thermal −562.185, wall +27.129, negligible velocity, estimated
+  diagonal −13.774 and +.00362 Pa remainder.
+- 20261214_044306_690_9686c06f703f4fbda26fa67f3905641c. StoppedFan throughout.
+  Edits 66/186, published 72/192. Twenty negative insideB flows,
+  −.33164 to −.02267 Q. B cells during opening −5.451 to +4.344 Pa,
+  min 20.606 °C. Whole run 1.492 Q, .07565 m/s, 20.133–21.145 °C,
+  no HP, door or roof changes. Original short screen passed.
+
+The cost is material. No sustained performance, real power loss,
+general save, wall-clock parity or released clock claim. New Legacy
+pairing is absent. Keep 251 as the historical matched comparison.
+Deadline service is still a prototype pending owner choice.

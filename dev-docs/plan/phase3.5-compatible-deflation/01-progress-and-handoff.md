@@ -1,13 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0158 corrected bootstrap**
+**2026-12-14 · Phase B open · B10-0159 paired service measured**
 
 ## Current decision
 
-**Can both edited layouts keep every deadline on the corrected build?**
-[273](phase-b-dynamic-topology/273-b10-held-edits.md) first saw B v4
-service all 40 updates at 43.07 TPS. Independent v5 rejected the
-clock flag before launch. The first batch is closed.
+**Does the changed operator reach accepted transport?** The held
+[273](phase-b-dynamic-topology/273-b10-held-edits.md) pair kept all
+slots, but measured speed was 48–51 TPS in these short Normal runs.
+[237](phase-b-dynamic-topology/237-b10-bounded-interior.md) changed
+the actual operator six times and intentionally stopped at Record.
+Completed ordinary controls have not exposed those changes.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +27,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use 273's corrected batch, independent coast first. Recheck B v4
-   only for a matched DLL after success. Stop on any discrepancy.
-   Timing and save adoption remain reserved.
+3. Check 237 against 0009 and the original one-cycle transport envelope.
+   Continue only the exact verified projection in isolation. Preserve
+   old stops and failed controls. No timing or save adoption.
 
 ## Gate snapshot
 
