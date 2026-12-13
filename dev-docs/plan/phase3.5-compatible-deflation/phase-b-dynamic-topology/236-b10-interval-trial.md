@@ -42,3 +42,45 @@ off, vent open on launches 11–30, zero warmup, 40 × 24 sweeps, 240 callbacks,
 incomplete evidence or failed physical or numerical screen. No retry.
 Record held time, map-update spacing, service and actual game throughput.
 Do not treat this as general pause, edit, save or performance acceptance.
+
+## Result — alignment restored, cost remains
+
+f862848, RW1.7.5028 rev893, SDK 10.0.404, five warnings and zero errors.
+MVID 8fa00ec4-97f0-4836-9b29-79744da189a7, SHA256
+315599276917260ED93366EBAA61B93C56131CEAAFB2652D69AF1FE59D8BE589.
+Same 235 exclusions. The 28 managed groups and 1056 Python tests (two
+skips) passed. Runs under the same isolated root as 234:
+
+- Full `20261213_233028_643_fcce3a545ffc465bbe0acc85758b040d`
+- Timing `20261213_233126_242_9edcbee2558943918fc5ed8fbb6e3cf3`
+
+Both launched at 6,12,…,240 and drained by 246. 240 source ticks, 40
+pressure steps of .2, 40 ordinary collections and 160 synchronized port
+joins in each. All 39 subsequent gaps six ticks. No held recheck after
+settlement. No debt left between launches. Retain the distinction between
+source interval and actual accepted quantity. Both passed B06 physical
+screens. The full arm passed six reference and group checks. Timing has
+no terminal credit. Opening vent speed 5.812 m/s fell to .016 by 30.
+No adjacent open-phase sign changes in either history. Peak B grille
+magnitude .332 Q while open, room wind .076 m/s, sampled temperature
+20.133 to 21.145 °C. Port histories first differed at cycle 13. Peak
+between-arm terminal differences .001939 Pa and .00003323 Q. Do not
+assume identical forcing or deterministic trajectory.
+
+| Normal | Full | Timing |
+| --- | ---: | ---: |
+| Held deadlines / veto attempts | 22 / 92 | 22 / 70 |
+| Total veto to first settlement, ms | 1531.68 | 1163.63 |
+| MIC steps, zero caps | 37,187 | 37,212 |
+| Elapsed seconds / TPS / synchronized Hz | 5.542 / 43.30 / 7.22 | 5.155 / 46.56 / 7.76 |
+| TPS between launches 11 and 40 | 53.00 | 54.88 |
+| Map update interval P95 / peak ms | 6.83 / 53.18 | 8.10 / 33.62 |
+
+The timing arm spent about .75 s held on the first three deadlines alone.
+The diagnostic map update gap is not a full game frame CPU measurement
+or a paired Legacy comparison. Short-run progress is costly. No held
+local collector or producer runs from this prefix. Weather simulation,
+actual edits, multiple maps, paused input, save safety and high speeds
+are **not** certified. Do not adopt this clock. Evaluate reducing the
+24 repeated local solves while preserving the current guards and using
+[233](233-b10-local-comparison.md)'s controls to bound fill before work.

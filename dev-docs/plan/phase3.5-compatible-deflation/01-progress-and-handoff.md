@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0106 isolated clock proof**
+**2026-12-13 · Phase B open · B10-0106 exact intervals at a cost**
 
 ## Current decision
 
-**Can waiting only at the next due tick recover represented time safely?**
-[236](phase-b-dynamic-topology/236-b10-interval-trial.md) bounds an isolated
-prototype justified by [235](phase-b-dynamic-topology/235-b10-interior-cost.md).
-Adoption is reserved to the owner.
+**Can small local systems use the measured faster direct factor safely?**
+[236](phase-b-dynamic-topology/236-b10-interval-trial.md) aligned all 40
+cycles, but Normal timing cost 1.16 s of holds and 46.56 TPS. Keep this
+clock experimental. No policy adoption.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -25,9 +25,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline checks passed. Run the bounded [236](phase-b-dynamic-topology/236-b10-interval-trial.md)
-   comparison. Require successful collection at or before the deadline and
-   assess actual TPS and frame costs. Keep 0097 and 0098 and the
+3. Offline only, bound the direct factor's fill and work before choosing
+   it for small interiors. Keep MIC on larger domains, no retry or change
+   of method after a solve starts. Stop for any stored guard or coverage
+   loss. Use the same controls as 234 and 235 including the connected roof
+   and strong boundary, with real build and per-window costs. Preserve the
    [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
 
 ## Gate snapshot
