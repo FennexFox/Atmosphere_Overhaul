@@ -66,7 +66,13 @@ namespace AtmosphereOverhaul.RimWorld
                     && !gasManager.HasPendingDuctGas && !ductNetwork.Prepared && engine.ObstacleMask[cell] > 0
                     && ductNetwork.Grilles[1].Port == cell, "release ownership or eligibility");
                 boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
-                string result = gasManager.ReleaseBoundedBridge(boundedDeliveryLedger, cell, BoundedDelivery.Species);
+                string result;
+#if AO_B10_INTERVAL
+                if (boundedMapGraph!=null)
+                    result=ReleaseRemovedReceiver(directory,cell);
+                else
+#endif
+                    result=gasManager.ReleaseBoundedBridge(boundedDeliveryLedger, cell, BoundedDelivery.Species);
                 File.WriteAllText(Path.Combine(directory, "b10-delivery-release.csv"),
                     "cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,paid,remaining,second,graphGives,pending\n"
                     + string.Format(Inv, "40,{0},{1},{2},{3},{4}\n", Find.TickManager.TicksGame, map.uniqueID,
@@ -74,6 +80,59 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+#if AO_B10_INTERVAL
+        // Terminal intervention only. Leave the old graph frozen for its
+        // surviving nodes and requests. No new graph or solve is admitted.
+        private string ReleaseRemovedReceiver(string directory,int cell)
+        {
+            var net=boundedMapGraph;
+            var receiver=ductGrilleComps[1];
+            int tick=Find.TickManager.TicksGame;
+            int id=net.Grilles[1].Id;
+            int registered=ductGrilles.Count;
+            B07bNeed(registered==4 && ductGrilles.Contains(receiver) && net==ductNetwork &&
+                BoundedReceiversIntact() && boundedDuctCycle==null && !boundedLaunchActive &&
+                net.BoundedOwnsTransport && ordinaryCycleFailure==null && !masksDirty &&
+                regressionRun.IssuedMapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
+                B07bRequest("B10_MAP_OWNER")=="FullFan" && Find.CurrentMap==map &&
+                Find.Maps.Count==1 && receiver.parent.thingIDNumber==id &&
+                net.GasGiveCarry[BoundedDelivery.Species][1]>=1 && (map.gasGrid.GetDirect(cell)&255u)==255u,
+                "removed receiver preflight");
+            B07bNeed(net.GasGiveCarry.All(pair => pair.Value.Length == registered &&
+                (pair.Key == BoundedDelivery.Species
+                    ? pair.Value.Where((_, i) => i != 1).All(v => v >= 0 && v < 1)
+                    : pair.Value.All(v => v == 0))), "additional payable receiver");
+            EnterTerminalCheckpoint();
+            Find.TickManager.Pause();
+            double take=net.GasTakeCarry[BoundedDelivery.Species][1];
+            B07bNeed(Find.TickManager.Paused && boundedDeliveryLedger.Collect(map.uniqueID,net,true),
+                "original-cell handoff");
+            receiver.parent.DeSpawn();
+            B07bNeed(!receiver.parent.Spawned && ductTopologyDirty && ductGrilles.Count==registered-1 &&
+                !ductGrilles.Contains(receiver) && ductGrilleComps.All(g=>g==receiver || ductGrilles.Contains(g)) &&
+                simulationTask==null && patchSimulationTask==null && gasManager.B07bPendingTask==null &&
+                !gasManager.HasPendingDuctGas && gasManager.Ducts==net && ductNetwork==net,
+                "removed receiver registration");
+            net.RetireBoundedReceiver(id,cell,true);
+            gasManager.Ducts=null;
+            if (masksDirty) RefreshCachedMapDataUnsafe();
+            B07bNeed(!masksDirty && engine.ObstacleMask[cell]>0 && net.BoundedTransportRetired &&
+                map.uniqueID==boundedMapId && ReferenceEquals(map.gasGrid,boundedGasGrid),
+                "old receiver eligibility");
+            string result=gasManager.ReleaseBoundedBridge(boundedDeliveryLedger,cell,BoundedDelivery.Species,
+                true,engine.ObstacleMask);
+            var parts=result.Split(',');
+            B07bNeed(parts.Length==10 && Find.TickManager.Paused && tick==Find.TickManager.TicksGame &&
+                net.GasTakeCarry[BoundedDelivery.Species][1]==take && !net.BoundedOwnsTransport &&
+                net.GasGiveCarry.Count==0 && gasManager.Ducts==null && !receiver.parent.Spawned,
+                "retired receiver payment");
+            File.WriteAllText(Path.Combine(directory,"b10-retired-grille.csv"),
+                "cycle,syncTick,mapId,grilleId,cell,registeredBefore,registeredAfter,spawnedAfter,retired,graphAttached,oldGives,oldTake,paid,remaining,repeat\n"+
+                string.Format(Inv,"40,{0},{1},{2},{3},{4},{5},0,1,0,0,{6:R},{7},{8},{9}\n",
+                    tick,map.uniqueID,id,cell,registered,ductGrilles.Count,take,parts[5],parts[6],parts[7]),Encoding.UTF8);
+            return result;
+        }
+#endif
         private void B10ClearDelivery() { b10Delivery = null; }
 
         internal static BoundedDelivery B10DeliveryOwner(AtmosphereGasManager manager)

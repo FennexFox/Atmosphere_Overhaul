@@ -24,6 +24,13 @@ namespace AtmosphereOverhaul.Simulation
         internal double Due(int cell,string species) =>
             owed.TryGetValue((cell,species),out var amount) ? amount : 0;
 
+        internal (int cell,string species)[] PendingCells(int owner,int width,int height)
+        {
+            if(failed || paying || owner!=map || width!=this.width || height!=this.height)
+                throw new InvalidOperationException("Unsettled or mismatched delivery owner.");
+            return owed.Keys.ToArray();
+        }
+
         bool Valid(int cell,string species,double amount) =>
             (uint)cell<(uint)(width*height) && !string.IsNullOrWhiteSpace(species) &&
             species.IndexOfAny(new[]{'|',':','\r','\n'})<0 && double.IsFinite(amount) && amount>0;

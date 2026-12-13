@@ -368,8 +368,8 @@ $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '
 $boundedMapDoor = $B10BoundedPowered -and $b10ImmediateBv4PoweredR05Request -and $Fixture -ceq 'B'
 if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapDoor -or $B10BoundedR10 -or $stoppedFanMapInterval -or
     ($B10BoundedCoast -and -not $B10SaveCoast) -or
-    ($B10Delivery -and -not $B10DeliveryRelease -and -not $B10SaveDelivery)))) {
-    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R07Bridge, or elapsed VentCycle interval replay without a checkpoint.'
+    ($B10Delivery -and -not $B10SaveDelivery)))) {
+    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R07Bridge, R07Release, or elapsed VentCycle interval replay without a checkpoint.'
 }
 if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {

@@ -551,7 +551,11 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
                 (mapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
-                    (delivery=="R07Bridge" || (delivery=="" && poweredDoor && poweredFan && boundedPower &&
+                    (delivery=="R07Bridge" ||
+#if AO_B10_INTERVAL
+                    delivery=="R07Release" ||
+#endif
+                    (delivery=="" && poweredDoor && poweredFan && boundedPower &&
                      autoFixture.Name=="B" && !independent && !tracer && B07bRequest("B10_FRAME_CLOCK")=="" &&
                      B07bRequest("B10_MIC_INTERVAL")=="" && B07bRequest("B10_PAUSE")==""))),
                 "unsupported bounded map request");

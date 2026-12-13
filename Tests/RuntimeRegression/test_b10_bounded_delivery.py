@@ -5,8 +5,9 @@ from pathlib import Path
 import tempfile
 
 from audit_b10_bounded_delivery import (
-    CAP, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
-    check_continuity, check_inflight_grille, check_inflight_owner, check_seed, check_split_graph,
+    CAP, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS, RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
+    check_continuity, check_full_fan_owner, check_inflight_grille, check_retired_grille, check_retired_grille_scope,
+    check_seed, check_split_graph,
     check_split_transition, join_cycle, by_cycle, ordered, check_release, read_rows,
 )
 
@@ -152,6 +153,50 @@ class BoundedDeliveryAudit(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_release(dict(row, freed=250), cycle, port)
 
+    def test_retired_grille_joins_hardware_and_original_cell_payment(self):
+        cycle = dict(cycle=40, syncTick=430, mapId=0)
+        port = dict(cell=2355, id=100, takeCarryAfter=.125)
+        release = dict(paid=5, remaining=.75, second=0)
+        fields = [40, 430, 0, 100, 2355, 4, 3, 0, 1, 0, 0, .125, 5, .75, 0]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "b10-retired-grille.csv"
+
+            def write(values):
+                path.write_text(RETIRED_GRILLE + "\n" + ",".join(map(str, values)) + "\n", encoding="utf-8-sig")
+
+            write(fields)
+            seen = check_retired_grille(path, release, cycle, port)
+            self.assertEqual((seen["paid"], seen["oldTake"]), (5, .125))
+            for index, wrong, problem in ((1, 429, "retirement identity"), (3, 101, "retirement identity"),
+                                          (6, 4, "retired from"), (7, 1, "retired from"), (9, 1, "retired from"),
+                                          (10, .05, "owns no gives"), (11, 0, "take request"),
+                                          (12, 4, "original-cell payment"), (13, 0, "original-cell payment"),
+                                          (14, 1, "original-cell payment")):
+                bad = fields.copy()
+                bad[index] = wrong
+                write(bad)
+                with self.subTest(index=index), self.assertRaisesRegex(ValueError, problem):
+                    check_retired_grille(path, release, cycle, port)
+
+    def test_retired_grille_receipt_scope_preserves_historical_release(self):
+        owner = {"b10MapOwner": "FullFan"}
+        samples = [{"mapOwner": "FullFan"} for _ in range(40)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "b10-retired-grille.csv"
+            self.assertFalse(check_retired_grille_scope(path, "R07Release", {}, {}, [{}] * 40))
+            self.assertFalse(check_retired_grille_scope(path, "R07Bridge", owner, owner, samples))
+            with self.assertRaisesRegex(ValueError, "receipt is required"):
+                check_retired_grille_scope(path, "R07Release", owner, owner, samples)
+            path.touch()
+            self.assertTrue(check_retired_grille_scope(path, "R07Release", owner, owner, samples))
+            with self.assertRaisesRegex(ValueError, "receipt is required"):
+                check_retired_grille_scope(path, "R07Release", {}, {}, [{}] * 40)
+            with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
+                check_retired_grille_scope(path, "R07Release", owner, {}, samples)
+            samples[-1] = {"mapOwner": "OpenFan"}
+            with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
+                check_retired_grille_scope(path, "R07Release", owner, owner, samples)
+
     def test_rejects_missing_drain_or_duplicate_port(self):
         rows = [dict(cycle=cycle, port=port) for cycle in range(1, 41) for port in range(4)]
         samples = by_cycle(rows)
@@ -292,13 +337,13 @@ class BoundedDeliveryAudit(unittest.TestCase):
     def test_inflight_receipt_and_fullfan_scope_are_explicit(self):
         owner = {"b10MapOwner": "FullFan"}
         samples = [{"mapOwner": "FullFan"} for _ in range(40)]
-        check_inflight_owner(owner, owner, samples)
+        check_full_fan_owner(owner, owner, samples, scope="in-flight grille")
         for launch, run, work in (({}, owner, samples), (owner, {}, samples), (owner, owner, samples[:-1])):
             with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
-                check_inflight_owner(launch, run, work)
+                check_full_fan_owner(launch, run, work, scope="in-flight grille")
         samples[9] = {"mapOwner": "OpenFan"}
         with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
-            check_inflight_owner(owner, owner, samples)
+            check_full_fan_owner(owner, owner, samples, scope="in-flight grille")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             with self.assertRaisesRegex(ValueError, "non-split R07Bridge"):

@@ -149,6 +149,50 @@ namespace AtmosphereOverhaul.Gases
                 }
             }
         }
+
+        // The caller owns the settled map boundary after the old duct drain.
+        // The ledger's original cell remains the receiver after hardware removal.
+        internal void RepayMapDeliveries(DuctDeliveries ledger,float[] mask)
+        {
+            if(ledger==null || scheduledGasTask!=null || map==null || map.gasGrid==null ||
+                mask==null || mask.Length!=map.cellIndices.NumGridCells || mask.Length!=(long)map.Size.x*map.Size.z)
+                throw new InvalidOperationException("Unsettled map gas receiver.");
+            var graph=Ducts;
+            if(graph!=null)
+                lock(graph.GasLock)
+                    if(!graph.BoundedTransportRetired || graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0 ||
+                        graph.Width!=map.Size.x || graph.Height!=map.Size.z)
+                        throw new InvalidOperationException("Conflicting duct gas owner.");
+
+            int owner=map.uniqueID;
+            foreach(var entry in ledger.PendingCells(owner,map.Size.x,map.Size.z))
+            {
+                int cell=entry.cell;
+                if((uint)cell>=(uint)mask.Length || !(mask[cell]>0f) || !float.IsFinite(mask[cell])) continue;
+
+                AtmosphereGasState state=null;
+                foreach(var candidate in gases)
+                {
+                    if(!string.Equals(candidate.Def?.defName,entry.species,StringComparison.Ordinal)) continue;
+                    if(state!=null) { state=null; break; }
+                    state=candidate;
+                }
+                if(state==null) continue;
+                var def=state.Def;
+                bool bridge=def.storageMode==AtmosphereGasStorageMode.VanillaGasGridBridge;
+                if(bridge)
+                {
+                    var channel=def.backingVanillaGasType;
+                    if(channel!=GasType.BlindSmoke && channel!=GasType.ToxGas &&
+                        channel!=GasType.RotStink && channel!=GasType.DeadlifeDust) continue;
+                }
+                else if(def.storageMode!=AtmosphereGasStorageMode.ManagedScalar || state.Density?.Length!=mask.Length)
+                    continue;
+
+                ledger.Pay(owner,cell,entry.species,true,bridge,def.maxDensity,
+                    ()=>ReadGasDensity(state,cell),value=>WriteGasDensity(state,cell,value));
+            }
+        }
 #endif
 
         private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step)

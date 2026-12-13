@@ -371,6 +371,8 @@ def accepted_delivery(records, *, split=False):
 
 RELEASE = ("cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,paid,remaining,"
            "second,graphGives,pending")
+RETIRED_GRILLE = ("cycle,syncTick,mapId,grilleId,cell,registeredBefore,registeredAfter,spawnedAfter,retired,"
+                  "graphAttached,oldGives,oldTake,paid,remaining,repeat")
 
 
 def check_release(row, cycle, port):
@@ -413,9 +415,36 @@ def check_inflight_grille(witness, cycles, ports):
     return checked
 
 
-def check_inflight_owner(launch, run, samples):
+def check_full_fan_owner(launch, run, samples, *, scope):
     need(launch.get("b10MapOwner") == run.get("b10MapOwner") == "FullFan" and len(samples) == len(ROUNDS)
-         and all(sample.get("mapOwner") == "FullFan" for sample in samples), "in-flight grille requires FullFan on every cycle")
+         and all(sample.get("mapOwner") == "FullFan" for sample in samples), f"{scope} requires FullFan on every cycle")
+
+
+def check_retired_grille_scope(path, mode, launch, run, samples):
+    owned_release = mode == "R07Release" and (
+        launch.get("b10MapOwner") is not None or run.get("b10MapOwner") is not None
+        or any(sample.get("mapOwner") is not None for sample in samples))
+    if owned_release:
+        check_full_fan_owner(launch, run, samples, scope="retired grille")
+    need(path.is_file() == owned_release, "retired grille receipt is required only for a FullFan R07Release")
+    return owned_release
+
+
+def check_retired_grille(path, release, cycle, port):
+    rows = read_rows(path, RETIRED_GRILLE,
+                     "cycle syncTick mapId grilleId cell registeredBefore registeredAfter spawnedAfter retired graphAttached")
+    need(len(rows) == 1, "one retired outside grille receipt")
+    row = rows[0]
+    need(row["cycle"] == cycle["cycle"] == 40 and row["syncTick"] == cycle["syncTick"]
+         and row["mapId"] == cycle["mapId"] and row["grilleId"] == port["id"] > 0
+         and row["cell"] == port["cell"] == PORTS["outside"], "retirement identity of the final outside grille")
+    need(row["registeredBefore"] == 4 and row["registeredAfter"] == 3 and row["spawnedAfter"] == 0
+         and row["retired"] == 1 and row["graphAttached"] == 0, "outside grille retired from the map and graph")
+    need(row["oldGives"] == 0 and row["oldTake"] == port["takeCarryAfter"],
+         "retired graph owns no gives and retains the last unfulfilled take request")
+    need(row["paid"] == release["paid"] and row["remaining"] == release["remaining"] and row["repeat"] == release["second"],
+         "retirement agrees with independently verified original-cell payment")
+    return row
 
 
 def audit(root, *, split=False, inflight_grille=False):
@@ -430,7 +459,9 @@ def audit(root, *, split=False, inflight_grille=False):
          "explicit R08Bridge split request" if split else "explicit R07Bridge request")
     if inflight_grille:
         need(mode == MODE, "in-flight grille requires R07Bridge delivery")
-        check_inflight_owner(launch, run, trace["samples"])
+        check_full_fan_owner(launch, run, trace["samples"], scope="in-flight grille")
+    retired_path = result/"b10-retired-grille.csv"
+    retired_release = check_retired_grille_scope(retired_path, mode, launch, run, trace["samples"])
     if split:
         need(not any(row.get("b10Save") or row.get("b10Resume") for row in (launch, run)),
              "R08Bridge excludes checkpoint and resume")
@@ -487,10 +518,11 @@ def audit(root, *, split=False, inflight_grille=False):
     release_path = result/"b10-delivery-release.csv"
     release = None
     if mode == "R07Release":
-        rows = read_rows(release_path, RELEASE,
-                         "cycle syncTick mapId cell before freed after repeated graphGives pending", "species")
-        need(len(rows) == 1, "one final receiver release")
-        release = check_release(rows[0], cycles[-1], prior_ports[1])
+        release_rows = read_rows(release_path, RELEASE,
+                                 "cycle syncTick mapId cell before freed after repeated graphGives pending", "species")
+        need(len(release_rows) == 1, "one final receiver release")
+        release_row, = release_rows
+        release = check_release(release_row, cycles[-1], prior_ports[1])
     else:
         need(not release_path.exists(), "unexpected final receiver release")
     report = dict(**accepted_delivery(records, split=split),
@@ -516,6 +548,8 @@ def audit(root, *, split=False, inflight_grille=False):
     if inflight_grille:
         report.update(mapOwner="FullFan", inflightGrille=check_inflight_grille(
             read_rows(inflight_path, INFLIGHT_GRILLE, INFLIGHT_GRILLE.replace(",", " ")), cycles, ports))
+    if retired_release:
+        report.update(mapOwner="FullFan", retiredGrille=check_retired_grille(retired_path, release_row, cycles[-1], prior_ports[1]))
     return report
 
 

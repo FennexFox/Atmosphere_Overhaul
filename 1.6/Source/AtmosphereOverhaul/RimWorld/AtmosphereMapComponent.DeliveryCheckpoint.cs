@@ -24,7 +24,8 @@ namespace AtmosphereOverhaul.RimWorld
         private static class CheckpointSaveGuard
         {
             private static bool Prepare() => B07bRequest("SAVE_BASE") == "0" && B07bRequest("ROOT") != ""
-                && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore");
+                && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore" ||
+                    (B07bRequest("B10_MAP_OWNER")=="FullFan" && B07bRequest("B10_DELIVERY")=="R07Release"));
 
             [HarmonyPriority(Priority.First)]
             private static bool Prefix(string __0)
@@ -75,6 +76,9 @@ namespace AtmosphereOverhaul.RimWorld
         private void EnterTerminalCheckpoint()
         {
             terminalCheckpoint = this;
+            var ticks = Harmony.GetPatchInfo(AccessTools.Method(typeof(TickManager), "DoSingleTick"));
+            B07bNeed(ticks != null && ticks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(RegressionReplayTickPatch)),
+                "checkpoint tick guard missing");
             var hooks = Harmony.GetPatchInfo(AccessTools.Method(typeof(GameDataSaveLoader), "SaveGame", new[] { typeof(string) }));
             B07bNeed(hooks != null && hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CheckpointSaveGuard)),
                 "checkpoint save guard missing");

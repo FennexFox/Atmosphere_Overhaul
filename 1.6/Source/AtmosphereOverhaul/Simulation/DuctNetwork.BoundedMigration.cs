@@ -12,6 +12,21 @@ namespace AtmosphereOverhaul.Simulation
         private DuctNetwork boundedPredecessor;
         private bool boundedRetired;
         internal bool BoundedOwnsTransport => boundedPredecessor == null && !boundedRetired;
+        internal bool BoundedTransportRetired => boundedRetired;
+
+        // A removed receiver ends this transport owner. Keep non-delivery
+        // state on the old graph until a separate survivor decision.
+        internal void RetireBoundedReceiver(int id,int cell,bool settled)
+        {
+            lock (GasLock)
+            {
+                RequireBoundedMigration(settled && BoundedOwnsTransport && !Prepared && PendingGas.Count==0 &&
+                    GasGiveCarry.Count==0 && Grilles.Count(g=>g.Id==id)==1 &&
+                    Grilles.Count(g=>g.Port==cell)==1 && Grilles.Any(g=>g.Id==id && g.Port==cell),
+                    "unsettled or ambiguous removed receiver");
+                boundedRetired=true;
+            }
+        }
 
         private static bool SameCarries(Dictionary<string, double[]> source, Dictionary<string, double[]> candidate)
         {

@@ -38,11 +38,13 @@ partial class BoundaryTransfer
         double[] ductSrc=new double[3],ductOut=new double[3],ductAcc=new double[3];
         double[][] ductField=new double[1][],ductSrcField=new double[1][],ductOutField=new double[1][];
         int ManagedRevision,dirty;
+        int uniqueID=7;
+        bool gridAvailable=true;
         void DirtyGasCell(int i) { dirty++; }
         void EnsureInitialized(int n) { Need(n==55,"grid size"); }
         void ExposeAirMoverGasTransfers() {}
         Receiver map=>this;
-        Receiver gasGrid=>this;
+        Receiver gasGrid=>gridAvailable?this:null;
         Receiver cellIndices=>this;
         int NumGridCells=>55;
         uint[] packed=new uint[55];
@@ -72,7 +74,7 @@ partial class BoundaryTransfer
             Scribe_Values.Look(ref packed[Cell],"testPacked");
             string text=Scribe.mode==LoadSaveMode.Saving ? ledger.Capture() : null;
             Scribe_Values.Look(ref text,"aoDuctDelivery");
-            if(Scribe.mode==LoadSaveMode.LoadingVars) ledger=DuctDeliveries.Restore(7,11,5,text);
+            if(Scribe.mode==LoadSaveMode.LoadingVars) ledger=DuctDeliveries.Restore(uniqueID,Size.x,Size.z,text);
         }
         Receiver Reload()
         {
@@ -87,31 +89,131 @@ partial class BoundaryTransfer
             }
             finally { Scribe.ForceStop(); File.Delete(file); }
         }
-        void DrainAndRemove()
+        static void RejectPayment(Action action,string label)
         {
-            var net=new DuctNetwork(11,5,new[]{24,25,26},new[]{
+            try { action(); }
+            catch(InvalidOperationException) { return; }
+            throw new Exception("Accepted " + label);
+        }
+
+        void DrainAndRemove(bool keepRetired)
+        {
+            var net=Ducts=new DuctNetwork(11,5,new[]{24,25,26},new[]{
                 new DuctNetwork.GrilleSpec{Id=10,Duct=24,Port=24,Floor=true},
                 new DuctNetwork.GrilleSpec{Id=11,Duct=26,Port=26,Floor=true}},
                 new DuctNetwork.FanSpec[0]);
             Need(net.GrilleKey[0]==net.GrilleKey[1] && net.GrilleKey[0]>=0,"common key");
             var step=new DuctGasStep { GrilleQ=new[]{.625,-.625}, ChainQ=new double[net.ChainCount],
                 Amount=net.NodeAmount, PortAbs=new[]{DuctNetwork.Pstd,DuctNetwork.Pstd}, Dt=.2, Substeps=1 };
+            const uint full=0xa0b0ff07, free=0xa0b0fa07, paid=0xa0b0fb07;
+            var mask=new float[55];
+            mask[Cell]=1;
             packed[24]=100u<<8;
-            packed[Cell]=255u<<8;
-            MoveDuctGas(net,gases[0],step);
+            packed[Cell]=full;
+            net.PendingGas.Add(step);
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"queued map repayment");
+            ApplyPendingDuctGas();
             double due=net.GasGiveCarry["toxic"][1];
             Need(ReadGasDensity(gases[0],24)==98 && net.GasTakeCarry["toxic"][0]==.5 &&
-                due>1.99 && due<2 && ReadGasDensity(gases[0],Cell)==255,"real saturated transfer");
-            Need(ledger.Collect(7,net,true) && ledger.Due(Cell,"toxic")==due,"saturated handoff");
-            net=null;
+                due>1.99 && due<2 && packed[Cell]==full && net.GasAmountRef==step.Amount && net.PendingGas.Count==0,
+                "real saturated drain");
+            RejectPayment(()=>net.RetireBoundedReceiver(11,Cell,true),"retirement with graph-owned gives");
+            Need(ledger.Collect(uniqueID,net,true) && ledger.Due(Cell,"toxic")==due,"saturated handoff");
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"live graph after ledger handoff");
+            net.RetireBoundedReceiver(11,Cell,true);
+            RejectPayment(()=>net.RetireBoundedReceiver(11,Cell,true),"duplicate retirement");
+            Need(net.BoundedTransportRetired && !net.BoundedOwnsTransport && net.GasGiveCarry.Count==0 &&
+                net.GasTakeCarry["toxic"][0]==.5 && net.GasAmountRef==step.Amount,
+                "retirement preserves old history without delivery ownership");
+
+            if(!keepRetired) Ducts=null;
+            var cells=ledger.PendingCells(uniqueID,Size.x,Size.z);
+            Need(cells.Length==1 && cells[0]==(Cell,"toxic"),"original-cell debt identity");
+            cells[0]=(24,"toxic");
+            RepayMapDeliveries(ledger,mask);
+            Need(packed[Cell]==full && ledger.Due(Cell,"toxic")==due,"full receiver retains its debt");
+
+            packed[Cell]=free;
+            int before=dirty;
+            scheduledGasTask=new object();
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"outstanding gas handle");
+            scheduledGasTask=null;
+            gridAvailable=false;
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"unavailable map gas grid");
+            gridAvailable=true;
+            uniqueID=8;
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"wrong map owner");
+            uniqueID=7;
+            RejectPayment(()=>RepayMapDeliveries(new DuctDeliveries(uniqueID,55,1),mask),"wrong ledger dimensions");
+            if(keepRetired)
+            {
+                net.PendingGas.Add(step);
+                RejectPayment(()=>RepayMapDeliveries(ledger,mask),"retired graph with a queue");
+                net.PendingGas.Clear();
+                net.GasGiveCarry["toxic"]=new[]{0d,1d};
+                RejectPayment(()=>RepayMapDeliveries(ledger,mask),"retired graph with conflicting gives");
+                net.GasGiveCarry.Clear();
+            }
+            mask[Cell]=0;
+            RepayMapDeliveries(ledger,mask);
+            mask[Cell]=float.PositiveInfinity;
+            RepayMapDeliveries(ledger,mask);
+            mask[Cell]=1;
+            var toxic=gases[0];
+            gases.RemoveAt(0);
+            RepayMapDeliveries(ledger,mask);
+            gases.Insert(0,toxic);
+            gases.Add(toxic);
+            RepayMapDeliveries(ledger,mask);
+            gases.RemoveAt(gases.Count-1);
+            toxic.Def.backingVanillaGasType=(GasType)int.MaxValue;
+            RepayMapDeliveries(ledger,mask);
+            toxic.Def.backingVanillaGasType=GasType.ToxGas;
+            Need(packed[Cell]==free && ReadGasDensity(toxic,24)==98 && dirty==before && ledger.Due(Cell,"toxic")==due,
+                "blocked, unavailable or contradictory destinations retain the original balance");
+
+            RepayMapDeliveries(ledger,mask);
+            RepayMapDeliveries(ledger,mask);
+            Need(packed[Cell]==paid && ReadGasDensity(toxic,24)==98 && dirty==before+1 && ledger.Due(Cell,"toxic")==due-1,
+                "one original-cell payment preserves sibling bytes and retains fraction");
             var loaded=Reload();
-            Need(loaded.Pay(0)==0,"still full");
-            loaded.WriteGasDensity(loaded.gases[0],Cell,250);
-            Need(loaded.Pay(0)==1 && loaded.Pay(0)==0,"only one whole unit");
-            var again=loaded.Reload();
-            Need(again.ReadGasDensity(again.gases[0],Cell)==251 &&
-                again.ledger.Due(Cell,"toxic")==due-1 && again.Pay(0)==0,"debited remainder");
-            Console.WriteLine($"PASS MoveDuctGas take 2, request 0.5, due {due:R}, paid 1 after removal");
+            loaded.RepayMapDeliveries(loaded.ledger,mask);
+            Need(loaded.Ducts==null && loaded.packed[Cell]==paid && loaded.dirty==0 && loaded.ledger.Due(Cell,"toxic")==due-1,
+                "graphless reload does not replay payment");
+            Console.WriteLine($"PASS old drain took 2, map paid 1, retained {due-1:R} with {(keepRetired?"retired":"no")} graph");
+        }
+
+        void PayMapScalar()
+        {
+            var mask=new float[55];
+            mask[Cell]=1;
+            RepayMapDeliveries(ledger,mask);
+            Need(ledger.PendingCells(uniqueID,Size.x,Size.z).Length==0,"empty ready map ledger");
+            ledger=DuctDeliveries.Restore(uniqueID,Size.x,Size.z,"1:7:11:5:2|26:test:0.03125|26:unavailable:1");
+            var state=gases[1];
+            var density=state.Density;
+            state.Density=null;
+            RepayMapDeliveries(ledger,mask);
+            Need(ManagedRevision==0 && ledger.Due(Cell,"test")==.03125 && ledger.Due(Cell,"unavailable")==1,
+                "unavailable scalar storage is deferred");
+            state.Density=density;
+            RepayMapDeliveries(ledger,mask);
+            RepayMapDeliveries(ledger,mask);
+            Need(ManagedRevision==1 && density[Cell]==.03125f && ledger.Due(Cell,"test")==0 && ledger.Due(Cell,"unavailable")==1,
+                "representable managed payment clears once independently of unknown species");
+            var loaded=Reload();
+            loaded.RepayMapDeliveries(loaded.ledger,mask);
+            Need(loaded.gases[1].Density[Cell]==.03125f && loaded.ManagedRevision==0 &&
+                loaded.ledger.Due(Cell,"test")==0 && loaded.ledger.Due(Cell,"unavailable")==1,"paid and deferred scalar reload");
+
+            var failed=DuctDeliveries.Restore(uniqueID,Size.x,Size.z,"1:7:11:5:1|26:test:0.03125");
+            RejectPayment(()=>failed.Pay(uniqueID,Cell,"test",true,false,255,()=>0f,_=>
+            {
+                RejectPayment(()=>failed.PendingCells(uniqueID,Size.x,Size.z),"pending cells during payment");
+                throw new InvalidOperationException("injected receiver failure");
+            }),"receiver failure");
+            RejectPayment(()=>failed.PendingCells(uniqueID,Size.x,Size.z),"pending cells after receiver failure");
+            Console.WriteLine("PASS map scalar receipt, unavailable species and failed ledger scope");
         }
 
         static DuctNetwork SmokeGraph(int receiverId=12)
@@ -299,7 +401,9 @@ partial class BoundaryTransfer
 
         internal void Test()
         {
-            new Receiver().DrainAndRemove();
+            new Receiver().DrainAndRemove(false);
+            new Receiver().DrainAndRemove(true);
+            new Receiver().PayMapScalar();
             new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
             new Receiver().PayIdleCarry();

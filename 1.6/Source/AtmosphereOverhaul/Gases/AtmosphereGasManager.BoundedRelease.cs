@@ -27,7 +27,18 @@ namespace AtmosphereOverhaul.Gases
             Func<float> read = () => ReadGasDensity(gas, cell);
             Action<float> write = value => WriteGasDensity(gas, cell, value);
             Func<double> pay = () => ledger.Pay(owner, cell, species, true, true, gas.Def.maxDensity, read, write);
-            if (settledMask != null)
+            if (settledMask != null && Ducts == null)
+            {
+                if (!restored || history != null || tick != -1)
+                    throw new InvalidOperationException("Invalid graphless release.");
+                pay = () =>
+                {
+                    double prior = ledger.Due(cell, species);
+                    RepayMapDeliveries(ledger, settledMask);
+                    return prior - ledger.Due(cell, species);
+                };
+            }
+            else if (settledMask != null)
             {
                 // The paused partial restore has a verified graph and no
                 // worker. Exercise the map collector's actual payment path
