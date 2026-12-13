@@ -1246,7 +1246,8 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     B07bNeed(ReferenceEquals(ductNetwork,fixtureFanNetwork) && !ductTopologyDirty, "coast graph changed");
                     splitCommandIssued = fixtureGrilleSchedule.OpenAt(r.Window.MeasuredCompleted)!=fixtureGrilleOpen ||
-                        r.Window.MeasuredCompleted==8 || r.Window.MeasuredCompleted==40;
+                        (BatteryReplay ? r.Window.MeasuredCompleted==50 || r.Window.MeasuredCompleted==60
+                            : r.Window.MeasuredCompleted==8 || r.Window.MeasuredCompleted==40);
                 }
                 ApplyFixtureTopologyCommands(r.Window.MeasuredCompleted, ref splitCommandIssued);
                 int ventSlot = r.Window.MeasuredCompleted;
@@ -1388,7 +1389,7 @@ namespace AtmosphereOverhaul.RimWorld
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
                         ImmediateStoppedFan=(r.Immediate || r.InteriorMic) && b10FanCandidate && !b10PoweredFan,
                         ImmediatePoweredFan=(r.Immediate || r.InteriorMic) && b10PoweredFan,
-                        Coast=r.Coast, StagedFan=r.StagedFan, ImmediateFanRamp=r.Immediate && b10FanRamp,
+                        Battery=r.Coast && BatteryReplay, Coast=r.Coast, StagedFan=r.StagedFan, ImmediateFanRamp=r.Immediate && b10FanRamp,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate, InteriorMic=r.InteriorMic,
                         MicTimingOnly=r.MicTimingOnly
@@ -1824,6 +1825,9 @@ namespace AtmosphereOverhaul.RimWorld
                     File.WriteAllLines(Path.Combine(r.Directory, "trajectory.csv"), fixtureRows, Encoding.UTF8);
                     File.WriteAllLines(Path.Combine(r.Directory, "flows.csv"), fixtureFlowRows, Encoding.UTF8);
                 }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (r.Coast && BatteryReplay) WriteTrialBattery(r.Directory);
+#endif
                 if (fixtureFanRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "fan.csv"), fixtureFanRows, Encoding.UTF8);
                 if (fixtureVentRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "vent.csv"), fixtureVentRows, Encoding.UTF8);
                 if (fixtureTopologyRows.Count > 1) File.WriteAllLines(Path.Combine(r.Directory, "topology.csv"), fixtureTopologyRows, Encoding.UTF8);
@@ -1868,6 +1872,7 @@ namespace AtmosphereOverhaul.RimWorld
                     b.Append(",\"b10FrameSpeed\":\"").Append(r.FrameSpeed).Append('"');
                 if (r.ElapsedVent) b.Append(",\"b10ElapsedVent\":true");
                 if (r.Coast) b.Append(",\"b10Coast\":true");
+                if (r.Coast && BatteryReplay) b.Append(",\"b10Battery\":true");
 #endif
 #if AO_B10_INTERVAL
                 if (checkpointPayload != null) b.Append(",\"b10Save\":\"Capture\"");

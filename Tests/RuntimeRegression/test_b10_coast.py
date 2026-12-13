@@ -8,8 +8,8 @@ from audit_b10_frame_clock import CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, Cycle
 from audit_b10_jet_mixing import f32
 import inspect_b10_coast as coast
 from inspect_b10_coast import (
-    CYCLES, check_owner, fan_command, fan_observations, grille_open, powered_clocks, spin_step, validate_sample,
-    validate_interval_request,
+    CYCLES, battery_fan_observations, battery_timeline, check_owner, fan_command, fan_observations, grille_open,
+    powered_clocks, spin_step, validate_battery_request, validate_interval_request, validate_sample,
 )
 
 
@@ -78,7 +78,56 @@ class CoastTests(unittest.TestCase):
         self.assertEqual([grille_open(c) for c in (0, 16, 17, 32, 33, 150)],
                          [True, True, False, False, True, True])
 
-    def fan_rows(self):
+    def test_battery_is_explicit_and_prohibits_grille_edits(self):
+        battery = {"b10Battery": True}
+        validate_battery_request(battery, battery, map_owner=True, interval_gate=True, battery=True)
+        self.assertTrue(all(grille_open(cycle, battery=True) for cycle in range(151)))
+        for launch, run, owner, held, battery_mode in ((battery, {}, True, True, True),
+                (battery, battery, False, True, True), (battery, battery, True, False, True),
+                (battery, battery, True, True, False), (battery, {"b10Battery": 1}, True, True, True)):
+            with self.subTest(owner=owner, held=held, battery=battery_mode), self.assertRaisesRegex(ValueError, "battery"):
+                validate_battery_request(launch, run, map_owner=owner, interval_gate=held, battery=battery_mode)
+
+    def battery_rows(self, loss=54, restart=68):
+        battery, cycles = [], []
+        for cycle in range(1, CYCLES + 1):
+            tick = cycle * 6
+            cycles.append(Cycle(cycle, tick, tick+3, 6, 6, tick*100, (tick+3)*100, 0))
+            powered = 2 <= cycle < loss or cycle >= restart
+            if cycle <= 51:
+                before = 200 - cycle / 10
+            elif cycle <= 61:
+                before = 0
+            else:
+                before = 200 - (cycle-61) / 10
+            battery.append(dict(cycle=cycle, gameTick=tick, fanId=42719, batteryId=50000, batteryX=95, batteryZ=14,
+                                powerNet=1, linkIntact="True", storedEnergyBefore=before,
+                                storedEnergyAfter=0 if cycle == 51 else 200 if cycle == 61 else before,
+                                powerOn=str(powered), switchOn="True", requestedSpeed=1, effectiveSpeed=int(powered),
+                                drawWatts=50 if powered else 0, intervention="Cut" if cycle == 51 else
+                                "Restore" if cycle == 61 else "None"))
+        return battery, cycles
+
+    def test_battery_separates_delay_from_source_only_intervention(self):
+        rows, cycles = self.battery_rows()
+        evidence = battery_timeline(rows, cycles, fan_id=42719)
+        self.assertEqual((evidence["firstPoweredCycle"], evidence["firstLostCycle"], evidence["firstRestoredCycle"]), (2, 54, 68))
+        self.assertEqual((evidence["observedLossDelayTicks"], evidence["observedRestartDelayTicks"]), (18, 42))
+        for loss, restart in ((56, 68), (54, 96)):
+            delayed, ticks = self.battery_rows(loss=loss, restart=restart)
+            with self.subTest(loss=loss, restart=restart), self.assertRaisesRegex(ValueError, "response bounds"):
+                battery_timeline(delayed, ticks, fan_id=42719)
+        for cycle, mutate, message in ((51, dict(storedEnergyAfter=.5), "removes stored energy"),
+                                       (61, dict(storedEnergyAfter=199), "200 Wd"),
+                                       (52, dict(powerNet=2), "same battery"),
+                                       (60, dict(drawWatts=1), "fan draw"),
+                                       (18, dict(storedEnergyBefore=200), "energy between")):
+            tampered = rows.copy()
+            tampered[cycle-1] = {**rows[cycle-1], **mutate}
+            with self.subTest(cycle=cycle), self.assertRaisesRegex(ValueError, message):
+                battery_timeline(tampered, cycles, fan_id=42719)
+
+    def fan_rows(self, command_at=fan_command):
         # A model-generated fixture includes backflow while the fan spins and
         # persistent duct flow after the fan readout snaps to zero.
         dt = f32(.2)
@@ -86,7 +135,7 @@ class CoastTests(unittest.TestCase):
         spin = 0.0
         fans = []
         for cycle in range(CYCLES+1):
-            command = 100 if 9 <= cycle <= 40 else 0
+            command = command_at(cycle)
             spin = spin*decay + (1-decay)*command/100
             if command == 0 and spin < .0001:
                 spin = 0.0
@@ -97,6 +146,24 @@ class CoastTests(unittest.TestCase):
                              spinFraction=spin, fanHeadPa=f32(head), fanFlowM3s=f32(flow),
                              chainStandardFlow=-.03 if cycle else 0, fanWatts=watts))
         return fans, [dt]*CYCLES, [row["gameTick"] for row in fans]
+
+    def test_battery_fan_coasts_and_restarts_without_needing_zero_spin(self):
+        rows, cycles = self.battery_rows()
+        battery = battery_timeline(rows, cycles, fan_id=42719)
+        effective = lambda cycle: 100 * rows[cycle-1]["effectiveSpeed"] if cycle else 0
+        fans, queue, clocks = self.fan_rows(effective)
+        for row in rows[1:]:
+            row["drawWatts"] = max(10, fans[row["cycle"]-1]["fanWatts"]) if row["effectiveSpeed"] else 0
+        joined = battery_fan_observations(fans, queue, clocks, battery)
+        self.assertGreater(joined[67]["spin"], 0)
+        self.assertGreater(joined[68]["spin"], joined[67]["spin"])
+        rows[1]["drawWatts"] = 0
+        with self.assertRaisesRegex(ValueError, "previously published fan load"):
+            battery_fan_observations(fans, queue, clocks, battery)
+        rows[1]["drawWatts"] = 10
+        fans[54] = {**fans[54], "commandPercent": 100}
+        with self.assertRaisesRegex(ValueError, "fan request and clock"):
+            battery_fan_observations(fans, queue, clocks, battery)
 
     def test_spin_snap_and_signed_backflow(self):
         history = fan_observations(*self.fan_rows())

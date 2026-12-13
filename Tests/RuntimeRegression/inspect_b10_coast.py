@@ -7,11 +7,14 @@ import math
 from pathlib import Path
 import re
 from uuid import UUID
+from xml.etree import ElementTree as ET
 
 import audit_b10_frame_clock as frame_clock
 from audit_b04d_reference import LIMITS as REFERENCE_LIMITS, reference
+from audit_b10_bounded_delivery import read_rows
 from audit_b10_frame_clock import parse_cycles, parse_due, parse_frames
 from audit_b10_frame_clock import summarize_cycles, summarize_due, summarize_frames
+from audit_b10_history import saved_cell
 from audit_b10_jet_mixing import f32
 from inspect_b04_candidate import LIMITS as PHYSICAL_LIMITS, packed_flow
 from inspect_b06_vent_candidate import PROJECTED_LIMIT, projected
@@ -31,6 +34,15 @@ CYCLES = 150
 SELECTED = (1, 8, 9, 16, 17, 32, 33, 40, 41, 80, 130, 140, 150)
 FAN_SCHEDULE = "0:0,8:100,40:0"
 GRILLE_SCHEDULE = "0:1,16:0,32:1"
+BATTERY_SELECTED = (1, 35, 49, 50, 51, 55, 60, 61, 70, 96, 100, 140, 150)
+BATTERY_FAN_SCHEDULE = "0:100"
+BATTERY_GRILLE_SCHEDULE = "0:1"
+BATTERY_CUT, BATTERY_RESTORE = 51, 61
+BATTERY_LOSS_TICKS, BATTERY_RESTART_TICKS = 20 + 6, 200 + 6
+BATTERY_ORIGIN = (95, 14)
+BATTERY_ENERGY = 200
+BATTERY_COLUMNS = ("cycle,gameTick,fanId,batteryId,batteryX,batteryZ,powerNet,linkIntact,storedEnergyBefore,"
+                   "storedEnergyAfter,powerOn,switchOn,requestedSpeed,effectiveSpeed,drawWatts,intervention")
 FAN_FIELDS = ("sampledSpeed", "spinFraction", "fanHeadPa", "fanFlowM3s", "chainStandardFlow", "fanWatts")
 REFERENCE_FIELDS = ("control_error_rms_pa", "control_error_max_pa", "control_res_rms_pa",
                     "control_res_max_pa", "control_flow_error_q")
@@ -45,8 +57,8 @@ def fan_command(cycle):
     return 100 if 9 <= cycle <= 40 else 0
 
 
-def grille_open(cycle):
-    return not 17 <= cycle <= 32
+def grille_open(cycle, *, battery=False):
+    return battery or not 17 <= cycle <= 32
 
 
 def spin_step(previous, applied_speed, dt):
@@ -85,6 +97,100 @@ def fan_observations(fans, queue_dts, clocks, *, command_at=fan_command):
     return history
 
 
+def prepared_fan_id(root, fixture):
+    document = ET.parse(root / "Saves/ao-regression-base.rws")
+    maps = document.findall("./game/maps/li")
+    need(len(maps) == 1 and maps[0].findtext("uniqueID") == "0", "battery prepared map owner")
+    fans = [thing for thing in maps[0].findall("things/thing") if thing.findtext("def") == "AO_DuctFan"]
+    need(len(fans) == 1, "one battery trial fan in the prepared save")
+    fan = fans[0]
+    thing_id = fan.findtext("id", "")
+    need(re.fullmatch(r"AO_DuctFan[1-9][0-9]*", thing_id) and fan.findtext("map") == "0"
+         and saved_cell(fan.findtext("pos"), 250, 250) == fixture.cell(24, 5) and fan.findtext("rot") == "1",
+         "battery prepared fan identity and placement")
+    return int(thing_id.removeprefix("AO_DuctFan"))
+
+
+def battery_timeline(observations, cycles, *, fan_id):
+    need(len(observations) == len(cycles) == CYCLES, "one battery observation per actual launch")
+    first = observations[0]
+    identity = tuple(first[key] for key in ("batteryId", "batteryX", "batteryZ", "powerNet"))
+    battery_id, battery_x, battery_z, net_id = identity
+    need(battery_id > 0 and battery_id != fan_id and net_id == 1 and (battery_x, battery_z) == BATTERY_ORIGIN,
+         "attached physical battery identity")
+    states = []
+    previous_energy = first["storedEnergyBefore"]
+    for cycle, row in zip(cycles, observations, strict=True):
+        ordinal = cycle.ordinal
+        intervention = "Cut" if ordinal == BATTERY_CUT else "Restore" if ordinal == BATTERY_RESTORE else "None"
+        expect(row, dict(cycle=ordinal, gameTick=cycle.launch_tick, fanId=fan_id, linkIntact="True", switchOn="True",
+                         requestedSpeed=1, intervention=intervention), f"battery at launch {ordinal}")
+        need(tuple(row[key] for key in ("batteryId", "batteryX", "batteryZ", "powerNet")) == identity,
+             f"same battery and live power net at launch {ordinal}")
+        before, after = row["storedEnergyBefore"], row["storedEnergyAfter"]
+        need(0 <= before <= previous_energy and after >= 0, f"battery energy between interventions at launch {ordinal}")
+        need(before > 5 if ordinal <= BATTERY_CUT or ordinal > BATTERY_RESTORE else before == 0,
+             f"stored energy agrees with the intervention phase at launch {ordinal}")
+        if intervention == "Cut":
+            need(before > 0 and after == 0, "battery cut removes stored energy")
+        elif intervention == "Restore":
+            need(before == 0 and after == BATTERY_ENERGY, "battery restore refills the empty battery to 200 Wd")
+        else:
+            need(before == after, f"no battery energy write at launch {ordinal}")
+        power, speed, draw = row["powerOn"], row["effectiveSpeed"], row["drawWatts"]
+        need(power in ("True", "False") and speed == int(power == "True")
+             and draw >= 0 and (power == "True" or draw == 0), f"real electrical state and fan draw at launch {ordinal}")
+        states.append(int(speed))
+        previous_energy = after
+
+    cut, restore = BATTERY_CUT-1, BATTERY_RESTORE-1
+    first_engagement = next((i for i in range(cut) if states[i]), None)
+    need(BATTERY_ENERGY >= first["storedEnergyBefore"] > observations[cut]["storedEnergyBefore"] > 0
+         and first_engagement is not None and all(states[first_engagement:cut+1]),
+         "charged battery supplies the initial full command")
+    first_loss = next((i for i in range(cut+1, restore) if not states[i]), None)
+    first_restart = next((i for i in range(restore+1, CYCLES) if states[i]), None)
+    need(first_loss is not None and first_restart is not None, "observed electrical loss and restart")
+    need(not any(states[first_loss:first_restart]) and all(states[first_restart:])
+         and observations[-1]["storedEnergyAfter"] < observations[restore]["storedEnergyAfter"],
+         "electrical loss persists to recovery and the restored battery supplies the restart")
+    loss_delay = cycles[first_loss].launch_tick - cycles[cut].launch_tick
+    restart_delay = cycles[first_restart].launch_tick - cycles[restore].launch_tick
+    need(0 <= loss_delay <= BATTERY_LOSS_TICKS and 0 <= restart_delay <= BATTERY_RESTART_TICKS,
+         "observed loss and restart within the launch-tick response bounds")
+    return dict(fanId=fan_id, batteryId=battery_id, batteryCell=[battery_x, battery_z], powerNet=net_id,
+                cutCycle=BATTERY_CUT, restoreCycle=BATTERY_RESTORE,
+                firstPoweredCycle=cycles[first_engagement].ordinal,
+                firstLostCycle=cycles[first_loss].ordinal, firstRestoredCycle=cycles[first_restart].ordinal,
+                cutLaunchTick=cycles[cut].launch_tick, restoreLaunchTick=cycles[restore].launch_tick,
+                lossLaunchTick=cycles[first_loss].launch_tick, restartLaunchTick=cycles[first_restart].launch_tick,
+                observedLossDelayTicks=loss_delay, observedRestartDelayTicks=restart_delay,
+                lossLimitTicks=BATTERY_LOSS_TICKS, restartLimitTicks=BATTERY_RESTART_TICKS,
+                energyUnit="Wd", history=observations)
+
+
+def battery_observations(result, cycles, *, fixture):
+    observations = read_rows(result / "trial-battery.csv", BATTERY_COLUMNS,
+                            "cycle gameTick fanId batteryId batteryX batteryZ powerNet",
+                            "linkIntact powerOn switchOn intervention")
+    return battery_timeline(observations, cycles, fan_id=prepared_fan_id(result.parent, fixture))
+
+
+def battery_fan_observations(fans, queue_dts, clocks, battery):
+    effective = [0, *(int(row["effectiveSpeed"] * 100) for row in battery["history"])]
+    history = fan_observations(fans, queue_dts, clocks, command_at=effective.__getitem__)
+    for row in battery["history"][1:]:
+        cycle = row["cycle"]
+        previous_watts = history[cycle-1]["modelWatts"]
+        need(f32(row["drawWatts"]) == (max(10, f32(previous_watts)) if row["powerOn"] == "True" else 0),
+             f"real electrical draw follows the previously published fan load at launch {cycle}")
+    engagement, loss, restart = (battery[key] for key in ("firstPoweredCycle", "firstLostCycle", "firstRestoredCycle"))
+    need(history[engagement]["spin"] > 0 and any(row["headPa"] > 0 for row in history[engagement:loss])
+         and history[loss]["spin"] < history[loss-1]["spin"]
+         and history[restart]["spin"] > history[restart-1]["spin"], "initial fan motion, coast-down and powered restart")
+    return history
+
+
 def validate_interval_request(launch, run, *, map_owner, interval_gate):
     need(not interval_gate or map_owner, "held coast requires explicit EndpointFan map ownership")
     for receipt in (launch, run):
@@ -100,14 +206,21 @@ def validate_interval_request(launch, run, *, map_owner, interval_gate):
              and all(type(tick) is int and tick > 0 for tick in spans), "held coast map frame interval receipt")
 
 
-def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False):
+def validate_battery_request(launch, run, *, map_owner, interval_gate, battery):
+    need(not battery or (map_owner and interval_gate), "battery trial requires EndpointFan and the interval gate")
+    need(all(item.get("b10Battery", False) is battery for item in (launch, run)), "explicit battery launcher/run markers")
+
+
+def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False):
     validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate)
+    validate_battery_request(launch, run, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
                         solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=5,
                         warmup=0, measure=CYCLES, roomWidth=12, roomHeight=12, corridorLength=9,
                         corridorWidth=1, matrixTrace=False, repeatIndex=1, runInBackground=True,
                         b10CycleFault="OrdinaryDirectFan", b10Schedule=BOUNDED_SCHEDULE,
-                        fanSchedule=FAN_SCHEDULE, grillePort="insideA", grilleSchedule=GRILLE_SCHEDULE,
+                        fanSchedule=BATTERY_FAN_SCHEDULE if battery else FAN_SCHEDULE, grillePort="insideA",
+                        grilleSchedule=BATTERY_GRILLE_SCHEDULE if battery else GRILLE_SCHEDULE,
                         doorSchedule="0:0", ventSchedule="0:0", ductSchedule="0:1",
                         ductPressurePa=200, lobePressureDifferencePa=200), "launcher")
     expect(run, dict(schema="ao.regression-window.v1", status="completed", reason="target_reached",
@@ -131,8 +244,8 @@ def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate
     expect(trace, dict(schema="ao.b10.independent-dispatch.v1", completedSolves=CYCLES, mapId=run["mapId"],
                        startGameTick=run["startTick"], exportGameTick=run["endTick"]), "dispatch")
     fixture = validate_independent_fixture(root, launch, run, BASE_SAVE)
-    need(obj(root / "result" / "fixture.json").get("powerPolicy") == "ideal_at_launch",
-         "coast ideal launch power policy")
+    policy = "battery_supply" if battery else "ideal_at_launch"
+    need(obj(root / "result" / "fixture.json").get("powerPolicy") == policy, f"coast {policy} power policy")
     return fixture
 
 
@@ -242,17 +355,18 @@ def coast_clocks(result, run, work, *, interval_gate, owner):
     return cycles, due, frames, gate_report
 
 
-def inspect(root, *, map_owner=False, interval_gate=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
          and not list(result.glob("b10-port-block-rejected-*.csv"))
          and not (root / "bootstrap-error.txt").exists() and not (result / "failure.txt").exists(),
          "bounded coast ordinary collection without containment")
-    file_names = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in SELECTED}
+    selected = BATTERY_SELECTED if battery else SELECTED
+    file_names = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in selected}
     need({path.name for path in result.glob("b10-direct-terminal-*.json")} == file_names, "coast reference coverage")
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner)
@@ -281,16 +395,30 @@ def inspect(root, *, map_owner=False, interval_gate=False):
     for row in topology:
         ordinal = int(row["cycle"])
         expect(row, dict(doorOpen="0", roomSealed="1", roomCells=str(region_sizes["ductRoom"]), grillePort="insideA",
-                         grilleOpen=str(int(grille_open(ordinal))), ductConnected="1", ductNodes="65", ductComponents="1",
+                         grilleOpen=str(int(grille_open(ordinal, battery=battery))), ductConnected="1", ductNodes="65", ductComponents="1",
                          **{f"{port}Component": "0" for port in ports}), f"topology at solve {ordinal}")
     for c, sample in zip(cycles, work, strict=True):
-        validate_sample(sample, c.ordinal, c.sync_tick, grille_open(c.ordinal), ports, by_flow)
-    fans = fan_observations(rows(result / "fan.csv"), [s["queueDt"] for s in work], clocks)
-    first_snap = next((row["cycle"] for row in fans[41:] if row["spin"] == 0), None)
-    need(first_snap is not None and any(row["headPa"] > 0 for row in fans[9:41]),
-         "powered and settled coast evidence")
+        validate_sample(sample, c.ordinal, c.sync_tick, grille_open(c.ordinal, battery=battery), ports, by_flow)
+    fan_rows, queue_dts = rows(result / "fan.csv"), [s["queueDt"] for s in work]
+    if battery:
+        electrical = battery_observations(result, cycles, fixture=fixture)
+        fans = battery_fan_observations(fan_rows, queue_dts, clocks, electrical)
+        loss, restart = electrical["firstLostCycle"], electrical["firstRestoredCycle"]
+        first_snap = next((row["cycle"] for row in fans[loss:restart] if row["spin"] == 0), None)
+        transitions = sorted({electrical["firstPoweredCycle"], BATTERY_CUT, loss, BATTERY_RESTORE, restart})
+        fan = dict(requestSchedule=BATTERY_FAN_SCHEDULE, grilleSchedule=BATTERY_GRILLE_SCHEDULE,
+                   firstSnappedCycle=first_snap, history=fans, power="BATTERY_SUPPLY", gridPower="OBSERVED_FAN_DRAW_WATTS",
+                   battery=electrical)
+    else:
+        need(not (result / "trial-battery.csv").exists(), "unexpected coast battery receipt")
+        fans = fan_observations(fan_rows, queue_dts, clocks)
+        first_snap = next((row["cycle"] for row in fans[41:] if row["spin"] == 0), None)
+        need(first_snap is not None and any(row["headPa"] > 0 for row in fans[9:41]), "powered and settled coast evidence")
+        fan = dict(requestSchedule=FAN_SCHEDULE, grilleSchedule=GRILLE_SCHEDULE, firstSnappedCycle=first_snap,
+                   history=fans, power="IDEAL_AT_LAUNCH_MODEL_WATTS", gridPower="NOT_MEASURED")
+        transitions = (9, 17, 33, 41)
     references = [terminal(obj(result / f"b10-direct-terminal-{c:04d}.json"), work[c-1], fixture,
-                           grille_open(c), by_flow) for c in SELECTED]
+                           grille_open(c, battery=battery), by_flow) for c in selected]
     metrics = dict(
         maxGaugePa=max(abs(float(row[key])) for row in trajectory for key in ("minGaugePa", "maxGaugePa")),
         maxWindMps=max(float(row["maxWindMps"]) for row in trajectory),
@@ -300,10 +428,10 @@ def inspect(root, *, map_owner=False, interval_gate=False):
     limits = dict(zip(metrics, PHYSICAL_LIMITS["R06"], strict=True))
     within_screen = all(metrics[key] >= value if key == "minTempC" else metrics[key] <= value
                         for key, value in limits.items())
-    costs = cost_evidence(work, True, terminal_cycles=SELECTED)
-    costs["excludedTerminalExports"] = list(SELECTED)
-    registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=SELECTED)
-    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=SELECTED,
+    costs = cost_evidence(work, True, terminal_cycles=selected)
+    costs["excludedTerminalExports"] = list(selected)
+    registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=selected)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=selected,
                                  interval_gate=interval_gate)
     # This helper also reports a historical 40-cycle comparison subset.
     timing.pop("matchedComparisonCycles", None)
@@ -327,11 +455,10 @@ def inspect(root, *, map_owner=False, interval_gate=False):
                             diagnosticOnly=True), pressureScreens=screen_flags(work, trajectory),
         selectedReferences=references,
         disjointTrajectory=[r for r in trajectory if r["region"] == "disjoint"],
-        fan=dict(requestSchedule=FAN_SCHEDULE, grilleSchedule=GRILLE_SCHEDULE, firstSnappedCycle=first_snap,
-                 history=fans, power="IDEAL_AT_LAUNCH_MODEL_WATTS", gridPower="NOT_MEASURED"),
+        fan=fan,
         transitions=[dict(cycle=c, launchTick=cycles[c-1].launch_tick, syncTick=clocks[c],
                           requestedPercent=fans[c]["requestedPercent"], appliedSpeed=fans[c]["appliedSpeed"],
-                          grilleOpen=grille_open(c)) for c in (9, 17, 33, 41)],
+                          grilleOpen=grille_open(c, battery=battery)) for c in transitions],
         queuedVolume=dict(
             signedByCell={cell: math.fsum(by_flow[c.ordinal, cell][1] * work[c.ordinal-1]["queueDt"] for c in cycles)
                           for cell in ports.values()},
@@ -346,7 +473,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
+    parser.add_argument("--battery", action="store_true")
     args = parser.parse_args()
-    report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate)
+    report = inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate, battery=args.battery)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

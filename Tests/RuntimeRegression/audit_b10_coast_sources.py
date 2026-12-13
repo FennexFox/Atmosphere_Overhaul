@@ -1,4 +1,4 @@
-"""Account for the sealed bathroom's recorded sources in the 150-cycle BIndependent coast run."""
+"""Account for the sealed bathroom's recorded sources in a 150-cycle BIndependent run."""
 
 import argparse
 from collections import defaultdict
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from audit_b10_frame_clock import parse_cycles, parse_frames
 from audit_b10_jet_mixing import f32
-from inspect_b10_coast import (BOUNDED_SCHEDULE, CYCLES, SELECTED, check_owner, coast_clocks, grille_open,
+from inspect_b10_coast import (BATTERY_SELECTED, BOUNDED_SCHEDULE, CYCLES, SELECTED, check_owner, coast_clocks, grille_open,
                                powered_clocks, terminal, validate_request, validate_sample)
 from inspect_b10_cycle_fault import obj, rows
 from inspect_b10_immediate_r08 import sealed_balance
@@ -34,15 +34,16 @@ def bathroom_stages(result, clocks, cells):
     return captured
 
 
-def sampled_terminals(result, fixture, work, by_flow, cells, captures):
-    expected = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in SELECTED}
+def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, battery=False):
+    selected = BATTERY_SELECTED if battery else SELECTED
+    expected = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in selected}
     need({path.name for path in result.glob("b10-direct-terminal-*.json")} == expected, "bathroom terminal coverage")
     stencil = None
     proof = {}
-    for i in SELECTED:
+    for i in selected:
         direct = obj(result / f"b10-direct-terminal-{i:04d}.json")
         need(direct["numericalSchedule"] == BOUNDED_SCHEDULE, "bathroom terminal schedule")
-        checked = terminal(direct, work[i-1], fixture, grille_open(i), by_flow)
+        checked = terminal(direct, work[i-1], fixture, grille_open(i, battery=battery), by_flow)
         index = [set(group) for group in direct["coarseGroups"]].index(set(cells))
         balance = sealed_balance(direct, checked["projectedCoarseGroups"][index], set(cells), index)
         pa, w = direct["paPerUnit"], direct["width"]
@@ -64,13 +65,14 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures):
     return stencil, proof
 
 
-def inspect(root, *, map_owner=False, interval_gate=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False):
+    need(not battery or (map_owner and interval_gate), "battery source audit requires --map-owner and --interval-gate")
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate)
+    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     cells = sorted(fixture.regions["bathroom"])
     work = trace["samples"]
-    owner = check_owner(launch, run, work, map_owner) if map_owner else None
+    owner = check_owner(launch, run, work, map_owner)
     if interval_gate:
         clocks, _, _, gate_report = coast_clocks(result, run, work, interval_gate=True, owner=owner)
     else:
@@ -93,10 +95,10 @@ def inspect(root, *, map_owner=False, interval_gate=False):
     by_flow = {(int(row["cycle"]), ports[row["port"]]): (int(row["gameTick"]), float(row["standardVolumeFlow"]))
                for row in flows}
     for i, sample in enumerate(work, 1):
-        validate_sample(sample, i, ticks[i], grille_open(i), ports, by_flow)
+        validate_sample(sample, i, ticks[i], grille_open(i, battery=battery), ports, by_flow)
 
     captures = bathroom_stages(result, clocks, cells)
-    (pa, stencil), selected = sampled_terminals(result, fixture, work, by_flow, cells, captures)
+    (pa, stencil), selected = sampled_terminals(result, fixture, work, by_flow, cells, captures, battery=battery)
     count = len(cells)
     balances = []
     previous_gauge = dict.fromkeys(cells, -100.)
@@ -145,10 +147,11 @@ def inspect(root, *, map_owner=False, interval_gate=False):
 
     warning = [i for i, row in enumerate(trajectory)
                if max(abs(float(row[key])) for key in ("minGaugePa", "maxGaugePa")) > 500]
+    periods = (dict(powerPolicy="battery_supply", requestedFanPercent=100) if battery else
+               dict(initialStopped=total(1, 8), commandedFull=total(9, 40), coast=total(41, CYCLES)))
     report = dict(schema="ao.b10.coast-bathroom-sources.v1", cycles=CYCLES, cells=count,
                 assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"],
-                sourceTicks=sum(clock.source_ticks for clock in clocks), solverDt=.2,
-                totals=total(1, CYCLES), initialStopped=total(1, 8), commandedFull=total(9, 40), coast=total(41, CYCLES),
+                sourceTicks=sum(clock.source_ticks for clock in clocks), solverDt=.2, totals=total(1, CYCLES), **periods,
                 seed=trajectory[0], final=trajectory[-1], finalMeanAfterProjectionC=math.fsum(previous_temp.values()) / count,
                 maxFramePressurePa=max(sample["frameMaxPa"] for sample in work),
                 diagnosticOver500Pa=warning, firstOver500Pa=balances[warning[0]-1] if warning else None,
@@ -168,6 +171,7 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--map-owner", action="store_true")
     parser.add_argument("--interval-gate", action="store_true")
+    parser.add_argument("--battery", action="store_true", help="Audit the constant-request battery arm")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate),
+    print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate, battery=args.battery),
                      indent=2, allow_nan=False))

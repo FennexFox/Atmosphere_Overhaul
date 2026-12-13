@@ -197,6 +197,16 @@ namespace AtmosphereOverhaul.Buildings
 
         internal bool UsesHiddenGrid { get { return DuctGridChoice.UsesHidden(parent, grid, parent.Position, true); } }
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+        internal float TrialRequestedSpeed => speed;
+        internal void SetTrialRatedSpeed()
+        {
+            if (!parent.Spawned || power == null || flick == null || !flick.SwitchIsOn)
+                throw new System.InvalidOperationException("Missing switched-on trial fan.");
+            speed = 1f;
+        }
+#endif
+
         // Regression harness calls only for its isolated fixture, immediately
         // before the normal launch samples EffectiveSpeed. The electrical grid
         // is not under test: impose an ideal powered state at that boundary.
