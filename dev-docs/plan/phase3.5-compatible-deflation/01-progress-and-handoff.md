@@ -1,15 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0155 paused input receipt verified**
+**2026-12-14 · Phase B open · B10-0156 map-owned deadline trial**
 
 ## Current decision
 
 **Can both edited layouts keep every deadline under one isolated build?**
-[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) restored
-the accepted input pair and five source ticks once. Sync at 415 still
-missed the next deadline. Earlier untreated B v4 and independent v5
-runs lost updates. Quantify service and blocking cost with the
-existing isolated Normal deadline trial under map authority.
+[273](phase-b-dynamic-topology/273-b10-held-edits.md) tests the Normal
+deadline veto against the untreated gaps in 266 and 267. Check service
+and publication separately, including the cost in wall time.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,9 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check identical build and clock on elapsed B v4 and independent
-   endpoint coast. Keep timing and persistence adoption reserved.
-   Reject a missed slot, repeated edit or unverified map owner.
+3. Follow 273, first the elapsed B v4 edit, then independent coast on
+   the identical DLL only if the first arm validates. Stop on any
+   ownership, safety, clock or receipt discrepancy. Timing and save
+   adoption remain reserved.
 
 ## Gate snapshot
 

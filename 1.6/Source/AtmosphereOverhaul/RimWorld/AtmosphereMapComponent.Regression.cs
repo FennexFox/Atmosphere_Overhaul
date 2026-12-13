@@ -492,7 +492,8 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedPower=false;
 #if AO_B10_BOUNDED
             boundedPower=interiorMic && !fanRamp && micTimingRequest=="" &&
-                (B07bRequest("B10_MIC_INTERVAL")=="" || (fanDirectLong && StagedFanReplay));
+                (B07bRequest("B10_MIC_INTERVAL")=="" || (fanDirectLong && StagedFanReplay) ||
+                    (CoastReplay && B07bRequest("B10_MAP_OWNER")=="EndpointFan" && B07bRequest("B10_SAVE")==""));
 #endif
             bool coast=boundedPower && CoastReplay && measure==150;
             B07bNeed(B07bRequest("B10_FRAME_CLOCK")!="Coast" || (coast && fanDirect),
@@ -546,6 +547,9 @@ namespace AtmosphereOverhaul.RimWorld
             string mapOwner=B07bRequest("B10_MAP_OWNER");
             B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
                 (mapOwner=="EndpointFan" && coast && poweredFan && B07bRequest("B10_SAVE")=="") ||
+                (mapOwner=="StoppedFan" && interiorMicVent && !independent && micTimingRequest=="1" &&
+                    B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" && B07bRequest("B10_MIC_INTERVAL")=="1" &&
+                    B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
                 (mapOwner=="FullFan" && delivery=="R07Bridge" && B07bRequest("B10_SAVE")==""),
                 "unsupported bounded map request");
@@ -684,7 +688,8 @@ namespace AtmosphereOverhaul.RimWorld
                 // issuer. Detached seeds and split remain separate.
                 if (mapOwner!="")
                 {
-                    OptInBoundedMap(coast ? AffineCycleAdmission.MapKind.EndpointFan :
+                    OptInBoundedMap(interiorMicVent ? AffineCycleAdmission.MapKind.StoppedFan :
+                        coast ? AffineCycleAdmission.MapKind.EndpointFan :
                         stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
                         boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
                         AffineCycleAdmission.MapKind.FullFan, b10CoastOwner);

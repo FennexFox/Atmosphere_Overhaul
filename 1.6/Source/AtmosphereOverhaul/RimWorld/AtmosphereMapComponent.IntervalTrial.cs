@@ -8,7 +8,7 @@ using Verse;
 
 namespace AtmosphereOverhaul.RimWorld
 {
-    // Disposable B v4 replay only. This is not an ordinary-play scheduler.
+    // Disposable partitioned B replays only. This is not an ordinary-play scheduler.
     public sealed partial class AtmosphereMapComponent
     {
         private void CheckIntervalOwner(TickManager clock, RegressionRun r, bool paused = false)

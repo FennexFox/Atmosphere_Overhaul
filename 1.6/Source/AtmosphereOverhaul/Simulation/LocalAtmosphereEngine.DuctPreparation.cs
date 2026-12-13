@@ -198,10 +198,20 @@ namespace AtmosphereOverhaul.Simulation
             PreparationNeed(net != null && net.Prepared && !airMoverConnectivityDirty
                 && enclosureStamp >= 0 && enclosureStamp == airMoverConnectivityStamp,
                 "missing prepared response or stale air topology");
+            var dispatch = affineDispatchScope?.Dispatch;
+            bool stoppedFan = dispatch?.MapOwner == AffineCycleAdmission.MapKind.StoppedFan;
+            if (stoppedFan)
+                PreparationNeed(ReferenceEquals(dispatch.Graph, net) && net.ComponentCount == 1 &&
+                    net.Grilles.Length == 4 && net.Fans.Length == 1 && net.Skies.Length == 0 &&
+                    net.FanSpeed[0] == 0f && !net.HasFanMomentum, "prepared stopped fan changed");
             var ids = Array.ConvertAll(net.Grilles, g => g.Id);
             var cells = Array.ConvertAll(net.Grilles, g => g.Port);
             var open = new bool[cells.Length];
-            for (int g = 0; g < open.Length; g++) open[g] = net.GrilleIsOpen(g);
+            for (int g = 0; g < open.Length; g++)
+            {
+                open[g] = net.GrilleIsOpen(g);
+                if (stoppedFan) PreparationNeed(open[g] && net.Grilles[g].Floor, "prepared stopped fan grille changed");
+            }
             return new DuctPreparationIdentity.Response {
                 AirStamp = airMoverConnectivityStamp, PortIds = ids, PortCells = cells,
                 Components = net.GrilleComponent, Open = open, Order = net.ComponentGrilles,

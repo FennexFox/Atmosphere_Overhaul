@@ -24,7 +24,7 @@ namespace AtmosphereOverhaul.Simulation
 
         // A settled map can opt in to a narrower domain than the detached
         // numerical probes. The kind is pinned across command changes.
-        internal enum MapKind { Off, PassivePair, FullFan, OpenFan, StagedFan, EndpointFan }
+        internal enum MapKind { Off, PassivePair, FullFan, OpenFan, StagedFan, EndpointFan, StoppedFan }
 
         internal static MapKind MapDomain(int components,int grilles,int fans,int skies,bool settled)
         {
@@ -35,6 +35,7 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal static bool MapFanCommand(MapKind kind,PoweredCommand command) =>
+            kind==MapKind.StoppedFan ? command.Matches(default) :
             command.BoundedEligible && (kind==MapKind.FullFan && command.Policy==PoweredPolicy.FixedFull ||
                 kind==MapKind.StagedFan && command.Policy==PoweredPolicy.StagedFan ||
                 command.Policy==PoweredPolicy.EndpointFan &&
@@ -46,7 +47,7 @@ namespace AtmosphereOverhaul.Simulation
             if(components!=1 || !hasJointSupport) return false;
             if(kind==MapKind.PassivePair)
                 return grilles==2 && ductGroups==1 && command.Policy==PoweredPolicy.None && !command.Active;
-            if(kind==MapKind.StagedFan && ductGroups!=3) return false;
+            if((kind==MapKind.StagedFan || kind==MapKind.StoppedFan) && ductGroups!=3) return false;
             return grilles==4 && (ductGroups==2 || ductGroups==3) && MapFanCommand(kind,command);
         }
 

@@ -6,9 +6,10 @@ partial class Cases
 {
     sealed class DuctNetwork
     {
-        internal int ComponentCount = 1;
-        internal bool Prepared = false;
-        internal int[] Fans = [], Skies = [];
+        internal int ComponentCount = 1, Width = 250;
+        internal bool Prepared, HasFanMomentum;
+        internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
+        internal int[] Skies = [];
         internal (int Id, int Port, bool Floor)[] Grilles = [];
     }
     internal sealed class Map(Cases component)
@@ -28,8 +29,10 @@ partial class Cases
         internal Map Map = world;
         internal int thingIDNumber = id;
         internal IntVec3 Position = new(id,1);
+        internal Rotation Rotation = new(new(1,0));
         internal T GetComp<T>() => default;
     }
+    internal readonly record struct Rotation(IntVec3 FacingCell);
     internal enum DestroyMode { Vanish }
     internal class CompRefuelable {}
     internal class BaseJet
@@ -42,7 +45,8 @@ partial class Cases
     }
     static class AtmosphereInterface { internal static void UnregisterAirMovers(Map map,Thing t) {} }
     static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; } }
-    record Grille(Thing parent);
+    record Grille(Thing parent) { internal float EffectiveOpening=1f; }
+    record Fan(Thing parent) { internal float EffectiveSpeed; internal bool UsesHiddenGrid; }
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
     internal record struct AtmosphereAirMoverSettings(float Rate);
     sealed class RegisteredAirMover
@@ -75,6 +79,7 @@ partial class Cases
     readonly Map map;
     readonly DuctNetwork ductNetwork = new();
     readonly Grille[] ductGrilleComps;
+    readonly Fan[] ductFanComps;
     readonly LocalAtmosphereEngine engine=new();
     (DuctNetwork Ducts, bool HasPendingDuctGas, Task B07bPendingTask) gasManager;
     bool OrdinaryScheduler=true, ductTopologyDirty=false;
@@ -84,14 +89,15 @@ partial class Cases
     int drains;
     void RaiseStepPreparing(int tick) => callback?.Invoke();
     bool MatchesIndependentGraph(Dispatch dispatch) => dispatch.Graph==ductNetwork;
-    Cases(bool fan)
+    Cases(bool fan,bool stopped=false)
     {
         map=new Map(this);
         gasManager.Ducts=ductNetwork;
-        ductNetwork.Fans=fan ? [7] : [];
+        ductFanComps=fan ? [new Fan(new Thing(map,7))] : [];
+        ductNetwork.Fans=fan ? [(7,257,1,0,false)] : [];
         ductGrilleComps=Enumerable.Range(1,fan?4:2).Select(i=>new Grille(new Thing(map,i))).ToArray();
         ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,250+g.parent.Position.x,true)).ToArray();
-        OptInBoundedMap(fan?MapKind.FullFan:MapKind.PassivePair);
+        OptInBoundedMap(stopped?MapKind.StoppedFan:fan?MapKind.FullFan:MapKind.PassivePair);
     }
 
     void Check(bool inactive)
@@ -146,11 +152,45 @@ partial class Cases
         if (drains!=1 || (boundedDuctCycle==null)!=inactive) throw new Exception("Lost clean selection");
     }
 
+    void CheckStoppedFan()
+    {
+        var dispatch=new Dispatch(MapKind.StoppedFan,ductNetwork);
+        var fan=ductFanComps[0];
+        var grille=ductGrilleComps[0];
+        void Late(Action change,Action reset)
+        {
+            int calls=0;
+            callback=()=>{ calls++; change(); };
+            try
+            {
+                Prepare(dispatch,false);
+                throw new Exception("Invalid stopped fan reached source drain");
+            }
+            catch (InvalidOperationException)
+            {
+                if (calls!=1 || drains!=0 || boundedLaunchActive || boundedDuctCycle!=null)
+                    throw new Exception("Stopped fan owner or sources changed");
+            }
+            finally { reset(); }
+        }
+        Late(()=>fan.EffectiveSpeed=1f,()=>fan.EffectiveSpeed=0f);
+        Late(()=>ductNetwork.HasFanMomentum=true,()=>ductNetwork.HasFanMomentum=false);
+        Late(()=>grille.EffectiveOpening=0f,()=>grille.EffectiveOpening=1f);
+        Late(()=>fan.parent.thingIDNumber++,()=>fan.parent.thingIDNumber--);
+        Late(()=>fan.parent.Rotation=new(new(0,1)),()=>fan.parent.Rotation=new(new(1,0)));
+
+        callback=null;
+        Prepare(dispatch,false);
+        if (drains!=1 || boundedDuctCycle?.Graph!=ductNetwork)
+            throw new Exception("Stopped fan did not launch on its original graph");
+    }
+
     static void Main()
     {
         new Cases(false).Check(false);
         new Cases(false).Check(true);
         new Cases(true).Check(false);
-        Console.WriteLine("PASS bounded owner and callback checks, passive, inactive and powered");
+        new Cases(true,stopped:true).CheckStoppedFan();
+        Console.WriteLine("PASS bounded owner and callback checks, passive, inactive, powered and stopped fan");
     }
 }

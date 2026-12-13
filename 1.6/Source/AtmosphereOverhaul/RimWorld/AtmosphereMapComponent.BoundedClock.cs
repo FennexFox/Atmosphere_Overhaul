@@ -18,7 +18,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (flag == "Coast")
             {
                 B07bNeed(r.Coast && CoastReplay && r.Window.MeasureTarget == 150 && r.Window.WarmupTarget == 0 &&
-                    r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly && r.Gate == null &&
+                    r.DirectAffine && r.InteriorMic && b10PoweredFan && !r.MicTimingOnly &&
+                    (r.Gate == null || (r.MapOwner == "EndpointFan" && B07bRequest("B10_SAVE") == "" &&
+                        B07bRequest("B10_SPEED") == "")) &&
                     !b07bPaced && !regressionTemporalProbe && !b10DeliveryRequested, "coast clock scope");
                 return true;
             }
@@ -29,7 +31,8 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(FasterVentClock, "invalid faster clock");
                 r.FrameSpeed = requested == "Fast" ? TimeSpeed.Fast : TimeSpeed.Superfast;
             }
-            B07bNeed((flag == "1" || (r.ElapsedVent && r.Gate == null)) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
+            B07bNeed((flag == "1" || (r.ElapsedVent && (r.Gate == null ||
+                (r.MapOwner == "StoppedFan" && requested == "")))) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
                 r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
                 !b10BoundedSplit && !b10DeliveryRequested && !regressionTemporalProbe &&
@@ -105,8 +108,13 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (owner.regressionRun.ElapsedVent && (next == 66 || next == 186))
                 {
-                    if (ventRequested != (next == 66 ? 0 : 1)) invalid = true;
-                    else ventRequested++;
+                    // A veto leaves the game tick unchanged. Retain the same
+                    // request until that deadline is serviced exactly once.
+                    int prior = next == 66 ? 0 : 1;
+                    bool retry = dueCount > 0 && attempts[dueCount - 1].Tick == next;
+                    if (ventApplied != prior || ventRequested != prior + (retry ? 1 : 0) ||
+                        (retry && !attempts[dueCount - 1].Veto)) invalid = true;
+                    else if (!retry) ventRequested++;
                 }
                 attempts[dueCount] = new Due { Tick = next, When = Stopwatch.GetTimestamp(),
                     Local = State(owner.simulationTask), Patch = State(owner.patchSimulationTask),

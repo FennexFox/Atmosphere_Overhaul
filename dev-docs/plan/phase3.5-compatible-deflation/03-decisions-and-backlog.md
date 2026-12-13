@@ -132,6 +132,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) combines a live pause, a pending input and the settled R07 ledger in two isolated clients. Timing and save adoption remain reserved.
 
+[273](phase-b-dynamic-topology/273-b10-held-edits.md) tests the existing isolated Normal deadline prototype across two map-owned edit schedules. No policy adoption.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

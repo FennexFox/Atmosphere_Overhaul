@@ -8,11 +8,15 @@ namespace AtmosphereOverhaul.Simulation
     internal enum ExperimentalDuctSolverMode { Legacy = 0, RhsOnly = 1, CoupledCoarse = 2 }
     internal sealed class DuctNetwork
     {
-        internal struct GrilleSpec { internal int Id, Port; }
+        internal struct GrilleSpec { internal int Id, Port; internal bool Floor; }
         internal GrilleSpec[] Grilles = { new GrilleSpec { Id=1, Port=6 }, new GrilleSpec { Id=2, Port=7 } };
         internal int[] GrilleComponent = {0,0}, ComponentGrilles = {0,1}, ComponentGrilleCount = {2},
             ComponentGrilleStart = {0}, ComponentYOffset = {0};
         internal bool[] Open = {true,true};
+        internal int ComponentCount=1;
+        internal int[] Fans=Array.Empty<int>(), Skies=Array.Empty<int>();
+        internal float[] FanSpeed={0f};
+        internal bool HasFanMomentum;
         internal double[] Ys = {1,-1,-1,1}, F0s = {0,0};
         internal double PaPerUnit=1, FPerQ=1;
         internal bool Prepared, Recorded;
@@ -325,6 +329,37 @@ namespace AtmosphereOverhaul.Simulation
             }
             var stopped=CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded);
             Check(BindIndependentPassiveGraph(stopped,fan,graph).Backend==bounded,"bounded stopped fan");
+            var stoppedMap=AffineCycleAdmission.MapKind.StoppedFan;
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded,mapOwner:stoppedMap),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,mapOwner:stoppedMap),"map ownership");
+            Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,true,backend:bounded,mapOwner:stoppedMap),"unobserved WorkingOnly");
+            var stoppedGraph=new DuctNetwork {
+                Fans=new[]{10}, Open=new[]{true,true,true,true},
+                Grilles=new[]{new DuctNetwork.GrilleSpec{Id=1,Port=6,Floor=true}, new DuctNetwork.GrilleSpec{Id=2,Port=7,Floor=true},
+                    new DuctNetwork.GrilleSpec{Id=3,Port=11,Floor=true}, new DuctNetwork.GrilleSpec{Id=4,Port=12,Floor=true}},
+                GrilleComponent=new[]{0,0,0,0}, ComponentGrilles=new[]{0,1,2,3}, ComponentGrilleCount=new[]{4},
+                Ys=new double[16], F0s=new double[4]
+            };
+            var stoppedOwner=CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded,mapOwner:stoppedMap);
+            Reject(()=>BindIndependentPassiveGraph(stoppedOwner,powered,stoppedGraph),"graph not admitted");
+            var stoppedBound=BindIndependentPassiveGraph(stoppedOwner,fan,stoppedGraph);
+            using(EnterAffineDispatch(stoppedBound))
+            {
+                Check(ActiveRegressionSolveTrace==null && stoppedBound.MapOwner==stoppedMap && !stoppedBound.Powered.Active,
+                    "stopped map owner without powered command or observer");
+                stoppedGraph.Open[1]=false;
+                Reject(()=>Prepare(stoppedGraph),"prepared stopped fan grille changed");
+                stoppedGraph.Open[1]=true;
+                stoppedGraph.HasFanMomentum=true;
+                Reject(()=>Prepare(stoppedGraph),"prepared stopped fan changed");
+                stoppedGraph.HasFanMomentum=false;
+                stoppedGraph.FanSpeed[0]=1f;
+                Reject(()=>Prepare(stoppedGraph),"prepared stopped fan changed");
+                stoppedGraph.FanSpeed[0]=0f;
+                Check(dynamicPreparationLease==null && Prepare(stoppedGraph),"stopped map prepares after clean inputs");
+                AcquireDynamicPreparation(stoppedGraph);
+                AbandonDynamicPreparation();
+            }
             var moving=CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded);
             Reject(()=>BindIndependentPassiveGraph(moving,fan,graph),"graph not admitted");
             var stale=AffineCycleAdmission.RestrictPowered(fan,4,3,1f,true,

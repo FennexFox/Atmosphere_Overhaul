@@ -97,6 +97,13 @@ internal static class AffineCycleAdmissionTests
             !A.MapSupports(A.MapKind.PassivePair,1,2,0,true,default) &&
             !A.MapSupports(A.MapKind.PassivePair,1,3,1,true,default) &&
             !A.MapSupports(A.MapKind.Off,1,2,1,true,default),"map support exclusions");
+        var stoppedMap=A.MapKind.StoppedFan;
+        Check(A.MapSupports(stoppedMap,1,4,3,true,default) &&
+            !A.MapSupports(stoppedMap,1,4,2,true,default) &&
+            !A.MapSupports(stoppedMap,1,3,3,true,default) &&
+            !A.MapSupports(stoppedMap,2,4,3,true,default) &&
+            !A.MapSupports(stoppedMap,1,4,3,false,default) &&
+            !A.MapSupports(stoppedMap,1,4,3,true,prior),"settled stopped fan support");
         Check(prior.Matches(Bound(15,7).Powered) && !prior.Matches(Bound(16,7).Powered) &&
               !prior.Matches(Bound(15,11).Powered), "ordered powered identities");
         Check(prior.MatchesPrepared(new[]{true,true,true,false}) &&
@@ -123,6 +130,7 @@ internal static class AffineCycleAdmissionTests
                 A.MapSupports(endpointMap,1,4,3,true,selected.Powered), "endpoint map supported stage");
             Check(A.MapSupports(A.MapKind.OpenFan,1,4,3,true,selected.Powered)==(stage.count==4) &&
                 !A.MapSupports(A.MapKind.StagedFan,1,4,3,true,selected.Powered) &&
+                !A.MapSupports(stoppedMap,1,4,3,true,selected.Powered) &&
                 !A.MapSupports(A.MapKind.FullFan,1,4,3,true,selected.Powered) &&
                 !A.MapSupports(A.MapKind.OpenFan,1,4,3,true,prior),"separate open fan map policy");
             Check(selected.Powered.Active && selected.Powered.Policy==A.PoweredPolicy.EndpointFan

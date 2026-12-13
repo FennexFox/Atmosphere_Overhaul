@@ -52,7 +52,26 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool BoundedMapReady() =>
-            CurrentBoundedDomain()==RequiredDomain(boundedMapKind) && BoundedReceiversIntact();
+            CurrentBoundedDomain()==RequiredDomain(boundedMapKind) && BoundedReceiversIntact() &&
+            (boundedMapKind!=MapKind.StoppedFan || StoppedFanCommandsIntact());
+
+        // The settled FullFan graph shape has already been checked. Inspect
+        // the live commands because the graph's inputs still reflect the last launch.
+        private bool StoppedFanCommandsIntact()
+        {
+            var net=ductNetwork;
+            var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
+            var parent=fan?.parent;
+            if(parent==null || !parent.Spawned || parent.Map!=map || fan.EffectiveSpeed!=0f || net.HasFanMomentum ||
+                ductGrilleComps.Length!=net.Grilles.Length) return false;
+            var known=net.Fans[0];
+            var direction=parent.Rotation.FacingCell;
+            if(parent.thingIDNumber!=known.Id || parent.Position.z*net.Width+parent.Position.x!=known.Cell ||
+                direction.x!=known.DirX || direction.z!=known.DirZ || fan.UsesHiddenGrid!=known.Hidden) return false;
+            for(int g=0;g<ductGrilleComps.Length;g++)
+                if(!net.Grilles[g].Floor || ductGrilleComps[g]?.EffectiveOpening!=1f) return false;
+            return true;
+        }
 
         private void RequireBoundedLaunchOwner(MapKind owner)
         {
@@ -64,7 +83,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private static MapKind RequiredDomain(MapKind kind) =>
-            kind==MapKind.OpenFan || kind==MapKind.StagedFan || kind==MapKind.EndpointFan
+            kind==MapKind.OpenFan || kind==MapKind.StagedFan || kind==MapKind.EndpointFan || kind==MapKind.StoppedFan
                 ? MapKind.FullFan : kind;
 
         private void OptInBoundedMap(MapKind kind,int? closeGrilleId=null)
@@ -73,7 +92,7 @@ namespace AtmosphereOverhaul.RimWorld
                 (kind==MapKind.EndpointFan)!=closeGrilleId.HasValue || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null ||
-                gasManager.B07bPendingTask!=null)
+                gasManager.B07bPendingTask!=null || kind==MapKind.StoppedFan && !StoppedFanCommandsIntact())
                 throw new InvalidOperationException("Bounded map requires one settled, supported graph.");
             if(closeGrilleId.HasValue)
             {
@@ -100,7 +119,7 @@ namespace AtmosphereOverhaul.RimWorld
             // OpenFan requires all four open. EndpointFan permits only the
             // original pinned device to close, regardless of the current mask.
             int? endpoint=openFan ? (int?)boundedMapGraph.Grilles[0].Id : boundedCloseGrilleId;
-            var request=AffineRequest.Bounded(fan,fan,endpoint);
+            var request=AffineRequest.Bounded(fan,fan && boundedMapKind!=MapKind.StoppedFan,endpoint);
             return TrySelectAffineLaunch(request,ref dispatch,out inactive,out inactiveGraph,
                 out decision,out stage,observe,boundedMapKind);
         }
