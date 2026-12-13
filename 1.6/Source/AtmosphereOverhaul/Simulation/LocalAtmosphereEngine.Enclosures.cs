@@ -110,6 +110,23 @@ namespace AtmosphereOverhaul.Simulation
         }
 
 #if AO_B10_BOUNDED
+        private void RequireBoundedReceiverCells(DuctNetwork net)
+        {
+            if (ObstacleMask?.Length != Size || net.GrilleKey?.Length != net.Grilles.Length)
+                throw new InvalidOperationException("Missing bounded receiver geometry.");
+            for (int g = 0; g < net.Grilles.Length; g++)
+            {
+                int c = net.Grilles[g].Port;
+                if (!AffineCycleAdmission.PoweredPortInBounds(c, Width, Height))
+                    throw new InvalidOperationException("Invalid bounded grille cell.");
+                // A shut grille can still own a prior delivery at its original cell.
+                if (!(ObstacleMask[c] > 0f) || !float.IsFinite(ObstacleMask[c]))
+                    throw new InvalidOperationException("Missing or blocked bounded gas receiver cell.");
+                if ((uint)net.GrilleKey[g] >= (uint)net.KeyCount)
+                    throw new InvalidOperationException("Invalid bounded grille key.");
+            }
+        }
+
         // Before the map consumes sources. Only geometry is read here. Settling
         // dirty air-mover connectivity would redistribute stored pressure.
         internal void RequireBoundedSupportBudget(DuctNetwork net, AffineCycleAdmission.MapKind kind)
@@ -118,6 +135,7 @@ namespace AtmosphereOverhaul.Simulation
                 throw new InvalidOperationException("Missing bounded support geometry.");
             GuardedPortBlock.RequireAffineGridBudget(Width, Height);
             GuardedPortBlock.RequireFullPortBudget(net.Grilles.Length);
+            RequireBoundedReceiverCells(net);
             if (airMoverConnectivityDirty || enclosureOf == null || enclosureStamp != airMoverConnectivityStamp)
             {
                 BuildEnclosureGeometry();
@@ -130,8 +148,7 @@ namespace AtmosphereOverhaul.Simulation
             foreach (var grille in net.Grilles)
             {
                 int c = grille.Port;
-                if ((uint)c >= (uint)Size) throw new InvalidOperationException("Invalid bounded grille cell.");
-                if (ObstacleMask[c] > 0f && enclosureOf[c] == 0 && !BoundedReachesEdge(c))
+                if (enclosureOf[c] == 0 && !BoundedReachesEdge(c))
                     throw new InvalidOperationException("Missing complete bounded duct enclosure.");
             }
             for (int e = 1; e < enclosureCount.Count; e++)

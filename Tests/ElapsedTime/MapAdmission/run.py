@@ -20,6 +20,7 @@ def main():
     tick = (world / "AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
     jets = (AO / "Buildings/CompPairedJet.cs").read_text(encoding="utf-8-sig")
     movers = (world / "AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
+    enclosures = (AO / "Simulation/LocalAtmosphereEngine.Enclosures.cs").read_text(encoding="utf-8-sig")
     body = section(tick, '                    if (boundedDuctCycle!=null)\n',
                    '                    PrepareTemperatureSources();')
     if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
@@ -40,6 +41,8 @@ def main():
         "internal partial class CompPairedJet : BaseJet {",
         section(jets, "public override void PostSpawnSetup(", "public override void CompTick()"),
         section(jets, "public override void PostDeSpawn(", "public override IEnumerable<Gizmo>"),
+        "} internal partial class LocalAtmosphereEngine {",
+        section(enclosures, "private void RequireBoundedReceiverCells(", "// Before the map consumes sources."),
         "} }"))
     with TemporaryDirectory() as tmp:
         path = Path(tmp)

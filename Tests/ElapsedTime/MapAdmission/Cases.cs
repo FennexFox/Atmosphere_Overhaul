@@ -91,8 +91,11 @@ partial class Cases
         internal int PatchActivationIntervalTicks=20;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
-    internal class LocalAtmosphereEngine
+    internal partial class LocalAtmosphereEngine
     {
+        private const int Width=250, Height=250, Size=Width*Height;
+        internal readonly float[] ObstacleMask=Enumerable.Repeat(1f,Size).ToArray();
+
         internal enum AffineBackend { Existing, BoundedInterior }
         internal record AffineDispatch(MapKind MapOwner,DuctNetwork Graph,AffineBackend Backend,
             Admission.TopologyReason Reason,Admission.PoweredCommand Powered,bool ObserveRegression,
@@ -121,7 +124,11 @@ partial class Cases
         }
         internal void ValidateAffineDispatch(Dispatch dispatch) {}
         internal Action<DuctNetwork,MapKind> SupportBudget = (_,_) => throw new Exception("Unexpected support budget check");
-        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind) => SupportBudget(net,kind);
+        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind)
+        {
+            RequireBoundedReceiverCells(net);
+            SupportBudget(net,kind);
+        }
     }
     record BoundedDuctCycle(DuctNetwork Graph);
     sealed class GasManager
@@ -351,6 +358,42 @@ partial class Cases
         CheckSupportBudget(dispatch,false);
     }
 
+    void CheckReceiverPreflight(bool closeReceiver=false)
+    {
+        int g=ductNetwork.Grilles.Length-1, port=ductNetwork.Grilles[g].Port;
+        if(closeReceiver) ductGrilleComps[g].EffectiveOpening=0f;
+        var dispatch=Select(out _);
+        engine.SupportBudget=(_,_)=>{};
+        int callbacks=0;
+        callback=()=>{ callbacks++; engine.ObstacleMask[port]=float.NaN; };
+        try
+        {
+            Prepare(dispatch,false);
+            throw new Exception("Blocked receiver reached the source drain");
+        }
+        catch(InvalidOperationException failure) when(failure.Message=="Missing or blocked bounded gas receiver cell.")
+        {
+            if(callbacks!=1 || drains!=0 || boundedLaunchActive || boundedDuctCycle!=null)
+                throw new Exception("Receiver refusal changed source or cycle ownership");
+        }
+        callback=null;
+        engine.ObstacleMask[port]=1f;
+        Prepare(dispatch,false);
+        if(drains!=1 || boundedDuctCycle?.Graph!=ductNetwork)
+            throw new Exception("Valid receiver did not reach the source drain once");
+    }
+
+    static void CheckInactiveReceiver()
+    {
+        var idle=new Cases(false);
+        foreach(var grille in idle.ductGrilles) grille.EffectiveOpening=0f;
+        idle.engine.ObstacleMask[idle.ductNetwork.Grilles[1].Port]=0f;
+        var dispatch=idle.Select(out var graph,expectedInactive:true);
+        idle.Prepare(dispatch,true,graph);
+        if(idle.drains!=1 || idle.boundedDuctCycle!=null)
+            throw new Exception("Inactive no-coupling selection changed");
+    }
+
     Dispatch Select(out DuctNetwork inactiveGraph,bool expectedInactive=false)
     {
         var trace=new List<(string Stage,Admission.TopologyDecision Decision)>();
@@ -467,6 +510,10 @@ partial class Cases
         new Cases(true).CheckInFlightEdit();
         new Cases(true,stopped:true).CheckStoppedFan();
         new Cases(false,installOwner:false).CheckDetached();
+        new Cases(false).CheckReceiverPreflight();
+        new Cases(true).CheckReceiverPreflight(closeReceiver:true);
+        new Cases(true,stopped:true).CheckReceiverPreflight();
+        CheckInactiveReceiver();
         CheckIssuer();
         Console.WriteLine("PASS bounded registry, graph, opt-in, callback and support budget checks");
     }

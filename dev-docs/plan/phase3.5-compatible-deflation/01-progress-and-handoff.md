@@ -1,11 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0185–0187 checkpoint receipts verified**
+**2026-12-14 · Phase B open · B10-0188 receiver checks before drain**
 
 ## Current decision
 
-**Can an invalid exterior grille pass the pre-source check if the sealed group is intact?**
-[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) preserved all four balances at pause but left a launch gap across load.
+**Can a settled replacement keep old debts at their original cells without inheriting old device requests?**
+[288](phase-b-dynamic-topology/288-b10-retired-grille.md) covers removal and [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) covers identical hardware. Neither includes an active successor.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -23,7 +23,7 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Challenge blocked and unbound exterior ports before issuing the transport token. Preserve inactive dispatch. No game launch.
+3. Link one same-port replacement to the existing ledger under 0097/0098. Reject stale handoffs, check survivor histories and one measured payment. No new client budget.
 
 ## Gate snapshot
 

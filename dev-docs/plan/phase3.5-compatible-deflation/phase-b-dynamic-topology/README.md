@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a blocked exterior still reach transport? | [295](295-b10-receiver-preflight.md) | Linked pre-token rejection with intact sealed support. |
 | Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | All four retained. First drain reconciled. Six unrepresented ticks across load. Same-build held vent passed. |
 | Can the powered branch account for nonzero gas across edits? | [293](293-b10-branch-delivery.md) | 600 joins, 171 taken, 169 accepted. Verified later payment from saturated carry. |
 | What drives the unrelated v5 pressure excursion? | [292](292-b10-independent-forcing.md) | Held 900 + 240 ticks. Thermal forcing explains disjoint drift. No open reversals in B v4. |
@@ -23,7 +24,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 | Can the restored owner pay before the next step? | [286](286-b10-restored-owners.md) | Test graph payment without advection and the restored rate cursor. |
 | Can a new mask or idle donor discard earlier input? | [285](285-b10-settled-inputs.md) | Refuse blocked one-shots intact. Settled graph service pays representable balances once in linked tests. |
 | Can a new grille command precede collection? | [284](284-b10-inflight-grille.md) | Join the old queue and the following command by cell, identity and actual launch tick. |
-| Can fixed profiles be issued without fixture state? | [283](283-b10-settled-issuer.md) | Registry and graph checks under detached controls. First-launch Native integration remains open. |
+| Can fixed profiles be issued without fixture state? | [283](283-b10-settled-issuer.md) | Detached registry and graph checks. See 284 and 289 for unheld launches. |
 | Can a later grille command redirect an outstanding delivery? | [282](282-b10-inflight-delivery.md) | Grid replacement rejected and original packed payment verified. |
 | Can detached high starts be retained without compiling a test source into RW1.7? | [281](281-b10-shared-entry.md) | Three build profiles and four frozen replays matched. |
 | Can the map issuer handle a powered door without fixture refresh? | [280](280-b10-map-door.md) | R05 with actual invalidation and hardware checks. |

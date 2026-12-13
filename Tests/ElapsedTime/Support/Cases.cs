@@ -7,12 +7,15 @@ internal sealed class DuctNetwork
 {
     internal readonly int Width, Height;
     internal readonly (int Id, int Port)[] Grilles;
+    internal readonly int KeyCount = 1;
+    internal int[] GrilleKey;
 
     internal DuctNetwork(int width, int height, int[] ports)
     {
         Width = width;
         Height = height;
         Grilles = ports.Select((port, index) => (index + 1, port)).ToArray();
+        GrilleKey = new int[ports.Length];
     }
 }
 
@@ -235,6 +238,37 @@ public sealed partial class LocalAtmosphereEngine
         Check(map.airMoverConnectivityDirty && map.airMoverConnectivityStamp == stamp, "Dirty graph was marked settled");
     }
 
+    private static void ReceiverCells()
+    {
+        var map = new LocalAtmosphereEngine();
+        int inside = map.Room(3, 2), outside = map.Exterior(2);
+        var net = map.Duct(inside, outside);
+        map.PublishFixtureConnectivity();
+        map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
+        foreach (float invalidMask in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+        {
+            map.ObstacleMask[outside] = invalidMask;
+            RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair),
+                "Missing or blocked bounded gas receiver cell");
+        }
+        map.ObstacleMask[outside] = .5f;
+        map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
+
+        foreach (int invalidKey in new[] { -1, net.KeyCount })
+        {
+            net.GrilleKey[1] = invalidKey;
+            RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), "Invalid bounded grille key");
+        }
+        net.GrilleKey = new int[1];
+        RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), "Missing bounded receiver geometry");
+        RejectDomain(() => map.RequireBoundedSupportBudget(map.Duct(inside, map.Cell(0, 2)), MapKind.PassivePair),
+            "Invalid bounded grille cell");
+        RejectDomain(() => map.RequireBoundedSupportBudget(map.Duct(inside, map.Size), MapKind.PassivePair),
+            "Invalid bounded grille cell");
+        net.GrilleKey = new int[2];
+        map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
+    }
+
     private static void Main()
     {
         PassageAndGroupLimit();
@@ -242,6 +276,7 @@ public sealed partial class LocalAtmosphereEngine
         UnrelatedIneligibleRooms();
         IncompleteClosedDuct();
         StagedFanAndDirtyEdge();
-        Console.WriteLine("Bounded support preflight: 5 case groups passed");
+        ReceiverCells();
+        Console.WriteLine("Bounded support preflight: 6 case groups passed");
     }
 }
