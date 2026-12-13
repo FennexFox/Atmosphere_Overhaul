@@ -56,3 +56,48 @@ ticks, .2 s, seven windows, 24 sweep pairs per cycle. No veto. Expect
 Stop the affected arm on first identity, guard, work, numerical, ownership
 or safety failure. Preserve every missed slot. No repeat, policy change,
 ordinary save, sustained play, deployment or phase closure credit.
+
+## 0194 result — three launches spent
+
+d660611, MVID 040c110c-758c-4eae-a1a8-0c70c8c17905,
+SHA256 8e3430087668112cb764985c537124f5fefe75f82eb9888205b19508453af614.
+Local isolated-regression archives below, in launch order.
+
+* 20261214_073915_680_92249c35232944ef81031e235ae15296.
+  Elapsed vent, service margin and worker inspectors. Service 78/186,
+  sync 92/191. All 14 published open insideB flows negative. Minimum
+  19.989 °C, peak 200 Pa, 1.492 Q and .0665 m/s, no observed damage.
+  Short physical screen passes. **Coverage fails** at 324 source versus
+  240 represented ticks, 14 missed slots across six intervals, all busy
+  on first due. 13 misses follow the first five workers and one follows
+  cycle 25. 59.73 TPS. Prior age and sync gap P95 32 and 18 ticks.
+  1,121 frames, P95 7.54 ms, max 73.49 ms. No paired Legacy result.
+* 20261214_074028_736_4a00527fc40a426ca1e0177b72dec9d8.
+  R07 powered bounded inspector passes six selected independent checks
+  (max .002505 Pa and .00001398 Q). Bounded delivery passes 160 joins,
+  11 takes and two accepted gives. Diagnostic tracer, 336/240 ticks.
+  Paused tick 337. Interval 7,942 bytes versus 750,113 before Base64,
+  excluding other save data. Save SHA256
+  8b240c351a1d5166f1990a11e3aa9308c113e55b1e8a2a40fd4d0e2d6434aee3.
+* 20261214_074142_391_9bff4ad4993e4b85a9833910ced40e85.
+  Partial idle-payment and delivery restore inspectors pass. 42 nodes,
+  3,311 history entries. Cell 2355 owed 7.504955283927453, accepted
+  five once, zero on repeat, remainder 2.504955283927453. Temperature
+  and moisture .125/.03125 consumed once with five more ticks to
+  .28125/.109375. One observer-free update launched at 342, synced
+  at 355, seven ticks late. No performance inference from one sample.
+
+Keep the detached path for B. First five worker median 212.58 ms, first
+494.09 ms. Time outside pressure alone has median 152.86 ms there.
+After five, median observation 1.945 ms (historical 254 had 17.35 ms
+on a different binary and trajectory). Median solveMs 43.95 ms,
+SolveCompressible 48.32 ms, worker 64.30 ms, worker P95 94.91 ms,
+max 169.24 ms and median 19.44 MB allocated. Cycle 25 had a 121.72 ms
+assembly span and a generation-zero collection. Causality unknown.
+
+Timing-only suppresses reference export. It retains internal clocks,
+allocation sampling, work aggregation and formatting. solveMs ends
+before Record and reporting. Full worker includes them. Frame and
+device observers also remain. These are diagnostic measurements.
+Test the solver with internal observers disabled before interpreting
+its cost as ordinary service. Keep guard and terminal checks.
