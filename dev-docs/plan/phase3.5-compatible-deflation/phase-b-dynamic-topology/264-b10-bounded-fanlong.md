@@ -40,3 +40,39 @@ at 1, 50/51, 100/101, 150/151, 250/251 and 350 and all observed port joins.
 Use the original FanLong spin, head, stop and recovery checks and 2000 Pa,
 8 m/s, 17–24 °C and 4 Q physical screens. Preserve the separate 500 Pa
 diagnostic. No matched clock or new timing policy inferred.
+
+## Ordinary outcome
+
+One launch spent, 20261214_032645_468_af69676d48dd4a7988f66ebc30fd4e91, 2e2ec71, MVID
+15adc3db-c351-4815-9db8-04275afbf9c8, DLL SHA-256
+355C4A930D06F51FE45FF3D429E401B64F696C252341F09FD2206B362F72D39D.
+Use inspect_b10_fanlong.py ROOT --output REPORT and
+audit_b10_powered_bathroom.py ROOT --bounded --fanlong from Tests/RuntimeRegression.
+Default and isolated builds passed. Python discovery ran 1151 with two skips.
+The old short ramp reader rejected ordinal 50. A separate long schedule
+reader verified the existing bytes, leaving the short limit unchanged.
+
+- All 350 direct factors, 8400 sweeps and 1400 four-port Record, Finish
+  and sync joins completed. All ten references and projected screens passed.
+  Largest pressure and flow errors .002505 Pa and .00001756 Q or less.
+  Maximum net queued standard volume below 1.01e−14 per step. Drain
+  completion does not establish individual species payment.
+- Spin at 100/150/250 reached .09933/.49730/.99998. Heads 4.66,
+  83.29 and 313.85 Pa. Exact fan stop at 343 with residual passive chain
+  flow −.05459 Q. All three connected room means within 1.24 Pa at 350.
+- **Original physical screen FAIL, disposition HOLD.** Peak 1.492 Q,
+  .05693 m/s and 1223.65 Pa. Only the bathroom crossed below 17 °C
+  at 325, tick 2273. Minimum 16.854959 °C at 350. All 26 affected
+  samples follow the historical paced final tick 2101. The separate
+  500 Pa crossing starts at 69. No screen transfer.
+- 26,250 bathroom source rows. Mean pressure changed −1123.636 Pa,
+  thermal −1226.869, wall +168.478, negligible net velocity and
+  estimated diagonal −65.262, leaving +.0173 Pa. Mean temperature
+  fell 3.97319 °C between successive projection and after-oddity
+  samples, rose .00574 °C from RHS through projection and ended at
+  17.03256 °C. The minimum is a cell observation. These measurements
+  cannot isolate the effect of the missed intervals.
+- Source 2418 vs 2100 represented ticks, 53 missed slots across 46
+  gaps. First launch to last sync 40.802 s at 59.31 TPS, median worker
+  73.98 ms, sync gap P95 12 ticks and launch to sync P95 167.13 ms.
+  No matched wall frame or allocation series on this arm.

@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can the map sustain staged fan commands? | [264](264-b10-bounded-fanlong.md) | One ordinary B v4 FanLong budget. No new pacing policy. |
+| Can the map sustain staged fan commands? | [264](264-b10-bounded-fanlong.md) | 350 ordinary solves and recovery, sealed bathroom thermal FAIL, 53 missed starts. |
 | Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | 120 synchronized and nine references passed. Decay with physical HOLD. High-pressure gameplay stays excluded. |
 | Can the restored map advance without a solver observer? | [262](262-b10-first-restored-step.md) | One trace-free step passed. Clock gap and pre-drain smoke change remain. |
 | Can a settled reload retain spin and take requests? | [261](261-b10-settled-history.md) | Paused game load, exact history and single payment passed. Continued service open. |

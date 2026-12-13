@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0140 staged fan preflight**
+**2026-12-14 · Phase B open · B10-0140 staged recovery, ordinary thermal HOLD**
 
 ## Current decision
 
-**Can the map sustain intermediate fan commands and recover?**
-[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) binds
-the four targets to actual devices. Prior paced FanLong evidence and
-the independent coast do not verify this ordinary bounded path.
+**Does the sealed bathroom still cross below 17 °C at 2100 source ticks?**
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) passed
+the ten numerical checks and powered recovery. The original thermal
+screen failed at 2273 ticks after missed service. Keep the ordinary HOLD.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,8 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply 264 once. Inspect references, joins and clocks or preserve
-   and classify the first rejection. No altered caps or automatic retry.
+3. Compare 264 at equal elapsed ticks to the historical paced endpoint.
+   Test whether the isolated deadline veto changes the disposition on
+   the same staged worker if the observations cannot resolve this.
+   No ordinary rerun, new policy or relaxed screen.
 
 ## Gate snapshot
 

@@ -44,6 +44,7 @@ POWERED_TRANSITIONS = ("R05", "R06", "R07")
 CONTROL_RUNS = {arm: RUNS[arm] for arm in POWERED_TRANSITIONS}
 IMMEDIATE_SCHEDULE = "ImmediateGmres"
 RAMP = "FanRamp"
+FAN_LONG = "FanLong"
 RAMP_SELECTED = (1, 8, 9, 16, 17, 24, 25, 32, 33, 40)
 CONTROL_RUNS[RAMP] = "20261210_191919_870_8cc57cce99f0488d803196171022952e"
 DOOR_SCHEDULE = {RAMP: "0:0", "R05": "0:0,10:1,30:0", "R06": "0:0", "R07": "0:0"}
@@ -59,6 +60,9 @@ def transitioned(arm: str, cycle: int) -> bool:
 
 
 def expected_open(arm: str, cycle: int) -> list[int]:
+    if arm == FAN_LONG:
+        need(type(cycle) is int and 0 <= cycle <= 350, "FanLong cycle")
+        return [1, 1, 1, 1]
     closed = None
     if transitioned(arm, cycle):
         closed = {"R05": None, "R06": "insideA", "R07": "outside"}[arm]
@@ -177,6 +181,7 @@ def validate_bounded_work(sample: dict, arm: str, cycle: int, ports: dict = PORT
 
 def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
                      arm: str, *, bounded: bool = False, fixture: IndependentFixture | None = None) -> dict:
+    need(arm != FAN_LONG or (bounded and fixture is None), "FanLong terminal requires bounded B v4")
     cycle = sample.get("cycle")
     direct = obj(result / f"b10-direct-terminal-{cycle:04d}.json")
     need(direct.get("schema") == "ao.b10.direct-terminal.v1"
@@ -248,8 +253,12 @@ def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
                     "control_res_max_pa", "control_flow_error_q")
     # The door stays closed on FanRamp. Preserve the B06 gates as well as
     # the four-open R05 limits used for the powered transition comparison.
-    limits = (tuple(min(VENT_LIMITS[k], cap) for k, cap in zip(metric_names, REFERENCE_LIMITS["R05"], strict=True))
-              if arm == RAMP else REFERENCE_LIMITS[arm])
+    if arm == FAN_LONG:
+        limits = tuple(VENT_LIMITS[k] for k in metric_names)
+    elif arm == RAMP:
+        limits = tuple(min(VENT_LIMITS[k], cap) for k, cap in zip(metric_names, REFERENCE_LIMITS["R05"], strict=True))
+    else:
+        limits = REFERENCE_LIMITS[arm]
     ref_gate = all(math.isfinite(reference_result[k]) and 0 <= reference_result[k] <= limit
                    for k, limit in zip(metric_names, limits))
     projection_gate = (len(duct_projected) == len(direct["ductGroups"])
