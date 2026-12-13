@@ -42,6 +42,36 @@ internal static class GridReplay
         };
         if (raw.TryGetProperty("r01SeedPa", out var seed))
             return SeedReplay.Run(a, topology, raw, seed.GetInt32(), output);
+        if (raw.TryGetProperty("nominalR10", out var nominal) && nominal.GetBoolean())
+        {
+            // Match the archived SOR terminal on the same frozen rows before comparing Immediate.
+            a.Omega = Read<float[]>("omega");
+            a.Sweeps = 24;
+            void Evaluate(float[] p, double[] flow)
+            {
+                for (int g = 0; g < ports.Length; g++)
+                {
+                    flow[g] = a.F0[g];
+                    for (int h = 0; h < ports.Length; h++) flow[g] += y[g,h] * p[ports[h]];
+                }
+            }
+            var control = DynamicGuardedSolve.RunAffine(a, topology, _ => {}, Evaluate);
+            if (!control.Final.Pressure.SequenceEqual(Read<float[]>("terminal")) ||
+                !control.Final.InitialFlow.SequenceEqual(Read<double[]>("recordedFlow")))
+                throw new InvalidDataException("Frozen R10 control mismatch");
+            var candidate = DynamicGuardedSolve.RunImmediate(a, topology, _ => {}, Evaluate);
+            var frames = candidate.Windows.Select(w => w.Solve.Frames.Single()).ToArray();
+            File.WriteAllText(output, JsonSerializer.Serialize(new {
+                candidate.Final.Pressure, candidate.Final.InitialFlow, candidate.FinalEpoch,
+                candidate.FactorBuilds, candidate.KrylovSteps, candidate.FullProducts,
+                candidate.GridSolves, candidate.ProjectionProducts, candidate.Final.Sweeps,
+                frames = frames.Select(f => new { f.MaxPressurePa, f.MaxFlowQ, f.CoarseSkippedEnergy,
+                    scheduled = f.CoarseShift != null, f.ResidualGuardUsed,
+                    upper = f.CoarseShift == null ? 0d :
+                        f.CoarseSkippedEnergy ? f.CoarseSkippedEnergyUpper : f.CoarseEnergyUpper })
+            }));
+            return 0;
+        }
         var initial = a.Pressure;
         var initialFlow = a.InitialFlow;
         var epoch = new DynamicOperatorEpoch();
