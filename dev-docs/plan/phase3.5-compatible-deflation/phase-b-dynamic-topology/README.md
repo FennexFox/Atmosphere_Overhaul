@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| How much elapsed time does the unheld worker cover at speed? | [310](310-b10-unheld-speeds.md) | 204 of 576 and 864 source ticks after startup. Both open histories have zero reversals. |
 | Does one ordinary binary suppress the symptom and keep all powered references? | [309](309-b10-deferred-reference.md) | 13 to zero reversals. 23 references pass. Missed slots remain. |
 | What drives the ordinary disjoint pressure drift? | [308](308-b10-ordinary-disjoint.md) | Verify forcing separately from the held history. |
 | What is left after stripping observer writes on FanLong? | [307](307-b10-sustained-observers.md) | Three post-start misses. Full thermal history retained. |

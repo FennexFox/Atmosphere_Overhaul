@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0210 ordinary same-build evidence**
+**2026-12-14 · Phase B open · B10-0211 faster service**
 
 ## Current decision
 
-**How much elapsed coverage survives faster play without holds?**
+**Can the bounded worker represent elapsed inputs without waiting?**
+[310](phase-b-dynamic-topology/310-b10-unheld-speeds.md) found zero
+open reversals at both faster speeds but represented only 204 of 576
+and 864 source ticks from worker seven. No speed policy change.
 [309](phase-b-dynamic-topology/309-b10-deferred-reference.md)
 joins the original vent, v5 powered edits and B v4 FanLong on cba6911.
 Normal common-open reversals fell from 13 to zero. All 23 powered
@@ -36,12 +39,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check current worker traces against the faster clocks in
-   [256](phase-b-dynamic-topology/256-b10-accelerated-vent.md).
-   Identify which speed evidence needs renewal. Keep actual player
-   response separate from a coverage estimate. Budget only necessary
-   ordinary comparisons, no hold or speed policy. Preserve outstanding
-   save, edit, special-boundary and integrated review obligations.
+3. Separate mandatory work and repeated construction or diagnostic
+   work in the affine remainder. Use source and existing receipts
+   first. Removing exterior work alone cannot cover these clocks.
+   Bound any change against full recurring cost and stop if immaterial.
+   Preserve save, edit, special-boundary and integrated obligations.
 
 ## Gate snapshot
 
@@ -80,7 +82,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0210 spent. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0211 spent. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
