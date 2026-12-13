@@ -37,3 +37,37 @@ Stop on a missing live cut, altered clock, identity, unsupported
 input, unmatched queue, task, guard, numerical screen, malformed
 receipt, missed intervening deadline or client failure. No claim
 of earlier cadence, global quiescence, cross-map save or recovery.
+
+## Result and limits
+
+Both launches spent. Release 5a4ec01, MVID 185a42fa-ba68-497c-bb23-50e17b06311f,
+SHA256 53CAF8D925469688F31E615DCFEAE2DC3627E2613EFE0CD2DEEF1CD27D701347.
+Use audit_b10_partial.py with the following roots in order.
+
+- 20261214_042734_608_2b4f90c3876341c3b5112934896ed7fd
+- 20261214_042851_588_0dafe3d899884bc2ae293a116cc1bbfb
+
+All 40 cycles completed. Six selected reference checks, maxima
+.002505 Pa and .00001398 Q, 160 joins, 12 packed smoke units taken
+and seven given. Source/represented 402/240, 27 missed slots.
+The live-worker guard and single collection passed at launch 402,
+pause 403. The save SHA256 was
+51B4F58A6100E6755B0F7E7D042C5B0939A1DE35805908A8B820E8AC8281BE8C.
+42 nodes and four ports in 3,311 history bytes. The 750,113-byte
+input payload includes the full mask and incoming arrays. Source 1,
+owner 42658, cell 2346 and cursor 403 matched after Scribe reload.
+
+At 403 free five packed units at 2355, pay four once and zero on
+recheck. Remaining give .5049568431. The later packed change 254 to
+150 precedes local drain. No packed credit on that drain. The untraced
+OpenFan worker launched at 408, .2 s and 24 sweeps, synchronized at
+415 with empty queue. Timing remains late beyond the checked interval.
+The empty pending pair became .125/.03125 at drain and .28125/.109375
+after five ticks of continuous input. Worker values .2774238884/.109375
+include other forcing. No isolated heat attribution.
+
+Independent receipt review agrees. This is a controlled single-map
+cut with an injected source and ledger intervention. No uninterrupted
+Native trajectory equivalence or general persistence claim. Linked
+five-offset controls, default and opt-in Release, 27 focused tests
+and 1,174 discovery tests (two skipped) passed.

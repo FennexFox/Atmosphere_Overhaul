@@ -1,13 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0154 partial checkpoint trial**
+**2026-12-14 · Phase B open · B10-0155 paused input receipt verified**
 
 ## Current decision
 
-**Does a partial checkpoint preserve delivered and not-yet-consumed inputs?**
-[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) combines
-the ordinary R07Bridge with a live final pause. Restrict the comparison
-to one incomplete interval without missing a deadline inside it.
+**Can both edited layouts keep every deadline under one isolated build?**
+[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) restored
+the accepted input pair and five source ticks once. Sync at 415 still
+missed the next deadline. Earlier untreated B v4 and independent v5
+runs lost updates. Quantify service and blocking cost with the
+existing isolated Normal deadline trial under map authority.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +27,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow 272. Stop the batch on any discrepancy. Validate the first
-   client and saved XML before loading the same bytes. No time policy,
-   save schema or production adoption.
+3. Check identical build and clock on elapsed B v4 and independent
+   endpoint coast. Keep timing and persistence adoption reserved.
+   Reject a missed slot, repeated edit or unverified map owner.
 
 ## Gate snapshot
 
