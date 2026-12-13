@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0150 bounded containment**
+**2026-12-14 · Phase B open · B10-0151 bounded quarantine verified**
 
 ## Current decision
 
-**Does a failed bounded map cycle retain the exact transport?**
-[269](phase-b-dynamic-topology/269-b10-map-containment.md) reuses
-the two ordinary fault sites on the actual FullFan map and gas mover.
-The isolated stiffness override from 268 is retired.
+**Are installed special boundaries rejected before source consumption?**
+[269](phase-b-dynamic-topology/269-b10-map-containment.md) passed both
+ordinary containment checks. Under 0085 a zero requested rate cannot
+admit a special nozzle. The paired jet can be present without a mover
+registration. Recheck callbacks and original receivers as well.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow the 269 budget. Audit the actual AfterQueue receipt against
-   260 before AfterDrain. Stop on a mismatch or unexpected completion.
-   No nominal replay or recovery attempt.
+3. Close the installed-device gap only in the bounded map issuer.
+   Verify preflight before source drains, including late registration
+   and the zero command. Keep special boundaries excluded. No change
+   to Legacy or the reserved timing and save choices.
 
 ## Gate snapshot
 

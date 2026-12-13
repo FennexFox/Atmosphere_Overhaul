@@ -81,13 +81,6 @@ namespace AtmosphereOverhaul.RimWorld
             return owner != null && ReferenceEquals(owner.gasManager, manager) ? owner.b10Delivery : null;
         }
 
-        private void ObserveMapFault(string phase)
-        {
-            B07bNeed(ductNetwork == boundedMapGraph && ductNetwork == gasManager.Ducts && boundedDuctCycle != null
-                && boundedMapKind == AffineCycleAdmission.MapKind.FullFan && !ductTopologyDirty, "fault owner");
-            b10Delivery.ObserveFault(ductNetwork, map, phase);
-        }
-
         internal sealed class BoundedDelivery
         {
             internal const string Species = "AO_BlindSmoke";
@@ -111,7 +104,6 @@ namespace AtmosphereOverhaul.RimWorld
             private readonly double[] amountAfter = new double[NodeCount], concentrationAfter = new double[NodeCount];
             private DuctNetwork graph;
             private DuctGasStep step;
-            private double[] priorAmount, publishedAmount;
             private int cycle, launch, seedInside, seedOutside;
             private bool started, visited, finished, drained, advected, hadAmountRef;
             private double mapBeforeSeed, mapBefore, mapAfter, bathroomBefore, bathroomAfter;
@@ -167,7 +159,6 @@ namespace AtmosphereOverhaul.RimWorld
                     ports[g] = new PortSample();
                 }
                 B07bNeed(payload.ChainQ.All(double.IsFinite), "delivery chain flow");
-                priorAmount = net.GasAmountRef; publishedAmount = payload.Amount;
                 step = payload; cycle = currentCycle; launch = launchTick;
                 started = visited = finished = drained = advected = false;
                 seedInside = seedOutside = 0;
@@ -175,35 +166,6 @@ namespace AtmosphereOverhaul.RimWorld
 
             private bool Owns(DuctNetwork net, DuctGasStep payload) =>
                 ReferenceEquals(net, graph) && ReferenceEquals(payload, step) && step != null;
-
-            // Read the retained payload and packed cells directly on the paused main thread.
-            // A failed cycle must never be exported as a synchronized one.
-            internal void ObserveFault(DuctNetwork net, Map map, string phase)
-            {
-                B07bNeed(net == graph && map.uniqueID == mapId && cycle == 1 && step != null
-                    && started == drained && visited == drained && finished == drained
-                    && net.PendingGas.Count == (drained ? 0 : 1) && (drained || net.PendingGas[0] == step)
-                    && step.Amount == publishedAmount && step.Amount.SequenceEqual(net.NodeAmount)
-                    && step.GrilleQ.SequenceEqual(net.GrilleQ) && step.ChainQ.SequenceEqual(net.ChainQ),
-                    "fault transport identity");
-                net.GasTakeCarry.TryGetValue(Species, out var takes);
-                net.GasGiveCarry.TryGetValue(Species, out var gives);
-                net.GasConc.TryGetValue(Species, out var conc);
-                B07bNeed(!drained || (takes != null && gives != null && conc != null), "fault tracer missing");
-                double mass = conc == null ? 0 : NodeMass(step.Amount, conc);
-                var rows = new StringBuilder();
-                if (phase == "before")
-                    rows.Append("phase,cycle,launchTick,port,id,cell,q,portAbs,dt,substeps,pending,priorAmount,installed,drained,packed,smoke,take,give,takeCarry,giveCarry,nodeMass\n");
-                for (int g = 0; g < PortCount; g++)
-                {
-                    uint packed = map.gasGrid.GetDirect(cells[g]);
-                    Row(rows, phase, cycle, launch, g, ids[g], cells[g], step.GrilleQ[g], step.PortAbs[g], step.Dt,
-                        step.Substeps, net.PendingGas.Count, net.GasAmountRef == priorAmount ? 1 : 0,
-                        net.GasAmountRef == publishedAmount ? 1 : 0, drained ? 1 : 0, packed, packed & 255u,
-                        ports[g].Take, ports[g].Give, takes?[g] ?? 0, gives?[g] ?? 0, mass);
-                }
-                File.AppendAllText(Path.Combine(directory, "b10-map-fault.csv"), rows.ToString());
-            }
 
             internal void BeginDrain(DuctNetwork net, DuctGasStep payload, int count)
             {

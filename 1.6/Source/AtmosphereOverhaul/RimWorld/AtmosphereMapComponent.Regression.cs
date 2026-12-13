@@ -541,12 +541,6 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
             string mapOwner=B07bRequest("B10_MAP_OWNER");
-            string mapFault=B07bRequest("B10_MAP_FAULT");
-            B07bNeed(mapFault=="" || ((mapFault=="AfterQueue" || mapFault=="AfterDrain")
-                && mapOwner=="FullFan" && delivery=="R07Bridge" && boundedPower && poweredFan
-                && request=="Off" && measure==40 && B07bRequest("B10_FRAME_CLOCK")==""
-                && B07bRequest("B10_PAUSE")=="" && B07bRequest("B10_SAVE")==""),
-                "unsupported bounded map fault");
             B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
                 (mapOwner=="EndpointFan" && coast && poweredFan && B07bRequest("B10_SAVE")=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
@@ -640,7 +634,6 @@ namespace AtmosphereOverhaul.RimWorld
                 b10OrdinaryFault = cycleFault == "OrdinaryNominal" || unsupported || direct ? "None"
                     : cycleFault == "OrdinaryAfterQueue" ? "AfterQueue" : "AfterDrain";
                 if(immediateFault!="") b10OrdinaryFault=immediateFault;
-                if(mapFault!="") b10OrdinaryFault=mapFault;
                 b10OrdinaryNominalCollections = 0;
                 b10JetBacktracks.Clear();
                 b10SeedObservations.Clear();
@@ -887,10 +880,6 @@ namespace AtmosphereOverhaul.RimWorld
             }
             try
             {
-#if AO_B10_BOUNDED
-                bool observeFault = r.MapOwner=="FullFan" && b10DeliveryRequested && b10OrdinaryFault!="None";
-                if (observeFault) ObserveMapFault("before");
-#endif
                 // Exercise the same save-entry guard called before base.ExposeData.
                 // This is not a full Scribe save, cancellation or recovery test.
                 bool saveEntryRejected = false;
@@ -910,9 +899,6 @@ namespace AtmosphereOverhaul.RimWorld
                     && ReferenceEquals(gas, gasManager.B07bPendingTask) && steps == completedSteps
                     && launch == lastSimulationLaunchTick && sync == lastSynchronizedSimulationTick
                     && pending == gasManager.HasPendingDuctGas && ReferenceEquals(failure, ordinaryCycleFailure);
-#if AO_B10_BOUNDED
-                if (observeFault) ObserveMapFault("after");
-#endif
 #if AO_B10_GMRES
                 if(r.Immediate && r.LegacyTrace?.ImmediateRestoration!=null)
                     File.WriteAllText(Path.Combine(r.Directory,"b10-immediate-restoration.txt"),r.LegacyTrace.ImmediateRestoration);
@@ -1308,7 +1294,6 @@ namespace AtmosphereOverhaul.RimWorld
                 && (!r.InteriorMic || (b10InteriorMic && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
 #if AO_B10_BOUNDED
                     && B07bRequest("B10_MAP_OWNER") == r.MapOwner
-                    && B07bRequest("B10_MAP_FAULT") == (r.MapOwner=="FullFan" && b10OrdinaryFault!="None" ? b10OrdinaryFault : "")
                     && B07bRequest("B10_DELIVERY") == (b10DeliveryMode ?? "")
 #endif
                     && B07bRequest("B10_MIC_TIMING") == (r.MicTimingOnly ? "1" : "")

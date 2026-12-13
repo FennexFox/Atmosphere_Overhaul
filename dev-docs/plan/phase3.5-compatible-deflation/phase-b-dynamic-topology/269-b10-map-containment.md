@@ -31,3 +31,34 @@ No observer may synchronize a failed cycle. Stop on first discrepancy,
 missing fault, unexpected exception, completion or identity mismatch.
 No retry, fallback, unpause or clearing the latch. No credit for full
 save cancellation, fault rollback, recovery or gameplay timing.
+
+## Result
+
+d2c4520, MVID da5e9476-41e3-4c22-a733-de268f4201a3, SHA256
+EDF8B75B72B82F2231CB671F68AC9EAE553410E0E86BCF79BECB233974CDCD1E.
+Default and opt-in Release builds passed with six and five warnings.
+Run inspect_b10_map_fault.py ROOT NOMINAL --mvid MVID --sha256 SHA,
+using 20261214_024843_625_8d201bcb498a4fc58dc15c9a16ea1e7a from 260.
+
+- AfterQueue 20261214_041152_978_da480f50aa9a415396be94df25786081. Worker fault at the
+  original publication boundary. Tick 42 observation, one exact step
+  pending, prior amount reference, neither packed change nor tracer
+  transfer. The tracer is seeded only on drain.
+- AfterDrain 20261214_041244_315_c6e55555254a4df69144b4a743407fda. Tick 43 observation,
+  worker succeeded and collector failed. Empty queue, installed amount,
+  packed smoke 95/255/0/1 with five taken and one given. Outstanding
+  gives 3.504949083 and .495022086 and fractional take request
+  .682069789 matched the first nominal drain. Aggregate node observation
+  302.730918757832 repeats chain samples. Do not sum it as distinct
+  gas stock.
+
+Both matched the four nominal port pressures, flows and .200000003
+single-substep interval. Both retained the first fault, paused and
+rejected the save guard. Tick 6 launch, sync -1 and zero completions.
+The observed step identity, four packed words, tracer receipts, handles
+and clocks were unchanged through one quarantined tick entry. Both
+receipts passed independent review. No claim about arbitrary species,
+mid-drain exceptions, whole-cycle restoration or Scribe cancellation.
+Python discovery ran 1,170 with two skips. Retired the isolated
+selector and fault observation at this boundary. Retain d2c4520
+for attribution and the standalone inspector for reanalysis.
