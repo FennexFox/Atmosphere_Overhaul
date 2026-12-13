@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from uuid import UUID
 
-from audit_b10_frame_clock import Cycle, parse_cycles, parse_due, parse_frames
+from audit_b10_frame_clock import Cycle, INTERVAL, milliseconds, parse_cycles, parse_due, parse_frames
 from audit_b10_frame_clock import summarize_cycles, summarize_due, summarize_frames
 from inspect_b06_vent_candidate import LONG_SELECTED, LONG_STAGES, PHYSICAL_LIMITS, PORTS, REFERENCE_LIMITS, SAVE
 from inspect_b06_vent_candidate import fan_long_report
@@ -78,6 +78,27 @@ def validate_identity(root, launch, run, trace, fixture, *, held=False):
     return frame_mode
 
 
+def recurring_service(cycles, work, frequency):
+    # Count scheduled instants strictly between launches. A pending
+    # dispatch can start off the six-tick grid and shorten the next gap.
+    def skipped(a, b):
+        return (b.launch_tick - 1) // INTERVAL - a.launch_tick // INTERVAL
+
+    rest = cycles[6:]
+    summary = summarize_cycles(rest, frequency)
+    gaps = [(a.ordinal, skipped(a, b)) for a, b in pairwise(rest) if skipped(a, b)]
+    summary.update(missedLaunchSlots=sum(count for _, count in gaps),
+                   launchGapsWithMisses=len(gaps),
+                   offNominalLaunchTicks=[c.launch_tick for c in rest if c.launch_tick % INTERVAL])
+    tasks = [(s["cycle"], s["micTiming"]["taskEnd"] - s["micTiming"]["taskStart"]) for s in work[6:]]
+    return dict(firstCycle=rest[0].ordinal, incomingMissedSlots=skipped(cycles[5], rest[0]),
+                cycles=summary, missedAfterExport=sum(n for i, n in gaps if i in LONG_SELECTED),
+                missedAfterOther=sum(n for i, n in gaps if i not in LONG_SELECTED),
+                workerMs=milliseconds((ticks for _, ticks in tasks), frequency),
+                workerWithoutSelectedExportsMs=milliseconds(
+                    (ticks for i, ticks in tasks if i not in LONG_SELECTED), frequency))
+
+
 def verify_clocks(result, run, work, frame_mode, *, held=False):
     prepared = rows(result / "b10-powered-cycles.csv")
     need(len(prepared) == len(work) == CYCLES, "FanLong powered and worker cycle coverage")
@@ -124,6 +145,8 @@ def verify_clocks(result, run, work, frame_mode, *, held=False):
     cycle_report["offNominalLaunchTicks"] = registration["offNominalRegistrationTicks"]
     report = dict(cycles=cycle_report, registration=registration, timing=timing, costs=costs,
                   workerStages=worker_stages(work, expected_count=CYCLES) if all(stage_presence) else None)
+    if not held:
+        report["afterStartup"] = recurring_service(cycles, work, frequency)
     present = [(result / name).is_file() for name in FRAME_FILES]
     need(present == [frame_mode]*len(FRAME_FILES), "FanLong frame clock inventory")
     if frame_mode:

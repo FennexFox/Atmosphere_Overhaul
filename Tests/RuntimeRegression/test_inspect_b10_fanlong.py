@@ -142,6 +142,13 @@ class FanLongTests(unittest.TestCase):
             self.assertEqual(report["cycles"]["representedTicks"], 2100)
             self.assertEqual(report["cycles"]["missedLaunchSlots"], 2)
             self.assertEqual(report["cycles"]["offNominalLaunchTicks"], [613])
+            post = report["afterStartup"]
+            self.assertEqual(post["cycles"]["offNominalLaunchTicks"], [613])
+            self.assertEqual(post["cycles"]["missedLaunchSlots"], 2)
+            self.assertEqual(post["cycles"]["sourceMinusRepresentedTicks"], 6)
+            self.assertEqual((post["missedAfterExport"], post["missedAfterOther"]), (1, 1))
+            self.assertEqual(post["workerMs"]["count"], 344)
+            self.assertEqual(post["workerWithoutSelectedExportsMs"]["count"], 335)
             self.assertEqual(report["costs"]["excludedTerminalExports"], list(LONG_SELECTED))
             with self.assertRaisesRegex(ValueError, "frame clock inventory"):
                 verify_clocks(Path(path), run, work, True)

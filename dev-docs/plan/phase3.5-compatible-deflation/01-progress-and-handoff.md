@@ -1,14 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0197 startup disposition**
+**2026-12-14 · Phase B open · B10-0198 ordinary powered check**
 
 ## Current decision
 
-**Does the packed candidate sustain powered play after startup?**
+**Do the sustained misses recur without selected reference exports?**
+[301](phase-b-dynamic-topology/301-b10-recurring-fanlong.md) passed ten
+selected references, with seven of eight post-start misses adjacent to
+exports. Keep the physical HOLD and prior FAIL.
 [0197](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
-excludes one-time load latency from playability. [300](phase-b-dynamic-topology/300-b10-cold-rows.md)
-shows no later miss on the short external-clock run. Earlier sustained
-powered service still missed 41 slots after worker six.
+excludes one-time startup latency from playability only.
 [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
 keeps holds as controls and authorizes only necessary save changes.
 
@@ -28,10 +29,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check sustained unheld FanLong on the packed candidate. Preserve
-   selected references and all thermal history. Separate recurring
-   delays from export and startup costs. Both unheld layouts, all-map
-   publication before feedback or exit and single-build review remain open.
+3. Isolate reference serialization on ordinary FanLong before any
+   gameplay change. Keep full physical history and all misses. Both
+   unheld layouts, all-map publication before feedback or exit and
+   single-build review remain open.
 
 ## Gate snapshot
 
