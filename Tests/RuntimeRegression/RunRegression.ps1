@@ -53,6 +53,7 @@ param(
     [switch]$B10BoundedPowered,
     [switch]$B10BoundedOpen,
     [switch]$B10BoundedR10,
+    [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
     [switch]$B10DeliveryRelease,
@@ -106,7 +107,7 @@ $pinnedCoastDescriptor = 'ao.fixture-base.v5,BIndependent,12,12,9,1,66,4,1,0,250
 $independentRawSha256 = '64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18'
 $interiorVent = $B10InteriorMic -or $B10BoundedVent
 $boundedPassive = $B10BoundedOpen -or $B10BoundedR10
-$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $boundedPassive -or $B10BoundedCoast
+$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $boundedPassive -or $B10BoundedR02 -or $B10BoundedCoast
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
@@ -228,8 +229,8 @@ if ($B10BoundedOpen) {
         throw 'B10BoundedOpen requires the isolated C v1 R10OpenPassive OrdinaryDirect selected accounting replay at 20/20 or 200/200 Pa.'
     }
 }
-if ($boundedPassive) {
-    $arm = if ($B10BoundedR10) { 'bounded matched R10' } else { 'bounded open' }
+if ($boundedPassive -or $B10BoundedR02) {
+    $arm = if ($B10BoundedR02) { 'bounded passive R02' } elseif ($B10BoundedR10) { 'bounded matched R10' } else { 'bounded open' }
     foreach ($key in @('B04_AFFINE','B04_ARM','B04_FAULT','B04_SOURCE_ENVELOPE','B04_FIXED_OMEGA','B04_ENVELOPE_DIAG','B04_CONTROL_ROWS','B05_CONTROL_ROWS')) {
         if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited $arm request: $key" }
     }
@@ -253,15 +254,17 @@ if ($immediateProjection -or $B10BoundedProjection) {
 } elseif ($PSBoundParameters.ContainsKey('B06CheckpointArchive')) {
     throw 'B06CheckpointArchive requires B06Projection with Immediate or BoundedInterior.'
 }
+if ($B10BoundedR02 -and (-not $B10R02V1 -or $Fixture -cne 'B2')) { throw 'B10BoundedR02 requires pinned B2 v1.' }
 if ($B10R02V1) {
     $allowedR02V1Parameters = @('B10R02V1','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres','CloseOnCompletion','GameDir','BuildManifest')
+    if ($B10BoundedR02) { $allowedR02V1Parameters += @('B10BoundedR02','TimeoutSeconds') }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedR02V1Parameters }).Count -gt 0 -or
         -not $FixtureBase -or $Fixture -notin @('B2','B') -or $Solver -ne 'RhsOnly' -or
         $Scenario -ne 'Default' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 100 -or $Repeat -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or
-        $B10CycleFault -ne 'OrdinaryDirect' -or -not $B10ImmediateGmres -or
+        $B10CycleFault -ne 'OrdinaryDirect' -or ([bool]$B10ImmediateGmres -eq [bool]$B10BoundedR02) -or
         $B10SelectedAccounting -or $B10StagedNoCoarse -or $B10ImmediateFault -ne 'None') {
-        throw 'B10R02V1 requires a pinned B2/B v1 replay: RhsOnly, OrdinaryDirect, ImmediateGmres, 100 cycles, default scenario and 200/200 Pa.'
+        throw 'B10R02V1 requires a pinned B2/B v1 replay: RhsOnly, OrdinaryDirect, ImmediateGmres or bounded B2, 100 cycles, default scenario and 200/200 Pa.'
     }
 }
 if ($B10PortFloor -and (-not $CompletedMist -or $SpeedProbe -cne 'Normal')) {
@@ -1061,14 +1064,15 @@ try {
                         if ($sample.cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $sample.path -notin @('Sor','PackedSor') } else { $sample.path -ne 'CoupledRhsSor' }) -or $sample.sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
                         if ($interiorReplay) {
                             $expectedComponents = if ($boundedPassive) { '0,0' }
+                                elseif ($B10BoundedR02) { '0,0,0' }
                                 elseif ($b10ImmediateBv4FanDuctRequest -and $i -ge 10 -and $i -lt 30) { '0,0,1,1' }
                                 else { '0,0,0,0' }
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components | Where-Object { $_ -isnot [int] -and $_ -isnot [long] }).Count -or
                                 ($sample.components -join ',') -cne $expectedComponents -or
-                                (($boundedPassive -or $B10BoundedCoast) -and $sample.seedPolicy -cne 'WorkingOnly') -or
-                                ($B10BoundedR10 -and $null -ne $sample.PSObject.Properties['portFloorMask'])) {
+                                (($boundedPassive -or $B10BoundedCoast -or $B10BoundedR02) -and $sample.seedPolicy -cne 'WorkingOnly') -or
+                                (($B10BoundedR10 -or $B10BoundedR02) -and $null -ne $sample.PSObject.Properties['portFloorMask'])) {
                                 throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
                             }
                             foreach ($counter in $interiorMicCounters.Keys) {

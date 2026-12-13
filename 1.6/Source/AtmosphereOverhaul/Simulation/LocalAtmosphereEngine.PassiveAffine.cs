@@ -385,9 +385,11 @@ namespace AtmosphereOverhaul.Simulation
                     ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
                         : dispatch.FanCandidate ? immediateTrace.ImmediateStoppedFan
                         : bounded && !immediateTrace.ImmediateFan &&
-                          (immediateTrace.ImmediateNominalR10 ? basis!=null && basis.Groups.Length==1 && groups!=null
-                              : passiveNoDuctBasis && groups==null) &&
-                          net.Grilles.Length==2 && dispatch.ScratchLimitQ==20d && dispatch.RecordLimitQ==6d)
+                          (immediateTrace.R02Rooms==2 ? net.Grilles.Length==3 :
+                              net.Grilles.Length==2 && (immediateTrace.ImmediateNominalR10
+                                  ? basis!=null && basis.Groups.Length==1 && groups!=null
+                                  : passiveNoDuctBasis && groups==null)) &&
+                          dispatch.ScratchLimitQ==20d && dispatch.RecordLimitQ==6d)
                      && !immediateTrace.ImmediatePortFloor &&
                      immediateTrace.ImmediateFault==null && (net.ComponentCount==1 ||
                      (bounded && !powered.Active && immediateTrace.ImmediateStoppedFan && net.ComponentCount==2)) &&

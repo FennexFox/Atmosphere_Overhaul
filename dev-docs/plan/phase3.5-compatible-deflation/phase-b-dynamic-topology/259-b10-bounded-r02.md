@@ -1,0 +1,29 @@
+# B10-0129 — bounded passive R02
+
+## Decision and preflight
+
+Under 0099 preserve [189](189-b10-immediate-r02-native.md) and
+[190](190-b10-immediate-r02-entry.md). Neither ran the changed worker.
+On archived cycles 1/20/40/100 for each layout, AO-DuctDiagnostics/
+ao129-preflight used the 244 source-linked binary, archived Pn,
+represented terminal rows, fixed omega 1.65 and frozen callbacks.
+B2 peak raw 15.669493 Q reconstructed, B raw 23.504240 Q confirmed
+and rejected on WorkingOnly. Only that first B input used the 243
+detached Immediate projection. Worst errors against independent
+sparse references across four snapshots per layout were .00038127 Pa
+and .000011162 Q on B2, .00002275 Pa and .000000425 Q on B.
+No archived omega, live Choke, Record or delivery credit.
+
+## B2 budget
+
+One isolated RW1.7 1.7.5028 rev893 launch. Use 189 B2 v1 preparation
+EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C,
+replace -B10ImmediateGmres by -B10BoundedR02, add -TimeoutSeconds 180.
+Default 200/200 Pa, Normal unheld six-tick request, no warmup, 100
+cycles, 24 exterior pairs, seven windows and six callbacks per solve.
+Expect 1–2 min based on 189 and 249. Require WorkingOnly throughout,
+2000 Pa / 20 Q and 6 Q Record. No floor or tracer. Stop on guard,
+membership, schedule, collection or reference failure. No retry.
+Default and isolated builds, 31/31 managed regression groups and
+launcher checks (two valid, ten invalid) passed before launch.
+Three-room entry remains separate.

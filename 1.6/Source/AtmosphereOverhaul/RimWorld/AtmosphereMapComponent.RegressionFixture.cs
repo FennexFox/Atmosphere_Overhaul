@@ -53,14 +53,22 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool BoundedOpenReplay => FixtureNoCoarse && B07bRequest("B10_MATCHED_R10") == "" && BoundedAccountingRequest;
 
-        private bool BoundedAccountingRequest
+        private bool BoundedR02Replay => autoFixture?.PassiveV1 == true && autoFixture.Name == "B2"
+            && fixtureScenario == "Default" && autoFixture.DuctPressurePa == 200 && autoFixture.LobePressureDifferencePa == 200
+            && B07bRequest("B10_MATCHED_R10") == "" && B07bRequest("B10_FRAME_CLOCK") == ""
+            && B07bRequest("B10_PAUSE") == "" && B07bRequest("B10_SAVE") == ""
+            && B07bRequest("B07B_ACCOUNTING") == "Off" && BoundedPassiveRequest;
+
+        private bool BoundedAccountingRequest => B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1" && BoundedPassiveRequest;
+
+        private bool BoundedPassiveRequest
         {
             get
             {
 #if AO_B10_BOUNDED
                 return B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
                     && B07bRequest("B06_PROJECTION") == "" && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect"
-                    && B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1" && B07bRequest("B10_IMMEDIATE_FAULT") == ""
+                    && B07bRequest("B10_IMMEDIATE_FAULT") == ""
                     && B07bRequest("B10_SPEED") == "" && B07bRequest("B10_PORT_FLOOR") == ""
                     && B07bRequest("B10_COMPLETED_MIST") == ""
                     && B07bRequest("B10_MIC_INTERVAL") == "" && B07bRequest("B10_MIC_TIMING") == ""
@@ -307,7 +315,12 @@ namespace AtmosphereOverhaul.RimWorld
                     warmup != 0 || measure != 40 || regressionJacobiSweeps != 0 || stiffnessDivisor != 1 ||
                     B07bRequest("MATRIX_TRACE") != "0" || B07bRequest("B07B_PACING") != "Off"))
                     throw new InvalidOperationException("Invalid nominal bounded R10 replay.");
-                if (!BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
+                if (BoundedR02Replay && (!preparedReplay || !replay || !b10Direct ||
+                    solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off ||
+                    warmup != 0 || measure != 100 || regressionJacobiSweeps != 0 || stiffnessDivisor != 1 ||
+                    B07bRequest("MATRIX_TRACE") != "0" || B07bRequest("B07B_PACING") != "Off"))
+                    throw new InvalidOperationException("Invalid bounded R02 replay.");
+                if (!BoundedR02Replay && !BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != (CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200

@@ -471,9 +471,10 @@ namespace AtmosphereOverhaul.RimWorld
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
                 && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
             bool directR02=autoFixture!=null && autoFixture.PassiveV1;
-            B07bNeed(!directR02 || (cycleFault=="OrdinaryDirect" && immediate && immediateFault=="" &&
+            bool boundedR02=interiorMic && BoundedR02Replay;
+            B07bNeed(!directR02 || (cycleFault=="OrdinaryDirect" && (immediate || boundedR02) && immediateFault=="" &&
                 !ordinaryAccounting && fixtureScenario=="Default" && (autoFixture.Name=="B2" || autoFixture.Name=="B")),
-                "passive v1 requires isolated Immediate R02");
+                "passive v1 requires isolated R02");
             string r02Hash=autoFixture?.Name=="B2"
                 ? "EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C"
                 : "82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385";
@@ -534,7 +535,7 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("GRILLE_SCHEDULE")=="0:1" && B07bRequest("DUCT_SCHEDULE")=="0:1";
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
-            B07bNeed(!interiorMic || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
+            B07bNeed(!interiorMic || boundedR02 || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
             string matchedRequest = B07bRequest("B10_MATCHED_R10");
             bool matched = matchedRequest == "1";
             B07bNeed(matchedRequest == "" || (matched && (immediate || boundedMatched) && immediateFault == "" && ordinaryAccounting
@@ -1358,7 +1359,7 @@ namespace AtmosphereOverhaul.RimWorld
                         MicTimingOnly=r.MicTimingOnly
                     };
 #if AO_B10_GMRES || AO_B10_INTERIOR
-                    r.LegacyTrace.MeasureVentCost = (r.InteriorMic && (FixtureNoCoarse || r.MatchedR10)) || autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
+                    r.LegacyTrace.MeasureVentCost = (r.InteriorMic && (FixtureNoCoarse || r.MatchedR10 || autoFixture?.PassiveV1==true)) || autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
                         autoFixture.Partitioned && (r.Window.MeasureTarget == 40 || r.Coast) &&
                         (r.Immediate || r.InteriorMic || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
                         ((r.InteriorMic && B10BathroomWitness) || (B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0"));

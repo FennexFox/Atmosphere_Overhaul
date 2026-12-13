@@ -104,6 +104,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [258](phase-b-dynamic-topology/258-b10-bounded-r10.md) checks the bounded solver on matched nominal R10. No floor or new high-pressure admission.
 
+[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) checks the changed worker on pinned passive R02 under 0099. Retain the failed three-room WorkingOnly control and confine first-entry permission to a separately qualified detached regression.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
