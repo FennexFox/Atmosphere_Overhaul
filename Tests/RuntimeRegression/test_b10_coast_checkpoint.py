@@ -1,5 +1,6 @@
 import base64
 from dataclasses import replace
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -7,9 +8,12 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from audit_b10_coast_checkpoint import CHECKPOINT_CELL, EMPTY_LEDGER, FAN_CELL, PORTS
-from audit_b10_coast_checkpoint import verify_checkpoint_save, verify_no_release, verify_ports, verify_stopped_history
+from audit_b10_coast_checkpoint import verify_checkpoint_save, verify_no_release, verify_ports, verify_restore
+from audit_b10_coast_checkpoint import verify_stopped_history
 from audit_b10_history import COMPONENT, History
+from audit_b10_resume import PORT_SCHEMA
 from inspect_b10_coast import CYCLES
+from inspect_b10_independent_fixture import save_digest
 
 
 TICK = 1114
@@ -116,6 +120,50 @@ class CoastCheckpointTests(unittest.TestCase):
             (root / "result/b10-delivery-release.csv").touch()
             with self.assertRaisesRegex(ValueError, "release or failure"):
                 verify_no_release(root)
+
+    def test_restore_joins_exact_paused_bytes_and_one_ordinary_step(self):
+        history = synthetic_history()
+        mvid = "7c63cf0f-db26-44f4-acff-3580fa510144"
+        launch = dict(gameVersion="1.7", revision="a" * 40, assemblyMvid=mvid, assemblySha256="A" * 64,
+                      loadMethod="ExplicitGameDataSaveLoader")
+        history_bytes, receipt_bytes = b"identical history\n", b"identical receipt\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            capture, restore = Path(tmp) / "capture", Path(tmp) / "restore"
+            capture.mkdir()
+            (restore / "Saves").mkdir(parents=True)
+            (restore / "result").mkdir()
+            restored_save = restore / "Saves/ao-regression-base.rws"
+            restored_save.write_bytes(b"matching saved bytes")
+            receipt = {"sha256": save_digest(restored_save)}
+            loaded = dict(**launch, schema="ao.regression-launch.v1", fixture="BIndependent", geometryVersion=5,
+                          operation="reload", measure=0, b10Save="Restore", baseSaveSha256=receipt["sha256"],
+                          b10Coast=True, b10Resume=1, checkpointSource=str(capture))
+            (capture / "isolated-ready.txt").write_text(mvid, encoding="utf-8")
+            for name, data in {"launcher.json": json.dumps(loaded), "isolated-ready.txt": mvid,
+                               "baseline.txt": f"{TICK},0,250,250", "autoload-identity-confirmed.txt": f"{TICK},0,250,250",
+                               "b10-resumed.txt": f"schema=ao.b10.resume.v1\ntick={TICK}\nlaunch=1116\nsync=1120\n"
+                               "steps=1\nrepresented=6\nsweeps=24\nmapOwner=OpenFan\nobserver=0\npending=0\n"
+                               "speed=0\nspinBefore=0\nspinAfter=0\ndt=0.2\n",
+                               "b10-resumed-command.txt": "launch=1116\nfanId=5\npowerOn=False\nswitchOn=True\ntarget=0\n",
+                               "b10-resumed-ledger.txt": EMPTY_LEDGER + "\n"}.items():
+                (restore / name).write_text(data, encoding="utf-8")
+            (restore / "b10-reloaded.txt").write_bytes(receipt_bytes)
+            (restore / "b10-checkpoint.txt").write_bytes(receipt_bytes)
+            (restore / "b10-history.txt").write_bytes(history_bytes)
+            port_rows = [f"{i},{g[0]},{g[1]},0,0,0,0,0,0,{q}" for i, (g, q) in enumerate(
+                zip(history.grilles, history.fields["grilleFlow"], strict=True))]
+            (restore / "result/b10-resumed-ports.csv").write_text("\n".join([PORT_SCHEMA, *port_rows]), encoding="utf-8")
+
+            def audit():
+                return verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes)
+
+            self.assertEqual(audit()["step"]["launch"], 1116)
+            (restore / "b10-resumed-ledger.txt").write_text(EMPTY_LEDGER + "\n\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "resumed empty ledger"):
+                audit()
+            restored_save.write_bytes(b"different")
+            with self.assertRaisesRegex(ValueError, "restored checkpoint bytes"):
+                audit()
 
 
 if __name__ == "__main__":

@@ -1,14 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0143 branch checkpoint prepared**
+**2026-12-14 · Phase B open · B10-0143 same-build branch and vent checked**
 
 ## Current decision
 
-**Can one build retain a stopped independent branch through load and the original B v4 response?**
-[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) adds an
-empty-ledger case alongside [262](phase-b-dynamic-topology/262-b10-first-restored-step.md).
-Keep [265](phase-b-dynamic-topology/265-b10-split-delivery.md) for nonzero
-ownership across edits. Clock and storage policy remain owner decisions.
+**Can the map own the powered branch through live fan and grille edits?**
+[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) verified
+both layouts on one DLL and one trace-free open-fan step after restore.
+The full independent trajectory still uses a fixture-issued request.
+Map pressure quantization and source undercount survive the checkpoint.
+Clock and storage policy remain owner decisions.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +27,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply the conditional three-client budget in 266. Verify each
-   receipt before advancing. No repeat, policy change or payment
-   injection. Stop on identity, work, safety or execution failure.
+3. Pin a live grille identity for endpoint fan commands on a settled
+   map. Preserve the all-open restore path. Reject crossed commands,
+   stale graph and unsupported hardware before mutation. Verify
+   trace-free selection before any new separately budgeted launch.
 
 ## Gate snapshot
 
