@@ -32,7 +32,7 @@ namespace AtmosphereOverhaul.Simulation
         // can be retired even if the last grille or the entire network disappeared.
         internal bool Collect(int owner,DuctNetwork graph,bool settled)
         {
-            if(failed || paying || !settled || map!=owner || graph.Width!=width || graph.Height!=height ||
+            if(failed || paying || !settled || map!=owner || graph==null || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
                 graph.Prepared || graph.PendingGas.Count!=0) return false;
             var next=new Dictionary<(int,string),double>(owed);
             foreach(var pair in graph.GasGiveCarry)
@@ -59,7 +59,7 @@ namespace AtmosphereOverhaul.Simulation
         // The verified saved history binds the original hardware and port order.
         internal bool ReturnToSurvivors(int owner,DuctNetwork graph,bool settled,string history,int tick)
         {
-            if(failed || paying || !settled || owner!=map || graph==null || graph.Width!=width || graph.Height!=height ||
+            if(failed || paying || !settled || owner!=map || graph==null || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
                 owed.Count==0 || string.IsNullOrEmpty(history)) return false;
             lock(graph.GasLock)
             {

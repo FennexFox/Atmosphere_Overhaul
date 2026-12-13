@@ -23,7 +23,7 @@ namespace AtmosphereOverhaul.Simulation
 
         private void HistoryDomain(int mapId,int tick,bool settled)
         {
-            HistoryNeed(settled && mapId>=0 && tick>=0 && !Prepared && ComponentCount==1 &&
+            HistoryNeed(settled && BoundedOwnsTransport && mapId>=0 && tick>=0 && !Prepared && ComponentCount==1 &&
                 RegressionImpedanceDivisor==1 && Fans.Length==1 && Grilles.Length==4 && Skies.Length==0 &&
                 Fans[0].Id>0 && !Fans[0].Hidden && FanChain[0]>=0 && GrilleKey.All(k=>k>=0) &&
                 Grilles.All(g=>g.Id>0 && g.Id!=Fans[0].Id && g.Floor && !g.Hidden) &&

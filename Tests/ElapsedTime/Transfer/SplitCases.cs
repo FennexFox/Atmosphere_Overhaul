@@ -111,7 +111,7 @@ internal static class SplitCases
     private static bool SameMap(Dictionary<string, double[]> a, Dictionary<string, double[]> b)
         => a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out var values) && pair.Value.SequenceEqual(values));
 
-    private static void Unchanged(Snapshot s, DuctNetwork n, string where)
+    private static void Unchanged(Snapshot s, DuctNetwork n, string where, bool retired = false)
     {
         Need(Same(s.NodeT, n.NodeT) && Same(s.NodeVapor, n.NodeVapor) && Same(s.NodeMist, n.NodeMist)
             && Same(s.NodeOxygen, n.NodeOxygen) && Same(s.NodePressure, n.NodePressureAbs)
@@ -123,8 +123,9 @@ internal static class SplitCases
         Need(s.NodeCell.SequenceEqual(n.NodeCell) && s.NodeLayer.SequenceEqual(n.NodeLayer)
             && s.Grilles.SequenceEqual(n.Grilles) && s.Fans.SequenceEqual(n.Fans) && s.Skies.SequenceEqual(n.Skies),
             where + " topology");
+        Need(retired ? n.GasTakeCarry.Count == 0 && n.GasGiveCarry.Count == 0
+            : SameMap(s.Take, n.GasTakeCarry) && SameMap(s.Give, n.GasGiveCarry), where + " carries");
         Need(s.FanSpeed.SequenceEqual(n.FanSpeed) && SameMap(s.Species, n.GasConc)
-            && SameMap(s.Take, n.GasTakeCarry) && SameMap(s.Give, n.GasGiveCarry)
             && s.Pending.SequenceEqual(n.PendingGas) && s.Prepared == n.Prepared && s.Recorded == n.Recorded
             && s.ImpedanceDivisor == n.RegressionImpedanceDivisor, where + " other state");
     }
@@ -145,7 +146,7 @@ internal static class SplitCases
                 label + " species mass " + gas.Key);
     }
 
-    private static void ExpectReject(DuctNetwork source, DuctNetwork candidate, Func<DuctNetwork.BoundedMigrationReceipt> action, string label)
+    private static void ExpectReject(DuctNetwork source, DuctNetwork candidate, Action action, string label)
     {
         Snapshot oldBefore = Snapshot.Capture(source), nextBefore = Snapshot.Capture(candidate);
         bool rejected = false;
@@ -154,6 +155,56 @@ internal static class SplitCases
         Need(rejected, label + " accepted");
         Unchanged(oldBefore, source, label + " source");
         Unchanged(nextBefore, candidate, label + " candidate");
+    }
+
+    private static void CheckClonedCarries(DuctNetwork source, DuctNetwork candidate, string label)
+    {
+        Need(SameMap(source.GasTakeCarry, candidate.GasTakeCarry)
+            && SameMap(source.GasGiveCarry, candidate.GasGiveCarry)
+            && source.GasTakeCarry.All(pair => !ReferenceEquals(pair.Value, candidate.GasTakeCarry[pair.Key]))
+            && source.GasGiveCarry.All(pair => !ReferenceEquals(pair.Value, candidate.GasGiveCarry[pair.Key])), label);
+    }
+
+    private const int MapId = 7;
+
+    private static void CheckQuarantined(DuctNetwork graph, DuctNetwork destination, DuctDeliveries ledger, string label)
+    {
+        Snapshot before = Snapshot.Capture(graph);
+        string debt = ledger.Capture();
+        ExpectReject(graph, destination, () => graph.StageBoundedSingleNodeMigration(destination, 25, true, _ => null),
+            label + " migration source");
+        ExpectReject(graph, destination, () => new BoundedDuctCycle(graph), label + " cycle owner");
+        Need(!ledger.Collect(MapId, graph, true) && ledger.Capture() == debt, label + " debt owner");
+        Unchanged(before, graph, label + " rejected collection");
+    }
+
+    private static void CheckRejectedAcceptance(DuctNetwork source, DuctNetwork candidate)
+    {
+        var stale = Line();
+        Seed(stale);
+        Snapshot sourceBefore = Snapshot.Capture(source);
+        ExpectReject(stale, candidate, () => candidate.AcceptBoundedMigrationFrom(stale, true), "stale source identity");
+        Unchanged(sourceBefore, source, "stale source leaves actual owner intact");
+        ExpectReject(source, candidate, () => candidate.AcceptBoundedMigrationFrom(source, false), "unsettled acceptance");
+
+        candidate.Prepared = true;
+        ExpectReject(source, candidate, () => candidate.AcceptBoundedMigrationFrom(source, true), "prepared acceptance target");
+        candidate.Prepared = false;
+        candidate.PendingGas.Add(new DuctGasStep());
+        ExpectReject(source, candidate, () => candidate.AcceptBoundedMigrationFrom(source, true), "queued acceptance target");
+        candidate.PendingGas.Clear();
+
+        var give = candidate.GasGiveCarry["tracer"];
+        double originalGive = give[1];
+        give[1] = 2.25;
+        ExpectReject(source, candidate, () => candidate.AcceptBoundedMigrationFrom(source, true), "changed staged give carry");
+        give[1] = originalGive;
+
+        var take = source.GasTakeCarry["tracer"];
+        double originalTake = take[0];
+        take[0] = 0.3125;
+        ExpectReject(source, candidate, () => candidate.AcceptBoundedMigrationFrom(source, true), "changed owner take carry");
+        take[0] = originalTake;
     }
 
     internal static void Run()
@@ -165,6 +216,8 @@ internal static class SplitCases
         Need(removedIndex >= 0 && old.NodeCount == 7 && old.ComponentCount == 1 && old.ChainCount == 1,
             "connected source fixture");
         var split = Line(omitted: 25);
+        var ledger = new DuctDeliveries(MapId, old.Width, old.Height);
+        ExpectReject(old, split, () => split.AcceptBoundedMigrationFrom(old, true), "unstaged acceptance");
         int callbackCount = 0;
         var splitReceipt = old.StageBoundedSingleNodeMigration(split, 25, true, cell => { callbackCount++; return null; });
         Need(splitReceipt.Removed != null && splitReceipt.Added == null && splitReceipt.SurvivingNodes == 6
@@ -192,10 +245,19 @@ internal static class SplitCases
                 return split.GasAmountRef[i] * split.GasConc[species][i];
             }),
                 "split mass identity " + species);
-        Need(split.GasTakeCarry["tracer"].SequenceEqual(old.GasTakeCarry["tracer"])
-            && split.GasGiveCarry["tracer"].SequenceEqual(old.GasGiveCarry["tracer"])
-            && split.GrilleQ.SequenceEqual(old.GrilleQ) && split.ChainQ.SequenceEqual(old.ChainQ)
+        CheckClonedCarries(old, split, "split detached carries");
+        Need(split.GrilleQ.SequenceEqual(old.GrilleQ) && split.ChainQ.SequenceEqual(old.ChainQ)
             && split.RegressionFanSpin(0) == old.RegressionFanSpin(0), "split survivor device history");
+
+        Snapshot splitStaged = Snapshot.Capture(split);
+        CheckQuarantined(split, Line(), ledger, "staged split");
+        CheckRejectedAcceptance(old, split);
+        split.AcceptBoundedMigrationFrom(old, true);
+        Unchanged(oldBefore, old, "split retired owner", retired: true);
+        Unchanged(splitStaged, split, "split accepted clone");
+        _ = new BoundedDuctCycle(split);
+        ExpectReject(old, split, () => split.AcceptBoundedMigrationFrom(old, true), "duplicate split acceptance");
+        CheckQuarantined(old, Line(omitted: 25), ledger, "retired connected owner");
 
         var joined = Line();
         Snapshot splitBeforeJoin = Snapshot.Capture(split);
@@ -224,13 +286,10 @@ internal static class SplitCases
         foreach (string species in split.GasConc.Keys)
             Need(Mass(joined, species) == Mass(split, species), "rejoin mass identity " + species);
         Unchanged(splitBeforeJoin, split, "successful rejoin source");
-        foreach (var n in new[] { split, joined })
-        {
-            foreach (var name in new[] { "grilleQPrev", "grilleThrottle", "chainQPrev", "chainThrottle", "fanSigma" })
-                Need(History(n, name).SequenceEqual(History(old, name)), "surviving " + name);
-            Need(SameMap(old.GasTakeCarry, n.GasTakeCarry) && SameMap(old.GasGiveCarry, n.GasGiveCarry)
-                && !ReferenceEquals(n.GasGiveCarry["tracer"], old.GasGiveCarry["tracer"]), "deferred delivery");
-        }
+        foreach (var name in new[] { "grilleQPrev", "grilleThrottle", "chainQPrev", "chainThrottle", "fanSigma" })
+            Need(History(split, name).SequenceEqual(History(old, name))
+                && History(joined, name).SequenceEqual(History(old, name)), "surviving " + name);
+        CheckClonedCarries(split, joined, "rejoin detached carries");
         foreach (int cell in split.NodeCell)
         {
             int from = split.NodeOf(cell, false), to = joined.NodeOf(cell, false);
@@ -242,9 +301,27 @@ internal static class SplitCases
                 Need(joined.GasConc[species][to] == split.GasConc[species][from], "rejoin survivor species cell=" + cell);
         }
 
+        Snapshot joinedStaged = Snapshot.Capture(joined);
+        CheckQuarantined(joined, Line(omitted: 25), ledger, "staged rejoin");
+        joined.AcceptBoundedMigrationFrom(split, true);
+        Unchanged(splitBeforeJoin, split, "rejoin retired owner", retired: true);
+        Unchanged(joinedStaged, joined, "rejoin accepted clone");
+        CheckQuarantined(split, Line(), ledger, "retired split owner");
+        _ = new BoundedDuctCycle(joined);
+
+        Need(ledger.Collect(MapId, joined, true) && joined.GasGiveCarry.Count == 0
+            && SameMap(oldBefore.Take, joined.GasTakeCarry), "only the current owner released give carry");
+        foreach (var pair in oldBefore.Give)
+            for (int port = 0; port < oldBefore.Grilles.Length; port++)
+                Need(ledger.Due(oldBefore.Grilles[port].Port, pair.Key) == pair.Value[port], "exact original-cell debt");
+        string collected = ledger.Capture();
+        Need(ledger.Collect(MapId, joined, true) && ledger.Capture() == collected, "no duplicate debt from consumed carry");
+
+        var nullSeedSource = Line(omitted: 25);
+        Seed(nullSeedSource);
         var nullSeedJoin = Line();
         int nullSeedCalls = 0;
-        var nullSeedReceipt = split.StageBoundedSingleNodeMigration(nullSeedJoin, 25, true, cell =>
+        var nullSeedReceipt = nullSeedSource.StageBoundedSingleNodeMigration(nullSeedJoin, 25, true, cell =>
         {
             nullSeedCalls++;
             Need(cell == 25, "null seed cell");
@@ -258,6 +335,9 @@ internal static class SplitCases
             && nullSeedReceipt.Added.Oxygen == constructorDefaults.NodeOxygen[defaultsIndex],
             "null Legacy sample retains constructor defaults");
 
+        // A retired graph would reject before exercising any of these guards.
+        old = Line();
+        Seed(old);
         var wrongCell = Line(omitted: 25);
         ExpectReject(old, wrongCell, () => old.StageBoundedSingleNodeMigration(wrongCell, 24, true, null), "stale changed-cell request");
         var wrongGrilles = Line(omitted: 25, reverseGrilles: true);
@@ -285,6 +365,8 @@ internal static class SplitCases
             () => old.StageBoundedSingleNodeMigration(preparedCandidate, 25, true, null), "prepared candidate");
         preparedCandidate.Prepared = false;
 
+        split = Line(omitted: 25);
+        Seed(split);
         var badSample = Line();
         int badSampleCalls = 0;
         Snapshot beforeBadSample = Snapshot.Capture(split), badCandidateBefore = Snapshot.Capture(badSample);
@@ -302,6 +384,6 @@ internal static class SplitCases
         Unchanged(beforeBadSample, split, "bad sample source");
         Unchanged(badCandidateBefore, badSample, "bad sample candidate");
 
-        Console.WriteLine("Bounded single-node migration split/rejoin identity and rejection checks passed.");
+        Console.WriteLine("Bounded single-node migration split/rejoin identity, ownership, and rejection checks passed.");
     }
 }

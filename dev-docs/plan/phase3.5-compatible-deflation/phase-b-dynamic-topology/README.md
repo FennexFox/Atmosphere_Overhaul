@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a settled edit keep the original receiver's outstanding gas? | [265](265-b10-split-delivery.md) | Single-owner preflight and one stopped-fan split/rejoin budget. |
 | Can the map sustain staged fan commands? | [264](264-b10-bounded-fanlong.md) | 350 ordinary solves and recovery, thermal FAIL and 53 misses. Isolated deadline clock passed screens at 55.13 TPS. |
 | Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | 120 synchronized and nine references passed. Decay with physical HOLD. High-pressure gameplay stays excluded. |
 | Can the restored map advance without a solver observer? | [262](262-b10-first-restored-step.md) | One trace-free step passed. Clock gap and pre-drain smoke change remain. |

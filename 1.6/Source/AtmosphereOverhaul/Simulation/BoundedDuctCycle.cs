@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.Simulation
 
         internal BoundedDuctCycle(DuctNetwork graph)
         {
-            Need(graph!=null && !graph.Prepared, "unsettled graph");
+            Need(graph!=null && graph.BoundedOwnsTransport && !graph.Prepared, "unsettled graph");
             owner=graph;
             lock(owner.GasLock) Need(owner.PendingGas.Count==0, "prior pending transport");
         }

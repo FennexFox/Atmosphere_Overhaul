@@ -60,6 +60,10 @@ namespace AtmosphereOverhaul.Gases
             {
             DuctNetwork net = Ducts;
             if (net == null) return;
+#if AO_B10_BOUNDED
+            if (!net.BoundedOwnsTransport)
+                throw new InvalidOperationException("Cannot drain a staged or retired duct graph.");
+#endif
             ductStepsScratch.Clear();
             lock (net.GasLock) { ductStepsScratch.AddRange(net.PendingGas); net.PendingGas.Clear(); }
             if (ductStepsScratch.Count == 0 || map == null || map.gasGrid == null) { ductStepsScratch.Clear(); return; }

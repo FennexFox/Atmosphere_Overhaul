@@ -16,19 +16,22 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void B10InitDelivery(string directory)
         {
-            B07bNeed(b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release", "delivery mode");
-            B07bNeed(b10Delivery == null && b10PoweredFan && b10InteriorMic && !b10FanRamp && !b10MicTimingOnly
+            bool split = b10DeliveryMode == "R08Bridge";
+            B07bNeed(split || b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release", "delivery mode");
+            B07bNeed(b10Delivery == null && b10InteriorMic && !b10FanRamp && !b10MicTimingOnly
                 && !b07bPaced && !b07bAuditEnabled && !b07bAuditCycle && autoFixture?.Name == "B"
-                && autoFixture.GeometryVersion == 4 && B07bRequest("FAN_SCHEDULE") == "0:100"
+                && autoFixture.GeometryVersion == 4 && (split
+                    ? b10BoundedSplit && !b10PoweredFan && IsBoundedSplitReplay()
+                    : b10PoweredFan && !b10BoundedSplit && B07bRequest("FAN_SCHEDULE") == "0:100"
                 && B07bRequest("VENT_SCHEDULE") == "0:0" && B07bRequest("DOOR_SCHEDULE") == "0:0"
                 && B07bRequest("GRILLE_PORT") == "outside" && B07bRequest("GRILLE_SCHEDULE") == "0:1,10:0,30:1"
-                && B07bRequest("DUCT_SCHEDULE") == "0:1", "delivery request scope");
+                && B07bRequest("DUCT_SCHEDULE") == "0:1"), "delivery request scope");
             var ports = autoFixture.Ports().Select(port => FixtureIndex(port.Value)).ToArray();
             B07bNeed(ports.SequenceEqual(new[] { 2346, 2355, 4846, 7346 }), "delivery pinned port cells");
             var rooms = new[] { B07bAuditIndices(autoFixture.DuctRoom), new[] { ports[1] },
                 B07bAuditIndices(autoFixture.A), B07bAuditIndices(autoFixture.B) };
             b10Delivery = new BoundedDelivery(directory, map.uniqueID, ports, FixtureIndex(autoFixture.Fan), rooms,
-                B07bAuditIndices(autoFixture.Bathroom));
+                B07bAuditIndices(autoFixture.Bathroom), split);
         }
 
         private void B10DeliveryEnqueue(DuctGasStep step)
@@ -92,6 +95,7 @@ namespace AtmosphereOverhaul.RimWorld
 
             private readonly string directory;
             private readonly int mapId, fanCell;
+            private readonly bool split;
             private readonly int[] cells, bathroom;
             private readonly int[][] rooms;
             private readonly int[] ids = new int[PortCount];
@@ -104,10 +108,10 @@ namespace AtmosphereOverhaul.RimWorld
             private bool started, visited, finished, drained, advected, hadAmountRef;
             private double mapBeforeSeed, mapBefore, mapAfter, bathroomBefore, bathroomAfter;
 
-            internal BoundedDelivery(string directory, int mapId, int[] cells, int fanCell, int[][] rooms, int[] bathroom)
+            internal BoundedDelivery(string directory, int mapId, int[] cells, int fanCell, int[][] rooms, int[] bathroom, bool split)
             {
                 this.directory = directory; this.mapId = mapId; this.cells = cells; this.fanCell = fanCell;
-                this.rooms = rooms; this.bathroom = bathroom;
+                this.rooms = rooms; this.bathroom = bathroom; this.split = split;
                 File.WriteAllText(PathFor(0), "cycle,launchTick,syncTick,mapId,species,dt,substeps,advected,hadAmountRef,seedInside,seedOutside,mapBeforeSeed,mapBefore,mapAfter,bathroomBefore,bathroomAfter,nodeMassBefore,nodeMassAfter\n");
                 File.WriteAllText(PathFor(1), "cycle,port,id,cell,key,component,open,q,portAbs,roomBefore,roomAfter,takeBefore,takeRequested,take,takeAfter,takeCarryBefore,takeCarryAfter,source,giveBefore,offered,give,giveAfter,giveCarryBefore,giveCarryAfter\n");
                 File.WriteAllText(PathFor(2), "cycle,node,cell,layer,key,keyOwner,chain,amountBefore,concentrationBefore,amountAfter,concentrationAfter\n");
@@ -118,11 +122,13 @@ namespace AtmosphereOverhaul.RimWorld
 
             internal void Enqueue(DuctNetwork net, DuctGasStep payload, int currentCycle, int launchTick)
             {
+                bool divided = split && currentCycle >= 11 && currentCycle <= 30;
+                bool transition = split && (currentCycle == 11 || currentCycle == 31);
                 B07bNeed(step == null && currentCycle == cycle + 1 && currentCycle <= 40 && launchTick > launch
                     && net != null && !net.Prepared && net.Recorded && net.Grilles.Length == PortCount
-                    && net.Width == Width && net.Height == Width && net.NodeCount == NodeCount
+                    && net.Width == Width && net.Height == Width && net.BoundedOwnsTransport && net.NodeCount == (divided ? 41 : NodeCount)
                     && net.Skies.Length == 0 && net.Fans.Length == 1 && net.Fans[0].Cell == fanCell
-                    && net.ComponentCount == 1 && payload.GrilleQ.SequenceEqual(net.GrilleQ)
+                    && net.ComponentCount == (divided ? 2 : 1) && payload.GrilleQ.SequenceEqual(net.GrilleQ)
                     && payload.ChainQ.SequenceEqual(net.ChainQ) && payload.Amount.SequenceEqual(net.NodeAmount)
                     && payload.PortAbs.Length == PortCount && payload.SkyQ == null
                     && double.IsFinite(payload.Dt) && payload.Dt > 0 && payload.Substeps > 0,
@@ -133,12 +139,20 @@ namespace AtmosphereOverhaul.RimWorld
                     for (int g = 0; g < PortCount; g++) ids[g] = net.Grilles[g].Id;
                     B07bNeed(ids.All(id => id > 0) && ids.Distinct().Count() == PortCount, "delivery grille identities");
                 }
+                if (transition)
+                {
+                    B07bNeed(!ReferenceEquals(graph, net) && !graph.BoundedOwnsTransport
+                        && graph.GasGiveCarry.Count == 0 && graph.GasTakeCarry.Count == 0
+                        && net.GasGiveCarry.TryGetValue(Species, out var owed) && owed.Any(v => v > 0),
+                        "split requires exclusive transfer of nonzero debt");
+                    graph = net;
+                }
                 B07bNeed(ReferenceEquals(graph, net), "delivery graph replaced");
                 for (int g = 0; g < PortCount; g++)
                 {
-                    bool open = g != 1 || currentCycle < 11 || currentCycle > 30;
+                    bool open = split || g != 1 || currentCycle < 11 || currentCycle > 30;
                     B07bNeed(net.Grilles[g].Floor && net.Grilles[g].Id == ids[g] && net.Grilles[g].Port == cells[g]
-                        && net.GrilleComponent[g] == 0 && net.GrilleKey[g] >= 0 && net.GrilleIsOpen(g) == open
+                        && net.GrilleComponent[g] == (divided && g >= 2 ? 1 : 0) && net.GrilleKey[g] >= 0 && net.GrilleIsOpen(g) == open
                         && payload.PortAbs[g] >= 1000 && double.IsFinite(payload.PortAbs[g])
                         && double.IsFinite(payload.GrilleQ[g]) && (open || payload.GrilleQ[g] == 0),
                         "delivery grille mapping or closed flow");
@@ -249,7 +263,7 @@ namespace AtmosphereOverhaul.RimWorld
                         s.Source, s.GiveBefore, s.Offered, s.Give, s.GiveAfter, s.GiveCarryBefore, s.GiveCarryAfter);
                 }
                 Append(1, rows);
-                for (int n = 0; n < NodeCount; n++)
+                for (int n = 0; n < net.NodeCount; n++)
                 {
                     int key = net.NodeKey[n];
                     Row(rows, cycle, n, net.NodeCell[n], net.NodeLayer[n], key,
@@ -266,12 +280,14 @@ namespace AtmosphereOverhaul.RimWorld
             private static void CopyNodes(DuctNetwork net, double[] amount, double[] amountCopy, double[] concentrationCopy)
             {
                 net.GasConc.TryGetValue(Species, out var concentration);
-                B07bNeed(amount.Length == NodeCount && amount.All(v => double.IsFinite(v) && v > 0)
-                    && (concentration == null || concentration.Length == NodeCount
+                B07bNeed(amount.Length == net.NodeCount && amount.All(v => double.IsFinite(v) && v > 0)
+                    && (concentration == null || concentration.Length == net.NodeCount
                         && concentration.All(v => double.IsFinite(v) && v >= 0)), "delivery node inventory");
-                Array.Copy(amount, amountCopy, NodeCount);
-                if (concentration == null) Array.Clear(concentrationCopy, 0, NodeCount);
-                else Array.Copy(concentration, concentrationCopy, NodeCount);
+                // Clear the unused tail when the 42-node graph loses its bridge.
+                Array.Clear(amountCopy, 0, amountCopy.Length);
+                Array.Clear(concentrationCopy, 0, concentrationCopy.Length);
+                Array.Copy(amount, amountCopy, net.NodeCount);
+                if (concentration != null) Array.Copy(concentration, concentrationCopy, net.NodeCount);
             }
 
             private static double NodeMass(double[] amount, double[] concentration)

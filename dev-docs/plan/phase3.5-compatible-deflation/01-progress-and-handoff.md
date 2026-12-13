@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0141 timing trade-off measured**
+**2026-12-14 · Phase B open · B10-0142 exclusive split ownership**
 
 ## Current decision
 
-**Can a settled bounded map keep gas owed to the original cell across an edit?**
-[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) verifies
-staged recovery but retains ordinary thermal FAIL. Isolated full service
-restored the screen with 52 held deadlines. Actual scheduling policy
-remains with the owner. Continue independent 0097/0098 work.
+**Can a settled bounded split keep nonzero debt at the original cells?**
+[265](phase-b-dynamic-topology/265-b10-split-delivery.md) quarantines
+a staged copy until the post-command registry check and retires the
+previous owner. The ordinary timing HOLD and owner decision remain open.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check live map ownership through graph changes against 245, 246
-   and 262. Challenge a settled handoff with nonzero obligations and
-   changed hardware before any new game trial. Reject stale or partial
-   ownership. Preserve the old graph until publication is safe.
+3. Execute 265 once. Verify the original cells, both transitions,
+   queue and gas readbacks before attributing any payment. Preserve
+   all historical physical flags and first failed receipts.
 
 ## Gate snapshot
 

@@ -101,16 +101,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void PublishFixtureSplit(DuctNetwork next)
         {
             CheckSplitRegistry(next);
-            // The live trial independently checks the two ownership ledgers
-            // against the old graph before dropping its last map reference.
-            foreach (var ledgers in new[] { (ductNetwork.GasTakeCarry, next.GasTakeCarry),
-                                          (ductNetwork.GasGiveCarry, next.GasGiveCarry) })
-            {
-                B07bNeed(ledgers.Item1.Count == ledgers.Item2.Count, "split species set");
-                foreach (var pair in ledgers.Item1)
-                    B07bNeed(ledgers.Item2.TryGetValue(pair.Key, out var values)
-                        && !ReferenceEquals(values, pair.Value) && values.SequenceEqual(pair.Value), "split carry");
-            }
+            next.AcceptBoundedMigrationFrom(ductNetwork, boundedDuctCycle == null && ductTopologyDirty);
             preparedDucts = null;
             gasManager.Ducts = ductNetwork = next;
             ductTopologyDirty = false;

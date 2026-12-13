@@ -7,6 +7,42 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class DuctNetwork
     {
+        // Copies on a staged split are evidence only. Under the map's
+        // exclusive edit lock exactly one graph may consume these balances.
+        private DuctNetwork boundedPredecessor;
+        private bool boundedRetired;
+        internal bool BoundedOwnsTransport => boundedPredecessor == null && !boundedRetired;
+
+        private static bool SameCarries(Dictionary<string, double[]> source, Dictionary<string, double[]> candidate)
+        {
+            if (source.Count != candidate.Count) return false;
+            foreach (var pair in source)
+                if (!candidate.TryGetValue(pair.Key, out var values) || values == null || pair.Value == null ||
+                    ReferenceEquals(values, pair.Value) || !values.SequenceEqual(pair.Value)) return false;
+            return true;
+        }
+
+        // Called after the post-edit registry check, immediately before the
+        // no-throw map reference swap. A failed check leaves the old owner live.
+        internal void AcceptBoundedMigrationFrom(DuctNetwork current, bool settled)
+        {
+            RequireBoundedMigration(settled && current != null && ReferenceEquals(current, boundedPredecessor)
+                && current.BoundedOwnsTransport && !boundedRetired && !current.Prepared && !Prepared && !Recorded,
+                "stale or unsettled migration");
+            lock (current.GasLock)
+            lock (GasLock)
+            {
+                RequireBoundedMigration(current.PendingGas.Count == 0 && PendingGas.Count == 0
+                    && current.Grilles.SequenceEqual(Grilles) && current.Fans.SequenceEqual(Fans)
+                    && SameCarries(current.GasTakeCarry, GasTakeCarry)
+                    && SameCarries(current.GasGiveCarry, GasGiveCarry), "changed devices, queue or carry");
+                current.boundedRetired = true;
+                current.GasTakeCarry.Clear();
+                current.GasGiveCarry.Clear();
+                boundedPredecessor = null;
+            }
+        }
+
         internal sealed class BoundedResetNode
         {
             internal readonly int Cell;
@@ -41,7 +77,7 @@ namespace AtmosphereOverhaul.Simulation
         internal BoundedMigrationReceipt StageBoundedSingleNodeMigration(DuctNetwork next, int changedCell, bool settled,
             Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize)
         {
-            RequireBoundedMigration(settled && next != null && !ReferenceEquals(next, this)
+            RequireBoundedMigration(settled && BoundedOwnsTransport && next != null && next.BoundedOwnsTransport && !ReferenceEquals(next, this)
                 && !Prepared && !next.Prepared && !next.Recorded && Width == next.Width && Height == next.Height
                 && RegressionImpedanceDivisor == 1 && next.RegressionImpedanceDivisor == 1
                 && next.GasAmountRef == null && next.GasConc.Count == 0 && next.GasTakeCarry.Count == 0
@@ -52,7 +88,7 @@ namespace AtmosphereOverhaul.Simulation
                 && Fans[0].Id > 0 && !Fans[0].Hidden && Skies.Length == 0 && next.Skies.Length == 0
                 && Grilles.Select(g => g.Id).Distinct().Count() == Grilles.Length
                 && Grilles.Select(g => g.Port).Distinct().Count() == Grilles.Length
-                && Grilles.All(g => g.Id > 0 && g.Floor && !g.Hidden && g.Port != changedCell && g.Duct != changedCell)
+                && Grilles.All(g => g.Id > 0 && g.Id != Fans[0].Id && g.Floor && !g.Hidden && g.Port != changedCell && g.Duct != changedCell)
                 && Fans[0].Cell != changedCell && Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans)
                 && GrilleKey.All(k => k >= 0) && next.GrilleKey.All(k => k >= 0)
                 && FanChain[0] >= 0 && next.FanChain[0] >= 0,
@@ -115,6 +151,7 @@ namespace AtmosphereOverhaul.Simulation
             var take = CopyBoundedCarries(GasTakeCarry, 1);
             var give = CopyBoundedCarries(GasGiveCarry, double.PositiveInfinity);
             var amountReference = GasAmountRef == null ? null : new double[next.NodeCount];
+            next.boundedPredecessor = this;
             for (int n = 0; n < prior.Length; n++)
             {
                 int old = prior[n];

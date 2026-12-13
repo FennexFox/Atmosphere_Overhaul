@@ -59,6 +59,7 @@ param(
     [switch]$B10BoundedR02,
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
+    [switch]$B10SplitDelivery,
     [switch]$B10DeliveryRelease,
     [switch]$B10SaveDelivery,
     [switch]$B10RestoreDelivery,
@@ -339,6 +340,13 @@ if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Deliv
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
     throw 'B10Delivery requires explicit bounded R07 on B v4 without inherited tracer state.'
 }
+if ($B10SplitDelivery -and (-not $B10BoundedPowered -or -not $b10ImmediateBv4FanDuctRequest -or
+    $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
+    $B10CycleFault -cne 'OrdinaryDirectFan' -or $DoorSchedule -cne '0:0' -or
+    $GrillePort -cne 'insideA' -or $GrilleSchedule -cne '0:1' -or
+    $env:AO_REGRESSION_B09_TRACER -or $env:AO_REGRESSION_B09_TRACER_REPEAT)) {
+    throw 'B10SplitDelivery requires the exact stopped-fan B v4 R08 split and rejoin replay without inherited tracer state.'
+}
 if ($B10SaveDelivery -and (-not $B10Delivery -or $B10DeliveryRelease)) {
     throw 'Delivery capture requires the exact bounded R07Bridge replay.'
 }
@@ -353,6 +361,7 @@ if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
+    if ($B10SplitDelivery) { $allowedBv4ImmediateFanParameters += 'B10SplitDelivery' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
         -not $FixtureBase -or ($Fixture -ne 'B' -and -not ($independentFixture -and $B10BoundedPowered)) -or
         $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or
@@ -860,6 +869,7 @@ try {
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorReplay) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
+        if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }
         if ($B10RestoreDelivery) { $launch['checkpointSource'] = $capture.Root }
         if ($B10ResumeDelivery) { $launch['b10Resume'] = 1 }
@@ -924,7 +934,7 @@ try {
         $vals['B10_PAUSE'] = $(if ($B10PauseCollector) { '1' } else { '' })
         $vals['B10_MIC_INTERVAL'] = $(if ($B10MicIntervalGate) { '1' } else { '' })
         $vals['B10_MAP_OWNER'] = [string]$launch['b10MapOwner']
-        $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
+        $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
         if ($B10ResumeDelivery) { $vals['B10_RESUME'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
