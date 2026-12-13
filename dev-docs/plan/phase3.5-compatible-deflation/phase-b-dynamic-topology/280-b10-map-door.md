@@ -33,3 +33,27 @@ FullFan throughout, both invalidations at launches 11/31, support
 Finish, queue and synchronized receipts. Retain arm-specific screens,
 thermal warning and source gaps. Stop on any owner, edit, refresh,
 safety, numerical or unexplained physical failure. No unchanged retry.
+
+## One launch spent
+
+813ffb2, MVID 15428259-ad9f-48f4-8ed5-55838d94e265, SHA256
+A81C5059D125D0ADD7FBFDC25E53AB3EC7504EF18C17FBF66D4FFE7DB98C39CC,
+20261214_053314_510_b1cc39627af54860b94b06ef580e22d4. Run inspect_b10_immediate_powered.py
+ROOT R05 --bounded --map-door and audit_b10_powered_bathroom.py
+ROOT --bounded. FullFan throughout. The two actual door invalidations
+joined launches 11 and 31 at ticks 138 and 276. Duct groups 3 → 2 → 3.
+Forty direct builds, 960 sweeps, 280 windows, 240 callbacks. Six
+selected references and projected groups passed, worst .002505 Pa
+and .00001398 Q. All 160 port joins passed. Max absolute signed
+queue imbalance 2.21e-15. Forty collections, both handles consumed
+and no pending gas. No measured species credit inferred.
+
+The original R05 screen passed at 338.28 Pa, 1.7251 Q, .3822 m/s,
+16.525–21.161 °C. The separate 17 °C threshold does not apply here.
+Bathroom total −238.274 Pa from thermal −242.321, wall +6.256,
+negligible velocity, estimated diagonal −2.210 and +.00058 remainder.
+Keep prior thermal limitations. Last launch at 336 after 240 represented
+ticks. Through sync 350 there were 40 registrations in 58 nominal slots
+including two later empty slots. Solve median/max 59.06/145.07 ms.
+This verifies ordinary refresh on the isolated controlled edit, without
+credit for timely service, arbitrary edits or default activation.

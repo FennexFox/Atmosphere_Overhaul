@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0169 map door**
+**2026-12-14 · Phase B open · B10-0169 powered door**
 
 ## Current decision
 
-**Can the [ordinary R05 map issuer](phase-b-dynamic-topology/280-b10-map-door.md)
-pass the door support transition without fixture refresh?**
-Preflight, hardware and callback controls passed. Retain the 19-tick
-late resume in [279](phase-b-dynamic-topology/279-b10-queued-save.md).
+**Can the opt-in build retain the required detached entry and comparison
+control without compiling solver source out of Tests?**
+[280](phase-b-dynamic-topology/280-b10-map-door.md) passed map-issued
+R05 with stock invalidation at both edits. 18 of 58 slots missed.
+Retain the late [resume](phase-b-dynamic-topology/279-b10-queued-save.md).
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Spend at most the 280 client. Check both dirty signals, launch
-   receipts and support, then run the powered and bathroom inspectors.
-   Stop on first discrepancy. No change of clock, save or speed policy.
+3. Trace the opt-in solver dependency and isolate shared numerical
+   source from test-only drivers. Require unchanged default and
+   comparison builds, detached projection and bounded controls.
+   Preserve all trajectory limits and owner adoption decisions.
 
 ## Gate snapshot
 
