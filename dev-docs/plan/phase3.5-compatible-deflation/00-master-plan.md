@@ -1,8 +1,9 @@
-# Phase 3.5 — Numerically consistent deflation integration
+# Phase 3.5 — stable duct coupling in ordinary play
 
-The [development roadmap](../README.md) owns the project goal and sequence.
-This plan describes the Phase 3.5 design. The [static reconstruction](../phase3-model-analysis/00-master-plan.md)
-and [model reference](../../simulation-model/README.md) document the original equations and producers.
+Deliver one RW1.7 candidate that stops growing vent reversals, preserves
+unrelated rooms and carries the pressure solution through to accepted
+transport at a usable cadence. Keep Legacy default. Use the
+[roadmap](../README.md) for dependencies beyond this phase.
 
 ## Navigation and document ownership
 
@@ -10,73 +11,129 @@ and [model reference](../../simulation-model/README.md) document the original eq
 - Use [02 — acceptance contract](02-regression-matrix.md) for the exact gates. Trace supporting observations through the [B topic index](phase-b-dynamic-topology/README.md).
 - See [A](phase-a-atmospheric-correction/README.md), [C](phase-c-base-coupling/README.md), [A/C integration](04-ac-integration-and-cleanup.md), [D](phase-d-physical-accounting/README.md) and [evidence](evidence/README.md) for stage-specific records.
 
-## Fixed execution order
+## Starting point
 
-3.5-0 reconstruction → A atmospheric correction → E4 measurement → C base coupling → B dynamic conditions and integrated A/B → D physical accounting and consolidated regression → Phase 4 optimization.
-C precedes B because the base solver must work without an eligible coarse basis.
-Use new experiments to close an identified gate or pursue an explicitly approved investigation.
-See [scope and platform decisions](03-decisions-and-backlog.md#owner-decisions) for exclusions and deferrals.
+Reuse 3.5-0 [reconstruction](../phase3-model-analysis/00-master-plan.md)
+and the [model reference](../../simulation-model/README.md). Phase A established
+[bounded support and storage checks](phase-a-atmospheric-correction/21-a-consolidated-disposition.md).
+[E4](evidence/E4/22-e4-performance-results.md) measured an earlier path.
+[C](02-regression-matrix.md#historical-c-comparison) tested frozen passive
+coupling including cases without eligible coarse support. A change to the
+base iteration must revisit that evidence. None establishes integrated A/B
+behavior on dynamic maps.
 
-## Goal
+## Phase B — from reproduction to play
 
-Prevent growing duct oscillations while keeping mixed maps playable.
-Retain the useful convergence of the enclosure and aggregate hierarchy
-where needed for accurate pressure and transport. The
-[reviewed comparison](05-playability-review.md#work-order-after-challenge)
-is a proposal subject to owner decisions. Test feasibility
-early because delayed updates change the inputs. Production optimization
-still requires numerical acceptance. Retain isolated v4 for controlled
-comparisons on fresh state. Never switch paths on a partially mutated step.
+Use the [B contract](02-regression-matrix.md#b--dynamic-and-excluded-conditions)
+throughout. The following order spends effort on the earliest question
+that could rule a candidate out. Each action stays within its own approval.
+A comparison, solver selection, runtime trial and production activation
+are separate decisions.
 
-## Design and investigation
+### 1. Is a smaller repair worth testing?
 
-The designs below explain the original alternatives and mathematical
-constraints. The [handoff](01-progress-and-handoff.md) identifies which
-questions still affect delivery. Do not restart the full design search
-or repeat past runs on the strength of this section.
+Follow the [bounded proposal and stop rules](05-playability-review.md#work-order-after-challenge)
+only if approved. First verify reconstruction of the
+[twelve archived starts](05-playability-review.md#archived-comparison-inputs).
+Compare the proposed correction with refined SOR24 and Immediate 36/7 at
+identical starts. Preserve valid fine aggregates and sweep semantics. Advance
+each solve through its own stored corrections. Compare worst cells, regional
+errors, flow and guards alongside measured work, allocation and estimated
+whole-update cost. A frozen solve cannot demonstrate decay over time.
 
-At fixed linearization, write `B = A + S Ys S^T`, `r = b - Ap - S F(p)`, with
-`F(p) = F0 + Ys S^T p`. Each retained coarse level with basis Z must use
-`Z^T B Z` and `Z^T r`, evaluated on the actual current pressure, including
-boundary couplings and exact duct contributions. No extra unit conversion.
+| Finding | Decision |
+| --- | --- |
+| Control mismatch, missing rows or incomparable timing | Stop on failed reconstruction. Mark the affected claim BLOCKED or unverified and identify the missing evidence. |
+| Material regression or no credible cost margin | Stop the repair. Retain the approved Immediate path for comparison. |
+| Credible gain with unresolved coverage | Challenge the surviving path on the decisive failures below. A limited result needs explicit review before any narrower claim. |
 
-Inspect `DeflateEnclosures`, `DuctsCoarseBegin/Block/Enclosures/End`, and
-`DeflateRegionMeans`. Reuse connectivity/aggregate arrays where valid; the
-legacy first aggregate block already approximates the coupled operator, but
-its later independent enclosure shift omits duct response in the denominator.
-The fallback region-mean residual also omits ducts. Do not simply enable either
-unchanged alongside the new correction or perform both legacy and native port
-adjustments. Nozzle-touched groups and sky/open boundaries need explicit handling.
+If the alternative is declined or fails, decision 0052 still applies.
+For Immediate, identify a measured cost that could plausibly close the
+whole-update gap. If neither path has a credible route, bring the owner
+the size of the shortfall, options and gameplay consequences. Do not
+automatically start a scheduling, batching or save redesign.
 
-Compare candidate designs:
+### 2. Does the result survive known failures?
 
-- A consistent coupled aggregate solve, including unducted aggregates; refresh
-  residual after each correction and record final flow only once.
-- A two-level hierarchy with coupled enclosure correction using the same
-  operator and fresh residual after aggregate updates, if justified by measured
-  finite-iteration convergence. An exact aggregate solve whose basis spans the
-  enclosure basis makes an additional enclosure projection redundant in exact
-  arithmetic; a limited approximate solve need not. Test, do not assume.
-- A conservative hybrid acceleration for unrelated regions only, if coupling
-  boundaries and exclusion rules can be proven consistent. Avoid independent
-  scalar shifts that ignore cross-block response.
+Use independent references and source-linked managed tests before new
+Native work. Carry forward evidence only where the implementation, input
+and question match. Include failed controls and later solves.
 
-Choose the simplest design that meets the measured numerical gates. Review
-fixed-linearization assumptions, topology changes, nozzle/choke interactions,
-pressure-buffer ownership, and rollback/flow consistency before implementation.
-Keep algorithm changes isolated from packed SOR, adaptive scheduling, broad
-caching and physical model changes. Initial legacy fallback is not a general
-safety fallback for the original unstable duct case.
+- Challenge no-coarse and nonport errors, late pressure failures, R14-C stiffness,
+  multiple networks, changing Choke epochs and generalized R01. Preserve
+  [C guards](02-regression-matrix.md#c--robust-base-coupling-independent-of-coarse-eligibility)
+  and approved exposure limits. Keep the original AO_Test save excluded.
+- Check R10 unrelated rooms, R09 inactive dispatch and ordinary powered
+  fan, door and grille transitions. Retain support, storage and thermal
+  dispositions. A narrow operating target under 0085 leaves the applicable
+  open, sky and nozzle regression obligations in place.
+- If the change leaves a required failure untouched, drop the general
+  claim. Bring coverage, cost and safety evidence to the owner before
+  changing the sole approved integration candidate under 0052.
 
-## Acceptance and deliverables
+### 3. Can one build run safely under ordinary game clocks?
 
-Derive matrix/residual identities and verify against independent dense reference
-or numerical derivative; test cross-level coupling, multiple networks, open
-boundaries, singularity, cap and rollback. Re-run Phase 3 scenarios, especially
-mixed maps, large rooms/narrow passages, nozzle/sky/temporal and topology changes.
-Show restored nonselected-region convergence compared with the isolated reference
-without loss of stability or exact final flow; no-duct dispatch stays unchanged.
-Choose numerical tolerances and baselines from Phase 3 before implementation.
-Deliver design decision record, isolated code/test commits, and controlled
-comparison. Keep Legacy default until final review. Phase 4 entry requires
-accepted numerical design and regression results, not merely faster timing.
+For the reviewed path, plan an isolated opt-in RW1.7 build. Separate
+solver decisions from regression state and test-only kernels. Verify
+eligibility, resources and rejection before mutation. Exercise fault
+containment, queue ownership and save boundaries before relying on live
+play. Never retry or switch solvers on partially mutated state. Report
+solve-local restoration, containment and [whole-cycle recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md)
+separately. Keep unresolved recovery requirements visible.
+
+For each proposed Native check, specify fixtures, launch count, clock,
+cycle and sweep limits, estimated runtime from comparable runs and stop
+conditions. After runtime approval, use one identified DLL and settings
+for both cases below. Start each comparison from a fresh disposable copy.
+
+1. **B v4.** With the fan stopped, open, hold and close the interior vent.
+   Schedule by elapsed game ticks. Preserve the original solve-indexed
+   traces as diagnostic controls.
+2. **Independent complex layout.** Use a branched network, multiple connected
+   rooms, unrelated rooms and ordinary powered edits. Follow idle, sustained
+   forcing, shutdown and recovery. Include pause, save/reload and connection
+   changes. Check for lost or duplicate transfers.
+
+Track signed flow and pressure envelopes, worst cells, wind, cooling and
+actual damage. Distinguish growing oscillation from damped reversals. Join
+stored pressure, operator epoch, `Record`, `FinishStep`, queue and synchronized
+state to the gas and energy actually accepted. Compare elapsed, represented
+and source ticks, update age, gaps, work, allocations, TPS, frame P95,
+stalls and memory over sustained play. Observe Normal and faster speeds
+within approved scope. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
+remain provisional. Return unsafe execution, growing debt or unexplained
+transients to review before scaling up.
+
+### 4. What can pass to D?
+
+Review all applicable [integrated A/B and C obligations](02-regression-matrix.md),
+including selected source and flow accounting and every required transition.
+Verify a real, nontrivial live affine operator change **within a solve**.
+Frozen inputs and changes between solves cannot demonstrate this.
+[195](phase-b-dynamic-topology/195-b10-immediate-live-epoch.md) covers
+controlled Immediate behavior through Record only.
+
+Preserve FAIL, HOLD and unverified cases. Pair the
+result with ordinary-play evidence and limits for that candidate. A short
+successful run cannot close the matrix. After B/C acceptance, hand the
+same candidate and remaining physical questions to [D](phase-d-physical-accounting/README.md).
+Review D before [Phase 4](../phase4-performance-optimization/00-master-plan.md).
+
+## Design constraints
+
+At fixed linearization use `F(p) = F0 + Ys S^T p`, `B = A + S Ys S^T`
+and `r = b - Ap - S F(p)`. Each retained basis `Z` uses `Z^T B Z` and
+`Z^T r` on the actual stored pressure. Include boundaries and exact duct
+contributions without an extra conversion. Verify against a dense reference
+or independent numerical derivative. Refresh affected rows, support and
+response on topology, scaling, choke or coefficient changes. Keep nozzle
+footprints explicit even at zero request. Guard singular systems and caps.
+
+In `DeflateEnclosures` and `DuctsCoarse*`, preserve aggregate resolution,
+refresh the residual after storage and include duct response in any
+remaining enclosure shift. An exact aggregate solve spanning the enclosure
+basis makes another projection redundant in exact arithmetic. Finite work
+can leave a residual. Check it. The independent Legacy shift and
+`DeflateRegionMeans` omit required duct terms. Avoid duplicate corrections.
+Record exact flow once at the accepted pressure on the current operator.
+Keep the isolated v4 reference available on fresh state.

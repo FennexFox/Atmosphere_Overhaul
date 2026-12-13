@@ -4,9 +4,10 @@
 
 ## Current decision
 
-**Pending owner approval for one offline comparison.** Can a small change to
-the existing pressure correction prevent the B v4 vent oscillation, preserve
-regional accuracy and leave enough time for a normal game update?
+**Pending owner approval for one offline comparison.** Can a small repair
+match the required pressure and flow accuracy on archived B v4 inputs at
+a cost low enough to justify wider testing? The [Phase B plan](00-master-plan.md#phase-b--from-reproduction-to-play)
+assigns the later oscillation and playability checks to one RW1.7 build.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) is the sole approved integration candidate under 0052. It controlled
@@ -31,14 +32,16 @@ alone risks publishing a much larger reversal.
    and Immediate on the same twelve inputs. Retain the native aggregate
    partition and packed sweep semantics where valid. Recompute the residual
    after storage, include duct response in the remaining enclosure correction
-   and record exact flow once at accepted pressure. Keep successive sweeps
-   within each solve. **Zero game launches.** No production switch.
+   and evaluate terminal flow at the stored pressure. Reproduce archived
+   control outputs first. Advance successive sweeps within each solve.
+   **Zero game launches.** Actual recording, transport and sustained play
+   remain unverified for a new path.
 4. **Report the decision.** Show control fidelity, worst cell, regional and
    flow errors, guard outcomes, allocation, measured work and estimated
    whole-update cost. Stop on failed reconstruction, regression or inadequate
    margin. Mark unknowns explicitly. A pass supports review of wider tests
-   only. A narrow result needs a domain decision. On failure keep Immediate
-   and identify a credible cost reduction or an explicit gameplay trade-off.
+   only. A narrow result needs a domain decision. If declined or ruled out,
+   keep Immediate and quantify a cost reduction or a gameplay trade-off.
    No tuning sweep, automatic fallback or acceptance change.
 
 ## Gate snapshot

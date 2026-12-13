@@ -1,54 +1,55 @@
 # Duct pressure coupling — development roadmap
 
-Resume from the [live decision](phase3.5-compatible-deflation/01-progress-and-handoff.md#current-decision)
-and its [next steps](phase3.5-compatible-deflation/01-progress-and-handoff.md#resume).
-The handoff owns work order. This roadmap owns project goals and phase dependencies.
+Start with the [live decision](phase3.5-compatible-deflation/01-progress-and-handoff.md#current-decision)
+and [next action](phase3.5-compatible-deflation/01-progress-and-handoff.md#resume).
+The handoff owns work order. This roadmap owns the destination and dependencies.
 
 ## Goal and sequence
 
-Stop the violent airflow reversals and cooling that can occur when ducts
-connect complex rooms. Deliver a playable RW1.7 fix that preserves AO's
-physical models, unaffected rooms, no-duct behavior and existing saves.
-Judge the same build on stability, accepted transport, responsiveness and
-safe operation through edits and reloads.
+Stop growing airflow reversals and cooling when ducts connect complex rooms.
+Deliver a reviewable RW1.7 fix that preserves AO's physical model, unrelated
+rooms, inactive paths and existing saves. A player must be able to open a
+vent, operate a fan, change a connection and keep playing without runaway
+flow, accumulating simulation delay or lost transfers. Demonstrate those
+properties together on an identified build.
 
-**Why feasibility matters during Phase B.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
-connects a reproducible Legacy failure to a specific pressure correction
-and flow record mismatch. Delayed updates change the forcing experienced
-by the player. Compare accuracy and whole-update cost together before
-expanding into scheduling or persistence. Keep numerical acceptance and
-Phase 4 optimization separate. Use the [owner decisions](phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions)
-for scope and the [matrix](phase3.5-compatible-deflation/02-regression-matrix.md)
-for acceptance.
+**Continue at Phase 3.5-B.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
+shows why this phase needs an early ordinary-play check. In the B v4 control,
+Immediate GMRES calmed the vent but took 730 game ticks for the same 40
+cycles that took Legacy 276. Different elapsed time changes the forcing.
+Check whether a safe, accurate path can keep up before broad validation.
 
-| Phase | Scope | Status / exit gate |
-|---|---|---|
-| [0 — Development environment](phase0-development-environment/00-master-plan.md) | Reproducible isolated build/deploy | Established on 1.7; 1.6 validation out of scope |
-| [1 — Native performance instrumentation](phase1-native-performance/00-master-plan.md) | Original solver instrumentation and benchmark protocol | Implemented; controlled legacy comparison remains to be run |
-| [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | Merged; native C# harness 7/7 passed; Phase 2 gate complete |
-| [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Phase 3 evidence collection complete on 1.7 (bounded results, FAIL/NOT RUN retained); [closure](phase3-runtime-regression/06-validation-closure.md) |
-| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Stabilize coupling and preserve convergence in mixed maps | Integrated A/B open, physical quality on hold, D not run. See the [acceptance contract](phase3.5-compatible-deflation/02-regression-matrix.md) and [live disposition](phase3.5-compatible-deflation/01-progress-and-handoff.md) |
-| [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Requires numerical acceptance and workload rebaseline |
-| [5 — Final verification and upstream review](phase5-upstream-review/00-master-plan.md) | Candidate validation, documentation, proposed PR | Requires explicit review |
+### Remaining delivery plan
+
+| Phase | Decision and output for the next phase | If evidence falls short |
+| --- | --- | --- |
+| [3.5-B — dynamic coupling and integrated A/B](phase3.5-compatible-deflation/00-master-plan.md#phase-b--from-reproduction-to-play) | Which implementation can safely address the failure in play? Compare on identical inputs, challenge known failures, then seek a bounded ordinary RW1.7 demonstration on B v4 and a second complex layout. Deliver one identified candidate with the applicable B/C and integrated A/B results. | Stop an unpromising approach early. Bring unresolved cost, coverage or safety trade-offs to review before expanding scope. |
+| [3.5-D — physical accounting and regression](phase3.5-compatible-deflation/phase-d-physical-accounting/README.md) | Does the same path preserve accepted transfers and physical behavior over time? Deliver D01–D10 accounting and R01–R14 dispositions with explicit limitations. | Trace the first discrepancy. Return numerical or execution failures to B. Review model changes separately. |
+| [4 — sustained performance](phase4-performance-optimization/00-master-plan.md) | Can the accepted implementation sustain the proposed play conditions? Deliver matched timings, supported workload evidence and reviewed limits. Optimize only demonstrated bottlenecks. | Revisit affected gates or seek a decision on the measured trade-off. |
+| [5 — final verification, upstream contribution and release preparation](phase5-upstream-review/00-master-plan.md) | Does the staged package still solve the problem? Prepare the upstream patch and PR, release candidate, installation checks, player notes and tested rollback. Report review and release readiness separately. | Return regressions to their owning phase. PR submission, activation and publishing each need authorization. |
+
+This sequence assigns work. The [owner decisions](phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions)
+govern scope and the [regression matrix](phase3.5-compatible-deflation/02-regression-matrix.md)
+governs acceptance. A promising result supports the next review. It grants
+no new run, default change or waiver. Keep the historical AO_Test save
+excluded and generalized R01 in scope.
+
+### Groundwork to reuse
+
+| Phase | What carries forward |
+| --- | --- |
+| [0 — development environment](phase0-development-environment/00-master-plan.md) | Isolated RW1.7 build and deployment. Preserve shared sources under the [platform decision](phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-platform-priority-2026-12-09). |
+| [1 — instrumentation](phase1-native-performance/00-master-plan.md) | Reuse the protocol. Its [smoke evidence](phase1-native-performance/02-validation-status.md) left the original controlled comparison open. Measure matched baselines for the actual candidate. |
+| [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Merged v4 reference, 7/7 harness checks, [original failure](phase2-native-duct-pressure/03-experiment-history.md#problem-and-reference-experiments) and [canonical R01–R14 procedures](phase2-native-duct-pressure/02-regression.md). |
+| [3 — runtime regression](phase3-runtime-regression/00-master-plan.md) | Bounded RW1.7 [closure](phase3-runtime-regression/06-validation-closure.md) and [post-review baseline](phase3-runtime-regression/09-review-validation-closure.md). Retain FAIL and NOT RUN wherever later evidence did not resolve them. |
+| [3.5-0, A, E4 and C](phase3.5-compatible-deflation/00-master-plan.md#starting-point) | [Static reconstruction](phase3-model-analysis/README.md), support and storage checks, cost measurements and bounded base coupling. Reopen only dependencies affected by the candidate. |
 
 ## Document ownership
 
-- Existing Phase 1 master and implementation documents are historical records;
-  [later validation status](phase1-native-performance/02-validation-status.md)
-  distinguishes instrumentation smoke evidence from a controlled baseline.
-- Phase 2 master/implementation and [experiment record](phase2-native-duct-pressure/03-experiment-history.md)
-  describe completed work and limits. The Phase 2 documents and regression matrix
-  from commit 08 are present in the merged development history.
-- The detailed R01–R14 matrix is retained at
-  [phase2-native-duct-pressure/02-regression.md](phase2-native-duct-pressure/02-regression.md)
-  as the canonical procedure for Phase 3 and later repeated regressions.
-- Phase 3.5 implementation plans and experiments live under
-  [phase3.5-compatible-deflation](phase3.5-compatible-deflation/00-master-plan.md);
-  [phase3-model-analysis](phase3-model-analysis/README.md) retains the static closure
-  and migration index. Replace the handoff at each logical increment.
-  Record approved changes in their owning contract or decision record.
-- Future phase master plans specify goals, non-goals, dependencies, acceptance
-  criteria, and expected deliverables. Use the handoff for dependency status.
+Use the [Phase 3.5 guide](phase3.5-compatible-deflation/00-master-plan.md#navigation-and-document-ownership)
+for stage records. Keep a single live handoff. Update it at each verified
+boundary and record approvals or gate changes in their owning documents.
+Historical plans and results retain their original revision and scope.
 
 ## Shared working rules
 

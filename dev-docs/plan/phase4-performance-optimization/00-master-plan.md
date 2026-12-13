@@ -1,74 +1,73 @@
-# Phase 4 — Measured solver optimization
+# Phase 4 — sustained performance of the accepted candidate
 
-Phase 4 remains blocked pending Phase 3.5 numerical acceptance. Use the
-[provisional gameplay goals and matched speed measurements](../phase3.5-compatible-deflation/phase-b-dynamic-topology/199-b10-speed-goals.md)
-for Immediate GMRES and the [owner decisions](../phase3.5-compatible-deflation/03-decisions-and-backlog.md)
-for scope. Check TPS, frame tails, synchronized cadence and game-time response
-together. Recheck affected numerical and transport evidence after timing changes.
+## Entry and objective
 
-The [E4 results](../phase3.5-compatible-deflation/evidence/E4/22-e4-performance-results.md)
-measure the earlier Clean Coarse path (solve +90.9%, local step +25.4%).
-Its Packed SOR priority and the historical list below apply to that baseline.
-Use measured Immediate costs when prioritizing work on the current candidate.
+Start after review of [Phase 3.5](../phase3.5-compatible-deflation/00-master-plan.md),
+including [D](../phase3.5-compatible-deflation/phase-d-physical-accounting/README.md).
+Check the [handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md)
+and [Phase 4 entry rules](../phase3.5-compatible-deflation/02-regression-matrix.md#phase-4-entry).
+Earlier feasibility work, including [B07](../phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md),
+does not open this phase.
 
-## Goal and entry conditions
+Determine which ordinary and stressed workloads the accepted RW1.7 build
+can sustain without growing delay, lost simulation time or material
+regression. Establish the workload, speed and performance criteria for
+review from controlled measurements. Keep the [gameplay goals](../phase3.5-compatible-deflation/phase-b-dynamic-topology/199-b10-speed-goals.md)
+provisional until reviewed. Six ticks at 60 TPS give about 100 ms for an
+entire update in that example. Faster-speed support remains a policy decision.
 
-Reduce pressure-solver allocation/GC and execution time while retaining the
-reviewed Phase 3.5 numerical behavior and no-duct paths. Freeze matched reference
-workloads and numerical/performance baselines from Phases 3–3.5. Do not change
-physics, pressure iteration budget or convergence policy merely to gain speed.
+## Measure before selecting work
 
-## Prioritized plan
+1. Pin Release revision, DLL, hardware, game version, mods, saves, settings,
+   actual path, iterations, speed, clock and event schedule. Use the B v4
+   vent and independent complex powered layout from B, a capacity-limited
+   case and unaffected paths. Compare Legacy and the candidate at the same
+   requested speed on fresh copies. Keep the isolated reference where
+   applicable. Check speed sensitivity within each solver too.
+2. Use repeated matched windows including sustained play. Separate startup,
+   steady load, transitions and recovery. Use Summary for timing with
+   numerical diagnostics off. Collect Detailed attribution and accuracy
+   separately. Preserve prior raw baselines and explain mismatched work.
+3. Report TPS, frame P95, stalls, synchronization rate, gaps, update age
+   and outstanding work. Compare represented time to elapsed and source
+   ticks, including vent/fan response and cumulative accepted transfers.
+   Profile preparation, worker, collection and synchronization. Report
+   median, mean and P95 costs, allocations, memory trend and GC context.
+   Keep process-wide effects distinct from measured solver costs.
 
-1. Reuse the `groupOf` workspace per engine. Preserve initialization/sentinel
-   invariants; resizing, early returns, exceptions, and topology changes must not
-   leak stale assignments. Begin with simple reuse, not a cache of the operator.
-   Historical Detailed run estimates 415.74 MB of 417.07 MB assembly allocation
-   from this array alone (984 corrections on 325x325). A ~90.8% pressure allocation
-   reduction was predicted for that workload, not measured. Re-baseline if the
-   Phase 3.5 design changes the workspace structure.
-2. Profile the unpacked SOR hot path (historically 78.7% pressure time) and
-   repeated worker/closure allocations; measure worker and caller costs separately.
-   Integrate Packed SOR only after checking packed indexing, coefficients and
-   changing effective RHS for every full sweep. Both colors must see the same
-   lagged duct RHS; no stale packed entries or duplicated duct corrections.
-3. Evaluate topology/basis and operator caching only with explicit validity keys
-   or invalidation for connectivity, grille/duct/fan state, timestep/pressure
-   scaling, coefficient/sky/choke changes, nozzle exclusion and buffer ownership.
-   Do not cache exact flow or residual across pressure changes. Prefer reuse over
-   speculative caching. Test cache hits and invalidation against uncached reference.
-4. Reuse remaining small buffers if measured useful. Assess larger group counts,
-   port counts and maps; dense solve was only ~0.003 ms per solve in the historical
-   small-group sample, so optimize it only if scaling measurements warrant it.
-5. Adaptive sweeps and iterative choke scheduling require separate numerical
-   validation and review. If proposed, measure residual and physical response
-   at equivalent accuracy, not just reduced sweep count. No automatic feature
-   parity claims; defer if the accuracy tradeoff is unresolved.
+If sustained performance meets reviewed needs, document headroom and
+stop tuning. Otherwise rank changes by measured whole-update impact,
+correctness risk and maintenance cost. Show how much of the gap each
+could plausibly close before implementing it.
 
-## Measurement and gates
+## Conditional optimization
 
-One logical optimization per commit; keep comparison path and rollback simple.
-Build Release, run linked C# tests and independent checks, then repeat selected
-Phase 3 scenarios plus any affected topology/invalidation tests. Record actual
-solver path, sweeps, median/mean/P95 and allocation bytes per solve, whole-step
-cost and GC context in repeated matched fixed windows. Numerical diagnostics off
-for performance, on for separate correctness runs. Do not equate allocation
-reduction to speedup or process-wide GC to AO alone. Include stable legacy,
-isolated reference and integrated candidate comparisons as applicable.
+Use the [backlog](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#phase-4-optimization-backlog-not-prerequisites-to-c)
+as options. [E4](../phase3.5-compatible-deflation/evidence/E4/22-e4-performance-results.md)
+profiled Clean Coarse. Its hot loops and allocation estimates apply to that
+implementation. Check compatible packed SOR/port work and reduced-operator
+assembly first where present on the accepted path.
 
-Deliver measured per-change before/after results, source rationale, regression
-status, scaling curves/tables and remaining limitations. Establish performance
-acceptance thresholds using controlled Phase 3/3.5 measurements; no fabricated
-fixed speedup target. Reject or revert changes with unexplained numerical or
-performance regression. Phase 5 begins only after reviewed results.
+- For packed sweeps, verify indexing, coefficients and refreshed RHS.
+  Both colors must see the same lagged duct input. Avoid duplicate corrections.
+- Prefer eliminating redundant work and reusing buffers with standard
+  CoreCLR APIs. Test sentinels, resize, early exit, exceptions and ownership.
+  Cache only with verified invalidation for topology, coefficients, support,
+  boundaries, scaling and timestep. Never reuse stale residuals or exact flow.
+- Consider portable SIMD before platform-specific dependencies. Require
+  measured scaling evidence for dense-kernel changes. No automatic solver,
+  GPU, scheduling, iteration-budget or physics redesign.
 
-Check upstream dependencies in the [live handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md)
-and [acceptance contract](../phase3.5-compatible-deflation/02-regression-matrix.md).
+## Exit review
 
-Owner approved a narrow B07 diagnostic increment within Phase B (2026-12-09); see [83](../phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). This is not entry to Phase 4 and does not authorize optimization or change acceptance criteria.
+Keep each optimization independently reversible. Compare before and after
+at equivalent accuracy. Build Release, run linked tests and independent
+references, and repeat affected topology, failure and play checks. Return
+iteration, operator or guard changes to B and affected timing, forcing or
+transport evidence to D. Reject unexplained regressions.
 
-## Owner platform priority and B07 follow-up (2026-12-09)
-
-RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
-
-B07c is a narrow cadence-enabling exception authorized within Phase B, not Phase 4 entry. Treat E4 priorities as historical; re-baseline the accepted integrated path before selecting Phase 4 hot loops. Prefer measured removal of redundant work and standard CoreCLR memory APIs first; assess existing Packed SOR reuse, then portable SIMD, then hardware-specific intrinsics or Waylith.Jobs only if measurements justify them and the ownership, dependency and numerical contracts remain valid. GPU/solver redesign is not implicitly authorized. No new Phase B prerequisite.
+Deliver matched measurements, scaling limits, remaining risks and a
+recommendation for [Phase 5](../phase5-upstream-review/00-master-plan.md).
+If the path still cannot keep up, quantify the shortfall and seek a
+decision on coverage or design. Record the impact and explicit review
+of any deferral. Unused optimization ideas do not block exit.
