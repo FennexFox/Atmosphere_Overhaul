@@ -14,7 +14,7 @@ def exact_store(path):
         data = list(csv.reader(stream))
     schema, width, sweep, size, ports, lo, hi = data[0]
     n = int(size)
-    need(schema == "ao.b10.port-block.v1" and n == int(ports) == 4 and int(width) == 250
+    need(schema == "ao.b10.port-block.v1" and n == int(ports) and n in (2, 4) and int(width) == 250
          and len(data) == 2 * n + 2 and data[-1][0] == "operator", "unexpected port witness")
 
     def operands(row, kind, length):

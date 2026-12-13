@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What happened at the same six-tick cadence? | [208](208-b10-matched-r10.md) | High-pressure trajectory and smoke transfer, nominal stored-energy rejection |
 | Does Immediate preserve nominal A/B accuracy? | [207](207-b10-nominal-regional.md) | Frozen SOR control, independent reference and regional residuals |
 | Did R01 retain state and apply the computed transport? | [206](206-b10-r01-continuity.md) | [205](205-b10-r01-transport.md) scalar writes, historical tracer limits and pressure continuity |
 | Can existing subcycling cover elapsed time? | [204](204-b10-subcycling-scope.md) | Schedule replay, throughput requirements, integration boundaries and upstream question |

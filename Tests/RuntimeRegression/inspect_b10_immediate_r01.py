@@ -70,6 +70,7 @@ def decay(series):
 
 def terminal(sample, flow, receipt, clock, seed):
     c = sample['cycle']
+    entry_pa, _, _, record_q = (2000, 20, 20, 6) if seed == 200 else LIMITS[seed]
     need(sample['numericalSchedule'] == 'ImmediateGmres' and sample['sweeps'] == 7
          and all(type(sample[k]) is int and sample[k] >= 0 for k in (*WORK, 'epoch', 'coarseSkips'))
          and 1 <= sample['factorBuilds'] <= 7 and sample['krylovSteps'] <= 36
@@ -82,8 +83,8 @@ def terminal(sample, flow, receipt, clock, seed):
         p = ports[cell]
         tick, sync_q = flow[c, cell]
         need(all(math.isfinite(p[k]) for k in ('initialPa', 'terminalPa', 'exactQ', 'recordedQ'))
-             and abs(p['initialPa']) <= LIMITS[seed][0] and abs(p['terminalPa']) <= 2000
-             and abs(p['recordedQ']) <= LIMITS[seed][3], 'port limits')
+             and abs(p['initialPa']) <= entry_pa and abs(p['terminalPa']) <= 2000
+             and abs(p['recordedQ']) <= record_q, 'port limits')
         need(tick == sample['gameTick'] and p['exactQ'] == p['recordedQ'] == sync_q,
              'terminal exact / Record / synchronized flow')
         out[name] = dict(p, synchronizedQ=sync_q, mismatchQ=p['recordedQ']-p['exactQ'])
@@ -194,11 +195,13 @@ def temperature_stages(result, clocks, seed):
     return out
 
 
-def inspect(root):
+def inspect(root, *, matched=False):
     result = root/'result'
     launch, run, trace = obj(root/'launcher.json'), obj(result/'run.json'), obj(result/'evidence.json')
     seed = launch['ductPressurePa']
-    need(seed in LIMITS and launch['fixture'] == 'C' and launch['lobePressureDifferencePa'] == 200
+    need(all(x.get('b10MatchedR10', False) is matched for x in (launch, run))
+         and seed in ((200, 4000) if matched else LIMITS), 'R10 scope')
+    need(launch['fixture'] == 'C' and launch['lobePressureDifferencePa'] == 200
          and launch['baseSaveSha256'].lower() == SAVE and launch['b10CycleFault'] == 'OrdinaryDirect'
          and launch['assemblyMvid'].lower() == run['assemblyMvid'].lower() and not launch['matrixTrace']
          and not launch.get('b10ImmediateFault') and not launch.get('b07bPacing')
@@ -215,7 +218,11 @@ def inspect(root):
               localConsumed='True', gasConsumed='True', failure='False'), 'queue/drain completion')
     selected = accounting(root, trace, run)
     clocks = rows(result/'b10-accounting-cycles.csv')
-    seeds = seed_receipts(read(result/'b10-r01-seeds.csv').splitlines(), seed)
+    if seed == 200:
+        need(not (result/'b10-r01-seeds.csv').exists(), 'nominal detached seed')
+        seeds = [{} for _ in clocks]
+    else:
+        seeds = seed_receipts(read(result/'b10-r01-seeds.csv').splitlines(), seed)
     tr, flows = rows(result/'trajectory.csv'), rows(result/'flows.csv')
     check_observations(tr, flows)
     initial_tick = next(int(r['gameTick']) for r in tr if r['cycle'] == '0')

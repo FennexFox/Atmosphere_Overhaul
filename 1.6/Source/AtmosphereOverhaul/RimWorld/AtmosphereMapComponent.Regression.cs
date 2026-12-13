@@ -57,11 +57,13 @@ namespace AtmosphereOverhaul.RimWorld
         private int[][] b07bAuditRegions;
         private DuctGasStep b07bAuditQueued;
         private bool b07bAuditEnabled, b07bAuditDrained, b07bAuditCycle;
-        private bool b10SelectedAccounting;
+        private bool b10SelectedAccounting, b10MatchedR10;
+        // The matched trial borrows only the pre-tick hold. Ordinary collection owns the drain.
+        private bool RequireSixTickClock => b07bPaced || b10MatchedR10;
         private bool b10JetStageCycle;
         private bool b09TracerArmed, b09TracerSeeded;
         internal bool B09TracerArmed => b09TracerArmed;
-        internal bool B09TracerRepeat => b09TracerArmed && B05RegressionRequest.Repeat;
+        internal bool B09TracerRepeat => b09TracerArmed && (b10MatchedR10 || B05RegressionRequest.Repeat);
         internal bool B09TracerSeedPending => b09TracerArmed && !b09TracerSeeded;
         private static readonly string[] B07bAuditRegionNames = { "ductRoom", "A", "B", "corridor" };
         private int[] B07bAuditIndices(IEnumerable<RegressionFixture.Cell> cells)
@@ -356,6 +358,20 @@ namespace AtmosphereOverhaul.RimWorld
             b09TracerSeeded = true;
         }
 
+        private static void B07bInitTickLog(string directory)
+        {
+            File.WriteAllText(Path.Combine(directory, "b07b-ticks.csv"),
+                "beforeTick,localCompleted,gasCompleted,pendingDuctGas,holdMs\n");
+        }
+
+        private void B09InitTracer(string directory, bool tracer)
+        {
+            b09TracerArmed = tracer;
+            b09TracerSeeded = false;
+            if (tracer) File.WriteAllText(Path.Combine(directory, "b09-tracer.csv"),
+                "cycle,launchTick,stage,index,cell,a,b,c,d,e,f,g,h\n");
+        }
+
         private void B07bPreparePacing(string directory, bool replay, ExperimentalDuctSolverMode solver,
             LocalAtmosphereProfileMode profile, int warmup, int measure)
         {
@@ -413,10 +429,17 @@ namespace AtmosphereOverhaul.RimWorld
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
                 B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
-            bool immediateAccounting=immediate && (directNoCoarseLow || directR01) && immediateFault=="";
+            string matchedRequest = B07bRequest("B10_MATCHED_R10");
+            bool matched = matchedRequest == "1";
+            B07bNeed(matchedRequest == "" || (matched && immediate && immediateFault == "" && ordinaryAccounting
+                && request == "Off" && cycleFault == "OrdinaryDirect" && fixtureScenario == "R10"
+                && autoFixture != null && autoFixture.Name == "C" && autoFixture.LobePressureDifferencePa == 200
+                && (autoFixture.DuctPressurePa == 200 || autoFixture.DuctPressurePa == 4000)
+                && !tracer && !b05.IsAffine && warmup == 0 && measure == 40), "invalid matched R10 arm");
+            bool immediateAccounting=immediate && (directNoCoarseLow || directR01 || matched) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || directR02 || immediateVent || immediateSplit || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || directR02 || immediateVent || immediateSplit || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -506,6 +529,12 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     b07bPacingDirectory=directory;
                     b10SelectedAccounting=b07bAuditEnabled=true;
+                    b10MatchedR10 = matched;
+                    if (matched)
+                    {
+                        B07bInitTickLog(directory);
+                        B09InitTracer(directory, b10R01SeedPa == 4000);
+                    }
                     B07bInitAccounting();
                     File.WriteAllText(Path.Combine(directory,"b10-accounting-cycles.csv"),
                         "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
@@ -519,16 +548,12 @@ namespace AtmosphereOverhaul.RimWorld
                 return; // No tick hold, paced fence or paced evidence.
             }
             b07bPacingDirectory = directory;
-            File.WriteAllText(Path.Combine(directory, "b07b-ticks.csv"),
-                "beforeTick,localCompleted,gasCompleted,pendingDuctGas,holdMs\n");
+            B07bInitTickLog(directory);
             File.WriteAllText(Path.Combine(directory, "b07b-cycles.csv"),
                 "cycle,launchTick,syncTick,elapsedTicks,dt,ambientTempC,ambientHumidity,ambientWindX,ambientWindZ,pendingDuctGasAfterSync\n");
             b07bAuditEnabled = accounting == "SelectedV1";
             if (b07bAuditEnabled) B07bInitAccounting();
-            b09TracerArmed = tracer;
-            b09TracerSeeded = false;
-            if (tracer) File.WriteAllText(Path.Combine(directory, "b09-tracer.csv"),
-                "cycle,launchTick,stage,index,cell,a,b,c,d,e,f,g,h\n");
+            B09InitTracer(directory, tracer);
             // Exact isolated paced Legacy Jet only; no new production setting.
             if (jet && solver == ExperimentalDuctSolverMode.Legacy)
                 engine.B07bEnableLegacyJetRateAudit(directory);
@@ -542,7 +567,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void B07bClearPreparedPacing()
         {
             b10OrdinaryFault = null;
-            b10SelectedAccounting=false;
+            b10SelectedAccounting=b10MatchedR10=false;
             b10JetStageCycle=false;
             b10IndependentPassiveWitness=false;
             b10DirectAffine=false;
@@ -580,7 +605,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (b07bQuarantined) { manager.Pause(); return true; }
             var owner = regressionOwner;
-            if (owner == null || !owner.b07bPaced) return false;
+            if (owner == null || !owner.RequireSixTickClock) return false;
+            if (owner.b10MatchedR10 && owner.ordinaryCycleFailure != null) return true;
             try
             {
                 B07bNeed(Find.CurrentMap == owner.map && Find.Maps != null && Find.Maps.Count == 1,
@@ -620,7 +646,8 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 // A live worker may still own engineLock/GasLock. Never call
                 // FinishRegression, wait, restore or consume from this path.
-                owner.B07bQuarantine(ex, "tick_gate");
+                if (owner.b10MatchedR10) owner.LatchOrdinaryCycleFailure(ex);
+                else owner.B07bQuarantine(ex, "tick_gate");
                 return true;
             }
         }
@@ -675,7 +702,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!B10OrdinaryFaultOwned || ordinaryCycleFailure == null || !B07bWorkersSettled) return;
             var failure = ordinaryCycleFailure;
             var r = regressionRun;
-            if(b10JetCandidate || (b10Immediate && b10FanCandidate))
+            if(b10JetCandidate || (b10Immediate && b10FanCandidate) || b10MatchedR10)
             {
                 try { B10WriteBlockWitness(r.Directory,failure,r.Window.MeasuredCompleted+1); }
                 catch(Exception ex) { Log.Warning("[AtmosphereOverhaul] block witness export failed: "+ex); }
@@ -765,10 +792,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
             B07bCheckPacingSettings();
             int tick = Find.TickManager.TicksGame;
-            if (b07bPaced) B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
+            if (RequireSixTickClock) B07bNeed(map.IsHashIntervalTick(6) && !coarseSimulationPending && !explosionSimulationRequested
                 && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,
                 "unexpected launch or unconsumed handle");
-            B07bNeed(b07bLaunchTick < 0 || ((b07bPaced ? tick == b07bLaunchTick + 6 : tick > b07bLaunchTick) && lastSynchronizedSimulationTick == b07bLaunchTick),
+            B07bNeed(b07bLaunchTick < 0 || ((RequireSixTickClock ? tick == b07bLaunchTick + 6 : tick > b07bLaunchTick) && lastSynchronizedSimulationTick == b07bLaunchTick),
                 "launch spacing/previous launch mismatch");
             if (b07bAuditEnabled)
             {
@@ -801,7 +828,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!b07bPaced && !b10SelectedAccounting && !b10JetCandidate) return;
             int tick = Find.TickManager.TicksGame;
             B07bNeed(b07bLaunchTick >= 0 && lastSynchronizedSimulationTick == b07bLaunchTick
-                && (b07bPaced ? tick == b07bLaunchTick + 1 && lastCompletedSimulationElapsedGameTicks == 6
+                && (RequireSixTickClock ? tick == b07bLaunchTick + 1 && lastCompletedSimulationElapsedGameTicks == 6
                     : tick >= b07bLaunchTick && lastCompletedSimulationElapsedGameTicks > 0)
                 && simulationTask == null && gasManager.B07bPendingTask == null,
                 "synchronization/elapsed tick mismatch");
@@ -847,7 +874,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereProfileContext StartContext;
             internal string Directory;
             internal bool ProgressWriteWarning;
-            internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate;
+            internal bool SelectedAccounting, DirectAffine, OrdinarySelectedAccounting, StagedNoCoarse, Immediate, MatchedR10;
             internal bool MatrixTrace, FrozenPressure, FrozenCoupled, RuntimeAtmospheric;
             internal bool VentTransition, MultiAggregate;
         }
@@ -891,7 +918,7 @@ namespace AtmosphereOverhaul.RimWorld
                 LocalAtmosphereProfiler.SetMode(LocalAtmosphereProfileMode.Off, ctx);
                 var run = new RegressionRun { Window = new RegressionWindow(warmup, measure), Engine = engine,
                     Solver = solver, Profile = profile, ObservedSteps = completedSteps, ArmTick = Find.TickManager.TicksGame,
-                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate };
+                    Directory = dir, SelectedAccounting = b07bAuditEnabled, DirectAffine = b10DirectAffine, OrdinarySelectedAccounting=b10SelectedAccounting, StagedNoCoarse=b10StagedNoCoarse, Immediate=b10Immediate, MatchedR10=b10MatchedR10 };
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -1084,6 +1111,7 @@ namespace AtmosphereOverhaul.RimWorld
                         DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1),
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
                         ImmediateStoppedFan=r.Immediate && b10FanCandidate,
+                        ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
                     };
 #if AO_B10_GMRES
@@ -1497,6 +1525,7 @@ namespace AtmosphereOverhaul.RimWorld
                 var b05 = B05RegressionRequest;
                 if (r.DirectAffine) b.Append(",\"b10DirectAffine\":true");
                 if (r.Immediate) b.Append(",\"b10Schedule\":\"ImmediateGmres\"");
+                if (r.MatchedR10) b.Append(",\"b10MatchedR10\":true");
                 if (r.StagedNoCoarse) b.Append(",\"b10Schedule\":\"DetachedNoCoarse192Then100\"");
                 if (b05.IsAffine) b.Append(",\"b05Affine\":true");
                 if (b05.IsR10) b.Append(",\"b06R10Affine\":true,\"b06R10Aggregate\":true");

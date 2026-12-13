@@ -47,6 +47,7 @@ param(
     [switch]$B10SelectedAccounting,
     [switch]$B10StagedNoCoarse,
     [switch]$B10ImmediateGmres,
+    [switch]$B10MatchedR10,
     [switch]$B10R02V1,
     [ValidateSet('None','AfterUpdate','AfterRecord')][string]$B10ImmediateFault = 'None',
     [ValidateSet('Normal','Fast','Superfast')][string]$SpeedProbe,
@@ -81,6 +82,18 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
+if ($B10MatchedR10) {
+    $matchedKeys = @('B10MatchedR10','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
+        'Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres',
+        'B10SelectedAccounting','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $matchedKeys }).Count -or
+        -not $FixtureBase -or $Fixture -cne 'C' -or $Scenario -cne 'R10' -or $Solver -cne 'RhsOnly' -or
+        $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
+        $DuctPressurePa -notin @(200,4000) -or $LobePressureDifferencePa -ne 200 -or
+        $B10CycleFault -cne 'OrdinaryDirect' -or -not $B10ImmediateGmres -or -not $B10SelectedAccounting) {
+        throw 'B10MatchedR10 requires the isolated C v1 R10 Immediate comparison with selected ordinary accounting.'
+    }
+}
 $immediateProjection = $B06Projection -and $B10ImmediateGmres
 if ($immediateProjection) {
     $allowedProjection = @('B06Projection','B06CheckpointArchive','B10ImmediateGmres','FixtureBase',
@@ -216,6 +229,9 @@ if ($BaseRun -or $FixtureBase) {
     }
     if (-not (Test-Path -LiteralPath $seed -PathType Leaf) -or $seedIdentity -notmatch '^\d+,\d+,\d+,\d+$') { throw 'Base save or map identity invalid.' }
 }
+if ($B10MatchedR10 -and $descriptor -cne 'ao.fixture-base.v1,C,12,12,9,1,71,5,1,0,250,250,66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D') {
+    throw 'B10MatchedR10 requires the pinned C v1 comparison fixture.'
+}
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
 if ($B06Projection -and ($PrepareFixture -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1600 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1' -or $GrillePort -ne 'insideA' -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' -or $B03bLive -or $B03bCandidate -or $B03bCandidateCoarse -or $B03bObserve -or $B03bTransport -or $B03bWeightedJacobi -or $B03bCandidateFault -ne 'None' -or $B05Affine -or $B05JetFault -ne 'None' -or $GuardedPortBlock -or $GuardedPortFault -ne 'None' -or $MatrixTrace -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) { throw 'B06Projection requires one isolated passive C RhsOnly low-pressure projection, no other probes.' }
 if ($B03bCandidateCoarse -and -not $B03bCandidate) { throw 'B03bCandidateCoarse requires B03bCandidate.' }
@@ -318,7 +334,7 @@ if ($B06R10ControlRows -and ($env:AO_REGRESSION_B05_CONTROL_ROWS -or $env:AO_REG
 if ($B07bAccounting -and -not $B07bPacing) { throw 'B07bAccounting requires B07bPacing.' }
 $b10R01Direct = $B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -eq 'R10' -and $DuctPressurePa -in @(600,1600,4000)
 $b10R02V1Direct = $B10R02V1 -and $B10CycleFault -eq 'OrdinaryDirect' -and $Scenario -eq 'Default' -and $Fixture -in @('B2','B')
-$immediateR01 = $b10R01Direct -and $B10ImmediateGmres -and $B10SelectedAccounting -and $B10ImmediateFault -eq 'None' -and $LobePressureDifferencePa -eq 200
+$immediateR01 = ($b10R01Direct -or $B10MatchedR10) -and $B10ImmediateGmres -and $B10SelectedAccounting -and $B10ImmediateFault -eq 'None' -and $LobePressureDifferencePa -eq 200
 $immediateAccounting = $immediateR01 -or ($B10SelectedAccounting -and $B10ImmediateGmres -and $B10ImmediateFault -eq 'None' -and $Scenario -eq 'R10OpenPassive' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20)
 if ($B10SelectedAccounting -and -not $immediateAccounting -and ($B07bPacing -or $B07bAccounting -or $B10CycleFault -ne 'OrdinaryDirect' -or $Scenario -ne 'R10' -or $Fixture -ne 'C' -or $DuctPressurePa -ne 200 -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace)) { throw 'B10SelectedAccounting requires exact ordinary direct R10.' }
 if ($env:AO_REGRESSION_B07B_ACCOUNTING -and $env:AO_REGRESSION_B07B_ACCOUNTING -ne 'Off') { throw 'Conflicting inherited B07b accounting request.' }
@@ -394,7 +410,7 @@ if (-not $PrepareFixture) {
 # Preserve all existing environment variables even if launch fails.
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
-$keys += @('B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += @('B10_MATCHED_R10','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -431,6 +447,7 @@ try {
         }
         $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$Measure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$(if ($B10R02V1) { 1 } elseif ($partitioned) { 4 } elseif ($fanFixture) { 2 } else { 1 }); ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
+        if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }
         if ($SpeedProbe) { $launch['speedProbe'] = $SpeedProbe }
         if ($JacobiSweeps -gt 0) { $launch['jacobiSweeps'] = $JacobiSweeps }
@@ -502,6 +519,7 @@ try {
         $vals['B10_CYCLE_FAULT'] = $B10CycleFault
         $vals['B10_IMMEDIATE_FAULT'] = $(if ($B10ImmediateFault -ne 'None') { $B10ImmediateFault } else { '' })
         $vals['B10_PORT_FLOOR'] = $(if ($B10PortFloor) { '1' } else { '' })
+        $vals['B10_MATCHED_R10'] = $(if ($B10MatchedR10) { '1' } else { '' })
         $vals['B10_COMPLETED_MIST'] = $(if ($CompletedMist) { '1' } else { '' })
         $vals['B10_SPEED'] = [string]$SpeedProbe
         $vals['B10_SCHEDULE'] = $(if ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
@@ -639,6 +657,7 @@ try {
                     if ($run.status -ne 'completed' -or $run.reason -ne 'target_reached' -or $run.measurementCompleted -ne $Measure -or $run.measurementTarget -ne $Measure -or -not $run.b10DirectAffine -or $run.b05Affine -or $dispatch.schema -ne 'ao.b10.independent-dispatch.v1' -or $dispatch.completedSolves -ne $Measure -or $dispatch.samples.Count -ne $Measure) { throw 'Direct affine completion/trace mismatch.' }
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
+                    if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }
                     for ($i=0; $i -lt $Measure; $i++) {
                         if ($B10ImmediateGmres -and $dispatch.samples[$i].numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
                         if ($dispatch.samples[$i].cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $dispatch.samples[$i].path -notin @('Sor','PackedSor') } else { $dispatch.samples[$i].path -ne 'CoupledRhsSor' }) -or $dispatch.samples[$i].sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }

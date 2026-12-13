@@ -77,6 +77,11 @@ def audit(root):
     selected = report['selected']
     need(selected['gasSpecies'] == ['AO_BlindSmoke', 'AO_RotStink']
          and all(w['writeCount'] == 0 for w in selected['gasWrites'].values()), 'species baseline')
+    return accepted_writes(result, report)
+
+
+def accepted_writes(result, report):
+    selected = report['selected']
     stages = room_stages(result, {s['cycle']: s['launchTick'] for s in report['series']})
     ambient = {int(r['cycle']): f32(r['ambientPa']) for r in rows(result / 'b07b-use.csv')
                if r['stage'] == 'projection'}

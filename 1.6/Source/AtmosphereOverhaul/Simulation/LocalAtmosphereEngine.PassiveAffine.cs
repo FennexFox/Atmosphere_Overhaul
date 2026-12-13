@@ -368,6 +368,9 @@ namespace AtmosphereOverhaul.Simulation
                     r02Rooms>0 ? !immediateR01 && (r02Rooms==2 || r02Rooms==3) && basis!=null &&
                         basis.Groups.Length==r02Rooms && groups!=null && net.Grilles.Length==r02Rooms+1 &&
                         !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null :
+                    immediateTrace.ImmediateNominalR10 ? !immediateR01 && basis!=null && basis.Groups.Length==1 &&
+                        groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate && !dispatch.FanCandidate &&
+                        jets==null && dispatch.ScratchLimitQ==20d && dispatch.RecordLimitQ==6d :
                     immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate &&
                         !dispatch.FanCandidate && jets==null :
                         passiveNoDuctBasis && groups==null)),"immediate support unavailable");
@@ -525,7 +528,7 @@ namespace AtmosphereOverhaul.Simulation
                             ",\"seedPolicy\":\"{0}\",\"rawPa\":{1:R},\"rawQ\":{2:R},\"storedPa\":{3:R},\"storedQ\":{4:R}",
                             entry,rawPa,rawQ,stored.InitialMaxPa,stored.InitialMaxQ);
                     }
-                    if(immediateR01 || measureImmediate)
+                    if(immediateR01 || immediateTrace.ImmediateNominalR10 || measureImmediate)
                     {
                         int skips=0;
                         foreach(var window in work.Windows)

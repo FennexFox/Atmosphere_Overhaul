@@ -48,6 +48,69 @@ internal static partial class Cases
             CertifyCombinedDominance = true
         };
 
+        CheckStoredProposal(input, rows, before, trial, neighbours, lower, upper);
+        CheckMatchedR10Proposal();
+
+        // Check the Immediate admission predicate using the captured port
+        // layout in a 250x250 scope descriptor. This does not run the grid solve.
+        var scope = new Input
+        {
+            Width = 250, Height = 250, Ports = (int[])input.Ports.Clone(),
+            PressureLimitPa = GuardedPortBlock.MaxPa, FlowLimitQ = 40d,
+            CoarseGroups = new[] {new[] {input.Ports[0]}}, DiscardPortStoreFloorTrial = true
+        };
+        var topology = new DynamicOperatorEpoch.Topology
+        {
+            GrilleOpen = new[] {true, true, true, true}, GrilleComponents = new[] {0, 0, 0, 0}
+        };
+        Action requireWorking = () => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.WorkingOnly);
+        requireWorking();
+        topology.GrilleComponents[3] = 1;
+        Reject(requireWorking, "Immediate port floor topology");
+        topology.GrilleComponents[3] = 0;
+        topology.GrilleOpen[3] = false;
+        Reject(requireWorking, "Immediate port floor topology");
+        topology.GrilleOpen[3] = true;
+        scope.Ports[3]++;
+        Reject(requireWorking, "Immediate port floor requires B v4 VentCycle");
+        scope.Ports[3]--;
+        Reject(() => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.DetachedFourPort),
+            "Immediate port floor requires B v4 VentCycle");
+    }
+
+    private static void CheckMatchedR10Proposal()
+    {
+        // B10-0078, generation 3, window 4. Rejected CSV SHA-256
+        // 5B7B302D5369E5CA4A34F3984BA2596FA836B168868EFC5E9C04C561B7421815.
+        double[][] rows =
+        {
+            new[] {2578d, 4.00029993057251, 0.0045306808315217495, 0.0003000000142492354, -1.3369053602218628, 0d, 1d, 1d, 1d, 1d},
+            new[] {2585d, 4.2002997398376465, -0.08364513516426086, 0.0003000000142492354, -0.1927655041217804, 0.20000000298023224, 1d, 1d, 1d, 1d}
+        };
+        const int count = 250 * 32;
+        var input = new Input
+        {
+            Width = 250, Height = 32, Sweeps = 1,
+            Pressure = new float[count], Mask = new float[count], Alpha = new float[count],
+            Beta = new float[count], Pn = new float[count], Rhs = new float[count],
+            X = new float[count], Z = new float[count], Ports = new[] {2578, 2585},
+            F0 = new[] {0.015479707175222419, -0.015479707175222417},
+            Y = new[,] {{0.06404439010739467, -0.06404439010739466},
+                        {-0.06404439010739466, 0.06404439010739467}},
+            PaPerUnit = 12d, FPerQ = 0.101325d, FlowLimitQ = 20d, CertifyCombinedDominance = true
+        };
+        CheckStoredProposal(input, rows,
+            new[] {-0.5010393857955933, 0.013842974789440632},
+            new[] {-0.5010393857955933, 0.013842975720763206},
+            new[] {-0.4996011257171631, -0.5126476883888245, -0.5069831609725952, -0.5067009925842285,
+                   0.03107215277850628, 0.043627746403217316, 0.0603552870452404, 0.02428804337978363},
+            1.7639687763188882E-19, 1.7639711068033568E-19);
+    }
+
+    private static void CheckStoredProposal(Input input, double[][] rows, double[] before, double[] trial,
+        double[] neighbours, double lower, double upper)
+    {
+        int width = input.Width;
         // The CSV contains post-smoothing block operands only. Use synthetic
         // neighbour rows with diagonal 1024 and RHS chosen to leave their exact
         // captured pressure through one Jacobi sweep. Keep the original port
@@ -81,10 +144,15 @@ internal static partial class Cases
                 input.Rhs[neighbour] = 1024f * stored - face * input.Pressure[cell];
             }
         }
-        input.InitialFlow = new[]
+        double[] Flow(double[] values)
         {
-            -0.00833751267847782, 0.019821561659549694, -0.007847221820172546, -0.0036368271608993256
-        };
+            var flow = (double[])input.F0.Clone();
+            for (int i = 0; i < rows.Length; i++)
+                for (int j = 0; j < rows.Length; j++)
+                    flow[i] += input.Y[i,j] * values[j];
+            return flow;
+        }
+        input.InitialFlow = Flow(before);
         var initialPressure = (float[])input.Pressure.Clone();
         var initialFlow = (double[])input.InitialFlow.Clone();
         GuardedPortBlock.BlockEnergyWitness rejection = null;
@@ -99,9 +167,9 @@ internal static partial class Cases
             && rejection.Rows.Zip(rows, (a, b) => a.SequenceEqual(b)).All(equal => equal)
             && rejection.Before.SequenceEqual(before) && rejection.After.SequenceEqual(trial)
             && rejection.Neighbours.SequenceEqual(neighbours) && rejection.Lower == lower && rejection.Upper == upper,
-            "generation 35 strict rejection did not reproduce the captured block operands and energy interval");
+            "strict rejection did not reproduce the captured block operands and energy interval");
         Check(input.Pressure.SequenceEqual(initialPressure) && input.InitialFlow.SequenceEqual(initialFlow),
-            "generation 35 strict rejection changed caller stores");
+            "strict rejection changed caller stores");
 
         input.DiscardPortStoreFloorTrial = true;
         var solved = GuardedPortBlock.SolveAffine(input);
@@ -109,39 +177,14 @@ internal static partial class Cases
         Check(frame.BlockSkippedEnergy && frame.BlockSkippedEnergyUpper == upper && frame.EnergyUpper == 0d
             && frame.Before.SequenceEqual(before) && frame.After.SequenceEqual(before)
             && frame.Neighbours.SequenceEqual(neighbours),
-            "generation 35 opt-in did not discard the captured positive-energy port proposal");
+            "opt-in did not discard the captured positive-energy port proposal");
         Check(solved.Pressure.SequenceEqual(initialPressure) && solved.Flow.SequenceEqual(initialFlow)
             && frame.Flow.SequenceEqual(initialFlow) && input.Pressure.SequenceEqual(initialPressure)
             && input.InitialFlow.SequenceEqual(initialFlow),
-            "generation 35 opt-in changed the retained pressure or flow");
-        Check(frame.MaxPressurePa == initialPressure.Max(p => Math.Abs((double)p)) * input.PaPerUnit
-            && frame.MaxFlowQ == initialFlow.Max(f => Math.Abs(f)) / input.FPerQ,
-            "generation 35 opt-in changed the pressure or flow envelope maxima");
-
-        // Check the Immediate admission predicate using the captured port
-        // layout in a 250x250 scope descriptor. This does not run the grid solve.
-        var scope = new Input
-        {
-            Width = 250, Height = 250, Ports = (int[])input.Ports.Clone(),
-            PressureLimitPa = GuardedPortBlock.MaxPa, FlowLimitQ = 40d,
-            CoarseGroups = new[] {new[] {input.Ports[0]}}, DiscardPortStoreFloorTrial = true
-        };
-        var topology = new DynamicOperatorEpoch.Topology
-        {
-            GrilleOpen = new[] {true, true, true, true}, GrilleComponents = new[] {0, 0, 0, 0}
-        };
-        Action requireWorking = () => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.WorkingOnly);
-        requireWorking();
-        topology.GrilleComponents[3] = 1;
-        Reject(requireWorking, "Immediate port floor topology");
-        topology.GrilleComponents[3] = 0;
-        topology.GrilleOpen[3] = false;
-        Reject(requireWorking, "Immediate port floor topology");
-        topology.GrilleOpen[3] = true;
-        scope.Ports[3]++;
-        Reject(requireWorking, "Immediate port floor requires B v4 VentCycle");
-        scope.Ports[3]--;
-        Reject(() => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.DetachedFourPort),
-            "Immediate port floor requires B v4 VentCycle");
+            "opt-in changed the retained pressure or flow");
+        // Observe checks the trial envelope even when the retained flow is smaller.
+        Check(frame.MaxPressurePa == initialPressure.Select(p => (double)p).Concat(trial).Max(Math.Abs) * input.PaPerUnit
+            && frame.MaxFlowQ == initialFlow.Concat(Flow(trial)).Max(Math.Abs) / input.FPerQ,
+            "port envelope omitted a retained or proposed value");
     }
 }

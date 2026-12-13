@@ -195,7 +195,7 @@ namespace AtmosphereOverhaul.Simulation
             internal bool DirectReference, StagedNoCoarse;
             internal long SpeedStart = 0;
             internal int R02Rooms;
-            internal bool ImmediateStoppedFan;
+            internal bool ImmediateStoppedFan, ImmediateNominalR10;
             internal bool ImmediatePortFloor = false;
 #if AO_B10_GMRES
             internal bool MeasureVentCost;
