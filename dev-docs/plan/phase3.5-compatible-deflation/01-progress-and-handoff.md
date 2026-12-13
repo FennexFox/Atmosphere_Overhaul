@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0159 paired service measured**
+**2026-12-14 · Phase B open · B10-0160 controlled epoch continuation**
 
 ## Current decision
 
 **Does the changed operator reach accepted transport?** The held
 [273](phase-b-dynamic-topology/273-b10-held-edits.md) pair kept all
-slots, but measured speed was 48–51 TPS in these short Normal runs.
-[237](phase-b-dynamic-topology/237-b10-bounded-interior.md) changed
-the actual operator six times and intentionally stopped at Record.
-Completed ordinary controls have not exposed those changes.
+slots at 48–51 TPS. [274](phase-b-dynamic-topology/274-b10-epoch-transport.md)
+targets the gap between 237's sixth actual change and a completed
+transport step. Keep this isolated from ordinary map ownership.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check 237 against 0009 and the original one-cycle transport envelope.
-   Continue only the exact verified projection in isolation. Preserve
-   old stops and failed controls. No timing or save adoption.
+3. Follow 274's single frozen C trial. Require the previously verified
+   projection digest before transport and independent receipt review.
+   Stop at any mismatch. No timing or persistence adoption.
 
 ## Gate snapshot
 

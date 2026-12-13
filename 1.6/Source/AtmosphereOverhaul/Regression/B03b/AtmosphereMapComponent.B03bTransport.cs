@@ -9,8 +9,8 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         private bool b03bTransportWorkerComplete, b03bTransportSynchronizing, b03bTransportSyncComplete;
-        // Only the authenticated, successfully synchronized 0027 one-shot
-        // trial uses its already-declared full-field envelope. All other
+        // The authenticated, synchronized single-cycle C transport trials
+        // use the frozen 0027 full-field envelope. All other
         // region observations retain the historical 50 m/s abort guard.
         private double B03bTransportRegionWindLimit(int cycle)
         {
@@ -22,7 +22,11 @@ namespace AtmosphereOverhaul.RimWorld
             B03bLiveNeed(cap > 0d && cap <= 120d, "transport regional wind cap");
             return cap + .001d;
         }
-        private bool B03bTransportRequested => LiveRequest("B03B_TRANSPORT") == "1";
+        private bool B03bTransportRequested => LiveRequest("B03B_TRANSPORT") == "1"
+#if AO_B10_BOUNDED
+            || engine?.B06EpochTransport == true
+#endif
+            ;
         private void B03bTransportCheckRequest(bool candidate)
         {
             if (!B03bTransportRequested) return;

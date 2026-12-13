@@ -49,6 +49,7 @@ param(
     [switch]$B10ImmediateGmres,
     [switch]$B10InteriorMic,
     [switch]$B10BoundedProjection,
+    [switch]$B10EpochTransport,
     [switch]$B10BoundedVent,
     [switch]$B10BoundedPowered,
     [switch]$B10BoundedFanLong,
@@ -312,6 +313,15 @@ if ($boundedPassive -or $B10BoundedR02) {
     }
 }
 $immediateProjection = $B06Projection -and $B10ImmediateGmres
+if ($env:AO_REGRESSION_B10_EPOCH_TRANSPORT) { throw 'Inherited epoch transport marker.' }
+if ($B10EpochTransport) {
+    if (-not ($B06Projection -and $B10BoundedProjection) -or $B10ImmediateGmres) {
+        throw 'B10EpochTransport requires the isolated bounded B06 projection inputs.'
+    }
+    if ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1) {
+        throw 'B10EpochTransport rejects inherited regression settings.'
+    }
+}
 if ($B10BoundedProjection -and (-not $B06Projection -or $B10ImmediateGmres)) {
     throw 'BoundedInterior requires the isolated B06 projection without Immediate.'
 }
@@ -320,6 +330,7 @@ if ($immediateProjection -or $B10BoundedProjection) {
     $allowedProjection = @('B06Projection','B06CheckpointArchive',$selector,'FixtureBase',
         'Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa',
         'LobePressureDifferencePa','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10EpochTransport) { $allowedProjection += 'B10EpochTransport' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedProjection }).Count -or
         -not $B06CheckpointArchive -or -not (Test-Path -LiteralPath $B06CheckpointArchive -PathType Leaf) -or
         (Get-FileHash -LiteralPath $B06CheckpointArchive -Algorithm SHA256).Hash -ne
@@ -917,6 +928,7 @@ if (-not $PrepareFixture -and -not $restoreCheckpoint) {
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+$keys += 'B10_EPOCH_TRANSPORT'
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
 if ($B10PartialDelivery) { $keys += 'B10_PARTIAL' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
@@ -999,6 +1011,7 @@ try {
         if ($B10ImmediateGmres) { $launch['b10Schedule'] = 'ImmediateGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
+        if ($B10EpochTransport) { $launch['b10EpochTransport'] = $true }
         if ($interiorReplay) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
@@ -1074,6 +1087,7 @@ try {
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorReplay) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_EPOCH_TRANSPORT'] = $(if ($B10EpochTransport) { '1' } else { '' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -1332,6 +1346,45 @@ try {
                 } elseif ($B06AggregateOverflow) {
                     & python (Join-Path $PSScriptRoot 'inspect_b06_aggregate_rollback.py') $root
                     if ($LASTEXITCODE -ne 0) { throw "B06 aggregate rollback evidence invalid. See $root." }
+                } elseif ($B10EpochTransport) {
+                    if ($run.b10EpochTransport -isnot [bool] -or -not $run.b10EpochTransport -or
+                        $run.b06Projection -isnot [bool] -or -not $run.b06Projection -or $run.b10Schedule -cne 'BoundedInterior' -or
+                        $run.status -cne 'completed' -or $run.reason -cne 'target_reached' -or
+                        ($run.measurementCompleted -isnot [int] -and $run.measurementCompleted -isnot [long]) -or
+                        ($run.measurementTarget -isnot [int] -and $run.measurementTarget -isnot [long]) -or
+                        $run.measurementCompleted -ne 1 -or $run.measurementTarget -ne 1 -or
+                        $run.pressureIterations -ne 24 -or $run.jacobiConfigured -isnot [bool] -or $run.jacobiConfigured) {
+                        throw 'Expected one bounded epoch transport cycle; client left open.'
+                    }
+                    $resultDir = Join-Path $root 'result'
+                    foreach ($name in @('b06-record-0001.json','b06-windows-0001.json','b06-choke-0001.bin',
+                        'b03b-transport-authorized.json','b03b-transport-before.bin','b03b-transport-advect.bin',
+                        'b03b-transport-gas.bin','b03b-transport-final.bin','b03b-transport-sync.json')) {
+                        $path = Join-Path $resultDir $name
+                        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -le 0) {
+                            throw "Missing epoch transport receipt $name; client left open."
+                        }
+                    }
+                    $resultNames = @(Get-ChildItem -LiteralPath $resultDir -Name -Force)
+                    foreach ($name in @('b06-stop-*.json','b06-rejection-*.json','b03b-live-stop.json','b03b-live-quarantine.json',
+                        'b03b-live-rejection.txt','b03b-transport-sync-rejection.txt','failure.txt')) {
+                        if ($resultNames -like $name) {
+                            throw "Unexpected epoch transport stop or failure receipt $name; client left open."
+                        }
+                    }
+                    $auth = Get-Content -LiteralPath (Join-Path $resultDir 'b03b-transport-authorized.json') -Raw | ConvertFrom-Json
+                    $sync = Get-Content -LiteralPath (Join-Path $resultDir 'b03b-transport-sync.json') -Raw | ConvertFrom-Json
+                    $runId = Split-Path -Leaf $root
+                    if ($auth.schema -cne 'ao.b10-epoch-transport-authorized.v1' -or
+                        $auth.runId -cne $runId -or $auth.assemblyMvid -ne $assembly.MVID -or
+                        $auth.transportAuthorized -isnot [bool] -or -not $auth.transportAuthorized -or
+                        $sync.schema -cne 'ao.b03b-transport-sync.v1' -or $sync.runId -cne $runId -or
+                        $sync.assemblyMvid -ne $assembly.MVID -or
+                        ($sync.completedCycles -isnot [int] -and $sync.completedCycles -isnot [long]) -or $sync.completedCycles -ne 1 -or
+                        ($sync.pendingGas -isnot [int] -and $sync.pendingGas -isnot [long]) -or $sync.pendingGas -ne 0 -or
+                        $sync.normalSynchronization -isnot [bool] -or -not $sync.normalSynchronization) {
+                        throw 'Epoch transport authorization or synchronization identity mismatch; client left open.'
+                    }
                 } elseif ($B06Projection) {
                     if ($B10BoundedProjection) {
                         if ($run.b10Schedule -cne 'BoundedInterior') { throw 'Missing bounded projection identity.' }
@@ -1377,7 +1430,7 @@ try {
                 $completedWindow = $run.status -eq 'completed' -and $run.reason -eq 'target_reached' -and $run.measurementCompleted -eq $Measure -and $run.measurementTarget -eq $Measure
                 # A guarded trial may abort unexpectedly. Preserve the failure,
                 # but close only our handshake-verified terminal client.
-                $abortedFaultWindow = ($B08R01Admission -or $GuardedPortBlock -or $B03bLive -or $B06Projection -or $B06AggregateOverflow -or ($B05JetFault -ne 'None')) -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
+                $abortedFaultWindow = ($B08R01Admission -or $GuardedPortBlock -or $B03bLive -or ($B06Projection -and -not $B10EpochTransport) -or $B06AggregateOverflow -or ($B05JetFault -ne 'None')) -and $run.status -eq 'aborted' -and $run.reason -eq 'simulation_failed' -and $run.measurementCompleted -eq 0 -and $run.measurementTarget -eq $Measure
                 if ($CloseOnValidationFailure -and ($completedWindow -or $abortedFaultWindow) -and -not $proc.HasExited) {
                     # This is the owned, handshake-verified process. Do not
                     # force-kill on failure; if graceful shutdown fails, stop
@@ -1395,6 +1448,8 @@ try {
                 Write-Host 'Expected pre-sweep R01 witness stop; zero completed cycles, no transport, NOT candidate admission.'
             } elseif ($B06AggregateOverflow) {
                 Write-Host 'Expected B06 aggregate cap rejection; no completed cycle or transport.'
+            } elseif ($B10EpochTransport) {
+                Write-Host 'One bounded epoch transport cycle completed. Independent validation is separate.'
             } elseif ($B06Projection) {
                 Write-Host 'B06 projection evidence collected; zero completed cycles, no transport.'
             } elseif ($B05JetFault -ne 'None') {

@@ -114,6 +114,14 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_BOUNDED
             if(B06BoundedRequested)
             {
+                if (B06EpochTransport)
+                {
+                    B04Need(ordinal==1 && answer.Solve.FinalEpoch==7 && answer.Solve.FactorBuilds==7 &&
+                        !epochProofVerified && raw.Length==42122356, "bounded epoch projection count");
+                    string digest=B03bTransportHash(raw.ToArray(),true,false,true);
+                    B04Need(digest==EpochTransportDigest, "bounded projection differs from 237: "+digest);
+                    epochProofVerified=true;
+                }
                 B06PublishWitness(ordinal,raw,B06BoundedWitness(ordinal,answer,updates,terminal,initialization),publication);
                 return;
             }
@@ -179,11 +187,47 @@ namespace AtmosphereOverhaul.Simulation
                 stream.Write(bytes,0,bytes.Length);
             });
         }
+#if AO_B10_BOUNDED
+        // The same one-shot C replay used for the B06 projection. The full
+        // live proof must match 237 except for the two per-launch identities.
+        private const string EpochTransportDigest="87b6e51dcdc4fdc5e2eba1d589e45fe320793f1a1442c4b4098d6bdccda26240";
+        internal bool B06EpochTransport { get; private set; }
+        private bool epochProofVerified;
+
+        internal void ArmB06EpochTransport()
+        {
+            B04Need(B06BoundedTrial && !B06EpochTransport && !b06RecordComplete && !B03bTransportAuthorized &&
+                B04Field("B10_EPOCH_TRANSPORT","1") && B04Field("B03B_TRANSPORT","0"),"epoch continuation scope");
+            foreach (string flag in new[]{"B10_MAP_OWNER","B10_SAVE","B10_RESUME","B10_PARTIAL",
+                "B10_DELIVERY","B10_FRAME_CLOCK","B10_PAUSE","B10_MATCHED_R10"})
+                B04Need(string.IsNullOrEmpty(GuardedPortRequest(flag)),"conflicting epoch transport request "+flag);
+            B06EpochTransport=true;
+        }
+
+        private void AuthorizeEpochTransport()
+        {
+            B04Need(B06BoundedRequested && epochProofVerified && !B03bTransportAuthorized &&
+                B04Field("B10_EPOCH_TRANSPORT","1") && B04Field("B03B_TRANSPORT","0") &&
+                LastSolveSweeps==24 && GuardedSame(Ducts.FRecorded,Ducts.Fs),"epoch transport ownership");
+            B06RequirePassive(Ducts);
+            B03bLiveCheckSample(Ducts,Pressure.Read,Ducts.FRecorded,3,24);
+            for(int g=0;g<Ducts.Grilles.Length;g++)
+                B04Need(Ducts.PortEvalUnits[g]==Pressure.Read[Ducts.Grilles[g].Port],"epoch transport port pressure");
+            GuardedWriteEvidence(Path.Combine(B03bTransportDirectory,"b03b-transport-authorized.json"),
+                "{\"schema\":\"ao.b10-epoch-transport-authorized.v1\",\"runId\":\""+Directory.GetParent(B03bTransportDirectory).Name
+                +"\",\"assemblyMvid\":\""+typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D")
+                +"\",\"solver\":\"RhsOnly\",\"projectionSha256\":\""+EpochTransportDigest+"\",\"sweeps\":24,\"transportAuthorized\":true}");
+            B03bTransportAuthorized=true;
+        }
+#endif
         private void B06StopAfterRecord()
         {
             int sweeps=B06ImmediateRequested?7:24;
             B04Need(b06RecordComplete && Ducts!=null && Ducts.Prepared && Ducts.Recorded && dynamicPreparationReceipt!=null
                 && b04PendingNetwork==null && LastSolveSweeps==sweeps && !B04Field("B03B_TRANSPORT","1"),"B06 stop without Record receipt");
+#if AO_B10_BOUNDED
+            if(B06EpochTransport) { AuthorizeEpochTransport(); return; }
+#endif
             var b=B04Header("ao.b04.stop.v1",1).Append(",\"stage\":\"afterAffineRecordBeforeGradient\",\"sweeps\":").Append(sweeps).Append(",\"recorded\":true,\"transportAuthorized\":false}");
             GuardedWriteEvidence(B04Path("stop",1),b.ToString());
             // Existing one-shot quarantine clears the preparation/receipt and skips publish/transport.

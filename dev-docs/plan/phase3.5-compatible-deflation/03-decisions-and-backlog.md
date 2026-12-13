@@ -134,6 +134,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [273](phase-b-dynamic-topology/273-b10-held-edits.md) tests the existing isolated Normal deadline prototype across two map-owned edit schedules. No policy adoption.
 
+[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) checks the exact 237 changing projection through the existing frozen C receiver. This delegated trial confers no gameplay credit.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

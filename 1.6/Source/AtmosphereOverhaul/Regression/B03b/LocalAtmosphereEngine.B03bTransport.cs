@@ -10,20 +10,22 @@ namespace AtmosphereOverhaul.Simulation
         // This is deliberately not a production transport policy.
         internal bool B03bTransportAuthorized { get; private set; }
         private static string B03bTransportDirectory => Path.Combine(GuardedPortRequest("ROOT"), "result");
-        private static string B03bTransportHash(byte[] proof, bool candidate, bool weighted)
+        private static string B03bTransportHash(byte[] proof, bool candidate, bool weighted, bool boundedEpoch = false)
         {
             B03bNeed(proof.Length > 98 && proof.Length <= 128L * 1024 * 1024, "transport proof size");
             using (var m = new MemoryStream(proof, false))
             using (var r = new BinaryReader(m))
             using (var sha = SHA256.Create())
             {
+                if (boundedEpoch)
+                    B03bNeed(candidate && !weighted && r.ReadInt32() == 0x42303633, "bounded epoch transport header");
                 int magic = r.ReadInt32(); int version = r.ReadInt32();
                 B03bNeed(magic == (candidate ? 0x42303344 : 0x42303342) && version == (weighted ? 3 : 2), "transport proof wire");
                 string mvid = r.ReadString(), id = r.ReadString();
                 B03bNeed(mvid == typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D")
                     && id == Path.GetFileName(GuardedPortRequest("ROOT").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "transport proof identity");
                 int offset = (int)m.Position;
-                sha.TransformBlock(proof, 0, 8, proof, 0);
+                sha.TransformBlock(proof, 0, boundedEpoch ? 12 : 8, proof, 0);
                 sha.TransformFinalBlock(proof, offset, proof.Length - offset);
                 return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
             }
