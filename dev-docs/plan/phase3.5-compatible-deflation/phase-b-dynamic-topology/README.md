@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can existing subcycling cover elapsed time? | [204](204-b10-subcycling-scope.md) | Schedule replay, throughput requirements, integration boundaries and upstream question |
 | Why does faster play change the response? | [203](203-b10-vent-clocks.md) | Launch gaps, source time and early sealed trajectory differences |
 | What happened on the rejected port store? | [202](202-b10-immediate-port-floor.md) | Exact managed rejection and unchanged store, fresh Native Normal run |
 | Can pawn mist checks avoid worker stalls? | [201](201-b10-completed-mist.md) | C1 throughput, clock drift and Normal energy quarantine |
