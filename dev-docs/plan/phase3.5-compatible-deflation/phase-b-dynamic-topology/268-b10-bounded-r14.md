@@ -59,3 +59,29 @@ same new DLL, same pinned fixture, stationary Normal 1 × 24 each,
 seven windows, six callbacks, 1–2 min each (44 s control), 180 s
 timeout. All preceding stop rules apply including exact exported
 payload agreement. No further unchanged control repetition.
+
+## B10-0148 and 0149 results
+
+73e5302, MVID 7ee3dd9c-e0ef-4aaf-bf3d-3e39966fbe13, SHA256
+A8EBF723DE67BE81C63EDA61291B5A255F8481D78239D3C3A96ED5D38EF94245.
+Run inspect_b10_bounded_r14.py ROOT HISTORICAL_244_ROOT with
+--mvid and --sha256 above, matching divisor. Two passes.
+
+| Divisor and root | Stiffness | Working max Q | RMS Pa start → final | Final max Q | Reference max Q error | Wind m/s | Launch → sync |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 20261214_040433_927_f5ae09e7054c4a1b92ac994b059995a5 | .044500514 | .125235 | .283596 → .000336782 | .01032824 | .000017391 | .00037938 | 6 → 40 |
+| 128 20261214_040714_589_bfb444ecec454db99cea3e0da3d37bca | 5.69606577 | 16.030073 | .285326 → .000336781 | .01465571 | .000024774 | .00043572 | 6 → 41 |
+
+Both matched all 58,047 represented rows against 244. Working max
+13.90625 Pa, final full 13.61468 and regional 1.792631 Pa, independent
+max error .002505 Pa or less. One 264-row factor, 2,860 nonzeros,
+17,983 updates, 152,880 triangular and 24,960 lift visits each.
+Four same-port Record, queue and sync joins per run, dt .200000003,
+one subdivision and no pending delivery. Independent review confirmed
+the control and payload before 128. Six represented ticks per run
+give no cadence credit. No general stiffness, gameplay or recovery claim.
+
+Retired the temporary selector, override, observer and associated
+launch controls back to 5e55f50 after capture. Reproduce only at
+73e5302 with new authority. Retained both inspectors and evidence.
+Python discovery after retirement ran 1,166 with two skips and no failures.

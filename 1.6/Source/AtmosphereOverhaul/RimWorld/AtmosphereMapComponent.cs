@@ -390,18 +390,17 @@ namespace AtmosphereOverhaul.RimWorld
         {
             internal readonly bool Direct, Sky, Fan, Jet, Powered;
             internal readonly int? Ramp, CloseGrilleId;
-            internal readonly int IsolatedSeedPa, IsolatedDivisor;
+            internal readonly int IsolatedSeedPa;
             internal readonly GuardedPortBlock.SeedPolicy Seed;
             internal readonly LocalAtmosphereEngine.AffineBackend Backend;
             internal readonly double Scratch, Record;
 
             internal AffineRequest(bool direct,bool sky,bool fan,bool jet,bool powered,int? ramp,
                 GuardedPortBlock.SeedPolicy seed,double scratch,double record,
-                LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null, int isolatedSeedPa=0,int isolatedDivisor=0)
+                LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null, int isolatedSeedPa=0)
             {
                 Direct=direct; Sky=sky; Fan=fan; Jet=jet; Powered=powered; Ramp=ramp;
                 Seed=seed; Scratch=scratch; Record=record; Backend=backend; CloseGrilleId=closeGrilleId; IsolatedSeedPa=isolatedSeedPa;
-                IsolatedDivisor=isolatedDivisor;
             }
 
 #if AO_B10_BOUNDED
@@ -438,9 +437,8 @@ namespace AtmosphereOverhaul.RimWorld
                 && decision.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;
             if (!inactiveSelection && decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
             if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(decision,
-                (int)ExperimentalDuctSolverMode.RhsOnly,request.IsolatedDivisor==0 ? GuardedPortBlock.MaxPa : 16d,
-                request.Scratch,request.Record,!request.Direct,request.Seed,request.Backend,mapOwner,
-                request.IsolatedSeedPa,request.IsolatedDivisor);
+                (int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,request.Scratch,request.Record,
+                !request.Direct,request.Seed,request.Backend,mapOwner,request.IsolatedSeedPa);
 
             // Rebuild/cache transfer precedes source consumption. Reject an unsettled graph.
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
@@ -637,14 +635,6 @@ namespace AtmosphereOverhaul.RimWorld
         private AffineRequest IndependentWitnessRequest()
         {
 #if AO_B10_BOUNDED
-            if(BoundedR14Divisor!=0)
-            {
-                if(!b10InteriorMic || !b10FanCandidate || b10PoweredFan || ductTopologyDirty ||
-                    ductNetwork==null || ductNetwork.RegressionImpedanceDivisor!=BoundedR14Divisor)
-                    throw new InvalidOperationException("Unpinned bounded stiffness control.");
-                return new AffineRequest(true,false,true,false,false,null,GuardedPortBlock.SeedPolicy.WorkingOnly,
-                    32d,.05d,LocalAtmosphereEngine.AffineBackend.BoundedInterior,isolatedDivisor:BoundedR14Divisor);
-            }
             if(b10InteriorMic && b10R01SeedPa!=0)
             {
                 if(!BoundedR01Replay) throw new InvalidOperationException("Unpinned R01 seed request.");
