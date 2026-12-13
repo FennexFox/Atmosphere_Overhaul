@@ -778,6 +778,10 @@ namespace AtmosphereOverhaul.RimWorld
                     StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
 #if AO_B10_INTERVAL
                     regressionRun?.Gate?.Launched(simulationTask);
+#if AO_B10_BOUNDED
+                    if (regressionRun?.PauseProbe == true && regressionRun.Window.MeasuredCompleted == 0)
+                        BeginCollectorProbe(regressionRun);
+#endif
 #endif
                     if (b07bPaced) b07bCycleFence.Launched(simulationTask);
                     if (b03bLiveOwned && B03bTransportRequested) return;
@@ -855,6 +859,9 @@ namespace AtmosphereOverhaul.RimWorld
                 return;
             }
 #if AO_B10_INTERVAL
+#if AO_B10_BOUNDED
+            if (pausedCollector == this) { ServiceCollectorProbe(); return; }
+#endif
             if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
 #endif
 #if AO_B10_BOUNDED && AO_B10_INTERVAL

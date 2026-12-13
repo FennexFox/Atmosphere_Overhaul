@@ -55,6 +55,34 @@ internal static class IsolatedIntervalGateChecks
         Reject(() => gate.BeforeLaunch(22, null, null));
     }
 
+    internal static void PausedCollection()
+    {
+        var source = new TaskCompletionSource<bool>();
+        var gate = Launch(source.Task);
+        Check(!gate.TryBeginPausedCollection(10, source.Task, null, 0), "in-flight paused worker");
+        source.SetResult(true);
+        Check(gate.TryBeginPausedCollection(10, source.Task, null, 1), "first paused collection");
+        gate.AfterCollection(10, null, null);
+        Check(!gate.ShouldVeto(10, null, null, 50), "resume after paused collection");
+        gate.BeforeLaunch(16, null, null);
+        Task done = Task.CompletedTask;
+        Reject(() => Launch(done).TryBeginPausedCollection(11, done, null, 0));
+        Reject(() => Launch(done).TryBeginPausedCollection(10, source.Task, null, 0));
+        Reject(() => Launch(done).TryBeginPausedCollection(10, done, done, 0));
+        Reject(() => Launch(done).TryBeginPausedCollection(10, done, null, 10));
+        Task canceled = Task.FromCanceled(new CancellationToken(true));
+        Reject(() => Launch(canceled).TryBeginPausedCollection(10, canceled, null, 0));
+        Task fault = Task.FromException(new Exception("worker fault"));
+        Reject(() => Launch(fault).TryBeginPausedCollection(10, fault, null, 0));
+        gate = Launch(done);
+        gate.TryBeginPausedCollection(10, done, null, 1);
+        Reject(() => gate.TryBeginPausedCollection(10, done, null, 2));
+        Reject(() => gate.AfterCollection(10, null, null));
+        gate = Launch(done);
+        gate.TryBeginPausedCollection(10, done, null, 1);
+        Reject(() => gate.AfterCollection(11, null, null));
+    }
+
     internal static void EarlyCollection()
     {
         var local = new TaskCompletionSource<bool>();

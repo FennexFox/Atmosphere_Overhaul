@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a live map worker publish while paused? | [257](257-b10-paused-collection.md) | Single-map collection, drain, recheck and resumption. |
 | Can the bounded worker follow Fast or Superfast? | [256](256-b10-accelerated-vent.md) | Legacy, ordinary and conditional veto on B v4. |
 | Can a real paused save retain an unpaid receiver? | [255](255-b10-paused-delivery.md) | R07Bridge and fresh explicit reload, no subsequent simulation. |
 | Can the current worker meet ordinary deadlines? | [254](254-b10-current-vent.md) | Same-build B v4 memory and service gaps after 252. |

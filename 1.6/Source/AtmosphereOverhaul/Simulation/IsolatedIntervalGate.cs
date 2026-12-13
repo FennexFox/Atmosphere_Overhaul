@@ -8,7 +8,7 @@ namespace AtmosphereOverhaul.Simulation
     // collector owns the handles, gas drain, and any reaction to a failure.
     internal sealed class IsolatedIntervalGate
     {
-        private enum Phase { New, Launching, InFlight, Collected, Terminal }
+        private enum Phase { New, Launching, InFlight, CollectingPaused, Collected, Terminal }
         private const int Interval = 6;
         private readonly long timeoutTicks;
         private Phase phase;
@@ -124,6 +124,19 @@ namespace AtmosphereOverhaul.Simulation
             return false;
         }
 
+        // A paused launch owns exactly one handle. Collection still belongs to
+        // the map. Never pump gas producers or re-enter while publishing.
+        internal bool TryBeginPausedCollection(int tick, Task local, Task gas, long elapsed)
+        {
+            CheckFailure();
+            Need(phase == Phase.InFlight && Polls == 0 && tick == LaunchTick && gas == null
+                && ReferenceEquals(ownedLocal, local), "changed paused owner");
+            Need(elapsed >= 0 && elapsed < timeoutTicks, "paused collection timeout");
+            if (!SettledSuccessfully(local, "paused local")) return false;
+            phase = Phase.CollectingPaused;
+            return true;
+        }
+
         private bool SettledSuccessfully(Task task, string worker)
         {
             if (task == null) return true;
@@ -136,7 +149,8 @@ namespace AtmosphereOverhaul.Simulation
         internal void AfterCollection(int tick, Task local, Task gas, bool terminal = false)
         {
             CheckFailure();
-            Need(phase == Phase.InFlight && local == null && gas == null, "collection did not consume the active cycle");
+            Need((phase == Phase.InFlight || (phase == Phase.CollectingPaused && tick == LaunchTick))
+                && local == null && gas == null, "collection did not consume the active cycle");
             Need(Polls == 0 ? tick >= LaunchTick && tick < LaunchTick + Interval
                 : deadlineSettled && tick == LaunchTick + Interval, "collection outside the admitted interval");
             Need(SettledSuccessfully(ownedLocal, "local") && SettledSuccessfully(deadlineGas, "gas"),

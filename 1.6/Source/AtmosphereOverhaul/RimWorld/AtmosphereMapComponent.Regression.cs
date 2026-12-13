@@ -1028,7 +1028,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal string Delivery;
 #if AO_B10_INTERVAL
             internal PlaybackClock Cadence;
-            internal bool FrameClock, ElapsedVent;
+            internal bool FrameClock, ElapsedVent, PauseProbe;
             internal bool ObserveStructures => ElapsedVent || Coast;
 #endif
 #endif
@@ -1090,6 +1090,16 @@ namespace AtmosphereOverhaul.RimWorld
                 run.Delivery = b10DeliveryMode;
 #if AO_B10_INTERVAL
                 run.FrameClock = FrameClockRequest(run);
+                if (B07bRequest("B10_PAUSE") != "")
+                {
+                    B07bNeed(B07bRequest("B10_PAUSE") == "1" && run.Gate != null && !run.MicTimingOnly &&
+                        !run.FrameClock && run.DirectAffine && b10FanCandidate && !b10PoweredFan && !b10BoundedSplit &&
+                        autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 && !b07bPaced && !regressionTemporalProbe
+                        && B07bRequest("B10_SPEED") == "" && B07bRequest("B10_SAVE") == "" &&
+                        B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0",
+                        "unsupported pause collector");
+                    run.PauseProbe = true;
+                }
 #endif
 #endif
                 WriteRegressionProgress(run, "armed", required: true);
@@ -1109,7 +1119,8 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        // Called only from the map tick after native task synchronization. A save
+        // Called after native task synchronization from the map tick or the
+        // isolated paused collector. A save
         // can synchronize a task too: the completedSteps delta is still observed
         // here, outside Scribe, before a new task is launched.
         private bool RegressionAfterSynchronization()
@@ -1814,6 +1825,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
+                if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
                 if (r.FrameClock && r.FrameSpeed != TimeSpeed.Normal)
                     b.Append(",\"b10FrameSpeed\":\"").Append(r.FrameSpeed).Append('"');

@@ -19,7 +19,7 @@ from struct import pack, unpack
 from uuid import UUID
 
 from audit_b04d_reference import reference
-from audit_b10_frame_clock import FRAME_SPEEDS, speed_observations, validate_speed_request
+from audit_b10_frame_clock import FRAME_SPEEDS, csv_rows, speed_observations, unsigned_fields, validate_speed_request
 from audit_b10_vent_clocks import launch_intervals
 from inspect_b06_vent_candidate import PROJECTED_LIMIT, REFERENCE_LIMITS, projected
 from inspect_b10_cycle_fault import need, obj, read
@@ -41,6 +41,9 @@ COST_FIELDS = ("frequency", "solve", "gen0", "collectCalls", "collectTotal", "co
 MIC_STAMPS = ("launch", "taskQueued", "taskStart", "solveStart", "solveEnd", "taskEnd", "sync")
 # The float32 value may be serialized as .2 or expanded to its exact value.
 GATE_SOLVER_DT = (0.2, unpack("!f", pack("!f", 0.2))[0])
+PAUSED_HEADER = ("cycle", "launchTick", "syncTick", "resumeTick", "pauseFrame", "collectFrame", "resumeFrame",
+                 "pauseStamp", "collectStamp", "resumeStamp", "liveAtPause", "queuedBefore", "queuedAfter",
+                 "collections", "sourceTicks")
 MIC_SPANS = {
     "launchToQueueMs": ("launch", "taskQueued"),
     "queueToTaskStartMs": ("taskQueued", "taskStart"),
@@ -56,9 +59,13 @@ MIC_SPANS = {
 
 
 def request(root, launch, run, *, mvid=None, sha256=None, timing_only=False, interval_gate=False, bounded=False,
-            independent=False, save_sha256=None, speed="Normal"):
+            independent=False, save_sha256=None, speed="Normal", paused=False):
     validate_speed_request(launch, run, speed)
     need(speed == "Normal" or (bounded and timing_only and not independent), "accelerated frame clock timing scope")
+    need(all(row.get("b10PauseCollector", False) is paused for row in (launch, run)),
+         "paused collector launcher/run markers and explicit inspection mode")
+    need(not paused or (bounded and interval_gate and not timing_only and not independent and speed == "Normal"
+                        and not any(row.get("b10FrameClock") for row in (launch, run))), "paused collector scope")
     need(not launch.get('b10ElapsedVent') and not run.get('b10ElapsedVent'),
          "elapsed requests require the elapsed vent comparator")
     need((independent and bounded and not timing_only and not interval_gate and save_sha256 is not None)
@@ -368,6 +375,35 @@ def interval_gate_receipt(raw, cycle, interval):
                 holdMs=duration*1000/raw["frequency"])
 
 
+def paused_collector_receipt(path, samples):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        receipt_rows = csv_rows(stream, PAUSED_HEADER)
+        row = next(receipt_rows, ())
+        need(row and next(receipt_rows, None) is None, "paused collector receipt row coverage")
+        values = unsigned_fields(row, len(PAUSED_HEADER), "paused collector receipt")
+    receipt = dict(zip(PAUSED_HEADER, values, strict=True))
+    expect(receipt, dict(cycle=1, launchTick=6, syncTick=6, resumeTick=6, liveAtPause=1,
+                         queuedBefore=1, queuedAfter=0, collections=1, sourceTicks=6), "paused collector")
+    need(receipt["pauseFrame"] <= receipt["collectFrame"] < receipt["resumeFrame"], "paused collector frame order")
+    need(len(samples) >= 2 and samples[0]["cycle"] == 1 and samples[1]["cycle"] == 2,
+         "paused collector first and resumed samples")
+    first, second = (sample["micTiming"] for sample in samples[:2])
+    need(first["launchTick"] == first["syncTick"] == samples[0]["gameTick"] == 6
+         and first["sourceElapsedTicks"] == second["sourceElapsedTicks"] == receipt["sourceTicks"]
+         and second["launchTick"] == receipt["resumeTick"] + receipt["sourceTicks"],
+         "paused collector launch, synchronization and source join")
+    first_gate = first["intervalGate"]
+    need(all(first_gate[key] == 0 for key in ("polls", "held", "rechecks", "holdTicks")), "paused collector gate polled")
+    pause, collect, resume = (receipt[key] for key in ("pauseStamp", "collectStamp", "resumeStamp"))
+    need(first["taskQueued"] <= pause <= collect <= first["sync"] <= resume < second["launch"]
+         and first["taskEnd"] <= collect, "paused collector Stopwatch order")
+    scale = 1000 / first["frequency"]
+    return dict(receipt, stopwatchFrequency=first["frequency"], gatePolls=first_gate["polls"],
+                pauseToCollectMs=(collect - pause) * scale, collectToSyncMs=(first["sync"] - collect) * scale,
+                pauseToResumeMs=(resume - pause) * scale, resumeToNextLaunchMs=(second["launch"] - resume) * scale,
+                nextLaunchTick=second["launchTick"])
+
+
 def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles=SELECTED, interval_gate=False):
     present = ["micTiming" in sample for sample in samples]
     if required or interval_gate or any(present):
@@ -518,17 +554,21 @@ def worker_stages(samples, *, expected_count=CYCLES):
 
 
 def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_timing=False, interval_gate=False,
-            bounded=False, require_stages=False, independent=False, save_sha256=None, speed="Normal") -> dict:
+            bounded=False, require_stages=False, independent=False, save_sha256=None, speed="Normal", paused=False) -> dict:
     need(not independent or not require_stages, "BIndependent excludes timing-only worker stages")
+    need(not paused or require_timing, "paused collector requires --require-timing")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     fixture = request(root, launch, run, mvid=mvid, sha256=sha256, timing_only=timing_only, interval_gate=interval_gate,
-                      bounded=bounded, independent=independent, save_sha256=save_sha256, speed=speed)
+                      bounded=bounded, independent=independent, save_sha256=save_sha256, speed=speed, paused=paused)
     count = run.get("measurementCompleted")
     completed = run.get("status") == "completed"
     need(type(count) is int and 0 <= count <= CYCLES and
          ((completed and count == CYCLES and run.get("reason") == "target_reached") or
           (run.get("status") == "aborted" and count < CYCLES)), "run completion status")
+    pause_path = result / "b10-paused.csv"
+    need(not paused or completed, "paused collector requires all 40 synchronized updates")
+    need(paused or not pause_path.exists(), "paused collector receipt requires explicit inspection mode")
     trace = obj(result / "evidence.json")
     expect(trace, {"schema": "ao.b10.independent-dispatch.v1", "completedSolves": count,
                    "mapId": run["mapId"], "startGameTick": run["startTick"], "exportGameTick": run["endTick"]},
@@ -619,6 +659,16 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     registration = registration_evidence(admitted, ticks, run, completed, terminal_cycles=terminal_cycles)
     mic_timing = mic_timing_evidence(samples, registration, run, required=require_timing or timing_only,
                                      terminal_cycles=terminal_cycles, interval_gate=interval_gate)
+    pause_receipt = None
+    progress = progress_evidence(result, run, speed)
+    if paused:
+        pause_receipt = paused_collector_receipt(pause_path, samples)
+        mic_timing["note"] += " Cycle 1 includes an intentional pause at the launch tick."
+        for rate in ("observedTps", "synchronizedCyclesPerSecond"):
+            del mic_timing[rate]
+        if progress is not None:
+            for rate in ("observedTps", "syncHz"):
+                del progress[rate]
     accelerated = None
     if speed != "Normal" and count:
         accelerated = speed_observations(samples, launch, run, speed, bounded=True)
@@ -675,7 +725,7 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
         physicalScreen=physical, signedFlow=signed, selectedStates={str(c): states[c] for c in expected},
         clock=dict(armTick=ticks[0], firstSyncTick=ticks[1] if count else None, lastSyncTick=ticks[-1],
                    endTick=run["endTick"], syncGapsTicks=elapsed, registrationGapsTicks=admitted,
-                   nominalIntervalTicks=run["intervalTicks"], progress=progress_evidence(result, run, speed),
+                   nominalIntervalTicks=run["intervalTicks"], progress=progress,
                    registrations=registration, unsynchronizedRegistrationTick=unsynchronized_registration),
         work=work,
         queueDrain=drain, failure=None if completed else failure_evidence(root, run),
@@ -688,6 +738,8 @@ def inspect(root: Path, *, mvid=None, sha256=None, timing_only=False, require_ti
     )
     if speed != "Normal":
         report.update(timeSpeed=speed, speedReadback=accelerated)
+    if paused:
+        report.update(pausedCollector=pause_receipt, timingScope="INTENTIONAL_PAUSE_AND_COLLECTION")
     if fixture is not None:
         report["fixture"] = INDEPENDENT_NAME
         report["fixtureOrigin"] = list(fixture.origin)
@@ -719,12 +771,13 @@ def main() -> int:
     parser.add_argument("--save-sha256", help="Pinned BIndependent prepared-save SHA-256")
     parser.add_argument("--require-stages", action="store_true", help="Check 0111 worker timing and allocation receipts")
     parser.add_argument("--speed", choices=FRAME_SPEEDS, default="Normal", help="Require the specified frame clock speed")
+    parser.add_argument("--paused", action="store_true", help="Inspect the same-tick paused collector trial")
     args = parser.parse_args()
     try:
         report = inspect(args.root, mvid=args.mvid, sha256=args.sha256,
                          timing_only=args.timing_only, require_timing=args.require_timing, interval_gate=args.interval_gate,
                          bounded=args.bounded, require_stages=args.require_stages,
-                         independent=args.independent, save_sha256=args.save_sha256, speed=args.speed)
+                         independent=args.independent, save_sha256=args.save_sha256, speed=args.speed, paused=args.paused)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         # Preserve failure capture even if an incomplete export cannot be validated.
         report = dict(numericalDisposition="UNVERIFIED_EVIDENCE", error=str(error),

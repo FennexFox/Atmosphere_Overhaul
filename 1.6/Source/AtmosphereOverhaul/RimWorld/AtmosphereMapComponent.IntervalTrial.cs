@@ -11,13 +11,13 @@ namespace AtmosphereOverhaul.RimWorld
     // Disposable B v4 replay only. This is not an ordinary-play scheduler.
     public sealed partial class AtmosphereMapComponent
     {
-        private void CheckIntervalOwner(TickManager clock, RegressionRun r)
+        private void CheckIntervalOwner(TickManager clock, RegressionRun r, bool paused = false)
         {
             B07bNeed(regressionOwner == this && r == regressionRun && r.InteriorMic && !b07bPaced &&
                 RegressionConditions(r) && !ductTopologyDirty && fixtureFanNetwork != null &&
                 ReferenceEquals(ductNetwork,fixtureFanNetwork) &&
                 B10OrdinaryFaultOwned && OrdinaryScheduler && b10OrdinaryFault == "None" &&
-                clock == Find.TickManager && clock.CurTimeSpeed == r.FrameSpeed && !DebugSettings.fastEcology &&
+                clock == Find.TickManager && clock.CurTimeSpeed == (paused ? TimeSpeed.Paused : r.FrameSpeed) && !DebugSettings.fastEcology &&
                 Find.Maps != null && Find.Maps.Count == 1 && Find.CurrentMap == map &&
                 AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 && settings.TimeStep == .2f &&
                 settings.PressureIterations == 24 && patchSimulationTask == null &&
@@ -58,6 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             var owner = regressionOwner;
             var r = owner?.regressionRun;
 #if AO_B10_BOUNDED
+            if (pausedCollector != null) return true;
             if (terminalCheckpoint != null) { clock.Pause(); return true; }
             int attempt = r?.Cadence?.Observe(owner, clock) ?? -1;
 #endif
