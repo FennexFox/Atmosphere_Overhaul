@@ -1,6 +1,10 @@
-"""Exercise the current private Legacy transfer methods on real detached duct graphs."""
+"""Run detached transfer tests, optionally with RW1.7 Scribe and SafeSaver."""
 from pathlib import Path
+import argparse
+import hashlib
+import xml.etree.ElementTree as ET
 import subprocess
+from xml.sax.saxutils import escape
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
@@ -14,6 +18,13 @@ def extract(source, start, end):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scribe", type=Path, metavar="RW17_DIRECTORY")
+    parser.add_argument("--legacy-b", type=Path, metavar="B_V4_SAVE")
+    args = parser.parse_args()
+    game = args.scribe
+    if args.legacy_b and not game:
+        parser.error("--legacy-b needs --scribe")
     legacy = (AO / "RimWorld/AtmosphereMapComponent.Ducts.cs").read_text(encoding="utf-8-sig")
     methods = extract(legacy, "private void TransferDuctState(", "private void ExposeDucts(")
     fields = extract(legacy, "public sealed class DuctCellSave : IExposable", "public void ExposeData()")
@@ -21,13 +32,51 @@ def main():
                     "sealed partial class Trial")
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        (folder / "Transfer.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+        reference = ""
+        if game:
+            dll = (game / "Assembly-CSharp.dll").resolve(strict=True)
+            reference = f"""<PropertyGroup><DefineConstants>RW17_SCRIBE</DefineConstants></PropertyGroup>
+  <ItemGroup><Reference Include="Assembly-CSharp"><HintPath>{escape(str(dll))}</HintPath></Reference>
+    <Reference Include="UnityStubs"><HintPath>{escape(str(dll.with_name('UnityStubs.dll')))}</HintPath></Reference>
+  </ItemGroup>"""
+            if args.legacy_b:
+                with args.legacy_b.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if digest != "989309e065a88de36d89a9541a23462a1734e7a93ec55bccb15a4da510a037dd":
+                    raise ValueError("Unexpected B v4 replay input")
+                node, = ET.parse(args.legacy_b).findall(
+                    ".//*[@Class='AtmosphereOverhaul.RimWorld.AtmosphereMapComponent']")
+                if node.find("ductCells") is None:
+                    raise ValueError("Expected a populated Legacy duct map")
+                ET.ElementTree(node).write(folder / "legacy.xml", encoding="utf-8")
+            (folder / "AtmosphereScribeUtility.cs").write_bytes(
+                (AO / "RimWorld/AtmosphereScribeUtility.cs").read_bytes())
+            gas = (AO / "Gases/AtmosphereGasManager.cs").read_text(encoding="utf-8-sig")
+            ducts = (AO / "Gases/AtmosphereGasManager.Ducts.cs").read_text(encoding="utf-8-sig")
+            stubs = stubs.replace("{ DuctNetworkAdvection }", "{ DuctNetworkAdvection, DuctGasTransfer }")
+            bodies = [
+                ducts[ducts.index("private void MoveDuctGas("):ducts.rindex("    }")],
+                extract(gas, "private float ReadGasDensity(", "private float SamplePatchGas("),
+                extract(gas, "private void SetPackedDirect(", "private void DirtyGasCell("),
+                extract(gas, "private static byte ClampGasDensity(", "private static byte ApplyGasDelta("),
+                extract(gas, "private static byte GetPackedDensity(", "private sealed class GasBatchContext"),
+                extract(gas, "public void ExposeData()", "public bool TryGetDensity(AtmosphereGasDef"),
+            ]
+            (folder / "Gas.cs").write_text(
+                "using System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
+                "partial class BoundaryTransfer { sealed partial class Receiver {\n"
+                + "\n".join(bodies) + "}}", encoding="utf-8")
+            for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs"):
+                (folder / name).write_bytes((HERE / name).read_bytes())
+        (folder / "Transfer.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
-</Project>""")
+  {reference}
+</Project>""", encoding="utf-8")
+        (folder / "DuctDeliveries.cs").write_bytes((HERE / "DuctDeliveries.cs").read_bytes())
         (folder / "DuctNetwork.cs").write_bytes((AO / "Simulation/DuctNetwork.cs").read_bytes())
         (folder / "Legacy.cs").write_text(
             "using System; using System.Collections.Generic; using AtmosphereOverhaul.Simulation;\n" +
@@ -43,7 +92,7 @@ def main():
             "using System; partial class Mask {\n" + opened[opened.index("internal void ReconcileOpenedCells("):
             opened.rindex("    }")] + blocked + "}\n", encoding="utf-8")
         (folder / "MaskCases.cs").write_bytes((HERE / "MaskCases.cs").read_bytes())
-        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
+        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True, cwd=folder)
 
 
 if __name__ == "__main__":
