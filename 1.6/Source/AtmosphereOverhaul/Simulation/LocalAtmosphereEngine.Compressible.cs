@@ -193,6 +193,8 @@ namespace AtmosphereOverhaul.Simulation
             internal LocalAtmosphereSolverPath Path;
             internal int Sweeps;
             internal bool DirectReference, StagedNoCoarse;
+            internal int R02Rooms;
+            internal long R02SolveEnd;
             internal int StagedCompleted;
             internal bool Immediate;
             internal string ImmediateWork;

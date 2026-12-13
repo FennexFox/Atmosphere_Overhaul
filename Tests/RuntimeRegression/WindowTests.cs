@@ -168,6 +168,20 @@ internal static class WindowTests
         {
             var f = new RegressionFixture(name);
             int rooms = name == "B" ? 3 : 2;
+            var passive = new RegressionFixture(name, passiveV1:true);
+            var v1 = new RegressionFixtureBase(passive, 89, 4, 1, 0, 250, 250, new string('A',64));
+            Check(v1.Version=="ao.fixture-base.v1" && !passive.Partitioned && passive.Outside.X==14);
+            Check(RegressionFixtureBase.Parse(v1.ToString(),passive).ToString()==v1.ToString());
+            RejectBase(v1.ToString(),f);
+            Check(passive.Air.Count==rooms*35 && passive.Bathroom.Count==0);
+            Check(Reachable(passive.Air,passive.Inside).SetEquals(passive.DuctRoom));
+            Check(Reachable(passive.Air,passive.InsideA).SetEquals(passive.A));
+            if(rooms==3) Check(Reachable(passive.Air,passive.InsideB).SetEquals(passive.B) &&
+                passive.B.Count==35 && passive.InitialGaugePa(passive.InsideB)==-100);
+            var nodes=new HashSet<RegressionFixture.Cell>(passive.Ducts);
+            nodes.UnionWith(passive.Ports().Select(p=>p.Value));
+            Check(nodes.Count==(rooms==2 ? 24 : 40) && !nodes.Contains(passive.Fan));
+            Check(Reachable(nodes,passive.Outside).SetEquals(nodes));
             Check(f.MultiDuctRoom && f.Air.Count == 35 * rooms - (rooms == 3 ? 4 : 0) && f.Corridor.Count == 0);
             Check(f.DuctRoom.Count == 35 && f.A.Count == 35 && f.B.Count == (rooms == 3 ? 15 : 0));
             Check(Reachable(f.Air, f.Inside).SetEquals(f.DuctRoom));

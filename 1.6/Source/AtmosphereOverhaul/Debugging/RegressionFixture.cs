@@ -20,13 +20,14 @@ namespace AtmosphereOverhaul.Debugging
         internal readonly int Width, Height;
         internal readonly int RoomWidth, RoomHeight, CorridorLength, CorridorWidth;
         internal readonly int DuctPressurePa, LobePressureDifferencePa;
+        internal readonly bool PassiveV1;
         internal float AGaugePa { get { return LobePressureDifferencePa * 0.5f; } }
         internal float BGaugePa { get { return -AGaugePa; } }
         internal readonly HashSet<Cell> DuctRoom = new HashSet<Cell>(), A = new HashSet<Cell>(), B = new HashSet<Cell>(), Corridor = new HashSet<Cell>();
         internal readonly HashSet<Cell> Bathroom = new HashSet<Cell>();
         internal readonly Cell InteriorVent = new Cell(6, 25);
         internal readonly Cell ExteriorDoor = new Cell(2, 5), DoorOutside = new Cell(1, 5), SplitDuct = new Cell(13, 10);
-        internal bool Partitioned { get { return Name == "B"; } }
+        internal bool Partitioned { get { return Name == "B" && !PassiveV1; } }
         internal readonly HashSet<Cell> Air = new HashSet<Cell>(), Walls = new HashSet<Cell>();
         internal readonly List<Cell> Ducts = new List<Cell>();
         internal readonly Cell Inside = new Cell(7, 5), Outside = new Cell(14, 5);
@@ -41,7 +42,7 @@ namespace AtmosphereOverhaul.Debugging
             if (Name == "B") yield return new KeyValuePair<string, Cell>("insideB", InsideB);
         }
         internal RegressionFixture(string name, int roomWidth = 12, int roomHeight = 12, int corridorLength = 9, int corridorWidth = 1,
-            int ductPressurePa = 200, int lobePressureDifferencePa = 200)
+            int ductPressurePa = 200, int lobePressureDifferencePa = 200, bool passiveV1 = false)
         {
             if (name != "A" && name != "B2" && name != "B" && name != "C") throw new ArgumentException("Supported fixtures: A, B2, B, C.");
             if (roomWidth < 3 || roomWidth > 30 || roomHeight < 3 || roomHeight > 30 || corridorLength < 1 || corridorLength > 30
@@ -50,7 +51,8 @@ namespace AtmosphereOverhaul.Debugging
                 throw new ArgumentOutOfRangeException("Initial gauge pressure difference must be 1..4000 Pa.");
             DuctPressurePa = ductPressurePa; LobePressureDifferencePa = lobePressureDifferencePa;
             Name = name;
-            if (MultiDuctRoom) Outside = new Cell(16, 5);
+            PassiveV1 = passiveV1 && (name == "B2" || name == "B");
+            if (MultiDuctRoom && !PassiveV1) Outside = new Cell(16, 5);
             RoomWidth = roomWidth; RoomHeight = roomHeight; CorridorLength = corridorLength; CorridorWidth = corridorWidth;
             Fill(DuctRoom, 3, 3, 7, 5);
             // 35-cell sealed room, distinct from the historical 31-cell reproducer.
@@ -76,6 +78,11 @@ namespace AtmosphereOverhaul.Debugging
                     Fill(B, 7, 23, 3, 5); Fill(Bathroom, 3, 23, 3, 5);
                     Air.UnionWith(B); Air.UnionWith(Bathroom); Air.Add(InteriorVent);
                 }
+                else if (name == "B")
+                {
+                    // Historical passive-v1 B keeps the full third sealed room.
+                    Fill(B, 3, 23, 7, 5); Air.UnionWith(B);
+                }
                 int lastZ = name == "B" ? InsideB.Z : InsideA.Z;
                 // Preserve the original A branch. Extend its exterior trunk
                 // perpendicular to it, avoiding duplicate duct/device cells.
@@ -95,7 +102,7 @@ namespace AtmosphereOverhaul.Debugging
         internal IEnumerable<Cell> Footprint()
         {
             return Air.Concat(Walls).Concat(Ducts).Concat(Ports().Select(p => p.Value))
-                .Concat(MultiDuctRoom ? new[] { Fan } : new Cell[0])
+                .Concat(MultiDuctRoom && !PassiveV1 ? new[] { Fan } : new Cell[0])
                 .Concat(Partitioned ? new[] { DoorOutside } : new Cell[0]).Distinct();
         }
         internal string GeometryKey
@@ -166,7 +173,7 @@ namespace AtmosphereOverhaul.Debugging
         internal const string FanSchema = "ao.fixture-base.v2";
         internal readonly string Version;
         internal const string PartitionSchema = "ao.fixture-base.v4";
-        internal static string SchemaFor(RegressionFixture f) { return f.Partitioned ? PartitionSchema : f.MultiDuctRoom ? FanSchema : Schema; }
+        internal static string SchemaFor(RegressionFixture f) { return f.PassiveV1 ? Schema : f.Partitioned ? PartitionSchema : f.MultiDuctRoom ? FanSchema : Schema; }
         internal readonly int OriginX, OriginZ, Tick, MapId, MapWidth, MapHeight;
         internal readonly string SaveHash, GeometryKey;
         internal string MapIdentity { get { return JoinInts(Tick, MapId, MapWidth, MapHeight); } }

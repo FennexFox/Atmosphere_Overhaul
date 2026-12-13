@@ -129,13 +129,19 @@ namespace AtmosphereOverhaul.RimWorld
                 int warmup = ReadRegressionInt("AO_REGRESSION_WARMUP", 0, 5000);
                 int measure = ReadRegressionInt("AO_REGRESSION_MEASURE", 1, profile == LocalAtmosphereProfileMode.Off ? 600 : 5000);
                 if (profile == LocalAtmosphereProfileMode.Off && warmup != 0) throw new InvalidOperationException("Numerical fixture requires zero warm-up after seeding.");
+                string passiveV1Request = Environment.GetEnvironmentVariable("AO_R02_V1");
+                bool passiveV1 = passiveV1Request == "1";
+                if (!string.IsNullOrEmpty(passiveV1Request) && !passiveV1)
+                    throw new InvalidOperationException("AO_R02_V1 accepts only the explicit value 1.");
                 autoFixture = new RegressionFixture(Environment.GetEnvironmentVariable("AO_REGRESSION_FIXTURE"),
                     ReadRegressionInt("AO_REGRESSION_ROOM_WIDTH", 3, 30), ReadRegressionInt("AO_REGRESSION_ROOM_HEIGHT", 3, 30),
                     ReadRegressionInt("AO_REGRESSION_CORRIDOR_LENGTH", 1, 30), ReadRegressionInt("AO_REGRESSION_CORRIDOR_WIDTH", 1, 28),
-                    ReadRegressionInt("AO_REGRESSION_DUCT_PRESSURE_PA", 1, 4000), ReadRegressionInt("AO_REGRESSION_LOBE_PRESSURE_DIFFERENCE_PA", 1, 4000));
+                    ReadRegressionInt("AO_REGRESSION_DUCT_PRESSURE_PA", 1, 4000), ReadRegressionInt("AO_REGRESSION_LOBE_PRESSURE_DIFFERENCE_PA", 1, 4000), passiveV1);
                 string operation = Environment.GetEnvironmentVariable("AO_REGRESSION_OPERATION");
                 bool preparing = operation == "prepare";
                 bool preparedReplay = operation == "run";
+                if (passiveV1 && (!preparedReplay || !replay || (autoFixture.Name != "B2" && autoFixture.Name != "B")))
+                    throw new InvalidOperationException("Historical passive-v1 geometry requires an isolated prepared B2/B replay.");
                 int stiffnessDivisor = 1;
                 string stiffnessRequest = Environment.GetEnvironmentVariable("AO_REGRESSION_STIFFNESS_DIVISOR");
                 if (!string.IsNullOrEmpty(stiffnessRequest) && stiffnessRequest != "0")
@@ -284,7 +290,7 @@ namespace AtmosphereOverhaul.RimWorld
                             : autoFixture.Name != "C" || fixtureScenario != "Default" || measure <= 40))
                         throw new InvalidOperationException("Unsupported multi-aggregate basis request.");
                 }
-                if (autoFixture.MultiDuctRoom && preparedReplay)
+                if (autoFixture.MultiDuctRoom && preparedReplay && !autoFixture.PassiveV1)
                 {
                     if (profile != LocalAtmosphereProfileMode.Off) throw new InvalidOperationException("Fan schedules currently require numerical windows.");
                     fixtureFanSchedule = RegressionFanSchedule.Parse(Environment.GetEnvironmentVariable("AO_REGRESSION_FAN_SCHEDULE"), measure);
@@ -464,7 +470,7 @@ namespace AtmosphereOverhaul.RimWorld
             var steel = DefDatabase<ThingDef>.GetNamed("Steel");
             var duct = DefDatabase<ThingDef>.GetNamed("AO_VentDuct");
             var grille = DefDatabase<ThingDef>.GetNamed("AO_FloorVentGrille");
-            var fanDef = f.MultiDuctRoom ? DefDatabase<ThingDef>.GetNamed("AO_DuctFan") : null;
+            var fanDef = f.MultiDuctRoom && !f.PassiveV1 ? DefDatabase<ThingDef>.GetNamed("AO_DuctFan") : null;
             var ventDef = f.Partitioned ? DefDatabase<ThingDef>.GetNamed("Vent") : null;
             if (ventDef != null && !ventDef.HasComp(typeof(CompAirVent))) throw new InvalidOperationException("Vanilla Vent lacks AO airflow comp.");
             var terrain = DefDatabase<TerrainDef>.GetNamed("Concrete");
@@ -548,7 +554,7 @@ namespace AtmosphereOverhaul.RimWorld
                         grille.SetRegressionOpening(!FixtureInactive && grille.parent.Position != FixturePosition(f.Outside));
                 engine.InvalidateAirMoverConnectivity(); engine.EnsureAirMoverConnectivity();
                 ValidateFixtureTopology();
-                if (f.MultiDuctRoom) ductFanComps[0].SetRegressionSpeed(0f);
+                if (f.MultiDuctRoom && !f.PassiveV1) ductFanComps[0].SetRegressionSpeed(0f);
                 // A fresh/early raw save may not have executed AdvanceProvisional
                 // yet. Activate the configured pressure mode before writing the
                 // initial field, including an all-zero neutral fixture. The
@@ -610,7 +616,7 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (var c in f.Walls) RequireFixtureThing(c, f.Partitioned && c.Equals(f.ExteriorDoor) ? "Door" : "Wall");
             foreach (var c in f.Ducts) RequireFixtureThing(c, "AO_VentDuct");
             foreach (var port in f.Ports()) RequireFixtureThing(port.Value, "AO_FloorVentGrille");
-            if (f.MultiDuctRoom) RequireFixtureThing(f.Fan, "AO_DuctFan");
+            if (f.MultiDuctRoom && !f.PassiveV1) RequireFixtureThing(f.Fan, "AO_DuctFan");
             if (f.Partitioned) { GetFixtureVent(f); if (GetFixtureDoor().Open) throw new InvalidOperationException("Prepared door must be closed."); }
             var roof = DefDatabase<RoofDef>.GetNamed("RoofConstructed");
             foreach (var c in f.Air.Concat(f.Walls))
@@ -649,8 +655,9 @@ namespace AtmosphereOverhaul.RimWorld
                 + ",\"roomGaugePa\":" + f.DuctPressurePa.ToString(Inv) + ",\"lobePressureDifferencePa\":" + f.LobePressureDifferencePa.ToString(Inv)
                 + ",\"aGaugePa\":" + f.AGaugePa.ToString(Inv) + ",\"bGaugePa\":" + f.BGaugePa.ToString(Inv)
                 + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21,\"scenario\":\"" + fixtureScenario + "\""
-                + (f.MultiDuctRoom ? ",\"geometryVersion\":" + (f.Partitioned ? 4 : 2) + ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
-                    + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"" : "")
+                + (f.MultiDuctRoom ? ",\"geometryVersion\":" + (f.PassiveV1 ? 1 : f.Partitioned ? 4 : 2)
+                    + (f.PassiveV1 ? "" : ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
+                        + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"") : "")
                 + (f.Partitioned ? ",\"bathroomCells\":15,\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
                     + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "") + "}", Encoding.UTF8);
         }
@@ -692,10 +699,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
             if (f.MultiDuctRoom)
             {
-                // R02/R03/R04 control: one exterior-branch fan, no sky ports or
-                // unintended network nodes. Validate each sealed atmospheric
-                // component independently, without relying on component IDs.
-                if (net.Fans.Length != 1 || net.Skies.Length != 0 || net.ComponentCount != (fixtureDuctConnected ? 1 : 2)
+                if (f.PassiveV1)
+                {
+                    if (net.Fans.Length != 0 || net.Skies.Length != 0 || net.ComponentCount != 1
+                        || net.NodeCount != f.Ducts.Count + net.Grilles.Length || ductFanComps.Length != 0
+                        || ductGrilleComps.Length != net.Grilles.Length
+                        || ductGrilleComps.Any(g => g.EffectiveOpening != 1f))
+                        throw new InvalidOperationException("Historical passive-v1 duct topology/openings invalid.");
+                }
+                else if (net.Fans.Length != 1 || net.Skies.Length != 0 || net.ComponentCount != (fixtureDuctConnected ? 1 : 2)
                     || (fixtureDuctConnected ? lowerComponent != ductComponent : lowerComponent == ductComponent)
                     || net.NodeCount != f.Ducts.Count + net.Grilles.Length + 1 - (fixtureDuctConnected ? 0 : 1)
                     || ductFanComps.Length != 1 || net.FanChain[0] < 0
@@ -706,12 +718,13 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Static multi-room duct topology/openings invalid.");
                 var expectedNodes = new HashSet<int>(f.Ducts.Select(FixtureIndex));
                 expectedNodes.UnionWith(f.Ports().Select(p => FixtureIndex(p.Value)));
-                expectedNodes.Add(FixtureIndex(f.Fan));
+                if (!f.PassiveV1) expectedNodes.Add(FixtureIndex(f.Fan));
                 if (!fixtureDuctConnected) expectedNodes.Remove(FixtureIndex(f.SplitDuct));
                 if (!expectedNodes.SetEquals(net.NodeCell) || net.NodeLayer.Any(DuctNetwork.IsHiddenLayer))
                     throw new InvalidOperationException("Static fixture duct node positions/layers invalid.");
                 var components = new HashSet<int> { room };
                 ValidateSeparateFixtureRoom(f.A, f.InsideA, components);
+                if (!f.Partitioned && f.B.Count != 0) ValidateSeparateFixtureRoom(f.B, f.InsideB, components);
                 if (f.Partitioned) ValidatePartition(f, components);
             }
             if (f.Name == "C")
@@ -914,7 +927,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (Math.Abs(p) > 20000 || wind > 50) throw new InvalidOperationException("Interior vent exceeded provisional pressure/wind abort guard.");
             }
             if (f.Corridor.Count != 0) CaptureFixtureRegion(cycle, "corridor", f.Corridor);
-            if (f.MultiDuctRoom) CaptureFixtureFan(cycle);
+            if (f.MultiDuctRoom && !f.PassiveV1) CaptureFixtureFan(cycle);
             if (fixtureScenario != "Default") CaptureAdvancedScenario(cycle);
             if (FixtureRealJet) CaptureFixtureRealJet(cycle);
             var labels = f.Ports().ToDictionary(p => FixtureIndex(p.Value), p => p.Key);
@@ -930,7 +943,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
         private void ApplyFixtureFanCommand(int completed)
         {
-            if (autoFixture == null || !autoFixture.MultiDuctRoom) return;
+            if (autoFixture == null || !autoFixture.MultiDuctRoom || autoFixture.PassiveV1) return;
             if (fixtureFanSchedule == null || ductNetwork != fixtureFanNetwork || ductTopologyDirty)
                 throw new InvalidOperationException("Regression fan network changed before launch.");
             fixtureFanCommand = fixtureFanSchedule.PercentAt(completed);

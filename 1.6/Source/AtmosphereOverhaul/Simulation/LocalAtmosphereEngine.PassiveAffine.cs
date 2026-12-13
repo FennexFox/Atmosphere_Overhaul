@@ -359,8 +359,12 @@ namespace AtmosphereOverhaul.Simulation
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
+                int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
-                    (immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate &&
+                    (r02Rooms>0 ? !immediateR01 && (r02Rooms==2 || r02Rooms==3) && basis!=null &&
+                        basis.Groups.Length==r02Rooms && groups!=null && net.Grilles.Length==r02Rooms+1 &&
+                        !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null :
+                    immediateR01 ? basis!=null && groups!=null && net.Grilles.Length==2 && !dispatch.SkyCandidate &&
                         !dispatch.FanCandidate && jets==null :
                         passiveNoDuctBasis && groups==null)),"immediate support unavailable");
                 PreparationNeed(!stagedNoCoarse || (passiveNoDuctBasis && groups==null && !dispatch.ObserveRegression),"staged no-coarse support unavailable");
@@ -393,9 +397,18 @@ namespace AtmosphereOverhaul.Simulation
                     foreach(float v in input.Pressure) rawPa=Math.Max(rawPa,Math.Abs((double)v)*net.PaPerUnit);
                     foreach(double v in net.Fs) rawQ=Math.Max(rawQ,Math.Abs(v)/net.FPerQ);
                 }
+                long started=r02Rooms>0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                int gc0=r02Rooms>0 ? GC.CollectionCount(0) : 0;
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace);
+                double solveMs=0;
+                if(r02Rooms>0)
+                {
+                    immediateTrace.R02SolveEnd=System.Diagnostics.Stopwatch.GetTimestamp();
+                    solveMs=(immediateTrace.R02SolveEnd-started)*1000d/System.Diagnostics.Stopwatch.Frequency;
+                    gc0=GC.CollectionCount(0)-gc0;
+                }
                 require();
                 int recordSweeps=iterations;
 #if AO_B10_GMRES
@@ -472,7 +485,10 @@ namespace AtmosphereOverhaul.Simulation
                     immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         ",\"numericalSchedule\":\"ImmediateGmres\",\"factorBuilds\":{0},\"krylovSteps\":{1},\"fullProducts\":{2},\"gridSolves\":{3},\"projectionProducts\":{4}",
                         work.FactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);
-                    if(immediateR01)
+                    if(r02Rooms>0)
+                        immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            ",\"solveMs\":{0:R},\"gc0\":{1}",solveMs,gc0);
+                    if(immediateR01 || r02Rooms>0)
                     {
                         int skips=0;
                         foreach(var window in work.Windows)

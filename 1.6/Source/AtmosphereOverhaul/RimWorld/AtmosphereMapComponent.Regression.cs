@@ -392,10 +392,17 @@ namespace AtmosphereOverhaul.RimWorld
                 "invalid immediate fault");
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"
                 && (autoFixture.DuctPressurePa==600 || autoFixture.DuctPressurePa==1600 || autoFixture.DuctPressurePa==4000);
+            bool directR02=autoFixture!=null && autoFixture.PassiveV1;
+            B07bNeed(!directR02 || (cycleFault=="OrdinaryDirect" && immediate && immediateFault=="" &&
+                !ordinaryAccounting && fixtureScenario=="Default" && (autoFixture.Name=="B2" || autoFixture.Name=="B")),
+                "passive v1 requires isolated Immediate R02");
+            string r02Hash=autoFixture?.Name=="B2"
+                ? "EB3B805BE4F9889ACB9996D81194DCD68B35518E9B6D9DA9B2FBC0C2A67D158C"
+                : "82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385";
             bool immediateAccounting=immediate && (directNoCoarseLow || directR01) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || directR02 || (directR01 && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -422,12 +429,12 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(!fanLong || ((!fanLongCandidate || affine) && (accounting == "" || accounting == "Off")), "FanLong pacing excludes SelectedV1");
             B07bNeed(!jet || ((accounting == "" || accounting == "Off") && (affine || solver == ExperimentalDuctSolverMode.Legacy)), "Jet pacing is Legacy or affine only, without SelectedV1");
             B07bNeed((request == "PreTickV1" || ordinaryFault) && replay && RegressionAutoload.ReplayLoadReturned
-                && B07bRequest("OPERATION") == "run" && (fanLong || (fanDirect && autoFixture.Name == "B" && fixtureScenario == "Default") || (autoFixture.Name == "C" && (fixtureScenario == "R10" || directInactive || directNoCoarse || jet || (unsupported && fixtureScenario == "R11Sky") || (skyDirect && FixtureSky))))
+                && B07bRequest("OPERATION") == "run" && (directR02 || fanLong || (fanDirect && autoFixture.Name == "B" && fixtureScenario == "Default") || (autoFixture.Name == "C" && (fixtureScenario == "R10" || directInactive || directNoCoarse || jet || (unsupported && fixtureScenario == "R11Sky") || (skyDirect && FixtureSky))))
                 && autoFixture.RoomWidth == 12 && autoFixture.RoomHeight == 12
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
                 && (directNoCoarseLow || ((directR01 || autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200)) && autoFixture.LobePressureDifferencePa == 200))
-                && string.Equals(B07bRequest("BASE_SHA256"), (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
+                && string.Equals(B07bRequest("BASE_SHA256"), directR02 ? r02Hash : (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (directR02 ? 100 : fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
                 && b05.Kind == (affine && !fanLong && !direct ? (unsupported ? AffineRegressionProtocol.Boundary : jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
@@ -458,10 +465,10 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed((unsupported ? affine && b05.Kind == AffineRegressionProtocol.Boundary && fixtureScenario == "R11Sky"
                     : (affine && (direct ? b05.Kind == AffineRegressionProtocol.None : B07bRequest("B05_AFFINE") == "v6-r10-aggregate")
                     || cycleFault == "OrdinaryNominal" && solver == ExperimentalDuctSolverMode.Legacy
-                        && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && autoFixture.Name == (fanDirect ? "B" : "C")
+                        && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : directR02 || fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && (directR02 || autoFixture.Name == (fanDirect ? "B" : "C"))
                     && (directNoCoarseLow || directR01 || autoFixture.DuctPressurePa == 200) && !r01Transport && !r01Record && !r01Initialization
                     && !tracer && (accounting == "" || accounting == "Off" || ordinaryAccounting)
-                    && measure == (fanDirectLong ? 350 : 40) && warmup == 0,
+                    && measure == (directR02 ? 100 : fanDirectLong ? 350 : 40) && warmup == 0,
                     "B10 fault requires exact admitted ordinary replay");
             if (ordinaryFault)
             {
@@ -1045,7 +1052,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy || (autoFixture != null && FixtureInactive))
                 {
                     r.LegacySamples = new List<string>();
-                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && r.Window.MeasureTarget==40, StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate };
+                    r.LegacyTrace = new LocalAtmosphereEngine.RegressionSolveTrace { DirectReference = r.DirectAffine && !FixtureInactive && (r.Window.MeasureTarget==40 || autoFixture.PassiveV1), R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0, StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate };
 #if AO_B10_GMRES
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
@@ -1082,12 +1089,19 @@ namespace AtmosphereOverhaul.RimWorld
                 ? trace.Sweeps < minSweeps || trace.Sweeps > maxSweeps
                 : trace.Sweeps <= 0 || trace.Sweeps != (r.Immediate ? 7 : r.StartContext.PressureIterations))
                 throw new InvalidOperationException("Unexpected Legacy sweep count: " + trace.Sweeps);
+            if(trace.R02Rooms>0)
+            {
+                if(trace.R02SolveEnd<=0 || trace.ImmediateWork==null) throw new InvalidOperationException("Missing R02 timing.");
+                double elapsed=(System.Diagnostics.Stopwatch.GetTimestamp()-trace.R02SolveEnd)*1000d/System.Diagnostics.Stopwatch.Frequency;
+                trace.ImmediateWork+=",\"solveToSyncMs\":"+elapsed.ToString("R",CultureInfo.InvariantCulture);
+                trace.R02SolveEnd=0;
+            }
             if (trace.DirectReference)
             {
                 if(trace.DirectReferenceError!=null) throw new InvalidOperationException("Direct reference evidence: "+trace.DirectReferenceError);
                 bool selected=b10FanCandidate
                     ? cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40
-                    : cycle==1 || cycle==20 || cycle==40;
+                    : cycle==1 || cycle==20 || cycle==40 || (trace.R02Rooms>0 && cycle==100);
                 if(selected!=(trace.DirectReferenceRows!=null))throw new InvalidOperationException("Direct reference selection mismatch.");
                 if(selected) System.IO.File.WriteAllText(System.IO.Path.Combine(r.Directory,
                     "b10-direct-terminal-"+cycle.ToString("D4",CultureInfo.InvariantCulture)+".json"),trace.DirectReferenceRows);
