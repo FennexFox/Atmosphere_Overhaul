@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0191 ordinary clock and minimum necessary persistence**
+**2026-12-14 · Phase B open · B10-0192 partial pressure scans retired**
 
 ## Current decision
 
-**Can the bounded candidate keep up on the ordinary clock without slowing play?**
-Under [0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
-the hold is a control only. The owner approved demonstrably necessary
-minimal persistence. Field selection and safe integration remain open.
-[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md#unheld-gaps-after-startup--2026-12-14)
-still misses 34 slots outside startup and terminal captures.
+**Can the bounded candidate keep up without slowing play?**
+[0191](03-decisions-and-backlog.md#b10-0191-owner-clarification--2026-12-14)
+keeps the hold as a control and authorizes only demonstrably necessary
+persistence. [0192](phase-b-dynamic-topology/264-b10-bounded-fanlong.md#b10-0192--retire-partial-pressure-scans)
+retired partial scans after 0.40 ms median savings.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,15 +26,14 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Test reuse of pressure maxima over provably unchanged cells, keeping
-   startup outside the solve separate. Compare on matched inputs
-   with identical stored results, guards, current epochs and receipts.
-   Stop if the measured savings cannot materially improve service or
-   ownership changes. Check actual unheld deadlines through consumption
-   on both layouts before inferring playability. No unchanged held rerun.
-   For saves, justify each field that cannot be rebuilt and test missing tags,
-   due and partial intervals, all-map publication before feedback or exit
-   and failure without real exits. Retain the single-build closure review.
+3. Test a private packed response on the bounded scoped path. Preserve
+   all intermediate checks, every live lease boundary, actual final flow
+   and recording. Compare all windows and injected failures before a
+   bounded ordinary-clock trial. Stop on any mismatched store or witness.
+   Separate cold non-solver cost from recurring service. For saves verify
+   compact accepted inputs against dense archives before integrating.
+   Keep all-map publication before feedback or exit, actual unheld service
+   on both layouts and single-build closure review open.
 
 ## Gate snapshot
 

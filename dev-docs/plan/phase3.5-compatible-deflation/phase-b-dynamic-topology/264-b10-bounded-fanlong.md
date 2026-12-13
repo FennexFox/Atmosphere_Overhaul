@@ -180,3 +180,31 @@ are nested costs, not available savings. Keep the failed full-scan
 maxima can be maintained across a known write set while retaining
 every observation, including nonfinite checks and ordered failures.
 Require exclusive ownership and a full invalidation on unknown writes.
+
+## B10-0192 — retire partial pressure scans
+
+Base 047e83f with a temporary bounded observer and linked comparison.
+No other source inputs. User test README and generated files excluded.
+After red scan every cell, after black scan odd parity, after the local
+correction scan all coupled rows. Keep every flow check, coordinate
+observation, original failure witness and the full path for arbitrary
+delegates. Review found an additional callback replacement hazard for
+caller-owned low-level inputs. The live window is private.
+
+Use [296](296-b10-choke-factor-budget.md)'s two --mic archives and
+Release switches. Managed DLL E01A019D92B130AE5209F06B87EF3D456E0E2B09A7338CCED8F256CE2FACFAB7.
+23/23 and 24/24 passed, including the unchanged high-entry controls.
+Interior checks passed. The independent Python end-to-end quadratic
+diagnostic differed at roundoff in 27 reports. To distinguish that from
+a solver change, serialize each audit_b10_interior request once and run
+--grid-replay against 296 and this trial, alternating process order by
+case. Compare the entire parsed solver output excluding timing, allocation
+and process peaks. All 47 matched including pressures, flows and frame
+guards. See local AO-DuctDiagnostics/ao192/paired.log.
+
+Medians 24.89 vs 24.56 ms overall. Paired median decrease 0.40 ms,
+29/47 faster, 96 more bytes at the median. Insufficient evidence for
+the extra ownership and scan paths. Retired before Native, zero launches.
+Observation includes live preparation and fixed-field comparisons. Test
+a private packed response within the detached solve next, retaining every
+guard and all checks around actual live access.
