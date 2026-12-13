@@ -385,7 +385,7 @@ namespace AtmosphereOverhaul.Simulation
                     ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
                         : dispatch.FanCandidate ? immediateTrace.ImmediateStoppedFan
                         : bounded && !immediateTrace.ImmediateFan &&
-                          (immediateTrace.R02Rooms==2 ? net.Grilles.Length==3 :
+                          (immediateTrace.R02Rooms>0 ? net.Grilles.Length==immediateTrace.R02Rooms+1 :
                               net.Grilles.Length==2 && (immediateTrace.ImmediateNominalR10
                                   ? basis!=null && basis.Groups.Length==1 && groups!=null
                                   : passiveNoDuctBasis && groups==null)) &&
@@ -520,6 +520,8 @@ namespace AtmosphereOverhaul.Simulation
                             work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                             work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
 #if AO_B10_BOUNDED
+                            work.SeedFactorBuilds==(entry==GuardedPortBlock.SeedPolicy.DetachedFourPort ? 1 : 0) &&
+                            work.KrylovSteps==6*work.SeedFactorBuilds &&
                             (work.BoundedBuilds==0
                                 ? work.BoundedRows==0 && work.BoundedNonzeros==0 && work.BoundedWork==0 &&
                                   work.TriangularVisits==0 && work.LiftVisits==0 &&
@@ -647,6 +649,10 @@ namespace AtmosphereOverhaul.Simulation
                         immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             ",\"boundedRows\":{0},\"boundedBuilds\":{1},\"boundedNonzeros\":{2},\"boundedWork\":{3},\"triangularVisits\":{4},\"liftVisits\":{5}",
                             work.BoundedRows,work.BoundedBuilds,work.BoundedNonzeros,work.BoundedWork,work.TriangularVisits,work.LiftVisits);
+                        if(work.SeedFactorBuilds>0)
+                            immediateTrace.ImmediateWork+=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                                ",\"seedFactorBuilds\":{0},\"seedKrylovSteps\":{1},\"seedFullProducts\":{2},\"seedGridSolves\":{3},\"seedProjectionProducts\":{4}",
+                                work.SeedFactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);
 #endif
                     }
                     else

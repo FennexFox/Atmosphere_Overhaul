@@ -56,3 +56,31 @@ Separate ported trajectory from whole-grid peaks. Physical HOLD.
 worker median 79.18 ms, launch to sync P95 150.10 ms, 60.04 TPS.
 No nonzero species or cadence credit. Discovery ran 1,130 tests with
 two skips. Retained historical results and bootstrap failure.
+
+## B v1 budget and entry contract (0130)
+
+The archived correction from 190 is a regression-only entry, not a
+relaxation of WorkingOnly. On solve one require the pinned three-room
+hash 82DC17A332FDEFC785F0BE09B3E6D1426C1325719671126A0389CF4F4BFBE385,
+three exact 35-cell groups, four distinct open ports, one component,
+zero offset, 2000 Pa/200 Q detached inspection and a genuine raw
+WorkingOnly rejection. Use one Immediate factor, six Krylov steps
+and one stored projection on the detached copy. Recheck flow and
+2000 Pa/20 Q on that store before any exterior sweep. Count all
+projection work separately. Continue with 24 pairs, seven windows,
+six callbacks. No inherited seed permission on subsequent cycles.
+The isolated entry never supplies an ordinary map policy.
+
+AffinePortLayout Release passed with and without B10BoundedDispatchTest.
+New controls include 40 Q ordinary rejection, 201 Q detached rejection,
+invalid topology and policy, first store, full continuation and injected
+late rejection with original caller arrays unchanged. Both RW1.7 builds
+passed, launcher checks three valid and ten invalid.
+
+One new isolated B v1 launch with 189's B preparation, same B2 command
+above except -Fixture B. Normal unheld, six-tick request, zero warmup,
+100 cycles, 24 pairs each plus the single seed projection. Expect 1–2 min
+from 190 and 0129, timeout 180 s. Same Record limits, four independent
+terminals, cold launch and stop conditions as B2. No floor, retry,
+reduced seed, special clock or permission to accept high starts outside
+this replay.

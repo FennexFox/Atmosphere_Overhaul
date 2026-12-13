@@ -254,7 +254,7 @@ if ($immediateProjection -or $B10BoundedProjection) {
 } elseif ($PSBoundParameters.ContainsKey('B06CheckpointArchive')) {
     throw 'B06CheckpointArchive requires B06Projection with Immediate or BoundedInterior.'
 }
-if ($B10BoundedR02 -and (-not $B10R02V1 -or $Fixture -cne 'B2')) { throw 'B10BoundedR02 requires pinned B2 v1.' }
+if ($B10BoundedR02 -and (-not $B10R02V1 -or $Fixture -cnotin @('B2','B'))) { throw 'B10BoundedR02 requires pinned B2/B v1.' }
 if ($B10R02V1) {
     $allowedR02V1Parameters = @('B10R02V1','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres','CloseOnCompletion','GameDir','BuildManifest')
     if ($B10BoundedR02) { $allowedR02V1Parameters += @('B10BoundedR02','TimeoutSeconds') }
@@ -264,7 +264,7 @@ if ($B10R02V1) {
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or
         $B10CycleFault -ne 'OrdinaryDirect' -or ([bool]$B10ImmediateGmres -eq [bool]$B10BoundedR02) -or
         $B10SelectedAccounting -or $B10StagedNoCoarse -or $B10ImmediateFault -ne 'None') {
-        throw 'B10R02V1 requires a pinned B2/B v1 replay: RhsOnly, OrdinaryDirect, ImmediateGmres or bounded B2, 100 cycles, default scenario and 200/200 Pa.'
+        throw 'B10R02V1 requires a pinned B2/B v1 replay: RhsOnly, OrdinaryDirect, ImmediateGmres or bounded B2/B, 100 cycles, default scenario and 200/200 Pa.'
     }
 }
 if ($B10PortFloor -and (-not $CompletedMist -or $SpeedProbe -cne 'Normal')) {
@@ -1064,14 +1064,15 @@ try {
                         if ($sample.cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $sample.path -notin @('Sor','PackedSor') } else { $sample.path -ne 'CoupledRhsSor' }) -or $sample.sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
                         if ($interiorReplay) {
                             $expectedComponents = if ($boundedPassive) { '0,0' }
-                                elseif ($B10BoundedR02) { '0,0,0' }
+                                elseif ($B10BoundedR02 -and $Fixture -eq 'B2') { '0,0,0' }
                                 elseif ($b10ImmediateBv4FanDuctRequest -and $i -ge 10 -and $i -lt 30) { '0,0,1,1' }
                                 else { '0,0,0,0' }
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components | Where-Object { $_ -isnot [int] -and $_ -isnot [long] }).Count -or
                                 ($sample.components -join ',') -cne $expectedComponents -or
-                                (($boundedPassive -or $B10BoundedCoast -or $B10BoundedR02) -and $sample.seedPolicy -cne 'WorkingOnly') -or
+                                (($boundedPassive -or $B10BoundedCoast) -and $sample.seedPolicy -cne 'WorkingOnly') -or
+                                ($B10BoundedR02 -and $sample.seedPolicy -cne $(if ($Fixture -eq 'B' -and $i -eq 0) { 'DetachedFourPort' } else { 'WorkingOnly' })) -or
                                 (($B10BoundedR10 -or $B10BoundedR02) -and $null -ne $sample.PSObject.Properties['portFloorMask'])) {
                                 throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
                             }

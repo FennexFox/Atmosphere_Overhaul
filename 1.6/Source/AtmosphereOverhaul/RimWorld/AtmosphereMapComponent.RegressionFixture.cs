@@ -53,7 +53,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool BoundedOpenReplay => FixtureNoCoarse && B07bRequest("B10_MATCHED_R10") == "" && BoundedAccountingRequest;
 
-        private bool BoundedR02Replay => autoFixture?.PassiveV1 == true && autoFixture.Name == "B2"
+        private bool BoundedR02Replay => autoFixture?.PassiveV1 == true && (autoFixture.Name == "B2" || autoFixture.Name == "B")
             && fixtureScenario == "Default" && autoFixture.DuctPressurePa == 200 && autoFixture.LobePressureDifferencePa == 200
             && B07bRequest("B10_MATCHED_R10") == "" && B07bRequest("B10_FRAME_CLOCK") == ""
             && B07bRequest("B10_PAUSE") == "" && B07bRequest("B10_SAVE") == ""

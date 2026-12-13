@@ -274,6 +274,37 @@ internal static partial class Cases
         },Fault.BeforeReturn,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),"injected before return");
         Check(updates==6&&evaluations>0&&sawCorrectedPressure,"post-correction injected failure reached detached solve");
         Check(pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),"post-correction failure mutated caller seed");
+#if AO_B10_BOUNDED
+        updates=evaluations=0;
+        DynamicGuardedSolve.Result Replay(Input source,Topology topology,GuardedPortBlock.SeedPolicy policy,Fault fault=Fault.None)
+            => DynamicGuardedSolve.RunAffine(source,topology,u=>updates++, (p,f)=>{
+                evaluations++;
+                for(int i=0;i<4;i++)f[i]=p[source.Ports[i]];
+            },fault,seedPolicy:policy,interiorMic:true);
+        var detached=GuardedPortBlock.SeedPolicy.DetachedFourPort;
+        RejectSeed(()=>Replay(a,t,GuardedPortBlock.SeedPolicy.WorkingOnly),GuardedPortBlock.SeedQuantity.FlowQ,0,40,20);
+        RejectSeed(()=>Replay(high,highTopology,detached),GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        foreach(var bad in malformed) Reject(()=>Replay(a,bad,detached),"four-port detached");
+        Reject(()=>Replay(duplicate,t,detached),"four-port detached topology");
+        Reject(()=>Replay(a,t,GuardedPortBlock.SeedPolicy.HighInitialCoarse),"interior detached entry");
+        Check(updates==0 && evaluations==0,"bounded seed rejection before callbacks");
+        Reject(()=>DynamicGuardedSolve.RunAffine(a,t,u=>updates++, (p,f)=>{
+            evaluations++;
+            for(int i=0;i<4;i++)f[i]=p[a.Ports[i]];
+            f[0]+=1;
+        },seedPolicy:detached,interiorMic:true),"immediate affine flow mismatch");
+        Check(updates==0 && evaluations==1 && pressure.SequenceEqual(a.Pressure) && flow.SequenceEqual(a.InitialFlow),
+            "bounded detached evaluator mismatch reached continuation or mutated caller");
+        var proof=Replay(a,t,detached);
+        Check(proof.SeedFactorBuilds==1 && proof.FactorBuilds==1 && proof.Windows.Count==7 &&
+            proof.Windows[0].Solve.InitialMaxQ<=20 && proof.FullProducts>0 && proof.ProjectionProducts>0 &&
+            proof.GridSolves>0 && proof.Windows.Skip(1).All(w=>w.KrylovSteps==0) &&
+            proof.Windows.Sum(w=>w.Solve.Frames.Count)==24 && updates==6 && evaluations>0,
+            "bounded first store and ordinary continuation");
+        Reject(()=>Replay(a,t,detached,Fault.BeforeReturn),"injected before return");
+        Check(updates==12 && pressure.SequenceEqual(a.Pressure) && flow.SequenceEqual(a.InitialFlow),
+            "bounded detached failure mutated caller seed");
+#endif
     }
     private static Response R08Response(bool split,int stamp)
     {

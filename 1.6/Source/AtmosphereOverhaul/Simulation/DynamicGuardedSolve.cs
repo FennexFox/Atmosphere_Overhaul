@@ -83,7 +83,7 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_INTERIOR
             internal int MicSteps, MicCapped, MicRows, MicReuses;
 #if AO_B10_BOUNDED
-            internal int BoundedBuilds, BoundedNonzeros, BoundedRows;
+            internal int BoundedBuilds, BoundedNonzeros, BoundedRows, SeedFactorBuilds;
             internal long TriangularVisits, LiftVisits;
             internal long BoundedWork;
 #endif
@@ -169,10 +169,21 @@ namespace AtmosphereOverhaul.Simulation
 #if !AO_B10_BOUNDED
                     !captureWindows &&
 #endif
-                    !initializeCoarse && !detachedHighSeed && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,
-                    "interior schedule scope");
+                    !initializeCoarse && !detachedHighSeed, "interior schedule scope");
                 GuardedPortBlock.RequireAffineResourceBudget(source);
-                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,schedule:InteriorSchedule);
+                if(seedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                {
+#if AO_B10_BOUNDED
+                    // The isolated four-port replay seeds a detached copy once.
+                    // No ordinary admission, retry or high seed for exterior sweeps.
+                    Need(seedPolicy==GuardedPortBlock.SeedPolicy.DetachedFourPort && !captureWindows &&
+                        SelectImmediateSeed(source,topology,seedPolicy),"interior detached entry");
+#else
+                    throw new InvalidOperationException("interior schedule scope");
+#endif
+                }
+                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,
+                    schedule:InteriorSchedule,entry:seedPolicy);
 #else
                 throw new InvalidOperationException("interior schedule unavailable");
 #endif
@@ -309,8 +320,9 @@ namespace AtmosphereOverhaul.Simulation
             return true;
         }
 #if AO_B10_GMRES
-        // The four-port permission is exclusive to Immediate. Never forward it
-        // to the SOR initial-coarse path, even when the seed is within limits.
+        // Only the Immediate projection may inspect this detached four-port
+        // seed. A bounded continuation must start from a working store.
+        // Never forward the permission to SOR initialization.
         internal static bool SelectImmediateSeed(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
             GuardedPortBlock.SeedPolicy policy)
         {
@@ -502,7 +514,7 @@ namespace AtmosphereOverhaul.Simulation
                 int immediateKrylovSteps=0;
                 int immediateFactorBuilds=0;
 #if AO_B10_GMRES
-                if(immediate)
+                if(immediate || (mic && done==0 && entry==GuardedPortBlock.SeedPolicy.DetachedFourPort))
                 {
                     if(captureImmediateInputs) { immediateEntryPressure=Copy(a.Pressure); immediateEntryFlow=Copy(a.InitialFlow); }
                     if(factor==null)
@@ -513,7 +525,11 @@ namespace AtmosphereOverhaul.Simulation
                             ,interiorOnly:local
 #endif
                             );
-                        result.FactorBuilds++;
+#if AO_B10_BOUNDED
+                        if(mic) result.SeedFactorBuilds++;
+                        else
+#endif
+                            result.FactorBuilds++;
                     }
                     var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
                     immediateKrylovSteps=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
@@ -537,7 +553,14 @@ namespace AtmosphereOverhaul.Simulation
                         result.ExteriorPairs+=exteriorPairs;
                     }
 #endif
-                    length=1;
+                    if(immediate) length=1;
+                    else
+                    {
+                        Need(corrected.Checkpoints.Count==1, "detached projection did not store");
+                        GuardedPortBlock.RequireAffineSeed(a,false);
+                        factor=null;
+                        scratch=null;
+                    }
                 }
 #endif
                 // C applies coarse at its own final sweep when groups are supplied.
