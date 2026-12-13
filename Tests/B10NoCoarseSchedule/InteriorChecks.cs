@@ -12,8 +12,69 @@ internal static class InteriorChecks
         Check(Fixture(disconnected: true, mixedBeta: true), "disconnected mixed beta");
         Check(Fixture(portOnly: true), "port-only correction");
         Check(Fixture(width: 250, height: 250), "resource rejection", rejection: "interior factor budget");
+        Rounding();
         Console.WriteLine("Interior checks passed");
         return 0;
+    }
+
+    private static void Rounding()
+    {
+        const float ulp = 1f / 8388608;
+        Input Pair()
+        {
+            var a = Fixture();
+            foreach (float[] field in new[] {a.X,a.Z,a.Alpha,a.Mask,a.Pn,a.Pressure,a.Rhs})
+                Array.Clear(field);
+            a.Ports = new[] { 9,10 };
+            a.Y = new double[2,2];
+            a.F0 = new double[2];
+            foreach (int c in a.Ports) a.Mask[c] = a.Pressure[c] = a.Pn[c] = a.Alpha[c] = 1;
+            return a;
+        }
+        var t = new DynamicOperatorEpoch.Topology { AirStamp = 1, DuctPrepareSerial = 1,
+            GrilleComponents = new[] {0,0}, GrilleOpen = new[] {true,true} };
+        GuardedPortBlock.Result Step(Input a)
+        {
+            a.InitialFlow = Flow(a,a.Pressure);
+            var p = (float[])a.Pressure.Clone();
+            var epoch = new DynamicOperatorEpoch();
+            epoch.Observe(a,t);
+            try { return GuardedPortBlock.SolveInteriorWindow(a,epoch,epoch.Current,t,1); }
+            finally
+            {
+                Need(a.Pressure.SequenceEqual(p) && Flow(a,p).SequenceEqual(a.InitialFlow),
+                    "rounding trial mutated caller");
+            }
+        }
+
+        // Small residuals can hide a common mode a scalar sweep cannot move.
+        var weak = Pair();
+        weak.X[9] = 1;
+        weak.Alpha[9] = weak.Alpha[10] = ulp;
+        weak.Rhs[9] = weak.Rhs[10] = ulp/4;
+        weak.PaPerUnit = 1000;
+        var solved = Step(weak);
+        Need(solved.Pressure[9] == 1.25f && solved.Pressure[10] == 1.25f, "weak common mode");
+
+        // A double midpoint followed by ties-to-even can round up in energy.
+        var tie = Pair();
+        tie.Pressure[9] = tie.Pn[9] = 1 + ulp;
+        tie.F0[0] = ulp/2 - Math.ScaleB(1d,-55);
+        Reject(() => Step(tie), "interior energy");
+
+        // The outside scalar is close to its own storage midpoint. This puts
+        // the entire block in the coordinate regime. The second port would
+        // cancel a first-port excursion if only final flows were observed.
+        var mixed = Pair();
+        mixed.Mask[11] = mixed.Alpha[11] = 1;
+        mixed.Pressure[11] = mixed.Pn[11] = 16;
+        mixed.Rhs[11] = 8*ulp;
+        mixed.Y = new double[,] { {1,-1}, {-1,1} };
+        mixed.F0 = new[] {1d - ulp/2, -1d + ulp/2};
+        mixed.Rhs[9] = 1 + ulp;
+        mixed.Rhs[10] = -1 + ulp;
+        mixed.FlowLimitQ = 1;
+        Reject(() => Step(mixed), "working flow envelope");
     }
 
     private static Input Fixture(int width = 8, int height = 5, bool disconnected = false, bool mixedBeta = false, bool portOnly = false)

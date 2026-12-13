@@ -156,6 +156,8 @@ def check_frames(label, result, flow_limit, raw_skew, detached=False):
     for frame in frames:
         need(finite(frame["maxPa"]) and 0 <= frame["maxPa"] <= PRESSURE_LIMIT and
              finite(frame["maxQ"]) and 0 <= frame["maxQ"] <= flow_limit, f"{label}: working guard")
+        need(type(frame["coordinate"]) is bool and
+             (not frame["coordinate"] or (not raw_skew and frame["sweep"] > 0)), f"{label}: update stencil")
         need(frame["residualGuard"] is raw_skew, f"{label}: guard mode disagrees with raw response")
         if frame["residualGuard"]:
             after, bound = frame["residualAfter"], frame["residualLimit"]

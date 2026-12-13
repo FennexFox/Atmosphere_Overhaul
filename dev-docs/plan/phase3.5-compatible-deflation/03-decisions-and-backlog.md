@@ -40,6 +40,10 @@ rejects the first packed repair on stored-row accuracy. Keep 0052 as reference.
 [230](phase-b-dynamic-topology/230-b10-interior.md) rejects unconditional
 nearest rounding on powered starts and retains the local solve for investigation.
 
+[231](phase-b-dynamic-topology/231-b10-rounded-interior.md) retains a pre-store
+choice between a block and a complete scalar sweep in detached tests.
+Direct factor resource limits still prevent integration.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

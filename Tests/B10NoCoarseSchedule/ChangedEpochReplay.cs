@@ -95,7 +95,8 @@ internal static class ChangedEpochReplay
                 }
 
                 long started = Stopwatch.GetTimestamp(), beforeBytes = GC.GetAllocatedBytesForCurrentThread();
-                var result = Block.SolveInteriorWindow(input, epoch, epoch.Current, topology, count);
+                var coordinates = new List<bool>();
+                var result = Block.SolveInteriorWindow(input, epoch, epoch.Current, topology, count, coordinates);
                 long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
                 double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                 Require(BitwiseEqual(input.Pressure, beforePressure) && BitwiseEqual(input.InitialFlow, beforeFlow),
@@ -122,7 +123,8 @@ internal static class ChangedEpochReplay
                 summaries.Add(new { last, epoch = epoch.Current.Version, change = (int)change,
                     pressureOut = pressure, flowOut = flow, result.InitialResidual, result.FinalResidual,
                     elapsedMs, allocatedBytes, result.InitialMaxPa, result.InitialMaxQ,
-                    frames = result.Frames.Select(f => new {
+                    frames = result.Frames.Select((f,k) => new {
+                        coordinate = coordinates[k],
                         f.MaxPressurePa, f.MaxFlowQ, f.ResidualGuardUsed,
                         energyUpper = f.ResidualGuardUsed ? (double?)null : f.EnergyUpper,
                         residualAfter = f.ResidualGuardUsed ? f.BlockResidualAfter : (double?)null,

@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0100 interior solves**
+**2026-12-13 · Phase B open · B10-0101 rounded interior**
 
 ## Current decision
 
-**Can stored corrections preserve energy on powered starts?**
-[230](phase-b-dynamic-topology/230-b10-interior.md) passed 23/23 frozen
-screens but rejected 9/24 powered starts. Resumed Choke feedback passed
-six changes. Forced archived rows failed the final probe. Neither frozen
-cost nor replay verifies in-game cadence.
+**Can a bounded-memory interior correction retain accuracy and cadence?**
+[231](phase-b-dynamic-topology/231-b10-rounded-interior.md) passed 47
+frozen starts, both R14-C slices and two feedback branches. The forced
+historical probe failed. Large connected roofs exceed sparse factor
+limits, and seven rebuilt managed windows already cost about 105–110 ms.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,11 +26,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline only, test a single energy-aware rounding pass against the same
-   powered starts. Reject any positive stored energy or material regression.
-   Keep the [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures),
-   full-map resource coverage, exterior guards, live epoch identity and
-   actual transport open. No new coarse eligibility or admission.
+3. Offline only, test a linear-storage coupled correction on all selected
+   rows including connected roofs. Keep strict store guards and fixed
+   failure controls. Reject material regressions. Address measured repeated
+   setup and validation costs before Native work. Preserve the
+   [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures),
+   operator identity, admission, recovery and transport obligations.
 
 ## Gate snapshot
 

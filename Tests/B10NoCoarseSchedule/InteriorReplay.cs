@@ -59,6 +59,12 @@ internal static partial class GuardedPortBlock
             Need((long)m*grid.Length <= MaxPorts*(long)MaxCells, "interior column budget");
             Sparse = new InteriorFactor(a,grid,gridSlot);
             Rows = grid.Concat(ports).Select(c => new[] {c}).ToArray();
+            gradient = new double[Rows.Length];
+            diagonal = Rows.Select(row => (double)Diag(a,row[0])).ToArray();
+            for (int g = 0; g < a.Ports.Length; g++)
+            for (int h = 0; h < a.Ports.Length; h++)
+                if (a.Ports[g] == a.Ports[h]) diagonal[grid.Length + portSlot[a.Ports[g]]] += a.Y[g,h];
+            Need(diagonal.All(d => Finite(d) && d > 0), "interior coordinate curvature");
             gridRhs = new double[grid.Length];
             portRhs = new double[m];
             lift = new double[m][];
@@ -106,31 +112,86 @@ internal static partial class GuardedPortBlock
             return r;
         }
 
-        internal void Correct(float[] p, double[] flow)
+        // Form the continuous direction before making ANY pressure store.
+        // For the symmetric local block B <= 2D, rounding a true minimizer
+        // by e costs at most e'De. Compare this with the predicted gain
+        // r'd/2. This chooses a stencil, never certifies the accepted energy.
+        internal readonly List<bool> CoordinateSweeps = new List<bool>();
+        private readonly double[] gradient, diagonal;
+
+        private bool CoordinateRegime(float[] p)
+        {
+            bool changes = false;
+            double gain = 0, cost = 0;
+            for (int i = 0; i < Rows.Length; i++)
+            {
+                int c = Rows[i][0];
+                double d = i < grid.Length ? gridRhs[i] : portRhs[i-grid.Length];
+                float stored = (float)(p[c] + d);
+                changes |= stored != p[c];
+                double error = ((double)stored - p[c]) - d;
+                gain += gradient[i]*d;
+                cost += diagonal[i]*error*error;
+            }
+            Need(Finite(gain) && Finite(cost), "interior update scale");
+            return changes && gain <= 2d*cost;
+        }
+
+        // Minimize each scalar coordinate on the stored grid. The next row
+        // consumes this value, so check changed ports before proceeding.
+        private void Coordinate(float[] p, Frame frame)
+        {
+            for (int i = 0; i < Rows.Length; i++)
+            {
+                int c = Rows[i][0];
+                double r = ResidualAt(c,p);
+                for (int g = 0; g < a.Ports.Length; g++)
+                {
+                    if (a.Ports[g] != c) continue;
+                    r -= a.F0[g];
+                    for (int h = 0; h < a.Ports.Length; h++)
+                        r -= a.Y[g,h]*p[a.Ports[h]];
+                }
+                float before = p[c];
+                p[c] = (float)(before + r/diagonal[i]);
+                Need(Math.Abs((double)p[c])*a.PaPerUnit <= a.PressureLimitPa, "coordinate pressure");
+                if (portSlot[c] >= 0 && before != p[c])
+                    Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+            }
+        }
+
+        internal void Correct(float[] p, double[] flow, Frame frame, bool initial)
         {
             for (int i = 0; i < grid.Length; i++) gridRhs[i] = ResidualAt(grid[i],p);
-            Sparse.Solve(gridRhs);
-            for (int j = 0; j < ports.Length; j++)
-                portRhs[j] = ResidualAt(ports[j],p) + FromGrid(ports[j],gridRhs);
+            for (int j = 0; j < ports.Length; j++) portRhs[j] = ResidualAt(ports[j],p);
             for (int g = 0; g < a.Ports.Length; g++) portRhs[portSlot[a.Ports[g]]] -= flow[g];
+            Array.Copy(gridRhs,gradient,grid.Length);
+            Array.Copy(portRhs,0,gradient,grid.Length,ports.Length);
+            Sparse.Solve(gridRhs);
+            for (int j = 0; j < ports.Length; j++) portRhs[j] += FromGrid(ports[j],gridRhs);
             var delta = SolveFactor(schur,portRhs);
             for (int j = 0; j < ports.Length; j++)
             {
-                p[ports[j]] = (float)(p[ports[j]] + delta[j]);
+                portRhs[j] = delta[j];
                 for (int i = 0; i < grid.Length; i++) gridRhs[i] += delta[j]*lift[j][i];
             }
+            bool coordinate = !Skew && !initial && CoordinateRegime(p);
+            CoordinateSweeps.Add(coordinate);
+            if (coordinate) { Coordinate(p,frame); return; }
+            for (int j = 0; j < ports.Length; j++) p[ports[j]] = (float)(p[ports[j]] + portRhs[j]);
             for (int i = 0; i < grid.Length; i++) p[grid[i]] = (float)(p[grid[i]] + gridRhs[i]);
         }
     }
 
     internal static Result SolveInteriorWindow(Input a, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
-        DynamicOperatorEpoch.Topology topology, int sweeps)
+        DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates = null)
     {
         epoch.RequireCurrent(lease,a,topology);
         Need(sweeps >= 1 && sweeps <= 4, "interior window length");
         var system = new InteriorSystem(a);
         var result = InteriorSweeps(a,system,sweeps,true);
         epoch.RequireCurrent(lease,a,topology);
+        if (coordinates != null) coordinates.AddRange(system.CoordinateSweeps);
         return result;
     }
 
@@ -149,10 +210,12 @@ internal static partial class GuardedPortBlock
             if (sweep > 0)
             {
                 Smooth(a,p,p,system.Exclude,0);
+                Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 Smooth(a,p,p,system.Exclude,1);
+                Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
             }
             Array.Copy(p,old,p.Length);
-            system.Correct(p,flow);
+            system.Correct(p,flow,frame,sweep == 0);
             flow = Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
             frame.Flow = flow;
             if (system.Skew)
@@ -193,6 +256,7 @@ internal static partial class GuardedPortBlock
         var frames = result.Frames.Select((f,i) => (object)new {
             sweep = seed == 0 ? i+1 : i, maxPa = f.MaxPressurePa,
             maxQ = f.MaxFlowQ, residualGuard = system.Skew,
+            coordinate = system.CoordinateSweeps[i],
             energyUpper = system.Skew ? (double?)null : f.EnergyUpper,
             residualAfter = system.Skew ? f.BlockResidualAfter : (double?)null,
             residualLimit = system.Skew ? f.BlockResidualLimit : (double?)null

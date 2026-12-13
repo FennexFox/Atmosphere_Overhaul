@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can rounding preserve strict descent? | [231](231-b10-rounded-interior.md) | Powered and weak-mode checks, partial R14-C |
 | Can a coupled interior solve localize the work? | [230](230-b10-interior.md) | Frozen results, changed Choke and powered store failures |
 | Can the small enclosure repair replace Immediate? | [229](229-b10-vent-repair.md) | Frozen SOR24 reproduction and exterior-neighbor failures |
 | Can an outstanding give survive demolition and save? | [228](228-b10-delivery-save.md) | Map ownership, Scribe, save failure and partial-interval timing |
