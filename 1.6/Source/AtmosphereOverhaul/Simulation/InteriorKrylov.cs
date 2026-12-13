@@ -1,3 +1,4 @@
+#if AO_B10_INTERIOR
 using System;
 
 namespace AtmosphereOverhaul.Simulation
@@ -29,7 +30,7 @@ namespace AtmosphereOverhaul.Simulation
         internal double ResidualAfter { get; private set; }
         internal double ResidualTolerance { get; private set; }
 
-        internal InteriorKrylov(GuardedPortBlock.Input a, int[] grid, int[] ports)
+        internal InteriorKrylov(GuardedPortBlock.Input a, int[] grid, int[] ports, bool boundary = false)
         {
             int width = a.Width;
             long size = (long)width * a.Height;
@@ -40,7 +41,7 @@ namespace AtmosphereOverhaul.Simulation
             int n = grid.Length + ports.Length;
             var slot = new int[(int)size];
             Array.Fill(slot, -1);
-            foreach (int c in grid) Mark(c, requireInterior: true);
+            foreach (int c in grid) Mark(c, requireInterior: !boundary);
             foreach (int c in ports) Mark(c, requireInterior: false);
             var cells = new int[n];
             for (int c = 0, i = 0; c < slot.Length; c++)
@@ -293,3 +294,4 @@ namespace AtmosphereOverhaul.Simulation
         }
     }
 }
+#endif

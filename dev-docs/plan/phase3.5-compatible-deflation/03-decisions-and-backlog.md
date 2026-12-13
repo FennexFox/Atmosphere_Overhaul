@@ -54,6 +54,8 @@ The technical selection remains delegated.
 delegated decision to decline both replacements as tested. Preserve the
 full Immediate reference, failed controls and independent runtime gates.
 
+[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) selects a one-layer MIC experiment for the isolated stopped-fan replay only.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

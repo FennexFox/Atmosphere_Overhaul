@@ -20,6 +20,42 @@ internal static class InteriorRoof
         return constant && wave ? 0 : 1;
     }
 
+    internal static int Boundary()
+    {
+        foreach (bool boundary in new[] {false,true})
+        {
+            var a = Fixture(BoundaryWave,24,true,out int[] active);
+            var t = Topology();
+            var cache = new GuardedPortBlock.InteriorCache(boundary);
+            var epoch = new DynamicOperatorEpoch();
+            a.Evaluate = (p,f) => RawFlow(a.Ports,p).CopyTo(f,0);
+            epoch.Observe(a,t);
+            var trajectory = new List<object>();
+            var timer = Stopwatch.StartNew();
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            string rejection = null;
+            try
+            {
+                foreach (int count in new[] {4,4,4,4,4,3,1})
+                {
+                    var window = cache.Run(a,epoch,epoch.Current,t,count,null);
+                    a.Pressure = window.Pressure;
+                    a.InitialFlow = window.Flow;
+                    Need(RawFlow(a.Ports,a.Pressure).SequenceEqual(a.InitialFlow), "boundary affine flow");
+                    trajectory.Add(new { count, cache.Rows, cache.Steps, cache.Reuses, cache.Capped,
+                        error = active.Max(c => Math.Abs((double)a.Pressure[c]-a.Pn[c])),
+                        residual = active.Max(c => Math.Abs(RightHandSide(a,c)-Applied(a,c,a.Pressure,a.InitialFlow))),
+                        flowError = a.InitialFlow.Zip(RawFlow(a.Ports,a.Pn),(x,y) => Math.Abs(x-y)).Max() });
+                }
+            }
+            catch (InvalidOperationException e) { rejection = e.Message; }
+            timer.Stop();
+            Console.WriteLine(JsonSerializer.Serialize(new { boundary, rejection, elapsed = timer.Elapsed.TotalMilliseconds,
+                allocated = GC.GetAllocatedBytesForCurrentThread()-allocated, trajectory }));
+        }
+        return 0;
+    }
+
     internal static int Compare()
     {
         Measure("constant", (_, _) => .1f);

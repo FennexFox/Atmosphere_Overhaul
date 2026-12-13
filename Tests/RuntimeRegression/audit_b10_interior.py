@@ -192,7 +192,7 @@ def check_work(label, method, work, interior_rows, port_count, matched):
     return sweeps
 
 
-def compare(dll, label, row, evidence, matched=False, memory=False):
+def compare(dll, label, row, evidence, matched=False, memory=False, mic=False):
     cells, lookup, grid, op, rhs, ports, response, offset = assemble(row)
     data = request(label, row, cells, ports, response, offset)
     diag = grid.diagonal()
@@ -268,7 +268,15 @@ def compare(dll, label, row, evidence, matched=False, memory=False):
             return dict(passScreens=False, rejection=report["rejection"],
                         coldRejectedMs=report.get("elapsedMs"), coldRejectedBytes=report.get("allocatedBytes"))
         work = report["work"]
-        sweeps = check_work(context, method, work, count, len(set(ports)), matched)
+        if mic and not seed:
+            sweeps = SWEEPS
+            need(work["factorBuilds"] == 1 and work["sweeps"] == SWEEPS and
+                 work["interiorRows"] == count and work["ports"] == len(set(ports)) and
+                 count + work["ports"] <= work["micRows"] <= len(cells) and
+                 0 <= work["micSteps"] <= SWEEPS*64 and 0 <= work["micCapped"] <= SWEEPS,
+                 f"{context}: MIC work")
+        else:
+            sweeps = check_work(context, method, work, count, len(set(ports)), matched)
         frames = check_frames(context, report, data["flowLimitQ"], result["responseSkew"] != 0,
                               detached=bool(seed) and method == "direct", sweeps=sweeps)
         field = stored(report["pressure"])
@@ -321,6 +329,8 @@ def compare(dll, label, row, evidence, matched=False, memory=False):
 
     if matched:
         data["compareLocal"] = True
+    if mic and not seed:
+        data["mic"] = True
     report = run_managed(dll, label, data)
     if matched:
         if memory:
@@ -355,7 +365,7 @@ def summarize(reports):
     return summary
 
 
-def audit(runs, downloads, dll, powered=False, matched=False, smoke=False, memory=False):
+def audit(runs, downloads, dll, powered=False, matched=False, smoke=False, memory=False, mic=False):
     if smoke:
         need(matched and not powered, "smoke requires the vent comparison")
         smoke_cases = {f"{VENT}OpenAggregate/200/1", f"{VENT}CycleAggregate/200/11"}
@@ -367,7 +377,7 @@ def audit(runs, downloads, dll, powered=False, matched=False, smoke=False, memor
         inputs, expected = load_inputs(runs, downloads), 23
     need(len(inputs) == expected and len({case[0] for case in inputs}) == expected, "incomplete cohort")
     digest = file_sha(dll)
-    reports = [compare(dll, *case, matched=matched, memory=memory) for case in inputs]
+    reports = [compare(dll, *case, matched=matched, memory=memory, mic=mic) for case in inputs]
     need(file_sha(dll) == digest, "managed assembly changed")
     if not matched:
         summary = summarize(reports)
@@ -394,10 +404,13 @@ if __name__ == "__main__":
     parser.add_argument("--compare", action="store_true", help="compare full GMRES, direct interior, and local GMRES")
     parser.add_argument("--smoke", action="store_true", help="limit --compare to the two vent opening starts")
     parser.add_argument("--memory", action="store_true", help="measure separate process peaks after matched timing")
+    parser.add_argument("--mic", action="store_true", help="seven MIC windows, detached high-seed controls")
     args = parser.parse_args()
+    if args.mic and args.compare:
+        parser.error("choose --mic or --compare")
     if args.memory and not args.compare:
         parser.error("--memory requires --compare")
     if args.smoke and (not args.compare or args.powered):
         parser.error("--smoke requires --compare without --powered")
-    print(json.dumps(audit(args.parent, args.downloads, args.dll, args.powered, args.compare, args.smoke, args.memory),
+    print(json.dumps(audit(args.parent, args.downloads, args.dll, args.powered, args.compare, args.smoke, args.memory, args.mic),
                      indent=2, allow_nan=False))

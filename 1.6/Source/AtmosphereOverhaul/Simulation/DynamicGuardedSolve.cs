@@ -11,6 +11,9 @@ namespace AtmosphereOverhaul.Simulation
         internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100
 #if AO_B10_GMRES
             , ImmediateGmres
+#if AO_B10_INTERIOR
+            , InteriorMic
+#endif
 #if AO_B10_LOCAL_COMPARE
             , InteriorDirect, InteriorImmediate
 #endif
@@ -65,6 +68,9 @@ namespace AtmosphereOverhaul.Simulation
             internal NumericalSchedule Schedule;
 #if AO_B10_GMRES
             internal int KrylovSteps, FactorBuilds, FullProducts, GridSolves, ProjectionProducts;
+#if AO_B10_INTERIOR
+            internal int MicSteps, MicCapped, MicRows, MicReuses;
+#endif
 #if AO_B10_LOCAL_COMPARE
             internal int InteriorNonzeros, ExteriorPairs;
             internal long InteriorWork;
@@ -134,8 +140,23 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false)
         {
+            if(interiorMic)
+            {
+#if AO_B10_INTERIOR
+                Need(source!=null && source.Sweeps==24 && source.CertifyCombinedDominance && source.Omega!=null &&
+                    source.JacobiWeight==1f && source.AdditionalBlockCells==null && !source.AllowCertifiedExtendedBacktrack &&
+                    !source.DiscardPortStoreFloorTrial && evaluate!=null && update!=null &&
+                    !immediate && !stagedNoCoarse && !captureWindows && !captureImmediateInputs && !poweredFloor &&
+                    !initializeCoarse && !detachedHighSeed && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly,
+                    "interior schedule scope");
+                GuardedPortBlock.RequireAffineResourceBudget(source);
+                return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.InteriorMic);
+#else
+                throw new InvalidOperationException("interior schedule unavailable");
+#endif
+            }
             Need(!poweredFloor || immediate, "powered floor requires Immediate");
             Need(!captureImmediateInputs || immediate,"Immediate input capture requires Immediate schedule");
             if(immediate)
@@ -401,6 +422,12 @@ namespace AtmosphereOverhaul.Simulation
             bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
 #if AO_B10_GMRES
             bool immediate=schedule==NumericalSchedule.ImmediateGmres;
+#if AO_B10_INTERIOR
+            bool mic=schedule==NumericalSchedule.InteriorMic;
+            var coupled=mic?new GuardedPortBlock.InteriorCache(boundary:true):null;
+#else
+            const bool mic=false;
+#endif
 #if AO_B10_LOCAL_COMPARE
             bool local=schedule==NumericalSchedule.InteriorImmediate;
             bool direct=schedule==NumericalSchedule.InteriorDirect;
@@ -410,9 +437,9 @@ namespace AtmosphereOverhaul.Simulation
             GridOnlyGmres factor=null;
             GridOnlyGmres.Scratch scratch=null;
 #if AO_B10_LOCAL_COMPARE
-            Need(immediate || direct || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+            Need(immediate || mic || direct || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #else
-            Need(immediate || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+            Need(immediate || mic || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
 #endif
 #else
             Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
@@ -500,6 +527,20 @@ namespace AtmosphereOverhaul.Simulation
                 GuardedPortBlock.Result solved;
                 try
                 {
+#if AO_B10_INTERIOR
+                    if(mic)
+                    {
+                        var current=WindowInput(a,total,true,evaluate);
+                        solved=coupled.Run(current,epoch,lease,t,length,null);
+                        result.FactorBuilds=immediateFactorBuilds=coupled.Builds;
+                        result.MicSteps+=coupled.LastSteps;
+                        result.MicCapped+=coupled.LastCapped;
+                        result.MicReuses+=coupled.LastReuses;
+                        result.MicRows=Math.Max(result.MicRows,coupled.Rows);
+                        coarse=false;
+                    }
+                    else
+#endif
 #if AO_B10_LOCAL_COMPARE
                     if(direct)
                     {

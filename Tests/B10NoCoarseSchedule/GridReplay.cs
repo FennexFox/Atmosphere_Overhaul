@@ -44,6 +44,8 @@ internal static class GridReplay
         {
             a.Sweeps = 24;
             a.Omega = Read<float[]>("omega");
+            if (raw.TryGetProperty("mic", out var mic) && mic.GetBoolean())
+                return LocalComparison.Write(a,topology,Read<double>("recordLimitQ"),0,output,"mic");
             if (raw.TryGetProperty("compareLocal", out var matched) && matched.GetBoolean())
                 return LocalComparison.Write(a,topology,Read<double>("recordLimitQ"),
                     raw.TryGetProperty("r01SeedPa", out var comparisonSeed) ? comparisonSeed.GetInt32() : 0,output,

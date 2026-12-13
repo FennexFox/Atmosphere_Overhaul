@@ -177,29 +177,4 @@ internal static partial class GuardedPortBlock
         }
         return shift;
     }
-
-    // Interval upper bound on d' (B (p + d/2) - b) for symmetric inputs.
-    private static double StoredUpper(Input a, int[][] groups, float[] old, float[] p)
-    {
-        I Mid(int i) => I.Mul(new I(.5), I.Add(new I(p[i]),new I(old[i])));
-        var energy = new I(0);
-        foreach (var group in groups)
-        foreach (int i in group)
-        {
-            if (old[i] == p[i]) continue;
-            var v = I.Add(I.Mul(new I(Diag(a,i)), Mid(i)), new I(-a.Rhs[i]));
-            v = I.Add(v, I.Mul(new I(-a.Alpha[i]), new I(a.Pn[i])));
-            for (int k = 0; k < 4; k++)
-                v = I.Add(v, I.Mul(new I(-Face(a,i,k)), Mid(Neighbour(i,a.Width,k))));
-            for (int g = 0; g < a.Ports.Length; g++)
-            {
-                if (a.Ports[g] != i) continue;
-                v = I.Add(v, new I(a.F0[g]));
-                for (int h = 0; h < a.Ports.Length; h++)
-                    v = I.Add(v, I.Mul(new I(a.Y[g,h]), Mid(a.Ports[h])));
-            }
-            energy = I.Add(energy, I.Mul(v, I.Add(new I(p[i]), new I(-old[i]))));
-        }
-        return energy.Hi;
-    }
 }

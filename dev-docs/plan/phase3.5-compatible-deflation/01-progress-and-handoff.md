@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0103 matched comparison**
+**2026-12-13 · Phase B open · B10-0104 isolated MIC trial**
 
 ## Current decision
 
-**Can one bounded correction handle weak room modes and strong interfaces?**
-The [matched comparison](phase-b-dynamic-topology/233-b10-local-comparison.md)
-passed 47 frozen starts per arm. Local Immediate missed the cold coarse
-screen and lost accuracy with strong exterior coupling. Direct exceeded
-its fill budget on the connected roof. Full and local shared large errors
-there. No replacement selected.
+**Can the enlarged MIC interior meet ordinary cadence and stored gates?**
+[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) improves strong
+coupling in the manufactured case and passes the frozen archive screens.
+The delegated test uses only the stopped-fan fixture. Keep the failure
+limits in [233](phase-b-dynamic-topology/233-b10-local-comparison.md).
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -27,12 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline only, challenge [232](phase-b-dynamic-topology/232-b10-interior-krylov.md)'s
-   modified incomplete solve at the strong interface and large roof, then
-   check whether coupling the weakly grounded exterior removes the defect.
-   Preserve the same operator, exposure, memory and acceptance boundaries.
-   Compare the seven-window cost before selecting an isolated runtime path.
-   Keep the [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
+3. Offline checks complete. Execute the single isolated launch in
+   [234](phase-b-dynamic-topology/234-b10-interior-runtime.md), preserving
+   any failed prefix. Check the six references, physical trajectory and
+   whole-update timing before any broader trial. Keep the
+   [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
 
 ## Gate snapshot
 

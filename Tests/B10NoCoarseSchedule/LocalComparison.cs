@@ -35,6 +35,7 @@ internal static class LocalComparison
             _ => throw new InvalidDataException("unsupported seed")
         };
         return method switch {
+            "mic" => Schedule.RunAffine(a,t,update,evaluate,seedPolicy:policy,interiorMic:true),
             "full" => Schedule.RunImmediate(a,t,update,evaluate,entry:policy,captureInputs:capture),
             "direct" or "local" => Schedule.CompareLocal(a,t,update,evaluate,method == "direct",policy,capture),
             _ => throw new InvalidDataException("unsupported local comparison arm")
@@ -95,7 +96,7 @@ internal static class LocalComparison
                 interiorRows = rows, ports = ports.Count,
                 factorWork = result.InteriorWork, factorNonzeros = result.InteriorNonzeros,
                 result.FactorBuilds, result.KrylovSteps, result.FullProducts, result.GridSolves,
-                result.ProjectionProducts
+                result.ProjectionProducts, result.MicSteps, result.MicCapped, result.MicRows, result.MicReuses
             } };
     }
 
@@ -110,7 +111,7 @@ internal static class LocalComparison
                 for (int j = 0; j < f.Length; j++) f[i] += a.Y[i,j]*p[a.Ports[j]];
             }
         }
-        var arms = new[] { "full","direct","local" };
+        var arms = only == "mic" ? new[] { "mic" } : new[] { "full","direct","local" };
         Require(only == null || arms.Contains(only),"unknown memory comparison arm");
         var samples = new Dictionary<string,Sample>();
         var ms = new double[3,3];
@@ -152,7 +153,7 @@ internal static class LocalComparison
                 bytes[i,round] = allocated;
             }
         }
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < arms.Length; i++)
         {
             if (only != null && arms[i] != only) continue;
             if (only != null) samples[only].PeakWorkingSetBytes = Process.GetCurrentProcess().PeakWorkingSet64;
@@ -166,7 +167,7 @@ internal static class LocalComparison
     internal static int Write(Block.Input a, DynamicOperatorEpoch.Topology t, double terminalQ, int seed, string path, string only = null)
     {
         var report = Measure(a,t,terminalQ,seed,only);
-        File.WriteAllText(path, JsonSerializer.Serialize(report,new JsonSerializerOptions {
+        File.WriteAllText(path, JsonSerializer.Serialize(only == "mic" ? (object)report[only] : report,new JsonSerializerOptions {
             IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
         }));

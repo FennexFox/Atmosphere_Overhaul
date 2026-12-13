@@ -37,7 +37,7 @@ internal static class ChangedEpochReplay
         var epoch = new DynamicOperatorEpoch();
         var summaries = new List<object>();
         Block.Input previous = null;
-        var cache = new Block.InteriorCache();
+        var cache = new Block.InteriorCache(boundary:true);
         int guardedSweeps = 0, staleRejections = 0, unobservedRejections = 0, evaluations = 0;
         int? rejectedAt = null;
         string rejection = null;

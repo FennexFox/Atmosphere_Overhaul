@@ -5,7 +5,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);AO_B10_GMRES;AO_B10_PCG_COMPARE;AO_B10_LOCAL_COMPARE</DefineConstants>
+    <DefineConstants>$(DefineConstants);AO_B10_GMRES;AO_B10_PCG_COMPARE;AO_B10_LOCAL_COMPARE;AO_B10_INTERIOR</DefineConstants>
     <DefineConstants Condition="'$(B10StructureTrial)' == 'true'">$(DefineConstants);AO_B10_STRUCTURE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
@@ -18,7 +18,8 @@
     <Compile Include="VentPackedSweep.cs" />
     <Compile Include="VentRepair.cs" />
     <Compile Include="InteriorFactor.cs" />
-    <Compile Include="InteriorKrylov.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorKrylov.cs" Link="Native/InteriorKrylov.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.Interior.cs" Link="Native/GuardedPortBlock.Interior.cs" />
     <Compile Include="InteriorChecks.cs" />
     <Compile Include="InteriorRoof.cs" />
     <Compile Include="LocalComparison.cs" />

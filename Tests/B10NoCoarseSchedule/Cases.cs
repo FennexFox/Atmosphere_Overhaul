@@ -17,6 +17,7 @@ internal static class Cases
         {
             if (args.Length == 5 && args[0] == "--compare-local")
                 return ChangedEpochReplay.Run(args[1],args[2],feedback:args[4] != "archived",arm:args[4],method:args[3]);
+            if (args.Length == 1 && args[0] == "--interior-boundary") return InteriorRoof.Boundary();
             if (args.Length == 1 && args[0] == "--interior-roof") return InteriorRoof.Run();
             if (args.Length == 1 && args[0] == "--compare-roof") return InteriorRoof.Compare();
             if (args.Length == 1 && args[0] == "--interior-checks")

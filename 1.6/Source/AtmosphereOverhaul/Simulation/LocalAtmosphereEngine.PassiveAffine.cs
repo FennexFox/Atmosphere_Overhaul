@@ -262,6 +262,11 @@ namespace AtmosphereOverhaul.Simulation
             };
             current(); support();
             float[] effectiveRhs=input.Rhs;
+#if AO_B10_INTERIOR
+            bool interiorMic=immediateTrace?.InteriorMic==true;
+#else
+            const bool interiorMic=false;
+#endif
             var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
                 initialFlow,u=>{
                     beginEpoch?.Invoke();
@@ -273,8 +278,8 @@ namespace AtmosphereOverhaul.Simulation
                     if(immediateTrace?.ImmediateFault=="AfterUpdate" && u.CompletedSweeps==1)
                         throw new InvalidOperationException("B10 immediate fault: AfterUpdate");
 #endif
-                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null,
-                    poweredFloor:poweredFloor);
+                },(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
+                    poweredFloor:poweredFloor,interiorMic:interiorMic);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -364,6 +369,13 @@ namespace AtmosphereOverhaul.Simulation
                     powered.RampCycle.HasValue==(immediateTrace?.ImmediateFanRamp==true) &&
                     (!powered.RampCycle.HasValue || powered.RampCycle.Value==immediateTrace.Completed+1),
                     "powered observation differs from dispatch");
+#if AO_B10_INTERIOR
+                PreparationNeed(immediateTrace?.InteriorMic!=true ||
+                    (immediateTrace.ImmediateStoppedFan && !powered.Active && !immediateTrace.ImmediatePortFloor &&
+                     immediateTrace.ImmediateFault==null && net.ComponentCount==1 &&
+                     dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),
+                    "interior stopped fan scope");
+#endif
                 bool immediateR01=immediateTrace!=null && dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly;
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
@@ -456,11 +468,34 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 require();
                 int recordSweeps=iterations;
+#if AO_B10_INTERIOR
+                bool interiorMic=immediateTrace?.InteriorMic==true;
+#else
+                const bool interiorMic=false;
+#endif
 #if AO_B10_GMRES
                 int floorMask=0;
                 if(immediateTrace!=null)
                 {
                     var work=result.Solve;
+#if AO_B10_INTERIOR
+                    if(interiorMic)
+                    {
+                        PreparationNeed(work.Schedule==DynamicGuardedSolve.NumericalSchedule.InteriorMic &&
+                            work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==24 &&
+                            work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
+                            work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
+                            work.MicRows>=1 && work.MicRows<=input.Pressure.Length && !work.Final.DiscardPortStoreFloorTrial,
+                            "interior schedule mismatch");
+                        foreach(var window in work.Windows)
+                            foreach(var frame in window.Solve.Frames)
+                                PreparationNeed(!frame.BlockSkippedEnergy && !frame.CoarseSkippedEnergy &&
+                                    (frame.ResidualGuardUsed ? frame.BlockResidualAfter<=frame.BlockResidualLimit :
+                                     double.IsFinite(frame.EnergyUpper) && frame.EnergyUpper<=0), "interior stored correction");
+                    }
+                    else
+#endif
+                    {
                     PreparationNeed(work.Schedule==DynamicGuardedSolve.NumericalSchedule.ImmediateGmres &&
                         work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==7 &&
                         work.FactorBuilds>=1 && work.FactorBuilds<=7 && work.KrylovSteps>=0 && work.KrylovSteps<=36,
@@ -480,6 +515,7 @@ namespace AtmosphereOverhaul.Simulation
                         floorMask |= 1 << (window.FirstSweep-1);
                     }
                     recordSweeps=7;
+                    }
                 }
                 else
 #endif
@@ -519,7 +555,7 @@ namespace AtmosphereOverhaul.Simulation
                     }
                     PreparationNeed(row==frame.CoarseRows.Length,"independent coarse coverage"); corrections++;
                 }
-                PreparationNeed(corrections==(groups==null?0:3),"independent coarse cadence");
+                PreparationNeed(corrections==(interiorMic || groups==null?0:3),"independent coarse cadence");
                 authority();
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(dispatch.RecordLimitQ,true);
                 try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }
@@ -542,6 +578,23 @@ namespace AtmosphereOverhaul.Simulation
                 if(immediateTrace!=null)
                 {
                     var work=result.Solve;
+#if AO_B10_INTERIOR
+                    if(interiorMic)
+                    {
+                        double maxPa=0, maxQ=0;
+                        foreach(var window in work.Windows)
+                            foreach(var frame in window.Solve.Frames)
+                            {
+                                maxPa=Math.Max(maxPa,frame.MaxPressurePa);
+                                maxQ=Math.Max(maxQ,frame.MaxFlowQ);
+                            }
+                        immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                            ",\"numericalSchedule\":\"InteriorMic\",\"factorBuilds\":{0},\"micSteps\":{1},\"micCapped\":{2},\"micRows\":{3},\"micReuses\":{4},\"windows\":{5},\"callbacks\":{6},\"coarseCorrections\":{7},\"frameMaxPa\":{8:R},\"frameMaxQ\":{9:R}",
+                            work.FactorBuilds,work.MicSteps,work.MicCapped,work.MicRows,work.MicReuses,
+                            work.Windows.Count,work.Transitions.Count,corrections,maxPa,maxQ);
+                    }
+                    else
+#endif
                     immediateTrace.ImmediateWork=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         ",\"numericalSchedule\":\"ImmediateGmres\",\"factorBuilds\":{0},\"krylovSteps\":{1},\"fullProducts\":{2},\"gridSolves\":{3},\"projectionProducts\":{4}",
                         work.FactorBuilds,work.KrylovSteps,work.FullProducts,work.GridSolves,work.ProjectionProducts);

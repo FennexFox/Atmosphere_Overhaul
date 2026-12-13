@@ -17,8 +17,49 @@ internal static class InteriorChecks
         for (int i = 0; i < cells.Length; i++) index[cells[i]] = i;
         Reject(() => new InteriorFactor(roof,cells,index), "interior factor budget");
         Rounding();
+        RuntimeSchedule();
         Console.WriteLine("Interior checks passed");
         return 0;
+    }
+
+    private static void RuntimeSchedule()
+    {
+        var a = Fixture(mixedBeta:true);
+        a.Sweeps = 24;
+        var seed = (float[])a.Pressure.Clone();
+        var edges = (float[])a.X.Clone();
+        var flow = (double[])a.InitialFlow.Clone();
+        var t = new DynamicOperatorEpoch.Topology { AirStamp = 1, DuctPrepareSerial = 1,
+            GrilleComponents = new[] {0,0,0}, GrilleOpen = new[] {true,true,true} };
+        DynamicGuardedSolve.Result Run(DynamicGuardedSolve.Fault fault = DynamicGuardedSolve.Fault.None,
+            bool mutate = false)
+        {
+            try
+            {
+                return DynamicGuardedSolve.RunAffine(a,t,u => {
+                    if (mutate) u.X[9] += .002f;
+                }, (p,f) => Flow(a,p).CopyTo(f,0),fault,interiorMic:true);
+            }
+            finally
+            {
+                Need(a.Pressure.SequenceEqual(seed) && a.InitialFlow.SequenceEqual(flow) && a.X.SequenceEqual(edges),
+                    "detached MIC changed caller");
+            }
+        }
+        foreach (bool mutate in new[] {false,true})
+        {
+            var result = Run(mutate:mutate);
+            Need(result.Windows.Count == 7 && result.FactorBuilds == (mutate ? 7 : 1) &&
+                result.FactorBuilds == result.FinalEpoch && result.Final.Sweeps == 24 &&
+                result.Transitions.Select(u => u.CompletedSweeps).SequenceEqual(new[] {4,8,12,16,20,23}) &&
+                result.Windows.SelectMany(w => w.Solve.Frames).Count() == 24 &&
+                result.Final.InitialFlow.SequenceEqual(Flow(a,result.Final.Pressure)), "MIC schedule");
+        }
+        Reject(() => Run(DynamicGuardedSolve.Fault.AfterUpdate,true),"injected after update");
+        Reject(() => Run(DynamicGuardedSolve.Fault.AfterWindow,true),"injected after window");
+        Reject(() => Run(DynamicGuardedSolve.Fault.BeforeReturn,true),"injected before return");
+        Reject(() => DynamicGuardedSolve.RunAffine(a,t,_ => {},(p,f) => {},immediate:true,interiorMic:true),
+            "interior schedule scope");
     }
 
     private static void Rounding()

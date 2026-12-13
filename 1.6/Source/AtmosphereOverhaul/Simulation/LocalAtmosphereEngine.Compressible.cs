@@ -201,15 +201,16 @@ namespace AtmosphereOverhaul.Simulation
                 : cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40;
             internal bool ImmediateFan => ImmediateStoppedFan || ImmediatePoweredFan;
             internal bool ImmediatePortFloor = false;
-#if AO_B10_GMRES
+#if AO_B10_GMRES || AO_B10_INTERIOR
             internal bool MeasureVentCost;
             internal long SolveStart, SolveTicks, CollectPeakTicks, CollectTotalTicks;
             internal int Gen0Start, Gen0DuringSolve, CollectCalls;
 #endif
-            internal bool MeasureImmediate => R02Rooms>0 || ImmediateFan;
+            internal bool MeasureImmediate => R02Rooms>0 || ImmediateFan || InteriorMic;
             internal long ImmediateSolveEnd;
             internal int StagedCompleted;
             internal bool Immediate;
+            internal bool InteriorMic;
             internal string ImmediateWork;
 #if AO_B10_GMRES
             internal string ImmediateFault;
@@ -224,9 +225,10 @@ namespace AtmosphereOverhaul.Simulation
         {
             var regressionTrace = ActiveRegressionSolveTrace;
             bool immediate=regressionTrace!=null && regressionTrace.Immediate;
-            if(immediate) regressionTrace.ImmediateWork=null;
+            bool interiorMic=regressionTrace!=null && regressionTrace.InteriorMic;
+            if(immediate || interiorMic) regressionTrace.ImmediateWork=null;
             bool stagedNoCoarse=regressionTrace!=null && regressionTrace.StagedNoCoarse;
-#if AO_B10_GMRES
+#if AO_B10_GMRES || AO_B10_INTERIOR
             if (regressionTrace?.MeasureVentCost == true)
             {
                 regressionTrace.Gen0Start = GC.CollectionCount(0);
@@ -293,6 +295,8 @@ namespace AtmosphereOverhaul.Simulation
             B07DispatchStart();
             PreparationNeed(!immediate || (!stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
                 affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"immediate dispatch unavailable");
+            PreparationNeed(!interiorMic || (!immediate && !stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
+                affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"interior mic dispatch unavailable");
             PreparationNeed(!stagedNoCoarse || (regressionTrace.DirectReference && affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"staged no-coarse dispatch unavailable");
             if (affineDispatch!=null && affineDispatch.IndependentPassive)
                 solverPath = affineDispatch.ObserveRegression
@@ -300,8 +304,8 @@ namespace AtmosphereOverhaul.Simulation
                     : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
                         observeRecord: DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
                         // The selected Record observer also gates capture at solves 1, 20 and 40.
-                        captureWindows: !immediate && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
-                        stagedNoCoarse:stagedNoCoarse,immediateTrace:immediate?regressionTrace:null);
+                        captureWindows: !immediate && !interiorMic && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
+                        stagedNoCoarse:stagedNoCoarse,immediateTrace:(immediate || interiorMic)?regressionTrace:null);
             else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
@@ -340,7 +344,7 @@ namespace AtmosphereOverhaul.Simulation
                 regressionTrace.Completed++;
             }
             B07EndTiming(solverPath);
-#if AO_B10_GMRES
+#if AO_B10_GMRES || AO_B10_INTERIOR
             if (regressionTrace?.MeasureVentCost == true)
             {
                 regressionTrace.SolveTicks = System.Diagnostics.Stopwatch.GetTimestamp() - regressionTrace.SolveStart;

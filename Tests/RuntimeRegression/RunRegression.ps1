@@ -47,6 +47,7 @@ param(
     [switch]$B10SelectedAccounting,
     [switch]$B10StagedNoCoarse,
     [switch]$B10ImmediateGmres,
+    [switch]$B10InteriorMic,
     [switch]$B10MatchedR10,
     [switch]$B10R02V1,
     [ValidateSet('None','AfterUpdate','AfterRecord')][string]$B10ImmediateFault = 'None',
@@ -82,6 +83,24 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
+if ($B10InteriorMic) {
+    $interiorMicKeys = @('B10InteriorMic','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
+        'Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
+        'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
+        'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $interiorMicKeys }).Count -or
+        -not $FixtureBase -or $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
+        $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
+        $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
+        $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $B10CycleFault -cne 'OrdinaryDirectFan' -or
+        $FanSchedule -cne '0:0' -or $VentSchedule -cne '0:0,10:1,30:0' -or $DoorSchedule -cne '0:0' -or
+        $GrillePort -cne 'insideA' -or $GrilleSchedule -cne '0:1' -or $DuctSchedule -cne '0:1') {
+        throw 'B10InteriorMic requires the isolated B v4 stopped-fan VentCycle OrdinaryDirectFan replay, without other schedules or probes.'
+    }
+    foreach ($key in @('B04_AFFINE','B04_ARM','B04_FAULT','B04_SOURCE_ENVELOPE','B04_FIXED_OMEGA','B04_ENVELOPE_DIAG','B04_CONTROL_ROWS','B05_CONTROL_ROWS')) {
+        if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited InteriorMic request: $key" }
+    }
+}
 if ($B10MatchedR10) {
     $matchedKeys = @('B10MatchedR10','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
         'Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres',
@@ -236,6 +255,9 @@ if ($BaseRun -or $FixtureBase) {
 }
 if ($B10MatchedR10 -and $descriptor -cne 'ao.fixture-base.v1,C,12,12,9,1,71,5,1,0,250,250,66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D') {
     throw 'B10MatchedR10 requires the pinned C v1 comparison fixture.'
+}
+if ($B10InteriorMic -and $descriptor -cne 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD') {
+    throw 'B10InteriorMic requires the pinned B v4 VentCycle fixture.'
 }
 if ($RoomWidth -lt 3 -or $RoomWidth -gt 30 -or $RoomHeight -lt 3 -or $RoomHeight -gt 30 -or $CorridorLength -lt 1 -or $CorridorLength -gt 30 -or $CorridorWidth -lt 1 -or $CorridorWidth -gt ($RoomHeight - 2)) { throw 'Invalid fixture dimensions.' }
 if ($B06Projection -and ($PrepareFixture -or $Fixture -ne 'C' -or $Solver -ne 'RhsOnly' -or $Scenario -ne 'Default' -or $Profile -ne 'Off' -or $Warmup -ne 0 -or $Measure -ne 1 -or $Repeat -ne 1 -or $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or $DuctPressurePa -ne 1 -or $LobePressureDifferencePa -ne 1600 -or $FanSchedule -ne '0:0' -or $VentSchedule -ne '0:0' -or $DoorSchedule -ne '0:0' -or $GrilleSchedule -ne '0:1' -or $DuctSchedule -ne '0:1' -or $GrillePort -ne 'insideA' -or $fields[12] -ne '66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D' -or $B03bLive -or $B03bCandidate -or $B03bCandidateCoarse -or $B03bObserve -or $B03bTransport -or $B03bWeightedJacobi -or $B03bCandidateFault -ne 'None' -or $B05Affine -or $B05JetFault -ne 'None' -or $GuardedPortBlock -or $GuardedPortFault -ne 'None' -or $MatrixTrace -or $FrozenPressure -or $FrozenCoupled -or $FrozenPostSmooth -or $FrozenTerminalProjection -or $AtmosphericCorrection -or $VentTransition -or $MultiAggregate -or $TemporalProbe -or $E4Timing -or $CBaseSweep -or $NativeProbe -ne 'None' -or $PSBoundParameters.ContainsKey('JacobiSweeps') -or $PSBoundParameters.ContainsKey('StiffnessDivisor'))) { throw 'B06Projection requires one isolated passive C RhsOnly low-pressure projection, no other probes.' }
@@ -477,6 +499,7 @@ try {
         if ($B10ImmediateFault -ne 'None') { $launch['b10ImmediateFault'] = $B10ImmediateFault }
         if ($B10ImmediateGmres) { $launch['b10Schedule'] = 'ImmediateGmres' }
         if ($B10StagedNoCoarse) { $launch['b10Schedule'] = 'DetachedNoCoarse192Then100' }
+        if ($B10InteriorMic) { $launch['b10Schedule'] = 'InteriorMic' }
         if ($CBaseSweep) { $launch['cBaseSweep'] = $true }
         if ($B05Affine) { $launch['b05Affine'] = $true; if ($Scenario -eq 'R12Jet') { $launch['b05Jet'] = $true }; if ($Scenario -eq 'R11Open') { $launch['b05OpenBlock'] = $true }; if ($Scenario -eq 'R12Zero') { $launch['b05Zero'] = $true }; if ($Scenario -in @('R12Inlet','R12Outlet')) { $launch['b05Positive'] = $true } }
         if ($B05Affine -and $Scenario -eq 'R10') { $launch['b06R10Affine'] = $true; $launch['b06R10Aggregate'] = $true }
@@ -529,7 +552,7 @@ try {
         $vals['B10_MATCHED_R10'] = $(if ($B10MatchedR10) { '1' } else { '' })
         $vals['B10_COMPLETED_MIST'] = $(if ($CompletedMist) { '1' } else { '' })
         $vals['B10_SPEED'] = [string]$SpeedProbe
-        $vals['B10_SCHEDULE'] = $(if ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
+        $vals['B10_SCHEDULE'] = $(if ($B10InteriorMic) { 'InteriorMic' } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
         $vals['B09_TRACER'] = $(if ($B09TracerControl) { '1' } else { '0' })
         $vals['B09_TRACER_REPEAT'] = $(if ($B09TracerRepeat) { '1' } else { '0' })
         $vals['B07B_ACCOUNTING'] = $(if ($B07bAccounting) { 'SelectedV1' } elseif ($B10SelectedAccounting) { 'SelectedOrdinaryV1' } else { 'Off' })
@@ -665,9 +688,44 @@ try {
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }
+                    if ($B10InteriorMic) {
+                        if ($run.b10Schedule -cne 'InteriorMic' -or $run.pressureIterations -ne 24 -or
+                            ($run.pressureIterations -isnot [int] -and $run.pressureIterations -isnot [long]) -or
+                            $run.jacobiConfigured -isnot [bool] -or $run.jacobiConfigured) {
+                            throw 'Missing InteriorMic run identity.'
+                        }
+                        $interiorMicCounters = @{sweeps=@(24,24); windows=@(7,7); callbacks=@(6,6); coarseCorrections=@(0,0);
+                            factorBuilds=@(1,7); micSteps=@(0,1536); micCapped=@(0,24);
+                            micRows=@(1, ([int]$fields[10] * [int]$fields[11]))}
+                    } elseif ($run.b10Schedule -eq 'InteriorMic') {
+                        throw 'Unexpected InteriorMic run identity.'
+                    }
                     for ($i=0; $i -lt $Measure; $i++) {
-                        if ($B10ImmediateGmres -and $dispatch.samples[$i].numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
-                        if ($dispatch.samples[$i].cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $dispatch.samples[$i].path -notin @('Sor','PackedSor') } else { $dispatch.samples[$i].path -ne 'CoupledRhsSor' }) -or $dispatch.samples[$i].sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
+                        $sample = $dispatch.samples[$i]
+                        if ($B10ImmediateGmres -and $sample.numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
+                        if ($sample.cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $sample.path -notin @('Sor','PackedSor') } else { $sample.path -ne 'CoupledRhsSor' }) -or $sample.sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
+                        if ($B10InteriorMic) {
+                            if ($sample.numericalSchedule -cne 'InteriorMic' -or $sample.generation -ne ($i+1) -or
+                                ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
+                                @($sample.components).Count -ne 4 -or
+                                @($sample.components | Where-Object { ($_ -isnot [int] -and $_ -isnot [long]) -or $_ -ne 0 }).Count) {
+                                throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
+                            }
+                            foreach ($counter in $interiorMicCounters.Keys) {
+                                $value = $sample.$counter
+                                $lower, $upper = $interiorMicCounters[$counter]
+                                if (($value -isnot [int] -and $value -isnot [long]) -or $value -lt $lower -or $value -gt $upper) {
+                                    throw "InteriorMic cycle $($i+1) invalid $counter receipt."
+                                }
+                            }
+                            $solveMs = $sample.solveMs
+                            if (($solveMs -isnot [double] -and $solveMs -isnot [decimal] -and $solveMs -isnot [int] -and $solveMs -isnot [long]) -or
+                                [double]::IsNaN($solveMs) -or [double]::IsInfinity($solveMs) -or $solveMs -lt 0) {
+                                throw "InteriorMic cycle $($i+1) invalid solveMs receipt."
+                            }
+                        } elseif ($sample.numericalSchedule -eq 'InteriorMic') {
+                            throw 'Unexpected InteriorMic sample.'
+                        }
                     }
                     Write-Host "Direct selection: $Measure synchronized solves; no B05 evidence session."
                 } elseif ($B09R01HighSeedDetached) {

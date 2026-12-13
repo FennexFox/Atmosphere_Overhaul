@@ -161,11 +161,3 @@ internal sealed class InteriorFactor
                 vector[column] -= lower[j] * vector[rows[j]];
     }
 }
-
-namespace AtmosphereOverhaul.Simulation
-{
-    internal static partial class GuardedPortBlock
-    {
-        internal static float InteriorDiagonal(Input a, int cell) => Diag(a, cell);
-    }
-}
