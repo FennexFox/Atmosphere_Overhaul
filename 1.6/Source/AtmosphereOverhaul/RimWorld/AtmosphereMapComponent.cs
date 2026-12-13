@@ -3233,8 +3233,19 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void ApplyWaterMistPawnEffects()
         {
+#if AO_B10_GMRES
+            var probe = regressionRun?.LegacyTrace;
+            long start = probe != null && probe.SpeedStart != 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+#endif
             lock (engineLock)
             {
+#if AO_B10_GMRES
+                if (start != 0)
+                {
+                    regressionRun.MistWaitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+                    regressionRun.MistCalls++;
+                }
+#endif
                 EnsureEngine();
                 float[] mist = engine.MistSnapshot;
                 if (mist == null || mist.Length == 0)

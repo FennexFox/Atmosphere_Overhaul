@@ -834,6 +834,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal ExperimentalDuctSolverMode Solver;
             internal LocalAtmosphereProfileMode Profile;
             internal int ObservedSteps, ArmTick, StartTick = -1;
+#if AO_B10_GMRES
+            internal long MistWaitTicks;
+            internal int MistCalls;
+#endif
             internal int ProfileGeneration = -1;
             internal object DiagnosticIdentity;
             internal LocalAtmosphereEngine.RegressionSolveTrace LegacyTrace;
@@ -1167,7 +1171,11 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     double wallMs = (System.Diagnostics.Stopwatch.GetTimestamp() - trace.SpeedStart) * 1000d / System.Diagnostics.Stopwatch.Frequency;
                     sample = sample.Substring(0, sample.Length-1) + string.Format(CultureInfo.InvariantCulture,
-                        ",\"speed\":\"{0}\",\"wallMs\":{1:R}}}", Find.TickManager.CurTimeSpeed, wallMs);
+                        ",\"speed\":\"{0}\",\"wallMs\":{1:R},\"mistCalls\":{2},\"mistWaitMs\":{3:R}}}",
+                        Find.TickManager.CurTimeSpeed, wallMs, r.MistCalls,
+                        r.MistWaitTicks * 1000d / System.Diagnostics.Stopwatch.Frequency);
+                    r.MistWaitTicks = 0;
+                    r.MistCalls = 0;
                 }
             }
 #endif

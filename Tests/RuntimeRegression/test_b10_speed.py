@@ -1,9 +1,20 @@
 import unittest
 
-from inspect_b10_speed import compare, rates
+from inspect_b10_speed import compare, mist_wait, rates
 
 
 class SpeedTest(unittest.TestCase):
+    def test_wait_time_is_a_subset_of_elapsed_wall_time(self):
+        self.assertIsNone(mist_wait([{"wallMs": 10}]))
+        first = {"wallMs": 10, "mistWaitMs": 0, "mistCalls": 0}
+        second = {"wallMs": 30, "mistWaitMs": 12, "mistCalls": 1}
+        report = mist_wait([first, second])
+        self.assertEqual(report["fractionOfWall"], .4)
+        self.assertEqual(report["calls"], 1)
+        for bad in ({"wallMs": 30}, dict(second, mistCalls=0), dict(second, mistWaitMs=21)):
+            with self.assertRaises(ValueError):
+                mist_wait([first, bad])
+
     def test_startup_and_steady_rates_use_different_windows(self):
         result = rates([16, 22, 28], [500, 600, 700], 6)
         self.assertAlmostEqual(result["observedTps"], 22 / .7)

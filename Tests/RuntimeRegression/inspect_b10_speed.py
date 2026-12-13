@@ -48,6 +48,28 @@ def rates(sync_ticks, walls, start_tick):
     }
 
 
+def mist_wait(samples):
+    # Record 199 predates the timer. Do not interpret absent data as zero wait.
+    if not any("mistCalls" in s or "mistWaitMs" in s for s in samples):
+        return None
+    waits = []
+    calls = 0
+    previous = 0
+    for sample in samples:
+        n, ms = sample.get("mistCalls"), sample.get("mistWaitMs")
+        wall = sample["wallMs"]
+        need(type(n) is int and n >= 0 and type(ms) in (int, float)
+             and 0 <= ms <= wall - previous + 1e-6 and (n or ms == 0),
+             "invalid mist lock timing")
+        if n:
+            waits.append(ms)
+            calls += n
+        previous = wall
+    return {"calls": calls, "intervalsWithCalls": len(waits),
+            "waitMsPerIntervalWithCalls": distribution(waits) if waits else None,
+            "totalMs": sum(waits), "fractionOfWall": sum(waits) / previous}
+
+
 def observations(result, ticks):
     tables = {name: rows(result / f"{name}.csv")
               for name in ("trajectory", "flows", "vent", "fan", "topology")}
@@ -163,6 +185,7 @@ def load_arm(root):
         "root": str(root),
         "cycles": CYCLES,
         "rates": rates(clocks[1:], walls, run["startTick"]),
+        "mistLock": mist_wait(trace["samples"]),
         "firstSyncElapsedTick": ticks[1],
         "sealedSnapshots": {
             str(t): {"completed": i, "ageTicks": t - ticks[i], "state": states[i]}
@@ -271,6 +294,8 @@ def inspect(roots):
             raise ValueError(f"{root}: {exc}") from exc
     keys = [(solver, speed) for solver in SOLVERS for speed in SPEEDS]
     need(set(keys) == set(evidence), f"missing speed arms: {set(keys) - set(evidence)}")
+    need(len({arm["mistLock"] is None for arm, _ in evidence.values()}) == 1,
+         "mixed mist timing coverage")
     pairs = [((solver, "Normal"), (solver, speed)) for solver in SOLVERS for speed in SPEEDS[1:]]
     pairs += [(("Legacy", speed), ("Immediate", speed)) for speed in SPEEDS]
     comparisons = []

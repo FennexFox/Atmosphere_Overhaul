@@ -81,6 +81,9 @@ internal sealed partial class GridOnlyGmres
 
     private readonly DynamicOperatorEpoch epoch;
     private readonly int[] cells;
+    // Inclusive start, exclusive end pairs retain the exact row-major reduction
+    // order while removing an indirect index load from each Krylov vector pass.
+    private readonly int[] runs;
     private readonly double[] diagonal, pivot, left, down;
     private readonly DynamicOperatorEpoch.Lease lease;
     private readonly Scratch reusableScratch;
@@ -104,6 +107,14 @@ internal sealed partial class GridOnlyGmres
         this.reusableScratch = reusableScratch;
         cells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
         Need(cells.Length > 0, "empty active grid");
+        var bounds = new List<int>();
+        for (int i = 0; i < cells.Length;)
+        {
+            bounds.Add(cells[i++]);
+            while (i < cells.Length && cells[i] == cells[i - 1] + 1) i++;
+            bounds.Add(cells[i - 1] + 1);
+        }
+        runs = bounds.ToArray();
         diagonal = new double[n];
         pivot = new double[n];
         left = new double[n];
@@ -155,7 +166,8 @@ internal sealed partial class GridOnlyGmres
     // Every block recomputes the true residual from the rounded float pressure,
     // then applies pressure and affine-flow guards before continuing.
     internal Correction Correct(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
-        int budget, int restart = 12, GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
+        int budget, int restart = 12, GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,
+        bool retainSnapshot = true)
     {
         epoch.RequireCurrent(lease, input, topology);
         Need(budget > 0 && budget <= 36 && restart > 0 && restart <= (symmetricResponse == null ? 12 : 36), "Krylov budget/restart bounds");
@@ -191,7 +203,7 @@ internal sealed partial class GridOnlyGmres
         if (symmetricResponse != null)
         {
             flow = CorrectPcg(input, budget, restart, scratch, flow, result);
-            return Publish(input, topology, scratch, flow, result);
+            return Publish(input, topology, scratch, flow, result, retainSnapshot);
         }
 
 #endif
@@ -248,9 +260,10 @@ internal sealed partial class GridOnlyGmres
                 bool breakdown = nextNorm == 0d;
                 if (!breakdown)
                 {
-                    foreach (int c in cells) work[c] /= nextNorm;
                     var next = scratch.Basis(j + 1);
-                    Array.Copy(work, next, n);
+                    // Scratch may span epochs. Write inactive entries too, just
+                    // as the previous normalized vector copy did.
+                    for (int c = 0; c < n; c++) next[c] = work[c] / nextNorm;
                 }
 
                 for (int i = 0; i < j; i++)
@@ -287,7 +300,7 @@ internal sealed partial class GridOnlyGmres
             flow = StoreCheckpoint(input, scratch, steps, result);
         }
 
-        return Publish(input, topology, scratch, flow, result);
+        return Publish(input, topology, scratch, flow, result, retainSnapshot);
     }
 
     private double[] StoreCheckpoint(GuardedPortBlock.Input input, Scratch scratch, int steps, Correction result)
@@ -308,15 +321,20 @@ internal sealed partial class GridOnlyGmres
     }
 
     private Correction Publish(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
-        Scratch scratch, double[] flow, Correction result)
+        Scratch scratch, double[] flow, Correction result, bool retainSnapshot)
     {
         epoch.RequireCurrent(lease, input, topology);
         float[] stored = scratch.Stored;
         GuardCheckpoint(input, stored, flow);
         input.Pressure = reusableScratch == null ? stored : (float[])stored.Clone();
         input.InitialFlow = flow;
-        result.Pressure = (float[])stored.Clone();
-        result.Flow = (double[])flow.Clone();
+        // Immediate consumes the detached input directly. Standalone callers
+        // can retain independent snapshots across subsequent scratch reuse.
+        if (retainSnapshot)
+        {
+            result.Pressure = (float[])stored.Clone();
+            result.Flow = (double[])flow.Clone();
+        }
         return result;
     }
 
@@ -508,13 +526,12 @@ internal sealed partial class GridOnlyGmres
             result.ProjectionProducts++;
             foreach (int c in coarse.Rows) v[c] -= coarse.Product[c];
         }
-        foreach (int c in cells)
-            v[c] = (v[c] - left[c] * v[c - 1] - down[c] * v[c - width]) / pivot[c];
-        for (int row = cells.Length - 1; row >= 0; row--)
-        {
-            int c = cells[row];
-            v[c] = (v[c] - left[c + 1] * v[c + 1] - down[c + width] * v[c + width]) / pivot[c];
-        }
+        for (int i = 0; i < runs.Length; i += 2)
+            for (int c = runs[i], end = runs[i + 1]; c < end; c++)
+                v[c] = (v[c] - left[c] * v[c - 1] - down[c] * v[c - width]) / pivot[c];
+        for (int i = runs.Length - 2; i >= 0; i -= 2)
+            for (int c = runs[i + 1] - 1, start = runs[i]; c >= start; c--)
+                v[c] = (v[c] - left[c + 1] * v[c + 1] - down[c + width] * v[c + width]) / pivot[c];
         if (coarse != null)
         {
             ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);
@@ -528,13 +545,15 @@ internal sealed partial class GridOnlyGmres
     private double Dot(double[] x, double[] y)
     {
         double sum = 0d;
-        foreach (int c in cells) sum += x[c] * y[c];
+        for (int i = 0; i < runs.Length; i += 2)
+            for (int c = runs[i], end = runs[i + 1]; c < end; c++) sum += x[c] * y[c];
         return sum;
     }
     private double Norm(double[] x) => Math.Sqrt(Dot(x, x));
     private void Axpy(double[] y, double alpha, double[] x)
     {
-        foreach (int c in cells) y[c] += alpha * x[c];
+        for (int i = 0; i < runs.Length; i += 2)
+            for (int c = runs[i], end = runs[i + 1]; c < end; c++) y[c] += alpha * x[c];
     }
 
     private double[] EvaluateFlow(GuardedPortBlock.Input a, float[] pressure)
