@@ -43,16 +43,26 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private bool BoundedOpenReplay
+        private bool BoundedMatchedReplay => fixtureScenario == "R10" && autoFixture?.Name == "C"
+            && autoFixture.DuctPressurePa == 200 && autoFixture.LobePressureDifferencePa == 200
+            && B07bRequest("B10_MATCHED_R10") == "1" && B07bRequest("B10_FRAME_CLOCK") == ""
+            && B07bRequest("B10_PAUSE") == "" && B07bRequest("B10_SAVE") == ""
+            && B07bRequest("BASE_SHA256").Equals(
+                "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
+            && BoundedAccountingRequest;
+
+        private bool BoundedOpenReplay => FixtureNoCoarse && B07bRequest("B10_MATCHED_R10") == "" && BoundedAccountingRequest;
+
+        private bool BoundedAccountingRequest
         {
             get
             {
 #if AO_B10_BOUNDED
-                return FixtureNoCoarse && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
+                return B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
                     && B07bRequest("B06_PROJECTION") == "" && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect"
                     && B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1" && B07bRequest("B10_IMMEDIATE_FAULT") == ""
                     && B07bRequest("B10_SPEED") == "" && B07bRequest("B10_PORT_FLOOR") == ""
-                    && B07bRequest("B10_COMPLETED_MIST") == "" && B07bRequest("B10_MATCHED_R10") == ""
+                    && B07bRequest("B10_COMPLETED_MIST") == ""
                     && B07bRequest("B10_MIC_INTERVAL") == "" && B07bRequest("B10_MIC_TIMING") == ""
                     && B07bRequest("B10_DELIVERY") == "";
 #else
@@ -292,7 +302,12 @@ namespace AtmosphereOverhaul.RimWorld
                         || (B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1"
                             && (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside")));
 #endif
-                if (!BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
+                if (BoundedMatchedReplay && (!preparedReplay || !replay || !b10Direct ||
+                    solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off ||
+                    warmup != 0 || measure != 40 || regressionJacobiSweeps != 0 || stiffnessDivisor != 1 ||
+                    B07bRequest("MATRIX_TRACE") != "0" || B07bRequest("B07B_PACING") != "Off"))
+                    throw new InvalidOperationException("Invalid nominal bounded R10 replay.");
+                if (!BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != (CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200

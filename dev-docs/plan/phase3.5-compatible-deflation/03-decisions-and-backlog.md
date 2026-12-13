@@ -102,6 +102,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [257](phase-b-dynamic-topology/257-b10-paused-collection.md) tests producer-free collection of one already launched step while paused. No clock or save adoption.
 
+[258](phase-b-dynamic-topology/258-b10-bounded-r10.md) checks the bounded solver on matched nominal R10. No floor or new high-pressure admission.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

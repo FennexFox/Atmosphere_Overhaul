@@ -52,6 +52,7 @@ param(
     [switch]$B10BoundedVent,
     [switch]$B10BoundedPowered,
     [switch]$B10BoundedOpen,
+    [switch]$B10BoundedR10,
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
     [switch]$B10DeliveryRelease,
@@ -104,7 +105,8 @@ $pinnedBv4Descriptor = 'ao.fixture-base.v4,B,12,12,9,1,89,4,1,0,250,250,989309E0
 $pinnedCoastDescriptor = 'ao.fixture-base.v5,BIndependent,12,12,9,1,66,4,1,0,250,250,40DD11459A9A81966D7E90536EFF1A004F70EA6559FC825F82BF5FEBF92A8FA9'
 $independentRawSha256 = '64593F67E697313CA1C281925166FC300AF80C8E573441A536AE61647F4B2A18'
 $interiorVent = $B10InteriorMic -or $B10BoundedVent
-$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedOpen -or $B10BoundedCoast
+$boundedPassive = $B10BoundedOpen -or $B10BoundedR10
+$boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $boundedPassive -or $B10BoundedCoast
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
@@ -197,15 +199,19 @@ if ($interiorVent) {
         if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited InteriorMic request: $key" }
     }
 }
+if ($B10BoundedR10 -and -not $B10MatchedR10) { throw 'B10BoundedR10 requires B10MatchedR10.' }
 if ($B10MatchedR10) {
+    $matchedSelector = if ($B10BoundedR10) { 'B10BoundedR10' } else { 'B10ImmediateGmres' }
+    $matchedSeeds = if ($B10BoundedR10) { 200 } else { @(200,4000) }
     $matchedKeys = @('B10MatchedR10','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure',
-        'Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres',
+        'Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault',$matchedSelector,
         'B10SelectedAccounting','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $matchedKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'C' -or $Scenario -cne 'R10' -or $Solver -cne 'RhsOnly' -or
         $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
-        $DuctPressurePa -notin @(200,4000) -or $LobePressureDifferencePa -ne 200 -or
-        $B10CycleFault -cne 'OrdinaryDirect' -or -not $B10ImmediateGmres -or -not $B10SelectedAccounting) {
+        $DuctPressurePa -notin $matchedSeeds -or $LobePressureDifferencePa -ne 200 -or
+        $B10CycleFault -cne 'OrdinaryDirect' -or -not ($B10ImmediateGmres -or $B10BoundedR10) -or -not $B10SelectedAccounting) {
+        if ($B10BoundedR10) { throw 'B10BoundedR10 requires the isolated C v1 matched R10 replay at 200/200 Pa with selected ordinary accounting.' }
         throw 'B10MatchedR10 requires the isolated C v1 R10 Immediate comparison with selected ordinary accounting.'
     }
 }
@@ -221,8 +227,11 @@ if ($B10BoundedOpen) {
         $B10CycleFault -cne 'OrdinaryDirect' -or -not $B10SelectedAccounting) {
         throw 'B10BoundedOpen requires the isolated C v1 R10OpenPassive OrdinaryDirect selected accounting replay at 20/20 or 200/200 Pa.'
     }
+}
+if ($boundedPassive) {
+    $arm = if ($B10BoundedR10) { 'bounded matched R10' } else { 'bounded open' }
     foreach ($key in @('B04_AFFINE','B04_ARM','B04_FAULT','B04_SOURCE_ENVELOPE','B04_FIXED_OMEGA','B04_ENVELOPE_DIAG','B04_CONTROL_ROWS','B05_CONTROL_ROWS')) {
-        if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited bounded open request: $key" }
+        if ([Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $key,'Process')) { throw "Conflicting inherited $arm request: $key" }
     }
 }
 $immediateProjection = $B06Projection -and $B10ImmediateGmres
@@ -1019,9 +1028,9 @@ try {
                     $expectedSweeps = if ($B10ImmediateGmres) { 7 } else { 24 }
                     if ($B10ImmediateGmres -and $run.b10Schedule -cne 'ImmediateGmres') { throw 'Missing immediate run identity.' }
                     if ($B10MatchedR10 -and ($run.b10MatchedR10 -isnot [bool] -or -not $run.b10MatchedR10)) { throw 'Missing matched R10 run identity.' }
-                    if ($B10BoundedOpen -and ($run.b07bAccounting -cne 'SelectedOrdinaryV1' -or $run.b07bPacing -or
+                    if ($boundedPassive -and ($run.b07bAccounting -cne 'SelectedOrdinaryV1' -or $run.b07bPacing -or
                         -not (Test-Path -LiteralPath (Join-Path $root 'result\b10-accounting-cycles.csv') -PathType Leaf))) {
-                        throw 'Missing bounded open ordinary accounting receipt.'
+                        throw 'Missing bounded passive ordinary accounting receipt.'
                     }
                     if ($interiorReplay) {
                         if (([bool]$run.b10MicIntervalGate) -ne [bool]$B10MicIntervalGate) { throw 'Unexpected MIC interval mode.' }
@@ -1051,14 +1060,15 @@ try {
                         if ($B10ImmediateGmres -and $sample.numericalSchedule -cne 'ImmediateGmres') { throw 'Missing immediate sample.' }
                         if ($sample.cycle -ne ($i+1) -or $(if ($Scenario -eq 'R09') { $sample.path -notin @('Sor','PackedSor') } else { $sample.path -ne 'CoupledRhsSor' }) -or $sample.sweeps -ne $expectedSweeps) { throw 'Direct affine dispatch mismatch.' }
                         if ($interiorReplay) {
-                            $expectedComponents = if ($B10BoundedOpen) { '0,0' }
+                            $expectedComponents = if ($boundedPassive) { '0,0' }
                                 elseif ($b10ImmediateBv4FanDuctRequest -and $i -ge 10 -and $i -lt 30) { '0,0,1,1' }
                                 else { '0,0,0,0' }
                             if ($sample.numericalSchedule -cne $interiorSchedule -or $sample.generation -ne ($i+1) -or
                                 ($sample.generation -isnot [int] -and $sample.generation -isnot [long]) -or
                                 @($sample.components | Where-Object { $_ -isnot [int] -and $_ -isnot [long] }).Count -or
                                 ($sample.components -join ',') -cne $expectedComponents -or
-                                (($B10BoundedOpen -or $B10BoundedCoast) -and $sample.seedPolicy -cne 'WorkingOnly')) {
+                                (($boundedPassive -or $B10BoundedCoast) -and $sample.seedPolicy -cne 'WorkingOnly') -or
+                                ($B10BoundedR10 -and $null -ne $sample.PSObject.Properties['portFloorMask'])) {
                                 throw "InteriorMic cycle $($i+1) schedule or duct preparation mismatch."
                             }
                             foreach ($counter in $interiorMicCounters.Keys) {

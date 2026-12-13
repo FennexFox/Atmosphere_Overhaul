@@ -384,7 +384,9 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(immediateTrace?.InteriorMic!=true ||
                     ((powered.Active ? bounded && immediateTrace.ImmediatePoweredFan && !powered.RampCycle.HasValue
                         : dispatch.FanCandidate ? immediateTrace.ImmediateStoppedFan
-                        : bounded && !immediateTrace.ImmediateFan && passiveNoDuctBasis && groups==null &&
+                        : bounded && !immediateTrace.ImmediateFan &&
+                          (immediateTrace.ImmediateNominalR10 ? basis!=null && basis.Groups.Length==1 && groups!=null
+                              : passiveNoDuctBasis && groups==null) &&
                           net.Grilles.Length==2 && dispatch.ScratchLimitQ==20d && dispatch.RecordLimitQ==6d)
                      && !immediateTrace.ImmediatePortFloor &&
                      immediateTrace.ImmediateFault==null && (net.ComponentCount==1 ||

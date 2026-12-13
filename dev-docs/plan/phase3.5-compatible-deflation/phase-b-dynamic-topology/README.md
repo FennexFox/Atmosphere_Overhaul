@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can strict bounded R10 pass the prior nominal rejection? | [258](258-b10-bounded-r10.md) | Matched 200 Pa C v1, closed support and unrelated rooms. |
 | Can a live map worker publish while paused? | [257](257-b10-paused-collection.md) | Single-map collection, drain, recheck and resumption. |
 | Can the bounded worker follow Fast or Superfast? | [256](256-b10-accelerated-vent.md) | Legacy, ordinary and conditional veto on B v4. |
 | Can a real paused save retain an unpaid receiver? | [255](255-b10-paused-delivery.md) | R07Bridge and fresh explicit reload, no subsequent simulation. |

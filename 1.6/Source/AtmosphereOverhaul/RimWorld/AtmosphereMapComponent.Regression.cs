@@ -533,10 +533,11 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_PORT")=="insideA" &&
                 B07bRequest("GRILLE_SCHEDULE")=="0:1" && B07bRequest("DUCT_SCHEDULE")=="0:1";
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
-            B07bNeed(!interiorMic || boundedOpen || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
+            bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
+            B07bNeed(!interiorMic || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
             string matchedRequest = B07bRequest("B10_MATCHED_R10");
             bool matched = matchedRequest == "1";
-            B07bNeed(matchedRequest == "" || (matched && immediate && immediateFault == "" && ordinaryAccounting
+            B07bNeed(matchedRequest == "" || (matched && (immediate || boundedMatched) && immediateFault == "" && ordinaryAccounting
                 && request == "Off" && cycleFault == "OrdinaryDirect" && fixtureScenario == "R10"
                 && autoFixture != null && autoFixture.Name == "C" && autoFixture.LobePressureDifferencePa == 200
                 && (autoFixture.DuctPressurePa == 200 || autoFixture.DuctPressurePa == 4000)
@@ -546,7 +547,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool immediateAccounting=immediate && (directNoCoarseLow || openNominal || directR01 || matched) && immediateFault=="";
             B07bNeed(stagedRequest=="" || stagedRequest=="Off" || (request=="Off" &&
                 (((stagedNoCoarse || immediate) && directNoCoarseLow && (!ordinaryAccounting || immediateAccounting))
-                || boundedOpen || openNominal || directR02 || poweredFan || immediateVent || boundedSplit || immediateSplit || interiorMicVent || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
+                || boundedOpen || boundedMatched || openNominal || directR02 || poweredFan || immediateVent || boundedSplit || immediateSplit || interiorMicVent || ((directR01 || matched) && immediateAccounting && ordinaryAccounting))), "unsupported B10 schedule or accounting");
             B07bNeed(!ordinaryAccounting || (cycleFault=="OrdinaryDirect"
                 && ((fixtureScenario=="R10" && autoFixture.DuctPressurePa==200) || immediateAccounting || boundedOpen)
                 && autoFixture.Name=="C" && !tracer && !b05.IsAffine
@@ -1357,7 +1358,7 @@ namespace AtmosphereOverhaul.RimWorld
                         MicTimingOnly=r.MicTimingOnly
                     };
 #if AO_B10_GMRES || AO_B10_INTERIOR
-                    r.LegacyTrace.MeasureVentCost = (r.InteriorMic && FixtureNoCoarse) || autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
+                    r.LegacyTrace.MeasureVentCost = (r.InteriorMic && (FixtureNoCoarse || r.MatchedR10)) || autoFixture != null && (autoFixture.Name == "B" || (autoFixture.IndependentLayout && r.InteriorMic)) &&
                         autoFixture.Partitioned && (r.Window.MeasureTarget == 40 || r.Coast) &&
                         (r.Immediate || r.InteriorMic || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
                         ((r.InteriorMic && B10BathroomWitness) || (B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0"));
