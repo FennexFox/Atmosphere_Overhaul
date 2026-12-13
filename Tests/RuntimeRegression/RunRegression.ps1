@@ -447,7 +447,7 @@ try {
         if ($B09R01HighSeedTracer) { $launch['b09R01HighSeedTracer'] = $true }
         if ($B06AggregateOverflow) { $launch['b06AggregateOverflow'] = $true }
         if ($B06Projection) { $launch['b06Projection'] = $true }
-        if ($immediateProjection) {
+        if (-not $PrepareFixture) {
             $launch['ductPressurePa'] = $DuctPressurePa
             $launch['lobePressureDifferencePa'] = $LobePressureDifferencePa
         }

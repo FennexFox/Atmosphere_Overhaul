@@ -1081,6 +1081,10 @@ namespace AtmosphereOverhaul.RimWorld
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
                     };
 #if AO_B10_GMRES
+                    r.LegacyTrace.MeasureVentCost = autoFixture != null && autoFixture.Name == "B" &&
+                        autoFixture.Partitioned && r.Window.MeasureTarget == 40 &&
+                        (r.Immediate || r.Solver == ExperimentalDuctSolverMode.Legacy) &&
+                        B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" && B07bRequest("FAN_SCHEDULE") == "0:0";
                     if(r.Immediate && b10OrdinaryFault!="None") r.LegacyTrace.ImmediateFault=b10OrdinaryFault;
 #endif
                     r.Engine.ActiveRegressionSolveTrace = r.LegacyTrace;
@@ -1145,6 +1149,17 @@ namespace AtmosphereOverhaul.RimWorld
                 if(trace.ImmediateWork==null) throw new InvalidOperationException("Missing immediate receipt.");
                 sample=sample.Substring(0,sample.Length-1)+trace.ImmediateWork+"}";
             }
+#if AO_B10_GMRES
+            if (trace.MeasureVentCost)
+            {
+                sample = sample.Substring(0, sample.Length-1) + string.Format(CultureInfo.InvariantCulture,
+                    ",\"cost\":{{\"frequency\":{0},\"solve\":{1},\"gen0\":{2},\"collectCalls\":{3},\"collectTotal\":{4},\"collectPeak\":{5}}}}}",
+                    System.Diagnostics.Stopwatch.Frequency, trace.SolveTicks, trace.Gen0DuringSolve,
+                    trace.CollectCalls, trace.CollectTotalTicks, trace.CollectPeakTicks);
+                trace.CollectTotalTicks = trace.CollectPeakTicks = trace.SolveTicks = 0;
+                trace.CollectCalls = 0;
+            }
+#endif
             r.LegacySamples.Add(sample);
         }
 

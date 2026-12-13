@@ -663,6 +663,12 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void CollectFinishedTasks()
         {
+#if AO_B10_GMRES
+            // Includes all task collection and drain work. This is not a blocking wait timer.
+            var cost = regressionRun?.LegacyTrace;
+            bool measure = cost?.MeasureVentCost == true;
+            long started = measure ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+#endif
             if (OrdinaryScheduler) RequireOrdinaryWorkersHealthy();
             // Ordinary duct queues belong to successful local collection, not
             // independent scheduled-gas/air-mover collection (even if local is busy).
@@ -670,6 +676,15 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.TickWorkers(engine);
             CompleteFinishedPatchSimulation();
             CompleteFinishedSimulation();
+#if AO_B10_GMRES
+            if (measure)
+            {
+                long span = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                cost.CollectCalls++;
+                cost.CollectTotalTicks += span;
+                cost.CollectPeakTicks = Math.Max(cost.CollectPeakTicks, span);
+            }
+#endif
         }
 
         public override void MapComponentUpdate()

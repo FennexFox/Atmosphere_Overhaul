@@ -195,6 +195,11 @@ namespace AtmosphereOverhaul.Simulation
             internal bool DirectReference, StagedNoCoarse;
             internal int R02Rooms;
             internal bool ImmediateStoppedFan;
+#if AO_B10_GMRES
+            internal bool MeasureVentCost;
+            internal long SolveStart, SolveTicks, CollectPeakTicks, CollectTotalTicks;
+            internal int Gen0Start, Gen0DuringSolve, CollectCalls;
+#endif
             internal bool MeasureImmediate => R02Rooms>0 || ImmediateStoppedFan;
             internal long ImmediateSolveEnd;
             internal int StagedCompleted;
@@ -215,6 +220,13 @@ namespace AtmosphereOverhaul.Simulation
             bool immediate=regressionTrace!=null && regressionTrace.Immediate;
             if(immediate) regressionTrace.ImmediateWork=null;
             bool stagedNoCoarse=regressionTrace!=null && regressionTrace.StagedNoCoarse;
+#if AO_B10_GMRES
+            if (regressionTrace?.MeasureVentCost == true)
+            {
+                regressionTrace.Gen0Start = GC.CollectionCount(0);
+                regressionTrace.SolveStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
             B07BeginTiming();
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
@@ -322,6 +334,13 @@ namespace AtmosphereOverhaul.Simulation
                 regressionTrace.Completed++;
             }
             B07EndTiming(solverPath);
+#if AO_B10_GMRES
+            if (regressionTrace?.MeasureVentCost == true)
+            {
+                regressionTrace.SolveTicks = System.Diagnostics.Stopwatch.GetTimestamp() - regressionTrace.SolveStart;
+                regressionTrace.Gen0DuringSolve = GC.CollectionCount(0) - regressionTrace.Gen0Start;
+            }
+#endif
         }
 
         // Keep the upstream iteration and recording sequence separate from the future
