@@ -1,0 +1,309 @@
+"""Inspect the isolated BIndependent bounded fan coast and grille replay."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+from uuid import UUID
+
+from audit_b04d_reference import LIMITS as REFERENCE_LIMITS, reference
+from audit_b10_frame_clock import parse_cycles, parse_due, parse_frames
+from audit_b10_frame_clock import summarize_cycles, summarize_due, summarize_frames
+from audit_b10_jet_mixing import f32
+from inspect_b04_candidate import LIMITS as PHYSICAL_LIMITS, packed_flow
+from inspect_b06_vent_candidate import PROJECTED_LIMIT, projected
+from inspect_b10_cycle_fault import obj, read, rows
+from inspect_b10_immediate_powered import screen_flags, validate_groups
+from inspect_b10_immediate_powered import validate_independent_vent_rows, validate_transitions
+from inspect_b10_immediate_vent import finite
+from inspect_b10_independent_fixture import NAME, disjoint_balance, validate_independent_fixture
+from inspect_b10_interior_vent import BOUNDED_SCHEDULE, BOUNDED_TOTALS, WORK
+from inspect_b10_interior_vent import cost_evidence, key_values, mic_timing_evidence
+from inspect_b10_interior_vent import registration_evidence, sample_work, worker_stages
+from review_observation_checks import TRAJECTORY, need, port_cells, samples
+
+
+BASE_SAVE = "40DD11459A9A81966D7E90536EFF1A004F70EA6559FC825F82BF5FEBF92A8FA9"
+CYCLES = 150
+SELECTED = (1, 8, 9, 16, 17, 32, 33, 40, 41, 80, 130, 140, 150)
+FAN_SCHEDULE = "0:0,8:100,40:0"
+GRILLE_SCHEDULE = "0:1,16:0,32:1"
+FAN_FIELDS = ("sampledSpeed", "spinFraction", "fanHeadPa", "fanFlowM3s", "chainStandardFlow", "fanWatts")
+REFERENCE_FIELDS = ("control_error_rms_pa", "control_error_max_pa", "control_res_rms_pa",
+                    "control_res_max_pa", "control_flow_error_q")
+
+
+def expect(receipt, expected, label):
+    for name, value in expected.items():
+        need(receipt.get(name) == value, f"{label}.{name}")
+
+
+def fan_command(cycle):
+    return 100 if 9 <= cycle <= 40 else 0
+
+
+def grille_open(cycle):
+    return not 17 <= cycle <= 32
+
+
+def spin_step(previous, applied_speed, dt):
+    spin = previous + (applied_speed - previous) * (1 - math.exp(-dt / 2))
+    return 0.0 if applied_speed == 0 and spin < 1e-4 else spin
+
+
+def fan_observations(fans, queue_dts, clocks, *, command_at=fan_command):
+    need(len(fans) == len(clocks) == len(queue_dts) + 1, "fan observation coverage")
+    spin = 0.0
+    history = []
+    for cycle, (row, tick) in enumerate(zip(fans, clocks, strict=True)):
+        requested = command_at(cycle)
+        speed, actual, head, flow, chain, watts = (finite(row[key], key) for key in FAN_FIELDS)
+        need(int(row["cycle"]) == cycle and int(row["gameTick"]) == tick
+             and int(row["commandPercent"]) == requested, f"fan request and clock at solve {cycle}")
+        need(speed == f32(requested / 100), f"fan applied command at solve {cycle}")
+        if cycle:
+            dt = queue_dts[cycle-1]
+            need(dt == f32(.2), f"fan solver dt at solve {cycle}")
+            spin = spin_step(spin, speed, dt)
+        need(0 <= actual <= 1 and math.isclose(actual, spin, rel_tol=1e-12)
+             and (actual == 0) == (spin == 0), f"fan spin recurrence and snap at solve {cycle}")
+        if not spin:
+            need(head == flow == watts == 0 and (cycle > 0 or chain == 0),
+                 f"resting fan model readout at solve {cycle}")
+        else:
+            expected_head = max(0.0, 300 * spin * (spin - flow / 1.5))
+            expected_watts = 10 + max(0.0, expected_head * flow) / .4
+            need((flow == chain == 0 or flow * chain > 0)
+                 and head >= 0 and math.isclose(head, expected_head, rel_tol=3e-7, abs_tol=1e-6)
+                 and math.isclose(watts, expected_watts, rel_tol=3e-7),
+                 f"signed fan flow, head and model watts at solve {cycle}")
+        history.append(dict(cycle=cycle, gameTick=tick, requestedPercent=requested, appliedSpeed=speed,
+                            spin=actual, headPa=head, flowM3s=flow, chainStandardFlow=chain, modelWatts=watts))
+    return history
+
+
+def validate_request(root, launch, run, trace):
+    expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
+                        solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=5,
+                        warmup=0, measure=CYCLES, roomWidth=12, roomHeight=12, corridorLength=9,
+                        corridorWidth=1, matrixTrace=False, repeatIndex=1, runInBackground=True,
+                        b10CycleFault="OrdinaryDirectFan", b10Schedule=BOUNDED_SCHEDULE,
+                        fanSchedule=FAN_SCHEDULE, grillePort="insideA", grilleSchedule=GRILLE_SCHEDULE,
+                        doorSchedule="0:0", ventSchedule="0:0", ductSchedule="0:1",
+                        ductPressurePa=200, lobePressureDifferencePa=200), "launcher")
+    expect(run, dict(schema="ao.regression-window.v1", status="completed", reason="target_reached",
+                     scenario="Default", solver="RhsOnly", profile="Off", measurementTarget=CYCLES,
+                     measurementCompleted=CYCLES, warmupTarget=0, warmupCompleted=0, pressureIterations=24,
+                     jacobiConfigured=False, b10DirectAffine=True, b10Schedule=BOUNDED_SCHEDULE,
+                     mapId=0, armTick=1, startTick=6, intervalTicks=6), "run")
+    for receipt in (launch, run):
+        need(receipt.get("b10FrameClock") is True and receipt.get("b10Coast") is True
+             and not any(receipt.get(key) for key in (
+                 "b10ElapsedVent", "b10MicTimingOnly", "b10MicIntervalGate", "b10Delivery",
+                 "b10MatchedR10", "b10ImmediateFault", "b10StagedNoCoarse", "speedProbe", "completedMist",
+                 "b10PortFloor", "b05Affine", "b06VentAffine", "b06Projection", "b06R10ControlRows",
+                 "b07bPacing", "b07bAccounting", "temporalProbe",
+             )) and "portFloorMask" not in receipt, "ordinary bounded coast options")
+    identity = UUID(launch["assemblyMvid"])
+    need(identity.int != 0 and identity == UUID(run["assemblyMvid"]) == UUID(read(root / "isolated-ready.txt").strip())
+         and re.fullmatch(r"[0-9a-fA-F]{64}", launch["assemblySha256"])
+         and re.fullmatch(r"[0-9a-f]{40}", launch["revision"]), "coast assembly identity")
+    need(type(run.get("endTick")) is int and run["endTick"] > 6, "coast end tick")
+    expect(trace, dict(schema="ao.b10.independent-dispatch.v1", completedSolves=CYCLES, mapId=run["mapId"],
+                       startGameTick=run["startTick"], exportGameTick=run["endTick"]), "dispatch")
+    fixture = validate_independent_fixture(root, launch, run, BASE_SAVE)
+    need(obj(root / "result" / "fixture.json").get("powerPolicy") == "ideal_at_launch",
+         "coast ideal launch power policy")
+    return fixture
+
+
+def validate_sample(sample, cycle, tick, opened, ports, by_flow):
+    need(type(sample.get("cycle")) is int and type(sample.get("generation")) is int,
+         f"bounded cycle and generation at solve {cycle}")
+    sample_work(sample, cycle, bounded=True, port_rows=3 + int(opened))
+    need(sample["gameTick"] == tick and sample["poweredMaxPa"] == sample["frameMaxPa"]
+         and sample["poweredMaxQ"] == sample["frameMaxQ"], f"powered working receipt at solve {cycle}")
+    items, queued = sample["ports"], sample["queuedQ"]
+    need([item.get("cell") for item in items] == list(ports.values()) and len(queued) == len(ports)
+         and type(sample.get("queueSubsteps")) is int and sample["queueSubsteps"] > 0,
+         f"bounded queue layout and substeps at solve {cycle}")
+    for (name, cell), item, queued_q in zip(ports.items(), items, queued, strict=True):
+        q = finite(queued_q, "queuedQ")
+        need(all(abs(finite(item[key], key)) <= 2000 for key in ("initialPa", "terminalPa"))
+             and item["exactQ"] == item["recordedQ"] == q == by_flow[cycle, cell][1] and abs(q) <= 4
+             and (name != "insideA" or opened or q == 0), f"Record/queue/sync join at solve {cycle}: {name}")
+
+
+def terminal(direct, sample, fixture, opened, by_flow):
+    cycle = sample["cycle"]
+    ports = list(fixture.ports.values())
+    openings = [1, 1, int(opened), 1]
+    expect(direct, dict(schema="ao.b10.direct-terminal.v1", solve=cycle, generation=cycle, width=250, height=250,
+                        portCells=ports, open=openings, components=[0]*4, order=list(range(4)),
+                        counts=[4], starts=[0], offsets=[0]), f"terminal {cycle}")
+    p, q = direct["pressure"], direct["exactFlow"]
+    pa, fq = (finite(direct[key], key) for key in ("paPerUnit", "fPerQ"))
+    need(pa > 0 and fq > 0 and len(q) == 4 and q == direct["recordedFlow"]
+         and not any(key in direct for key in ("portFloorMask", "nozzlePumps", "baseRhs"))
+         and len(direct["packedY"]) == 16 and len(direct["f0"]) == 4
+         and len(p) == len(direct["omega"]) == 250**2
+         and all(abs(finite(value, "pressure")) * pa <= 2000 for value in p)
+         and all(finite(value, "omega") > 0 for value in direct["omega"]), f"terminal operands at solve {cycle}")
+    groups = validate_groups(direct, "R06", cycle, fixture)
+    support = {cell for cell, active in zip(ports, openings, strict=True) if active}.union(*direct["coarseGroups"])
+    need(len(support) <= sample["boundedRows"], f"terminal bounded support at solve {cycle}")
+    computed = packed_flow({**direct, "recordedPressure": [p[cell] for cell in ports]})
+    for index, (cell, item) in enumerate(zip(ports, sample["ports"], strict=True)):
+        if not openings[index]:
+            y = direct["packedY"]
+            need(direct["f0"][index] == 0 and not any(y[index*4:index*4+4]) and not any(y[index::4]),
+                 f"terminal closed grille affine terms at solve {cycle}")
+        need(math.isclose(computed[index], q[index], rel_tol=1e-12, abs_tol=1e-12)
+             and item["initialPa"] == direct["pn"][cell] * pa and item["terminalPa"] == p[cell] * pa
+             and item["exactQ"] == q[index] / fq == by_flow[cycle, cell][1],
+             f"terminal affine/pressure/flow join at solve {cycle}")
+    transitions = validate_transitions(direct, sample["epoch"], bounded=True)
+    ref = reference(direct, direct, 250, 250, regions=fixture.regions)
+    limits = dict(zip(REFERENCE_FIELDS, REFERENCE_LIMITS["R06"], strict=True))
+    need(all(0 <= ref[field] <= limit for field, limit in limits.items()),
+         f"existing R06 independent-reference limits at solve {cycle}")
+    duct_projected = projected(direct, direct["ductGroups"])
+    coarse_projected = projected(direct, direct["coarseGroups"])
+    need(len(duct_projected) == len(direct["ductGroups"])
+         and len(coarse_projected) == len(direct["coarseGroups"])
+         and all(abs(value) <= PROJECTED_LIMIT for value in duct_projected + coarse_projected),
+         f"existing projected residual limits at solve {cycle}")
+    groups["disjointBalance"] = disjoint_balance(direct, fixture, coarse_projected)
+    return dict(cycle=cycle, gameTick=sample["gameTick"], grilleOpen=opened, transitions=transitions, groups=groups,
+                independentReference=ref, referenceLimits=limits, projectedDuctGroups=duct_projected,
+                projectedCoarseGroups=coarse_projected)
+
+
+def powered_clocks(cycles, prepared, work, timing):
+    need(len(prepared) == len(cycles) == len(work), "powered cycle record coverage")
+    for cycle, row, sample in zip(cycles, prepared, work, strict=True):
+        raw = sample["micTiming"]
+        expect(row, dict(cycle=str(cycle.ordinal), launchTick=str(cycle.launch_tick), syncTick=str(cycle.sync_tick),
+                         elapsedTicks=str(cycle.source_ticks), pendingDuctGasAfterSync="0"), "powered cycle")
+        dt = f32(finite(row["dt"], "dt"))
+        need(dt == f32(.2) == sample["queueDt"] == f32(raw["solverDt"])
+             and raw["launchTick"] == cycle.launch_tick and raw["syncTick"] == cycle.sync_tick
+             and raw["sourceElapsedTicks"] == cycle.source_ticks
+             and cycle.launch <= raw["launch"] <= raw["sync"] <= cycle.sync
+             and raw["frequency"] == timing, f"coherent powered/worker/frame clock at solve {cycle.ordinal}")
+        for field in ("ambientTempC", "ambientHumidity", "ambientWindX", "ambientWindZ"):
+            finite(row[field], field)
+
+
+def inspect(root):
+    result = root / "result"
+    launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
+    fixture = validate_request(root, launch, run, trace)
+    drain = key_values(result / "b10-ordinary-nominal.txt")
+    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
+                       localConsumed="True", gasConsumed="True", failure="False")
+         and not list(result.glob("b10-port-block-rejected-*.csv"))
+         and not (root / "bootstrap-error.txt").exists() and not (result / "failure.txt").exists(),
+         "bounded coast ordinary collection without containment")
+    file_names = {f"b10-direct-terminal-{cycle:04d}.json" for cycle in SELECTED}
+    need({path.name for path in result.glob("b10-direct-terminal-*.json")} == file_names, "coast reference coverage")
+    with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
+        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=True, expected_count=CYCLES)
+    with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
+        due = parse_due(stream, cycles, held=False)
+    with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
+        frames = parse_frames(stream)
+    need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
+         and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
+         "completed frames inside the coast window")
+    frequency = frames[0].frequency
+    clocks = [run["armTick"], *(c.sync_tick for c in cycles)]
+    work = trace["samples"]
+    need(len(work) == len(cycles) and all("intervalGate" not in s["micTiming"] for s in work),
+         "full ordinary observations without interval holds")
+    powered_clocks(cycles, rows(result / "b10-powered-cycles.csv"), work, frequency)
+    admission = read(result / "b10-production-topology.csv").splitlines()
+    need(admission == [f"{c.launch_tick},{stage},AffineCandidate,FanCandidate"
+                       for c in cycles for stage in ("registry", "graph")], "bounded coast launch admissions")
+    ports = fixture.ports
+    flows, trajectory, topology = (rows(result / file) for file in ("flows.csv", "trajectory.csv", "topology.csv"))
+    region_sizes = {name: len(cells) for name, cells in fixture.regions.items()}
+    need(samples(flows, CYCLES, "port", ports, ("standardVolumeFlow",)) == clocks
+         and samples(trajectory, CYCLES, "region", region_sizes, TRAJECTORY) == clocks
+         and samples(topology, CYCLES, None, (None,), ()) == clocks, "coast synchronized fixture coverage")
+    port_cells(flows, ports)
+    by_flow = {(int(row["cycle"]), ports[row["port"]]): (int(row["gameTick"]), float(row["standardVolumeFlow"]))
+               for row in flows}
+    need(all(by_flow[0, cell][1] == 0 for cell in ports.values()), "coast seed grille flows")
+    validate_independent_vent_rows(rows(result / "vent.csv"), dict(enumerate(clocks)), region_sizes)
+    for row in trajectory:
+        need(int(row["cells"]) == region_sizes[row["region"]]
+             and float(row["minGaugePa"]) <= float(row["meanGaugePa"]) <= float(row["maxGaugePa"])
+             and float(row["minTempC"]) <= float(row["maxTempC"]) and float(row["maxWindMps"]) >= 0,
+             "coast trajectory region and extrema")
+    for row in topology:
+        ordinal = int(row["cycle"])
+        expect(row, dict(doorOpen="0", roomSealed="1", roomCells=str(region_sizes["ductRoom"]), grillePort="insideA",
+                         grilleOpen=str(int(grille_open(ordinal))), ductConnected="1", ductNodes="65", ductComponents="1",
+                         **{f"{port}Component": "0" for port in ports}), f"topology at solve {ordinal}")
+    for c, sample in zip(cycles, work, strict=True):
+        validate_sample(sample, c.ordinal, c.sync_tick, grille_open(c.ordinal), ports, by_flow)
+    fans = fan_observations(rows(result / "fan.csv"), [s["queueDt"] for s in work], clocks)
+    first_snap = next((row["cycle"] for row in fans[41:] if row["spin"] == 0), None)
+    need(first_snap is not None and any(row["headPa"] > 0 for row in fans[9:41]),
+         "powered and settled coast evidence")
+    references = [terminal(obj(result / f"b10-direct-terminal-{c:04d}.json"), work[c-1], fixture,
+                           grille_open(c), by_flow) for c in SELECTED]
+    metrics = dict(
+        maxGaugePa=max(abs(float(row[key])) for row in trajectory for key in ("minGaugePa", "maxGaugePa")),
+        maxWindMps=max(float(row["maxWindMps"]) for row in trajectory),
+        minTempC=min(float(row["minTempC"]) for row in trajectory),
+        maxTempC=max(float(row["maxTempC"]) for row in trajectory),
+        maxGrilleQ=max(abs(q) for _, q in by_flow.values()))
+    limits = dict(zip(metrics, PHYSICAL_LIMITS["R06"], strict=True))
+    within_screen = all(metrics[key] >= value if key == "minTempC" else metrics[key] <= value
+                        for key, value in limits.items())
+    costs = cost_evidence(work, True, terminal_cycles=SELECTED)
+    costs["excludedTerminalExports"] = list(SELECTED)
+    registration = registration_evidence([c.source_ticks for c in cycles], clocks, run, True, terminal_cycles=SELECTED)
+    timing = mic_timing_evidence(work, registration, run, required=True, terminal_cycles=SELECTED)
+    # This helper also reports a historical 40-cycle comparison subset.
+    timing.pop("matchedComparisonCycles", None)
+    stages = worker_stages(work, expected_count=CYCLES)
+    cycle_report = summarize_cycles(cycles, frequency)
+    return dict(
+        schema="ao.b10.coast-inspection.v1", cycles=CYCLES, numericalSchedule=BOUNDED_SCHEDULE,
+        assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"], revision=launch["revision"],
+        fixtureOrigin=fixture.origin, baseSaveSha256=BASE_SAVE, queueDrain=drain,
+        numericalDisposition="PASS_BOUNDED_SELECTED_REFERENCE_AND_PROJECTED_GROUPS",
+        physicalDisposition="DIAGNOSTIC_B04_SCREEN_DIFFERENT_LAYOUT_AND_COMMANDS",
+        physicalScreen=dict(metrics=metrics, limits=limits, withinOriginalScreen=within_screen,
+                            diagnosticOnly=True), pressureScreens=screen_flags(work, trajectory),
+        selectedReferences=references,
+        disjointTrajectory=[r for r in trajectory if r["region"] == "disjoint"],
+        fan=dict(requestSchedule=FAN_SCHEDULE, grilleSchedule=GRILLE_SCHEDULE, firstSnappedCycle=first_snap,
+                 history=fans, power="IDEAL_AT_LAUNCH_MODEL_WATTS", gridPower="NOT_MEASURED"),
+        transitions=[dict(cycle=c, launchTick=cycles[c-1].launch_tick, syncTick=clocks[c],
+                          requestedPercent=fans[c]["requestedPercent"], appliedSpeed=fans[c]["appliedSpeed"],
+                          grilleOpen=grille_open(c)) for c in (9, 17, 33, 41)],
+        queuedVolume=dict(
+            signedByCell={cell: math.fsum(by_flow[c.ordinal, cell][1] * work[c.ordinal-1]["queueDt"] for c in cycles)
+                          for cell in ports.values()},
+            maxAbsNetPerCycle=max(abs(math.fsum(q * s["queueDt"] for q in s["queuedQ"])) for s in work)),
+        work={key: sum(s[key] for s in work) for key in (*WORK, *BOUNDED_TOTALS)},
+        clock=dict(cycles=cycle_report, due=summarize_due(due, cycles, frequency, cycle_report["missedLaunchSlots"]),
+                   registration=registration, timing=timing, costs=costs, workerStages=stages,
+                   frames=summarize_frames(frames, frequency),
+                   renderEnqueuedFrames=summarize_frames([frame for frame in frames if frame.render_enqueued], frequency)))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = inspect(args.root)
+    args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

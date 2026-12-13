@@ -472,7 +472,7 @@ def mic_timing_evidence(samples, registration, run, *, required, terminal_cycles
     return result
 
 
-def worker_stages(samples):
+def worker_stages(samples, *, expected_count=CYCLES):
     names = ("acquire", "ground", "sources", "velocity", "advection", "diffusion", "thermo",
              "phaseEnd", "prepare", "assemble", "affine", "record", "publish")
     inner = ("factorAndRebind", "endpoints", "exterior", "observe", "correct", "guard")
@@ -507,7 +507,7 @@ def worker_stages(samples):
                     heapBytes=distribution([row["heapBytes"] for row in group]),
                     gen0DuringSolve=sum(row["gen0DuringSolve"] for row in group))
 
-    need(len(rows) == CYCLES, "worker stage coverage")
+    need(len(rows) == expected_count, "worker stage coverage")
     return dict(firstFive=describe(rows[:5]), remaining=describe(rows[5:]), cycles=rows,
                 scope="Worker thread allocation, elapsed wall time, sampled managed heap. Inner spans nest in affine.")
 
