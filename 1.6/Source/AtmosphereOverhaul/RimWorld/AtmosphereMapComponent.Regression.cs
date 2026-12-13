@@ -388,6 +388,15 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_GMRES
             immediate=stagedRequest=="ImmediateGmres";
 #endif
+            if (immediate && B07bRequest("B06_PROJECTION") == "v1")
+            {
+                B07bNeed(request == "Off" && accounting == "Off" && cycleFault == "None" && immediateFault == ""
+                    && autoFixture != null && autoFixture.Name == "C" && fixtureScenario == "Default"
+                    && solver == ExperimentalDuctSolverMode.RhsOnly && autoFixture.DuctPressurePa == 1
+                    && autoFixture.LobePressureDifferencePa == 1600 && measure == 1 && warmup == 0
+                    && profile == LocalAtmosphereProfileMode.Off && !b05.IsAffine, "invalid Immediate projection");
+                return;
+            }
             B07bNeed(immediateFault=="" || (immediate && (immediateFault=="AfterUpdate" || immediateFault=="AfterRecord")),
                 "invalid immediate fault");
             bool directR01 = cycleFault == "OrdinaryDirect" && fixtureScenario=="R10"

@@ -41,6 +41,11 @@ namespace AtmosphereOverhaul.Simulation
             internal int FirstSweep, LastSweep;
             internal long Epoch;
             internal GuardedPortBlock.Result Solve;
+            // Immediate-only replay evidence: bind the exact entry to the
+            // accepted Krylov projection before the guarded SOR sweep.
+            internal float[] EntryPressure, ProjectedPressure;
+            internal double[] EntryFlow, ProjectedFlow;
+            internal int KrylovSteps, FactorBuilds;
             // Selected regression witness only: detached operands, never reused by the solver.
             internal GuardedPortBlock.Input CapturedInput;
         }
@@ -117,13 +122,14 @@ namespace AtmosphereOverhaul.Simulation
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false)
         {
+            Need(!captureImmediateInputs || immediate,"Immediate input capture requires Immediate schedule");
             if(immediate)
             {
 #if AO_B10_GMRES
                 Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows,"immediate schedule conflict");
-                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy);
+                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy,captureImmediateInputs);
 #else
                 throw new InvalidOperationException("immediate unavailable in this build");
 #endif
@@ -270,7 +276,7 @@ namespace AtmosphereOverhaul.Simulation
         // Source-linked integration only. No dispatch or Record authority.
         internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
-            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureInputs=false)
         {
             Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
                 source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
@@ -279,12 +285,12 @@ namespace AtmosphereOverhaul.Simulation
             GuardedPortBlock.RequireAffineResourceBudget(source);
             if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectImmediateSeed(source,topology,entry))
                 entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
-            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry);
+            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry,captureImmediateInputs:captureInputs);
         }
 #endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
             Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
-            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureImmediateInputs=false)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
@@ -295,6 +301,12 @@ namespace AtmosphereOverhaul.Simulation
             Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
                 && source.Omega!=null && source.Ports.Length==2 && source.CoarseGroups==null
                 && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
+#if AO_B10_GMRES
+            Need(!captureImmediateInputs || (schedule==NumericalSchedule.ImmediateGmres && source.Width==250 && source.Height==250),
+                "Immediate input capture scope");
+#else
+            Need(!captureImmediateInputs,"Immediate input capture unavailable");
+#endif
             var a=Detach(source);
             bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
 #if AO_B10_GMRES
@@ -324,9 +336,14 @@ namespace AtmosphereOverhaul.Simulation
                 Need(length>0 && length<=4,"window schedule");
                 var lease=epoch.Current;
                 epoch.RequireCurrent(lease,a,t);
+                float[] immediateEntryPressure=null,immediateProjectedPressure=null;
+                double[] immediateEntryFlow=null,immediateProjectedFlow=null;
+                int immediateKrylovSteps=0;
+                int immediateFactorBuilds=0;
 #if AO_B10_GMRES
                 if(immediate)
                 {
+                    if(captureImmediateInputs) { immediateEntryPressure=Copy(a.Pressure); immediateEntryFlow=Copy(a.InitialFlow); }
                     if(factor==null)
                     {
                         if(scratch==null) scratch=new GridOnlyGmres.Scratch(a.Mask.Length);
@@ -334,7 +351,10 @@ namespace AtmosphereOverhaul.Simulation
                         result.FactorBuilds++;
                     }
                     var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
-                    result.KrylovSteps+=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
+                    immediateKrylovSteps=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
+                    result.KrylovSteps+=immediateKrylovSteps;
+                    if(captureImmediateInputs) { immediateProjectedPressure=Copy(corrected.Pressure); immediateProjectedFlow=Copy(corrected.Flow); }
+                    immediateFactorBuilds=result.FactorBuilds;
                     var independent=new double[a.Ports.Length];
                     for(int g=0;g<independent.Length;g++) independent[g]=double.NaN;
                     evaluate(Copy(a.Pressure),independent);
@@ -377,7 +397,10 @@ namespace AtmosphereOverhaul.Simulation
                     Need((solved.Frames[i].CoarseRows!=null)==(coarse && i==length-1),"coarse cadence mismatch");
                 // done/end remain reference boundaries. Window sweep numbers count actual work.
                 int first=result.Windows.Count==0 ? 1 : result.Windows[result.Windows.Count-1].LastSweep+1;
-                result.Windows.Add(new Window {FirstSweep=first,LastSweep=first+length-1,Epoch=lease.Version,Solve=solved,CapturedInput=captured});
+                result.Windows.Add(new Window {FirstSweep=first,LastSweep=first+length-1,Epoch=lease.Version,Solve=solved,CapturedInput=captured,
+                    EntryPressure=immediateEntryPressure,EntryFlow=immediateEntryFlow,
+                    ProjectedPressure=immediateProjectedPressure,ProjectedFlow=immediateProjectedFlow,
+                    KrylovSteps=immediateKrylovSteps,FactorBuilds=immediateFactorBuilds});
                 a.Pressure=solved.Pressure; a.InitialFlow=solved.Flow;
                 done=end;
                 if(fault==Fault.AfterWindow && done>=8)throw new InvalidOperationException("DynamicGuardedSolve: injected after window");

@@ -177,7 +177,7 @@ namespace AtmosphereOverhaul.Simulation
         // Candidate-only boundary proof. Same field encoding as observation v2,
         // but a distinct magic and event cadence. No full-cycle authorization.
         private void B03bCandidateWriteInitial(BinaryWriter w,string root,GuardedPortBlock.Input a,
-            float h,float dt,float toSolver,float k,float[] beta,float[] rhs,DuctNetwork net)
+            float h,float dt,float toSolver,float k,float[] beta,float[] rhs,DuctNetwork net,Action<long,long> layoutSpan=null)
         {
             B03bLiveCheckSample(net,a.Pressure,a.InitialFlow,0,0);
             DynamicNeed(Size==62500 && Width==250 && Height==250 && enclosureOf!=null
@@ -185,7 +185,7 @@ namespace AtmosphereOverhaul.Simulation
             w.Write(0x42303344);w.Write(a.JacobiWeight==1f?2:3);
             w.Write(typeof(LocalAtmosphereEngine).Assembly.ManifestModule.ModuleVersionId.ToString("D"));
             w.Write(Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)));
-            w.Write("RhsOnly");w.Write(Width);w.Write(Height);w.Write(a.Sweeps);
+            w.Write("RhsOnly");long layoutStart=w.BaseStream.Position;w.Write(Width);w.Write(Height);w.Write(a.Sweeps);
             w.Write(airMoverConnectivityStamp);w.Write(enclosureStamp);
             w.Write(h);w.Write(dt);w.Write(1f/toSolver);w.Write(k);w.Write(AmbientSurfacePressurePa);w.Write(OpeningDischargeCoefficient);
             w.Write(net.PaPerUnit);w.Write(net.FPerQ);
@@ -198,6 +198,7 @@ namespace AtmosphereOverhaul.Simulation
             if(a.JacobiWeight!=1f)w.Write(a.JacobiWeight);
             w.Write(a.CoarseGroups==null?0:a.CoarseGroups.Length);
             if(a.CoarseGroups!=null)foreach(int[] group in a.CoarseGroups)B03bInts(w,group);
+            layoutSpan?.Invoke(layoutStart,w.BaseStream.Position);
             B03bState(w,beta,rhs);B03bFloats(w,a.Pressure);B03bDoubles(w,a.InitialFlow);
         }
     }

@@ -53,7 +53,7 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         # finding a policy reference before a write is not sufficient.
         construct = 'new AffineDynamicSolve.RecordPolicy(recordLimit,!admissionWitness && (!boundary || solvePolicy.CanRecord))'
         guard = 'B04Need(!admissionWitness && (!boundary || solvePolicy.CanRecord)'
-        call = 'PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted);'
+        call = 'PublishAffineRecord(net,result,exact,recordPolicy,B06ImmediateRequested?7:iterations,publishRates,ref recordStarted);'
         ordered = ('AffineRegressionSolvePolicy.ForValidatedScope(', construct, guard, call)
         pos = [adapter.index(s) for s in ordered]
         self.assertEqual(pos, sorted(pos))

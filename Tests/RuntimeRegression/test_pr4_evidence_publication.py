@@ -10,7 +10,7 @@ class EvidencePublication(unittest.TestCase):
         writer = (SOURCE / 'Regression/B06/LocalAtmosphereEngine.B06Projection.cs').read_text(encoding='utf-8')
         self.assertNotIn('B06DeleteWitness', adapter + writer)
         self.assertIn('if(projection) b06Publication.Rollback(errors);', adapter)
-        self.assertIn('b06Terminal,b06Publication);', adapter)
+        self.assertIn('b06Terminal,b06Publication,b06Initialization);', adapter)
         self.assertEqual(writer.count('publication.WriteNew('), 2)
 
     def test_jet_prefixes_use_staged_replacement(self):

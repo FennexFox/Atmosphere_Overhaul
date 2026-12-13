@@ -180,6 +180,8 @@ namespace AtmosphereOverhaul.Simulation
             MemoryStream b06Buffer=null; BinaryWriter b06Proof=null;
             var b06Updates=projection?new List<string>():null;
             string b06Terminal=null;
+            string b06Initialization=null;
+            long b06LayoutStart=-1,b06LayoutEnd=-1;
             var b06Publication=projection?new RegressionEvidencePublication():null;
             B07Mark(0);
             try
@@ -331,11 +333,12 @@ namespace AtmosphereOverhaul.Simulation
                     B06RequirePassive(net);
                     b06Buffer=new MemoryStream(); b06Proof=new BinaryWriter(b06Buffer);
                     // Distinct outer magic; reuse the retained passive field encoding only.
-                    b06Proof.Write(0x42303631);
+                    b06Proof.Write(B06ImmediateRequested?0x42303632:0x42303631);
                     var witness=new GuardedPortBlock.Input { Width=Width,Height=Height,Sweeps=iterations,
                         Pressure=Pressure.Read,Mask=ObstacleMask,Alpha=alpha,Pn=pn,Ports=Array.ConvertAll(net.Grilles,g=>g.Port),
                         Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=initialFlow,CoarseGroups=groups };
-                    B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net);
+                    B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net,
+                        (start,end)=>{ b06LayoutStart=start; b06LayoutEnd=end; });
                 }
                 if(admissionWitness)
                 {
@@ -371,6 +374,45 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 B07Mark(2);
                 AffineDynamicSolve.Result result;
+                if(projection && B06ImmediateRequested)
+                {
+#if AO_B10_GMRES
+                    B04Need(input.Omega!=null && input.Sweeps==24 && input.CoarseGroups!=null
+                        && input.Ports==null && input.Y==null && input.F0==null,
+                        "B06 Immediate reference input");
+                    var seedResponse=CaptureDynamicResponse(net).Capture();
+                    var seedLayout=AffinePortLayout.Build(seedResponse,Size);
+                    var seedPressure=(float[])Pressure.Read.Clone();
+                    var seedFlow=(double[])net.Fs.Clone();
+                    var seedInput=new GuardedPortBlock.Input {
+                        Width=input.Width,Height=input.Height,Sweeps=4,Pressure=seedPressure,Mask=input.Mask,
+                        Alpha=input.Alpha,Beta=input.Beta,Pn=input.Pn,Rhs=input.Rhs,X=input.X,Z=input.Z,Omega=input.Omega,
+                        // The historical first four SOR sweeps precede the first
+                        // coarse opportunity; keep the shared support only for Immediate.
+                        CoarseGroups=null,Ports=seedLayout.Ports,Y=seedLayout.Y,F0=seedLayout.F0,
+                        InitialFlow=seedLayout.ProjectFlows(seedFlow),PaPerUnit=seedLayout.PaPerUnit,FPerQ=seedLayout.FPerQ,
+                        PressureLimitPa=input.PressureLimitPa,FlowLimitQ=input.FlowLimitQ,CertifyCombinedDominance=true
+                    };
+                    var seed=GuardedPortBlock.SolveAffine(seedInput);
+                    B04Need(seed.Frames.Count==4 && seed.Frames.TrueForAll(f=>f.CoarseRows==null),"B06 Immediate four-sweep seed");
+                    var seedFlowOut=new double[net.Grilles.Length];
+                    net.EvaluateFlows(seed.Pressure,seedFlowOut,null);
+                    float[] seedXBefore=(float[])FaceOpenX.Clone(),seedZBefore=(float[])FaceOpenZ.Clone();
+                    float[] seedBetaBefore=(float[])beta.Clone(),seedRhsBefore=(float[])rhs.Clone();
+                    var seedUpdate=DynamicUpdateActual(seed.Pressure,beta,rhs,h,dt,toSolver,k,4,false,b06Proof);
+                    B06RequirePinnedImmediateSeed(b06Buffer,b06LayoutStart,b06LayoutEnd,omega,seed.Pressure,seedFlowOut,beta,rhs);
+                    int seedChangeMask=!DynamicStateCheckpoint.Equal(seedXBefore,FaceOpenX)
+                        || !DynamicStateCheckpoint.Equal(seedZBefore,FaceOpenZ)
+                        || !DynamicStateCheckpoint.Equal(seedBetaBefore,beta) ? 1 : 0;
+                    if(!DynamicStateCheckpoint.Equal(seedRhsBefore,rhs)) seedChangeMask|=2;
+                    b06Initialization=B06ImmediateSeedReceipt(seed,seedPressure,seedFlow,seedUpdate,
+                        B06HashCurrentSeed(seed.Pressure,seedFlowOut,beta,rhs),seedChangeMask);
+                    input.Pressure=seed.Pressure;
+                    initialFlow=seedFlowOut;
+#else
+                    throw new InvalidOperationException("B06 Immediate unavailable in this build");
+#endif
+                }
                 if(passiveCandidate)
                 {
                     long epochStart=0; float[] baseBefore=null;
@@ -417,7 +459,11 @@ namespace AtmosphereOverhaul.Simulation
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:solvePolicy.HighSeedEnvelope);
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:solvePolicy.HighSeedEnvelope,
+                    requirePassive:b06Initialization!=null,immediate:b06Initialization!=null,captureImmediateInputs:b06Initialization!=null);
+                if(b06Initialization!=null)
+                    B04Need(result.Solve.Windows.Count==7 && result.Solve.Transitions.Count==6
+                        && result.Solve.Windows[6].LastSweep==7,"B06 Immediate schedule contract");
                 B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
@@ -442,9 +488,9 @@ namespace AtmosphereOverhaul.Simulation
                 var exact=RequirePreparedAffineTerminal(net,result,serial,pressureBefore,beta,effectiveRhs);
                 if(projection)
                 {
-                    B03bLiveCheckSample(net,final.Pressure,exact,3,iterations);
+                    B03bLiveCheckSample(net,final.Pressure,exact,3,B06ImmediateRequested?7:iterations);
                     var probe=DynamicChokeCheckpoint(beta,rhs);
-                    try { b06Terminal=DynamicUpdateActual(final.Pressure,beta,rhs,h,dt,toSolver,k,iterations,true,b06Proof); }
+                    try { b06Terminal=DynamicUpdateActual(final.Pressure,beta,rhs,h,dt,toSolver,k,B06ImmediateRequested?7:iterations,true,b06Proof); }
                     finally { probe.Restore(); }
                     B04Need(probe.Matches() && pressureBefore.Matches() && immutable.Matches(),"B06 terminal probe restoration");
                 }
@@ -508,7 +554,7 @@ namespace AtmosphereOverhaul.Simulation
                     if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
                     if(positive)nozzle.Rate=nozzleRate;
                 };
-                PublishAffineRecord(net,result,exact,recordPolicy,iterations,publishRates,ref recordStarted);
+                PublishAffineRecord(net,result,exact,recordPolicy,B06ImmediateRequested?7:iterations,publishRates,ref recordStarted);
                 B04Need(fault!="AfterRecord","injected after Record receipt");
                 if(run.Sampled)
                 {
@@ -524,7 +570,7 @@ namespace AtmosphereOverhaul.Simulation
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
-                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal,b06Publication);
+                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal,b06Publication,b06Initialization);
                 }
                 B07Mark(6);
                 session.Complete(run);

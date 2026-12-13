@@ -62,6 +62,7 @@ param(
     [switch]$B09R01HighSeedTracer,
     [switch]$B09TracerRepeat,
     [switch]$B06Projection,
+    [string]$B06CheckpointArchive,
     [switch]$B06R10ControlRows,
     [switch]$B06AggregateOverflow,
     [ValidateSet('None','Closed','Open','Cycle','FanRamp','OpenAggregate','CycleAggregate','FanLong')][string]$B06VentAffine = 'None',
@@ -77,6 +78,21 @@ param(
     [ValidateSet('None','Scratch','Record')][string]$GuardedPortFault = 'None'
 )
 $ErrorActionPreference = 'Stop'
+$immediateProjection = $B06Projection -and $B10ImmediateGmres
+if ($immediateProjection) {
+    $allowedProjection = @('B06Projection','B06CheckpointArchive','B10ImmediateGmres','FixtureBase',
+        'Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa',
+        'LobePressureDifferencePa','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedProjection }).Count -or
+        -not $B06CheckpointArchive -or -not (Test-Path -LiteralPath $B06CheckpointArchive -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $B06CheckpointArchive -Algorithm SHA256).Hash -ne
+        '163B7C55B1A9BB7318AAFBE69E4ACE3EE2268CB6BB9026E106F5178FBFC9159F') {
+        throw 'Immediate B06 requires only the isolated projection and pinned 0009 archive.'
+    }
+    $B06CheckpointArchive = (Resolve-Path -LiteralPath $B06CheckpointArchive).Path
+} elseif ($PSBoundParameters.ContainsKey('B06CheckpointArchive')) {
+    throw 'B06CheckpointArchive requires both B06Projection and B10ImmediateGmres.'
+}
 if ($B10R02V1) {
     $allowedR02V1Parameters = @('B10R02V1','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','DuctPressurePa','LobePressureDifferencePa','B10CycleFault','B10ImmediateGmres','CloseOnCompletion','GameDir','BuildManifest')
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedR02V1Parameters }).Count -gt 0 -or
@@ -292,7 +308,7 @@ $b10Direct = $B10CycleFault -in @('OrdinaryDirect','OrdinaryDirectSky','Ordinary
 $b10NoCoarseLow = $Scenario -eq 'R10OpenPassive' -and $B10CycleFault -eq 'OrdinaryDirect' -and $DuctPressurePa -eq 20 -and $LobePressureDifferencePa -eq 20
 if ($B10ImmediateFault -ne 'None' -and -not $B10ImmediateGmres) { throw 'Immediate fault requires explicit immediate selection.' }
 if ($B10StagedNoCoarse -and $B10ImmediateGmres) { throw 'Select one B10 schedule.' }
-if (($B10StagedNoCoarse -or $B10ImmediateGmres) -and ((-not $b10NoCoarseLow -and -not $immediateR01 -and -not $b10R02V1Direct -and -not $b10ImmediateBv4FanCycleRequest) -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or (-not $b10R02V1Direct -and -not $b10ImmediateBv4FanCycleRequest -and $Fixture -ne 'C') -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne $(if ($b10R02V1Direct) { 100 } else { 40 }) -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 schedule requires an exact ordinary replay with matching accounting.' }
+if (-not $immediateProjection -and ($B10StagedNoCoarse -or $B10ImmediateGmres) -and ((-not $b10NoCoarseLow -and -not $immediateR01 -and -not $b10R02V1Direct -and -not $b10ImmediateBv4FanCycleRequest) -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or (-not $b10R02V1Direct -and -not $b10ImmediateBv4FanCycleRequest -and $Fixture -ne 'C') -or $Solver -ne 'RhsOnly' -or $B05Affine -or $MatrixTrace -or $Measure -ne $(if ($b10R02V1Direct) { 100 } else { 40 }) -or $Warmup -ne 0 -or $Repeat -ne 1)) { throw 'B10 schedule requires an exact ordinary replay with matching accounting.' }
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or ($B10SelectedAccounting -and -not $immediateAccounting) -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'
@@ -431,6 +447,10 @@ try {
         if ($B09R01HighSeedTracer) { $launch['b09R01HighSeedTracer'] = $true }
         if ($B06AggregateOverflow) { $launch['b06AggregateOverflow'] = $true }
         if ($B06Projection) { $launch['b06Projection'] = $true }
+        if ($immediateProjection) {
+            $launch['ductPressurePa'] = $DuctPressurePa
+            $launch['lobePressureDifferencePa'] = $LobePressureDifferencePa
+        }
         if ($B06R10ControlRows) { $launch['b06R10ControlRows'] = $true }
         if ($B06VentAffine -ne 'None') { $launch['b06VentAffine'] = $B06VentAffine }
         if ($B03bObserve) { $launch['b03bObserve'] = $true }
@@ -613,7 +633,11 @@ try {
                     & python (Join-Path $PSScriptRoot 'inspect_b06_aggregate_rollback.py') $root
                     if ($LASTEXITCODE -ne 0) { throw "B06 aggregate rollback evidence invalid. See $root." }
                 } elseif ($B06Projection) {
-                    & python (Join-Path $PSScriptRoot 'inspect_b06_projection.py') $root
+                    if ($immediateProjection) {
+                        & python (Join-Path $PSScriptRoot 'inspect_b06_immediate.py') $root $B06CheckpointArchive --output (Join-Path $root 'summary.json')
+                    } else {
+                        & python (Join-Path $PSScriptRoot 'inspect_b06_projection.py') $root
+                    }
                     if ($LASTEXITCODE -ne 0) { throw "B06 projection evidence invalid. See $root." }
                 } elseif ($B05JetFault -ne 'None') {
                     & python (Join-Path $PSScriptRoot 'inspect_b05_jet_rollback.py') $root --fault $B05JetFault
