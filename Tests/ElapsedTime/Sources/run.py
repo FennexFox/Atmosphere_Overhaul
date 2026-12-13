@@ -26,19 +26,23 @@ def main():
     source = block(component, "public sealed class ContinuousSource : IExposable")
     fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
     drain = block(component, "private void DrainExternalIncomingDeltasUnsafe(")
-    # Link only moisture from the external drain. Other channels are inspected at the intact cutoff.
+    # Link moisture and velocity from the external drain. Other channels are inspected at the intact cutoff.
     moist = drain[drain.index("float[] moist = incomingMoistureDeltas;"):
                   drain.index("float[] mist = incomingMistDeltas;")]
+    wind = drain[drain.index("float[] vx = incomingVelocityXDeltas;"):
+                 drain.index("float[] pr = incomingPressureDeltas;")]
     parts = ["using System; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
-             "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + "} }"]
+             "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + wind + "} }"]
     for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
                 "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
                 "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
                 "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
                 "private static bool AreSourceRatesFinite(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
-                "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget("):
+                "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget(",
+                "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
+                "internal void EnqueueVelocityExternalDelta("):
         parts.append(block(component, sig))
     parts.append("} partial class Engine {")
     for field in ("Temperature", "Moisture", "Divergence"):
@@ -59,7 +63,7 @@ def main():
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs"):
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
 

@@ -16,13 +16,19 @@ partial class Cases
         incomingTemperatureDeltas, incomingMoistureDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas,
         incomingPressureDeltas, incomingMistDeltas, incomingOxygenDeltas, incomingExplosionVelocityX,
         incomingExplosionVelocityZ, incomingExplosionPressureResidue, incomingMixWeight, incomingMixHeat,
-        incomingGroundTemperatureDeltas, pendingTemperatureDeltas, pendingMoistureDeltas
+        incomingGroundTemperatureDeltas, pendingTemperatureDeltas, pendingMoistureDeltas,
+        engine.VelocityX.Read, engine.VelocityZ.Read
     };
+
+    (int id, int last, int patch, int elapsed)[] RateCursors() => continuousSources.Values
+        .Select(s => (s.Id, s.LastAppliedTick, s.PatchLastAppliedTick, s.LastApplicationDeltaTicks)).ToArray();
 
     void RefuseIncoming(string reason)
     {
         var buffers = IncomingBuffers();
         var bits = buffers.Select(a => a?.Select(Bits).ToArray()).ToArray();
+        var cursors = RateCursors();
+        var wind = boundedWindInputs;
         try
         {
             DrainBoundedIncoming(6);
@@ -34,6 +40,7 @@ partial class Cases
                 if (!ReferenceEquals(buffers[i], after[i]) ||
                     (bits[i] != null && !bits[i].SequenceEqual(after[i].Select(Bits))))
                     throw new Exception("Rejected input mutated a buffer: " + reason);
+            Check(ReferenceEquals(wind, boundedWindInputs) && cursors.SequenceEqual(RateCursors()));
             return;
         }
         throw new Exception("Bounded incoming guard accepted invalid state: " + reason);
@@ -112,11 +119,12 @@ partial class Cases
         c.RefuseIncoming("blocked continuous rate after explicit move");
         Check(src.LastAppliedTick == 2 && src.CellIndex == 1);
         c.engine.ObstacleMask[1] = 1;
-        Check(c.DrainBoundedIncoming(6) == 6 && src.LastAppliedTick == 6);
+        c.LaunchWind(6);
+        Check(src.LastAppliedTick == 6);
         c.Consume(3, 1.5f, 2, 1);
         Array.Clear(c.pendingTemperatureDeltas);
         Array.Clear(c.pendingMoistureDeltas);
-        c.DrainBoundedIncoming(6);
+        c.LaunchWind(6);
         c.Consume(3, 1.5f, 2, 1);
         Find.TickManager.TicksGame = 7;
         c.engine.ObstacleMask[1] = 0;
@@ -130,6 +138,7 @@ partial class Cases
     static void CheckBoundedIncomingTargets()
     {
         CheckBoundedRates();
+        CheckRateOverflow();
         var blocked = new Cases();
         blocked.engine.ObstacleMask[1] = 0;
         blocked.EnqueueTemperatureExternalDelta(0, 2);
@@ -156,24 +165,24 @@ partial class Cases
         reopened.engine.ObstacleMask[1] = 0;
         reopened.RefuseIncoming("heat and moisture across open and blocked targets");
         reopened.engine.ObstacleMask[1] = 1;
-        reopened.DrainBoundedIncoming(6);
+        reopened.LaunchWind(reopened.CurrentGameTick);
         reopened.Consume(-2, 3, 5, 7);
         Check(reopened.incomingTemperatureDeltas.All(v => v == 0) &&
               reopened.incomingMoistureDeltas.All(v => v == 0));
         Array.Clear(reopened.pendingTemperatureDeltas);
         Array.Clear(reopened.pendingMoistureDeltas);
-        reopened.DrainBoundedIncoming(6);
+        reopened.LaunchWind(reopened.CurrentGameTick);
         reopened.Consume(-2, 3, 5, 7);
 
         var empty = new Cases();
         empty.engine.ObstacleMask[1] = 0;
-        empty.DrainBoundedIncoming(6);
+        empty.LaunchWind(empty.CurrentGameTick);
         empty.incomingTemperatureDeltas = new float[2];
         empty.incomingMoistureDeltas = new float[2];
         empty.incomingMixWeight = new float[2];
         empty.incomingMixHeat = new float[2];
         empty.incomingGroundTemperatureDeltas = new[] { 0f, 8f };
-        empty.DrainBoundedIncoming(6);
+        empty.LaunchWind(empty.CurrentGameTick);
         empty.Consume(0, 0, 0, 0);
 
         var malformedMask = new Cases();
@@ -190,7 +199,32 @@ partial class Cases
             incomingMixWeight = new[] { .25f, .5f },
             incomingMixHeat = new[] { -10f, 0f }
         };
-        mix.DrainBoundedIncoming(6);
+        mix.LaunchWind(mix.CurrentGameTick);
         Console.WriteLine("PASS bounded incoming target guard, untouched refusals, mix pairs, empty input and one delivery after reopen");
+    }
+
+    static void CheckRateOverflow()
+    {
+        Find.TickManager.TicksGame = 0;
+        var wind = new Cases();
+        var windOwner = new Thing { Map = wind.map };
+        Check(wind.RegisterContinuousSource(windOwner, "elapsed wind", 0,
+            new AtmosphereSourceRates { WindPerTick = new Vector2 { x = float.MaxValue / 2 } }) > 0);
+        wind.EnqueueTemperatureExternalDelta(1, 2f);
+        wind.EnqueueVelocityExternalDelta(1, 3f, -4f);
+        Find.TickManager.TicksGame = 6;
+        wind.RefuseIncoming("elapsed wind overflows before drain");
+
+        Find.TickManager.TicksGame = 0;
+        var heat = new Cases();
+        var heatOwner = new Thing { Map = heat.map };
+        var rates = new AtmosphereSourceRates { TemperaturePerTick = .75f * float.MaxValue };
+        Check(heat.RegisterContinuousSource(heatOwner, "first heat", 0, rates) > 0);
+        Check(heat.RegisterContinuousSource(heatOwner, "second heat", 0, rates) > 0);
+        heat.EnqueueTemperatureExternalDelta(1, 2f);
+        heat.EnqueueMoistureExternalDelta(0, 3f);
+        Find.TickManager.TicksGame = 1;
+        heat.RefuseIncoming("two finite heat rates overflow together before drain");
+        Console.WriteLine("PASS elapsed wind and accumulated heat overflow refuse before queue or cursor movement");
     }
 }

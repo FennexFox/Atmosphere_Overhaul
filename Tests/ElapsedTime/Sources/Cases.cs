@@ -123,6 +123,7 @@ partial class Cases
         new Cases().CheckSealedCut();
         CheckPartialWindows();
         CheckBoundedIncomingTargets();
+        CheckBoundedWind();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }
@@ -130,22 +131,23 @@ partial class Cases
     class NoPatch
     {
         public bool OwnsCore(int i) => false;
-        public void RecordImpulse(int tick, int i, float temperature = 0, float moisture = 0) { }
+        public void RecordImpulse(int tick, int i, float temperature = 0, float moisture = 0,
+            float velocityX = 0, float velocityZ = 0) { }
         public void RequestExpansion(int i) => throw new NotSupportedException();
         public void ApplyOwnedSource(int i, params float[] values) => throw new NotSupportedException();
-        public void TryBlendSample(int i, ref LocalAtmosphereSample sample) => throw new NotSupportedException();
+        public void TryBlendSample(int i, ref LocalAtmosphereSample sample) { }
     }
 
-    Settings settings => throw new NotSupportedException();
-    class Settings { public float MaxWindSpeed => throw new NotSupportedException(); }
+    readonly Settings settings = new Settings();
+    class Settings { public float MaxWindSpeed => 10f; }
     static class Mathf
     {
-        public static float Pow(float x, int y) => throw new NotSupportedException();
-        public static float Clamp01(float x) => throw new NotSupportedException();
+        public static float Pow(float x, float y) => MathF.Pow(x, y);
+        public static float Clamp01(float x) => Math.Clamp(x, 0f, 1f);
+        public static float Max(float x, float y) => MathF.Max(x, y);
     }
     void EnqueueMistExternalDelta(int i, float v) => Check(v == 0);
     void EnqueueGroundTemperatureExternalDelta(int i, float v) => Check(v == 0);
-    void EnqueueVelocityExternalDelta(int i, float x, float y) => Check(x == 0 && y == 0);
     void EnqueuePressureExternalDelta(int i, float v) => Check(v == 0);
     void EnqueueOxygenExternalDelta(int i, float v) => Check(v == 0);
 }
@@ -161,7 +163,11 @@ public class Thing
 public struct Vector2
 {
     public float x, y;
-    public static Vector2 ClampMagnitude(Vector2 v, float max) => throw new NotSupportedException();
+    public static Vector2 ClampMagnitude(Vector2 v, float max)
+    {
+        float length = MathF.Sqrt(v.x * v.x + v.y * v.y);
+        return length > max ? new Vector2 { x = v.x * (max / length), y = v.y * (max / length) } : v;
+    }
 }
 public struct LocalAtmosphereSample { public float VelocityX, VelocityZ; }
 
@@ -179,12 +185,13 @@ partial class Engine
     float[] RoofMask => throw new NotSupportedException();
     void NoteThermalExpansion(int i, float v) => throw new NotSupportedException();
     void NoteVaporVolume(int i, float v) => throw new NotSupportedException();
-    public class Field { public float[] Read => throw new NotSupportedException(); }
+    public class Field { public float[] Read { get; } = new float[2]; }
     public Field Mist => null;
-    public Field VelocityX => null;
-    public Field VelocityZ => null;
+    public Field VelocityX { get; } = new Field();
+    public Field VelocityZ { get; } = new Field();
     public Field Pressure => null;
     public float[] GroundTemperature => null;
     public void AddOxygenPercent(int i, float v) => throw new NotSupportedException();
-    public LocalAtmosphereSample SampleSnapshot(int i) => throw new NotSupportedException();
+    public LocalAtmosphereSample SampleSnapshot(int i) =>
+        new LocalAtmosphereSample { VelocityX = VelocityX.Read[i], VelocityZ = VelocityZ.Read[i] };
 }

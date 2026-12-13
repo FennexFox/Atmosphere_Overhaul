@@ -160,6 +160,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [286](phase-b-dynamic-topology/286-b10-restored-owners.md) protects elapsed rate ownership and checks a paused graph handoff under 0099. Preserve original save and scheduling restrictions.
 
+[287](phase-b-dynamic-topology/287-b10-wind-owner.md) binds elapsed target wind to the original bounded launch under 0097.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

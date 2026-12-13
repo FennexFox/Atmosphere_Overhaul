@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0176 restored receipts**
+**2026-12-14 · Phase B open · B10-0177 launch-local wind**
 
 ## Current decision
 
-**Can an edit between launch and publication move, replace or drop
-the prior target-wind contribution?** [286](phase-b-dynamic-topology/286-b10-restored-owners.md)
-verified restored heat, moisture, idle payment and one observer-free
-step. The worker still reads the live target-wind registration.
+**Can the original cell receive an outstanding give after the
+hardware is gone and before any new simulation?**
+[286](phase-b-dynamic-topology/286-b10-restored-owners.md) verified an
+intact restored graph. [287](phase-b-dynamic-topology/287-b10-wind-owner.md)
+bound elapsed wind inputs to their launch.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bind the original target, blend and elapsed interval at launch.
-   Check same-tick moves, unregistration, repeated use and unchanged
-   results. Keep original-cell service after hardware removal separate.
+3. Prove exclusive handoff to the map after a settled removal.
+   Test blocked and full receivers, then one original-cell payment,
+   no duplicate or replacement inheritance. Preserve the old state
+   for surviving devices. Do not authorize a new solver topology.
 
 ## Gate snapshot
 

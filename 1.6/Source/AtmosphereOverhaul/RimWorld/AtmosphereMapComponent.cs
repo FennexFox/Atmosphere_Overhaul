@@ -1742,15 +1742,74 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     RequireBoundedIncomingTargets();
                     RequireBoundedRateTargets(CurrentGameTick);
+                    if (boundedWindInputs!=null)
+                        throw new InvalidOperationException("Unclaimed bounded wind inputs.");
+                    boundedWindInputs=CaptureBoundedWind(CurrentGameTick);
                     DrainIncomingTemperatureDeltasUnsafe();
                     DrainExternalIncomingDeltasUnsafe();
                 }
-                return CommitDetectedSourcesUnsafe(coarseInterval);
+                int tick=CommitDetectedSourcesUnsafe(coarseInterval);
+                foreach (var source in continuousSources.Values)
+                    if (source.RatesPerTick.MaintainTargetWind && source.RatesPerTick.TargetWindBlendPerTick>0f)
+                        source.LastApplicationDeltaTicks=0;
+                return tick;
             }
+        }
+
+        private BoundedWindInputs boundedWindInputs;
+
+        // Command order matters when several owners target the same cell.
+        // Nothing in the worker references a mutable registration or owner.
+        private sealed class BoundedWindInputs
+        {
+            private readonly int size;
+            private readonly List<(int cell,Vector2 target,float blend)> inputs;
+            private bool applied;
+
+            internal BoundedWindInputs(int size,List<(int cell,Vector2 target,float blend)> inputs)
+            {
+                this.size=size;
+                this.inputs=inputs;
+            }
+
+            internal void Apply(float[] vx,float[] vz)
+            {
+                if (applied || vx?.Length!=size || vz?.Length!=size || ReferenceEquals(vx,vz))
+                    throw new InvalidOperationException("Invalid bounded wind receiver.");
+                applied=true;
+                if (inputs==null) return;
+                foreach (var item in inputs)
+                {
+                    int i=item.cell;
+                    vx[i]+=(item.target.x-vx[i])*item.blend;
+                    vz[i]+=(item.target.y-vz[i])*item.blend;
+                }
+            }
+        }
+
+        private BoundedWindInputs CaptureBoundedWind(int tick)
+        {
+            List<(int cell,Vector2 target,float blend)> inputs=null;
+            foreach (var source in continuousSources.Values)
+            {
+                var rates=source.RatesPerTick;
+                // A registration update may already have flushed the previous
+                // span to queued velocity. Its elapsed stamp is not fresh work.
+                int dt=tick-source.LastAppliedTick;
+                if (!rates.MaintainTargetWind || rates.TargetWindBlendPerTick<=0f || dt<=0) continue;
+                float blend=1f-Mathf.Pow(1f-rates.TargetWindBlendPerTick,dt);
+                Vector2 target=Vector2.ClampMagnitude(rates.TargetWind,Mathf.Max(0f,settings.MaxWindSpeed));
+                if (!IsFinite(blend) || !IsFinite(target.x) || !IsFinite(target.y))
+                    throw new InvalidOperationException("Invalid bounded wind command.");
+                if (inputs==null) inputs=new List<(int,Vector2,float)>();
+                inputs.Add((source.CellIndex,target,blend));
+            }
+            return new BoundedWindInputs(engine.Size,inputs);
         }
 
         private void RequireBoundedRateTargets(int tick)
         {
+            Dictionary<int,(float heat,float water)> totals=null;
             foreach (var src in continuousSources.Values)
             {
                 if (src==null || src.LastAppliedTick<0 || src.LastAppliedTick>tick ||
@@ -1769,6 +1828,25 @@ namespace AtmosphereOverhaul.RimWorld
                     (long)owner.Position.z+src.OwnerOffsetZ!=c/engine.Width ||
                     (air && (!(engine.ObstacleMask[c]>0f) || !IsFinite(engine.ObstacleMask[c]))))
                     throw new InvalidOperationException("Unsettled bounded source target.");
+                int dt=tick-src.LastAppliedTick;
+                if (!IsFinite(r.GroundTemperaturePerTick*dt) || !IsFinite(r.MistPerTick*dt) ||
+                    !IsFinite(r.WindPerTick.x*dt) || !IsFinite(r.WindPerTick.y*dt) ||
+                    !IsFinite(r.PressurePerTick*dt) || !IsFinite(r.OxygenPercentPerTick*dt))
+                    throw new InvalidOperationException("Nonfinite elapsed bounded source.");
+                if (r.TemperaturePerTick==0f && r.MoisturePerTick==0f) continue;
+                // Mirror the one-shot addition and registry order before
+                // consuming either queue. Two finite rates can overflow together.
+                if (totals==null) totals=new Dictionary<int,(float,float)>();
+                if (!totals.TryGetValue(c,out var sum))
+                {
+                    sum.heat=pendingTemperatureDeltas[c]+(incomingTemperatureDeltas?[c] ?? 0f);
+                    sum.water=pendingMoistureDeltas[c]+(incomingMoistureDeltas?[c] ?? 0f);
+                }
+                sum.heat+=r.TemperaturePerTick*dt;
+                sum.water+=r.MoisturePerTick*dt;
+                if (!IsFinite(sum.heat) || !IsFinite(sum.water))
+                    throw new InvalidOperationException("Nonfinite accumulated bounded source.");
+                totals[c]=sum;
             }
         }
 
@@ -3112,6 +3190,12 @@ namespace AtmosphereOverhaul.RimWorld
                 micTrace.MicTaskQueued = System.Diagnostics.Stopwatch.GetTimestamp();
             }
 #endif
+#if AO_B10_BOUNDED
+            var windInputs=boundedWindInputs;
+            if ((windInputs!=null)!=boundedLaunchActive)
+                throw new InvalidOperationException("Bounded wind launch mismatch.");
+            boundedWindInputs=null;
+#endif
             simulationTask = Task.Factory.StartNew(() =>
             {
 #if AO_B10_INTERIOR
@@ -3235,7 +3319,11 @@ namespace AtmosphereOverhaul.RimWorld
                             pendingExplosionVelocityX,
                             pendingExplosionVelocityZ,
                             settings.MaxWindSpeed);
-                        ApplyTargetWindSourcesAfterSolverUnsafe();
+#if AO_B10_BOUNDED
+                        if (windInputs!=null) windInputs.Apply(engine.VelocityX.Read,engine.VelocityZ.Read);
+                        else
+#endif
+                            ApplyTargetWindSourcesAfterSolverUnsafe();
                         LocalForcing.AfterSolve(engine, settings, preparedVortices, preparedVortexCount, preparedBeams, preparedBeamCount, elapsedTicksForCycle);
                         LocalForcing.ApplyShafts(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle);
                         if (b10JetStageCycle) engine.B10CaptureSourceStage("afterForcing");

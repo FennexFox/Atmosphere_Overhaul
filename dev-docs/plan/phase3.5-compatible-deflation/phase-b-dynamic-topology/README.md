@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a source edit redirect accepted target wind? | [287](287-b10-wind-owner.md) | Consume an ordered worker snapshot once. Preserve already-flushed velocity. |
 | Can the restored owner pay before the next step? | [286](286-b10-restored-owners.md) | Test graph payment without advection and the restored rate cursor. |
 | Can a new mask or idle donor discard earlier input? | [285](285-b10-settled-inputs.md) | Refuse blocked one-shots intact. Settled graph service pays representable balances once in linked tests. |
 | Can a new grille command precede collection? | [284](284-b10-inflight-grille.md) | Join the old queue and the following command by cell, identity and actual launch tick. |
