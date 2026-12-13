@@ -14,7 +14,7 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private RestrictedAtmosphericSupport.Decision[] ClassifyAtmosphericSupports(
-            float[] physicalX, float[] physicalZ, CoupledCoarseSystem system)
+            float[] physicalX, float[] physicalZ, CoupledCoarseSystem system, RestrictedAtmosphericSupport.Scratch scratch = null)
         {
             var net = Ducts;
             if (net == null || !net.Prepared)
@@ -28,8 +28,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (pump.InletCells != null) nozzles.AddRange(pump.InletCells);
             }
             // Check that the native basis map really describes its actual groups.
-            var basis = new int[Size];
-            for (int i = 0; i < Size; i++) basis[i] = -1;
+            var basis = RestrictedAtmosphericSupport.Scratch.ResetBasis(Size, scratch);
             // A null system is permitted only at the actual coarse dispatch's
             // explicit skip; no coupled basis will be applied at this boundary.
             if (system != null)
@@ -51,7 +50,7 @@ namespace AtmosphereOverhaul.Simulation
                 ObstacleMask, RoofMask, compAlpha, compBeta, compPn, compRhs, Pressure.Read,
                 FaceOpenX, FaceOpenZ, physicalX, physicalZ, chokeBaseX, chokeBaseZ,
                 enclosureOf, enclosureCells, enclosureStart, enclosureCount,
-                aggregateOf, aggregateCells, aggregateStart, aggregateCount, ports, nozzles, basis);
+                aggregateOf, aggregateCells, aggregateStart, aggregateCount, ports, nozzles, basis, scratch);
         }
 
         private void FrozenWriteAtmosphericSupport(StringBuilder b, FrozenPressureSession s, CoupledCoarseSystem system)

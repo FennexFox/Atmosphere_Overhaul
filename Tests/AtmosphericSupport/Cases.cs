@@ -39,9 +39,9 @@ internal static class Cases
             Array.Copy(X,RawX,N); Array.Copy(X,VentX,N);
             Basis[22] = Basis[23] = 0;
         }
-        internal RestrictedAtmosphericSupport.Decision[] Run()
+        internal RestrictedAtmosphericSupport.Decision[] Run(RestrictedAtmosphericSupport.Scratch scratch = null)
             => RestrictedAtmosphericSupport.Classify(W,H,Mask,Roof,Alpha,Beta,Pn,Rhs,P,
-                X,Z,RawX,RawZ,VentX,VentZ,E,EC,ES,EN,A,AC,AS,AN,Ports,Nozzles,Basis);
+                X,Z,RawX,RawZ,VentX,VentZ,E,EC,ES,EN,A,AC,AS,AN,Ports,Nozzles,Basis,scratch);
     }
     private static void Reason(Action<Input> mutate, string expected)
     {
@@ -52,6 +52,75 @@ internal static class Cases
     {
         var t = new Input(); mutate(t); Reject(()=>t.Run(),label);
     }
+
+    private static void DirtyReuse()
+    {
+        var scratch = new RestrictedAtmosphericSupport.Scratch(Input.N);
+        var t = new Input();
+        t.Basis = RestrictedAtmosphericSupport.Scratch.ResetBasis(Input.N, scratch);
+        t.Basis[10] = 1;
+        Check(t.Run(scratch)[0].Reason == "coupled_basis", "known basis member before reuse");
+        t.Basis[10] = -2;
+        Reject(() => t.Run(scratch), "invalid reused basis slot");
+        var basis = RestrictedAtmosphericSupport.Scratch.ResetBasis(Input.N, scratch);
+        Check(ReferenceEquals(t.Basis, basis) && basis.All(c => c == -1), "basis reset clears dirty ids");
+
+        scratch.ClearSeen(Input.N).Fill(int.MaxValue);
+        var first = t.Run(scratch)[0];
+        Check(first.Eligible && first.Cells.SequenceEqual(new[] {8,9,10}) &&
+              first.Aggregates[0].SequenceEqual(new[] {8,9}), "dirty partition scratch matches clean output");
+
+        t.EC[1] = t.EC[0];
+        Reject(() => t.Run(scratch), "duplicate enclosure during reuse");
+        t.EC[1] = 8;
+        t.A[11] = 2;
+        Reject(() => t.Run(scratch), "omitted aggregate reverse-map cell during reuse");
+        t.A[11] = 0;
+        t.AC = new[] {10,8,9,22,23};
+        t.AS = new[] {0,0,1,3};
+        t.AN = new[] {0,1,2,2};
+        t.A[8] = t.A[9] = 2;
+        t.A[10] = 1;
+        var changed = t.Run(scratch)[0];
+        Check(changed.Eligible && changed.Aggregates[0].SequenceEqual(new[] {10}) &&
+              first.Aggregates[0].SequenceEqual(new[] {8,9}), "changed ids after rejection and detached earlier result");
+
+        Reject(() => t.Run(new RestrictedAtmosphericSupport.Scratch(Input.N - 1)), "wrong partition scratch size");
+        Reject(() => RestrictedAtmosphericSupport.Scratch.ResetBasis(Input.N - 1, scratch), "wrong basis scratch size");
+        t.Basis = new int[Input.N - 1];
+        Reject(() => t.Run(scratch), "wrong input basis size during reuse");
+    }
+
+    private static void AllocationComparison()
+    {
+        const int side = 250, size = side * side, checks = 9;
+        var zero = new float[size];
+        var ids = new int[size];
+        var empty = Array.Empty<int>();
+        var sentinel = new[] {0};
+
+        long Measure(bool reuse)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var scratch = reuse ? new RestrictedAtmosphericSupport.Scratch(size) : null;
+            for (int i = 0; i < checks; i++)
+            {
+                var basis = RestrictedAtmosphericSupport.Scratch.ResetBasis(size, scratch);
+                RestrictedAtmosphericSupport.Classify(side,side,zero,zero,zero,zero,zero,zero,zero,
+                    zero,zero,zero,zero,zero,zero,ids,empty,sentinel,sentinel,ids,empty,sentinel,sentinel,
+                    empty,empty,basis,scratch);
+            }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Measure(false);
+        Measure(true);
+        long baseline = Measure(false), reused = Measure(true);
+        const long cellPayload = (3 * checks - 2) * size * sizeof(int);
+        Check(baseline - reused >= cellPayload, "one solve removes 25 full-grid validation maps");
+        Console.WriteLine($"Nine 250-square support checks allocated {baseline} bytes fresh and {reused} with solve-local scratch.");
+    }
+
     private static void Main()
     {
         var t = new Input();
@@ -102,6 +171,8 @@ internal static class Cases
         t.X[10]=1f; Check(t.Run()[0].Reason=="crossing_face","open");
         t.X[10]=0f; Check(t.Run()[0].Eligible,"close");
         t.RawX[10]=1f; Check(t.Run()[0].Reason=="crossing_face","physical reopen");
+        DirtyReuse();
+        AllocationComparison();
         Console.WriteLine("PASS: " + passed + " source-linked atmospheric support assertions.");
     }
 }

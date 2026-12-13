@@ -42,10 +42,11 @@ namespace AtmosphereOverhaul.Simulation
         }
         // A's existing strict support selector owns eligibility; no new region
         // predicate and no second independent correction on the same cells.
-        private RestrictedAtmosphericSupport.Decision[] PreparedAtmosphericBasis(float[] physicalX,float[] physicalZ,CoupledCoarseSystem basis)
+        private RestrictedAtmosphericSupport.Decision[] PreparedAtmosphericBasis(float[] physicalX,float[] physicalZ,
+            CoupledCoarseSystem basis,RestrictedAtmosphericSupport.Scratch supportScratch=null)
         {
             var groups = new List<RestrictedAtmosphericSupport.Decision>();
-            foreach(var d in ClassifyAtmosphericSupports(physicalX,physicalZ,basis))
+            foreach(var d in ClassifyAtmosphericSupports(physicalX,physicalZ,basis,supportScratch))
                 if(d.Eligible) groups.Add(d);
             return groups.ToArray();
         }
@@ -213,7 +214,8 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update,float[]> beforeCopy,Action endEpoch,
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false,bool bounded=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false,bool bounded=false,
+            RestrictedAtmosphericSupport.Scratch supportScratch=null)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -234,7 +236,7 @@ namespace AtmosphereOverhaul.Simulation
                 var actualSky=PreparedPassiveSkyComponents(net,allowSky);
                 PreparationNeed(skyComponents==null?actualSky==null:actualSky!=null && DynamicStateCheckpoint.Equal(skyComponents,actualSky),
                     "prepared sky component changed");
-                var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
+                var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis,supportScratch);
                 PreparationNeed(expectedAtmospheric!=null && atmospheric.Length==expectedAtmospheric.Length,
                     "passive candidate atmospheric count changed");
                 for(int e=0;e<atmospheric.Length;e++)
@@ -363,7 +365,9 @@ namespace AtmosphereOverhaul.Simulation
                     && !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null
                     && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly;
                 PreparationNeed(jets!=null ? jetBlock : (basis!=null && skip==null) || openBoundary || passiveNoDuctBasis,"independent candidate duct support unavailable: "+skip);
-                var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
+                var supportScratch=dispatch.Backend==AffineBackend.BoundedInterior && Size<=GuardedPortBlock.MaxCells
+                    ? new RestrictedAtmosphericSupport.Scratch(Size) : null;
+                var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis,supportScratch);
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
                 var powered=dispatch.Powered;
@@ -483,7 +487,7 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,interiorTiming,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded);
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
 #if AO_B10_BOUNDED
                 immediateTrace?.Stage(11);
 #endif

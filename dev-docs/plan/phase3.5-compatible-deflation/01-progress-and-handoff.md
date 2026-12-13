@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0121 matched elapsed evidence**
+**2026-12-14 · Phase B open · B10-0122 support scratch**
 
 ## Current decision
 
-**Can we cut repeated support validation allocations without changing judgments?**
-[251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) reduced the large
-reversals but lost 108 ticks over 40 updates. No observed structural
-damage on either arm. Timing and actual delivery remain separate gates.
+**Does the bounded powered route recover from a full fan shutdown?**
+[252](phase-b-dynamic-topology/252-b10-support-scratch.md) cut managed
+validation allocations. [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md)
+still has service debt and [242](phase-b-dynamic-topology/242-b10-independent-layout.md)
+did not cover coast-down.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse only private validation maps, poison them between checks
-   and measure allocation. Then check the changed worker on the
-   independent layout under on, edit, shutoff and recovery.
+3. Preflight live on/off target binding and grille identity, then test
+   the independent layout through complete spin-down. Keep reported fan
+   watts separate from grid power. Retain old physical and time limits.
 
 ## Gate snapshot
 
