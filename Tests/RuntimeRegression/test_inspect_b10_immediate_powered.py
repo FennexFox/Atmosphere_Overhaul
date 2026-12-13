@@ -41,6 +41,8 @@ class ImmediatePoweredTests(unittest.TestCase):
             fans[i] = dict(commandPercent=command, sampledSpeed=target, spinFraction=spin,
                            fanFlowM3s=0, chainStandardFlow=0, fanHeadPa=f32(300 * spin**2),
                            fanWatts=10 if spin else 0)
+        with self.assertRaisesRegex(ValueError, "command and step"):
+            inspect_ramp(fans, samples, warm_interval=True)
         checkpoints = inspect_ramp(fans, samples)
         self.assertEqual([s["cycle"] for s in checkpoints], [1, 8, 9, 16, 17, 24, 25, 32, 33, 40])
         self.assertAlmostEqual(checkpoints[-1]["spin"], .308017302)

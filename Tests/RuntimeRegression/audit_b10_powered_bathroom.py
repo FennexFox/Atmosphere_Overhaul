@@ -56,21 +56,23 @@ def inspect(root):
          'source coverage')
     if run['status'] == 'aborted':
         need(all(list(samples[n+1, c]) == stages[:-1] for c in BATH), 'partial projection')
-    scale = snapshots[1]['paPerUnit'] / (len(BATH)*snapshots[1]['alpha'][min(BATH)])
-    # Use sampled closed-room faces as a diagnostic on intermediate stores.
-    # Unsampled rows have no direct matrix receipt.
-    diagonal = {}
-    for c in sorted(BATH):
-        def stencil(a):
-            return a['alpha'][c], a['x'][c-1], a['x'][c], a['z'][c-250], a['z'][c]
-        alpha, *faces = stencil(snapshots[1])
-        need(all(stencil(a) == stencil(snapshots[1]) and a['paPerUnit'] == snapshots[1]['paPerUnit']
-                 for a in snapshots.values()), 'changed sampled bathroom stencil')
-        diagonal[c] = (math.fsum([alpha, *faces]) - f32(math.fsum(faces) + alpha)) / (len(BATH)*alpha)
+    # Compare only like timesteps. The warm probe switches after cycle one.
+    # Unsampled stores use the corresponding selected sealed stencil.
+    by_dt = {}
+    for i, a in snapshots.items():
+        dt = float(cycles[i-1]['dt'])
+        stencil = {c: (a['alpha'][c], a['x'][c-1], a['x'][c], a['z'][c-250], a['z'][c])
+                   for c in BATH}
+        need(dt in (.2, .4) and abs(a['paPerUnit'] * dt - 2.4) < 1e-5 and
+             all(abs(v[0] - 1.2 / dt**2 / 100000) < 1e-9 for v in stencil.values()),
+             'sampled bathroom time scaling')
+        need(by_dt.setdefault(dt, (stencil, a['paPerUnit'])) == (stencil, a['paPerUnit']), 'changed sampled bathroom stencil')
     totals = defaultdict(float)
     for i, clock in enumerate(cycles, 1):
         need(int(clock['cycle']) == i and clock['syncTick'] == trajectory[i]['gameTick']
              and clock['pendingDuctGasAfterSync'] == '0', 'source sync')
+        stencil, pa_per_unit = by_dt[float(clock['dt'])]
+        scale = pa_per_unit / (len(BATH)*stencil[min(BATH)][0])
         terms = defaultdict(float)
         for c in sorted(BATH):
             block = samples[i, c]
@@ -90,7 +92,9 @@ def inspect(root):
             for label, v in [('beforeThermal', d), ('thermal', e-d), ('wall', w-e),
                              ('velocity', -outflow), ('rhs', value)]:
                 terms[label] += v * scale
-            terms['estimatedDiagonal'] += diagonal[c]*f32(after['gaugePa'])
+            alpha, *faces = stencil[c]
+            diagonal = (math.fsum([alpha, *faces]) - f32(math.fsum(faces) + alpha)) / (len(BATH)*alpha)
+            terms['estimatedDiagonal'] += diagonal*f32(after['gaugePa'])
             terms['stored'] += (f32(after['gaugePa']) - f32(rhs['gaugePa'])) / len(BATH)
         need(abs(terms['stored'] - (float(trajectory[i]['meanGaugePa']) -
              float(trajectory[i-1]['meanGaugePa']))) < .0001, 'pressure continuity')

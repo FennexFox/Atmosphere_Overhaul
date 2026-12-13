@@ -308,7 +308,7 @@ def validate_expected_r06_prefix_failure(root: Path, run: dict, trace: dict) -> 
          "exact positive R06 rejected block witness")
 
 
-def inspect_ramp(fans: dict, samples: list[dict]) -> list[dict]:
+def inspect_ramp(fans: dict, samples: list[dict], warm_interval: bool = False) -> list[dict]:
     """Reconstruct DuctNetwork spin and fan readouts from each accepted step."""
     need([s["cycle"] for s in samples] == list(range(1, 41)), "FanRamp cycle order")
     checkpoints = []
@@ -320,7 +320,7 @@ def inspect_ramp(fans: dict, samples: list[dict]) -> list[dict]:
         speed = finite(fan["sampledSpeed"], "sampledSpeed")
         dt = finite(sample["queueDt"], "queueDt")
         need(int(fan["commandPercent"]) == command and speed == f32(command / 100)
-             and dt == f32(0.2), "FanRamp command and step")
+             and dt == f32(.4 if warm_interval and cycle>1 else .2), "FanRamp command and step")
         spin += (speed - spin) * (1 - math.exp(-dt / 2))
         actual = finite(fan["spinFraction"], "spinFraction")
         need(math.isclose(actual, spin, rel_tol=1e-12), "FanRamp spin recurrence")
@@ -342,13 +342,15 @@ def inspect_ramp(fans: dict, samples: list[dict]) -> list[dict]:
     return checkpoints
 
 
-def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
+def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval: bool = False) -> dict:
     need(arm != RAMP or powered_floor, "FanRamp requires powered floor receipts")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
     validate_request(root, launch, run, trace, arm)
     samples = trace["samples"]
+    need(not warm_interval or (arm == RAMP and run["assemblyMvid"].lower() ==
+         "46d47456-29f1-4e3a-92a6-7e6998ece8fb"), "warm interval probe identity")
     n = run["measurementCompleted"]
     prefix_failure = run["status"] == "aborted"
     admission = [line.split(",") for line in read(result / "b10-production-topology.csv").splitlines()]
@@ -476,7 +478,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
                  and head >= 0 and watts > 0, "powered fan command/state")
             saw_powered_head = saw_powered_head or head > 0
     if arm == RAMP:
-        checkpoints = inspect_ramp(fan_by_cycle, samples)
+        need(run["intervalTicks"] == 6, "FanRamp initial clock")
+        checkpoints = inspect_ramp(fan_by_cycle, samples, warm_interval)
     else:
         need(saw_powered_head, "nonzero powered fan head witness")
 
@@ -520,6 +523,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
                              "PASS_ORIGINAL_B04_SCREEN" if physical_pass else "HOLD_ORIGINAL_B04_SCREEN"),
     )
     if arm == RAMP:
+        report["intervalTicks"] = [6, 12] if warm_interval else [6]
         report["fanCheckpoints"] = checkpoints
         report["physicalDisposition"] = "PASS_ORIGINAL_B06_SCREEN" if physical_pass else "HOLD_ORIGINAL_B06_SCREEN"
     report["queuedVolume"] = dict(
