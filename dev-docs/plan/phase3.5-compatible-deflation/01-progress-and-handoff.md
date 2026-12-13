@@ -1,12 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0165 scoped refresh**
+**2026-12-14 · Phase B open · B10-0166 held layouts**
 
 ## Current decision
 
-**Does the [scoped refresh](phase-b-dynamic-topology/278-b10-scoped-rows.md) preserve both edit trajectories and reduce allocation on RW1.7?**
-Managed changing-face and RHS controls passed. Retain the
-[staged checkpoint limits](phase-b-dynamic-topology/277-b10-save-publication.md).
+**Can a queued save withhold its caller effect until final publication?**
+[277](phase-b-dynamic-topology/277-b10-save-publication.md) verified a
+synchronous staged writer. Its staged receipt precedes the final move.
+[278](phase-b-dynamic-topology/278-b10-scoped-rows.md) preserved both
+held edit trajectories within screens and reduced allocation by 7.50 MB
+per worker. Retain the independent pressure diagnostic and deadline cost.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -24,8 +27,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply the two-client budget in 278 in order. Stop at the first
-   discrepancy. Compare against 273. Time and save adoption remain
+3. Exercise preflight and invalidation after dispatch with synthetic
+   effects only. Never queue a scene change or real exit. Stop on any
+   unverified success or owner change. Time and save adoption remain
    with the owner.
 
 ## Gate snapshot
