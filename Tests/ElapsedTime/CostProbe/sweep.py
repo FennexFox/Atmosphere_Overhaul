@@ -3,7 +3,13 @@
 
 def apply(base, project, sim, patch):
     file = sim / 'GuardedPortBlock.cs'
+    # The older disposable transform copies individual loops. Recover only
+    # the original branches before inserting its own comparison paths.
+    import re
     source = file.read_text(encoding='utf8')
+    source = re.sub(r"^#if AO_B10_STRUCTURE\n(.*?)^#endif\n",
+                    lambda m: m[1].partition("#else\n")[2], source, flags=re.M | re.S)
+    file.write_text(source, encoding='utf8')
 
     # Unroll the four adjacent products in their original accumulation order.
     start = source.index('        private static double[] Residual(')

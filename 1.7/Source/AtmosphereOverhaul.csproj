@@ -22,6 +22,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);RW17</DefineConstants>
     <DefineConstants Condition="'$(B10ImmediateIntegration)' == 'true'">$(DefineConstants);AO_B10_GMRES</DefineConstants>
+    <DefineConstants Condition="'$(B10ImmediateIntegration)' == 'true' and '$(B10StructureTrial)' == 'true'">$(DefineConstants);AO_B10_STRUCTURE</DefineConstants>
     <RimWorld17Dir Condition="'$(RimWorld17Dir)' == ''">$(MSBuildThisFileDirectory)../../../../</RimWorld17Dir>
   </PropertyGroup>
   <ItemGroup>

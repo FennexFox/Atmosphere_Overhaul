@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AtmosphereOverhaul.Simulation;
+#if AO_B10_STRUCTURE
+using Doubles = System.Numerics.Vector<double>;
+using Floats = System.Numerics.Vector<float>;
+#endif
 
 // Test-only restarted corrections with atmospheric grid IC(0). GMRES uses
 // the raw affine operator A + S Y S^T. PCG uses a certified symmetric operator
@@ -104,6 +108,9 @@ internal sealed partial class GridOnlyGmres
         this.reusableScratch = reusableScratch;
         cells = Enumerable.Range(0, n).Where(c => IsActive(a, c)).ToArray();
         Need(cells.Length > 0, "empty active grid");
+#if AO_B10_STRUCTURE
+        activeRuns = BuildRuns(cells);
+#endif
         diagonal = new double[n];
         pivot = new double[n];
         left = new double[n];
@@ -363,9 +370,14 @@ internal sealed partial class GridOnlyGmres
 
     private static Checkpoint GuardCheckpoint(GuardedPortBlock.Input a, float[] pressure, double[] flow)
     {
+#if AO_B10_STRUCTURE
+        GuardedPortBlock.RequireAffineSeed(GuardView(a, pressure, flow), false, false, out double maxPa);
+        double maxQ = 0d;
+#else
         GuardedPortBlock.RequireAffineSeed(GuardView(a, pressure, flow), false);
         double maxPa = 0d, maxQ = 0d;
         foreach (float value in pressure) maxPa = Math.Max(maxPa, Math.Abs((double)value) * a.PaPerUnit);
+#endif
         foreach (double value in flow) maxQ = Math.Max(maxQ, Math.Abs(value) / a.FPerQ);
         Need(maxPa <= a.PressureLimitPa && maxQ <= a.FlowLimitQ, "working envelope");
         return new Checkpoint { MaxPressurePa = maxPa, MaxFlowQ = maxQ };
@@ -377,8 +389,56 @@ internal sealed partial class GridOnlyGmres
         ApplyRows(a, x, result, cells, symmetric);
     }
 
+#if AO_B10_STRUCTURE
+    // Runs belong to this factor's operator lease. No lane may write a fixed
+    // cell or read beyond the halo, even for disconnected or narrow supports.
+    private readonly (int Start, int End)[] activeRuns;
+    private static (int, int)[] BuildRuns(int[] ordered)
+    {
+        var spans = new List<(int, int)>();
+        for (int i = 0; i < ordered.Length;)
+        {
+            int start = ordered[i++], end = start + 1;
+            while (i < ordered.Length && ordered[i] == end) { i++; end++; }
+            spans.Add((start, end));
+        }
+        return spans.ToArray();
+    }
+
+    private void ApplyGrid(GuardedPortBlock.Input a, double[] x, double[] result)
+    {
+        var east = a.X;
+        var north = a.Z;
+        int w = a.Width;
+        foreach (var (start, end) in activeRuns)
+        {
+            int i = start;
+            for (; i <= end - Floats.Count; i += Floats.Count)
+            {
+                // Widen before multiplication and preserve subtraction order.
+                System.Numerics.Vector.Widen(new Floats(east, i - 1), out Doubles l0, out Doubles l1);
+                System.Numerics.Vector.Widen(new Floats(east, i), out Doubles r0, out Doubles r1);
+                System.Numerics.Vector.Widen(new Floats(north, i - w), out Doubles d0, out Doubles d1);
+                System.Numerics.Vector.Widen(new Floats(north, i), out Doubles u0, out Doubles u1);
+                int j = i + Doubles.Count;
+                (new Doubles(diagonal, i) * new Doubles(x, i) - l0 * new Doubles(x, i - 1) - r0 * new Doubles(x, i + 1)
+                    - d0 * new Doubles(x, i - w) - u0 * new Doubles(x, i + w)).CopyTo(result, i);
+                (new Doubles(diagonal, j) * new Doubles(x, j) - l1 * new Doubles(x, j - 1) - r1 * new Doubles(x, j + 1)
+                    - d1 * new Doubles(x, j - w) - u1 * new Doubles(x, j + w)).CopyTo(result, j);
+            }
+            for (; i < end; i++)
+                result[i] = diagonal[i] * x[i] - (double)east[i - 1] * x[i - 1] - (double)east[i] * x[i + 1]
+                    - (double)north[i - w] * x[i - w] - (double)north[i] * x[i + w];
+        }
+    }
+#endif
+
     private void ApplyRows(GuardedPortBlock.Input a, double[] x, double[] result, int[] rows, bool symmetric = false)
     {
+#if AO_B10_STRUCTURE
+        if (ReferenceEquals(rows, cells)) ApplyGrid(a, x, result);
+        else
+#endif
         foreach (int c in rows)
             result[c] = diagonal[c] * x[c] - (double)a.X[c - 1] * x[c - 1] - (double)a.X[c] * x[c + 1]
                 - (double)a.Z[c - a.Width] * x[c - a.Width] - (double)a.Z[c] * x[c + a.Width];
@@ -508,6 +568,23 @@ internal sealed partial class GridOnlyGmres
             result.ProjectionProducts++;
             foreach (int c in coarse.Rows) v[c] -= coarse.Product[c];
         }
+#if AO_B10_STRUCTURE
+        // The triangular dependency crosses adjacent cells only. Reload the
+        // boundary value at every gap, including its original sign of zero.
+        foreach (var (start, end) in activeRuns)
+        {
+            double adjacent = v[start - 1];
+            for (int c = start; c < end; c++)
+                v[c] = adjacent = (v[c] - left[c] * adjacent - down[c] * v[c - width]) / pivot[c];
+        }
+        for (int row = activeRuns.Length - 1; row >= 0; row--)
+        {
+            var (start, end) = activeRuns[row];
+            double adjacent = v[end];
+            for (int c = end - 1; c >= start; c--)
+                v[c] = adjacent = (v[c] - left[c + 1] * adjacent - down[c + width] * v[c + width]) / pivot[c];
+        }
+#else
         foreach (int c in cells)
             v[c] = (v[c] - left[c] * v[c - 1] - down[c] * v[c - width]) / pivot[c];
         for (int row = cells.Length - 1; row >= 0; row--)
@@ -515,6 +592,7 @@ internal sealed partial class GridOnlyGmres
             int c = cells[row];
             v[c] = (v[c] - left[c + 1] * v[c + 1] - down[c + width] * v[c + width]) / pivot[c];
         }
+#endif
         if (coarse != null)
         {
             ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);
@@ -528,13 +606,30 @@ internal sealed partial class GridOnlyGmres
     private double Dot(double[] x, double[] y)
     {
         double sum = 0d;
+#if AO_B10_STRUCTURE
+        // Retain the original serial reduction order.
+        foreach (var (start, end) in activeRuns)
+            for (int i = start; i < end; i++) sum += x[i] * y[i];
+#else
         foreach (int c in cells) sum += x[c] * y[c];
+#endif
         return sum;
     }
     private double Norm(double[] x) => Math.Sqrt(Dot(x, x));
     private void Axpy(double[] y, double alpha, double[] x)
     {
+#if AO_B10_STRUCTURE
+        var scale = new Doubles(alpha);
+        foreach (var (start, end) in activeRuns)
+        {
+            int i = start;
+            for (; i <= end - Doubles.Count; i += Doubles.Count)
+                (new Doubles(y, i) + scale * new Doubles(x, i)).CopyTo(y, i);
+            for (; i < end; i++) y[i] += alpha * x[i];
+        }
+#else
         foreach (int c in cells) y[c] += alpha * x[c];
+#endif
     }
 
     private double[] EvaluateFlow(GuardedPortBlock.Input a, float[] pressure)

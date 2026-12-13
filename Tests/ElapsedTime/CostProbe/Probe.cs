@@ -71,7 +71,17 @@ internal static class Probe
         bool review=Environment.GetEnvironmentVariable("AO_BUDGET_DIR")!=null;
         var baselines=new System.Collections.Generic.Dictionary<int,DynamicGuardedSolve.Result>();
         var arms=review ? new[]{"S36","S24","S19","V36","V24","V19"} : new[]{"B","C","D"};
+        bool structure=Environment.GetEnvironmentVariable("AO_STRUCTURE_PROBE")=="1";
         int rounds=review ? 6 : 9;
+        if(structure)
+        {
+#if AO_B10_STRUCTURE
+            arms=new[]{"trial"};
+#else
+            arms=new[]{"original"};
+#endif
+            rounds=5;
+        }
         for(int round=-3;round<rounds;round++)
         for(int slot=0;slot<arms.Length;slot++)
         {
@@ -125,10 +135,35 @@ internal static class Probe
             }
             double projection=1000d*ProjectionTicks/Stopwatch.Frequency;
             double refresh=1000d*RefreshTicks/Stopwatch.Frequency;
-            if(round>=0) Console.WriteLine(JsonSerializer.Serialize(new {arm,cycle,round,ms,bytes,time,
+            string digest=structure && round>=0 ? Fingerprint(r) : null;
+            if(round>=0) Console.WriteLine(JsonSerializer.Serialize(new {arm,cycle,round,ms,bytes,time,digest,
                 r.FullProducts,r.GridSolves,r.ProjectionProducts,projection,refresh,validation,validations}));
         }
     }
+    // Exclude instrumentation and hashing from elapsed and allocated costs.
+    static string Fingerprint(DynamicGuardedSolve.Result result)
+    {
+        using var hash=System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
+        void Feed<T>(T[] values) where T:struct =>
+            hash.AppendData(MemoryMarshal.AsBytes(values.AsSpan()));
+        foreach(var w in result.Windows)
+        {
+            var x=w.Solve;
+            var f=x.Frames.Single();
+            Feed(x.Pressure);
+            Feed(x.Flow);
+            Feed(x.InitialResidual);
+            Feed(x.FinalResidual);
+            Feed(new[]{x.InitialMaxPa,x.InitialMaxQ,f.MaxPressurePa,f.MaxFlowQ,
+                f.EnergyUpper,f.CoarseEnergyUpper,f.BlockSkippedEnergyUpper,f.CoarseSkippedEnergyUpper,
+                f.BlockResidualBefore,f.BlockResidualAfter,f.BlockResidualLimit,
+                f.CoarseResidualBefore,f.CoarseResidualAfter,f.CoarseResidualLimit});
+            Feed(new[]{f.BlockSkippedEnergy,f.CoarseSkippedEnergy,f.ResidualGuardUsed});
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     public static void Main(string[] args)
     {
         Console.Error.WriteLine($"Vector hardware {System.Numerics.Vector.IsHardwareAccelerated}, doubles {System.Numerics.Vector<double>.Count}");

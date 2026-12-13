@@ -226,6 +226,15 @@ internal static partial class Cases
         a.Y=new double[4,4];a.F0=new double[4];a.InitialFlow=new double[4];
         a.Pressure[6]=2000;a.F0[0]=a.InitialFlow[0]=40;
         Check(GuardedPortBlock.RequireAffineSeed(a,false)==GuardedPortBlock.SeedDisposition.Working,"working seed boundary");
+        // An invalid tail must not hide the first ordered envelope witness.
+        a.Pressure[24]=float.NaN;
+        a.Pressure[6]=-2001;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,false),GuardedPortBlock.SeedQuantity.PressurePa,6,2001,2000);
+        a.Pressure[6]=0;
+        Reject(()=>GuardedPortBlock.RequireAffineSeed(a,false),"nonfinite initial pressure");
+        a.Pressure[24]=-2001;
+        RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,false),GuardedPortBlock.SeedQuantity.PressurePa,24,2001,2000);
+        a.Pressure[24]=0;
         a.Pressure[6]=100;a.F0[0]=a.InitialFlow[0]=100;
         RejectSeed(()=>GuardedPortBlock.RequireAffineSeed(a,false),GuardedPortBlock.SeedQuantity.FlowQ,0,100,40);
         Check(GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly,"authorized coarse-only seed");

@@ -349,8 +349,14 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     trace = obj(result / "evidence.json")
     validate_request(root, launch, run, trace, arm)
     samples = trace["samples"]
-    need(not warm_interval or (arm == RAMP and run["assemblyMvid"].lower() ==
-         "46d47456-29f1-4e3a-92a6-7e6998ece8fb"), "warm interval probe identity")
+    timing_only = run["assemblyMvid"].lower() == "25db1647-fa51-4bcc-9f3a-ee2080a71272"
+    if timing_only:
+        need(warm_interval and arm == RAMP and
+             launch["assemblySha256"].upper() == "F95F903C6B59B24BD00A37D8A8BD8CCD01219477FB856E05C9534FA2EF0EC4CD"
+             and sorted(p.name for p in result.glob("b10-direct-terminal-*.json")) == ["b10-direct-terminal-0040.json"],
+             "timing-only endpoint")
+    need(not warm_interval or timing_only or (arm == RAMP and run["assemblyMvid"].lower() in
+         ("46d47456-29f1-4e3a-92a6-7e6998ece8fb", "e7441bb1-aea8-44a0-9103-0e06cebc7c1a")), "warm interval probe identity")
     n = run["measurementCompleted"]
     prefix_failure = run["status"] == "aborted"
     admission = [line.split(",") for line in read(result / "b10-production-topology.csv").splitlines()]
@@ -362,6 +368,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
              (i == 0 or int(admission[2*i][0]) >= samples[i-1]["gameTick"])
              for i,sample in enumerate(samples)), "powered launch and synchronization")
     selected_ordinals = (1, 10, 11) if prefix_failure else (RAMP_SELECTED if arm == RAMP else SELECTED)
+    if timing_only:
+        selected_ordinals = (40,)
     selected = [s for s in samples if s.get("cycle") in selected_ordinals]
     need([s.get("cycle") for s in selected] == list(selected_ordinals), "selected checkpoint coverage")
     flow_rows = rows(result / "flows.csv")
@@ -523,6 +531,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
                              "PASS_ORIGINAL_B04_SCREEN" if physical_pass else "HOLD_ORIGINAL_B04_SCREEN"),
     )
     if arm == RAMP:
+        if timing_only:
+            report["numericalDisposition"] = "TIMING_ONLY_ONE_ENDPOINT"
         report["intervalTicks"] = [6, 12] if warm_interval else [6]
         report["fanCheckpoints"] = checkpoints
         report["physicalDisposition"] = "PASS_ORIGINAL_B06_SCREEN" if physical_pass else "HOLD_ORIGINAL_B06_SCREEN"

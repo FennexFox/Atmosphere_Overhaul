@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+#if AO_B10_STRUCTURE
+using System.Numerics;
+#endif
 using System.Globalization;
 
 namespace AtmosphereOverhaul.Simulation
@@ -196,6 +199,28 @@ namespace AtmosphereOverhaul.Simulation
                 return new I(Down(Math.Min(Math.Min(x,y),Math.Min(z,w))), Up(Math.Max(Math.Max(x,y),Math.Max(z,w))));
             }
         }
+#if AO_B10_STRUCTURE
+        // The same error-free transform as I.Add. Nonnegative finite single
+        // precision faces cannot overflow a double. On any rounding, replay
+        // the interval additions, including their outward rounding.
+        private static bool ExactFaceAdd(double x,double y,out double sum)
+        {
+            sum=x+y;
+            double z=sum-x;
+            return (x-(sum-z))+(y-z)==0d;
+        }
+        private static I FaceSum(float left,float right,float down,float up)
+        {
+            Need(float.IsFinite(left)&&left>=0 && float.IsFinite(right)&&right>=0 &&
+                 float.IsFinite(down)&&down>=0 && float.IsFinite(up)&&up>=0,"invalid face");
+            if(ExactFaceAdd(left,right,out double lr) && ExactFaceAdd(lr,down,out double lrd) &&
+               ExactFaceAdd(lrd,up,out double total) && total!=0d) return new I(total);
+            I sum=I.Add(new I(0),new I(left));
+            sum=I.Add(sum,new I(right));
+            sum=I.Add(sum,new I(down));
+            return I.Add(sum,new I(up));
+        }
+#endif
         private static float Diag(Input a,int c)
             => a.X[c-1]+a.X[c]+a.Z[c-a.Width]+a.Z[c]+a.Alpha[c]+a.Beta[c];
         private static int Neighbour(int c,int w,int k) => k==0?c-1:k==1?c+1:k==2?c-w:c+w;
@@ -235,17 +260,31 @@ namespace AtmosphereOverhaul.Simulation
         // The native evaluator, exact equality, row/factor and energy guards
         // remain mandatory in SolveCore. No scratch mutation or callback here.
         internal static SeedDisposition RequireAffineSeed(Input a,bool initializeCoarse,bool detachedHighSeed=false)
+#if AO_B10_STRUCTURE
+            => RequireAffineSeed(a,initializeCoarse,detachedHighSeed,out _);
+
+        internal static SeedDisposition RequireAffineSeed(Input a,bool initializeCoarse,bool detachedHighSeed,out double peak)
+#endif
         {
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
             Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
                 &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
             ObservationLimits(a,initializeCoarse,detachedHighSeed,out double paLimit,out double qLimit);
             bool working=true;
+#if AO_B10_STRUCTURE
+            peak=0;
+            if(TryObserveMaximum(a.Pressure,a.PaPerUnit,paLimit,ref peak))
+                working=peak<=a.PressureLimitPa;
+            else
+#endif
             for(int i=0;i<a.Pressure.Length;i++)
             {
                 double pa=Math.Abs((double)a.Pressure[i])*a.PaPerUnit;
                 Need(Finite(pa),"nonfinite initial pressure");
                 if(pa>paLimit)throw new SeedEnvelopeException(SeedQuantity.PressurePa,i,pa,paLimit);
+#if AO_B10_STRUCTURE
+                peak=Math.Max(peak,pa);
+#endif
                 if(pa>a.PressureLimitPa)working=false;
             }
             foreach(int c in a.Ports)Need(c>=0 && c<a.Pressure.Length,"invalid port cell");
@@ -260,9 +299,37 @@ namespace AtmosphereOverhaul.Simulation
             }
             return working?SeedDisposition.Working:SeedDisposition.CoarseSeedOnly;
         }
+#if AO_B10_STRUCTURE
+        // With positive finite scaling the largest magnitude has the largest
+        // converted pressure. Check finiteness before Max can hide a NaN.
+        // Fall back to the ordered scan on any violation for the exact witness.
+        private static bool TryObserveMaximum(float[] p,double scale,double limit,ref double maxPa)
+        {
+            if(!Vector.IsHardwareAccelerated || !Finite(scale) || scale<=0) return false;
+            var largest=Vector<float>.Zero;
+            var finite=new Vector<float>(float.MaxValue);
+            int i=0;
+            for(;i<=p.Length-Vector<float>.Count;i+=Vector<float>.Count)
+            {
+                var magnitude=Vector.Abs(new Vector<float>(p,i));
+                if(!Vector.LessThanOrEqualAll(magnitude,finite)) return false;
+                largest=Vector.Max(largest,magnitude);
+            }
+            double peak=0;
+            for(int j=0;j<Vector<float>.Count;j++) peak=Math.Max(peak,largest[j]);
+            for(;i<p.Length;i++) peak=Math.Max(peak,Math.Abs((double)p[i]));
+            double pa=peak*scale;
+            if(!Finite(pa)||pa>limit) return false;
+            maxPa=Math.Max(maxPa,pa);
+            return true;
+        }
+#endif
         private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
         {
             ObservationLimits(a,inspectSeed,detachedHighSeed,out double paLimit,out double qLimit);
+#if AO_B10_STRUCTURE
+            if(!TryObserveMaximum(p,a.PaPerUnit,paLimit,ref maxPa))
+#endif
             for(int i=0;i<p.Length;i++)
             {
                 double pa=Math.Abs((double)p[i])*a.PaPerUnit;
@@ -283,16 +350,34 @@ namespace AtmosphereOverhaul.Simulation
         }
         // Full interior active-row residual in diagonal-scaled Pa units. This
         // is a native diagnostic, not the pressure error or a mass ledger.
+#if AO_B10_STRUCTURE
+        private static double[] Residual(Input a,float[] p,double[] flow,int[] slot)
+        {
+            // The block slot map already covers all port cells. Sum duplicate
+            // ports in grille order only on those rows, without a dense buffer.
+#else
         private static double[] Residual(Input a,float[] p,double[] flow)
         {
             var portFlow=new double[p.Length];
             for(int g=0;g<a.Ports.Length;g++)portFlow[a.Ports[g]]+=flow[g];
+#endif
             double sum=0,max=0;int count=0;
             for(int z=1;z<a.Height-1;z++)for(int x=1;x<a.Width-1;x++)
             {
                 int c=z*a.Width+x;if(a.Mask[c]<=0)continue;
+#if AO_B10_STRUCTURE
+                double portFlow=0;
+                if(slot[c]>=0)
+                    for(int g=0;g<a.Ports.Length;g++) if(a.Ports[g]==c) portFlow+=flow[g];
+                double d=Diag(a,c), r=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]-d*p[c]-portFlow;
+                r+=(double)a.X[c-1]*p[c-1];
+                r+=(double)a.X[c]*p[c+1];
+                r+=(double)a.Z[c-a.Width]*p[c-a.Width];
+                r+=(double)a.Z[c]*p[c+a.Width];
+#else
                 double d=Diag(a,c), r=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]-d*p[c]-portFlow[c];
                 for(int k=0;k<4;k++)r+=(double)Face(a,c,k)*p[Neighbour(c,a.Width,k)];
+#endif
                 double v=Math.Abs(r/d)*a.PaPerUnit;
                 Need(Finite(v),"nonfinite full-row residual");sum+=v*v;max=Math.Max(max,v);count++;
             }
@@ -434,10 +519,18 @@ namespace AtmosphereOverhaul.Simulation
         private static void Smooth(Input a,float[] read,float[] write,int[] slot,int color)
         {
             int w=a.Width;
+#if AO_B10_STRUCTURE
+            int stride=color<0?1:2;
+            for(int z=1;z<a.Height-1;z++) for(int x=color<0?1:1+((1+z+color)&1);x<w-1;x+=stride)
+            {
+                int c=z*w+x;
+                if(slot[c]>=0) continue;
+#else
             for(int z=1;z<a.Height-1;z++) for(int x=1;x<w-1;x++)
             {
                 int c=z*w+x;
                 if(color>=0 && ((x+z)&1)!=color || slot[c]>=0) continue;
+#endif
                 if(a.Mask[c]<=0f) { write[c]=0; continue; }
                 float d=Diag(a,c);
                 float gs=(a.Rhs[c]+a.Alpha[c]*a.Pn[c]+read[c-1]*a.X[c-1]+read[c+1]*a.X[c]
@@ -642,16 +735,31 @@ namespace AtmosphereOverhaul.Simulation
                     Need(offCount==0||(offCount==1?diag>=-only:diag>=sum.Hi),"response not certified PSD");
             }
             // Check all active native rows, not just the measured 79-cell patch.
+#if AO_B10_STRUCTURE
+            for(int z=0;z<a.Height;z++) for(int x=0;x<a.Width;x++)
+            {
+                int c=z*a.Width+x;
+                Need(float.IsFinite(a.Mask[c])&&float.IsFinite(a.Pressure[c]),"invalid initial field");
+#else
             for(int c=0;c<size;c++)
             {
                 Need(Finite(a.Mask[c])&&Finite(a.Pressure[c]),"invalid initial field");
                 int x=c%a.Width,z=c/a.Width;
+#endif
                 if(x==0||x==a.Width-1||z==0||z==a.Height-1||a.Mask[c]<=0)
                 { Need(a.Pressure[c]==0f,"nonzero fixed cell"); continue; }
+#if AO_B10_STRUCTURE
+                Need(float.IsFinite(a.Alpha[c])&&a.Alpha[c]>0&&float.IsFinite(a.Beta[c])&&a.Beta[c]>=0&&
+                     float.IsFinite(a.Pn[c])&&float.IsFinite(a.Rhs[c]),"invalid atmospheric coefficients");
+                I sum=FaceSum(a.X[c-1],a.X[c],a.Z[c-a.Width],a.Z[c]);
+                float diagonal=Diag(a,c);
+                Need(float.IsFinite(diagonal)&&diagonal>sum.Hi,"nonpositive native row storage");
+#else
                 Need(Finite(a.Alpha[c])&&a.Alpha[c]>0&&Finite(a.Beta[c])&&a.Beta[c]>=0&&Finite(a.Pn[c])&&Finite(a.Rhs[c]),"invalid atmospheric coefficients");
                 I sum=new I(0);
                 for(int k=0;k<4;k++) { float f=Face(a,c,k); Need(Finite(f)&&f>=0,"invalid face"); sum=I.Add(sum,new I(f)); }
                 Need(Finite(Diag(a,c))&&Diag(a,c)>sum.Hi,"nonpositive native row storage");
+#endif
                 if(a.CertifyCombinedDominance&&slot[c]>=0)
                 {
                     // All cross-cell coefficients are nonpositive. With exact
@@ -725,7 +833,11 @@ namespace AtmosphereOverhaul.Simulation
                 coarse=null; // initialization-only basis in first window
             }
             stamp=TimingMark(timing,stamp,3);
+#if AO_B10_STRUCTURE
+            result.InitialResidual=Residual(a,p,flow,slot);
+#else
             result.InitialResidual=Residual(a,p,flow);
+#endif
             stamp=TimingMark(timing,stamp,4);
             for(int sweep=1;sweep<=a.Sweeps;sweep++)
             {
@@ -913,7 +1025,11 @@ namespace AtmosphereOverhaul.Simulation
             }
             result.Pressure=p;result.Flow=flow;
             stamp=TimingStamp(timing);
+#if AO_B10_STRUCTURE
+            result.FinalResidual=Residual(a,p,flow,slot);
+#else
             result.FinalResidual=Residual(a,p,flow);
+#endif
             TimingMark(timing,stamp,10);return result;
         }
     }

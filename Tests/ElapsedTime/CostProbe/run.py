@@ -23,7 +23,7 @@ def patch(file, old, new):
     file.write_text(text.replace(old, new), encoding='utf8')
 
 
-def run(root, output, hot=False, budget_dir=None):
+def run(root, output, hot=False, budget_dir=None, *, structure=None):
     paths = [root / 'result' / f'b10-direct-terminal-{i:04}.json' for i in PINS]
     for path, digest in zip(paths, PINS.values()):
         if sha256(path.read_bytes()).hexdigest().upper() != digest:
@@ -40,8 +40,16 @@ def run(root, output, hot=False, budget_dir=None):
         dynamic = base/SIM/'DynamicGuardedSolve.cs'
         env = dict(os.environ, DOTNET_TieredCompilation='0')
         env.pop('AO_BUDGET_DIR', None)
+        env.pop('AO_STRUCTURE_PROBE', None)
+        if structure is not None:
+            env['AO_STRUCTURE_PROBE'] = '1'
+            if structure:
+                site = 'AO_B10_GMRES;AO_B10_PCG_COMPARE'
+                patch(proj, site, site+';AO_B10_STRUCTURE')
         if budget_dir is not None:
             env['AO_BUDGET_DIR'] = str(budget_dir)
+            patch(dynamic, 'result.Windows.Count<5 ? 6 : 3', 'Probe.Steps(result.Windows.Count)')
+        if budget_dir is not None or structure is not None:
             epoch = base/SIM/'DynamicOperatorEpoch.cs'
             site = 'Need(lease != null && ReferenceEquals(lease,Current), "stale lease");'
             patch(epoch, site, 'long start=System.Diagnostics.Stopwatch.GetTimestamp(); '+site)
@@ -49,11 +57,10 @@ def run(root, output, hot=False, budget_dir=None):
             patch(epoch, site, site+'''
             Probe.ValidationTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
             Probe.ValidationCalls++;''')
-            patch(dynamic, 'result.Windows.Count<5 ? 6 : 3', 'Probe.Steps(result.Windows.Count)')
         if hot:
             import kernels
             kernels.apply(base, project, base/SIM, patch)
-        else:
+        elif structure is None:
             reduce_copies(base, gmres, dynamic)
         # Both projections are nested inside Precondition. Separate them for attribution.
         for site in ('q = coarse.Solve(v);', 'ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);'):
