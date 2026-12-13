@@ -110,6 +110,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [261](phase-b-dynamic-topology/261-b10-settled-history.md) tests exact settled duct history in the disposable 255 protocol. No ordinary storage change.
 
+[262](phase-b-dynamic-topology/262-b10-first-restored-step.md) tests one trace-free ordinary step on an unchanged restored graph. No activation or format adoption.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

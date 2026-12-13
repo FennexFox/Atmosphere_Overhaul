@@ -60,6 +60,7 @@ param(
     [switch]$B10DeliveryRelease,
     [switch]$B10SaveDelivery,
     [switch]$B10RestoreDelivery,
+    [switch]$B10ResumeDelivery,
     [string]$CheckpointRun,
     [switch]$B10FrameClock,
     [switch]$B10ElapsedVent,
@@ -114,8 +115,12 @@ $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'Interior
 $frameClockRequested = $B10FrameClock -or $B10BoundedCoast
 $deliverySave = if ($B10SaveDelivery) { 'Capture' } elseif ($B10RestoreDelivery) { 'Restore' } else { '' }
 if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
+if ($env:AO_REGRESSION_B10_RESUME) { throw 'Inherited delivery resume marker.' }
+if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
+    throw 'B10ResumeDelivery requires B10RestoreDelivery.'
+}
 if ($B10RestoreDelivery) {
-    $restoreKeys = @('B10RestoreDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    $restoreKeys = @('B10RestoreDelivery','B10ResumeDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $restoreKeys }).Count) {
         throw 'Delivery restore requires an isolated Capture root and only client options.'
     }
@@ -466,6 +471,11 @@ $seed = $null; $descriptor = $null; $seedIdentity = $null
 $operation = if ($B10RestoreDelivery) { 'reload' } elseif ($PrepareFixture) { 'prepare' } else { 'run' }
 if ($B10RestoreDelivery) {
     $capture = Read-DeliveryCapture $CheckpointRun
+    if ($B10ResumeDelivery) {
+        $null = Get-DeliveryPath (Join-Path $capture.Root 'b10-history.txt')
+        & python -B (Join-Path $PSScriptRoot 'audit_b10_history.py') $capture.Root
+        if ($LASTEXITCODE -ne 0) { throw 'Capture history audit failed; resume not started.' }
+    }
     $seed = $capture.Save
     $seedIdentity = "$($capture.Receipt.tick),$($capture.Receipt.mapId),250,250"
 } elseif ($BaseRun -or $FixtureBase) {
@@ -732,6 +742,7 @@ if (-not $PrepareFixture -and -not $B10RestoreDelivery) {
 $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WARMUP','MEASURE','ROOM_WIDTH','ROOM_HEIGHT','CORRIDOR_LENGTH','CORRIDOR_WIDTH','DUCT_PRESSURE_PA','LOBE_PRESSURE_DIFFERENCE_PA','SAVE_BASE','BASE_SHA256','FAN_SCHEDULE','VENT_SCHEDULE','DOOR_SCHEDULE','GRILLE_PORT','GRILLE_SCHEDULE','DUCT_SCHEDULE','MATRIX_TRACE')
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
+if ($B10ResumeDelivery) { $keys += 'B10_RESUME' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
 $old = @{}; foreach ($k in $keys) { $old[$k] = [Environment]::GetEnvironmentVariable('AO_REGRESSION_' + $k,'Process') }
@@ -812,6 +823,7 @@ try {
         if ($B10Delivery) { $launch['b10Delivery'] = if ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' } }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }
         if ($B10RestoreDelivery) { $launch['checkpointSource'] = $capture.Root }
+        if ($B10ResumeDelivery) { $launch['b10Resume'] = 1 }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast) { $launch['b10Coast'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
@@ -875,6 +887,7 @@ try {
         $vals['B10_MAP_OWNER'] = $(if ($B10MapOwner) { $launch['b10MapOwner'] } else { '' })
         $vals['B10_DELIVERY'] = $(if ($B10Delivery) { $launch['b10Delivery'] } else { '' })
         $vals['B10_SAVE'] = $deliverySave
+        if ($B10ResumeDelivery) { $vals['B10_RESUME'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
         $vals['B10_SCHEDULE'] = $(if ($B10BoundedProjection) { 'BoundedInterior' } elseif ($interiorReplay) { $interiorSchedule } elseif ($B10ImmediateGmres) { 'ImmediateGmres' } elseif ($B10StagedNoCoarse) { 'DetachedNoCoarse192Then100' } else { 'Off' })
@@ -996,7 +1009,11 @@ try {
             Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result)
             & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $capture.Root --restore $root --output (Join-Path $root 'delivery.json')
             if ($LASTEXITCODE -ne 0) { throw 'Restored delivery audit failed; client left open.' }
-            Write-Host "Paused delivery checkpoint restored: $root"
+            if ($B10ResumeDelivery) {
+                & python -B (Join-Path $PSScriptRoot 'audit_b10_resume.py') $capture.Root $root
+                if ($LASTEXITCODE -ne 0) { throw 'Restored delivery resume audit failed; client left open.' }
+                Write-Host "Delivery checkpoint restored and resumed: $root"
+            } else { Write-Host "Paused delivery checkpoint restored: $root" }
         } elseif ($failureProbe) {
             & python (Join-Path $PSScriptRoot 'inspect_native_probe.py') $root
             if ($LASTEXITCODE -ne 0) { throw "Native failure-path evidence invalid. See $root (client left open)." }

@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0133 paused history and payment verified**
+**2026-12-14 · Phase B open · B10-0135 first-step preflight**
 
 ## Current decision
 
 **Can a restored map perform the next ordinary cycle without a regression solver trace?**
-[261](phase-b-dynamic-topology/261-b10-settled-history.md) verified paused
-history, amounts, spin and one payment. The live graph has no gives
-after load. Outstanding balances still belong to the original cells.
+[262](phase-b-dynamic-topology/262-b10-first-restored-step.md) preflights an
+all-open endpoint fan and same-hardware return of original-cell balances.
+No change to the ordinary save policy.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Test exact same-hardware handoff of the original-cell balances,
-   including refusal and no replay. Check live command eligibility,
-   pause and producer boundaries before scheduling a new Native test.
-   No permission to change time or storage policy.
+3. Run 262's fresh Capture and only after validation one Restore with
+   the explicit resume flag. Stop on the first discrepancy. Preserve
+   paused checkpoints as separate evidence.
 
 ## Gate snapshot
 
