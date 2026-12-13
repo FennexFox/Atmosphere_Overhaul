@@ -1,13 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0112 independent vent and grille histories**
+**2026-12-14 · Phase B open · B10-0113 stored controls and lower allocation**
 
 ## Current decision
 
-**Can bounded pressure service recover recurring deadlines?**
-[242](phase-b-dynamic-topology/242-b10-independent-layout.md) completed
-both new arms. Six references per arm support the solve. Only 240 of
-378/390 source ticks were represented. Cold service remains a separate limit.
+**How much clock intervention remains necessary after reducing worker cost?**
+[243](phase-b-dynamic-topology/243-b10-bounded-stores.md) matched all 47
+archived starts and reduced median managed allocation to 17.41 MB.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +24,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline compare guard and ownership-preserving buffer changes against
-   [237](phase-b-dynamic-topology/237-b10-bounded-interior.md), then review
-   whole worker costs and the clock alternatives under 0099.
+3. Use the 243 budget to measure ordinary gaps before held deadlines.
+   Keep full R14-C, source and accepted delivery open. No policy adoption.
 
 ## Gate snapshot
 

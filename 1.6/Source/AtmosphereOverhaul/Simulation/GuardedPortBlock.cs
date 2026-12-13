@@ -304,10 +304,13 @@ namespace AtmosphereOverhaul.Simulation
         }
 #if AO_B10_STRUCTURE
         // With positive finite scaling the largest magnitude has the largest
-        // converted pressure. Check finiteness before Max can hide a NaN.
-        // Fall back to the ordered scan on any violation for the exact witness.
+        // converted pressure. Any bound or nonfinite violation falls back to
+        // the ordered scan so the original error cell and message are retained.
         private static bool TryObserveMaximum(float[] p,double scale,double limit,ref double maxPa)
         {
+#if AO_B10_BOUNDED
+            return TryObserveMaximumBounded(p,scale,limit,ref maxPa,Vector.IsHardwareAccelerated);
+#else
             if(!Vector.IsHardwareAccelerated || !Finite(scale) || scale<=0) return false;
             var largest=Vector<float>.Zero;
             var finite=new Vector<float>(float.MaxValue);
@@ -325,7 +328,66 @@ namespace AtmosphereOverhaul.Simulation
             if(!Finite(pa)||pa>limit) return false;
             maxPa=Math.Max(maxPa,pa);
             return true;
+#endif
         }
+#if AO_B10_BOUNDED
+        private static bool TryObserveMaximumBounded(float[] p,double scale,double limit,ref double maxPa,bool useVector)
+        {
+            if(!Finite(scale) || scale<=0) return false;
+            int lanes=Vector<int>.Count;
+            var largest=Vector<int>.Zero;
+            var signClearing=new Vector<int>(0x7fffffff);
+            int i=0;
+            if(useVector && Vector.IsHardwareAccelerated)
+            {
+                for(;i<=p.Length-lanes;i+=lanes)
+                {
+                    var magnitude=Vector.AsVectorInt32(new Vector<float>(p,i)) & signClearing;
+                    largest=Vector.Max(largest,magnitude);
+                }
+            }
+            int peakBits=0;
+            for(int j=0;j<lanes;j++) peakBits=Math.Max(peakBits,largest[j]);
+            for(;i<p.Length;i++)
+            {
+                int bits=BitConverter.SingleToInt32Bits(p[i]) & 0x7fffffff;
+                if(bits>peakBits) peakBits=bits;
+            }
+            if(peakBits>0x7f7fffff) return false;
+            double peak=BitConverter.Int32BitsToSingle(peakBits);
+            double pa=peak*scale;
+            if(!Finite(pa)||pa>limit) return false;
+            maxPa=Math.Max(maxPa,pa);
+            return true;
+        }
+#if AO_B10_LOCAL_COMPARE
+        internal static bool TryObserveMaximumForComparison(float[] p,double scale,double limit,ref double maxPa)
+            => TryObserveMaximum(p,scale,limit,ref maxPa);
+
+        // Scalar observation semantics used as the differential test reference.
+        internal static bool TryObserveMaximumScalarForComparison(float[] p,double scale,double limit,ref double maxPa)
+        {
+            if(!Finite(scale) || scale<=0) return false;
+            double peak=0;
+            for(int i=0;i<p.Length;i++)
+            {
+                double magnitude=Math.Abs((double)p[i]);
+                if(!Finite(magnitude)) return false;
+                peak=Math.Max(peak,magnitude);
+            }
+            double pa=peak*scale;
+            if(!Finite(pa)||pa>limit) return false;
+            maxPa=Math.Max(maxPa,pa);
+            return true;
+        }
+
+        internal static bool TryObserveMaximumScalarBitsForComparison(float[] p,double scale,double limit,ref double maxPa)
+            => TryObserveMaximumBounded(p,scale,limit,ref maxPa,false);
+
+        internal static void ObserveForComparison(Input a,float[] p,ref double maxPa,ref double maxQ)
+            => Observe(a,p,ref maxPa,ref maxQ);
+#endif
+#endif
 #endif
         private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
         {

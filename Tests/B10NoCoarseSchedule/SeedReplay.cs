@@ -18,6 +18,9 @@ internal static class SeedReplay
     internal static int Run(Block.Input a, DynamicOperatorEpoch.Topology topology, JsonElement raw,
         int seed, string output)
     {
+        if (raw.TryGetProperty("r02DetachedFourPort", out var r02) && r02.GetBoolean())
+            return RunR02(a, topology, raw, seed, output);
+        bool bounded = raw.TryGetProperty("boundedSeedComparison", out var comparison) && comparison.GetBoolean();
         bool high = seed == 4000;
         Need((seed is 600 or 1600 or 4000) && a.FlowLimitQ == (high ? 40 : 20) &&
              a.Ports.SequenceEqual(new[]{2578,2585}) && a.F0.All(v => v == 0), "R01 input");
@@ -93,7 +96,7 @@ internal static class SeedReplay
             try { ExpectRejection(policy,Block.SeedQuantity.FlowQ); }
             finally { a.FlowLimitQ=limit; }
         }
-        var rawIntegrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate,entry:policy);
+        var rawIntegrated=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},Evaluate,entry:policy,captureInputs:bounded);
         Need(rawIntegrated.FinalEpoch==1 && rawIntegrated.FactorBuilds==1 && rawIntegrated.Final.Sweeps==7 &&
              rawIntegrated.Windows.All(w=>!w.Solve.InitialCoarseApplied),"direct integration");
         // Pair the actual guarded paths on identical frozen inputs. Exclude
@@ -181,8 +184,132 @@ internal static class SeedReplay
         }
         var direct=Trial(false);
         var preconditioned=Trial(true);
-        File.WriteAllText(output,JsonSerializer.Serialize(new {rejection,first.SeedMaxQ,first.InitialMaxQ,
-            direct,preconditioned,costs},new JsonSerializerOptions{IncludeFields=true}));
+        object report = new { rejection, first.SeedMaxQ, first.InitialMaxQ, direct, preconditioned, costs };
+        if (bounded)
+        {
+            // Reuse the existing detached Immediate correction, before its
+            // exterior sweep. The bounded continuation receives WorkingOnly.
+            var firstImmediate = rawIntegrated.Windows[0];
+            Need(firstImmediate.EntryPressure.SequenceEqual(start) && firstImmediate.EntryFlow.SequenceEqual(flow),
+                "R01 detached Immediate entry drift");
+            a.Pressure = firstImmediate.ProjectedPressure;
+            a.InitialFlow = firstImmediate.ProjectedFlow;
+            a.Sweeps = 24;
+            var continuation = ContinueBounded(a, topology, raw.GetProperty("recordLimitQ").GetDouble(), Evaluate);
+            report = new { rejection, first.SeedMaxQ, first.InitialMaxQ, direct, preconditioned, costs, seed,
+                entry = "Immediate projected store before first exterior pair", continuation };
+        }
+        File.WriteAllText(output, JsonSerializer.Serialize(report, new JsonSerializerOptions{IncludeFields=true}));
         return 0;
+    }
+
+    // GridReplay routes pinned seed receipts here. R02's archived terminal
+    // stores supply a frozen operator, but the runtime omega map was not saved.
+    private static int RunR02(Block.Input a, DynamicOperatorEpoch.Topology topology, JsonElement raw,
+        int seed, string output)
+    {
+        Need(seed == 200 && a.Width == 250 && a.Height == 250 && a.FlowLimitQ == 20 &&
+            a.Ports.SequenceEqual(new[] {2346,2353,4846,7346}) && a.F0.All(v => v == 0) &&
+            a.Pressure.SequenceEqual(a.Pn), "R02 pinned four-port seed");
+        foreach (int z in new[] {7,17,27})
+        {
+            var room = Enumerable.Range(0,5).SelectMany(dz => Enumerable.Range(92,7).Select(x => (z+dz)*250+x));
+            Need(a.CoarseGroups.Any(group => group.Order().SequenceEqual(room)), "R02 pinned room membership");
+        }
+        a.Sweeps = 24;
+        a.Omega = Enumerable.Repeat(1.65f, a.Pressure.Length).ToArray();
+        double rawQ = a.InitialFlow.Max(Math.Abs)/a.FPerQ;
+        double rawPa = a.Pressure.Max(p => Math.Abs((double)p))*a.PaPerUnit;
+        Need(rawQ == raw.GetProperty("rawQ").GetDouble() && rawPa == raw.GetProperty("rawPa").GetDouble(),
+            "R02 archived raw envelope mismatch");
+        var policy = Block.SeedPolicy.DetachedFourPort;
+        Need(DynamicGuardedSolve.SelectImmediateSeed(a, topology, policy), "R02 detached scope");
+        string rejection;
+        try
+        {
+            Block.RequireAffineSeed(a, false);
+            throw new InvalidDataException("R02 raw WorkingOnly guard accepted");
+        }
+        catch (Block.SeedEnvelopeException ex)
+        {
+            Need(ex.Quantity == Block.SeedQuantity.FlowQ, "R02 raw WorkingOnly rejection kind");
+            rejection = ex.Message;
+        }
+
+        var epoch = new DynamicOperatorEpoch();
+        epoch.Observe(a, topology);
+        var factor = GridOnlyGmres.Create(a, epoch, epoch.Current, topology);
+        var accepted = factor.Correct(a, topology, 6, entry:policy);
+        Need(accepted.Checkpoints.Count == 1 && accepted.Checkpoints[0].KrylovSteps == 6,
+            "R02 detached first correction work");
+        void Evaluate(float[] p, double[] f)
+        {
+            for (int g=0; g<a.Ports.Length; g++)
+            {
+                f[g] = a.F0[g];
+                for (int h=0; h<a.Ports.Length; h++) f[g] += a.Y[g,h]*p[a.Ports[h]];
+            }
+        }
+        var continuation = ContinueBounded(a, topology, raw.GetProperty("recordLimitQ").GetDouble(), Evaluate);
+        File.WriteAllText(output, JsonSerializer.Serialize(new {
+            seed, rawPa, rawQ, rejection, entry="DetachedFourPort Immediate projected store before first exterior pair",
+            omega="fixed 1.65 for detached continuation only", continuation
+        }));
+        return 0;
+    }
+
+    private static object ContinueBounded(Block.Input a, DynamicOperatorEpoch.Topology topology, double terminalQ,
+        Action<float[],double[]> evaluate)
+    {
+        Need(!a.DiscardPortStoreFloorTrial && !a.AllowCertifiedExtendedBacktrack && a.Evaluate == null &&
+            terminalQ > 0 && terminalQ <= a.FlowLimitQ && a.Sweeps == 24, "detached continuation scope");
+        Block.RequireAffineSeed(a, false);
+        var entryPressure = (float[])a.Pressure.Clone();
+        var entryFlow = (double[])a.InitialFlow.Clone();
+        double entryPa = entryPressure.Max(p => Math.Abs((double)p))*a.PaPerUnit;
+        double entryQ = entryFlow.Max(Math.Abs)/a.FPerQ;
+        int updates = 0;
+        long start = Stopwatch.GetTimestamp(), before = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            var solved = DynamicGuardedSolve.RunAffine(a, topology, _ => updates++, evaluate, interiorMic:true);
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            long bytes = GC.GetAllocatedBytesForCurrentThread()-before;
+            Need(solved.Schedule == DynamicGuardedSolve.InteriorSchedule && solved.FinalEpoch == 1 &&
+                solved.FactorBuilds == 1 && solved.Windows.Count == 7 && updates == 6 &&
+                solved.Final.Sweeps == 24 && !solved.Final.DiscardPortStoreFloorTrial, "continuation frozen schedule");
+            var frames = solved.Windows.SelectMany(w => w.Solve.Frames).ToArray();
+            Need(frames.Length == 24 && frames.All(f => !f.BlockSkippedEnergy && f.CoarseRows == null &&
+                (f.ResidualGuardUsed ? f.BlockResidualAfter <= f.BlockResidualLimit : double.IsFinite(f.EnergyUpper) && f.EnergyUpper <= 0)),
+                "continuation stored guard witness");
+            double peakPa = Math.Max(solved.Windows.Max(w => w.Solve.InitialMaxPa), frames.Max(f => f.MaxPressurePa));
+            double peakQ = Math.Max(solved.Windows.Max(w => w.Solve.InitialMaxQ), frames.Max(f => f.MaxFlowQ));
+            Need(peakPa <= a.PressureLimitPa && peakQ <= a.FlowLimitQ, "continuation working envelope");
+            var terminalFlow = new double[a.Ports.Length];
+            evaluate(solved.Final.Pressure, terminalFlow);
+            Need(terminalFlow.SequenceEqual(solved.Final.InitialFlow), "continuation stored terminal flow");
+            double endQ = terminalFlow.Max(Math.Abs)/a.FPerQ;
+            return new { entryPa, entryQ, updates, peakPa, peakQ, endQ, terminalQ, terminalPass = endQ <= terminalQ,
+                maxEnergyUpper = frames.Where(f => !f.ResidualGuardUsed).Select(f => (double?)f.EnergyUpper).Max(),
+                maxRawResidual = frames.Where(f => f.ResidualGuardUsed).Select(f => (double?)f.BlockResidualAfter).Max(),
+                ms, bytes, pressure = solved.Final.Pressure, flow = terminalFlow, solved.FactorBuilds,
+                solved.MicRows, solved.MicSteps, solved.MicCapped, solved.MicReuses,
+#if AO_B10_BOUNDED
+                method = solved.BoundedBuilds > 0 ? "bounded-direct" : "mic", solved.BoundedRows,
+                solved.BoundedBuilds, solved.BoundedNonzeros, solved.BoundedWork, solved.TriangularVisits, solved.LiftVisits
+#else
+                method = "mic"
+#endif
+            };
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new { entryPa, entryQ, updates, rejection = ex.Message };
+        }
+        finally
+        {
+            Need(entryPressure.SequenceEqual(a.Pressure) && entryFlow.SequenceEqual(a.InitialFlow),
+                "continuation changed caller state");
+        }
     }
 }

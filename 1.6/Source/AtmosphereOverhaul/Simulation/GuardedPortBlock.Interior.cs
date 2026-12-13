@@ -211,7 +211,7 @@ namespace AtmosphereOverhaul.Simulation
             private DynamicOperatorEpoch.Lease installed;
             private InteriorSystem system;
             private readonly bool boundary;
-            private float[] priorPressure;
+            private float[] priorPressure, scratchPressure;
             private double[] priorFlow, priorResidual;
             internal InteriorCache(bool boundary = false) { this.boundary = boundary; }
             internal int Rows => system.Rows.Length;
@@ -283,12 +283,18 @@ namespace AtmosphereOverhaul.Simulation
                     priorPressure.AsSpan().SequenceEqual(input.Pressure) &&
                     priorFlow.AsSpan().SequenceEqual(input.InitialFlow);
                 TimingMark(timing,setup,0);
-                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null,capture,timing);
+                // Never expose scratch as a result or checkpoint. Each store copies
+                // the entire current field before evaluating its energy.
+                if (scratchPressure == null || scratchPressure.Length != input.Pressure.Length)
+                    scratchPressure = new float[input.Pressure.Length];
+                var result = InteriorSweeps(input,system,sweeps,true,seed,same ? priorResidual : null,capture,timing,scratchPressure);
                 if (priorPressure == null || priorPressure.Length != result.Pressure.Length)
                     priorPressure = new float[result.Pressure.Length];
                 Array.Copy(result.Pressure,priorPressure,priorPressure.Length);
                 priorFlow = (double[])result.Flow.Clone();
-                priorResidual = (double[])result.FinalResidual.Clone();
+                if (priorResidual == null || priorResidual.Length != result.FinalResidual.Length)
+                    priorResidual = new double[result.FinalResidual.Length];
+                Array.Copy(result.FinalResidual,priorResidual,priorResidual.Length);
                 LastSteps = direct ? 0 : Steps-steps;
                 LastCapped = Capped-capped;
                 LastReuses = direct ? 0 : Reuses-reuses;
@@ -298,13 +304,14 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false, Action<int,long> timing = null)
+        private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false, Action<int,long> timing = null,
+            float[] scratch = null)
         {
             long stamp = TimingStamp(timing);
             var result = new Result();
             if (capture) result.Cells = Array.ConvertAll(system.Rows,row => row[0]);
             var p = (float[])a.Pressure.Clone();
-            var old = new float[p.Length];
+            var old = scratch ?? new float[p.Length];
             var flow = Observe(a,p,ref result.InitialMaxPa,ref result.InitialMaxQ,seed != 0,seed == 4000);
             Need(flow.SequenceEqual(a.InitialFlow), "interior entry flow");
             if (diagnostics) result.InitialResidual = sharedResidual == null

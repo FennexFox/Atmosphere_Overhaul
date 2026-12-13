@@ -31,6 +31,9 @@ internal static class InteriorChecks
             Need(factor.Nonzeros-subset.Length <= fill && factor.Work <= work, "factor bound");
         }
         Rounding();
+#if AO_B10_BOUNDED && AO_B10_STRUCTURE
+        InteriorMaximumChecks.Run();
+#endif
         RuntimeSchedule();
         ResidualReuse();
         Console.WriteLine("Interior checks passed");
@@ -51,9 +54,22 @@ internal static class InteriorChecks
         {
             try
             {
-                return DynamicGuardedSolve.RunAffine(a,t,u => {
+                var retained = new List<DynamicGuardedSolve.Update>();
+                var result = DynamicGuardedSolve.RunAffine(a,t,u => {
                     if (mutate) u.X[9] += .002f;
+                    retained.Add(u);
                 }, (p,f) => Flow(a,p).CopyTo(f,0),fault,interiorMic:true);
+                float expected = edges[9];
+                foreach (var u in retained)
+                {
+                    if (mutate) expected += .002f;
+                    Need(u.X[9] == expected, "overwritten callback");
+                    u.X[9] = u.Z[9] = u.Beta[9] = u.Rhs[9] = float.NaN;
+                }
+                Need(result.Final.X[9] == expected && result.Final.Z[9] == a.Z[9] &&
+                    result.Final.Beta[9] == a.Beta[9] && result.Final.Rhs[9] == a.Rhs[9],
+                    "update alias escaped");
+                return result;
             }
             finally
             {

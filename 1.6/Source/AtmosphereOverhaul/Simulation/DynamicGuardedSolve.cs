@@ -648,7 +648,22 @@ namespace AtmosphereOverhaul.Simulation
                     update?.Invoke(u);
                     // Detach again so retained callback arrays cannot mutate the
                     // operator used by subsequent sweeps or the final result.
-                    a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+#if AO_B10_BOUNDED
+                    if (mic)
+                    {
+                        // Detach(source) owns these four buffers. The callback,
+                        // archived windows and accepted epoch each have separate
+                        // copies. Observe the new rows before any factor reuse.
+                        Array.Copy(u.X,a.X,a.X.Length);
+                        Array.Copy(u.Z,a.Z,a.Z.Length);
+                        Array.Copy(u.Beta,a.Beta,a.Beta.Length);
+                        Array.Copy(u.Rhs,a.Rhs,a.Rhs.Length);
+                    }
+                    else
+#endif
+                    {
+                        a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+                    }
                     if(fault==Fault.AfterUpdate)throw new InvalidOperationException("DynamicGuardedSolve: injected after update");
                     // Install a NEW owned map before observing a relaxation change.
                     // Never mutate an array belonging to an accepted epoch/lease.
