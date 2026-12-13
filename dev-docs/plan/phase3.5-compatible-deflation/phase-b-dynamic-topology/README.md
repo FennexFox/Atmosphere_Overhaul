@@ -6,6 +6,7 @@ Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner dec
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| What can the first integrated domain cover? | [213](213-b10-integrated-scope.md) | Direct nominal controls, powered transitions and mixed-map trade-offs |
 | Where did the Jet supply cool? | [212](212-b10-jet-exterior.md) | Exterior stage history, pump transfer and unsampled flow flags |
 | Did strict open Immediate pass both seeds? | [211](211-b10-open-passive.md) | Native 200/200, 20/20 recheck and R01 scope (accepted in 0082) |
 | Why did the high-pressure minimum change with pacing? | [210](210-b10-wall-history.md) | Stored temperatures, delayed wall air and thermal sources |

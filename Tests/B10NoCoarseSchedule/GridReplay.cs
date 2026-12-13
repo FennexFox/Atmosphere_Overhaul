@@ -42,7 +42,8 @@ internal static class GridReplay
         };
         if (raw.TryGetProperty("r01SeedPa", out var seed))
             return SeedReplay.Run(a, topology, raw, seed.GetInt32(), output);
-        if (raw.TryGetProperty("nominalR10", out var nominal) && nominal.GetBoolean())
+        if ((raw.TryGetProperty("nominalR10", out var nominal) && nominal.GetBoolean()) ||
+            (raw.TryGetProperty("transitionB04", out var transition) && transition.GetBoolean()))
         {
             // Match the archived SOR terminal on the same frozen rows before comparing Immediate.
             a.Omega = Read<float[]>("omega");
@@ -58,7 +59,7 @@ internal static class GridReplay
             var control = DynamicGuardedSolve.RunAffine(a, topology, _ => {}, Evaluate);
             if (!control.Final.Pressure.SequenceEqual(Read<float[]>("terminal")) ||
                 !control.Final.InitialFlow.SequenceEqual(Read<double[]>("recordedFlow")))
-                throw new InvalidDataException("Frozen R10 control mismatch");
+                throw new InvalidDataException("Frozen SOR control mismatch");
             var candidate = DynamicGuardedSolve.RunImmediate(a, topology, _ => {}, Evaluate);
             var frames = candidate.Windows.Select(w => w.Solve.Frames.Single()).ToArray();
             File.WriteAllText(output, JsonSerializer.Serialize(new {
@@ -67,8 +68,10 @@ internal static class GridReplay
                 candidate.GridSolves, candidate.ProjectionProducts, candidate.Final.Sweeps,
                 frames = frames.Select(f => new { f.MaxPressurePa, f.MaxFlowQ, f.CoarseSkippedEnergy,
                     scheduled = f.CoarseShift != null, f.ResidualGuardUsed,
-                    upper = f.CoarseShift == null ? 0d :
-                        f.CoarseSkippedEnergy ? f.CoarseSkippedEnergyUpper : f.CoarseEnergyUpper })
+                    upper = f.CoarseShift == null || f.ResidualGuardUsed ? 0d :
+                        f.CoarseSkippedEnergy ? f.CoarseSkippedEnergyUpper : f.CoarseEnergyUpper,
+                    residualAfter = f.CoarseShift != null && f.ResidualGuardUsed ? (double?)f.CoarseResidualAfter : null,
+                    residualLimit = f.CoarseShift != null && f.ResidualGuardUsed ? (double?)f.CoarseResidualLimit : null })
             }));
             return 0;
         }
