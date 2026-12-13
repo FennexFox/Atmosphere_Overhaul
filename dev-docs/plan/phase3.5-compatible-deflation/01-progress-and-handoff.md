@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0104 isolated MIC trial**
+**2026-12-13 · Phase B open · B10-0104 missed ordinary cadence**
 
 ## Current decision
 
-**Can the enlarged MIC interior meet ordinary cadence and stored gates?**
-[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) improves strong
-coupling in the manufactured case and passes the frozen archive screens.
-The delegated test uses only the stopped-fan fixture. Keep the failure
-limits in [233](phase-b-dynamic-topology/233-b10-local-comparison.md).
+**Can the MIC solve fit the ordinary update budget?**
+[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) passed the six
+references and short trajectory on d6bce4d. Normal missed 28/39 launch
+intervals including non-export cycles. Keep these failures and separate
+the cost of full-grid passes, repeated local work and preparation.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,10 +26,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline checks complete. Execute the single isolated launch in
-   [234](phase-b-dynamic-topology/234-b10-interior-runtime.md), preserving
-   any failed prefix. Check the six references, physical trajectory and
-   whole-update timing before any broader trial. Keep the
+3. Offline first. Measure the seven-window costs on archived opening and
+   powered cases. Reduce measured repeated work only, preserving operator,
+   stored guards, six callbacks and final flow. Challenge any schedule change
+   against [233](phase-b-dynamic-topology/233-b10-local-comparison.md)'s weak
+   and strong cases before another Native budget. Retain all
    [remaining challenges](00-master-plan.md#2-does-the-result-survive-known-failures).
 
 ## Gate snapshot

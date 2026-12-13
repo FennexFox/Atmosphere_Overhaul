@@ -49,3 +49,36 @@ Use a disposable game copy, all three B10ImmediateIntegration,
 B10StructureTrial and B10InteriorIntegration flags true. Replace
 `-B10ImmediateGmres` in 191 with `-B10InteriorMic -TimeoutSeconds 180`.
 Inspect with inspect_b10_interior_vent.py and the build SHA256 and MVID.
+
+## Result — numerical pass, missed launches
+
+Run `20261213_230733_148_3bae3d3f7332488d9d2e045b01b7917b` under
+%LOCALAPPDATA%/AO-DuctDiagnostics/isolated-regression on d6bce4d.
+DLL SHA256 D6DC56980417763DE53CE125ECD87497A970E24A6B7ED888C11230648F748EE9,
+MVID 6d8615be-18b5-4ea5-9149-ec2859116323. Release SDK 10.0.404, five
+warnings, zero errors. Launch through result 54.48 s. Unrelated dirty
+inputs as in 233, including generated files and the regression README.
+
+40/40 completed. At 1/10/11/30/31/40, independent sparse reference
+maximum errors were .002505 Pa and .00001756 Q, scaled row residual
+.000483 Pa and absolute group residual <1.62e-7. 160 port joins through
+synchronization and a drained queue. No accepted-species credit. The
+40 factors used 264 or 265 rows and 37,968 steps with no cap or reuse.
+The 240 callbacks remained at epoch one. No live within-solve change
+or constant-shift witness. Peak guarded frame flow was 25.047 Q.
+
+Original B06 screen passed. Peak absolute room gauge 207.84 Pa,
+room wind .1092 m/s, sampled temperatures 19.719–21.145 °C and peak
+grille flow 1.492 Q. No adjacent sign flips at any port on 11–30.
+Vent speed fell from 8.278 to .030 m/s, B-side peak .4771 Q.
+This gives no long-term, damage or independent-layout credit.
+
+Normal clock from tick 6 to 474 in 7.872 s (59.45 TPS, 5.08 Hz).
+Median prepared solve 97.00 ms. Excluding the six reference captures
+as in 196, worker min/median/max 73.83/101.52/124.41 ms, 18/34 above
+100 ms. Registration gaps imply 462 source ticks for 240 nominal
+pressure ticks. 28/39 subsequent intervals exceeded six ticks. The
+last drain adds another 12 ticks. This is inferred from registration,
+not a measurement of applied source dt. Selected exports alone cannot
+explain the loss. No cadence, memory stability or frame-tail credit.
+Keep the 0052 control and Legacy default.
