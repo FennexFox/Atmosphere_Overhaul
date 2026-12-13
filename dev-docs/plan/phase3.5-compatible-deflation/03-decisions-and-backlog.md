@@ -168,6 +168,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [290](phase-b-dynamic-topology/290-b10-drain-journal.md) protects the isolated map gas drain between writes. Preserve containment on all errors and keep the existing no-retry rule.
 
+[291](phase-b-dynamic-topology/291-b10-map-mic.md) retains preselected MIC on factor-bound geometry under the unchanged support budget.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
