@@ -84,6 +84,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [248](phase-b-dynamic-topology/248-b10-early-rows.md) checks startup code generation in seven row loops on the isolated host only.
 
+[249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks the selected bounded passive route on the two open C v1 histories.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

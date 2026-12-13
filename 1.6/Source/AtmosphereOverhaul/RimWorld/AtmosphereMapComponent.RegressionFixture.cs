@@ -25,6 +25,23 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
+        private bool BoundedOpenReplay
+        {
+            get
+            {
+#if AO_B10_BOUNDED
+                return FixtureNoCoarse && B07bRequest("B10_SCHEDULE") == InteriorReplaySchedule
+                    && B07bRequest("B06_PROJECTION") == "" && B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirect"
+                    && B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1" && B07bRequest("B10_IMMEDIATE_FAULT") == ""
+                    && B07bRequest("B10_SPEED") == "" && B07bRequest("B10_PORT_FLOOR") == ""
+                    && B07bRequest("B10_COMPLETED_MIST") == "" && B07bRequest("B10_MATCHED_R10") == ""
+                    && B07bRequest("B10_MIC_INTERVAL") == "" && B07bRequest("B10_MIC_TIMING") == ""
+                    && B07bRequest("B10_DELIVERY") == "";
+#else
+                return false;
+#endif
+            }
+        }
         private bool FixtureNoCoarse { get { return fixtureScenario == "R10OpenPassive"; } }
         private bool FixtureRealJet { get { return fixtureScenario == "R12Jet"; } }
         private bool FixtureNozzle { get { return !FixtureRealJet && fixtureScenario.StartsWith("R12", StringComparison.Ordinal); } }
@@ -250,7 +267,7 @@ namespace AtmosphereOverhaul.RimWorld
                         || (B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1"
                             && (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside")));
 #endif
-                if (b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
+                if (!BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
                     || warmup != 0 || measure != 40 || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
@@ -274,7 +291,7 @@ namespace AtmosphereOverhaul.RimWorld
                     || profile != LocalAtmosphereProfileMode.Off || warmup != 0 || measure != 40
                     || regressionJacobiSweeps != 0 || B07bRequest("MATRIX_TRACE") != "0"
                     || B07bRequest("B07B_PACING") != "Off"
-                    || (B07bRequest("B07B_ACCOUNTING") != "Off" && !(B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1"
+                    || (B07bRequest("B07B_ACCOUNTING") != "Off" && !BoundedOpenReplay && !(B07bRequest("B07B_ACCOUNTING") == "SelectedOrdinaryV1"
                         && B07bRequest("B10_SCHEDULE") == "ImmediateGmres" && B07bRequest("B10_IMMEDIATE_FAULT") == ""))
                     || !string.Equals(B07bRequest("BASE_SHA256"), "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Open passive fixture requires exact isolated ordinary C v1 replay.");

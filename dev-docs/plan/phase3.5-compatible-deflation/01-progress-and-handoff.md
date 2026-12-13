@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0118 startup trial closed**
+**2026-12-14 · Phase B open · B10-0119 open passive**
 
 ## Current decision
 
 **Does the isolated bounded route survive the strict no-coarse histories?**
-[248](phase-b-dynamic-topology/248-b10-early-rows.md) retired the
-startup trial at the parity stop. The [247](phase-b-dynamic-topology/247-b10-frame-clock.md)
-ordinary deadline misses and held clock limitations remain open.
+[249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks both
+seeds without changing the ordinary clock. [248](phase-b-dynamic-topology/248-b10-early-rows.md)
+retired the startup trial at the parity stop.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,10 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the bounded passive request against C v1 and the independent
-   [211](phase-b-dynamic-topology/211-b10-open-passive.md) references.
-   Require strict stored results, no floor or retention and accepted flow.
-   Register a new bounded budget before any Native replay.
+3. Inspect the first bounded trajectory before increasing the seed.
+   Keep all earlier late failures and physical holds. Next check the
+   inactive branch of the shared selector.
 
 ## Gate snapshot
 
