@@ -84,3 +84,16 @@ synchronized launch is unknown. Pressure and spin use .2 s either way.
 Preserving a cursor alone could give wall/source effects twelve ticks
 against six of transport. Do not infer a new six-tick loss caused by
 serialization or adopt that partial fix. No mid-interval recovery claim.
+
+### Before-drain smoke replay
+
+`audit_b10_resume_smoke.py CAPTURE RESTORE` decodes the saved roof
+and packed fields. At rest, two ordinary six-tick AO gas batches with
+open cardinal neighbors and no other writes predict 255 → 194 → 151
+at 2355, 92 → 70 → 55 at 2346, 0 and 0 at 4846 and 7346. All four
+observations match. The AO mover checks GasGridHasAnyGas. A loaded
+nonempty grid can activate normal processing even if direct fixture
+writes into an initially empty grid did not. The two actual batch
+times, flag and velocity inputs were not logged. This is a conditional
+explanation of an interval outside the duct drain, not evidence for
+a physical loss, a second payment or a change to the gas model.
