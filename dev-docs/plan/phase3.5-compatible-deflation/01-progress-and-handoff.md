@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0167 queued checkpoint**
+**2026-12-14 · Phase B open · B10-0168 queued restore**
 
 ## Current decision
 
-**Does [queued publication](phase-b-dynamic-topology/279-b10-queued-save.md)
-retain the paused R07 inputs and delivery through the next step?**
-Four detached caller controls passed. [278](phase-b-dynamic-topology/278-b10-scoped-rows.md)
-saved 7.50 MB per worker on both held layouts without a TPS gain.
+**Does the ordinary powered map handle an R05 door edit without a fixture cache refresh?**
+[240](phase-b-dynamic-topology/240-b10-bounded-powered.md) had no map
+issuer. [278](phase-b-dynamic-topology/278-b10-scoped-rows.md) exercised
+other edits. [279](phase-b-dynamic-topology/279-b10-queued-save.md)
+verified a queued partial save and one resumed step, 19 ticks late.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the 279 capture budget and restore only after successful audits.
-   Never queue a scene change or real exit. Stop on any unverified
-   success or owner change. Preserve owner authority over adoption.
+3. Check hardware identity and dirty mask service before consuming
+   sources. Require live support transitions under the ordinary issuer.
+   Stop on a stale graph, hidden refresh, wrong command or failed join.
+   Timing and save adoption remain with the owner.
 
 ## Gate snapshot
 

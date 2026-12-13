@@ -43,3 +43,30 @@ windows. At most two serial clients, 1–2 min each from 272/277,
 
 Stop on identity, owner, queue, clock, guard, receipt, publication
 or safety discrepancy. No unchanged retry. No user save policy.
+
+## Result
+
+Both clients spent on 9a43fd5, MVID 211d78a6-e90d-45e4-9cfa-36efc64173db,
+SHA256 64B0AFB9774CF17CCAAD88D392FF356D0137A464E325AD64E675219E1C44F035.
+
+- 20261214_052649_253_67a99940c99f47fdb4950c64f980a5bb. The queued action
+  published at paused tick 385 after launch 384. The final SHA256
+  B41AECCCC6D4C16EAC6E9A1A6E497D0F6089B4462E4C32E5B96B5C8725877FA7
+  matched the receipt and no stage remained. R07 40/40, six selected
+  references within .002505 Pa and .00001398 Q. 384 source ticks for
+  240 represented, 24 missed slots. Delivery audit passed with 11
+  debits and four accepted credits. The full original receiver still
+  owned 5.505343350201351. Retain the separate tracer diagnostics.
+- 20261214_052822_184_a4cc040b498b4a64904522aafa991807. Same 42 nodes,
+  fan spin .9816843622 and 3311 history bytes. Test withdrawal of five
+  made room for exactly five units at 2355, .5053433502013513 still
+  owed, repeat zero. The partial audit found heat .125 → .28125 and
+  moisture .03125 → .109375 across the five remaining ticks. Worker
+  heat .27742389 includes subsequent sources. One observer-free
+  OpenFan update, spin .9834273256 and no pending step. Launch 390,
+  sync 415, 19 ticks beyond the next six-tick deadline.
+
+The queue result covers one successful isolated action. Failed effects
+were simulated. Real stock manual feedback, automatic rescheduling,
+permadeath, exit and disposal remain unqualified. No cadence credit,
+multi-map gameplay, recovery, activation or policy adoption.
