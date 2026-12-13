@@ -180,6 +180,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [296](phase-b-dynamic-topology/296-b10-choke-factor-budget.md) includes the potential Choke boundary in the initial direct work bound. Preserve the failed late direct control, limits and refusal to switch.
 
+[297](phase-b-dynamic-topology/297-b10-replacement-owner.md) isolates a settled replacement beside outstanding map-owned deliveries, with the old removal control retained. No subsequent solve or policy change.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

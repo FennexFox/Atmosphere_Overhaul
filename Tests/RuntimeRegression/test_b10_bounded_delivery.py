@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from audit_b10_bounded_delivery import (
     CAP, COAST_FAN_NODE, COAST_PORT_IDS, COAST_PORTS, COAST_ROUNDS, FAN_NODE, HOLD, INFLIGHT_GRILLE, PORT_CELLS,
-    RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
-    check_coast_graph, check_continuity, check_full_fan_owner, check_inflight_grille, check_retired_grille,
+    REPLACED_GRILLE, RETIRED_GRILLE, SPECIES, SPLIT_NODE, accepted_delivery, audit, audit_drain,
+    check_coast_graph, check_continuity, check_full_fan_owner, check_inflight_grille, check_replaced_grille, check_retired_grille,
     check_retired_grille_scope, check_seed, check_split_graph, coast_port_readbacks, coast_saturation_payments,
     check_split_transition, join_cycle, by_cycle, main, ordered, check_release, read_rows,
 )
@@ -199,6 +199,66 @@ class BoundedDeliveryAudit(unittest.TestCase):
             samples[-1] = {"mapOwner": "OpenFan"}
             with self.assertRaisesRegex(ValueError, "FullFan on every cycle"):
                 check_retired_grille_scope(path, "R07Release", owner, owner, samples)
+
+    def test_replacement_receipt_joins_original_debt_and_fresh_graph(self):
+        cycle = dict(cycle=40, syncTick=430, mapId=0)
+        ports = [dict(cell=cell, id=42658+i, takeCarryAfter=.125) for i, cell in enumerate(PORT_CELLS)]
+        release = dict(paid=5, remaining=.75, second=0)
+        fields = [40, 430, 0, 42659, 2355, 4, 4, 0, 1, 1, 0, .125, 5, .75, 0, 43000, 1, 0, 0, 42, 1]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "b10-replaced-grille.csv"
+
+            def write(values):
+                path.write_text(REPLACED_GRILLE + "\n" + ",".join(map(str, values)) + "\n", encoding="utf-8-sig")
+
+            write(fields)
+            seen = check_replaced_grille(path, release, cycle, ports)
+            self.assertEqual((seen["grilleId"], seen["newId"], seen["paid"]), (42659, 43000, 5))
+            for name, wrong, problem in (("syncTick", 429, "retirement identity"), ("registeredAfter", 3, "successor graph"),
+                                         ("spawnedAfter", 1, "successor graph"), ("graphAttached", 0, "successor graph"),
+                                         ("oldGives", .01, "owns no gives"), ("oldTake", 0, "take request"),
+                                         ("paid", 4, "original-cell payment"), ("repeat", 1, "original-cell payment"),
+                                         ("newId", 42659, "fresh grille"), ("newId", 42658, "fresh grille"),
+                                         ("newSpawned", 0, "fresh grille"), ("newQ", .01, "old flow"),
+                                         ("newTake", .125, "take request"), ("survivingNodes", 41, "42 node"),
+                                         ("survivingChains", 2, "one chain")):
+                bad = fields.copy()
+                bad[REPLACED_GRILLE.split(",").index(name)] = wrong
+                write(bad)
+                with self.subTest(name=name, wrong=wrong), self.assertRaisesRegex(ValueError, problem):
+                    check_replaced_grille(path, release, cycle, ports)
+            ports[1]["id"] = fields[3] = 43001
+            write(fields)
+            with self.assertRaisesRegex(ValueError, "pinned outside grille"):
+                check_replaced_grille(path, release, cycle, ports)
+
+    def test_replacement_receipt_and_active_owner_are_required_only_for_explicit_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            result = root / "result"
+            result.mkdir()
+            launch, run = root / "launcher.json", result / "run.json"
+            replaced, retired = result / "b10-replaced-grille.csv", result / "b10-retired-grille.csv"
+            (result / "evidence.json").write_text('{"samples": []}', encoding="utf-8")
+
+            for before, after, has_replaced, has_retired, problem in (
+                ("R07Release", "R07Release", True, False, "only for R07Replace"),
+                ("R07Replace", "R07Release", True, False, "explicit R07Bridge"),
+                ("R07Replace", "R07Replace", False, True, "only for a FullFan R07Release"),
+                ("R07Replace", "R07Replace", True, True, "only for a FullFan R07Release"),
+                ("R07Replace", "R07Replace", False, False, "only for R07Replace"),
+                ("R07Replace", "R07Replace", True, False, "FullFan on every launch"),
+            ):
+                launch.write_text(json.dumps(dict(b10Delivery=before)), encoding="utf-8")
+                run.write_text(json.dumps(dict(b10Delivery=after)), encoding="utf-8")
+                for path, present in ((replaced, has_replaced), (retired, has_retired)):
+                    if present:
+                        path.touch()
+                    else:
+                        path.unlink(missing_ok=True)
+                with self.subTest(before=before, after=after, replaced=has_replaced, retired=has_retired), \
+                        self.assertRaisesRegex(ValueError, problem):
+                    audit(root)
 
     def test_rejects_missing_drain_or_duplicate_port(self):
         rows = [dict(cycle=cycle, port=port) for cycle in range(1, 41) for port in range(4)]

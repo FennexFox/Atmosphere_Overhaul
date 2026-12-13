@@ -25,10 +25,10 @@ namespace AtmosphereOverhaul.Gases
             Func<float> read = () => ReadGasDensity(gas, cell);
             Action<float> write = value => WriteGasDensity(gas, cell, value);
             Func<double> pay = () => ledger.Pay(owner, cell, species, true, true, gas.Def.maxDensity, read, write);
-            if (settledMask != null && Ducts == null)
+            if (settledMask != null && (Ducts == null || ledger.CanServiceAlongside(Ducts)))
             {
                 if (!restored || history != null || tick != -1)
-                    throw new InvalidOperationException("Invalid graphless release.");
+                    throw new InvalidOperationException("Invalid map-owned release.");
                 pay = () =>
                 {
                     double prior = ledger.Due(cell, species);

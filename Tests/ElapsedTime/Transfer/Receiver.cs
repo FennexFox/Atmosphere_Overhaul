@@ -463,6 +463,73 @@ partial class BoundaryTransfer
             Console.WriteLine("PASS idle payment, saturated, blocked, closed, busy, repeat and Scribe");
         }
 
+        void ReplaceSettledGrille()
+        {
+            // #288's measured debt and unused request on the four-port line.
+            const double due=5.50534335050131, unused=.30703600630120487;
+            var old=Ducts=Line();
+            var ports=(DuctNetwork.GrilleSpec[])old.Grilles.Clone();
+            ports[1].Id=42660;
+            var next=new DuctNetwork(11,5,Enumerable.Range(24,7).ToArray(),ports,old.Fans);
+            old.GasTakeCarry[SmokeSpecies]=new[]{.125,unused,.375,.5};
+            old.GasGiveCarry[SmokeSpecies]=new[]{.25,due,.0625,.125};
+            old.GasConc[SmokeSpecies]=new double[old.NodeCount];
+            packed[Cell]=FullSmokeWord;
+            var mask=Enumerable.Repeat(1f,55).ToArray();
+            Need(ledger.Collect(uniqueID,old,true),"replacement handoff");
+            old.GrilleOpening[1]=0f;
+            next.GrilleOpening[1]=1f;
+            old.StageBoundedSingleGrilleReplacement(next,Cell,1f,true);
+            var other=new DuctDeliveries(uniqueID,11,5);
+            RejectPayment(()=>other.AcceptReceiverReplacement(uniqueID,old,next,true),"foreign ledger");
+            RejectPayment(()=>ledger.AcceptReceiverReplacement(uniqueID,old,next,false),"busy publication");
+            RejectPayment(()=>ledger.AcceptReceiverReplacement(8,old,next,true),"cross-map publication");
+            old.PendingGas.Add(new DuctGasStep());
+            RejectPayment(()=>ledger.AcceptReceiverReplacement(uniqueID,old,next,true),"late queued step");
+            Need(old.BoundedOwnsTransport && !next.BoundedOwnsTransport &&
+                !ledger.CanServiceAlongside(next) && ledger.Due(Cell,SmokeSpecies)==due &&
+                old.GasTakeCarry[SmokeSpecies][1]==unused && packed[Cell]==FullSmokeWord,
+                "failed publication preserves owner and balances");
+            old.PendingGas.Clear();
+            old.GasGiveCarry[SmokeSpecies]=new[]{0d,.25,0,0};
+            RejectPayment(()=>ledger.AcceptReceiverReplacement(uniqueID,old,next,true),"late old give");
+            Need(old.BoundedOwnsTransport && old.GasGiveCarry[SmokeSpecies][1]==.25 &&
+                ledger.Due(Cell,SmokeSpecies)==due,"uncollected late give preserved");
+            // Remove the synthetic conflict. A real pending offer would need collection.
+            old.GasGiveCarry.Clear();
+            ledger.AcceptReceiverReplacement(uniqueID,old,next,true);
+            Ducts=next;
+            string history=next.CaptureBoundedHistory(uniqueID,17,true);
+            var copy=DuctDeliveries.Restore(uniqueID,11,5,ledger.Capture());
+            Need(!copy.ReturnToSurvivors(uniqueID,next,true,history,17) && copy.Due(Cell,SmokeSpecies)==due,
+                "even a matching live replacement cannot regain the old debt");
+            Need(ledger.CanServiceAlongside(next) && old.BoundedTransportRetired && next.GrilleOpening[1]==1f &&
+                next.GasTakeCarry[SmokeSpecies].SequenceEqual(new[]{.125,0,.375,.5}) &&
+                next.GasGiveCarry.Count==0 && !ledger.ReturnToSurvivors(uniqueID,next,true,history,17),
+                "surviving requests only, old gas remains map-owned");
+            RejectPayment(()=>ledger.AcceptReceiverReplacement(uniqueID,old,next,true),"repeat swap");
+            RejectPayment(()=>RepayMapDeliveries(other,mask),"mismatched replacement ledger");
+            RepayMapDeliveries(ledger,mask);
+            packed[Cell]=FreeSmokeWord;
+            mask[Cell]=0;
+            RepayMapDeliveries(ledger,mask);
+            mask[Cell]=1;
+            next.PendingGas.Add(new DuctGasStep());
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"busy replacement");
+            next.PendingGas.Clear();
+            next.GasGiveCarry[SmokeSpecies]=new[]{0d,.25,0,0};
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"uncollected successor offers");
+            Need(dirty==0 && packed[Cell]==FreeSmokeWord && ledger.Due(Cell,SmokeSpecies)==due,
+                "full, blocked and busy destinations cannot debit");
+            Need(ledger.Collect(uniqueID,next,true),"new offer collected");
+            RepayMapDeliveries(ledger,mask);
+            RepayMapDeliveries(ledger,mask);
+            Need(packed[Cell]==FullSmokeWord && dirty==1 && ledger.Due(Cell,SmokeSpecies)==due+.25-5 &&
+                ledger.Due(24,SmokeSpecies)==.25 && next.GasTakeCarry[SmokeSpecies][1]==0 &&
+                next.GasGiveCarry.Count==0,"replacement original-cell payment exactly once");
+            Console.WriteLine("PASS same-port replacement, measured request retired and five units paid once");
+        }
+
         void RetireR07Carry()
         {
             var old=SmokeGraph();
@@ -532,6 +599,7 @@ partial class BoundaryTransfer
             new Receiver().NativeR07Carry();
             new Receiver().PayIdleCarry();
             new Receiver().RetireR07Carry();
+            new Receiver().ReplaceSettledGrille();
             new Receiver().BoundedDrain();
             new Receiver().BoundedDrain(failAfterWrites:1);
             new Receiver().BoundedDrain(failAfterWrites:2);

@@ -529,7 +529,8 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             B07bNeed(delivery == "" || (delivery == "R08Bridge" && boundedSplit) ||
                 ((delivery == "CoastBridge" || CoastDeliveryCapture) && coast && HeldCoastReplay && poweredFan && !tracer) ||
-                ((delivery == "R07Bridge" || delivery == "R07Release") && boundedPower && poweredFan &&
+                ((delivery == "R07Bridge" || delivery == "R07Release" ||
+                  (delivery == "R07Replace" && B07bRequest("B10_MAP_OWNER") == "FullFan")) && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
@@ -559,7 +560,7 @@ namespace AtmosphereOverhaul.RimWorld
                 (mapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
                     (delivery=="R07Bridge" ||
 #if AO_B10_INTERVAL
-                    delivery=="R07Release" ||
+                    delivery=="R07Release" || delivery=="R07Replace" ||
 #endif
                     (delivery=="" && (poweredDoor || (poweredGrille && B07bRequest("GRILLE_PORT")=="insideA")) &&
                      poweredFan && boundedPower &&
@@ -1228,7 +1229,7 @@ namespace AtmosphereOverhaul.RimWorld
                         catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
                     }
 #endif
-                    if (r.Delivery == "R07Release")
+                    if (r.Delivery == "R07Release" || r.Delivery == "R07Replace")
                     {
                         try { B10ReleaseDelivery(r.Directory); }
                         catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }

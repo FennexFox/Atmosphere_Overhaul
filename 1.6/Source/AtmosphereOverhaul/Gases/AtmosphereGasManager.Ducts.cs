@@ -275,7 +275,8 @@ namespace AtmosphereOverhaul.Gases
             var graph=Ducts;
             if(graph!=null)
                 lock(graph.GasLock)
-                    if(!graph.BoundedTransportRetired || graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0 ||
+                    if((!graph.BoundedTransportRetired && !ledger.CanServiceAlongside(graph)) ||
+                        graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0 ||
                         graph.Width!=map.Size.x || graph.Height!=map.Size.z)
                         throw new InvalidOperationException("Conflicting duct gas owner.");
 

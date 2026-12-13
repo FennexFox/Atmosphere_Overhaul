@@ -13,7 +13,7 @@ import numpy as np
 from inspect_b09_tracer_control import SPECIES, close
 from inspect_b10_accounting import need
 from inspect_b10_cycle_fault import obj
-from inspect_b10_immediate_powered import PORTS, expected_open, validate_request
+from inspect_b10_immediate_powered import PORTS, R07_REPLACE, expected_open, validate_request
 from inspect_b10_immediate_r08 import SPLIT_X, SPLIT_Z, inspect as inspect_r08
 
 
@@ -434,6 +434,9 @@ RELEASE = ("cycle,syncTick,mapId,cell,species,before,freed,after,repeated,debt,p
            "second,graphGives,pending")
 RETIRED_GRILLE = ("cycle,syncTick,mapId,grilleId,cell,registeredBefore,registeredAfter,spawnedAfter,retired,"
                   "graphAttached,oldGives,oldTake,paid,remaining,repeat")
+REPLACED_GRILLE = RETIRED_GRILLE + ",newId,newSpawned,newQ,newTake,survivingNodes,survivingChains"
+GRILLE_INTEGERS = "cycle syncTick mapId grilleId cell registeredBefore registeredAfter spawnedAfter retired graphAttached"
+ORIGINAL_OUTSIDE_GRILLE = 42659
 
 
 def check_release(row, cycle, port):
@@ -491,20 +494,38 @@ def check_retired_grille_scope(path, mode, launch, run, samples):
     return owned_release
 
 
-def check_retired_grille(path, release, cycle, port):
-    rows = read_rows(path, RETIRED_GRILLE,
-                     "cycle syncTick mapId grilleId cell registeredBefore registeredAfter spawnedAfter retired graphAttached")
-    need(len(rows) == 1, "one retired outside grille receipt")
-    row = rows[0]
+def check_grille_retirement(row, release, cycle, port, *, replaced=False):
     need(row["cycle"] == cycle["cycle"] == 40 and row["syncTick"] == cycle["syncTick"]
          and row["mapId"] == cycle["mapId"] and row["grilleId"] == port["id"] > 0
          and row["cell"] == port["cell"] == PORTS["outside"], "retirement identity of the final outside grille")
-    need(row["registeredBefore"] == 4 and row["registeredAfter"] == 3 and row["spawnedAfter"] == 0
-         and row["retired"] == 1 and row["graphAttached"] == 0, "outside grille retired from the map and graph")
+    need(row["registeredBefore"] == 4 and row["registeredAfter"] == (4 if replaced else 3)
+         and row["spawnedAfter"] == 0 and row["retired"] == 1 and row["graphAttached"] == int(replaced),
+         "outside grille retired and successor graph attached" if replaced else "outside grille retired from the map and graph")
     need(row["oldGives"] == 0 and row["oldTake"] == port["takeCarryAfter"],
          "retired graph owns no gives and retains the last unfulfilled take request")
     need(row["paid"] == release["paid"] and row["remaining"] == release["remaining"] and row["repeat"] == release["second"],
          "retirement agrees with independently verified original-cell payment")
+
+
+def check_retired_grille(path, release, cycle, port):
+    rows = read_rows(path, RETIRED_GRILLE, GRILLE_INTEGERS)
+    need(len(rows) == 1, "one retired outside grille receipt")
+    row = rows[0]
+    check_grille_retirement(row, release, cycle, port)
+    return row
+
+
+def check_replaced_grille(path, release, cycle, ports):
+    rows = read_rows(path, REPLACED_GRILLE, GRILLE_INTEGERS + " newId newSpawned survivingNodes survivingChains")
+    need(len(rows) == 1, "one replaced outside grille receipt")
+    row = rows[0]
+    check_grille_retirement(row, release, cycle, ports[1], replaced=True)
+    need(row["grilleId"] == ORIGINAL_OUTSIDE_GRILLE and row["newId"] > 0
+         and row["newId"] not in {port["id"] for port in ports} and row["newSpawned"] == 1,
+         "replacement must spawn a fresh grille in place of the pinned outside grille")
+    need(row["newQ"] == row["newTake"] == 0, "successor inherits no old flow or take request")
+    need(row["survivingNodes"] == 42 and row["survivingChains"] == 1,
+         "successor retains all 42 node and one chain histories")
     return row
 
 
@@ -523,7 +544,7 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
         need(delivery_checkpoint and all(receipt.get("b10Delivery") == COAST_CHECKPOINT_MODE
                                          and receipt.get("b10Save") == "Capture" for receipt in (launch, run)),
              "CoastCheckpoint requires --coast --delivery-checkpoint and exact launcher/run Capture markers")
-    modes = (coast_mode,) if coast else (SPLIT_MODE,) if split else (MODE, "R07Release")
+    modes = (coast_mode,) if coast else (SPLIT_MODE,) if split else (MODE, "R07Release", R07_REPLACE)
     need(mode == run.get("b10Delivery") and mode in modes,
          "explicit CoastBridge --coast request" if coast or mode == COAST_MODE else
          "explicit R08Bridge split request" if split else "explicit R07Bridge request")
@@ -532,6 +553,9 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
         check_full_fan_owner(launch, run, trace["samples"], scope="in-flight grille")
     retired_path = result/"b10-retired-grille.csv"
     retired_release = check_retired_grille_scope(retired_path, mode, launch, run, trace["samples"])
+    replaced_path = result/"b10-replaced-grille.csv"
+    replaced = mode == R07_REPLACE
+    need(replaced_path.is_file() == replaced, "replacement receipt is required only for R07Replace")
     if coast:
         from inspect_b10_coast import inspect as inspect_coast
 
@@ -573,7 +597,7 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
         ordinal = cycle["cycle"]
         p = ordered(ports[ordinal], "port", len(port_names))
         n = ordered(nodes[ordinal], "node", 65 if coast else 41 if split and 11 <= ordinal <= 30 else 42)
-        c = ordered(chains[ordinal], "chain", 1 if split or coast else len(chains[1]))
+        c = ordered(chains[ordinal], "chain", 1 if split or coast or replaced else len(chains[1]))
         need(len({(row["cell"], row["layer"]) for row in n}) == len(n), "unique layered duct nodes")
         join_cycle(run, cycle, p, sample, clock, flows[ordinal], split=split, coast=coast)
         if coast:
@@ -601,7 +625,7 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
 
     release_path = result/"b10-delivery-release.csv"
     release = None
-    if mode == "R07Release":
+    if mode in ("R07Release", R07_REPLACE):
         release_rows = read_rows(release_path, RELEASE,
                                  "cycle syncTick mapId cell before freed after repeated graphGives pending", "species")
         need(len(release_rows) == 1, "one final receiver release")
@@ -634,6 +658,9 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
             read_rows(inflight_path, INFLIGHT_GRILLE, INFLIGHT_GRILLE.replace(",", " ")), cycles, ports))
     if retired_release:
         report.update(mapOwner="FullFan", retiredGrille=check_retired_grille(retired_path, release_row, cycles[-1], prior_ports[1]))
+    if replaced:
+        report.update(mapOwner="FullFan", deliveryMode=mode,
+                      replacedGrille=check_replaced_grille(replaced_path, release_row, cycles[-1], prior_ports))
     if coast:
         saturation_payments = coast_saturation_payments(records)
         report.update(mapOwner="EndpointFan", deliveryMode=mode, portCells=port_names,
@@ -698,6 +725,7 @@ def main():
     need(not (args.coast and args.restore), "CoastBridge excludes restore")
     report = audit(args.root, split=args.split, inflight_grille=args.inflight_grille, coast=args.coast,
                    delivery_checkpoint=args.delivery_checkpoint)
+    need(not (args.restore and report.get("deliveryMode") == R07_REPLACE), "R07Replace excludes restore")
     if not args.delivery_checkpoint and (args.restore or obj(args.root/"launcher.json").get("b10Save") == "Capture"):
         checkpoint(args.root, report, args.restore)
     rendered = json.dumps(report, indent=2, allow_nan=False)

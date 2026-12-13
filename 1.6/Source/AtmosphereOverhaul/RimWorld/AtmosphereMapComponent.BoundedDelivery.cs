@@ -18,7 +18,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             bool split = b10DeliveryMode == "R08Bridge";
             bool coast = b10DeliveryMode == "CoastBridge" || CoastDeliveryCapture;
-            B07bNeed(coast || split || b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release", "delivery mode");
+            B07bNeed(coast || split || b10DeliveryMode == "R07Bridge" || b10DeliveryMode == "R07Release" || b10DeliveryMode == "R07Replace", "delivery mode");
             B07bNeed(b10Delivery == null && b10InteriorMic && !b10FanRamp && !b10MicTimingOnly
                 && !b07bPaced && !b07bAuditEnabled && !b07bAuditCycle, "delivery isolation");
             if (coast)
@@ -64,7 +64,7 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 const int cell = 2355;
-                B07bNeed(b10Delivery != null && b10DeliveryMode == "R07Release" && regressionOwner == this
+                B07bNeed(b10Delivery != null && (b10DeliveryMode == "R07Release" || b10DeliveryMode == "R07Replace") && regressionOwner == this
                     && b07bSynced == 40 && boundedDeliveryLedger == null && map.Size.x == 250 && map.Size.z == 250
                     && ductNetwork == fixtureFanNetwork && gasManager.Ducts == ductNetwork && !ductTopologyDirty
                     && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
@@ -86,8 +86,8 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
 #if AO_B10_INTERVAL
-        // Terminal intervention only. Leave the old graph frozen for its
-        // surviving nodes and requests. No new graph or solve is admitted.
+        // Terminal intervention only. Removal leaves a frozen graph.
+        // The replacement arm publishes one successor without a further solve.
         private string ReleaseRemovedReceiver(string directory,int cell)
         {
             var net=boundedMapGraph;
@@ -112,12 +112,29 @@ namespace AtmosphereOverhaul.RimWorld
             double take=net.GasTakeCarry[BoundedDelivery.Species][1];
             B07bNeed(Find.TickManager.Paused && boundedDeliveryLedger.Collect(map.uniqueID,net,true),
                 "original-cell handoff");
+            var position = receiver.parent.Position;
+            var rotation = receiver.parent.Rotation;
+            var replacement = b10DeliveryMode == "R07Replace"
+                ? ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("AO_FloorVentGrille")) : null;
+            uint originalWord = map.gasGrid.GetDirect(cell);
+            if (replacement != null)
+                B07bNeed(position.GetThingList(map).All(t => t == receiver.parent ||
+                    !GenSpawn.SpawningWipes(replacement.def,t.def)), "replacement would wipe another occupant");
             receiver.parent.DeSpawn();
             B07bNeed(!receiver.parent.Spawned && ductTopologyDirty && ductGrilles.Count==registered-1 &&
                 !ductGrilles.Contains(receiver) && ductGrilleComps.All(g=>g==receiver || ductGrilles.Contains(g)) &&
                 simulationTask==null && patchSimulationTask==null && gasManager.B07bPendingTask==null &&
                 !gasManager.HasPendingDuctGas && gasManager.Ducts==net && ductNetwork==net,
                 "removed receiver registration");
+            if (replacement != null)
+            {
+                B07bNeed(position.GetThingList(map).All(t => !GenSpawn.SpawningWipes(replacement.def,t.def)),
+                    "replacement site changed after removal");
+                GenSpawn.Spawn(replacement,position,map,rotation,WipeMode.Vanish);
+                B07bNeed(!receiver.parent.Spawned && map.gasGrid.GetDirect(cell) == originalWord,
+                    "old receiver or packed word changed across replacement");
+                return ReleaseReplacedReceiver(directory,net,cell,tick,id,take,replacement);
+            }
             net.RetireBoundedReceiver(id,cell,true);
             gasManager.Ducts=null;
             if (masksDirty) RefreshCachedMapDataUnsafe();
@@ -135,6 +152,63 @@ namespace AtmosphereOverhaul.RimWorld
                 "cycle,syncTick,mapId,grilleId,cell,registeredBefore,registeredAfter,spawnedAfter,retired,graphAttached,oldGives,oldTake,paid,remaining,repeat\n"+
                 string.Format(Inv,"40,{0},{1},{2},{3},{4},{5},0,1,0,0,{6:R},{7},{8},{9}\n",
                     tick,map.uniqueID,id,cell,registered,ductGrilles.Count,take,parts[5],parts[6],parts[7]),Encoding.UTF8);
+            return result;
+        }
+
+        private string ReleaseReplacedReceiver(string directory,DuctNetwork old,int cell,int tick,int id,
+            double unused,Thing spawned)
+        {
+            var fresh = spawned.TryGetComp<AtmosphereOverhaul.Buildings.CompVentGrille>();
+            B07bNeed(fresh != null && spawned.Spawned && spawned.Map == map && fresh.Props.floor &&
+                !fresh.UsesHiddenGrid && fresh.EffectiveOpening == 1f && ductGrilles.Count == 4 &&
+                ductGrilles.Contains(fresh) && ductGrilles.Distinct().Count() == 4 &&
+                ductGrilleComps.Where((_,i) => i != 1).All(g => ductGrilles.Contains(g)) &&
+                ductFanComps.SequenceEqual(ductFans) && ductCowls.Count == 0 &&
+                ductNodes.Count == old.NodeCount && ductTopologyDirty, "replacement registration");
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (var node in ductNodes)
+            {
+                var p = node.parent.Position;
+                int index = old.NodeOf(p.z*old.Width+p.x,false);
+                B07bNeed(node.parent.Spawned && node.parent.Map == map && index >= 0 &&
+                    old.NodeLayer[index] == node.Layer && seen.Add(index), "changed replacement duct");
+            }
+            if (masksDirty) RefreshCachedMapDataUnsafe();
+            var specs = (DuctNetwork.GrilleSpec[])old.Grilles.Clone();
+            specs[1].Id = spawned.thingIDNumber;
+            var next = new DuctNetwork(old.Width, old.Height, old.NodeCell, specs, old.Fans, old.NodeLayer);
+            for (int i=0;i<specs.Length;i++)
+                next.GrilleOpening[i] = (i==1 ? fresh : ductGrilleComps[i]).EffectiveOpening;
+            var receipt = old.StageBoundedSingleGrilleReplacement(next,cell,fresh.EffectiveOpening,true);
+            // Preserve the graph's port order despite the appended registration.
+            ductGrilleComps[1] = fresh;
+            for (int i=0;i<specs.Length;i++) ductGrilles[i] = ductGrilleComps[i];
+            B07bNeed(Find.TickManager.Paused && Find.TickManager.TicksGame == tick &&
+                ductNetwork == old && boundedMapGraph == old && gasManager.Ducts == old &&
+                simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
+                !masksDirty && engine.ObstacleMask[cell] > 0 && map.uniqueID == boundedMapId &&
+                ReferenceEquals(map.gasGrid,boundedGasGrid) && BoundedHardwareMatches(next) &&
+                next.GrilleQ[1] == 0 && next.GasTakeCarry[BoundedDelivery.Species][1] == 0 &&
+                receipt.SurvivingNodes == old.NodeCount && receipt.SurvivingChains == old.ChainCount &&
+                ordinaryCycleFailure == null && ductTopologyDirty, "replacement publication");
+            boundedDeliveryLedger.AcceptReceiverReplacement(map.uniqueID,old,next,true);
+            preparedDucts = null;
+            gasManager.Ducts = ductNetwork = boundedMapGraph = next;
+            ductTopologyDirty = false;
+
+            string result = gasManager.ReleaseBoundedBridge(boundedDeliveryLedger,cell,BoundedDelivery.Species,
+                true,engine.ObstacleMask);
+            var parts = result.Split(',');
+            B07bNeed(parts.Length == 10 && old.BoundedTransportRetired && old.GasGiveCarry.Count == 0 &&
+                old.GasTakeCarry.Count == 0 && BoundedReceiversIntact() && gasManager.Ducts == next &&
+                boundedDeliveryLedger.CanServiceAlongside(next) && next.GasGiveCarry.Count == 0 &&
+                Find.TickManager.Paused && Find.TickManager.TicksGame == tick, "replacement settlement");
+            File.WriteAllText(Path.Combine(directory,"b10-replaced-grille.csv"),
+                "cycle,syncTick,mapId,grilleId,cell,registeredBefore,registeredAfter,spawnedAfter,retired,graphAttached,oldGives,oldTake,paid,remaining,repeat,newId,newSpawned,newQ,newTake,survivingNodes,survivingChains\n"+
+                string.Format(Inv,"40,{0},{1},{2},{3},4,4,0,1,1,0,{4:R},{5},{6},{7},{8},1,{9:R},{10:R},{11},{12}\n",
+                    tick,map.uniqueID,id,cell,unused,parts[5],parts[6],parts[7],spawned.thingIDNumber,
+                    next.GrilleQ[1],next.GasTakeCarry[BoundedDelivery.Species][1],
+                    receipt.SurvivingNodes,receipt.SurvivingChains),Encoding.UTF8);
             return result;
         }
 #endif

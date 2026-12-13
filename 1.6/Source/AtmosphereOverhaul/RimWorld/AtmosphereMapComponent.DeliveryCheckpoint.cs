@@ -25,7 +25,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             private static bool Prepare() => B07bRequest("SAVE_BASE") == "0" && B07bRequest("ROOT") != ""
                 && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore" ||
-                    (B07bRequest("B10_MAP_OWNER")=="FullFan" && B07bRequest("B10_DELIVERY")=="R07Release"));
+                    (B07bRequest("B10_MAP_OWNER")=="FullFan" &&
+                     (B07bRequest("B10_DELIVERY")=="R07Release" || B07bRequest("B10_DELIVERY")=="R07Replace")));
 
             [HarmonyPriority(Priority.First)]
             private static bool Prefix(string __0)

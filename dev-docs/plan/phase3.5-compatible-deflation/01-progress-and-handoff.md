@@ -1,11 +1,11 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0189 Choke work preflight**
+**2026-12-14 · Phase B open · B10-0190 settled replacement**
 
 ## Current decision
 
-**Can a settled replacement keep old debts at their original cells without inheriting old device requests?**
-[288](phase-b-dynamic-topology/288-b10-retired-grille.md) covers removal and [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) covers identical hardware. Neither includes an active successor.
+**Can one settled R07 replacement preserve surviving state and service old obligations once at their original cells?**
+[297](phase-b-dynamic-topology/297-b10-replacement-owner.md) follows the detached removal in 288.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -23,7 +23,7 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Link one same-port replacement to the existing ledger under 0097/0098. Reject stale handoffs, check survivor histories and one measured payment. No new client budget.
+3. Follow the single-client 297 budget after linked checks and review. Stop at the terminal receipt, or on first failure. No post-edit solve or save.
 
 ## Gate snapshot
 

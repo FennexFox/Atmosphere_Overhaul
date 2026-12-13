@@ -11,13 +11,14 @@ internal static class SplitCases
         if (!ok) throw new InvalidOperationException("Bounded split checks: " + message);
     }
 
-    private static DuctNetwork Line(int omitted = -1, bool reverseGrilles = false, bool reverseFan = false, bool sky = false)
+    private static DuctNetwork Line(int omitted = -1, bool reverseGrilles = false, bool reverseFan = false,
+        bool sky = false, int replacementPort = -1, int replacementId = 0)
     {
         int[] cells = Enumerable.Range(24, 7).Where(cell => cell != omitted).ToArray();
         int[] ports = { 24, 26, 28, 30 };
         var grilles = ports.Select(cell => new DuctNetwork.GrilleSpec
         {
-            Port = cell, Duct = cell, Floor = true, Id = cell
+            Port = cell, Duct = cell, Floor = true, Id = cell == replacementPort ? replacementId : cell
         }).ToArray();
         if (reverseGrilles) Array.Reverse(grilles);
         var fans = new[] { new DuctNetwork.FanSpec { Cell = 27, DirX = reverseFan ? -1 : 1, Id = 27 } };
@@ -68,7 +69,7 @@ internal static class SplitCases
 
     private sealed class Snapshot
     {
-        internal float[] FanSpeed;
+        internal float[] FanSpeed, GrilleOpening;
         internal int[] NodeCell;
         internal byte[] NodeLayer;
         internal double[] NodeT, NodeVapor, NodeMist, NodeOxygen, NodePressure, NodeAmount, AmountReference;
@@ -78,12 +79,13 @@ internal static class SplitCases
         internal DuctNetwork.SkySpec[] Skies;
         internal Dictionary<string, double[]> Species, Take, Give;
         internal DuctGasStep[] Pending;
-        internal bool Prepared, Recorded;
+        internal bool Prepared, Recorded, ReceiverReplaced;
         internal int ImpedanceDivisor;
 
         internal static Snapshot Capture(DuctNetwork n) => new Snapshot
         {
             FanSpeed = (float[])n.FanSpeed.Clone(),
+            GrilleOpening = (float[])n.GrilleOpening.Clone(),
             NodeCell = (int[])n.NodeCell.Clone(), NodeLayer = (byte[])n.NodeLayer.Clone(),
             NodeT = (double[])n.NodeT.Clone(), NodeVapor = (double[])n.NodeVapor.Clone(),
             NodeMist = (double[])n.NodeMist.Clone(), NodeOxygen = (double[])n.NodeOxygen.Clone(),
@@ -96,7 +98,8 @@ internal static class SplitCases
             Grilles = (DuctNetwork.GrilleSpec[])n.Grilles.Clone(), Fans = (DuctNetwork.FanSpec[])n.Fans.Clone(),
             Skies = (DuctNetwork.SkySpec[])n.Skies.Clone(), Species = CloneMap(n.GasConc),
             Take = CloneMap(n.GasTakeCarry), Give = CloneMap(n.GasGiveCarry), Pending = n.PendingGas.ToArray(),
-            Prepared = n.Prepared, Recorded = n.Recorded, ImpedanceDivisor = n.RegressionImpedanceDivisor
+            Prepared = n.Prepared, Recorded = n.Recorded, ReceiverReplaced = n.BoundedReceiverReplaced,
+            ImpedanceDivisor = n.RegressionImpedanceDivisor
         };
     }
 
@@ -125,8 +128,10 @@ internal static class SplitCases
             where + " topology");
         Need(retired ? n.GasTakeCarry.Count == 0 && n.GasGiveCarry.Count == 0
             : SameMap(s.Take, n.GasTakeCarry) && SameMap(s.Give, n.GasGiveCarry), where + " carries");
-        Need(s.FanSpeed.SequenceEqual(n.FanSpeed) && SameMap(s.Species, n.GasConc)
+        Need(s.FanSpeed.SequenceEqual(n.FanSpeed) && s.GrilleOpening.SequenceEqual(n.GrilleOpening)
+            && SameMap(s.Species, n.GasConc)
             && s.Pending.SequenceEqual(n.PendingGas) && s.Prepared == n.Prepared && s.Recorded == n.Recorded
+            && s.ReceiverReplaced == n.BoundedReceiverReplaced
             && s.ImpedanceDivisor == n.RegressionImpedanceDivisor, where + " other state");
     }
 
@@ -384,6 +389,203 @@ internal static class SplitCases
         Unchanged(beforeBadSample, split, "bad sample source");
         Unchanged(badCandidateBefore, badSample, "bad sample candidate");
 
-        Console.WriteLine("Bounded single-node migration split/rejoin identity, ownership, and rejection checks passed.");
+        CheckGrilleReplacement();
+        Console.WriteLine("Bounded split/rejoin and one-grille replacement identity, ownership, and rejection checks passed.");
+    }
+
+    private static void CheckGrilleReplacement()
+    {
+        const int port = 26, freshId = 126;
+        const float replacementOpening = .375f;
+        var old = Line();
+        Seed(old);
+        old.GasTakeCarry["tracer"][1] = .307;
+        old.FanSpeed[0] = .625f;
+        for (int g = 0; g < old.Grilles.Length; g++) old.GrilleOpening[g] = .125f + .125f * g;
+
+        var next = Line(reverseGrilles: true, replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, next, port, replacementOpening);
+        var ledger = new DuctDeliveries(MapId, old.Width, old.Height);
+        ExpectReject(old, next, () => old.StageBoundedSingleGrilleReplacement(next, port,
+            replacementOpening, true), "replacement before old gives collected");
+        Need(!next.BoundedReceiverReplaced, "rejected precollection candidate not marked");
+
+        var oldGives = CloneMap(old.GasGiveCarry);
+        Need(ledger.Collect(MapId, old, true) && old.GasGiveCarry.Count == 0,
+            "old gives collected into map ledger before staging");
+        foreach (var species in oldGives)
+            for (int g = 0; g < old.Grilles.Length; g++)
+                Need(ledger.Due(old.Grilles[g].Port, species.Key) == species.Value[g],
+                    "old give retained at original port " + species.Key);
+        string debtAtStage = ledger.Capture();
+
+        var wrongId = Line(replacementPort: port, replacementId: 24);
+        SetReplacementOpenings(old, wrongId, port, replacementOpening);
+        ExpectReject(old, wrongId, () => old.StageBoundedSingleGrilleReplacement(wrongId, port,
+            replacementOpening, true), "duplicate replacement identity");
+        var wrongGeometry = Line(replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, wrongGeometry, port, replacementOpening);
+        int geometryIndex = FindGrilleByPort(wrongGeometry, port);
+        var geometry = wrongGeometry.Grilles[geometryIndex];
+        geometry.Duct++;
+        wrongGeometry.Grilles[geometryIndex] = geometry;
+        ExpectReject(old, wrongGeometry, () => old.StageBoundedSingleGrilleReplacement(wrongGeometry, port,
+            replacementOpening, true), "changed physical grille geometry");
+        var wrongOpening = Line(replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, wrongOpening, port, replacementOpening);
+        ExpectReject(old, wrongOpening, () => old.StageBoundedSingleGrilleReplacement(wrongOpening, port,
+            replacementOpening + .125f, true), "stale independently sampled opening");
+        var wrongThrottle = Line(replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, wrongThrottle, port, replacementOpening);
+        History(wrongThrottle, "grilleThrottle")[FindGrilleByPort(wrongThrottle, port)] = .5;
+        ExpectReject(old, wrongThrottle, () => old.StageBoundedSingleGrilleReplacement(wrongThrottle, port,
+            replacementOpening, true), "nonfresh replacement throttle");
+        var unsettled = Line(replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, unsettled, port, replacementOpening);
+        ExpectReject(old, unsettled, () => old.StageBoundedSingleGrilleReplacement(unsettled, port,
+            replacementOpening, false), "unsettled receiver replacement");
+
+        var queued = Line(replacementPort: port, replacementId: freshId);
+        SetReplacementOpenings(old, queued, port, replacementOpening);
+        old.PendingGas.Add(new DuctGasStep());
+        try
+        {
+            ExpectReject(old, queued, () => old.StageBoundedSingleGrilleReplacement(queued, port,
+                replacementOpening, true), "queued receiver replacement");
+        }
+        finally { old.PendingGas.Clear(); }
+
+        Snapshot oldAtStage = Snapshot.Capture(old);
+        var receipt = old.StageBoundedSingleGrilleReplacement(next, port, replacementOpening, true);
+        int replacedNew = FindGrilleByPort(next, port), replacedOld = FindGrilleByPort(old, port);
+        Need(receipt.Removed == null && receipt.Added == null && receipt.SurvivingNodes == old.NodeCount
+            && receipt.SurvivingChains == old.ChainCount, "receiver replacement receipt retains graph");
+        Need(next.BoundedReceiverReplaced && !next.BoundedOwnsTransport && old.BoundedOwnsTransport,
+            "replacement marker identifies staged candidate only");
+        Unchanged(oldAtStage, old, "receiver replacement staged source");
+        Need(next.GrilleQ[replacedNew] == 0 && History(next, "grilleQPrev")[replacedNew] == 0
+            && History(next, "grilleThrottle")[replacedNew] == 1
+            && next.GasTakeCarry["tracer"][replacedNew] == 0,
+            "fresh receiver has no inherited Q, throttle or take");
+        Need(old.GasTakeCarry["tracer"][replacedOld] == .307,
+            "old receiver take is preserved until publication");
+        Need(next.GrilleOpening[replacedNew] == replacementOpening,
+            "new receiver keeps its independently sampled opening");
+        Need(next.GrilleOpening[FindGrilleById(next, 24)] == old.GrilleOpening[FindGrilleById(old, 24)]
+            && next.GrilleOpening[FindGrilleById(next, 28)] == old.GrilleOpening[FindGrilleById(old, 28)]
+            && next.GrilleOpening[FindGrilleById(next, 30)] == old.GrilleOpening[FindGrilleById(old, 30)],
+            "surviving receiver openings follow their identities");
+        Need(next.Fans.SequenceEqual(old.Fans) && next.FanSpeed.SequenceEqual(old.FanSpeed)
+            && History(next, "fanSigma").SequenceEqual(History(old, "fanSigma")),
+            "same fan specification and live spin retained");
+        Need(next.NodeCell.SequenceEqual(old.NodeCell) && next.NodeLayer.SequenceEqual(old.NodeLayer)
+            && next.NodeT.SequenceEqual(old.NodeT) && next.NodeVapor.SequenceEqual(old.NodeVapor)
+            && next.NodeMist.SequenceEqual(old.NodeMist) && next.NodeOxygen.SequenceEqual(old.NodeOxygen)
+            && next.NodePressureAbs.SequenceEqual(old.NodePressureAbs) && next.NodeAmount.SequenceEqual(old.NodeAmount)
+            && next.GasAmountRef.SequenceEqual(old.GasAmountRef), "same node/layer gas state retained");
+        Need(!ReferenceEquals(next.GasAmountRef, old.GasAmountRef), "amount reference copied without alias");
+        Need(!ReferenceEquals(next.GrilleQ, old.GrilleQ) && !ReferenceEquals(next.ChainQ, old.ChainQ)
+            && !ReferenceEquals(next.FanSpeed, old.FanSpeed) && !ReferenceEquals(next.GrilleOpening, old.GrilleOpening)
+            && !ReferenceEquals(History(next, "grilleQPrev"), History(old, "grilleQPrev"))
+            && !ReferenceEquals(History(next, "grilleThrottle"), History(old, "grilleThrottle"))
+            && !ReferenceEquals(History(next, "chainQPrev"), History(old, "chainQPrev"))
+            && !ReferenceEquals(History(next, "chainThrottle"), History(old, "chainThrottle")),
+            "replacement state arrays do not alias source");
+        foreach (string species in old.GasConc.Keys)
+            Need(next.GasConc[species].SequenceEqual(old.GasConc[species])
+                && !ReferenceEquals(next.GasConc[species], old.GasConc[species]),
+                "species copy without alias " + species);
+        foreach (string species in old.GasTakeCarry.Keys)
+        {
+            Need(next.GasTakeCarry.ContainsKey(species)
+                && !ReferenceEquals(next.GasTakeCarry[species], old.GasTakeCarry[species]),
+                "take carry copied without alias " + species);
+            for (int g = 0; g < old.Grilles.Length; g++)
+            {
+                int mapped = old.Grilles[g].Port == port ? replacedNew : FindGrilleById(next, old.Grilles[g].Id);
+                Need(next.GasTakeCarry[species][mapped]
+                    == (old.Grilles[g].Port == port ? 0 : old.GasTakeCarry[species][g]),
+                    "take carry retained only for surviving identity " + species);
+            }
+        }
+        Need(next.GasGiveCarry.Count == 0 && ledger.Capture() == debtAtStage,
+            "replacement does not import old give ledger debt");
+        Need(next.ChainQ.SequenceEqual(old.ChainQ)
+            && History(next, "chainQPrev").SequenceEqual(History(old, "chainQPrev"))
+            && History(next, "chainThrottle").SequenceEqual(History(old, "chainThrottle")),
+            "all unchanged chains retain flow history");
+        foreach (int id in new[] { 24, 28, 30 })
+        {
+            int before = FindGrilleById(old, id), after = FindGrilleById(next, id);
+            Need(after >= 0 && old.Grilles[before].Port == next.Grilles[after].Port
+                && old.GrilleQ[before] == next.GrilleQ[after]
+                && History(old, "grilleQPrev")[before] == History(next, "grilleQPrev")[after]
+                && History(old, "grilleThrottle")[before] == History(next, "grilleThrottle")[after],
+                "surviving grille history by ID " + id);
+        }
+
+        var stale = Line();
+        Seed(stale);
+        ExpectReject(stale, next, () => ledger.AcceptReceiverReplacement(MapId, stale, next, true),
+            "replacement from stale source identity");
+        Need(old.BoundedOwnsTransport && !next.BoundedOwnsTransport && ledger.Capture() == debtAtStage,
+            "stale source cannot publish or alter ledger");
+
+        old.GasTakeCarry["tracer"][replacedOld] = .308;
+        ExpectReject(old, next, () => ledger.AcceptReceiverReplacement(MapId, old, next, true),
+            "post-stage edit to retired take");
+        Need(old.BoundedOwnsTransport && !next.BoundedOwnsTransport && ledger.Capture() == debtAtStage,
+            "changed old take cannot publish");
+        old.GasTakeCarry["tracer"][replacedOld] = .307;
+
+        ledger.AcceptReceiverReplacement(MapId, old, next, true);
+        Need(!old.BoundedOwnsTransport && old.BoundedTransportRetired
+            && next.BoundedOwnsTransport && next.BoundedReceiverReplaced,
+            "accepted fresh receiver is sole transport owner");
+        Unchanged(oldAtStage, old, "retired replacement source", retired: true);
+        Need(ledger.Capture() == debtAtStage && ledger.Collect(MapId, next, true)
+            && ledger.Capture() == debtAtStage, "only old give debt remains in map ledger");
+        _ = new BoundedDuctCycle(next);
+
+        var failedOld = Line();
+        Seed(failedOld);
+        var failedNext = Line(replacementPort: port, replacementId: freshId);
+        failedNext.GrilleOpening[FindGrilleByPort(failedNext, port)] = replacementOpening;
+        var failedLedger = new DuctDeliveries(MapId, failedOld.Width, failedOld.Height);
+        Need(failedLedger.Collect(MapId, failedOld, true), "failed-publication give collection");
+        string failedDebt = failedLedger.Capture();
+        failedOld.StageBoundedSingleGrilleReplacement(failedNext, port, replacementOpening, true);
+        int changedSurvivor = FindGrilleById(failedNext, 24);
+        failedNext.GrilleQ[changedSurvivor] += .25;
+        ExpectReject(failedOld, failedNext,
+            () => failedLedger.AcceptReceiverReplacement(MapId, failedOld, failedNext, true),
+            "changed staged grille history");
+        Need(failedOld.BoundedOwnsTransport && !failedNext.BoundedOwnsTransport
+            && failedNext.BoundedReceiverReplaced && failedLedger.Capture() == failedDebt,
+            "failed publication retains old owner and exact ledger");
+    }
+
+    private static int FindGrilleByPort(DuctNetwork network, int port)
+    {
+        for (int g = 0; g < network.Grilles.Length; g++)
+            if (network.Grilles[g].Port == port) return g;
+        return -1;
+    }
+
+    private static void SetReplacementOpenings(DuctNetwork old, DuctNetwork next, int port, float replacementOpening)
+    {
+        for (int g = 0; g < next.Grilles.Length; g++)
+        {
+            int prior = FindGrilleByPort(old, next.Grilles[g].Port);
+            next.GrilleOpening[g] = next.Grilles[g].Port == port
+                ? replacementOpening : old.GrilleOpening[prior];
+        }
+    }
+
+    private static int FindGrilleById(DuctNetwork network, int id)
+    {
+        for (int g = 0; g < network.Grilles.Length; g++)
+            if (network.Grilles[g].Id == id) return g;
+        return -1;
     }
 }

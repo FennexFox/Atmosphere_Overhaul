@@ -46,6 +46,7 @@ CONTROL_RUNS = {arm: RUNS[arm] for arm in POWERED_TRANSITIONS}
 IMMEDIATE_SCHEDULE = "ImmediateGmres"
 RAMP = "FanRamp"
 FAN_LONG = "FanLong"
+R07_REPLACE = "R07Replace"
 RAMP_SELECTED = (1, 8, 9, 16, 17, 24, 25, 32, 33, 40)
 CONTROL_RUNS[RAMP] = "20261210_191919_870_8cc57cce99f0488d803196171022952e"
 DOOR_SCHEDULE = {RAMP: "0:0", "R05": "0:0,10:1,30:0", "R06": "0:0", "R07": "0:0"}
@@ -285,6 +286,22 @@ def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str,
     need(arm in (POWERED_TRANSITIONS if bounded else CONTROL_RUNS), "powered arm")
     independent = save_sha256 is not None
     need(not independent or (bounded and arm == "R06"), "BIndependent requires the bounded R06 arm")
+    if R07_REPLACE in (launch.get("b10Delivery"), run.get("b10Delivery")):
+        need(launch.get("b10Delivery") == run.get("b10Delivery") == R07_REPLACE
+             and bounded and arm == "R07" and not independent, "R07Replace requires bounded R07 on B v4")
+        need(launch.get("b10MapOwner") == run.get("b10MapOwner") == "FullFan"
+             and len(trace.get("samples", [])) == 40
+             and all(sample.get("mapOwner") == "FullFan" for sample in trace["samples"]),
+             "R07Replace requires FullFan on every launch")
+        need(not any(receipt.get(key) for receipt in (launch, run) for key in (
+            "b10Save", "b10Resume", "checkpointSource", "b10FrameClock", "b10FrameSpeed", "b10PauseCollector",
+            "b10ElapsedVent", "b07bPacing", "b09Tracer", "b10MapFault",
+        )) and not any((root / path).exists() for path in (
+            "b10-checkpoint.txt", "b10-reloaded.txt", "Saves/ao-b10-checkpoint.rws",
+        )), "R07Replace requires ordinary checkpoint-free operation")
+        need((result / "b10-replaced-grille.csv").is_file() and not (result / "b10-retired-grille.csv").exists(),
+             "R07Replace requires a replacement receipt without a retired-grille receipt")
+        need(save_digest(root / "Saves/ao-regression-base.rws") == SAVE, "R07Replace pinned B v4 replay save bytes")
     for key, value in {
         "operation": "run", "fixture": INDEPENDENT_NAME if independent else "B", "scenario": "Default", "solver": "RhsOnly",
         "profile": "Off", "gameVersion": "1.7.5028 rev893", "geometryVersion": 5 if independent else 4,
@@ -505,7 +522,8 @@ def inspect(root: Path, arm: str, powered_floor: bool = False, *, warm_interval:
     trace = obj(result / "evidence.json")
     tracer = launch.get("b10Delivery")
     need(tracer == run.get("b10Delivery") and (tracer is None or
-         tracer in ("R07Bridge", "R07Release") and bounded and arm == "R07" and not independent), "unexpected tracer arm")
+         tracer in ("R07Bridge", "R07Release", R07_REPLACE)
+         and bounded and arm == "R07" and not independent), "unexpected tracer arm")
     fixture = validate_request(root, launch, run, trace, arm, bounded=bounded, save_sha256=save_sha256)
     ports = fixture.ports if fixture is not None else PORTS
     port_by_cell = {cell: name for name, cell in ports.items()}

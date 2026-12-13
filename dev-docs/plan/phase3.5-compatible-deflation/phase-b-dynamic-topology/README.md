@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can an active replacement coexist with an original-cell payment? | [297](297-b10-replacement-owner.md) | One same-port replacement after R07. Require sole ledger ownership. |
 | Can a late Choke update outgrow a direct factor? | [296](296-b10-choke-factor-budget.md) | After 23 sweeps on the old code. Preselected MIC passed all seven epochs. |
 | Can a blocked exterior still reach transport? | [295](295-b10-receiver-preflight.md) | Linked pre-token rejection with intact sealed support. |
 | Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | All four retained. First drain reconciled. Six unrepresented ticks across load. Same-build held vent passed. |

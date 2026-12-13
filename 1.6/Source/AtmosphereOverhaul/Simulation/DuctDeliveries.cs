@@ -13,6 +13,10 @@ namespace AtmosphereOverhaul.Simulation
         readonly int map, width, height;
         Dictionary<(int cell,string species),double> owed=new Dictionary<(int,string),double>();
         bool paying, failed;
+        // Only the map that collected the old graph can publish its replacement.
+        // Keep a receipt, without retaining a detached graph for the life of a map.
+        WeakReference<DuctNetwork> collected;
+        DuctNetwork replacement;
 
         internal DuctDeliveries(int map,int width,int height)
         {
@@ -41,6 +45,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             if(failed || paying || !settled || map!=owner || graph==null || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
                 graph.Prepared || graph.PendingGas.Count!=0) return false;
+            if(replacement!=null && graph!=replacement) return false;
+            var receipt=new WeakReference<DuctNetwork>(graph);
             var next=new Dictionary<(int,string),double>(owed);
             foreach(var pair in graph.GasGiveCarry)
             {
@@ -59,14 +65,31 @@ namespace AtmosphereOverhaul.Simulation
             }
             owed=next;
             graph.GasGiveCarry.Clear();
+            collected=receipt;
             return true;
         }
+
+        // Under the same exclusive map edit as the final registry check and
+        // no-throw graph swap. Old balances stay at their original cells.
+        internal void AcceptReceiverReplacement(int owner,DuctNetwork current,DuctNetwork next,bool settled)
+        {
+            if(failed || paying || !settled || owner!=map || current==null || next==null ||
+                collected==null || !collected.TryGetTarget(out var source) || source!=current ||
+                !next.BoundedReceiverReplaced || current.GasGiveCarry.Count!=0)
+                throw new InvalidOperationException("Missing settled receiver handoff.");
+            next.AcceptBoundedMigrationFrom(current,true);
+            replacement=next;
+            collected=null;
+        }
+
+        internal bool CanServiceAlongside(DuctNetwork graph) =>
+            graph!=null && graph==replacement && graph.BoundedOwnsTransport && graph.BoundedReceiverReplaced;
 
         // The map must hold exclusive ownership of this settled, restored graph.
         // The verified saved history binds the original hardware and port order.
         internal bool ReturnToSurvivors(int owner,DuctNetwork graph,bool settled,string history,int tick)
         {
-            if(failed || paying || !settled || owner!=map || graph==null || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
+            if(failed || paying || replacement!=null || !settled || owner!=map || graph==null || graph.BoundedReceiverReplaced || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
                 owed.Count==0 || string.IsNullOrEmpty(history)) return false;
             lock(graph.GasLock)
             {
@@ -100,6 +123,7 @@ namespace AtmosphereOverhaul.Simulation
 
                 graph.GasGiveCarry.EnsureCapacity(staged.Count);
                 foreach(var entry in staged) graph.GasGiveCarry.Add(entry.Key,entry.Value);
+                collected=null;
                 owed.Clear();
                 return true;
             }
