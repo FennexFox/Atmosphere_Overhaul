@@ -1,0 +1,173 @@
+"""Synthetic controls for Normal VentCycle clock receipts."""
+import csv
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from audit_b10_frame_clock import (
+    CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, audit, parse_cycles, parse_due, parse_frames,
+    summarize_cycles, summarize_due, summarize_frames,
+)
+
+
+def csv_text(header, rows):
+    stream = StringIO()
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+    return stream.getvalue()
+
+
+def cycle_rows(*, miss=False, pending=False):
+    rows = []
+    previous = 0
+    for i in range(1, 41):
+        launch = 6 * (i + int(miss and i >= 21))
+        sync = launch + (8 if i == 40 else 1)
+        rows.append((i, launch, sync, launch - previous, 6, launch * 100, sync * 100, int(pending and i == 4)))
+        previous = launch
+    return rows
+
+
+def due_rows(cycles, held=False):
+    launch_ticks = {row[1] for row in cycles}
+    last_sync = cycles[-1][2]
+    rows = []
+    for tick in range(12, last_sync + 1, 6):
+        busy = int(tick not in launch_ticks)
+        if held and tick == 12:
+            rows.append((tick, tick * 100 - 30, 1, 0, 0, 1))
+            rows.append((tick, tick * 100 - 20, 2, 0, 1, 1))
+        rows.append((tick, tick * 100 - 10, 2 - busy, 0, 2 - busy, 0))
+    return rows
+
+
+def frame_rows():
+    return [
+        (0, 1, 6, 7, 610, 615, 1000, 4000000000, 0, 0, 0, 1),
+        (1, 1, 7, 8, 665, 715, 1000, 3000000000, 1, 0, 0, 0),
+        (2, 1, 8, 9, 766, 867, 1000, 2000000000, 1, 1, 0, 1),
+    ]
+
+
+def write_run(root, *, bounded, held):
+    mvid = "d149c429-8235-4645-b16a-33116d2d6720"
+    solver = "RhsOnly" if bounded else "Legacy"
+    common = dict(solver=solver, profile="Off", scenario="Default", assemblyMvid=mvid, b10FrameClock=True)
+    if bounded:
+        common.update(b10Schedule="BoundedInterior", b10MicTimingOnly=True)
+    if held:
+        common["b10MicIntervalGate"] = True
+    launch = dict(**common, schema="ao.regression-launch.v1", operation="run", fixture="B", geometryVersion=4,
+                  gameVersion="1.7.5028 rev893", loadMethod="ExplicitGameDataSaveLoader", warmup=0,
+                  measure=40, repeatIndex=1, roomWidth=12, roomHeight=12, corridorLength=9, corridorWidth=1,
+                  matrixTrace=False, runInBackground=True, ductPressurePa=200, lobePressureDifferencePa=200,
+                  fanSchedule="0:0", ventSchedule="0:0,10:1,30:0", doorSchedule="0:0", grillePort="insideA",
+                  grilleSchedule="0:1", ductSchedule="0:1", baseSaveSha256=SAVE, assemblySha256="1" * 64,
+                  revision="0" * 40)
+    cycles = cycle_rows(miss=not held, pending=not bounded)
+    run = dict(**common, schema="ao.regression-window.v1", status="completed", reason="target_reached",
+               warmupTarget=0, warmupCompleted=0, measurementTarget=40, measurementCompleted=40,
+               pressureIterations=24, jacobiConfigured=False, temporalProbe=False, armTick=1, startTick=6,
+               endTick=cycles[-1][2], intervalTicks=6, mapId=0)
+    if bounded:
+        launch["b10CycleFault"] = "OrdinaryDirectFan"
+        run["b10DirectAffine"] = True
+    result = root / "result"
+    result.mkdir()
+    (root / "launcher.json").write_text(json.dumps(launch), encoding="utf-8")
+    (root / "isolated-ready.txt").write_text(mvid, encoding="utf-8")
+    (result / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    for filename, header, rows in (
+        ("b10-frames.csv", FRAME_HEADER, frame_rows()),
+        ("b10-clock-cycles.csv", CYCLE_HEADER, cycles),
+        ("b10-due.csv", DUE_HEADER, due_rows(cycles, held)),
+    ):
+        (result / filename).write_text(csv_text(header, rows), encoding="utf-8")
+
+
+class FrameClockTests(unittest.TestCase):
+    def test_nearest_rank_gap_stalls_cycles_and_gc(self):
+        frames = parse_frames(StringIO(csv_text(FRAME_HEADER, frame_rows())))
+        all_frames = summarize_frames(frames, 1000)
+        render = summarize_frames([frame for frame in frames if frame.render_enqueued], 1000)
+        self.assertEqual(all_frames["mainWorkMs"],
+                         dict(count=3, p50=50., p95=101., p99=101., max=101.,
+                              stalls=dict(over50Ms=1, over100Ms=1)))
+        self.assertEqual(all_frames["interStartGapMs"]["p50"], 55.)
+        self.assertEqual(render["interStartGapMs"]["p99"], 156.)
+        self.assertEqual(render["mainThreadCpuCycles"]["total"], 6000000000)
+        self.assertEqual(render["mainThreadCpuCycles"]["p50"], 2000000000)
+        self.assertEqual(all_frames["gc"], dict(gen0Collections=2, gen1Collections=1, gen2Collections=0,
+                                                framesWithCollections=2))
+
+    def test_partial_clock_and_thread_changes_rejected(self):
+        source = frame_rows()
+        for index, field, value in ((1, 0, 2), (1, 1, 2), (1, 2, 8), (1, 4, 614), (1, 5, 665),
+                                    (1, 6, 1001), (1, 7, 0), (1, 8, -1), (1, 11, 2)):
+            frames = list(source)
+            row = list(frames[index])
+            row[field] = value
+            frames[index] = row
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                parse_frames(StringIO(csv_text(FRAME_HEADER, frames)))
+        with self.assertRaisesRegex(ValueError, "numeric fields"):
+            parse_frames(StringIO(csv_text(FRAME_HEADER, [source[0][:-1]])))
+        with self.assertRaisesRegex(ValueError, "no completed render-enqueued frames"):
+            parse_frames(StringIO(csv_text(FRAME_HEADER, [(*frame[:-1], 0) for frame in source])))
+
+    def test_due_miss_final_tail_and_legacy_pending_are_distinct(self):
+        source = cycle_rows(miss=True, pending=True)
+        cycles = parse_cycles(StringIO(csv_text(CYCLE_HEADER, source)), end_tick=source[-1][2], bounded=False)
+        summary = summarize_cycles(cycles, 1000)
+        self.assertEqual(summary["missedLaunchSlots"], 1)
+        self.assertEqual(summary["launchGapsWithMisses"], 1)
+        self.assertEqual(summary["launchGapTicks"]["count"], 39)
+        self.assertEqual(summary["pendingCycles"], [4])
+        self.assertEqual((summary["sourceTicks"], summary["representedTicks"]), (246, 240))
+        self.assertEqual(summary["priorResultAgeAtNextSyncTicks"]["p50"], 7)
+        groups = parse_due(StringIO(csv_text(DUE_HEADER, due_rows(source))), cycles, held=False)
+        result = summarize_due(groups, cycles, 1000, summary["missedLaunchSlots"])
+        self.assertEqual(result["skippedBeforeLastLaunchTicks"], [126])
+        self.assertEqual(result["dueAfterLastLaunchTicks"], [252])
+        self.assertEqual(result["firstAttemptWorkers"]["skipped"]["gas"]["busy"], 1)
+        with self.assertRaisesRegex(ValueError, "pending state"):
+            parse_cycles(StringIO(csv_text(CYCLE_HEADER, source)), end_tick=source[-1][2], bounded=True)
+
+    def test_held_retries_count_once_at_first_attempt(self):
+        source = cycle_rows()
+        cycles = parse_cycles(StringIO(csv_text(CYCLE_HEADER, source)), end_tick=source[-1][2], bounded=True)
+        rows = due_rows(source, held=True)
+        groups = parse_due(StringIO(csv_text(DUE_HEADER, rows)), cycles, held=True)
+        result = summarize_due(groups, cycles, 1000, 0)
+        self.assertEqual(result["vetoAttempts"], 2)
+        self.assertEqual(result["retriedTicks"], [12])
+        self.assertEqual(result["firstAttemptWorkers"]["launched"]["local"]["busy"], 1)
+        self.assertEqual(result["firstAttemptWorkers"]["launched"]["gas"]["busy"], 0)
+        self.assertEqual(result["firstToFinalAttemptMs"]["max"], 20)
+        with self.assertRaisesRegex(ValueError, "veto"):
+            parse_due(StringIO(csv_text(DUE_HEADER, rows)), cycles, held=False)
+        with self.assertRaisesRegex(ValueError, "end in admission"):
+            parse_due(StringIO(csv_text(DUE_HEADER, rows[:2] + rows[3:])), cycles, held=True)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            parse_due(StringIO(csv_text(DUE_HEADER, rows[:-1])), cycles, held=True)
+
+    def test_all_three_arms_and_exact_completion_identity(self):
+        for bounded, held in ((False, False), (True, False), (True, True)):
+            with self.subTest(bounded=bounded, held=held), TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_run(root, bounded=bounded, held=held)
+                report = audit(root)
+                self.assertEqual(report["identity"]["clockMode"], "held" if held else "ordinary")
+                self.assertEqual(report["identity"]["numericalSchedule"], "BoundedInterior" if bounded else "Legacy")
+                self.assertEqual(report["allCompletedFrames"]["frames"], 3)
+                self.assertEqual(report["renderEnqueuedFrames"]["frames"], 2)
+                (root / "isolated-ready.txt").write_text("c149c429-8235-4645-b16a-33116d2d6720", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "MVID"):
+                    audit(root)
+
+
+if __name__ == "__main__":
+    unittest.main()

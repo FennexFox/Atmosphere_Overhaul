@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0117 frame and worker measurement**
+**2026-12-14 · Phase B open · B10-0117 actual busy-worker failures**
 
 ## Current decision
 
-**Are missed updates due to busy workers or delayed collection?**
-[247](phase-b-dynamic-topology/247-b10-frame-clock.md) measures
-actual due attempts and main-thread frame work. [246](phase-b-dynamic-topology/246-b10-original-cell-payment.md)
-retains partial discharge and save limits.
+**Can the startup cost be reduced without changing a single interval?**
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) caught busy
+workers at all missed slots. The first six updates cost 725 of 892 ms
+of holds. Steady misses remain. No adoption.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -25,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use 247's serial control-first budget, validate each arm before
-   proceeding and compare timing separately from physical play.
-   No game speed, storage or production adoption.
+3. Identify the expensive startup paths and test a source-local change
+   only if the preflight substantiates it. Compare cold service, retained
+   frame counters, numerical parity and ordinary/held clocks.
 
 ## Gate snapshot
 

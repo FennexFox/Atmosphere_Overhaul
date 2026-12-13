@@ -31,3 +31,42 @@ Collect task state immediately before each due tick attempt in the existing
 replay prefix. Absent, busy and completed handles are distinct. The actual
 launch and synchronization observations are separate. This short test
 does not settle the sustained provisional goals or attribute GPU waits.
+
+## All three arms completed
+
+Release ebd654b, loaded MVID 960f0346-ff52-4a36-88ae-c9dca15208a6,
+SHA-256 E8C1DB402EEF852CD93A898B1D187A5329FB00ECF10643372BA0E1C654754B6E.
+Run audit_b10_frame_clock.py ROOT --output REPORT. For both candidates
+use the 243 timing inspector with stage checks. Default and trial builds
+passed, 1,095 RuntimeRegression tests with two skips.
+
+| B v4 | Legacy | Bounded | Bounded with veto |
+| --- | ---: | ---: | ---: |
+| Run | `20261214_010859_543_7eedb80686cc406a8b4d65958e7c2ad2` | `20261214_010954_188_067b47e50e1e4e568ec0328a95577718` | `20261214_011047_345_afe06e156b534e10b76583b104ee55b8` |
+| Source / represented ticks | 276 / 240 | 342 / 240 | 240 / 240 |
+| Gaps with misses / 39 | 5 | 11 | 0 |
+| Missed six-tick slots before last launch | 6 | 17 | 0 |
+| Lag / sync gap / previous update age P95 ticks | 10 / 12 / 23 | 13 / 16 / 31 | 6 / 7 / 12 |
+| TPS first launch to final sync | 59.94 | 60.08 | 49.08 |
+| TPS launches 11–40 | 60.26 | 60.13 | 58.24 |
+| Samples, all enqueued | 1,025 | 1,274 | 1,098 |
+| Frame work P95 / max ms | 8.821 / 59.762 | 6.373 / 33.304 | 6.159 / 29.220 |
+| Frame work over 50 / 100 ms | 1 / 0 | 0 / 0 | 0 / 0 |
+| Frame CPU cycles P95 millions | 15.87 | 15.67 | 15.25 |
+| Vent open / close ticks | 102 / 222 | 138 / 270 | 66 / 186 |
+
+Every skipped ordinary launch found the local worker still busy at
+the first due observation, no pending patch or gas worker. All three
+had no pending gas at synchronization. Earlier collection alone cannot
+resolve this. The prototype held 15 deadlines on 54 vetoes for 892 ms,
+725 ms during the first six updates. Median worker time outside pressure
+on ordinary cycles 1–5 vs 6–40 was 140.94 vs 12.79 ms. Worker allocation
+after five was 33.30 MB median. Short-run TPS loss vs Legacy with veto
+is 18.1%, falling to 3.4% between starts 11 and 40. Neither window is a
+sustained comparison. Avoid extrapolating the better frame tails.
+
+Both candidate arms passed the original physical screen. No adjacent
+open B grille reversal, peak open B magnitude .414 vs .332 Q. Numerical
+references NOT RUN for timing. Unmatched command times preclude a
+gameplay comparison. Check the origin of the startup step before
+attributing it to pressure or proposing clock adoption.
