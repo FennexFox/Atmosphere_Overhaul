@@ -1,4 +1,5 @@
 """Synthetic negative controls for the powered Immediate evidence reader."""
+import math
 import unittest
 import tempfile
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 from inspect_b10_immediate_powered import (
     BATH, B_ROOM, DUCT_1, DUCT_2, ATMOSPHERE_CELLS, expected_open,
     powered_floor_discards, screen_flags, transitioned, validate_expected_r06_prefix_failure,
-    validate_groups, validate_transitions,
+    validate_groups, validate_transitions, inspect, inspect_ramp, f32,
 )
 
 
@@ -21,6 +22,33 @@ class ImmediatePoweredTests(unittest.TestCase):
         self.assertEqual(expected_open("R06", 11), [1, 1, 0, 1])
         self.assertEqual(expected_open("R07", 11), [1, 0, 1, 1])
         self.assertEqual(expected_open("R06", 31), [1, 1, 1, 1])
+
+    def test_ramp_requires_floor_and_no_topology_change(self):
+        with self.assertRaisesRegex(ValueError, "requires powered floor"):
+            inspect(Path("."), "FanRamp")
+        for cycle in range(41):
+            self.assertFalse(transitioned("FanRamp", cycle))
+            self.assertEqual(expected_open("FanRamp", cycle), [1, 1, 1, 1])
+
+    def test_ramp_checks_every_step_including_coast_down(self):
+        samples = [dict(cycle=i, queueDt=f32(.2)) for i in range(1, 41)]
+        fans = {}
+        spin = 0.
+        for i in range(1, 41):
+            command = 0 if i <= 8 or i > 32 else 10 if i <= 16 else 50 if i <= 24 else 100
+            target = f32(command / 100)
+            spin = target + (spin - target) * math.exp(-f32(.2) / 2)
+            fans[i] = dict(commandPercent=command, sampledSpeed=target, spinFraction=spin,
+                           fanFlowM3s=0, chainStandardFlow=0, fanHeadPa=f32(300 * spin**2),
+                           fanWatts=10 if spin else 0)
+        checkpoints = inspect_ramp(fans, samples)
+        self.assertEqual([s["cycle"] for s in checkpoints], [1, 8, 9, 16, 17, 24, 25, 32, 33, 40])
+        self.assertAlmostEqual(checkpoints[-1]["spin"], .308017302)
+        for i, k, v in ((7, "fanWatts", 10), (9, "commandPercent", 0), (19, "sampledSpeed", 1),
+                        (28, "fanHeadPa", 0), (31, "fanWatts", 11), (33, "spinFraction", 0),
+                        (37, "chainStandardFlow", float("nan"))):
+            with self.subTest(cycle=i, field=k), self.assertRaises(ValueError):
+                inspect_ramp({**fans, i: {**fans[i], k: v}}, samples)
 
     def test_door_rebuild_has_exact_support_before_during_and_after(self):
         base = dict(ductGroups=[sorted(g) for g in (DUCT_1, DUCT_2, B_ROOM)],

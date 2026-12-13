@@ -363,7 +363,10 @@ namespace AtmosphereOverhaul.Simulation
                 int r02Rooms=immediateTrace?.R02Rooms ?? 0;
                 PreparationNeed(immediateTrace==null || (!dispatch.ObserveRegression && iterations==24 && !captureWindows && !stagedNoCoarse &&
                     (immediateTrace.ImmediateFan ? dispatch.FanCandidate &&
-                        net.FanSpeed[0]==(immediateTrace.ImmediatePoweredFan ? 1f : 0f) &&
+                        (immediateTrace.ImmediatePoweredFan
+                            ? AffineCycleAdmission.PoweredSpeedMatches(net.FanSpeed[0],
+                                immediateTrace.ImmediateFanRamp ? immediateTrace.Completed+1 : (int?)null)
+                            : net.FanSpeed[0]==0f) &&
                         !immediateR01 && r02Rooms==0 && !dispatch.SkyCandidate && jets==null &&
                         dispatch.ScratchLimitQ==40d && dispatch.RecordLimitQ==4d &&
                         net.Grilles.Length==4 && basis!=null && groups!=null &&
@@ -387,6 +390,9 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
                 var response=CaptureDynamicResponse(net).Capture();
+                if(immediateTrace?.ImmediateFanRamp==true)
+                    PreparationNeed(immediateTrace.ImmediatePoweredFan && basis.Groups.Length==3 &&
+                        response.Open.Length==4 && Array.TrueForAll(response.Open,open=>open),"FanRamp requires four open ports");
                 Action require=()=>{
                     authority(); RequireDynamicPreparation(net);
                     PreparationNeed(immutable.Matches(),"independent fixed inputs changed");

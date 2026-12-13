@@ -16,13 +16,15 @@ def inspect(root):
     run = obj(result/'run.json')
     cfg = obj(root/'launcher.json')
     n = run['measurementCompleted']
-    need(cfg['b10Schedule'] == 'ImmediateGmres' and cfg['fanSchedule'] == '0:100' and
+    ramp = cfg['fanSchedule'] == '0:0,8:10,16:50,24:100,32:0'
+    need(cfg['b10Schedule'] == 'ImmediateGmres' and (cfg['fanSchedule'] == '0:100' or (ramp and n == 40)) and
          cfg['ventSchedule'] == '0:0' and cfg['fixture'] == 'B' and n in (18, 40), 'powered run')
     trajectory = [r for r in rows(result/'trajectory.csv') if r['region'] == 'bathroom']
     need([int(r['cycle']) for r in trajectory] == list(range(n+1)), 'bathroom coverage')
     balances = {}
     snapshots = {}
-    for i in SELECTED:
+    selected = (1, 8, 9, 16, 17, 24, 25, 32, 33, 40) if ramp else SELECTED
+    for i in selected:
         if i > n:
             continue
         a = obj(result/f'b10-direct-terminal-{i:04d}.json')

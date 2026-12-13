@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
         // Nonpaced, exact isolated replay only. The regression owner retains
         // evidence ownership; the actual ordinary scheduler owns collection.
         private string b10OrdinaryFault; // "None" is the authenticated ordinary nominal control.
-        private bool b10PoweredFan, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate;
+        private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate;
         private bool b10IndependentPassiveWitness; // Set only after the authenticated nominal affine arm.
         private int b10OrdinaryNominalCollections;
         private readonly List<string> b10JetBacktracks = new List<string>();
@@ -438,11 +438,15 @@ namespace AtmosphereOverhaul.RimWorld
             bool poweredGrille=B07bRequest("DOOR_SCHEDULE")=="0:0" &&
                 (B07bRequest("GRILLE_PORT")=="insideA" || B07bRequest("GRILLE_PORT")=="outside") &&
                 B07bRequest("GRILLE_SCHEDULE")=="0:1,10:0,30:1";
+            bool fanRamp=B07bRequest("FAN_SCHEDULE")=="0:0,8:10,16:50,24:100,32:0" &&
+                B07bRequest("DOOR_SCHEDULE")=="0:0" && B07bRequest("GRILLE_PORT")=="insideA" &&
+                B07bRequest("GRILLE_SCHEDULE")=="0:1";
             bool poweredFan=immediate && fanDirect && !directR02 && autoFixture.Partitioned &&
-                !ordinaryAccounting && immediateFault=="" && B07bRequest("FAN_SCHEDULE")=="0:100" &&
+                !ordinaryAccounting && immediateFault=="" &&
                 B07bRequest("VENT_SCHEDULE")=="0:0" && B07bRequest("DUCT_SCHEDULE")=="0:1" &&
                 B07bRequest("B10_SPEED")=="" && B07bRequest("B10_PORT_FLOOR")!="1" &&
-                B07bRequest("B10_COMPLETED_MIST")!="1" && (poweredDoor || poweredGrille);
+                B07bRequest("B10_COMPLETED_MIST")!="1" &&
+                (fanRamp || (B07bRequest("FAN_SCHEDULE")=="0:100" && (poweredDoor || poweredGrille)));
             bool immediateVent=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0";
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
                 B07bRequest("DUCT_SCHEDULE")=="0:1,10:0,30:1";
@@ -542,6 +546,7 @@ namespace AtmosphereOverhaul.RimWorld
                 b10SkyCandidate=skyDirect;
                 b10FanCandidate=fanDirect;
                 b10PoweredFan=poweredFan;
+                b10FanRamp=poweredFan && fanRamp;
                 b10JetCandidate=jetDirect;
                 if (jetDirect) B10InitJetStages(directory);
                 if (poweredFan)
@@ -604,7 +609,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10DirectAffine=false;
             b10StagedNoCoarse=false; b10Immediate=false;
             b10SkyCandidate=false;
-            b10FanCandidate=b10PoweredFan=false;
+            b10FanCandidate=b10PoweredFan=b10FanRamp=false;
             b10JetCandidate=false;
             b10JetBacktracks.Clear();
             b10SeedObservations.Clear();
@@ -1143,6 +1148,7 @@ namespace AtmosphereOverhaul.RimWorld
                         R02Rooms=autoFixture!=null && autoFixture.PassiveV1 ? (autoFixture.Name=="B2" ? 2 : 3) : 0,
                         ImmediateStoppedFan=r.Immediate && b10FanCandidate && !b10PoweredFan,
                         ImmediatePoweredFan=r.Immediate && b10PoweredFan,
+                        ImmediateFanRamp=r.Immediate && b10FanRamp,
                         ImmediateNominalR10=r.MatchedR10 && autoFixture.DuctPressurePa==200,
                         StagedNoCoarse = r.StagedNoCoarse, Immediate=r.Immediate
                     };
@@ -1214,7 +1220,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if(trace.DirectReferenceError!=null) throw new InvalidOperationException("Direct reference evidence: "+trace.DirectReferenceError);
                 bool selected=b10FanCandidate
-                    ? cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40
+                    ? trace.SelectFanReference(cycle)
                     : cycle==1 || cycle==20 || cycle==40 || (trace.R02Rooms>0 && cycle==100);
                 if(selected!=(trace.DirectReferenceRows!=null))throw new InvalidOperationException("Direct reference selection mismatch.");
                 if(selected) System.IO.File.WriteAllText(System.IO.Path.Combine(r.Directory,

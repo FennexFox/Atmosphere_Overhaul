@@ -493,7 +493,7 @@ namespace AtmosphereOverhaul.RimWorld
                 engine!=null && engine.ProductionAffineScheduleEligible(settings),b10SkyCandidate,b10FanCandidate,b10JetCandidate,allClosed);
             // Obstacle state and actual affine rows are verified again after preparation.
             return b10PoweredFan ? AffineCycleAdmission.RestrictPowered(decision,grilles,openCommands,
-                effectiveSpeed,poweredLayout) : decision;
+                effectiveSpeed,poweredLayout,b10FanRamp ? regressionRun.Window.MeasuredCompleted+1 : (int?)null) : decision;
         }
 
         // Evidence only for the authenticated independent candidate witness.

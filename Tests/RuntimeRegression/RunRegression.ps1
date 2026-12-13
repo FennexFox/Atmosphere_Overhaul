@@ -141,7 +141,8 @@ $b10ImmediateBv4FanDuctRequest = $B10ImmediateGmres -and $B10CycleFault -eq 'Ord
 $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0,10:1,30:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
-$b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request
+$b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
+$b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or $b10ImmediateBv4FanRampRequest
 $b10ImmediateBv4FanCycleRequest = $b10ImmediateBv4FanVentRequest -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest
 if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -153,7 +154,7 @@ if ($b10ImmediateBv4FanMode) {
         ($FanSchedule -ne '0:0' -and -not $b10ImmediateBv4PoweredCycleRequest) -or -not $b10ImmediateBv4FanCycleRequest -or
         (-not $b10ImmediateBv4PoweredCycleRequest -and ($DoorSchedule -ne '0:0' -or $GrillePort -ne 'insideA' -or $GrilleSchedule -ne '0:1')) -or
         $B10ImmediateFault -ne 'None' -or $B10SelectedAccounting -or $B07bAccounting -or $B07bPacing) {
-        throw 'Immediate B-v4 OrdinaryDirectFan requires a pinned 40-cycle request: an approved stopped-fan path or exact powered R05-R07 schedule, with no faults or selected accounting.'
+        throw 'Immediate B-v4 OrdinaryDirectFan requires a pinned 40-cycle request: an approved stopped-fan path, powered R05-R07, or FanRamp, with no faults or selected accounting.'
     }
 }
 if ($B07bPacing -and $TemporalProbe) { throw 'B07bPacing conflicts with TemporalProbe.' }

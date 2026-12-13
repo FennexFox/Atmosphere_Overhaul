@@ -53,6 +53,15 @@ internal static class AffineCycleAdmissionTests
         Verify(Assess(fans:2,allowFan:true),A.Route.Reject,A.TopologyReason.FanInstalled);
         Verify(Assess(fans:1,skies:1,allowFan:true,allowSky:true),A.Route.Reject,A.TopologyReason.FanInstalled);
         var fan=Assess(fans:1,allowFan:true,grilles:4);
+        var schedule=AtmosphereOverhaul.Debugging.RegressionFanSchedule.Parse("0:0,8:10,16:50,24:100,32:0",40);
+        for(int cycle=1;cycle<=40;cycle++)
+        {
+            float speed=schedule.PercentAt(cycle-1)/100f;
+            Verify(A.RestrictPowered(fan,4,4,speed,true,cycle),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
+            Reject(A.RestrictPowered(fan,4,3,speed,true,cycle));
+            Reject(A.RestrictPowered(fan,4,4,speed==0f ? 1f : 0f,true,cycle));
+        }
+        foreach(int cycle in new[]{0,41}) Reject(A.RestrictPowered(fan,4,4,0f,true,cycle));
         foreach(int n in new[]{3,4})
             Verify(A.RestrictPowered(fan,4,n,1f,true),A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
         void Reject(A.TopologyDecision decision) =>

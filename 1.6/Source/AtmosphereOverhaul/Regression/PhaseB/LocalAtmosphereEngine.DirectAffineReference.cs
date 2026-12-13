@@ -31,7 +31,7 @@ namespace AtmosphereOverhaul.Simulation
             int ordinal=trace.Completed+1;
             trace.DirectReferenceRows=null; trace.DirectReferenceError=null;
             bool selected=dispatch.FanCandidate
-                ? ordinal==1 || ordinal==10 || ordinal==11 || ordinal==30 || ordinal==31 || ordinal==40
+                ? trace.SelectFanReference(ordinal)
                 : ordinal==1 || ordinal==20 || ordinal==40 || (trace.R02Rooms>0 && ordinal==100);
             if(!selected)return null;
             return (serial,response,basis,atmospheric,result,exact)=>{

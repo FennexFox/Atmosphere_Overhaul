@@ -195,7 +195,10 @@ namespace AtmosphereOverhaul.Simulation
             internal bool DirectReference, StagedNoCoarse;
             internal long SpeedStart = 0;
             internal int R02Rooms;
-            internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateNominalR10;
+            internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateFanRamp, ImmediateNominalR10;
+            internal bool SelectFanReference(int cycle) => ImmediateFanRamp
+                ? cycle>=1 && cycle<=40 && (cycle%8==0 || cycle%8==1)
+                : cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40;
             internal bool ImmediateFan => ImmediateStoppedFan || ImmediatePoweredFan;
             internal bool ImmediatePortFloor = false;
 #if AO_B10_GMRES

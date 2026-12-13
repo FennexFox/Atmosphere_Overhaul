@@ -1,4 +1,4 @@
-"""Inspect the bounded Immediate R05-R07 powered B-v4 Native replays.
+"""Inspect the bounded Immediate R05-R07 and FanRamp powered B-v4 Native replays.
 
 Numerical reference acceptance, execution limits, and original B04 trajectory
 screens are reported as separate dispositions. The three historical B04 R05,
@@ -15,7 +15,10 @@ from pathlib import Path
 
 from audit_b04d_reference import LIMITS as REFERENCE_LIMITS, reference
 from audit_b10_mist_store import exact_store
-from inspect_b06_vent_candidate import PROJECTED_LIMIT, projected
+from audit_b10_jet_mixing import f32
+from inspect_b06_vent_candidate import (
+    ARMS, PHYSICAL_LIMITS, PROJECTED_LIMIT, REFERENCE_LIMITS as VENT_LIMITS, projected,
+)
 from inspect_b10_accounting import need
 from inspect_b10_cycle_fault import obj, read
 from audit_b10_powered import RUNS
@@ -27,16 +30,19 @@ from inspect_b10_immediate_vent import (
 
 ATMOSPHERE_CELLS = 163
 CONTROL_RUNS = {arm: RUNS[arm] for arm in ('R05', 'R06', 'R07')}
-DOOR_SCHEDULE = {"R05": "0:0,10:1,30:0", "R06": "0:0", "R07": "0:0"}
-GRILLE_PORT = {"R05": "insideA", "R06": "insideA", "R07": "outside"}
-GRILLE_SCHEDULE = {"R05": "0:1", "R06": "0:1,10:0,30:1", "R07": "0:1,10:0,30:1"}
+RAMP = "FanRamp"
+RAMP_SELECTED = (1, 8, 9, 16, 17, 24, 25, 32, 33, 40)
+CONTROL_RUNS[RAMP] = "20261210_191919_870_8cc57cce99f0488d803196171022952e"
+DOOR_SCHEDULE = {RAMP: "0:0", "R05": "0:0,10:1,30:0", "R06": "0:0", "R07": "0:0"}
+GRILLE_PORT = {RAMP: "insideA", "R05": "insideA", "R06": "insideA", "R07": "outside"}
+GRILLE_SCHEDULE = {RAMP: "0:1", "R05": "0:1", "R06": "0:1,10:0,30:1", "R07": "0:1,10:0,30:1"}
 
 
 def transitioned(arm: str, cycle: int) -> bool:
     """Whether the requested door/grille is in its changed state this cycle."""
     need(arm in CONTROL_RUNS and type(cycle) is int and 0 <= cycle <= 40,
          "powered arm/cycle")
-    return 11 <= cycle <= 30
+    return arm != RAMP and 11 <= cycle <= 30
 
 
 def expected_open(arm: str, cycle: int) -> list[int]:
@@ -193,9 +199,12 @@ def inspect_terminal(result: Path, sample: dict, flow_by_cycle: dict,
     coarse_projected = projected(direct, direct["coarseGroups"])
     need(all(math.isfinite(v) for v in duct_projected + coarse_projected),
          "projected duct/coarse-group residual coverage")
-    limits = REFERENCE_LIMITS[arm]
     metric_names = ("control_error_rms_pa", "control_error_max_pa", "control_res_rms_pa",
                     "control_res_max_pa", "control_flow_error_q")
+    # The door stays closed on FanRamp. Preserve the B06 gates as well as
+    # the four-open R05 limits used for the powered transition comparison.
+    limits = (tuple(min(VENT_LIMITS[k], cap) for k, cap in zip(metric_names, REFERENCE_LIMITS["R05"], strict=True))
+              if arm == RAMP else REFERENCE_LIMITS[arm])
     ref_gate = all(math.isfinite(reference_result[k]) and 0 <= reference_result[k] <= limit
                    for k, limit in zip(metric_names, limits))
     projection_gate = (len(duct_projected) == len(direct["ductGroups"])
@@ -218,7 +227,7 @@ def validate_request(root: Path, launch: dict, run: dict, trace: dict, arm: str)
         "warmup": 0, "measure": 40, "roomWidth": 12, "roomHeight": 12,
         "corridorLength": 9, "corridorWidth": 1, "matrixTrace": False,
         "b10CycleFault": "OrdinaryDirectFan", "b10Schedule": "ImmediateGmres",
-        "fanSchedule": "0:100", "ventSchedule": "0:0",
+        "fanSchedule": ARMS[RAMP][1] if arm == RAMP else "0:100", "ventSchedule": "0:0",
         "doorSchedule": DOOR_SCHEDULE[arm], "grillePort": GRILLE_PORT[arm],
         "grilleSchedule": GRILLE_SCHEDULE[arm], "ductSchedule": "0:1",
     }.items():
@@ -299,7 +308,42 @@ def validate_expected_r06_prefix_failure(root: Path, run: dict, trace: dict) -> 
          "exact positive R06 rejected block witness")
 
 
+def inspect_ramp(fans: dict, samples: list[dict]) -> list[dict]:
+    """Reconstruct DuctNetwork spin and fan readouts from each accepted step."""
+    need([s["cycle"] for s in samples] == list(range(1, 41)), "FanRamp cycle order")
+    checkpoints = []
+    spin = 0.0
+    for sample in samples:
+        cycle = sample["cycle"]
+        fan = fans[cycle]
+        command = (0, 10, 50, 100, 0)[(cycle - 1) // 8]
+        speed = finite(fan["sampledSpeed"], "sampledSpeed")
+        dt = finite(sample["queueDt"], "queueDt")
+        need(int(fan["commandPercent"]) == command and speed == f32(command / 100)
+             and dt == f32(0.2), "FanRamp command and step")
+        spin += (speed - spin) * (1 - math.exp(-dt / 2))
+        actual = finite(fan["spinFraction"], "spinFraction")
+        need(math.isclose(actual, spin, rel_tol=1e-12), "FanRamp spin recurrence")
+        flow = finite(fan["fanFlowM3s"], "fanFlowM3s")
+        chain = finite(fan["chainStandardFlow"], "chainStandardFlow")
+        head = finite(fan["fanHeadPa"], "fanHeadPa")
+        watts = finite(fan["fanWatts"], "fanWatts")
+        if spin == 0:
+            need(flow == head == watts == 0, "FanRamp initial rest")
+        else:
+            # Readouts are rounded independently to binary32 at publication.
+            expected_head = max(0.0, 300 * spin * (spin - flow / 1.5))
+            expected_watts = 10 + max(0.0, expected_head * flow) / 0.4
+            need(head >= 0 and math.isclose(head, expected_head, rel_tol=3e-7, abs_tol=1e-6)
+                 and math.isclose(watts, expected_watts, rel_tol=3e-7), "FanRamp head and watts")
+        if cycle in RAMP_SELECTED:
+            checkpoints.append(dict(cycle=cycle, commandPercent=command, spin=actual, headPa=head,
+                                    watts=watts, fanFlowM3s=flow, chainStandardFlow=chain))
+    return checkpoints
+
+
 def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
+    need(arm != RAMP or powered_floor, "FanRamp requires powered floor receipts")
     result = root / "result"
     launch, run = obj(root / "launcher.json"), obj(result / "run.json")
     trace = obj(result / "evidence.json")
@@ -315,7 +359,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
     need(all(int(admission[2*i][0]) < sample["gameTick"] and
              (i == 0 or int(admission[2*i][0]) >= samples[i-1]["gameTick"])
              for i,sample in enumerate(samples)), "powered launch and synchronization")
-    selected_ordinals = (1, 10, 11) if prefix_failure else SELECTED
+    selected_ordinals = (1, 10, 11) if prefix_failure else (RAMP_SELECTED if arm == RAMP else SELECTED)
     selected = [s for s in samples if s.get("cycle") in selected_ordinals]
     need([s.get("cycle") for s in selected] == list(selected_ordinals), "selected checkpoint coverage")
     flow_rows = rows(result / "flows.csv")
@@ -425,13 +469,16 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
                  and all(finite(fan[k], k) == 0 for k in
                          ("sampledSpeed", "spinFraction", "fanHeadPa", "fanWatts")),
                  "initial unpowered fan state")
-        else:
+        elif arm != RAMP:
             need(int(fan["commandPercent"]) == 100
                  and finite(fan["sampledSpeed"], "sampledSpeed") > 0
                  and 0 < finite(fan["spinFraction"], "spinFraction") <= 1
                  and head >= 0 and watts > 0, "powered fan command/state")
             saw_powered_head = saw_powered_head or head > 0
-    need(saw_powered_head, "nonzero powered fan head witness")
+    if arm == RAMP:
+        checkpoints = inspect_ramp(fan_by_cycle, samples)
+    else:
+        need(saw_powered_head, "nonzero powered fan head witness")
 
     for cycle, sample in zip(range(1, n + 1), samples):
         need(all(by_flow[cycle, cell][0] == sample["gameTick"] for cell in PORTS.values()),
@@ -447,7 +494,7 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
         maxTempC=max(float(row["maxTempC"]) for row in trajectory),
         maxGrilleQ=max(abs(q) for _, q in by_flow.values()),
     )
-    limits = dict(zip(("maxGaugePa", "maxWindMps", "minTempC", "maxTempC", "maxGrilleQ"), LIMITS[arm], strict=True))
+    limits = PHYSICAL_LIMITS.copy() if arm == RAMP else dict(zip(metrics, LIMITS[arm], strict=True))
     physical_pass = all((metrics[k] >= limit if k == "minTempC" else metrics[k] <= limit)
                         for k, limit in limits.items())
     flags = screen_flags(samples, trajectory)
@@ -472,6 +519,9 @@ def inspect(root: Path, arm: str, powered_floor: bool = False) -> dict:
         physicalDisposition=("NOT_FULL_WINDOW_PREFIX_ONLY" if prefix_failure else
                              "PASS_ORIGINAL_B04_SCREEN" if physical_pass else "HOLD_ORIGINAL_B04_SCREEN"),
     )
+    if arm == RAMP:
+        report["fanCheckpoints"] = checkpoints
+        report["physicalDisposition"] = "PASS_ORIGINAL_B06_SCREEN" if physical_pass else "HOLD_ORIGINAL_B06_SCREEN"
     report["queuedVolume"] = dict(
         signedByCell={cell: math.fsum(p["recordedQ"] * s["queueDt"] for s in samples
                                       for p in s["ports"] if p["cell"] == cell)

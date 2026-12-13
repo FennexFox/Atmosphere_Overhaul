@@ -63,14 +63,24 @@ namespace AtmosphereOverhaul.Simulation
             return new TopologyDecision(true,true,Eligibility.Supported,airMovers?TopologyReason.JetCandidate:fans!=0?TopologyReason.FanCandidate:skies==0?TopologyReason.PassiveCandidate:TopologyReason.SkyCandidate);
         }
 
-        // Restrict only the authenticated full-speed Immediate request. A missing
+        // Null selects the fixed full-speed request. A ramp must match its
+        // authenticated stage even when the fan is still spinning down.
+        internal static bool PoweredSpeedMatches(float speed,int? rampCycle)
+        {
+            if(!rampCycle.HasValue) return speed==1f;
+            int n=rampCycle.Value;
+            return n>=1 && n<=40 && speed==(n<=8 ? 0f : n<=16 ? .1f : n<=24 ? .5f : n<=32 ? 1f : 0f);
+        }
+
+        // Restrict only the authenticated powered Immediate requests. A missing
         // fan or grille must not reroute that request through inactive dispatch.
         internal static TopologyDecision RestrictPowered(TopologyDecision decision,
-            int grilles, int openCommands, float speed, bool layoutValid)
+            int grilles, int openCommands, float speed, bool layoutValid, int? rampCycle=null)
         {
             if(decision.SelectedRoute==Route.Reject) return decision;
             if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate &&
-                grilles==4 && (openCommands==3 || openCommands==4) && speed==1f && layoutValid)
+                grilles==4 && (openCommands==4 || (!rampCycle.HasValue && openCommands==3)) &&
+                PoweredSpeedMatches(speed,rampCycle) && layoutValid)
                 return decision;
             return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
         }
