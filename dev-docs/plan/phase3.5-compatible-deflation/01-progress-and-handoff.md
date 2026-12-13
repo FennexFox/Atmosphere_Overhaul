@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0147 bounded R14-C prepared**
+**2026-12-14 · Phase B open · B10-0148 R14-C queue observer**
 
 ## Current decision
 
-**Does the changed candidate pass R14-C through actual transport?**
-[268](phase-b-dynamic-topology/268-b10-bounded-r14.md) registers a
-separate authority, preserving [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
-and the pinned Jacobi23 protocol. Clock and save policy remain owner
-decisions.
+**Can the actual bounded R14-C Finish payload be joined to the candidate response?**
+[268](phase-b-dynamic-topology/268-b10-bounded-r14.md) retains the
+incomplete control. The stopped fan did not export the actual queue.
+Use the same numerical checks with the four-port observer.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,9 +25,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow 268. Require independent divisor 1 evidence before 128,
-   then audit both working and published flow. Stop on any failure.
-   Do not reuse the historical launch budget or relax its screens.
+3. Use only the replacement budget in 268. Inspect the raw control
+   through the actual queue and synchronized wind before 128. Stop
+   on failure. No unchanged repeat.
 
 ## Gate snapshot
 

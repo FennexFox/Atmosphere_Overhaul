@@ -39,3 +39,23 @@ envelope, wrong divisor, actor and widened-cap rejections. Default
 and opt-in game builds passed preflight. The override is restricted
 to the authenticated isolated control with a stopped fan. It cannot
 be requested by the map opt-in or a powered dispatch.
+
+## Control observation gap
+
+One launch on 512334d (MVID 0d779f37-6850-4364-acfe-444a6c20b232),
+20261214_040238_802_b9deb230b3e742b0b48c3afa9210f4a0, stopped the batch. Exact
+244 operands, independent operator, 16/32 working, regional
+1.792631 Pa, .010328 Q, .0003794 m/s and .283596 to .000337 Pa RMS
+passed. All four Record values matched synchronized flows at tick 41
+and the bounded runtime consumed one queue. However the stopped
+fan observer omitted the actual queued values, dt and substeps.
+No independent payload comparison is possible from these bytes.
+Retain incomplete status. Divisor 128 NOT RUN on this revision.
+
+Extend the existing four-port queue observer to this one stopped
+case. No change to queue publication, algorithm or gates. Under 0099
+register one replacement divisor 1 and one conditional 128 on the
+same new DLL, same pinned fixture, stationary Normal 1 × 24 each,
+seven windows, six callbacks, 1–2 min each (44 s control), 180 s
+timeout. All preceding stop rules apply including exact exported
+payload agreement. No further unchanged control repetition.

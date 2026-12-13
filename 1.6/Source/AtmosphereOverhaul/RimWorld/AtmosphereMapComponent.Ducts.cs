@@ -418,11 +418,12 @@ namespace AtmosphereOverhaul.RimWorld
                 int c = net.Grilles[g].Port;
                 record.PortAbs[g] = (uint)c < (uint)engine.Size ? Math.Max(1000f, ambient + engine.StoredPressureAt(c)) : DuctNetwork.Pstd;
             }
-            // The isolated powered and split witnesses join the actual Finish payload.
-            if (B10BathroomWitness)
+            // Isolated four-port witnesses join the actual Finish payload.
+            if (B10BathroomWitness || BoundedR14Divisor!=0)
             {
                 var trace = engine.ActiveRegressionSolveTrace;
-                B07bNeed(trace != null && (b10BoundedSplit ? trace.InteriorMic && trace.ImmediateStoppedFan : trace.ImmediatePoweredFan)
+                B07bNeed(trace != null && (b10BoundedSplit || BoundedR14Divisor!=0
+                    ? trace.InteriorMic && trace.ImmediateStoppedFan : trace.ImmediatePoweredFan)
                     && trace.ImmediateWork != null &&
                     record.GrilleQ.Length == 4, "four-port queue without matching solve");
 #if AO_B10_BOUNDED
