@@ -30,14 +30,18 @@ def audit(path):
             with archive.open(member) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream:
                 yield from csv.DictReader(stream)
 
-        stages = defaultdict(dict)
-        for r in rows("b10-source-stages.csv"):
-            if r["region"] == "ductRoom" and r["stage"] in STAGES:
-                stages[int(r["cycle"]), r["stage"]][int(r["cell"])] = r
-        use = {int(r["cycle"]): r for r in rows("b07b-use.csv") if r["stage"] == "projection"}
-        records = {int(r["cycle"]): r for r in rows("b10-record-flow.csv") if r["cell"] == "2578"}
-        accepted = {(int(r["cycle"]), r["port"], r["field"]): r for r in rows("b07b-thermal.csv")}
-        queue = {(int(r["cycle"]), r["port"]): r for r in rows("b07b-queue.csv") if r["stage"] == "enqueue"}
+        return audit_rows(rows)
+
+
+def audit_rows(rows):
+    stages = defaultdict(dict)
+    for r in rows("b10-source-stages.csv"):
+        if r["region"] == "ductRoom" and r["stage"] in STAGES:
+            stages[int(r["cycle"]), r["stage"]][int(r["cell"])] = r
+    use = {int(r["cycle"]): r for r in rows("b07b-use.csv") if r["stage"] == "projection"}
+    records = {int(r["cycle"]): r for r in rows("b10-record-flow.csv") if r["cell"] == "2578"}
+    accepted = {(int(r["cycle"]), r["port"], r["field"]): r for r in rows("b07b-thermal.csv")}
+    queue = {(int(r["cycle"]), r["port"]): r for r in rows("b07b-queue.csv") if r["stage"] == "enqueue"}
 
     series = defaultdict(list)
     cells = set(stages[1, "input"])
