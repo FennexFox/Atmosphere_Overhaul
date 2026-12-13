@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0146 endpoint owner prepared**
+**2026-12-14 · Phase B open · B10-0146 map owner verified**
 
 ## Current decision
 
-**Does the live map keep the powered endpoint contract through closure and shutdown?**
-[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) pins one real
-grille at opt-in. [266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md)
-retains separate all-open checkpoint evidence. Source undercount and
-map pressure quantization remain open. Actual timing and persistence
+**Can the bounded 24-sweep candidate meet R14-C through transport?**
+[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) covered the
+map-owned endpoint edits. [244](phase-b-dynamic-topology/244-b10-bounded-transport.md)
+leaves bounded Native stiffness, wind and transport unverified.
+Do not reopen the historical Jacobi protocol. Time and storage
 adoption remain owner decisions.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
@@ -27,10 +27,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the single conditional launch in 267 and verify every worker,
-   selected terminals, accepted transport and structural receipts.
-   Stop on first identity, execution or guard error. Keep 266's
-   checkpoint paths separate.
+3. Reuse 244's authenticated inputs and test a stricter isolated
+   stopped-fan dispatch. Preserve the original 16 Pa, 32 Q, 5 Pa
+   regional, .05 Q final, RMS and wind screens. Budget before launch.
+   Require control success before testing 128.
 
 ## Gate snapshot
 
