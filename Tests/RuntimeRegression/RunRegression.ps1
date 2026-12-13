@@ -147,7 +147,7 @@ if ($B10RestoreCoast) {
 } elseif ($PSBoundParameters.ContainsKey('CheckpointRun')) { throw 'CheckpointRun requires B10RestoreDelivery or B10RestoreCoast.' }
 $launchMeasure = if ($restoreCheckpoint) { 0 } else { $Measure }
 if ($B10BoundedCoast) {
-    $coastKeys = @('B10BoundedCoast','B10SaveCoast','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
+    $coastKeys = @('B10BoundedCoast','B10SaveCoast','B10MapOwner','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat',
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
@@ -348,8 +348,9 @@ $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
 if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($B10BoundedR10 -or
+    ($B10BoundedCoast -and -not $B10SaveCoast) -or
     ($B10Delivery -and -not $B10DeliveryRelease -and -not $B10SaveDelivery)))) {
-    throw 'B10MapOwner requires the bounded nominal matched or R07Bridge arm without a checkpoint.'
+    throw 'B10MapOwner requires bounded nominal matched, Coast or R07Bridge without a checkpoint.'
 }
 if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
@@ -917,7 +918,7 @@ try {
         }
         $launch = [ordered]@{ schema='ao.regression-launch.v1'; operation=$operation; fixtureBaseSource=$(if ($FixtureBase) { $base } else { $null }); revision=$head; dirtyStatus=$dirty; gameVersion=$version; assemblyMvid=$assembly.MVID; assemblySha256=$assembly.SHA256; baseSaveSha256=$seedHash; fixture=$Fixture; scenario=$Scenario; solver=$Solver; profile=$Profile; warmup=$Warmup; measure=$launchMeasure; roomWidth=$RoomWidth; roomHeight=$RoomHeight; corridorLength=$CorridorLength; corridorWidth=$CorridorWidth; geometryVersion=$geometryVersion; ventSchedule=$(if ($partitioned -and -not $PrepareFixture) { $VentSchedule } else { $null }); doorSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DoorSchedule } else { $null }); grillePort=$(if ($partitioned -and -not $PrepareFixture) { $GrillePort } else { $null }); grilleSchedule=$(if ($partitioned -and -not $PrepareFixture) { $GrilleSchedule } else { $null }); ductSchedule=$(if ($partitioned -and -not $PrepareFixture) { $DuctSchedule } else { $null }); fanSchedule=$(if ($fanFixture -and -not $PrepareFixture -and -not $B10R02V1) { $FanSchedule } else { $null }); runInBackground=$true; matrixTrace=[bool]$MatrixTrace; repeatIndex=$i; loadMethod=$(if ($seed) { 'ExplicitGameDataSaveLoader' } else { 'Quicktest' }) }
         if ($B10PortFloor) { $launch['b10PortFloor'] = $true }
-        if ($B10MapOwner) { $launch['b10MapOwner'] = if ($B10BoundedR10) { 'PassivePair' } else { 'FullFan' } }
+        if ($B10MapOwner) { $launch['b10MapOwner'] = if ($B10BoundedR10) { 'PassivePair' } elseif ($B10BoundedCoast) { 'EndpointFan' } else { 'FullFan' } }
         if ($B10BoundedFanLong) { $launch['b10MapOwner'] = 'StagedFan' }
         if ($B10MatchedR10) { $launch['b10MatchedR10'] = $true }
         if ($CompletedMist) { $launch['completedMist'] = $true }

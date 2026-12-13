@@ -428,9 +428,10 @@ namespace AtmosphereOverhaul.RimWorld
                     (ductTopologyDirty && ductNetwork!=null && ductNetwork.Fans.Length>0)))
                 decision=new AffineCycleAdmission.TopologyDecision(true,true,
                     AffineCycleAdmission.Eligibility.UnsupportedTopology,AffineCycleAdmission.TopologyReason.UnsupportedPoweredLayout);
-            if((mapOwner==AffineCycleAdmission.MapKind.OpenFan || mapOwner==AffineCycleAdmission.MapKind.StagedFan) &&
+            if((mapOwner==AffineCycleAdmission.MapKind.OpenFan || mapOwner==AffineCycleAdmission.MapKind.StagedFan ||
+                mapOwner==AffineCycleAdmission.MapKind.EndpointFan) &&
                 !AffineCycleAdmission.MapFanCommand(mapOwner,decision.Powered))
-                throw new InvalidOperationException("Open fan requires four live open grilles.");
+                throw new InvalidOperationException("Live fan command outside the opted-in map domain.");
             observe?.Invoke(stage,decision);
             inactiveSelection=request.Direct && decision.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
                 && decision.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;

@@ -114,11 +114,15 @@ internal static class AffineCycleAdmissionTests
         var endpointIds=new[]{11,12,13,14};
         A.TopologyDecision Endpoint(float target,int count,int mask,int closeId=13,int fanId=15)
             => A.RestrictEndpointFan(fan,4,count,target,true,new A.PoweredLayout(fanId,endpointIds,mask),closeId);
+        var endpointMap=A.MapKind.EndpointFan;
         foreach(var stage in new (float target,int count,int mask)[]{(0f,4,15),(1f,4,15),(1f,3,11),(1f,4,15),(0f,4,15)})
         {
             var selected=Endpoint(stage.target,stage.count,stage.mask);
             Verify(selected,A.Route.AffineCandidate,A.TopologyReason.FanCandidate);
+            Check(A.MapSupports(endpointMap,1,4,2,true,selected.Powered) &&
+                A.MapSupports(endpointMap,1,4,3,true,selected.Powered), "endpoint map supported stage");
             Check(A.MapSupports(A.MapKind.OpenFan,1,4,3,true,selected.Powered)==(stage.count==4) &&
+                !A.MapSupports(A.MapKind.StagedFan,1,4,3,true,selected.Powered) &&
                 !A.MapSupports(A.MapKind.FullFan,1,4,3,true,selected.Powered) &&
                 !A.MapSupports(A.MapKind.OpenFan,1,4,3,true,prior),"separate open fan map policy");
             Check(selected.Powered.Active && selected.Powered.Policy==A.PoweredPolicy.EndpointFan
@@ -128,6 +132,22 @@ internal static class AffineCycleAdmissionTests
         var endpointClosed=Endpoint(1f,3,11).Powered;
         Check(endpointClosed.MatchesPrepared(new[]{true,true,false,true})
             && !endpointClosed.MatchesPrepared(new[]{true,true,true,false}),"endpoint prepared close owner");
+        Check(!A.MapSupports(endpointMap,2,4,3,true,endpointClosed) &&
+            !A.MapSupports(endpointMap,1,3,3,true,endpointClosed) &&
+            !A.MapSupports(endpointMap,1,4,1,true,endpointClosed) &&
+            !A.MapSupports(endpointMap,1,4,4,true,endpointClosed) &&
+            !A.MapSupports(endpointMap,1,4,3,false,endpointClosed) &&
+            !A.MapSupports(endpointMap,1,4,3,true,prior) &&
+            !A.MapSupports(endpointMap,1,4,3,true,default), "endpoint map support exclusions");
+        foreach(var invalid in new A.PoweredCommand[] {
+            new A.PoweredCommand(3,0f,new A.PoweredLayout(15,endpointIds,11),13),
+            new A.PoweredCommand(3,1f,new A.PoweredLayout(15,endpointIds,7),13),
+            new A.PoweredCommand(2,1f,new A.PoweredLayout(15,endpointIds,3),13),
+            new A.PoweredCommand(4,0.5f,new A.PoweredLayout(15,endpointIds,15),13),
+            new A.PoweredCommand(4,1f,new A.PoweredLayout(15,endpointIds,15),99),
+            new A.PoweredCommand(4,1f,new A.PoweredLayout(0,endpointIds,15),13),
+            new A.PoweredCommand(4,1f,default(A.PoweredLayout),13) })
+            Check(!A.MapFanCommand(endpointMap,invalid), "endpoint map rejects invalid layout or target");
         foreach(float target in new[]{-.1f,.1f,.5f,.999f,2f,float.NaN,float.PositiveInfinity})
             Reject(Endpoint(target,4,15));
         Reject(Endpoint(0f,3,11)); // A zero target requires all four grilles open.

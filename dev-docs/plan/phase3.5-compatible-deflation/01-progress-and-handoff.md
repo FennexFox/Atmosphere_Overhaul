@@ -1,15 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0143 same-build branch and vent checked**
+**2026-12-14 · Phase B open · B10-0146 endpoint owner prepared**
 
 ## Current decision
 
-**Can the map own the powered branch through live fan and grille edits?**
-[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) verified
-both layouts on one DLL and one trace-free open-fan step after restore.
-The full independent trajectory still uses a fixture-issued request.
-Map pressure quantization and source undercount survive the checkpoint.
-Clock and storage policy remain owner decisions.
+**Does the live map keep the powered endpoint contract through closure and shutdown?**
+[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) pins one real
+grille at opt-in. [266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md)
+retains separate all-open checkpoint evidence. Source undercount and
+map pressure quantization remain open. Actual timing and persistence
+adoption remain owner decisions.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -27,10 +27,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Pin a live grille identity for endpoint fan commands on a settled
-   map. Preserve the all-open restore path. Reject crossed commands,
-   stale graph and unsupported hardware before mutation. Verify
-   trace-free selection before any new separately budgeted launch.
+3. Use the single conditional launch in 267 and verify every worker,
+   selected terminals, accepted transport and structural receipts.
+   Stop on first identity, execution or guard error. Keep 266's
+   checkpoint paths separate.
 
 ## Gate snapshot
 

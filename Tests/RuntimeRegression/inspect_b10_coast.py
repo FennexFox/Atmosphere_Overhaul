@@ -197,7 +197,15 @@ def powered_clocks(cycles, prepared, work, timing):
             finite(row[field], field)
 
 
-def inspect(root):
+def check_owner(launch, run, work, map_owner):
+    owner = "EndpointFan" if map_owner else None
+    need(all(item.get("b10MapOwner") == owner and (not map_owner or "b10Save" not in item)
+             for item in (launch, run)) and len(work) == CYCLES
+         and all(row.get("mapOwner") == owner for row in work), "coast map owner or checkpoint mismatch")
+    return owner
+
+
+def inspect(root, *, map_owner=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
     fixture = validate_request(root, launch, run, trace)
@@ -221,6 +229,7 @@ def inspect(root):
     frequency = frames[0].frequency
     clocks = [run["armTick"], *(c.sync_tick for c in cycles)]
     work = trace["samples"]
+    owner = check_owner(launch, run, work, map_owner)
     need(len(work) == len(cycles) and all("intervalGate" not in s["micTiming"] for s in work),
          "full ordinary observations without interval holds")
     powered_clocks(cycles, rows(result / "b10-powered-cycles.csv"), work, frequency)
@@ -276,7 +285,7 @@ def inspect(root):
     return dict(
         schema="ao.b10.coast-inspection.v1", cycles=CYCLES, numericalSchedule=BOUNDED_SCHEDULE,
         assemblyMvid=run["assemblyMvid"], assemblySha256=launch["assemblySha256"], revision=launch["revision"],
-        fixtureOrigin=fixture.origin, baseSaveSha256=BASE_SAVE, queueDrain=drain,
+        fixtureOrigin=fixture.origin, baseSaveSha256=BASE_SAVE, queueDrain=drain, mapOwner=owner,
         numericalDisposition="PASS_BOUNDED_SELECTED_REFERENCE_AND_PROJECTED_GROUPS",
         physicalDisposition="DIAGNOSTIC_B04_SCREEN_DIFFERENT_LAYOUT_AND_COMMANDS",
         physicalScreen=dict(metrics=metrics, limits=limits, withinOriginalScreen=within_screen,
@@ -303,7 +312,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--map-owner", action="store_true")
     args = parser.parse_args()
-    report = inspect(args.root)
+    report = inspect(args.root, map_owner=args.map_owner)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(report["numericalDisposition"], report["physicalDisposition"], report["cycles"])

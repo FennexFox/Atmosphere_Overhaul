@@ -3,11 +3,25 @@ import unittest
 from audit_b10_frame_clock import Cycle
 from audit_b10_jet_mixing import f32
 from inspect_b10_coast import (
-    CYCLES, fan_command, fan_observations, grille_open, powered_clocks, spin_step, validate_sample,
+    CYCLES, check_owner, fan_command, fan_observations, grille_open, powered_clocks, spin_step, validate_sample,
 )
 
 
 class CoastTests(unittest.TestCase):
+    def test_map_owner_joins_every_worker_and_excludes_capture(self):
+        arm = {"b10MapOwner": "EndpointFan"}
+        work = [{"mapOwner": "EndpointFan"} for _ in range(CYCLES)]
+        self.assertEqual(check_owner(arm, arm, work, True), "EndpointFan")
+        for launch, run in ((arm, {}), ({}, arm), (arm, dict(arm, b10Save="Capture"))):
+            with self.assertRaisesRegex(ValueError, "map owner"):
+                check_owner(launch, run, work, True)
+        with self.assertRaisesRegex(ValueError, "map owner"):
+            check_owner(arm, arm, work, False)
+        work[16]["mapOwner"] = "FullFan"
+        with self.assertRaisesRegex(ValueError, "map owner"):
+            check_owner(arm, arm, work, True)
+        self.assertIsNone(check_owner({}, {}, [{}] * CYCLES, False))
+
     def test_commands_apply_after_completed_cycle(self):
         self.assertEqual([fan_command(c) for c in (0, 8, 9, 40, 41, 150)], [0, 0, 100, 100, 0, 0])
         self.assertEqual([grille_open(c) for c in (0, 16, 17, 32, 33, 150)],

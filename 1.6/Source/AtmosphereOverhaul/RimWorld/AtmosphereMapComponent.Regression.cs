@@ -541,7 +541,9 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedOpen=interiorMic && directNoCoarse && ordinaryAccounting && BoundedOpenReplay;
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
             string mapOwner=B07bRequest("B10_MAP_OWNER");
-            B07bNeed(mapOwner=="" || (stagedFan && poweredFan) || (mapOwner=="PassivePair" && boundedMatched) ||
+            B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
+                (mapOwner=="EndpointFan" && coast && poweredFan && B07bRequest("B10_SAVE")=="") ||
+                (mapOwner=="PassivePair" && boundedMatched) ||
                 (mapOwner=="FullFan" && delivery=="R07Bridge" && B07bRequest("B10_SAVE")==""),
                 "unsupported bounded map request");
             B07bNeed(!interiorMic || boundedR01 || boundedR02 || boundedOpen || boundedMatched || interiorMicVent || boundedSplit || (boundedPower && poweredFan), "unsupported InteriorMic request");
@@ -676,13 +678,13 @@ namespace AtmosphereOverhaul.RimWorld
                 b10IndependentPassiveWitness=affine && (cycleFault=="OrdinaryNominal" || unsupported || direct);
 #if AO_B10_BOUNDED
                 // The harness grants map opt-in, then observes the normal
-                // issuer. Detached seeds, split and coast remain separate.
+                // issuer. Detached seeds and split remain separate.
                 if (mapOwner!="")
                 {
-                    OptInBoundedMap(stagedFan:stagedFan);
-                    B07bNeed(boundedMapKind==(stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
+                    OptInBoundedMap(coast ? AffineCycleAdmission.MapKind.EndpointFan :
+                        stagedFan ? AffineCycleAdmission.MapKind.StagedFan :
                         boundedMatched ? AffineCycleAdmission.MapKind.PassivePair :
-                        AffineCycleAdmission.MapKind.FullFan), "unexpected bounded map domain");
+                        AffineCycleAdmission.MapKind.FullFan, b10CoastOwner);
                 }
 #endif
                 if (ordinaryAccounting)
@@ -735,6 +737,7 @@ namespace AtmosphereOverhaul.RimWorld
             b10MicTimingOnly = false;
 #if AO_B10_BOUNDED
             boundedMapGraph=null;
+            boundedCloseGrilleId=null;
             boundedMapKind=AffineCycleAdmission.MapKind.Off;
             if (b10DeliveryRequested) B10ClearDelivery();
             b10DeliveryMode = null;

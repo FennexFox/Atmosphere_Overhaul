@@ -120,6 +120,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) extends the settled isolated checkpoint to an independent stopped branch under 0099. No change to adoption authority.
 
+[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) tests map-issued endpoint dispatch under 0099. The original all-open checkpoint policy remains separate.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

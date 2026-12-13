@@ -37,7 +37,7 @@ namespace AtmosphereOverhaul.RimWorld
             // The registry and graph checks require the same order. The
             // detached restore has already joined every survivor by identity.
             for (int i = 0; i < ductGrilleComps.Length; i++) ductGrilles[i] = ductGrilleComps[i];
-            OptInBoundedMap(requireOpenFan:true);
+            OptInBoundedMap(AffineCycleAdmission.MapKind.OpenFan);
             var dispatch = engine.CaptureAffineDispatch();
             B07bNeed(SelectBoundedMap(ref dispatch, out bool inactive, out _, out _, out _)
                 && !inactive && dispatch.MapOwner == AffineCycleAdmission.MapKind.OpenFan,

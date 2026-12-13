@@ -337,9 +337,9 @@ namespace AtmosphereOverhaul.Simulation
                 && CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false).Backend==AffineBackend.Existing,
                 "explicit solve leaves default selection unchanged");
 
-            AffineCycleAdmission.TopologyDecision Endpoint(float target,int closeId,int count=4,int mask=15)
+            AffineCycleAdmission.TopologyDecision Endpoint(float target,int closeId,int count=4,int mask=15,int fanId=10)
                 => AffineCycleAdmission.RestrictEndpointFan(fan,4,count,target,true,
-                    new AffineCycleAdmission.PoweredLayout(10,ids,mask),closeId);
+                    new AffineCycleAdmission.PoweredLayout(fanId,ids,mask),closeId);
             var staged=AffineCycleAdmission.MapKind.StagedFan;
             AffineCycleAdmission.TopologyDecision Stage(float target,int mask=15)
                 => AffineCycleAdmission.RestrictStagedFan(fan,4,4,target,true,
@@ -387,6 +387,26 @@ namespace AtmosphereOverhaul.Simulation
             var endpointFull=CaptureIndependentPassiveDispatch(full,rhs,2000,40,4,false,backend:bounded);
             foreach(var changed in new[]{off,closed,powered,Endpoint(1f,14)})
                 Reject(()=>BindIndependentPassiveGraph(endpointFull,changed,graph),"graph not admitted");
+            var endpointMap=AffineCycleAdmission.MapKind.EndpointFan;
+            foreach(var endpoint in new[]{off,full,closed})
+            {
+                var request=CaptureIndependentPassiveDispatch(endpoint,rhs,2000,40,4,false,backend:bounded,mapOwner:endpointMap);
+                var boundEndpoint=BindIndependentPassiveGraph(request,endpoint,graph);
+                bool closing=endpoint.Powered.OpenCount==3;
+                Check(boundEndpoint.MapOwner==endpointMap && boundEndpoint.Powered.Active &&
+                    boundEndpoint.Powered.CloseGrilleId==13 && boundEndpoint.Powered.Target==endpoint.Powered.Target &&
+                    boundEndpoint.Powered.MatchesPrepared(new[]{true,true,!closing,true}) &&
+                    !boundEndpoint.Powered.MatchesPrepared(new[]{true,true,true,false}),
+                    "endpoint map preserves target and prepared grille mask");
+                using(EnterAffineDispatch(boundEndpoint))
+                    Check(ActiveRegressionSolveTrace==null && ReferenceEquals(RequireAffineDispatch(),boundEndpoint),
+                        "endpoint map authority without regression trace");
+            }
+            var mapFull=CaptureIndependentPassiveDispatch(full,rhs,2000,40,4,false,backend:bounded,mapOwner:endpointMap);
+            foreach(var changed in new[]{off,closed,powered,Endpoint(1f,14),Endpoint(1f,13,fanId:20)})
+                Reject(()=>BindIndependentPassiveGraph(mapFull,changed,graph),"graph not admitted");
+            Reject(()=>CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,mapOwner:endpointMap),
+                "map ownership");
 #else
             Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded),
                 "bounded affine backend unavailable in this build");
