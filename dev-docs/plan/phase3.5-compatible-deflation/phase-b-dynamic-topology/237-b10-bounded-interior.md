@@ -63,3 +63,21 @@ Estimate 1–2 min from 195. Stop earlier on identity, ownership, guard,
 reference or runtime failure. Require actual atmospheric change, direct
 factor receipts and independent stored checks including compiled Choke
 before crediting this path. Inspect retained data first on any failure.
+
+## Live result
+
+PASS through Record only. One launch on 325500e, isolated RW1.7
+1.7.5028 rev893, SHA256 64D647A6B50EFE35B72C5EB620754979E24F00BA0C89ADF3EAECFA1B896EFC78,
+MVID 54f81f4b-b6cb-4ff5-b393-38aa4f4e1585, root
+20261213_234505_979_21607500b6194438afadbfa795b9538a.
+Use inspect_b10_bounded_epoch.py with that root, archive and --engine
+pointing at the matching deployed DLL and isolated game. Compiled Choke
+replay passed. Six changes to an X face at 4/8/12/16/20/23. All seven
+leases installed a fresh direct factor on 496 coupled rows with 7,880
+entries each. 484,792 elimination updates, 580,108 triangular visits
+including the 14 setup solves and 23,712 lift visits over 24 corrections.
+No stored guard loss. Final unscaled RMS/max .000004016/.0001688 Pa over
+57,992 rows, discarded probe .0023672. Independent final pressure error
+RMS/max .000002199/.00002288 Pa and max flow error 1.652e-8 Q.
+Expected post-Record quarantine. No gradient, completed cycles or transport.
+Cold onset, constant shifts and wider admission remain unverified.
