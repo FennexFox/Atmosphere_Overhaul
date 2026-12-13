@@ -241,6 +241,23 @@ def inspect_run_root(run_root: Path) -> dict:
             for port, coordinate in zip(ports, expected_ports.values()):
                 need((port.get("x"), port.get("z")) == coordinate and port.get("open") is True,
                      "sample port coordinate/open-state mismatch")
+            need(sample["mode"] == launch["solver"] and all(p["ductComponent"] == 0 for p in ports),
+                 "sample solver or common duct mismatch")
+            if sample["mode"] == "CoupledCoarse":
+                rooms = set()
+                for name, port in zip(expected_ports, ports):
+                    exterior = name == "outside"
+                    need(port["basisStatus"] == ("open_component" if exterior else "selected"),
+                         f"{name} has the wrong enclosure status")
+                    if not exterior:
+                        rooms.add(port["airMoverComponent"])
+                components = {port["airMoverComponent"] for port in ports}
+                need(None not in components and len(components) == len(ports), "shared or missing enclosure")
+                need(len(sample["corrections"]) == 3, "incomplete correction history")
+                for correction in sample["corrections"]:
+                    groups = correction["groupDetails"]
+                    need(len(groups) == len(rooms) and {g["component"] for g in groups} == rooms
+                         and all(g["cells"] == 35 for g in groups), "port-to-room correction mismatch")
         last_sample = max(samples, key=lambda sample: sample["solve"])
         for port, coordinate in zip(last_sample["ports"], expected_ports):
             need(abs(port["recordedFlowM3PerSec"] - final_flows[coordinate]) <= 1e-12,

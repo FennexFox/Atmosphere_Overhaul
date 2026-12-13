@@ -33,6 +33,12 @@ Thus B2 has three open grilles (two indoor and one exterior), while B has four (
 
 Every run contains a completed 100/100 window with 101 trajectory rows per room (cycle 0 plus cycles 1–100) and 101 flow rows per port. Across all six runs the maximum absolute room gauge recorded was 200 Pa; maximum room-mean spread was 100 Pa for B2 and 300 Pa for B. Final room means ranged from −1.5997 to −1.2490 Pa. Sampled CoupledCoarse/RhsOnly evidence covers 11 solves, reports 100 completed / zero failed / zero invalid samples, and has maximum recorded-flow and port-pressure gaps of 0. Legacy has 100 `PackedSor` samples and a finite per-cycle trajectory, but no comparable coupled residual or exact-flow-gap diagnostic; the existing inspector emits that warning. These are bounded finite-window observations, not physical mass or energy certificates.
 
+### B10-0057 follow-up on historical membership
+
+At 15f0204 plus the updated audit_passive_r02_batch.py, all six pinned receipts passed. All 22 CoupledCoarse samples have one common duct, distinct enclosure identifiers, an open exterior and selected interior ports. Each of 66 correction records contains exactly the corresponding set of 35-cell rooms. RhsOnly has no group identity. The seven historical result files do not contain the prepared response or operator epoch needed to certify Immediate. No new game execution.
+
+Current B2 v2 and B v4 move the exterior to (105,9) and add a fan. B v4 also partitions the third room. Keep current schema checks intact. A candidate replay needs explicit v1 save identity, fan-absent geometry and separate multiport working-only eligibility. Capture prepared response and support with the existing direct reference observer, verify pressure and exact flow against the multiport sparse reference, and join Record to applied flow. Do not borrow the R01 two-port seed exception.
+
 Final cycle port flows in m³/s are `inside / outside / insideA / insideB` (B2 omits `insideB`):
 
 | Layout | Solver | Final room means (duct room / A / B), Pa | Final port flows, m³/s |

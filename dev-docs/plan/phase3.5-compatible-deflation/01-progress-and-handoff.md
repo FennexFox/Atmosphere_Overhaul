@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**Live snapshot · B10-0056 · 2026-12-13**
+**Live snapshot · B10-0057 · 2026-12-13**
 
 Branch `feat/phase35-production-admission`. The five bounded screen dispositions in [03](03-decisions-and-backlog.md#physical-screen-dispositions) are owner approved. This snapshot supersedes all dated “Current”, “Next” and launch instructions in experiment records.
 
@@ -24,7 +24,7 @@ Branch `feat/phase35-production-admission`. The five bounded screen dispositions
 ## Open work by dependency
 
 - **Integration.** Immediate passed bounded Native Record and two solve-local fault checks in [184](phase-b-dynamic-topology/184-b10-immediate.md). [185](phase-b-dynamic-topology/185-b10-immediate-transport.md) joins Record to queue and accepted temperature/moisture. No nonzero species transfer witnessed. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) passed six frozen R01 comparisons. [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md) verified direct first-cycle correction with unchanged working and Record guards. No live epoch change or nonzero species transfer observed.
-- **Next.** Join exact fan-absent B2/B v1 port membership and flow receipts to source-linked Immediate checks for R02, two rooms then three. Current B2 v2 adds a fan and B v4 also splits the third room. Preserve the historical exterior at (103,9). Verify eligibility and reference agreement before extending Native dispatch. Preserve SOR24 as reference. PCG comparison closed.
+- **Next.** Historical R02 membership verified in [169](phase-b-dynamic-topology/169-b10-original-gate-evidence-reconciliation.md#b10-0057-follow-up-on-historical-membership). Prepared responses are missing. Scope a pinned v1 working-only candidate replay, two rooms then three. Current B2 v2 adds a fan and B v4 also splits the third room. Preserve the historical exterior at (103,9). Verify eligibility and reference agreement before extending Native dispatch. Preserve SOR24 as reference. PCG comparison closed.
 - **B closure.** Use the path-specific minimum checks in [172](phase-b-dynamic-topology/172-b10-duct-mixing-and-remaining-gates.md). Qualify signed decay and accepted transport, exact passive layouts and affected integrated A/B paths. Reuse the bounded approvals in 03. A threshold excursion alone does not justify repeating an explained experiment.
 - **Admission.** Establish supported topology, numerical eligibility and resources before mutation. Resolve recovery ownership before any wider rollout. Quarantine is containment. No retry or automatic Legacy switch on partially mutated state.
 
