@@ -36,7 +36,7 @@ def run(root, output, hot=False, budget_dir=None, *, structure=None):
         proj = project/'B10NoCoarseSchedule.Tests.csproj'
         patch(proj,'<OutputType>Exe</OutputType>', '<OutputType>Exe</OutputType><StartupObject>Probe</StartupObject>')
         patch(proj,'<Compile Include="Cases.cs" />','<Compile Include="Cases.cs" /><Compile Include="Probe.cs" />')
-        gmres = project/'GeneralizedGmres.cs'
+        gmres = base/SIM/'GridOnlyGmres.cs'
         dynamic = base/SIM/'DynamicGuardedSolve.cs'
         env = dict(os.environ, DOTNET_TieredCompilation='0')
         env.pop('AO_BUDGET_DIR', None)
@@ -65,8 +65,8 @@ def run(root, output, hot=False, budget_dir=None, *, structure=None):
         # Both projections are nested inside Precondition. Separate them for attribution.
         for site in ('q = coarse.Solve(v);', 'ApplyRows(a, v, coarse.Product, coarse.Rows, symmetricResponse != null);'):
             patch(gmres, site, 'using var projectionMeter=new Probe.SpanMeter(true); '+site)
-        patch(dynamic, 'var u=new Update(a,first+length-1,done==total-1);',
-              'using var refreshMeter=new Probe.SpanMeter(false); var u=new Update(a,first+length-1,done==total-1);')
+        patch(dynamic, 'int completed=first+length-1;',
+              'using var refreshMeter=new Probe.SpanMeter(false); int completed=first+length-1;')
         subprocess.run(['dotnet','build',str(project),'-c','Release'], check=True)
         dll = project/'bin/Release/net10.0/B10NoCoarseSchedule.Tests.dll'
         with output.open('w', encoding='utf8') as f:

@@ -63,7 +63,8 @@ def apply(base, project, sim, patch):
         }
 ''' + marker)
     start = source.index('            for(int c=0;c<size;c++)', source.index('// Check all active native rows'))
-    end = source.index('            stamp=TimingMark(timing,stamp,0);', start)
+    # ValidateRows now ends before SolveCore starts its first timing span.
+    end = source.index('            return result;\n        }\n        private static Result SolveCore(', start)
     original = source[start:end]
     fast = original.replace('for(int c=0;c<size;c++)',
                             'for(int z=0;z<a.Height;z++) for(int x=0;x<a.Width;x++)').replace(

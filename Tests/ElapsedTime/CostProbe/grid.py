@@ -35,4 +35,4 @@ def apply(base, project, sim, patch):
         else
         {
 """
-    patch(project / 'GeneralizedGmres.cs', solve, fast + solve + '\n        }')
+    patch(sim / 'GridOnlyGmres.cs', solve, fast + solve + '\n        }')

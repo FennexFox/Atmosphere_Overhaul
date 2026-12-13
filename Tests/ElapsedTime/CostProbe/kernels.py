@@ -6,7 +6,7 @@ def apply(base, project, sim, patch):
     import sweep
     grid.apply(base, project, sim, patch)
     sweep.apply(base, project, sim, patch)
-    gmres = project/'GeneralizedGmres.cs'
+    gmres = sim/'GridOnlyGmres.cs'
     patch(gmres, 'using System.Linq;', '''using System.Linq;
 using V = System.Numerics.Vector<double>;
 using F = System.Numerics.Vector<float>;''')

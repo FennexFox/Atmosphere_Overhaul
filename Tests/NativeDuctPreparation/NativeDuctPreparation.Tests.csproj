@@ -22,7 +22,7 @@
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicOperatorEpoch.cs" Link="Native/DynamicOperatorEpoch.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(B10BoundedDispatchTest)' == 'true'">
-    <Compile Include="../B10NoCoarseSchedule/GeneralizedGmres.cs" Link="Native/GeneralizedGmres.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GridOnlyGmres.cs" Link="Native/GridOnlyGmres.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.Interior.cs" Link="Native/GuardedPortBlock.Interior.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorFactor.cs" Link="Native/InteriorFactor.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorKrylov.cs" Link="Native/InteriorKrylov.cs" />

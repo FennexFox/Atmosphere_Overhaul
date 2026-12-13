@@ -59,11 +59,11 @@ def stage(folder):
                'private void Axpy(double[] y, double alpha, double[] x)',
                'private void Apply(GuardedPortBlock.Input a, double[] x, double[] result, bool symmetric = false)']
     sites = [name+'\n    {' for name in methods]
-    patch(folder/PROJECT/'GeneralizedGmres.cs', [
+    patch(folder/SIM/'GridOnlyGmres.cs', [
         (site, site+f'\n        using var meter = new FrozenMeter({i});') for i, site in enumerate(sites)])
     patch(folder/SIM/'DynamicGuardedSolve.cs', [
         ('if(scratch==null) scratch=', 'using var setupMeter=new FrozenMeter(4); if(scratch==null) scratch='),
-        ('solved=initialCoarse?', 'using var sweepMeter=new FrozenMeter(5); solved=initialCoarse?'),
+        ('solved=initialCoarse?', 'using (new FrozenMeter(5)) solved=initialCoarse?'),
         ('var corrected=factor.Correct', 'using var windowMeter=new FrozenMeter(6); var corrected=factor.Correct')])
     patch(folder/PROJECT/'SeedReplay.cs', [
         ('                long before=GC.GetAllocatedBytesForCurrentThread();',

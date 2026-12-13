@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
-using AtmosphereOverhaul.Simulation;
+
+namespace AtmosphereOverhaul.Simulation
+{
 
 internal sealed partial class GridOnlyGmres
 {
@@ -190,4 +192,5 @@ internal sealed partial class GridOnlyGmres
                 Need(false, "PCG provisional flow envelope at port=" + g);
         }
     }
+}
 }

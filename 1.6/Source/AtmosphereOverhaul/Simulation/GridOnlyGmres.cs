@@ -1,15 +1,16 @@
+#if AO_B10_GMRES
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AtmosphereOverhaul.Simulation;
 #if AO_B10_STRUCTURE
 using Doubles = System.Numerics.Vector<double>;
 using Floats = System.Numerics.Vector<float>;
 #endif
 
-// Test-only restarted corrections with atmospheric grid IC(0). GMRES uses
-// the raw affine operator A + S Y S^T. PCG uses a certified symmetric operator
-// for the correction and shares the raw residual and flow checkpoints.
+namespace AtmosphereOverhaul.Simulation
+{
+// Shared Immediate correction and detached entry for the opt-in
+// bounded solver. PCG comparison methods live in the managed tests.
 internal sealed partial class GridOnlyGmres
 {
     // One synchronous solve lane may share these buffers across factor rebuilds.
@@ -686,3 +687,5 @@ internal sealed partial class GridOnlyGmres
         maxPa = max;
     }
 }
+}
+#endif

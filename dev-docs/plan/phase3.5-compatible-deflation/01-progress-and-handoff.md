@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0169 powered door**
+**2026-12-14 · Phase B open · B10-0170 shared solver**
 
 ## Current decision
 
-**Can the opt-in build retain the required detached entry and comparison
-control without compiling solver source out of Tests?**
-[280](phase-b-dynamic-topology/280-b10-map-door.md) passed map-issued
-R05 with stock invalidation at both edits. 18 of 58 slots missed.
-Retain the late [resume](phase-b-dynamic-topology/279-b10-queued-save.md).
+**Can ordinary map selection preserve a completed step across edits
+that arrive while its worker is outstanding?**
+[280](phase-b-dynamic-topology/280-b10-map-door.md) covers a door
+between settled steps. [281](phase-b-dynamic-topology/281-b10-shared-entry.md)
+removed the solver link to Tests. Keep clock and save adoption reserved.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,10 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace the opt-in solver dependency and isolate shared numerical
-   source from test-only drivers. Require unchanged default and
-   comparison builds, detached projection and bounded controls.
-   Preserve all trajectory limits and owner adoption decisions.
+3. Review dirty-map and delivery ordering at synchronization, including
+   any inactive dispatch and pending gas. Challenge the smallest
+   exposed gap first with source-linked cases. Reject before a changed
+   recipient or discarded input. No new client budget yet.
 
 ## Gate snapshot
 
