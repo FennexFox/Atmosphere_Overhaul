@@ -18,10 +18,10 @@ For the duct-pressure numerical work, start with the
 [Phase 3.5 handoff](dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md).
 The [simulation model](dev-docs/simulation-model/README.md) documents pinned
 source-derived equations, and [runtime validation](dev-docs/simulation-validation/README.md)
-documents how runtime evidence is collected and checked. The current B10 work
-tracks how selected sources enter the pressure solve and affect stored state.
-See the handoff for the latest run status and the
+documents how runtime evidence is collected and checked. The
+[playability review](dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md)
+shows the reproduced duct oscillation, the limits of the experimental
+fixes and the next decision. Legacy remains the default. No candidate
+has been approved for ordinary gameplay. See the handoff and the
 [regression matrix](dev-docs/plan/phase3.5-compatible-deflation/02-regression-matrix.md)
-for outstanding gates. Legacy remains the default. Integrated A/B,
-generalized R01, production admission and recovery, and selected source
-accounting remain open. Phase D is NOT RUN and Phase 4 is BLOCKED.
+for current evidence and outstanding requirements.

@@ -19,10 +19,13 @@ See [scope and platform decisions](03-decisions-and-backlog.md#owner-decisions) 
 
 ## Goal
 
-Restore the useful convergence acceleration of the existing AO enclosure/
-aggregate hierarchy on duct-enabled engines without reintroducing inconsistent
-pressure/flow updates. Treat this as numerical compatibility, not merely a
-runtime optimization. Preserve the validated isolated v4 path for A/B and rollback.
+Prevent growing duct oscillations while keeping mixed maps playable.
+Retain the useful convergence of the enclosure and aggregate hierarchy
+where needed for accurate pressure and transport. The [playability review](05-playability-review.md)
+sets the next B decision and its stopping conditions. Test feasibility
+early because delayed updates change the inputs. Production optimization
+still requires numerical acceptance. Retain isolated v4 for controlled
+comparisons on fresh state. Never switch paths on a partially mutated step.
 
 ## Design and investigation
 

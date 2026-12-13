@@ -4,10 +4,19 @@ Start with the [live Phase 3.5 handoff](phase3.5-compatible-deflation/01-progres
 
 ## Goal and sequence
 
-Fix the inconsistent native duct/atmosphere pressure coupling, preserve AO's
-physical models and no-duct behavior, restore compatible convergence acceleration,
-and deliver a measured, reviewable upstream change. Numerical correctness and
-compatibility precede production optimization.
+Stop the violent airflow reversals and cooling that can occur when ducts
+connect complex rooms. Deliver a playable RW1.7 fix that preserves AO's
+physical models, unaffected rooms, no-duct behavior and existing saves.
+Judge the same build on stability, accepted transport, responsiveness and
+safe operation through edits and reloads.
+
+**Current priority.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
+connects a reproducible Legacy failure to a specific pressure correction
+and flow record mismatch. Controlled candidates suppress the symptom.
+Ordinary play remains unverified. Within Phase 3.5-B, check the cost of a
+correct fix before investing further in scheduler or save changes. The
+next owner decision concerns one offline comparison. Existing gates,
+the sole approved integration candidate and the Legacy default still apply.
 
 | Phase | Scope | Status / exit gate |
 |---|---|---|
@@ -15,7 +24,7 @@ compatibility precede production optimization.
 | [1 — Native performance instrumentation](phase1-native-performance/00-master-plan.md) | Original solver instrumentation and benchmark protocol | Implemented; controlled legacy comparison remains to be run |
 | [2 — Native duct pressure solver](phase2-native-duct-pressure/00-master-plan.md) | Port v4 reference numerical behavior, diagnostics, tests | Merged; native C# harness 7/7 passed; Phase 2 gate complete |
 | [3 — Runtime regression](phase3-runtime-regression/00-master-plan.md) | Verify reference path, quantify compatibility/convergence regressions | Phase 3 evidence collection complete on 1.7 (bounded results, FAIL/NOT RUN retained); [closure](phase3-runtime-regression/06-validation-closure.md) |
-| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Restore consistent coarse acceleration in mixed maps | [Acceptance contract](phase3.5-compatible-deflation/02-regression-matrix.md) and [live disposition](phase3.5-compatible-deflation/01-progress-and-handoff.md) |
+| [3.5 — Compatible deflation](phase3.5-compatible-deflation/00-master-plan.md) | Stabilize coupling and preserve convergence in mixed maps | Integrated A/B open, physical quality on hold, D not run. See the [acceptance contract](phase3.5-compatible-deflation/02-regression-matrix.md) and [live disposition](phase3.5-compatible-deflation/01-progress-and-handoff.md) |
 | [4 — Performance optimization](phase4-performance-optimization/00-master-plan.md) | Reduce allocations and CPU cost without numerical regressions | Requires numerical acceptance and workload rebaseline |
 | [5 — Final verification and upstream review](phase5-upstream-review/00-master-plan.md) | Candidate validation, documentation, proposed PR | Requires explicit review |
 
