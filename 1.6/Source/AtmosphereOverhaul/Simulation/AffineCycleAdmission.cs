@@ -22,6 +22,33 @@ namespace AtmosphereOverhaul.Simulation
         internal enum TopologyReason { NoRequest, NoCoupling, UnknownTopology, GridLimit, GrilleLimit,
             NonFloorGrille, FanInstalled, SkyBranch, AirMoverPresent, TemporalActive, UnsupportedSchedule, PassiveCandidate, SkyCandidate, FanCandidate, JetCandidate, JetSourceUnavailable, UnsupportedPoweredLayout }
 
+        // A count alone cannot distinguish two different closed grilles.
+        // Store ordered identities by value, independent of mutable comp lists.
+        internal readonly struct PoweredLayout
+        {
+            private readonly int fan, a, b, c, d;
+            internal readonly int OpenMask;
+            internal bool Bound => OpenMask!=0;
+            internal PoweredLayout(int fanId,int[] ids,int mask)
+            {
+                if(ids==null || ids.Length!=4 || mask<1 || mask>15)
+                    throw new System.ArgumentException("Invalid powered command layout");
+                fan=fanId; a=ids[0]; b=ids[1]; c=ids[2]; d=ids[3]; OpenMask=mask;
+            }
+            internal bool Valid(int count)
+            {
+                if(!Bound)return true; // Historical detached controls have no game IDs.
+                int n=0;
+                for(int i=0;i<4;i++)n+=(OpenMask>>i)&1;
+                return n==count && a!=b && a!=c && a!=d && b!=c && b!=d && c!=d &&
+                    fan!=a && fan!=b && fan!=c && fan!=d;
+            }
+            internal bool MatchesDevices(int fanId,int first,int second,int third,int fourth) =>
+                Bound && fan==fanId && a==first && b==second && c==third && d==fourth;
+            internal bool Matches(PoweredLayout other) => fan==other.fan && OpenMask==other.OpenMask &&
+                a==other.a && b==other.b && c==other.c && d==other.d;
+        }
+
         // Carried by value from registry through graph binding to the worker.
         // A zero target during coast-down still owns the powered policy.
         internal readonly struct PoweredCommand
@@ -30,16 +57,17 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly float Target;
             internal readonly int? RampCycle;
             internal bool Active => OpenCount!=0;
-            internal PoweredCommand(int count,float target,int? cycle)
-            { OpenCount=count; Target=target; RampCycle=cycle; }
+            internal readonly PoweredLayout Layout;
+            internal PoweredCommand(int count,float target,int? cycle,PoweredLayout layout=default)
+            { OpenCount=count; Target=target; RampCycle=cycle; Layout=layout; }
             internal bool Matches(PoweredCommand other) =>
-                OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle;
+                OpenCount==other.OpenCount && Target==other.Target && RampCycle==other.RampCycle && Layout.Matches(other.Layout);
             internal bool MatchesPrepared(bool[] open)
             {
                 if(!Active || open?.Length!=4) return false;
-                int count=0;
-                foreach(bool value in open) if(value) count++;
-                return count==OpenCount;
+                int count=0, mask=0;
+                for(int i=0;i<open.Length;i++) if(open[i]) { count++; mask|=1<<i; }
+                return count==OpenCount && (!Layout.Bound || Layout.OpenMask==mask);
             }
         }
 
@@ -97,14 +125,14 @@ namespace AtmosphereOverhaul.Simulation
         // Restrict only the authenticated powered Immediate requests. A missing
         // fan or grille must not reroute that request through inactive dispatch.
         internal static TopologyDecision RestrictPowered(TopologyDecision decision,
-            int grilles, int openCommands, float speed, bool layoutValid, int? rampCycle=null)
+            int grilles, int openCommands, float speed, bool layoutValid, int? rampCycle=null,PoweredLayout layout=default)
         {
             if(decision.SelectedRoute==Route.Reject) return decision;
             if(decision.SelectedRoute==Route.AffineCandidate && decision.Reason==TopologyReason.FanCandidate &&
                 grilles==4 && (openCommands==4 || (!rampCycle.HasValue && openCommands==3)) &&
-                PoweredSpeedMatches(speed,rampCycle) && layoutValid)
+                PoweredSpeedMatches(speed,rampCycle) && layoutValid && layout.Valid(openCommands))
                 return new TopologyDecision(true,true,decision.Eligibility,decision.Reason,
-                    new PoweredCommand(openCommands,speed,rampCycle));
+                    new PoweredCommand(openCommands,speed,rampCycle,layout));
             return new TopologyDecision(true,true,Eligibility.UnsupportedTopology,TopologyReason.UnsupportedPoweredLayout);
         }
 

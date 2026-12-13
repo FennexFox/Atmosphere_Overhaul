@@ -71,6 +71,20 @@ internal static class AffineCycleAdmissionTests
         foreach(int n in new[]{0,1,2,5}) Reject(A.RestrictPowered(fan,4,n,1f,true));
         Reject(A.RestrictPowered(fan,3,3,1f,true));
         Reject(A.RestrictPowered(fan,4,4,1f,false));
+        var ids=new[]{11,12,13,14};
+        A.TopologyDecision Bound(int id,int mask) =>
+            A.RestrictPowered(fan,4,3,1f,true,layout:new A.PoweredLayout(id,ids,mask));
+        var prior=Bound(15,7).Powered;
+        Check(prior.Matches(Bound(15,7).Powered) && !prior.Matches(Bound(16,7).Powered) &&
+              !prior.Matches(Bound(15,11).Powered), "ordered powered identities");
+        Check(prior.MatchesPrepared(new[]{true,true,true,false}) &&
+              !prior.MatchesPrepared(new[]{true,true,false,true}), "same count changed closed command");
+        ids[0]=17;
+        Check(!prior.Matches(Bound(15,7).Powered), "replaced device");
+        Reject(Bound(15,15));
+        Reject(Bound(12,7));
+        ids[0]=ids[1];
+        Reject(Bound(15,7));
         Reject(A.RestrictPowered(Assess(grilles:0),0,0,1f,true));
         Reject(A.RestrictPowered(Assess(),4,4,1f,true));
         Verify(A.RestrictPowered(Assess(known:false),4,4,1f,true),A.Route.Reject,A.TopologyReason.UnknownTopology);

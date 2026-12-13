@@ -213,7 +213,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<DynamicGuardedSolve.Update,float[]> beforeCopy,Action endEpoch,
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
-            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false)
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,RegressionSolveTrace immediateTrace=null,bool poweredFloor=false,bool bounded=false)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -264,7 +264,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] effectiveRhs=input.Rhs;
             Action<float[],double[]> evaluatePortUnits=null;
 #if AO_B10_INTERIOR
-            bool interiorMic=immediateTrace?.InteriorMic==true;
+            bool interiorMic=bounded || immediateTrace?.InteriorMic==true;
             if(interiorMic)evaluatePortUnits=net.EvaluateFlowsAtPortUnits;
 #else
             const bool interiorMic=false;
@@ -367,9 +367,14 @@ namespace AtmosphereOverhaul.Simulation
                 var groups=BuildPreparedPassiveGroups(basis,atmospheric);
                 if(groups.Length==0)groups=null;
                 var powered=dispatch.Powered;
-                PreparationNeed(powered.Active==(immediateTrace?.ImmediatePoweredFan==true) &&
+                bool bounded=dispatch.Backend==AffineBackend.BoundedInterior;
+                PreparationNeed(!bounded || (!dispatch.ObserveRegression && !stagedNoCoarse && !captureWindows &&
+                    !dispatch.SkyCandidate && jets==null && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly &&
+                    (!dispatch.FanCandidate || net.FanSpeed[0]==powered.Target) &&
+                    (immediateTrace==null || immediateTrace.InteriorMic)), "bounded dispatch mismatch");
+                PreparationNeed((bounded && immediateTrace==null) || (powered.Active==(immediateTrace?.ImmediatePoweredFan==true) &&
                     powered.RampCycle.HasValue==(immediateTrace?.ImmediateFanRamp==true) &&
-                    (!powered.RampCycle.HasValue || powered.RampCycle.Value==immediateTrace.Completed+1),
+                    (!powered.RampCycle.HasValue || powered.RampCycle.Value==immediateTrace.Completed+1)),
                     "powered observation differs from dispatch");
 #if AO_B10_INTERIOR
                 PreparationNeed(immediateTrace?.InteriorMic!=true ||
@@ -406,6 +411,10 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
                 var response=CaptureDynamicResponse(net).Capture();
+                if(bounded && powered.Active)
+                    PreparationNeed(net.Grilles.Length==4 && net.Fans.Length==1 &&
+                        powered.Layout.MatchesDevices(net.Fans[0].Id,net.Grilles[0].Id,net.Grilles[1].Id,
+                            net.Grilles[2].Id,net.Grilles[3].Id),"powered command owner changed");
                 if(powered.Active)
                     PreparationNeed(powered.MatchesPrepared(response.Open) &&
                         (!powered.RampCycle.HasValue || basis.Groups.Length==3),"powered opening or support changed");
@@ -435,13 +444,13 @@ namespace AtmosphereOverhaul.Simulation
                 // switches to WorkingOnly. Never inherit a previous cycle's floor flag.
                 bool retainAtFloor=input.DiscardPortStoreFloorTrial;
 #if AO_B10_GMRES
-                if(powered.Active)
+                if(powered.Active && !bounded)
                 {
                     // Independent of the stopped-fan opt-in. Both full and compact
                     // layouts must qualify before a powered trial can be discarded.
                     retainAtFloor=input.DiscardPortStoreFloorTrial=true;
                 }
-                else if(immediateTrace!=null && !immediateR01 && basis!=null && !dispatch.FanCandidate &&
+                else if(!bounded && immediateTrace!=null && !immediateR01 && basis!=null && !dispatch.FanCandidate &&
                     !dispatch.SkyCandidate && jets==null && dispatch.RecordLimitQ==6d)
                 {
                     retainAtFloor=DynamicGuardedSolve.PassiveFloorEligible(input,response.PortCells,
@@ -460,7 +469,7 @@ namespace AtmosphereOverhaul.Simulation
                 int gc0=measureImmediate ? GC.CollectionCount(0) : 0;
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active);
+                    captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded);
                 double solveMs=0;
                 if(measureImmediate)
                 {
@@ -471,11 +480,11 @@ namespace AtmosphereOverhaul.Simulation
                 require();
                 int recordSweeps=iterations;
 #if AO_B10_INTERIOR
-                bool interiorMic=immediateTrace?.InteriorMic==true;
+                bool interiorMic=bounded || immediateTrace?.InteriorMic==true;
 #endif
 #if AO_B10_GMRES
                 int floorMask=0;
-                if(immediateTrace!=null)
+                if(bounded || immediateTrace!=null)
                 {
                     var work=result.Solve;
 #if AO_B10_INTERIOR
@@ -486,10 +495,14 @@ namespace AtmosphereOverhaul.Simulation
                             work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                             work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
 #if AO_B10_BOUNDED
-                            work.BoundedBuilds==work.FactorBuilds && work.BoundedNonzeros>0 &&
-                            work.BoundedRows>0 && work.BoundedRows<=input.Pressure.Length &&
-                            work.MicRows==0 && work.MicSteps==0 && work.MicCapped==0 && work.MicReuses==0 &&
-                            work.TriangularVisits>0 && work.LiftVisits>0 &&
+                            (work.BoundedBuilds==0
+                                ? work.BoundedRows==0 && work.BoundedNonzeros==0 && work.BoundedWork==0 &&
+                                  work.TriangularVisits==0 && work.LiftVisits==0 &&
+                                  work.MicRows>=1 && work.MicRows<=input.Pressure.Length
+                                : work.BoundedBuilds==work.FactorBuilds && work.BoundedNonzeros>0 &&
+                                  work.BoundedRows>0 && work.BoundedRows<=input.Pressure.Length &&
+                                  work.MicRows==0 && work.MicSteps==0 && work.MicCapped==0 && work.MicReuses==0 &&
+                                  work.TriangularVisits>0 && work.LiftVisits>0) &&
 #else
                             work.MicRows>=1 && work.MicRows<=input.Pressure.Length &&
 #endif

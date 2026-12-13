@@ -64,6 +64,8 @@ full Immediate reference, failed controls and independent runtime gates.
 
 [238](phase-b-dynamic-topology/238-b10-bounded-cadence.md) compares the changed backend on the ordinary clock first. The conditional deadline trial remains isolated.
 
+[239](phase-b-dynamic-topology/239-b10-dispatch.md) binds bounded solver selection to the graph before source use. Keep the development issuer isolated.
+
 ### Prior owner decisions
 
 - **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).

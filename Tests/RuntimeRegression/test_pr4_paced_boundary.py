@@ -79,24 +79,36 @@ class PacedBoundaryTests(unittest.TestCase):
 
     def test_production_candidate_observation_has_no_execution_grant(self):
         tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
-        self.assertLess(tick.index('ObserveProductionAffineCandidate("registry",false);'), tick.index('PrepareTemperatureSources();'))
         launch = self.main.split('private void StartSimulationTask(', 1)[1]
-        self.assertLess(tick.index('RebuildDuctNetwork();'), tick.index('ObserveProductionAffineCandidate("graph",true);'))
-        self.assertLess(tick.index('ObserveProductionAffineCandidate("graph",true);'), tick.index('PrepareTemperatureSources();'))
+        select = self.main.split('private bool TrySelectAffineLaunch(', 1)[1].split('private AffineCycleAdmission.TopologyDecision AssessAffineTopology(', 1)[0]
         observe = self.main.split('private void ObserveProductionAffineCandidate(', 1)[1].split('private bool RejectIndependentPreflight(', 1)[0]
-        self.assertLess(observe.index('if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;'), observe.index('AssessProductionAffineCandidate(true,graphBuilt)'))
-        self.assertLess(tick.index('if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)'), tick.index('engine.CaptureIndependentPassiveDispatch('))
-        self.assertLess(tick.index('RejectIndependentPreflight(registry,"registry")'), tick.index('RebuildDuctNetwork();'))
-        self.assertLess(tick.index('RejectIndependentPreflight(graph,"graph")'), tick.index('engine.BindIndependentPassiveGraph('))
-        self.assertLess(tick.index('engine.BindIndependentPassiveGraph('), tick.index('PrepareTemperatureSources();'))
+        self.assertLess(observe.index('if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;'), observe.index('File.AppendAllText('))
+        self.assertLess(tick.index('if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)'), tick.index('TrySelectAffineLaunch('))
+        self.assertLess(tick.index('TrySelectAffineLaunch('), tick.index('RejectIndependentPreflight(decision,stage)'))
+        self.assertEqual(self.main.count('RaiseStepPreparing('), 1)
+        self.assertLess(tick.index('RaiseStepPreparing('), tick.index('MatchesIndependentGraph(affineDispatch)'))
+        self.assertLess(tick.index('MatchesIndependentGraph(affineDispatch)'), tick.index('PrepareTemperatureSources();'))
+        self.assertLess(tick.index('RejectIndependentPreflight(decision,stage)'), tick.index('PrepareTemperatureSources();'))
+        ordered = ['stage="registry"', 'AssessAffineTopology(true,false', 'observe?.Invoke(stage,decision)',
+                   'decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false',
+                   'engine.CaptureIndependentPassiveDispatch(', 'RebuildDuctNetwork();', 'stage="graph"',
+                   'AssessAffineTopology(true,true', 'observe?.Invoke(stage,decision)',
+                   'decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false',
+                   'affineDispatch.Powered.Matches(decision.Powered)', 'engine.BindIndependentPassiveGraph(']
+        offset = 0
+        for step in ordered:
+            offset = select.index(step, offset) + len(step)
+        for token in ('regressionRun', 'b10', 'B10Ordinary', 'RejectIndependentPreflight', 'PrepareTemperatureSources'):
+            self.assertNotIn(token, select)
         self.assertLess(launch.index('!ReferenceEquals(affineDispatch.Graph,ductNetwork)'), launch.index('PrepareDuctLaunch();'))
         self.assertLess(launch.index('!ReferenceEquals(affineDispatch.Graph,preparedDucts)'), launch.index('simulationTask = Task.Factory.StartNew'))
         self.assertNotIn('EnterAffineDispatch(', observe)
         self.assertNotIn('ExperimentalDuctMode', observe)
-        assess = self.main.split('private AffineCycleAdmission.TopologyDecision AssessProductionAffineCandidate(', 1)[1].split('private void ObserveProductionAffineCandidate(', 1)[0]
+        assess = self.main.split('private AffineCycleAdmission.TopologyDecision AssessAffineTopology(', 1)[1].split('private AffineRequest IndependentWitnessRequest(', 1)[0]
         for source in ('ductNodes','ductGrilles','ductFans','ductCowls','net.GrilleComponent','ProductionAffineScheduleEligible'):
             self.assertIn(source, assess)
-        self.assertNotIn('Environment.GetEnvironmentVariable', assess)
+        for token in ('Environment.GetEnvironmentVariable', 'regressionRun', 'b10'):
+            self.assertNotIn(token, assess)
 
     def test_affine_dispatch_scope_before_graph_and_worker_mutation(self):
         launch = self.main.split('private void StartSimulationTask(', 1)[1].split('private void RefreshWallLeak()', 1)[0]
@@ -250,16 +262,20 @@ class PacedBoundaryTests(unittest.TestCase):
         self.assertIn('if (r.DirectAffine || r.Solver == ExperimentalDuctSolverMode.Legacy', self.reg)
         self.assertIn('r.DirectAffine && !FixtureInactive ? path != LocalAtmosphereSolverPath.CoupledRhsSor', self.reg)
         self.assertIn('ao.b10.independent-dispatch.v1', self.reg)
-        self.assertIn('b10DirectAffine && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null)', self.main)
-        self.assertIn('HistoricalRecordQ,!b10DirectAffine,', self.main)
+        self.assertIn('request.Direct && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null)', self.main)
+        self.assertIn('new AffineRequest(b10DirectAffine,b10SkyCandidate', self.main)
+        self.assertIn('AffineRegressionSolvePolicy.HistoricalRecordQ);', self.main)
+        self.assertIn('!request.Direct,request.Seed,request.Backend)', self.main)
         self.assertIn('b10R01SeedPa==4000?GuardedPortBlock.SeedPolicy.HighInitialCoarse:', self.main)
         self.assertIn('b10R01SeedPa=directR01?', self.reg)
 
     def test_inactive_selection_is_pre_source_not_fallback(self):
         tick = self.main.split('public override void MapComponentTick()',1)[1].split('private void CollectFinishedTasks()',1)[0]
-        self.assertLess(tick.index('inactiveSelection=b10DirectAffine'),tick.index('PrepareTemperatureSources();'))
-        self.assertIn('if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch',tick)
-        self.assertLess(tick.index('inactiveGraph=ductNetwork;'),tick.index('PrepareTemperatureSources();'))
+        select = self.main.split('private bool TrySelectAffineLaunch(', 1)[1].split('private AffineCycleAdmission.TopologyDecision AssessAffineTopology(', 1)[0]
+        self.assertLess(tick.index('TrySelectAffineLaunch('),tick.index('PrepareTemperatureSources();'))
+        self.assertLess(select.index('inactiveSelection=request.Direct'),select.index('engine.CaptureIndependentPassiveDispatch('))
+        self.assertIn('if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch',select)
+        self.assertLess(select.index('inactiveGraph=ductNetwork;'),select.index('engine.BindIndependentPassiveGraph('))
         launch=self.main.split('private void StartSimulationTask(',1)[1]
         self.assertLess(launch.index('Inactive affine selection changed after source preparation.'),launch.index('PrepareDuctLaunch();'))
         self.assertLess(launch.index('Inactive affine opening changed.'),launch.index('simulationTask = Task.Factory.StartNew'))

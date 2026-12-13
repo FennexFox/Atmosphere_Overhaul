@@ -5,6 +5,7 @@ namespace AtmosphereOverhaul.Simulation
 {
     // Only the types/fields used by the source-linked bridge are doubled.
     // Native PrepareStep, factorization, pressure transaction and transport are not executed.
+    internal enum ExperimentalDuctSolverMode { Legacy = 0, RhsOnly = 1, CoupledCoarse = 2 }
     internal sealed class DuctNetwork
     {
         internal struct GrilleSpec { internal int Id, Port; }
@@ -211,7 +212,8 @@ namespace AtmosphereOverhaul.Simulation
             B05Requested=true; requests["B05_AFFINE"]="v6-r10-aggregate";
             ActiveCoupledDiagnosticsIdentity=new object(); ActiveRegressionSolveTrace=new object();
             var selected=CaptureAffineDispatch();
-            Check(selected.RequiresPreparation && selected.JointBasis && !selected.Projection && selected.Mode==2,"active selected route");
+            Check(selected.RequiresPreparation && selected.JointBasis && !selected.Projection && selected.Mode==2
+                && selected.Backend==AffineBackend.Existing,"active selected route");
             Reject(()=>new LocalAtmosphereEngine().EnterAffineDispatch(selected),"dispatch changed");
             using(EnterAffineDispatch(selected))
             {
@@ -240,6 +242,71 @@ namespace AtmosphereOverhaul.Simulation
             selected=CaptureAffineDispatch(); Check(selected.RequiresPreparation && selected.JointBasis,"joint B04 dispatch");
             B04ActiveRequested=false; B06Requested=true;
             selected=CaptureAffineDispatch(); Check(selected.Projection && selected.JointBasis && selected.RequiresPreparation,"projection route");
+        }
+        private void BoundedDispatchScope()
+        {
+            const int rhs=(int)ExperimentalDuctSolverMode.RhsOnly;
+            const AffineBackend bounded=AffineBackend.BoundedInterior;
+            var passive=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,false,false,true);
+            var graph=new DuctNetwork();
+            var existing=CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false);
+            Check(existing.Backend==AffineBackend.Existing && CaptureAffineDispatch()==null,"default backend stays off");
+            using(EnterAffineDispatch(BindIndependentPassiveGraph(existing,passive,graph)))
+                Check(RequireAffineDispatch().Backend==AffineBackend.Existing,"default survives binding");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:(AffineBackend)42),
+                "unknown affine backend");
+#if AO_B10_BOUNDED
+            var fan=AffineCycleAdmission.AssessTopology(true,true,true,250,250,42,4,0,1,0,false,false,true,false,true);
+            var sky=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,1,false,false,true,true);
+            var jet=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,true,false,true,false,false,true);
+            var unsupported=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,1,0,false,false,true);
+            var layout=new AffineCycleAdmission.PoweredLayout(10,new[]{11,12,13,14},15);
+            var powered=AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,18,layout);
+            Reject(()=>CaptureIndependentPassiveDispatch(AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,18),
+                rhs,2000,40,4,false,backend:bounded),"bounded backend envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(unsupported,rhs,2000,20,6,false,backend:bounded),"topology not admitted");
+            Reject(()=>CaptureIndependentPassiveDispatch(sky,rhs,2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
+            Reject(()=>CaptureIndependentPassiveDispatch(jet,rhs,2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,true,backend:bounded),"unobserved WorkingOnly");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,
+                GuardedPortBlock.SeedPolicy.HighInitialCoarse,bounded),"unobserved WorkingOnly");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,(int)ExperimentalDuctSolverMode.CoupledCoarse,
+                2000,20,6,false,backend:bounded),"unobserved WorkingOnly");
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,5,false,backend:bounded),"bounded backend envelope");
+            Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,20,6,false,backend:bounded),"bounded backend envelope");
+            var selected=CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded);
+            Check(selected.IndependentPassive && selected.Backend==bounded && selected.Graph==null,"explicit bounded selection");
+            Reject(()=>EnterAffineDispatch(selected),"unbound independent");
+            Reject(()=>new LocalAtmosphereEngine().BindIndependentPassiveGraph(selected,passive,graph),"graph not admitted");
+            Reject(()=>BindIndependentPassiveGraph(selected,fan,graph),"graph not admitted");
+            var bound=BindIndependentPassiveGraph(selected,passive,graph);
+            Reject(()=>new LocalAtmosphereEngine().EnterAffineDispatch(bound),"foreign independent");
+            Reject(()=>BindIndependentPassiveGraph(bound,passive,new DuctNetwork()),"graph not admitted");
+            Check(bound.Backend==bounded && bound.Graph==graph && !bound.Matches(selected) && !bound.Matches(existing),
+                "bound backend and ownership");
+            using(EnterAffineDispatch(bound))
+            {
+                Check(ActiveRegressionSolveTrace==null && ActiveCoupledDiagnosticsIdentity==null
+                    && RequireAffineDispatch().Backend==bounded,"bounded authority without a trace");
+                Check(Prepare(graph),"bounded preparation");
+                AcquireDynamicPreparation(graph); Record(graph); Finish(graph);
+            }
+            var stopped=CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded);
+            Check(BindIndependentPassiveGraph(stopped,fan,graph).Backend==bounded,"bounded stopped fan");
+            var moving=CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded);
+            Reject(()=>BindIndependentPassiveGraph(moving,fan,graph),"graph not admitted");
+            var stale=AffineCycleAdmission.RestrictPowered(fan,4,4,.5f,true,19,layout);
+            Reject(()=>BindIndependentPassiveGraph(moving,stale,graph),"graph not admitted");
+            var boundPowered=BindIndependentPassiveGraph(moving,powered,graph);
+            Check(boundPowered.Backend==bounded && boundPowered.FanCandidate && boundPowered.Powered.Matches(powered.Powered),
+                "bounded powered authority survives binding");
+            Check(CaptureAffineDispatch()==null
+                && CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false).Backend==AffineBackend.Existing,
+                "explicit solve leaves default selection unchanged");
+#else
+            Reject(()=>CaptureIndependentPassiveDispatch(passive,rhs,2000,20,6,false,backend:bounded),
+                "bounded affine backend unavailable in this build");
+#endif
         }
         private void ResourcePreflight()
         {
@@ -460,6 +527,7 @@ namespace AtmosphereOverhaul.Simulation
             Console.WriteLine("6/6 B04b source-linked bridge cases passed");
             new LocalAtmosphereEngine().ResourcePreflight();Console.WriteLine("B10 native preparation resource preflight PASS");
             new LocalAtmosphereEngine().DispatchScope();Console.WriteLine("B10 affine dispatch scope PASS");
+            new LocalAtmosphereEngine().BoundedDispatchScope();Console.WriteLine("B10 bounded backend dispatch PASS");
             new LocalAtmosphereEngine().AffineRecordBridge();Console.WriteLine("B10 affine Record bridge PASS");
             new LocalAtmosphereEngine().AffineOperatorBridge();Console.WriteLine("B10 affine operator bridge PASS");
             CheckpointEquality();

@@ -231,8 +231,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             var regressionTrace = ActiveRegressionSolveTrace;
             bool immediate=regressionTrace!=null && regressionTrace.Immediate;
-            bool interiorMic=regressionTrace!=null && regressionTrace.InteriorMic;
-            if(immediate || interiorMic) regressionTrace.ImmediateWork=null;
+            bool observeInterior=regressionTrace?.InteriorMic==true;
+            if(immediate || observeInterior) regressionTrace.ImmediateWork=null;
             bool stagedNoCoarse=regressionTrace!=null && regressionTrace.StagedNoCoarse;
 #if AO_B10_GMRES || AO_B10_INTERIOR
             if (regressionTrace?.MeasureVentCost == true)
@@ -249,7 +249,7 @@ namespace AtmosphereOverhaul.Simulation
             {
             float dt = Mathf.Max(1e-4f, settings.TimeStep);
 #if AO_B10_INTERIOR
-            if (interiorMic) regressionTrace.MicSolverDt = dt;
+            if (observeInterior) regressionTrace.MicSolverDt = dt;
 #endif
             float h = Mathf.Max(1e-3f, acceleration * 0.5f);
             float toSolver = dt / Mathf.Max(1e-4f, acceleration * AirDensity * CellMetres);
@@ -263,6 +263,12 @@ namespace AtmosphereOverhaul.Simulation
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
             var affineDispatch=RequireAffineDispatch();
+#if AO_B10_BOUNDED
+            bool interiorMic=affineDispatch?.Backend==AffineBackend.BoundedInterior;
+            PreparationNeed(!observeInterior || interiorMic,"bounded trace requires selected dispatch");
+#else
+            bool interiorMic=observeInterior;
+#endif
             // The R01 witness must not fall back to an ordinary measured solve.
             if(regressionTrace!=null && B08R01HighPressureTrial) B04Need(B05Requested,"R01 trial requires active affine diagnostics");
             // B04-v2 reuses A's eligibility predicate with the actual pre-vent faces.
@@ -304,7 +310,7 @@ namespace AtmosphereOverhaul.Simulation
             B07DispatchStart();
             PreparationNeed(!immediate || (!stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
                 affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"immediate dispatch unavailable");
-            PreparationNeed(!interiorMic || (!immediate && !stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
+            PreparationNeed(!interiorMic || (!immediate && !stagedNoCoarse && iterations==24 && (!observeInterior || regressionTrace.DirectReference) &&
                 affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"interior mic dispatch unavailable");
             PreparationNeed(!stagedNoCoarse || (regressionTrace.DirectReference && affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"staged no-coarse dispatch unavailable");
             if (affineDispatch!=null && affineDispatch.IndependentPassive)
@@ -314,7 +320,7 @@ namespace AtmosphereOverhaul.Simulation
                         observeRecord: regressionTrace?.MicTimingOnly == true ? null : DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
                         // The selected Record observer also gates capture at solves 1, 20 and 40.
                         captureWindows: !immediate && !interiorMic && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
-                        stagedNoCoarse:stagedNoCoarse,immediateTrace:(immediate || interiorMic)?regressionTrace:null);
+                        stagedNoCoarse:stagedNoCoarse,immediateTrace:(immediate || observeInterior)?regressionTrace:null);
             else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);

@@ -821,6 +821,10 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private readonly double[] fanDp, fanQv, fanWatts, fanSigma;
+        internal bool HasFanMomentum
+        {
+            get { foreach(double spin in fanSigma) if(spin!=0d)return true; return false; }
+        }
         internal double RegressionFanSpin(int index) { return fanSigma[index]; }
 
                 internal void FinishStep(float ambient)

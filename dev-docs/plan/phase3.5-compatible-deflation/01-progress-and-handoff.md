@@ -1,14 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-13 · Phase B open · B10-0108 clock mismatch confirmed**
+**2026-12-14 · Phase B open · B10-0109 independent dispatch**
 
 ## Current decision
 
-**Can the bounded solver operate independently of regression selection?**
-[238](phase-b-dynamic-topology/238-b10-bounded-cadence.md) preserved the
-short B v4 screens. Ordinary replay still covered only 240 of 390 source
-ticks. Experimental holds aligned the intervals at 47.90 TPS. Do not
-adopt a clock or persistence policy.
+**Does strict bounded storage survive powered door and grille changes?**
+[239](phase-b-dynamic-topology/239-b10-dispatch.md) separates the
+worker choice from the trace. [238](phase-b-dynamic-topology/238-b10-bounded-cadence.md)
+keeps the 240/390 mismatch and 47.90 TPS experimental hold open.
 
 Legacy still ships as the default. Immediate GMRES (36 steps, seven guarded
 sweeps) remains the integration candidate. It controlled
@@ -26,11 +25,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Offline first. Bind the bounded backend to the immutable dispatch
-   before source preparation. Check the trace-free path, graph identity,
-   strict stores, inactive and disabled paths and powered eligibility.
-   Do not transfer 238 credit to new dispatches. Resolve startup and edit
-   ownership before proposing a scheduling policy.
+3. Offline controls permit preparation of a bounded R06 trial first.
+   Pin fan and grille commands through the registry, graph and worker.
+   Require independent stored references and queue receipts. No launch
+   until a new bounded budget records stop conditions and run identity.
 
 ## Gate snapshot
 

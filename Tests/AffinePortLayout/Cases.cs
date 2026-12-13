@@ -395,6 +395,115 @@ internal static partial class Cases
         Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25,new[]{s.Components[0],s.Components[0]}),"invalid prepared sky component");
         s=Fixture(); Reject(()=>AffineDynamicSolve.RequirePassiveResponse(s,25),"disconnected grille");
     }
+#if AO_B10_BOUNDED
+    private static void BoundedDispatch(bool powered)
+    {
+        // Keep the connected closed grille and duplicate atmospheric cell.
+        // The powered input uses a balanced intercept in each component.
+        var s=Fixture();
+        s.PortIds=s.PortIds.Take(5).ToArray();s.PortCells=s.PortCells.Take(5).ToArray();
+        s.Components=s.Components.Take(5).ToArray();s.Open=s.Open.Take(5).ToArray();
+        s.F0=powered?new[]{.25,.5,0d,-.25,-.5}:new double[5];
+        if(powered)s.Order=new[]{3,2,0,4,1};
+        int[] expectedOrder=powered?new[]{3,0,4,1}:new[]{0,3,1,4};
+        var prep=new Preparation(s);
+        var a=DynamicGrid(s,true,powered);
+        var reference=DynamicGrid(s,true,powered);
+        a.Z[6]=reference.Z[6]=1f; // Nonport cell 11 couples to the port block.
+        // Stages -1 through 5 keep the manufactured solution in the 4 Q Record envelope.
+        TargetRhs(a,s,-1);
+        a.FlowLimitQ=40;
+        var seed=(float[])a.Pressure.Clone();var seedRhs=(float[])a.Rhs.Clone();
+        var initialFlow=NativeFlows(s,seed);
+        int updates=0,fullCalls=0,portCalls=0;
+        bool failUpdate=false,failFull=false,failClosed=false;
+        void Unchanged()
+        {
+            Check(seed.SequenceEqual(a.Pressure) && seedRhs.SequenceEqual(a.Rhs) &&
+                a.InitialFlow==null && initialFlow.SequenceEqual(NativeFlows(s,seed)),"bounded caller changed");
+            prep.Require();
+        }
+        void Update(DynamicGuardedSolve.Update u)
+        {
+            updates++;
+            Check(u.CompletedSweeps==(updates==6?23:4*updates) && u.IsFinal==(updates==6),"bounded callback cadence");
+            TargetRhs(reference,s,updates-1);
+            Array.Copy(reference.Rhs,u.Rhs,u.Rhs.Length);
+            if(failUpdate)throw new InvalidOperationException("bounded injected update failure");
+        }
+        void EvaluateFull(float[] p,double[] f)
+        {
+            fullCalls++;
+            Check(p.Length==a.Pressure.Length && ReferenceEquals(p,a.Pressure)==false,"bounded detached full evaluator");
+            prep.Evaluate(p,f);
+            if(failFull) f[2]=1d;
+        }
+        void EvaluatePorts(float[] p,double[] f)
+        {
+            portCalls++;
+            Check(p.Length==s.PortCells.Length && p[0]==p[3] && p[2]==0f,"ordered full port evaluator layout");
+            var field=new float[a.Pressure.Length];
+            for(int g=0;g<p.Length;g++)field[s.PortCells[g]]=p[g];
+            prep.Evaluate(field,f);
+            if(failClosed)f[2]=1d;
+        }
+        AffineDynamicSolve.Result Run(bool poweredFloor=false) => AffineDynamicSolve.RunPassiveCandidate(a,
+            prep.Lease.Generation,()=>prep.Response,prep.Require,initialFlow,Update,EvaluateFull,
+            allowNoCoarse:!powered,poweredFloor:poweredFloor,interiorMic:true,
+            evaluatePortUnits:powered?new Action<float[],double[]>(EvaluatePorts):null);
+        void ResetCalls(){updates=fullCalls=portCalls=0;}
+
+        var result=Run();var solve=result.Solve;
+        Check(result.Generation==prep.Lease.Generation && solve.Schedule==DynamicGuardedSolve.InteriorSchedule &&
+            solve.Final.Sweeps==24 && updates==6 && solve.Windows.Count==7 && solve.Transitions.Count==6 && solve.FinalEpoch==7,
+            "bounded trace-free schedule");
+        Check(solve.FactorBuilds==7 && solve.BoundedBuilds==7 && solve.BoundedRows==4 && solve.BoundedNonzeros==1 &&
+            solve.BoundedWork==0 && solve.MicRows==0 && solve.MicSteps==0 && solve.TriangularVisits==45 && solve.LiftVisits==72,
+            "bounded direct work for one nonport row and three distinct port cells");
+        Check(solve.Final.Ports.SequenceEqual(expectedOrder.Select(g=>s.PortCells[g])),"bounded compact response order");
+        for(int i=0;i<solve.Windows.Count;i++)
+        {
+            var window=solve.Windows[i];var expected=Target(i-1);
+            Check(window.Epoch==i+1 && window.FactorEpoch==window.Epoch && window.FactorBuilds==i+1 &&
+                window.CapturedInput==null && window.Solve.Cells==null,"bounded factor or trace-free ownership");
+            Check(Cells.Select(c=>(double)window.Solve.Pressure[c]).SequenceEqual(expected),"bounded manufactured pressure");
+            var f=NativeFlows(s,window.Solve.Pressure);
+            Check(window.Solve.Frames.All(frame=>frame.Before==null && frame.After==null && frame.CoarseRows==null &&
+                !frame.BlockSkippedEnergy && !frame.ResidualGuardUsed && double.IsFinite(frame.EnergyUpper) &&
+                frame.EnergyUpper<=0 && frame.MaxPressurePa<=a.PressureLimitPa && frame.MaxFlowQ<=a.FlowLimitQ &&
+                frame.Flow.SequenceEqual(expectedOrder.Select(g=>f[g]))),"bounded stored pressure, energy and raw flow guards");
+        }
+        Check(result.PortUnits.SequenceEqual(s.PortCells.Select(c=>(double)solve.Final.Pressure[c])) &&
+            result.FullFlow.SequenceEqual(NativeFlows(s,solve.Final.Pressure)) && result.FullFlow[2]==0,
+            "bounded ordered terminal flow and closed grille");
+        Check(powered?fullCalls==1 && portCalls>0:fullCalls>1 && portCalls==0,"bounded independent full terminal evaluator");
+        new AffineDynamicSolve.RecordPolicy(4d,true).RequireLimit(result.FullFlow,s.FPerQ);
+        Unchanged();
+
+        if(powered)
+        {
+            ResetCalls();
+            Reject(()=>Run(poweredFloor:true),"powered floor full layout");
+            Check(updates==0 && fullCalls==0 && portCalls==0,"bounded incompatible floor entered solve");
+            Unchanged();
+            failClosed=true;
+            Reject(()=>Run(),"inactive/full flow");
+            Check(updates==0 && fullCalls==0 && portCalls==1,"bounded closed grille did not reject at entry");
+            Unchanged();
+            failClosed=false;failFull=true;ResetCalls();
+            Reject(()=>Run(),"inactive/full flow");
+            Check(updates==6 && fullCalls==1 && portCalls>0,"bounded final full-grid guard was bypassed");
+        }
+        else
+        {
+            failUpdate=true;ResetCalls();
+            Reject(()=>Run(),"bounded injected update failure");
+            Check(updates==1 && fullCalls>0,"bounded fault did not follow first window");
+        }
+        Unchanged();prep.Owner.Reject(prep.Lease);
+    }
+#endif
+
     private static void CertifiedExtendedBacktrack()
     {
         var a=new Input { Width=5,Height=5,Sweeps=1,Pressure=new float[25],Mask=new float[25],
@@ -442,5 +551,9 @@ internal static partial class Cases
         Console.WriteLine("9/9 B04c affine reconstruction cases passed");
         DynamicCases();
         SkewCases();
+#if AO_B10_BOUNDED
+        BoundedDispatch(false);BoundedDispatch(true);
+        Console.WriteLine("B10 bounded trace-free passive and powered dispatch PASS");
+#endif
     }
 }
