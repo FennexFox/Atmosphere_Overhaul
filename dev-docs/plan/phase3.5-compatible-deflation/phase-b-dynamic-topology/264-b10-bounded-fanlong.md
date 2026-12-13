@@ -97,3 +97,42 @@ six-tick launches through 2100, all polls, holds, sync deadlines,
 separate the clock experiment from policy adoption. No historical
 control reruns. Opt-in build and 1152 Python tests (two skipped) verified
 the extended path offline, including crossed receipt rejection.
+
+## Controlled outcome
+
+One launch spent. 20261214_033209_472_bce894156a2f40539b619f6039b1a481, 1c32896, MVID
+9e9d0e70-6c3d-400f-b060-e3737d0cdb65, SHA-256
+D7331404DFD49BD0D63CA16DD2E9125B2D3144E49B4B5290C20177AE35D8657C.
+Add --interval-gate to the 264 inspector. Use the same bathroom audit.
+No solver or command change between these builds.
+
+- 350 × six ticks through launch 2100 and sync 2106. No missing
+  nominal slots. All work, deadline, ten terminal and 1400 port joins
+  passed. Same maximum pressure and flow errors to the reported precision.
+  Exact fan stop again at 343. Final connected means within 1.18 Pa.
+  Peak 1.492 Q, .05693 m/s and 1154.194 Pa. Range 17.15158–21.14474 °C.
+  Original FanLong screens passed. The earlier ordinary thermal FAIL stands.
+- Bathroom −1154.191 Pa final vs −1154.208 in the historical paced
+  comparison. First 500 Pa flag at 95. Thermal −1133.041, wall +137.222,
+  negligible velocity, estimated diagonal −58.390, +.01652 Pa remainder.
+  Mean cooling 3.66970 °C between projection and next after-oddity and
+  .00034 °C through projection. The difference is consistent with extra
+  elapsed thermal exposure in the ordinary case. No claim of identical
+  exogenous histories, matched publication times or broader physical PASS.
+- Median worker 72.07 ms. 52 held deadlines and 172 busy vetoes.
+  2783 ms total observed holds, longest 529 ms. Sync gap P95 seven
+  ticks and previous age P95 twelve. First launch through last sync
+  38.092 s, 55.13 TPS and 9.19 Hz. Map frame spacing P95 7.46 ms,
+  max 110.18 ms and four above 100 ms. This spacing includes waits,
+  not a main-thread work profile. No Legacy TPS comparison on this arm.
+- Recheck the two unheld VentCycle roots from 247 and 254 with
+  audit_b10_service_margin.py ROOT1 ROOT2. At the observed due stamps
+  11/9 first deadlines missed and 17/15 total slots skipped. All had a
+  busy local worker. Subtracting observation and guard time still leaves
+  7/5 body-late deadlines. Even subtracting the complete solve leaves
+  4/3 cold misses. This arithmetic neither reschedules later tasks nor
+  deletes checks. A body end does not establish a consumed handle.
+
+Normal service at the cost of occasional holds remains a policy choice
+for the owner. Keep [256](256-b10-accelerated-vent.md)'s high-speed losses
+separate. No real hold, speed or persistence policy adopted.

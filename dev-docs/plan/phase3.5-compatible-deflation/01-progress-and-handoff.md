@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0141 controlled clock comparison**
+**2026-12-14 · Phase B open · B10-0141 timing trade-off measured**
 
 ## Current decision
 
-**Does the sealed bathroom still cross below 17 °C at full service?**
-[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) reached
-17.18828 °C at tick 2100 with 299 published. The original ordinary
-thermal FAIL occurred later. The staged map still needs a comparison
-at the original 350 steps within 2100 producer ticks.
+**Can a settled bounded map keep gas owed to the original cell across an edit?**
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) verifies
+staged recovery but retains ordinary thermal FAIL. Isolated full service
+restored the screen with 52 held deadlines. Actual scheduling policy
+remains with the owner. Continue independent 0097/0098 work.
 
 Legacy still ships as the default. Under 0099 the isolated B lead is
 bounded interior with preselected MIC. Immediate GMRES 36/7 remains the
@@ -26,8 +26,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Apply 0141 once in isolation. Audit observed holds, the original
-   gates and sealed sources. No policy adoption or unheld repeat.
+3. Check live map ownership through graph changes against 245, 246
+   and 262. Challenge a settled handoff with nonzero obligations and
+   changed hardware before any new game trial. Reject stale or partial
+   ownership. Preserve the old graph until publication is safe.
 
 ## Gate snapshot
 
