@@ -21,6 +21,7 @@ namespace AtmosphereOverhaul.RimWorld
             private static void Prefix(string __0, out RecoverySave __state)
             {
                 __state = null;
+                RecoveryRequest.Active?.Enter(__0);
                 if (stockSave != null) throw new InvalidOperationException("Nested recovery save.");
                 if (Current.Game == null || terminalCheckpoint != null && !terminalCheckpoint.pendingStockWrite) return;
                 var owners = Find.Maps.Select(m => m.GetComponent<AtmosphereMapComponent>()).ToArray();
@@ -38,11 +39,17 @@ namespace AtmosphereOverhaul.RimWorld
 
             private static Exception Finalizer(Exception __exception, RecoverySave __state)
             {
-                if (__state == null) return __exception;
+                if (__state == null)
+                    return __exception ?? (RecoveryRequest.Active == null ? null :
+                        new InvalidOperationException("Skipped recovery save."));
                 stockSave = null;
                 __state.End();
-                if (__exception != null || __state.Published) return __exception;
-                return new InvalidOperationException("Game save did not publish a verified recovery snapshot.");
+                if (__state.Published)
+                {
+                    RecoveryRequest.Active?.Confirm();
+                    return __exception;
+                }
+                return __exception ?? new InvalidOperationException("Game save did not publish a verified recovery snapshot.");
             }
         }
 

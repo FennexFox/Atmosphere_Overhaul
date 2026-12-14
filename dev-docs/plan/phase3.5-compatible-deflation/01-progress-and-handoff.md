@@ -1,19 +1,18 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10 bounded payment durability**
+**2026-12-14 · Phase B open · B10 recovery caller effects**
 
 ## Current decision
 
-**Can ordinary callers defer success until verified publication?**
-[342](phase-b-dynamic-topology/342-b10-save-callers.md) fixed the
-fresh managed payment cutoff in the bounded drain. Keep later
-diffusion and withdrawals separate.
+**Can a cold load clear all new debt while delivering the saved work?**
+[342](phase-b-dynamic-topology/342-b10-save-callers.md) covered
+one-shot caller effects and tiny bounded payments in linked tests.
+Installed patches bound. No actual quit, rename or manual UI credit.
 [341](phase-b-dynamic-topology/341-b10-stock-publication.md) verified
 stock publication and cold installation in one isolated v5 pair.
 Six stored intervals and one new one completed in order. Sixteen
 newer ones remained. Both clients needed identity-checked cleanup.
-Keep caller effects, live worker saves, ordinary edits, fresh
-managed-gas payment and post-load clearance open.
+Live worker saves, ordinary edits and post-load clearance remain open.
 [340](phase-b-dynamic-topology/340-b10-stock-recovery.md) reproduced
 R2 with zero and two queued intervals, original credits and an open
 tail of up to five ticks. The stock caller remains unqualified.
@@ -166,9 +165,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Verify manual and automatic caller effects, failed permadeath
-   continuations and then post-load clearance. Reuse 341 where
-   applicable. Do not expand the fixed queue.
+3. Extend the isolated cold witness to sustained service with the
+   existing queue bound. Use the new caller receipt. Check active
+   save collection and all prior work before claiming recovery.
+   No real UI exit or user files.
 
 ## Gate snapshot
 

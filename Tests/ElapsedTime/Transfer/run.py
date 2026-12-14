@@ -96,7 +96,13 @@ def main():
             (folder / "ExitCases.cs").write_text(exit_cases, encoding="utf-8")
             (folder / "RecoverySaveCases.cs").write_bytes((HERE / "RecoverySaveCases.cs").read_bytes())
             recovery_source = (AO / "RimWorld/AtmosphereMapComponent.RecoverySave.cs").read_text(encoding="utf-8-sig")
-            recovery_class = extract_class(recovery_source, "private sealed class RecoverySave")
+            callers = (AO / "RimWorld/AtmosphereMapComponent.RecoveryCallers.cs").read_text(encoding="utf-8-sig")
+            recovery_class = (extract_class(recovery_source, "private sealed class RecoverySave") + "\n" +
+                              extract_class(callers, "private static bool HasRecoveryOwner()") + "\n" +
+                              extract_class(callers, "private sealed class RecoveryRequest"))
+            recovery_class = recovery_class.replace("Current.Game", "RecoverySaveContext.Game")
+            recovery_class = recovery_class.replace("readonly Game game", "readonly object game")
+            recovery_class = recovery_class.replace("Find.GameInfo.", "RecoverySaveContext.")
             recovery_class = recovery_class.replace("Find.TickManager.Paused", "RecoverySaveContext.Paused")
             recovery_class = recovery_class.replace("Find.Maps", "RecoverySaveContext.Maps")
             (folder / "RecoverySaveLinked.cs").write_text(

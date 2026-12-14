@@ -12,7 +12,8 @@ namespace AtmosphereOverhaul.RimWorld
     {
         const string CheckpointTag = "aoDuctDelivery", HistoryTag = "aoDuctHistory", IntervalTag = "aoDuctInterval";
         internal static int CurrentGameTick;
-        static int continuations;
+        static int continuations, reports;
+        static void ReportSaveFailure(string file, Exception failure) => reports++;
 
         internal sealed class RecoveryState { }
         internal sealed class Grid
@@ -32,6 +33,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         internal TestMap map;
         internal RecoveryState recovery;
+        internal bool recoveryLoadPending;
         internal int entryChecks, settlements, captures;
         internal (string Delivery, string History, string Interval) Snapshot = ("delivery", "history", "interval");
         internal void RequireOrdinarySaveEntry() => entryChecks++;
@@ -44,7 +46,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         static class RecoverySaveContext
         {
-            internal static bool Paused;
+            internal static bool Paused, permadeathMode;
+            internal static string permadeathModeUniqueName;
+            internal static object Game = new object();
             internal static List<TestMap> Maps;
         }
 
@@ -126,6 +130,62 @@ namespace AtmosphereOverhaul.RimWorld
                 label + " removed its stage");
         }
 
+        static void CallerCases(string path, AtmosphereMapComponent first, AtmosphereMapComponent legacy)
+        {
+            int effects = 0;
+            Action success = () => effects++;
+            Action write = () =>
+            {
+                RecoveryRequest.Active.Enter(path);
+                if (Attempt(path, first, legacy)) RecoveryRequest.Active.Confirm();
+            };
+            Action once = new RecoveryRequest().Guard(write, success);
+            once();
+            byte[] prior = File.ReadAllBytes(path);
+            Failure("duplicate dispatch", once, path, prior);
+            Failure("same-tick unpublished request", new RecoveryRequest().Guard(
+                () => RecoveryRequest.Active.Enter(path), success), path, prior);
+            Failure("redirected manual save", new RecoveryRequest(path + ".other").Guard(write, success), path, prior);
+            Action stale = new RecoveryRequest().Guard(write, success);
+            CurrentGameTick++;
+            Failure("changed clock", stale, path, prior);
+            var swap = new RecoveryRequest().Guard(write, success);
+            RecoverySaveContext.Game = new object();
+            Failure("changed game", swap, path, prior);
+            var changed = new RecoveryRequest().Guard(write, success);
+            RecoverySaveContext.Maps[1] = Owner(27, false, 7).map;
+            Failure("replaced map", changed, path, prior);
+            RecoverySaveContext.Maps[1] = legacy.map;
+            int due = 60000;
+            Failure("failed autosave", new RecoveryRequest().Guard(() =>
+            {
+                RecoveryRequest.Active.Enter(path);
+                Attempt(path, first, legacy, omitLegacy: true);
+            }, () => due = 0), path, prior);
+            Need(due == 60000 && effects == 1, "failed caller effects");
+            new RecoveryRequest().Guard(write, () => due = 0)();
+            Need(due == 0, "verified timer reset");
+
+            RecoverySaveContext.permadeathMode = true;
+            RecoverySaveContext.permadeathModeUniqueName = "old";
+            prior = File.ReadAllBytes(path);
+            foreach (string name in new[] { "new", "OLD" })
+            {
+                Failure("permadeath rename", new RecoveryRequest().Guard(() =>
+                {
+                    RecoverySaveContext.permadeathModeUniqueName = name;
+                    RecoveryRequest.Active.Enter(name);
+                    if (name == "OLD") effects++;
+                    throw new IOException("unpublished");
+                }, success), path, prior);
+                Need(RecoverySaveContext.permadeathModeUniqueName == "old", "restored name");
+            }
+            Need(effects == 1 && reports == 7 && RecoveryRequest.Active == null, "failure reporting without stale request");
+            RecoverySaveContext.permadeathMode = false;
+            RecoverySaveContext.permadeathModeUniqueName = null;
+            Console.WriteLine("PASS one-shot caller identity, fresh receipt, deferred timer, failed rename and stale dispatch");
+        }
+
         internal static void RunRecoverySaveCases()
         {
             string directory = Directory.CreateTempSubdirectory("ao-recovery-save-").FullName;
@@ -177,6 +237,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Need(!Attempt(path, first, legacy, publish: false) && continuations == before,
                     "no continuation without verified publication");
                 Need(File.ReadAllBytes(path).SequenceEqual(prior), "missing publication preserved active save");
+                CallerCases(path, first, legacy);
                 Console.WriteLine("PASS linked RecoverySave uses RW1.7 Scribe/SafeSaver; verified first write and overwrite, owner/grid/payload checks, receipt and writer rejection, and no failed continuation");
             }
             finally
