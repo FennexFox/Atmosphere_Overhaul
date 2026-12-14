@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can live and served vent states differ across save? | [345](345-b10-live-vent-reload.md) | Stock mixed-backlog capture and cold order. |
 | When does a live vent command enter the operator? | [344](344-b10-vent-input-clock.md) | Input-clock capture, paid boundary, cold mask and conductance. |
 | Does the cold map clear the later backlog? | [343](343-b10-cold-clearance.md) | Outstanding worker at save, 146 cold receipts to 900, 85 on-time final intervals. |
 | Can a fresh managed payment disappear on save? | [342](342-b10-save-callers.md) | Bounded payments use the settled-credit floor. Also covers the caller receipt. |

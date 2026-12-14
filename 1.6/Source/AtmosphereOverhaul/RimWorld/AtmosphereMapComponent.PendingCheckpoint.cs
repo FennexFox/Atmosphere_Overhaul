@@ -24,6 +24,9 @@ namespace AtmosphereOverhaul.RimWorld
         private int pendingTarget, pendingStart;
         private DuctGasStep pendingResumeBatch;
         private const int PendingInsideA = 4829;
+        private const int PendingVentCell = 29 * 250 + 72;
+        private int pendingVentAfter;
+        private StringBuilder pendingVentReceipts;
 
         private bool PausePendingCheckpoint(int tick)
         {
@@ -45,6 +48,16 @@ namespace AtmosphereOverhaul.RimWorld
                 checkpointHistory == null && intervalSaved == null && !partialCapture && partialAnchor < 0,
                 "pending capture boundary");
             CheckRecoveryDomain();
+            // Change the actual live setting after the last observation.
+            // No queued input, including the active one, may see this edit.
+            var vent = GetFixtureVent(autoFixture);
+            B07bNeed(!PendingVents && !vent.IsOpen && engine.ObstacleMask[PendingVentCell] == 0f &&
+                FixtureIndex(autoFixture.InteriorVent) == PendingVentCell, "unexpected pre-save vent");
+            vent.ApplySpeedLimit(10f);
+            fixtureRequestedOpen = true;
+            B07bNeed(vent.IsOpen && PendingVents && ventHistory.Changes.Single() ==
+                (tick, r.Observed, vent.parent.thingIDNumber, PendingVentCell, true, 10f),
+                "missing live vent command at save");
             EnterTerminalCheckpoint();
             Find.TickManager.Pause();
             checkpointTick = tick;
@@ -149,6 +162,14 @@ namespace AtmosphereOverhaul.RimWorld
                     s.Layout.OpeningFor(closeId) == (fixtureGrilleSchedule.OpenAt(cut) ? 1f : 0f),
                     "saved command does not match elapsed schedule");
             }
+            var vent = MapObstacleMaskBuilder.AllVentCandidates(map).Single(b =>
+                map.cellIndices.CellToIndex(b.Position) == PendingVentCell).GetComp<CompAirVent>();
+            pendingVentAfter = recovery.Observed;
+            B07bNeed(vent.IsOpen && vent.SpeedLimit == 10f && engine.ObstacleMask[PendingVentCell] == 0f &&
+                ServedLimit(PendingVentCell, true) == 0f && PendingVents && ventHistory.Changes.Single() ==
+                (checkpointTick, pendingVentAfter, vent.parent.thingIDNumber, PendingVentCell, true, 10f),
+                "lost pending vent on cold map");
+            pendingVentReceipts = new StringBuilder("end,sync,mask,limit,pending\n");
             pendingRead = default;
             ArmRecoveryObservers();
             pendingStart = recovery.Committed;
@@ -189,6 +210,12 @@ namespace AtmosphereOverhaul.RimWorld
                     pendingPorts.AppendFormat(Inv, "{0},{1},{2},{3},{4:R},{5:R}\n",
                         recovery.Committed, CurrentGameTick, ductNetwork.Grilles[i].Id,
                         ductNetwork.Grilles[i].Port, batch.GrilleQ[i], ductNetwork.GrilleOpening[i]);
+                bool open = recovery.Committed > pendingVentAfter;
+                float mask = engine.ObstacleMask[PendingVentCell], limit = ServedLimit(PendingVentCell, true);
+                B07bNeed(mask == (open ? 1f : 0f) && limit == (open ? 10f : 0f) && PendingVents != open,
+                    "restored vent affected the wrong interval");
+                pendingVentReceipts.AppendFormat(Inv, "{0},{1},{2:R},{3:R},{4}\n",
+                    recovery.Committed, CurrentGameTick, mask, limit, PendingVents ? 1 : 0);
                 pendingResumeBatch = null;
             }
             if (completedSteps < pendingTarget) return false;
@@ -202,6 +229,8 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedSaveSettled();
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-steps.csv"), recovery.Rows.ToString());
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-ports.csv"), pendingPorts.ToString());
+            File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-vent.csv"), pendingVentReceipts.ToString());
+            File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-reset.csv"), recoveryVentRows.ToString());
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-pending-resumed.txt"), pendingResumeIdentity);
             pendingResumeIdentity = null;
             return true;

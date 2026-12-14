@@ -1208,7 +1208,7 @@ namespace AtmosphereOverhaul.RimWorld
             var comp = GetFixtureVent(f);
             bool requested = fixtureVentOpen;
 #if AO_B10_RECOVERY
-            if (recovery != null && regressionRun?.ElapsedVent == true)
+            if (recovery != null && (regressionRun?.ElapsedVent == true || pendingCapture))
             {
                 requested = fixtureRequestedOpen;
                 B07bNeed(ServedLimit(vent, true) == (fixtureVentOpen ? 10f : 0f), "vent operator differs");

@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0257 ordered vent receipts**
+**2026-12-14 · Phase B open · B10-0258 live vent save**
 
 ## Current decision
 
-**Will a newer live vent survive a save without changing older cuts?**
+**Will stock cold load retain the live opening and older closed mask?**
+[345](phase-b-dynamic-topology/345-b10-live-vent-reload.md) reuses
+the 343 pair with a pending real opening at 7322.
 [344](phase-b-dynamic-topology/344-b10-vent-input-clock.md) served
 live requests on the correct inputs. At 431 all due debt cleared.
 79 final on-time launches, 600 joined ports, 81/55 tick delays.
@@ -174,9 +176,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the existing v5 stock capture to create a mismatch between
-   the live vent and served mask. Check saved identity, cold mask,
-   command order and delivery before any change in scope.
+3. Under 345 check capture before restore, then all masks, limits,
+   receipts and clearance. Stop at the first failed guard.
 
 ## Gate snapshot
 
