@@ -49,6 +49,7 @@ internal static partial class Cases
         };
 
         CheckStoredProposal(input, rows, before, trial, neighbours, lower, upper);
+        CheckManufacturedTrialPressureEnvelope();
         CheckMatchedR10Proposal();
         CheckPoweredR06Proposal();
         CheckPoweredFloorScope();
@@ -79,6 +80,38 @@ internal static partial class Cases
         scope.Ports[3]--;
         Reject(() => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.DetachedFourPort),
             "Immediate port floor requires B v4 VentCycle");
+
+        // Exercise the public Immediate entry point with the full, otherwise
+        // valid vent-floor layout. A changed port must fail before callbacks;
+        // the restored layout must enter and complete the solve.
+        const int immediateCount=250*250;
+        float[] Expand(float[] values) { var result=new float[immediateCount];Array.Copy(values,result,values.Length);return result; }
+        var immediate=new Input { Width=250,Height=250,Sweeps=24,JacobiWeight=1f,
+            PressureLimitPa=GuardedPortBlock.MaxPa,FlowLimitQ=40d,Ports=(int[])input.Ports.Clone(),
+            Y=(double[,])input.Y.Clone(),F0=(double[])input.F0.Clone(),InitialFlow=(double[])input.InitialFlow.Clone(),
+            PaPerUnit=input.PaPerUnit,FPerQ=input.FPerQ,
+            Pressure=Expand(input.Pressure),Mask=Expand(input.Mask),Alpha=Expand(input.Alpha),Beta=Expand(input.Beta),
+            Pn=Expand(input.Pn),Rhs=Expand(input.Rhs),X=Expand(input.X),Z=Expand(input.Z),
+            Omega=Enumerable.Repeat(1f,immediateCount).ToArray(),
+            CoarseGroups=new[] {new[] {input.Ports[0]}},CertifyCombinedDominance=true,DiscardPortStoreFloorTrial=true };
+        int callbacks=0,evaluations=0;
+        Action<float[],double[]> evaluate=(pressure,flow)=>{
+            evaluations++;
+            for(int i=0;i<flow.Length;i++)
+            {
+                double value=immediate.F0[i];
+                for(int j=0;j<flow.Length;j++)value+=immediate.Y[i,j]*pressure[immediate.Ports[j]];
+                flow[i]=value;
+            }
+        };
+        immediate.Ports[3]++;
+        Reject(()=>DynamicGuardedSolve.RunImmediate(immediate,topology,_=>callbacks++,evaluate),
+            "Immediate port floor requires B v4 VentCycle");
+        Check(callbacks==0&&evaluations==0,"changed vent-floor port reached Immediate callbacks");
+        immediate.Ports[3]--;
+        var admitted=DynamicGuardedSolve.RunImmediate(immediate,topology,_=>callbacks++,evaluate);
+        Check(callbacks>0&&evaluations>0&&admitted.Windows.Count>0,
+            "admitted vent-floor layout did not enter the Immediate solve");
     }
 
     private static void CheckPassiveFloorScope()
@@ -319,5 +352,30 @@ internal static partial class Cases
         Check(frame.MaxPressurePa == initialPressure.Select(p => (double)p).Concat(trial).Max(Math.Abs) * input.PaPerUnit
             && frame.MaxFlowQ == initialFlow.Concat(Flow(trial)).Max(Math.Abs) / input.FPerQ,
             "port envelope omitted a retained or proposed value");
+    }
+
+    private static void CheckManufacturedTrialPressureEnvelope()
+    {
+        const float ulp=1f/8388608f;
+        var a=new Input {Width=5,Height=5,Sweeps=1,Ports=new[]{6,8},
+            Y=new[,] {{1d,-1d},{-1d,1d}},F0=new double[2],InitialFlow=new double[2],
+            Pressure=new float[25],Mask=new float[25],Alpha=new float[25],Beta=new float[25],Pn=new float[25],
+            Rhs=new float[25],X=new float[25],Z=new float[25],PaPerUnit=1900d,FPerQ=.101325d,
+            FlowLimitQ=40d,PressureLimitPa=GuardedPortBlock.MaxPa,CertifyCombinedDominance=true,
+            DiscardPortStoreFloorTrial=true};
+        foreach(int c in a.Ports){a.Mask[c]=1f;a.Alpha[c]=1f;a.Pn[c]=1f;a.Pressure[c]=1f;}
+        // The exact block correction is [0.51, 0.49] ULP. Float storage
+        // retains [1 ULP, 0], whose upper energy bound is positive while both
+        // row residuals remain at the existing storage floor.
+        a.Rhs[6]=.53f*ulp;a.Rhs[8]=.47f*ulp;
+        var retained=(float[])a.Pressure.Clone();
+        var solved=GuardedPortBlock.SolveAffine(a);var frame=solved.Frames.Single();
+        float trial=(float)(1f+ulp);
+        Check(frame.BlockSkippedEnergy&&frame.Before.SequenceEqual(new[]{1d,1d})
+            && frame.After.SequenceEqual(frame.Before),"manufactured pressure trial was not discarded");
+        Check(trial>retained.Max(Math.Abs)&&solved.Pressure.SequenceEqual(retained),
+            "manufactured discarded trial did not exceed retained pressure");
+        Check(frame.MaxPressurePa==trial*a.PaPerUnit,
+            "pressure diagnostic omitted manufactured discarded trial: "+frame.MaxPressurePa+" / "+trial*a.PaPerUnit);
     }
 }

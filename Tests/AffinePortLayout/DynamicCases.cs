@@ -57,6 +57,14 @@ internal static partial class Cases
             var receipt=Owner.MarkRecorded(Lease,Graph,Response);Owner.ConsumeFinish(receipt,Graph,Response);
         }
     }
+    private static Input ImmediateInput(Response response)
+    {
+        var input=Grid(response,AffinePortLayout.Build(response,25),true);
+        input.Sweeps=24;input.JacobiWeight=1f;
+        input.PressureLimitPa=GuardedPortBlock.MaxPa;input.FlowLimitQ=20;
+        input.Ports=null;input.Y=null;input.F0=null;input.InitialFlow=null;
+        return input;
+    }
     private static void VerifyWindows(bool sor,bool coarse,bool change,Preparation prep,Input a)
     {
         var s=prep.Response;var total=a.Sweeps;var oldP=(float[])a.Pressure.Clone();var oldX=(float[])a.X.Clone();var oldZ=(float[])a.Z.Clone();var oldB=(float[])a.Beta.Clone();var oldR=(float[])a.Rhs.Clone();
@@ -375,12 +383,27 @@ internal static partial class Cases
         int staleCallbacks=0;
         prep.Consume();
         var split=R08Response(true,2);prep.Publish(split);
+        var staleImmediate=ImmediateInput(prep.Response);
+        Reject(()=>AffineDynamicSolve.Run(staleImmediate,priorLease.Generation,()=>prep.Response,
+            ()=>prep.Owner.RequireSolve(priorLease,prep.Graph,prep.Response),NativeFlows(prep.Response,staleImmediate.Pressure),
+            _=>staleCallbacks++,(p,f)=>staleCallbacks++,immediate:true,requirePassive:true),"stale lease");
+        Check(staleCallbacks==0,"Immediate adapter accepted a stale preparation lease");
         Reject(()=>{
             prep.Owner.RequireSolve(priorLease,prep.Graph,prep.Response);
             DynamicGuardedSolve.RunImmediate(prior,staleTopology,u=>staleCallbacks++, (p,f)=>staleCallbacks++);
         },"stale lease");
         Check(staleCallbacks==0&&priorPressure.SequenceEqual(prior.Pressure)&&priorFlow.SequenceEqual(prior.InitialFlow),
             "R08 stale preparation blocked Immediate without input mutation");
+
+        prep.Consume();
+        prep.Publish(R08Response(false,3));
+        var currentImmediate=ImmediateInput(prep.Response);int currentCallbacks=0,currentEvaluations=0;
+        var currentResult=AffineDynamicSolve.Run(currentImmediate,prep.Lease.Generation,()=>prep.Response,prep.Require,
+            NativeFlows(prep.Response,currentImmediate.Pressure),_=>currentCallbacks++,
+            (p,f)=>{currentEvaluations++;Array.Copy(NativeFlows(prep.Response,p),f,f.Length);},immediate:true,requirePassive:true);
+        Check(currentCallbacks==6&&currentEvaluations>0&&currentResult.Solve.Windows.Count==7,
+            "Immediate adapter rejected a current preparation lease");
+        prep.Consume();
 
         void VerifyMapped(Response response)
         {
