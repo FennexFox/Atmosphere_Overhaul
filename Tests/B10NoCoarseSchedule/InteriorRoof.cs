@@ -38,7 +38,7 @@ internal static class InteriorRoof
             {
                 foreach (int count in new[] {4,4,4,4,4,3,1})
                 {
-                    var window = cache.Run(a,epoch,epoch.Current,t,count,null);
+                    var window = cache.Run(a,epoch,epoch.Current,t,count);
                     a.Pressure = window.Pressure;
                     a.InitialFlow = window.Flow;
                     Need(RawFlow(a.Ports,a.Pressure).SequenceEqual(a.InitialFlow), "boundary affine flow");
@@ -204,13 +204,12 @@ internal static class InteriorRoof
         var topology = Topology();
         var epoch = new DynamicOperatorEpoch();
         epoch.Observe(a, topology);
-        var coordinates = new List<bool>();
         long start = Stopwatch.GetTimestamp();
         GuardedPortBlock.Result result;
         try
         {
             var cache = new GuardedPortBlock.InteriorCache(boundary:true);
-            result = cache.Run(a,epoch,epoch.Current,topology,Sweeps,coordinates);
+            result = cache.Run(a,epoch,epoch.Current,topology,Sweeps);
             Need(cache.Nonzeros == 0 && cache.Steps > 0, "roof requires linear-storage solve");
         }
         catch (InvalidOperationException ex)
@@ -222,7 +221,8 @@ internal static class InteriorRoof
             return false;
         }
         double wallMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        Need(result.Frames.Count == Sweeps && coordinates.Count == Sweeps && observations > 0 && result.Frames.All(f =>
+        var coordinates = result.Frames.Select(f => f.InteriorCoordinate).ToArray();
+        Need(result.Frames.Count == Sweeps && observations > 0 && result.Frames.All(f =>
             !f.ResidualGuardUsed && double.IsFinite(f.EnergyUpper) && f.EnergyUpper <= 0 &&
             f.MaxPressurePa <= a.PressureLimitPa && f.MaxFlowQ <= a.FlowLimitQ), "working guard witness");
         Need(seed.SequenceEqual(a.Pressure) && a.InitialFlow.SequenceEqual(RawFlow(a.Ports, seed)), "caller state changed");

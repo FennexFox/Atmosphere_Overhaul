@@ -196,8 +196,8 @@ internal static class InteriorChecks
             if(i==2) a.Pressure[10]+=.003f;
             if(i==3) a.Rhs[10]+=.001f;
             epoch.Observe(a,t);
-            var fresh=new GuardedPortBlock.InteriorCache(boundary:true).Run(a,epoch,epoch.Current,t,1,null);
-            var result=cache.Run(a,epoch,epoch.Current,t,1,null);
+            var fresh=new GuardedPortBlock.InteriorCache(boundary:true).Run(a,epoch,epoch.Current,t,1);
+            var result=cache.Run(a,epoch,epoch.Current,t,1);
             Need(fresh.InitialResidual.SequenceEqual(result.InitialResidual) &&
                 fresh.FinalResidual.SequenceEqual(result.FinalResidual) &&
                 fresh.Pressure.SequenceEqual(result.Pressure) && fresh.Flow.SequenceEqual(result.Flow),

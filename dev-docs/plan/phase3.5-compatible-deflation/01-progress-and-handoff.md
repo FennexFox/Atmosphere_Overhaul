@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0226 recurring cost decision**
+**2026-12-14 · Phase B open · B10-0227 warm cost and observer boundary**
 
 ## Current decision
 
-**Which recurring affine cost can be removed without weakening checks?**
+**Can we measure recurring service without the regression observer?**
+[320](phase-b-dynamic-topology/320-b10-window-cost.md) kept lease
+checks and removed duplicate history and six Choke pressure copies.
+Allocation fell by 1.50 MB on 250². No consistent time gain.
 [319](phase-b-dynamic-topology/319-b10-producer-boundary.md)
 attributes 15.52–19.50 ms to work outside six inner spans.
 Cursor-only persistence did not preserve future plant offers. Keep
@@ -63,12 +66,13 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse the 311 source-linked MapMic trial and 315 warm pairs.
-   Measure the recurring cost across affine construction, validation
-   and return. Exclude harness checks from timing. Test a reduction
-   only on an identified redundant operation with exact numerical,
-   rejection and ownership parity. Stop on divergence or no gain.
-   Avoid new launches for a small isolated saving.
+3. Trace the settled map path through worker publication and the
+   existing timing observer. Identify any regression-only work left
+   inside measured intervals. Reuse existing unobserved paths first.
+   Separate comparison work from actual safety checks. Require the
+   same solver, clock, commands and accepted transport. Stop if the
+   paths differ materially or an existing measurement suffices.
+   No launch for 320 alone.
 
 ## Gate snapshot
 

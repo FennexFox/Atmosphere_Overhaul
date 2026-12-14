@@ -136,7 +136,7 @@ namespace AtmosphereOverhaul.Simulation
             return changed;
         }
 
-        private float UpdateChoke(float[] p, float[] rhs, float[] beta, float h, float dt, float toPascals, float k)
+        private float UpdateChoke(ReadOnlySpan<float> p, float[] rhs, float[] beta, float h, float dt, float toPascals, float k)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.ChokeUpdate))
             {

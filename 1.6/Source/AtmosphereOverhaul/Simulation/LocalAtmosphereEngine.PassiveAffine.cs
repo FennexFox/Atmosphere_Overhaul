@@ -277,7 +277,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 beginEpoch?.Invoke();
                 effectiveRhs=AdvancePreparedAffineRows(rows,beta,rhs,effectiveRhs,h,dt,toSolver,k,beforeChoke,null,
-                    p=>{ support(); return sourceRhs==null?rhs:sourceRhs(p); },snapshot,beforeCopy);
+                    sourceRhs,snapshot,beforeCopy,support);
                 endEpoch?.Invoke();
 #if AO_B10_GMRES
                 // Actual sweep one follows the first GMRES correction.

@@ -609,7 +609,7 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         var current=WindowInput(a,total,true,evaluate);
                         if(captureWindows)captured=Detach(current);
-                        solved=coupled.Run(current,epoch,lease,t,length,null,capture:captureWindows,timing:timing);
+                        solved=coupled.Run(current,epoch,lease,t,length,capture:captureWindows,timing:timing);
                         result.FactorBuilds=immediateFactorBuilds=coupled.Builds;
                         result.MicSteps+=coupled.LastSteps;
                         result.MicCapped+=coupled.LastCapped;
@@ -641,7 +641,7 @@ namespace AtmosphereOverhaul.Simulation
                     if(direct)
                     {
                         var current=WindowInput(a,total,true,evaluate);
-                        solved=interior.Run(current,epoch,lease,t,length,null,true,done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
+                        solved=interior.Run(current,epoch,lease,t,length,true,done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
                         if(solved.Frames.Count>length)
                         {
                             Need(done==0 && entry!=GuardedPortBlock.SeedPolicy.WorkingOnly,"unexpected direct entry");

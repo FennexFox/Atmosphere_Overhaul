@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -42,9 +41,9 @@ internal static partial class GuardedPortBlock
     }
 
     internal static Result SolveInteriorWindow(Input a, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
-        DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates = null,
+        DynamicOperatorEpoch.Topology topology, int sweeps,
         InteriorCache cache = null)
-        => (cache ?? new InteriorCache()).Run(a,epoch,lease,topology,sweeps,coordinates);
+        => (cache ?? new InteriorCache()).Run(a,epoch,lease,topology,sweeps);
 
     private sealed record Trial(float[] Pressure, double[] Flow, object[] Frames, object Work);
     private static Trial FrozenInterior(Input a, double terminalQ, DynamicOperatorEpoch.Topology topology, int seed)
@@ -54,7 +53,7 @@ internal static partial class GuardedPortBlock
         var frames = result.Frames.Select((f,i) => (object)new {
             sweep = seed == 0 ? i+1 : i, maxPa = f.MaxPressurePa,
             maxQ = f.MaxFlowQ, residualGuard = system.Skew,
-            coordinate = system.CoordinateSweeps[i],
+            coordinate = f.InteriorCoordinate,
             energyUpper = system.Skew ? (double?)null : f.EnergyUpper,
             residualAfter = system.Skew ? f.BlockResidualAfter : (double?)null,
             residualLimit = system.Skew ? f.BlockResidualLimit : (double?)null

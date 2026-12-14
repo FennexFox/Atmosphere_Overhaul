@@ -8,6 +8,8 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 SIM = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul/Simulation"
 HISTORICAL_SOURCES = {
+    # Caller of the historical cache signature with a separate coordinate list.
+    "DynamicGuardedSolve": "2e0ef71b1fed1070559b42ba74c1c0cbfa00883f",
     "GuardedPortBlock.Interior": "8ef83f6798b54aa395384dbe38e2cc689be7062d",
     "InteriorFactor": "677f524cc4417387ef8a841b332b6ea128d278ae",
 }

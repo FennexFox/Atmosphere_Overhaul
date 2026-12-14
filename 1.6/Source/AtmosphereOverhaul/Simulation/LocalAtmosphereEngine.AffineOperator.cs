@@ -37,16 +37,18 @@ namespace AtmosphereOverhaul.Simulation
         private float[] AdvancePreparedAffineRows(DynamicGuardedSolve.ScopedUpdate rows,
             float[] beta,float[] rhs,float[] effectiveRhs,float h,float dt,float toSolver,float k,
             Action beforeChoke,Action<float[],int> projectionChoke,Func<float[],float[]> afterChoke,
-            DynamicGuardedSolve.Update detached=null,Action<DynamicGuardedSolve.Update,float[]> beforeCopy=null)
+            DynamicGuardedSolve.Update detached=null,Action<DynamicGuardedSolve.Update,float[]> beforeCopy=null,
+            Action requireSupport=null)
         {
             PreparationNeed(SameAffineRow(rows.X,FaceOpenX)&&SameAffineRow(rows.Z,FaceOpenZ)
                 &&SameAffineRow(rows.Beta,beta)&&SameAffineRow(rows.Rhs,effectiveRhs),"live/scratch epoch mismatch");
             DynamicRequireUpdateState(beta,chokeCandidateStamp);
             beforeChoke?.Invoke();
-            // The choke and source callbacks still get their own mutable pressure.
-            var updatePressure=rows.Pressure.ToArray();
+            // Only callbacks accepting a mutable array need an isolated pressure copy.
+            var updatePressure=projectionChoke!=null || afterChoke!=null ? rows.Pressure.ToArray() : null;
             if(projectionChoke!=null) projectionChoke(updatePressure,rows.CompletedSweeps);
-            else DynamicApplyChoke(updatePressure,beta,rhs,h,dt,toSolver,k,_=>{});
+            else DynamicApplyChoke(rows.Pressure,beta,rhs,h,dt,toSolver,k,_=>{});
+            requireSupport?.Invoke();
             var nextRhs=afterChoke==null?rhs:afterChoke(updatePressure);
             PreparationNeed(nextRhs!=null && nextRhs.Length==Size,"invalid updated affine RHS");
             beforeCopy?.Invoke(detached,nextRhs);

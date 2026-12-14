@@ -101,7 +101,8 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertEqual(pos, sorted(pos))
         update = bridge.split('private float[] AdvancePreparedAffineEpoch(', 1)[1].split('private double[] RequirePreparedAffineTerminal(', 1)[0]
         ordered = ('live/scratch epoch mismatch', 'DynamicRequireUpdateState(', 'beforeChoke?.Invoke()',
-                   'rows.Pressure.ToArray()', 'DynamicApplyChoke(', 'afterChoke(updatePressure)', 'beforeCopy?.Invoke(',
+                   'projectionChoke!=null || afterChoke!=null ? rows.Pressure.ToArray() : null',
+                   'DynamicApplyChoke(rows.Pressure,', 'requireSupport?.Invoke()', 'afterChoke(updatePressure)', 'beforeCopy?.Invoke(',
                    'updated affine row shape', 'FaceOpenX.AsSpan().CopyTo(rows.X)', 'nextRhs.AsSpan().CopyTo(rows.Rhs)')
         pos = [update.index(token) for token in ordered]
         self.assertEqual(pos, sorted(pos))
@@ -134,7 +135,7 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         self.assertIn('bounded && !captureWindows && beforeCopy==null', passive)
         self.assertIn('detached=u=>Advance(u.Rows,u)', passive)
         self.assertIn('scoped=rows=>Advance(rows,null)', passive)
-        self.assertIn('support(); return sourceRhs==null?rhs:sourceRhs(p);', passive)
+        self.assertIn('sourceRhs,snapshot,beforeCopy,support);', passive)
         entry = core.split('internal static Result RunPassiveCandidate(', 1)[1].split('internal static Result Run(', 1)[0]
         self.assertIn('requirePassive:true', entry)
         run = core.split('internal static Result Run(', 1)[1]

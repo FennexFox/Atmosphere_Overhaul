@@ -42,13 +42,14 @@ namespace AtmosphereOverhaul.Simulation
         private int LastSolveSweeps;
         private float[] ObstacleMask=new float[25],FaceOpenX=new float[25],FaceOpenZ=new float[25];
         private int chokeCandidateStamp=1, chokeChecks, chokeCalls;
+        private float chokePressure;
         // Test doubles for the existing live choke implementation only. The
         // source-linked bridge performs the real comparison and copy ordering.
         private void DynamicCheckChoke(float[] beta) { chokeChecks++; }
         private bool DynamicRequireUpdateState(float[] beta,int stamp) { DynamicCheckChoke(beta); return false; }
-        private float DynamicApplyChoke(float[] p,float[] beta,float[] rhs,float h,float dt,float toSolver,float k,Action<float> observe)
+        private float DynamicApplyChoke(ReadOnlySpan<float> p,float[] beta,float[] rhs,float h,float dt,float toSolver,float k,Action<float> observe)
         {
-            chokeCalls++; FaceOpenX[6]=2; FaceOpenZ[6]=3; beta[6]=4; rhs[6]=5; observe(1); return 1;
+            chokePressure=p[6]; chokeCalls++; FaceOpenX[6]=2; FaceOpenZ[6]=3; beta[6]=4; rhs[6]=5; observe(1); return 1;
         }
         private bool ductLastWasCoarse, corruptRecord;
         private static bool GuardedSame<T>(T[] a,T[] b) => DynamicStateCheckpoint.Equal(a,b);
@@ -578,6 +579,15 @@ namespace AtmosphereOverhaul.Simulation
             a.Rhs=rhs;u=new DynamicGuardedSolve.Update(a,12,false);
             Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,null,p=>{throw new InvalidOperationException("source failure");},null),"source failure");
             Check(chokeCalls==2 && u.X[6]==6 && u.Rhs[6]==7 && rhs[6]==5,"fault before epoch copy; outer rollback required");
+            Pressure.Read[6]=.75f;
+            u=new DynamicGuardedSolve.Update(a,16,false);
+            Pressure.Read[6]=1;
+            FaceOpenX[6]=u.X[6]=9;
+            Reject(()=>AdvancePreparedAffineRows(u.Rows,beta,rhs,rhs,1,1,1,1,null,null,null,
+                requireSupport:()=>{Check(chokeCalls==3 && FaceOpenX[6]==2 && u.X[6]==9,"support order");
+                    throw new InvalidOperationException("support changed");}),"support changed");
+            Check(chokePressure==.75f && u.Rows.Pressure[6]==.75f && Pressure.Read[6]==1,"wrong choke pressure");
+            Check(u.X[6]==9 && rhs[6]==5,"support failure published rows");
             var checkpoint=new DynamicStateCheckpoint();checkpoint.ArraySlot(()=>Pressure.Read);
             var result=new AffineDynamicSolve.Result {Generation=serial,Solve=new DynamicGuardedSolve.Result {Final=a},FullFlow=new[]{2d,-2d}};
             result.Generation++;Reject(()=>RequirePreparedAffineTerminal(n,result,serial,checkpoint,beta,rhs),"terminal represented state");

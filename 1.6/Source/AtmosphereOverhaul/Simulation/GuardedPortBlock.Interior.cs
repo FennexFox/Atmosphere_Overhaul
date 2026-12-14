@@ -125,7 +125,6 @@ namespace AtmosphereOverhaul.Simulation
                         Need(input.Pressure[c] == 0, "nonzero fixed cell");
                 }
                 a = input;
-                CoordinateSweeps.Clear();
             }
 
             private double ResidualAt(int c, float[] p)
@@ -139,7 +138,6 @@ namespace AtmosphereOverhaul.Simulation
             // For the symmetric local block B <= 2D, rounding a true minimizer
             // by e costs at most e'De. Compare this with the predicted gain
             // r'd/2. This chooses a stencil, never certifies the accepted energy.
-            internal readonly List<bool> CoordinateSweeps = new List<bool>();
             private readonly double[] gradient, diagonal;
 
             private bool CoordinateRegime(float[] p)
@@ -202,7 +200,6 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
                 frame.InteriorCoordinate = coordinate;
 #endif
-                CoordinateSweeps.Add(coordinate);
                 if (coordinate) { Coordinate(p,frame); return; }
                 for (int j = 0; j < ports.Length; j++) p[ports[j]] = (float)(p[ports[j]] + portRhs[j]);
                 for (int i = 0; i < grid.Length; i++) p[grid[i]] = (float)(p[grid[i]] + gridRhs[i]);
@@ -236,7 +233,7 @@ namespace AtmosphereOverhaul.Simulation
 #endif
 
             internal Result Run(Input input, DynamicOperatorEpoch epoch, DynamicOperatorEpoch.Lease lease,
-                DynamicOperatorEpoch.Topology topology, int sweeps, List<bool> coordinates, bool direct = false,
+                DynamicOperatorEpoch.Topology topology, int sweeps, bool direct = false,
                 SeedPolicy entry = SeedPolicy.WorkingOnly, bool capture = false, Action<int,long> timing = null)
             {
                 long setup = TimingStamp(timing);
@@ -302,7 +299,6 @@ namespace AtmosphereOverhaul.Simulation
                 LastCapped = Capped-capped;
                 LastReuses = direct ? 0 : Reuses-reuses;
                 epoch.RequireCurrent(lease,input,topology);
-                if (coordinates != null) coordinates.AddRange(system.CoordinateSweeps);
                 return result;
             }
         }

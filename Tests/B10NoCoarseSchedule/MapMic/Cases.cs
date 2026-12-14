@@ -246,13 +246,12 @@ namespace AtmosphereOverhaul.Simulation
                 if (nativeChoke)
                 {
                     float previousFace = FaceOpenX[halo], previousBeta = compBeta[halo], previousRhs = compRhs[halo + 1];
-                    AdvancePreparedAffineRows(u, compBeta, compRhs, compRhs, h, dt, toSolver, chokeScale, null, null, p =>
+                    AdvancePreparedAffineRows(u, compBeta, compRhs, compRhs, h, dt, toSolver, chokeScale, null, null, null, requireSupport: () =>
                     {
                         var atmospheric = PreparedAtmosphericBasis(chokeBaseX, chokeBaseZ, basis);
                         var current = BuildPreparedPassiveGroups(basis, atmospheric);
                         Check(atmospheric.Length == 0 && current.Length == 1 && current[0].SequenceEqual(room),
                             "separate roof opening altered prepared support");
-                        return compRhs;
                     });
                     Check(FaceOpenX[halo] > previousFace && compBeta[halo] > previousBeta && compRhs[halo + 1] != previousRhs,
                         "native face, sky and RHS epoch did not change");
