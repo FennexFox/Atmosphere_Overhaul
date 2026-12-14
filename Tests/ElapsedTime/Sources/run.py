@@ -1,5 +1,10 @@
 """Compile selected source accounting paths in a detached fixture."""
+import argparse
+import base64
+import os
 from pathlib import Path
+import xml.etree.ElementTree as ET
+import zlib
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -20,6 +25,9 @@ def block(text, signature):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--paused-branch", type=Path, help="Replay a pinned v5 AOS5 checkpoint .rws")
+    args = parser.parse_args()
     component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
     engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
     api = (AO / "RimWorld/AtmosphereInterface.cs").read_text(encoding="utf-8-sig")
@@ -45,6 +53,10 @@ def main():
                 "internal void EnqueueVelocityExternalDelta("):
         parts.append(block(component, sig))
     parts.append("} partial class Engine {")
+    partial = (AO / "RimWorld/AtmosphereMapComponent.PartialCheckpoint.cs").read_text(encoding="utf-8-sig")
+    parts.append(partial[partial.index("        internal float PausedOxygenResidual"):partial.index("\n    }\n}", partial.index("internal float PausedOxygenResidual"))])
+    for signature in ("public void AddOxygenPercent(", "private static byte QuantizeOxygen(", "private static byte ClampOxygenPercent("):
+        parts.append(block(engine, signature))
     for field in ("Temperature", "Moisture", "Divergence"):
         parts.append(block(engine, f"public void Apply{field}Deltas(float[] deltas, float scale)"))
     parts.append("}")
@@ -84,7 +96,19 @@ def main():
             encoding="utf-8")
         for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
-        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
+        env = os.environ.copy()
+        env.pop("AO_SOURCES_PAUSED_BRANCH", None)
+        if args.paused_branch:
+            owner, = ET.parse(args.paused_branch).findall(".//aoDuctInterval/..")
+            interval = base64.b64decode(owner.findtext("aoDuctInterval"), validate=True)
+            decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+            oxygen = decoder.decompress(base64.b64decode(owner.findtext("engineOxygenPercentDeflate")), 62501)
+            if len(oxygen) != 62500 or not decoder.eof or decoder.unused_data or not 40 < len(interval) <= 750113:
+                raise ValueError("Unexpected checkpoint size or oxygen data")
+            (folder / "oxygen.bin").write_bytes(oxygen)
+            (folder / "interval.bin").write_bytes(interval)
+            env["AO_SOURCES_PAUSED_BRANCH"] = str(folder)
+        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True, env=env)
 
 
 if __name__ == "__main__":

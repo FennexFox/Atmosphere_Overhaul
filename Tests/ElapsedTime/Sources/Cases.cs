@@ -185,6 +185,8 @@ partial class Engine
         water = new float[Size];
         VelocityX = new Field(Size);
         VelocityZ = new Field(Size);
+        Oxygen = new ByteField { Read = new byte[Size] };
+        Array.Fill(Oxygen.Read,(byte)21);
     }
 
     public int Size => Width * Height;
@@ -209,7 +211,14 @@ partial class Engine
     public Field VelocityZ { get; }
     public Field Pressure => null;
     public float[] GroundTemperature => null;
-    public void AddOxygenPercent(int i, float v) => throw new NotSupportedException();
+    public class ByteField { public byte[] Read; }
+    public ByteField Oxygen { get; }
+    private float[] oxygenResidual, oxygenResidualWrite;
+    static class Mathf
+    {
+        public static int RoundToInt(float v) => (int)Math.Round(v,MidpointRounding.ToEven);
+        public static float Clamp(float v,float lo,float hi) => Math.Clamp(v,lo,hi);
+    }
     public LocalAtmosphereSample SampleSnapshot(int i) =>
         new LocalAtmosphereSample { VelocityX = VelocityX.Read[i], VelocityZ = VelocityZ.Read[i] };
 }

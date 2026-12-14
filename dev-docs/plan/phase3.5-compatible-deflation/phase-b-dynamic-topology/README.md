@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can the first resumed drain retain committed oxygen? | [318](318-b10-oxygen-residual.md) | 2,054 live and 14 scratch edge entries restored. Verified active temperature through rebuild. Later producer clocks open. |
 | Can a live v5 worker pause with inputs and debt? | [317](317-b10-branch-partial-pause.md) | Launch 900, pause 901, resumed 906 with six ticks. Ambient queues and survivors retained. Oxygen residual count fell 2,107 to zero. |
 | Can paused v5 inputs coexist with original-cell debt? | [316](316-b10-stopped-partial.md) | Detached stopped branch, five source ticks, reordered receivers. Full interval refused. |
 | Can the exterior pass use packed arithmetic? | [315](315-b10-packed-exterior.md) | Bitwise red-black checks and 47 matched inputs. Small paired solver saving. |

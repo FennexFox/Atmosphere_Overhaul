@@ -10,7 +10,18 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class LocalAtmosphereEngine
     {
-        internal float PausedOxygenResidual(int cell) => oxygenResidual?[cell] ?? 0f;
+        internal float PausedOxygenResidual(int cell, bool scratch=false) =>
+            (scratch ? oxygenResidualWrite : oxygenResidual)?[cell] ?? 0f;
+
+        internal bool PausedOxygenShape() => Oxygen?.Read?.Length==Size &&
+            ((oxygenResidual==null && oxygenResidualWrite==null) ||
+             (oxygenResidual?.Length==Size && oxygenResidualWrite?.Length==Size && oxygenResidual!=oxygenResidualWrite));
+
+        internal void InstallPausedOxygen(float[] live,float[] scratch)
+        {
+            oxygenResidual=live;
+            oxygenResidualWrite=scratch;
+        }
     }
 }
 
@@ -27,6 +38,59 @@ namespace AtmosphereOverhaul.RimWorld
         private int trialSource, inputStage;
         private string[] incomingReceipt;
         private int residualCells;
+        private byte[] restoredOxygenHash;
+        private bool hadStaleSeed, hadLegacySeed;
+        private int restoredAirCells;
+
+        // Early field access can arm new-map seeding before FinalizeInit restores
+        // the saved map. Only a complete isolated checkpoint owns both fields.
+        private bool BindSavedAirFields()
+        {
+            if (intervalSaved==null || !loadedFromSave || checkpointRead!=1 || !BranchGasCheckpoint) return false;
+            B07bNeed(intervalSaved.Length<1100000,"interval length");
+            byte[] bytes=Convert.FromBase64String(intervalSaved);
+            if (bytes.Length<4 || BitConverter.ToInt32(bytes,0)!=ResidualMagic) return false;
+            B07bNeed(bytes.Length>=80 && bytes.Length<=750113 && !vacuumSeedPending &&
+                savedTemperatureBytes?.Length==engine.Size*2 && savedOxygenBytes?.Length==engine.Size &&
+                SHA256.HashData(bytes.AsSpan(0,bytes.Length-32)).AsSpan().SequenceEqual(bytes.AsSpan(bytes.Length-32)),
+                "incomplete paused air fields");
+            int length=BitConverter.ToInt32(bytes,4);
+            restoredOxygenHash=SHA256.HashData(savedOxygenBytes);
+            B07bNeed(length>=4 && length<=bytes.Length-80 &&
+                bytes.AsSpan(8+length,32).SequenceEqual(restoredOxygenHash), "saved oxygen bytes changed");
+            hadStaleSeed=staleAirSeedPending;
+            hadLegacySeed=legacyLoadSeedPending;
+            staleAirSeedPending=false;
+            legacyLoadSeedPending=false;
+            return true;
+        }
+
+        private void CheckSavedAirFields(float[] temperature)
+        {
+            B07bNeed(restoredOxygenHash.SequenceEqual(SHA256.HashData(engine.Oxygen.Read)),
+                "oxygen changed during map rebuild");
+            for (int i=0;i<engine.Size;i++)
+            {
+                if (engine.ObstacleMask[i]<=0f) continue;
+                B07bNeed(Bits(temperature[i])==Bits(engine.Temperature.Read[i]),"active temperature changed during map rebuild");
+                restoredAirCells++;
+            }
+        }
+
+        private string DescribeIntervalRefusal(byte[] bytes)
+        {
+            if (bytes.Length<80 || BitConverter.ToInt32(bytes,0)!=ResidualMagic) return "interval input";
+            int length=BitConverter.ToInt32(bytes,4);
+            if (length<28+PartialMaskByteCount || length>bytes.Length-80) return "interval length";
+            string actual=Convert.ToHexString(SHA256.HashData(engine.Oxygen.Read));
+            string expected=Convert.ToHexString(bytes.AsSpan(8+length,32));
+            if (!engine.PausedOxygenShape()) return "oxygen shape";
+            int mask=Enumerable.Range(0,PartialMaskByteCount).FirstOrDefault(i=>bytes[36+i]!=PartialMaskBits(8*i),-1);
+            int live=Enumerable.Range(0,engine.Size).Count(i=>Bits(engine.PausedOxygenResidual(i))!=0);
+            int border=Enumerable.Range(0,engine.Size).Count(i=>OxygenBorder(i) && Bits(engine.PausedOxygenResidual(i,true))!=0);
+            return $"oxygen expected={expected} live={actual} residuals={live}/{border} maskByte={mask} "+
+                $"inputs={PartialRefusal(checkpointTick) ?? "clear"} points={pendingPointVolumes.Count}";
+        }
         private float[] savedOxygenQueue, expectedResidual;
         private byte[] expectedPercent;
         private KeyValuePair<int,float>[] pointInputs;
@@ -94,12 +158,15 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     B07bNeed(intervalSaved.Length<1100000, "interval size");
                     var bytes=Convert.FromBase64String(intervalSaved);
-                    B07bNeed(RestorePartialWindow(bytes,checkpointTick,branch) && !RestorePartialWindow(bytes,checkpointTick,branch),
-                        "interval restore rejected or applied twice");
+                    if (bytes.Length>=4 && BitConverter.ToInt32(bytes,0)==ResidualMagic)
+                        B07bNeed(restoredOxygenHash!=null && restoredAirCells>0, "missing paused air field owner");
+                    if (!RestorePartialWindow(bytes,checkpointTick,branch))
+                        throw new InvalidOperationException("Interval restore rejected: "+DescribeIntervalRefusal(bytes));
+                    B07bNeed(!RestorePartialWindow(bytes,checkpointTick,branch),"interval applied twice");
                 }
                 else
                 {
-                    var bytes=CapturePartialWindow(checkpointTick,compact:true,allowAmbient:branch);
+                    var bytes=CapturePartialWindow(checkpointTick,compact:true,allowAmbient:branch,withResiduals:branch);
                     if (bytes==null) throw new InvalidOperationException("Unsupported partial input: " + (PartialRefusal(checkpointTick,branch) ?? "compact capacity"));
                     intervalSaved=Convert.ToBase64String(bytes);
                 }
@@ -126,8 +193,9 @@ namespace AtmosphereOverhaul.RimWorld
             // now qualify for compact writing. Always compare the complete bytes.
             var saved=Convert.FromBase64String(intervalSaved);
             int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(saved);
-            bool compact=magic==CompactPartialMagic || magic==OxygenPartialMagic || magic==ReleasePartialMagic;
-            var bytes=CapturePartialWindow(checkpointTick,compact,BranchGasCheckpoint);
+            bool compact=magic==CompactPartialMagic || magic==OxygenPartialMagic ||
+                magic==ReleasePartialMagic || magic==ResidualMagic;
+            var bytes=CapturePartialWindow(checkpointTick,compact,BranchGasCheckpoint,magic==ResidualMagic);
             B07bNeed(bytes!=null && Convert.ToBase64String(bytes)==intervalSaved &&
                 incomingTemperatureDeltas[trialCell]==Heat && incomingMoistureDeltas[trialCell]==Water,
                 "partial window changed");
@@ -238,6 +306,10 @@ namespace AtmosphereOverhaul.RimWorld
             }
             if (incomingReceipt!=null)
             {
+                if (partialRestored && restoredOxygenHash!=null)
+                    PublishDeliveryReceipt(Path.Combine(root,"b10-air-fields.txt"), new[] {
+                        "staleSeed="+hadStaleSeed, "legacySeed="+hadLegacySeed, "activeCells="+restoredAirCells,
+                        "oxygenSha256="+Convert.ToHexString(restoredOxygenHash) });
                 PublishDeliveryReceipt(Path.Combine(root,"b10-oxygen.txt"), new[] {
                     "residualCellsAtCut="+residualCells, "drainCheckedCells="+(partialRestored ? engine.Size : 0) });
                 PublishDeliveryReceipt(Path.Combine(root,"b10-incoming.txt"), incomingReceipt);

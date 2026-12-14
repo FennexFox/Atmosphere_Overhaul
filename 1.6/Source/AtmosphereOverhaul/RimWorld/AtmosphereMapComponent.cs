@@ -323,9 +323,18 @@ namespace AtmosphereOverhaul.RimWorld
                 RefreshRuntimeSettings();
                 EnsureEngine();
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                bool checkpointFields=BindSavedAirFields();
+#endif
                 RestoreEngineSnapshot();
                 InitializeAmbientFieldsIfNeeded();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                float[] restoredTemperature=checkpointFields ? (float[])engine.Temperature.Read.Clone() : null;
+#endif
                 RefreshCachedMapDataUnsafe();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (checkpointFields) CheckSavedAirFields(restoredTemperature);
+#endif
                 temporalPatchManager.RestoreAfterMapReady(engine, settings);
                 engine.PublishSnapshot();
                 SetOverlayDrawersDirty();

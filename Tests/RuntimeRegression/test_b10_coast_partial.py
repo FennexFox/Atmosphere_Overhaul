@@ -1,13 +1,17 @@
 import unittest
 import tempfile
+import base64
+import hashlib
+import zlib
 from types import SimpleNamespace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from audit_b10_coast_checkpoint import (PARTIAL_CELL, residual_cells, verify_incoming_receipt, verify_partial_map_owner,
-                                        verify_partial_timing)
+from audit_b10_coast_checkpoint import (PARTIAL_CELL, verify_air_fields, decode_engine_oxygen_percent, residual_cells,
+                                        residual_continuity, verify_incoming_receipt,
+                                        verify_partial_map_owner, verify_partial_timing)
 from audit_b10_partial import COMPACT_MAGIC, HEADER, decode_interval
-from test_b10_partial import encode_interval
+from test_b10_partial import encode_interval, encode_v5_oxygen_envelope
 
 
 def saved_receipt():
@@ -79,6 +83,39 @@ class CoastPartialTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 residual_cells(root, restored=True)
 
+    def test_aos5_counts_are_required_only_with_capsule_and_legacy_stays_unverified(self):
+        self.assertEqual(residual_continuity(2107, 0, None), "COUNT_MISMATCH")
+        self.assertEqual(residual_continuity(2107, 2107, None), "UNVERIFIED")
+        capsule = {"nonzeroResidualCells": 1}
+        self.assertEqual(residual_continuity(1, 1, capsule), "VERIFIED_BY_AOS5_AND_FULL_SAVE_HASH")
+        with self.assertRaisesRegex(ValueError, "match AOS5"):
+            residual_continuity(1, 0, capsule)
+
+    def test_saved_air_grid_receipt_binds_active_coverage_and_oxygen_after_rebuild(self):
+        source = dict(engineOxygenPercentSha256="A" * 64, activeCells=58967)
+        text = "staleSeed=True\nlegacySeed=False\nactiveCells=58967\noxygenSha256=" + "A" * 64 + "\n"
+        self.assertEqual(verify_air_fields(text, source)["staleSeed"], "True")
+        for bad in (text.replace("58967", "62500"), text.replace("True", "1"), text.replace("AA", "BB")):
+            with self.assertRaises(ValueError):
+                verify_air_fields(bad, source)
+
+    def test_saved_engine_oxygen_raw_deflate_is_bounded_and_hashable(self):
+        raw = bytes(index % 101 for index in range(250 * 250))
+        encoder = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        compressed = encoder.compress(raw) + encoder.flush()
+        component = ET.Element("li")
+        ET.SubElement(component, "engineOxygenPercentDeflate").text = base64.b64encode(compressed).decode("ascii")
+        game_map = ET.Element("li")
+        oxygen = decode_engine_oxygen_percent(game_map, component)
+        self.assertEqual(len(oxygen), 62500)
+        self.assertEqual(hashlib.sha256(oxygen).hexdigest().upper(), hashlib.sha256(raw).hexdigest().upper())
+        for data in (bytes([101]) + raw[1:], raw[:-1]):
+            encoder = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+            payload = encoder.compress(data) + encoder.flush()
+            component.find("engineOxygenPercentDeflate").text = base64.b64encode(payload).decode("ascii")
+            with self.assertRaises(ValueError):
+                decode_engine_oxygen_percent(game_map, component)
+
     def test_incoming_capture_and_restore_receipts_require_exact_counts_and_oxygen_digest(self):
         expected = dict(heatCells=2, moistureCells=2, oxygenCells=2, oxygenSha256="A" * 64)
         text = ("schema=ao.b10.incoming.v1\nheatCells=2\nmoistureCells=2\noxygenCells=2\n"
@@ -98,6 +135,41 @@ class CoastPartialTests(unittest.TestCase):
                 with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, reason):
                     (restore / "b10-incoming.txt").write_text(bad, encoding="utf-8")
                     verify_incoming_receipt(restore, expected)
+
+    def test_map_owner_audits_aos5_oxygen_grid_hash_and_rejects_mismatch(self):
+        oxygen = bytes(index % 101 for index in range(250 * 250))
+        interval, saved, _, _ = encode_v5_oxygen_envelope([(11, 0x3e800000)], oxygen=oxygen)
+        xml = ET.Element("savegame")
+        component = ET.SubElement(xml, "li")
+        ET.SubElement(component, "aoDuctInterval").text = interval
+        ET.SubElement(component, "aoDuctDelivery").text = "1:0:250:250:0"
+        registry = ET.SubElement(component, "atmosphereContinuousSources")
+        source = ET.SubElement(registry, "li")
+        for name, value in (("id", "3"), ("cellIndex", str(PARTIAL_CELL)), ("sourceKey", "b10-partial"),
+                            ("lastAppliedTick", "901"), ("owner", "Thing_AO_FloorVentGrille77"),
+                            ("temperaturePerTick", "0.03125"), ("moisturePerTick", "0.015625")):
+            ET.SubElement(source, name).text = value
+        game_map = ET.Element("li")
+        things = ET.SubElement(game_map, "things")
+        thing = ET.SubElement(things, "thing")
+        for name, value in (("id", "AO_FloorVentGrille77"), ("def", "AO_FloorVentGrille"),
+                            ("map", "0"), ("pos", "(73, 0, 9)")):
+            ET.SubElement(thing, name).text = value
+        encoder = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        compressed = encoder.compress(oxygen) + encoder.flush()
+        ET.SubElement(component, "engineOxygenPercentDeflate").text = base64.b64encode(compressed).decode("ascii")
+        history = SimpleNamespace(grilles=((77, PARTIAL_CELL, PARTIAL_CELL, 0, 0),))
+        parsed = verify_partial_map_owner(xml, game_map, component, history, saved, "1:0:250:250:0")
+        capsule = parsed["oxygenCapsule"]
+        self.assertEqual(parsed["engineOxygenPercentSha256"], capsule["oxygenGridSha256"])
+
+        bad = bytearray(oxygen)
+        bad[0] = (bad[0] + 1) % 101
+        encoder = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        compressed = encoder.compress(bytes(bad)) + encoder.flush()
+        component.find("engineOxygenPercentDeflate").text = base64.b64encode(compressed).decode("ascii")
+        with self.assertRaisesRegex(ValueError, "matches saved engine oxygen"):
+            verify_partial_map_owner(xml, game_map, component, history, saved, "1:0:250:250:0")
 
 
 if __name__ == "__main__":

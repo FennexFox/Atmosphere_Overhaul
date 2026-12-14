@@ -1,10 +1,13 @@
 """Audit a stopped BIndependent coast checkpoint and its first ordinary resumed step."""
 
 import argparse
+import base64
+import hashlib
 import json
 import math
 import re
 from pathlib import Path
+import zlib
 from uuid import UUID
 from xml.etree import ElementTree as ET
 
@@ -15,7 +18,7 @@ from audit_b10_history import decode_history, history_sidecar, map_component, sa
 from audit_b10_resume import PORT_SCHEMA, SIBLING_BYTES, SMOKE_BYTE, exact_fields, verify_command, verify_launch, verify_receipt
 from audit_b10_resume_smoke import grid_data
 from audit_b10_partial import (COMPACT_MAGIC, HEAT, MOISTURE, OXYGEN_COMPACT_MAGIC,
-                               SOURCE_KEY, STEAM_POINT_COMPACT_MAGIC,
+                               OXYGEN_ENVELOPE_MAGIC, SOURCE_KEY, STEAM_POINT_COMPACT_MAGIC,
                                decode_interval, receipt as partial_receipt, verify_restore_receipt,
                                verify_saved_source)
 from inspect_b10_coast import CYCLES, inspect as inspect_coast
@@ -311,11 +314,38 @@ def verify_partial_map_owner(xml, game_map, component, history, saved, delivery_
          and len(component.findall("aoDuctDelivery")) == 1,
          "coast partial interval shares the checkpoint owner with the delivery ledger")
     source = decode_interval(interval_tags[0].text, saved, cell=PARTIAL_CELL, v5=True)
-    need(base64_magic(interval_tags[0].text) in {COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC, STEAM_POINT_COMPACT_MAGIC}
+    need(base64_magic(interval_tags[0].text) in {COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC,
+                                                 STEAM_POINT_COMPACT_MAGIC, OXYGEN_ENVELOPE_MAGIC}
          and source["sourceKey"] == SOURCE_KEY and source["lastAppliedTick"] == 901,
          "coast partial payload is a supported compact R07 source at tick 901")
+    capsule = source.get("oxygenCapsule")
+    if capsule is not None:
+        oxygen = decode_engine_oxygen_percent(game_map, component)
+        need(hashlib.sha256(oxygen).hexdigest().upper() == capsule["oxygenGridSha256"],
+             "oxygen residual envelope matches saved engine oxygen byte grid")
+        source["engineOxygenPercentSha256"] = capsule["oxygenGridSha256"]
     verify_saved_source(game_map, component, saved, cell=PARTIAL_CELL)
     return source
+
+
+def decode_engine_oxygen_percent(game_map, component):
+    grids = [node for parent in (game_map, component)
+             for tag in ("engineOxygenPercent", "engineOxygenPercentDeflate") for node in parent.findall(tag)]
+    need(len(grids) == 1 and grids[0] is component.find("engineOxygenPercentDeflate") and len(grids[0]) == 0,
+         "one stored engine oxygen percent deflate field")
+    text = "".join((grids[0].text or "").split())
+    maximum_compressed = 250 * 250 + 1024
+    need(0 < len(text) <= 4 * ((maximum_compressed + 2) // 3),
+         "bounded engine oxygen deflate Base64 length")
+    compressed = base64.b64decode(text, validate=True)
+    need(base64.b64encode(compressed).decode("ascii") == text,
+         "canonical engine oxygen deflate Base64")
+    decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+    oxygen = decoder.decompress(compressed, 250 * 250 + 1)
+    need(len(oxygen) == 250 * 250 and decoder.eof and not decoder.unconsumed_tail and not decoder.unused_data
+         and all(value <= 100 for value in oxygen),
+         "engine oxygen deflate expands to 62500 byte percentages in range 0..100")
+    return oxygen
 
 
 def verify_incoming_receipt(root, incoming):
@@ -335,14 +365,33 @@ def verify_incoming_receipt(root, incoming):
                 oxygenSha256=actual["oxygenSha256"])
 
 
-def residual_cells(root, *, restored=False):
+def residual_cells(root, *, restored=False, expected=None):
     fields = exact_fields(read(root / "b10-oxygen.txt"), {"residualCellsAtCut", "drainCheckedCells"},
                           "oxygen residual observation")
     count = fields["residualCellsAtCut"]
     need(re.fullmatch(r"0|[1-9][0-9]{0,4}", count) and int(count) <= 62500
          and fields["drainCheckedCells"] == ("62500" if restored else "0"),
          "oxygen residual count and drain coverage")
+    if expected is not None:
+        need(int(count) == expected, "oxygen residual count matches AOS5 committed residual values")
     return int(count)
+
+
+def residual_continuity(capture_count, restore_count, capsule):
+    if capsule is None:
+        return "COUNT_MISMATCH" if capture_count != restore_count else "UNVERIFIED"
+    need(capture_count == restore_count == capsule["nonzeroResidualCells"],
+         "capture and restore residual counts match AOS5 committed residual values")
+    return "VERIFIED_BY_AOS5_AND_FULL_SAVE_HASH"
+
+
+def verify_air_fields(text, source):
+    fields = exact_fields(text, {"staleSeed", "legacySeed", "activeCells", "oxygenSha256"}, "loaded air fields")
+    need(fields["oxygenSha256"] == source["engineOxygenPercentSha256"]
+         and fields["activeCells"] == str(source["activeCells"])
+         and all(fields[key] in ("True", "False") for key in ("staleSeed", "legacySeed")),
+         "air field ownership, active temperature coverage and oxygen grid")
+    return fields
 
 
 def verify_partial_checkpoint(capture, history, saved, delivery_ledger, *, restore=None, resumed=None):
@@ -352,16 +401,20 @@ def verify_partial_checkpoint(capture, history, saved, delivery_ledger, *, resto
     xml, game_map, component = map_component(capture / CHECKPOINT_SAVE, history_sidecar(capture)[1])
     source = verify_partial_map_owner(xml, game_map, component, history, saved, delivery_ledger)
     incoming = verify_incoming_receipt(capture, source["incoming"])
-    residuals = {"captureCells": residual_cells(capture)}
+    capsule = source.get("oxygenCapsule")
+    expected_residual_count = None if capsule is None else capsule["nonzeroResidualCells"]
+    residuals = {"captureCells": residual_cells(capture, expected=expected_residual_count),
+                 "capsulePresent": capsule is not None}
     if restore is not None:
         restored = partial_receipt(read(restore / "b10-partial.txt"), restored=True, cell=PARTIAL_CELL)
         need(restored["launch"] == 906 and resumed is not None,
              "coast partial restore begins at the first launch after the paused cut")
+        if capsule is not None:
+            residuals["rebuild"] = verify_air_fields(read(restore / "b10-air-fields.txt"), source)
         observed = verify_restore_receipt(saved, restored, resumed)
         restored_incoming = verify_incoming_receipt(restore, source["incoming"])
-        residuals["restoreCells"] = residual_cells(restore, restored=True)
-        residuals["continuity"] = ("COUNT_MISMATCH" if residuals["captureCells"] != residuals["restoreCells"]
-                                   else "UNVERIFIED")
+        residuals["restoreCells"] = residual_cells(restore, restored=True, expected=expected_residual_count)
+        residuals["continuity"] = residual_continuity(residuals["captureCells"], residuals["restoreCells"], capsule)
         return dict(capture=saved, scribe=source, incoming=incoming, residuals=residuals,
                     restoredIncoming=restored_incoming, resumed=observed)
     return dict(capture=saved, scribe=source, incoming=incoming, residuals=residuals)

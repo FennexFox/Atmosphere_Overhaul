@@ -20,6 +20,7 @@ MAGIC = 0x31534F41
 COMPACT_MAGIC = 0x32534F41
 OXYGEN_COMPACT_MAGIC = 0x33534F41
 STEAM_POINT_COMPACT_MAGIC = 0x34534F41
+OXYGEN_ENVELOPE_MAGIC = 0x35534F41
 MAP_SIZE = 250
 CELL = 2346
 SOURCE_KEY = "b10-partial"
@@ -37,7 +38,9 @@ COMPACT_CELL = struct.Struct("<iiII")  # Count and the isolated fixture's single
 COMPACT_INPUT = struct.Struct("<iII")
 COMPACT_OXYGEN_CELL = struct.Struct("<iIII")  # Cell and raw heat/moisture/oxygen float bits.
 COMPACT_POINT_CELL = struct.Struct("<iI")
+RESIDUAL_CELL = struct.Struct("<iI")
 SOURCE = struct.Struct("<10iH")
+MAX_INTERVAL_BYTES = 750113
 
 
 def single(value):
@@ -79,14 +82,19 @@ def decode_interval(text, saved, *, cell=CELL, v5=False):
     dense_offset = HEADER.size + slot_count * CELL_BITS.size
     key_bytes = SOURCE_KEY.encode("utf-8")
     trailer_size = SOURCE.size + len(key_bytes) + 32
-    need(isinstance(text, str) and 0 < len(text) <= 4 * ((dense_offset + trailer_size + 2) // 3),
+    need(isinstance(text, str) and 0 < len(text) <= 4 * ((MAX_INTERVAL_BYTES + 2) // 3),
          "partial interval Base64 size")
     blob = base64.b64decode(text, validate=True)
     need(base64.b64encode(blob).decode("ascii") == text, "canonical partial interval Base64")
+    need(len(blob) <= MAX_INTERVAL_BYTES, "partial interval exceeds the 750113-byte cap")
     need(len(blob) >= HEADER.size + trailer_size, "partial interval Base64 size")
     body, checksum = memoryview(blob)[:-32], blob[-32:]
     need(hashlib.sha256(body).digest() == checksum and hashlib.sha256(blob).hexdigest().upper() == saved["sha256"],
          "partial interval body checksum and receipt byte hash")
+    magic32, = struct.unpack_from("<I", blob)
+    if magic32 == OXYGEN_ENVELOPE_MAGIC:
+        need(v5, "oxygen residual envelope is branch-v5 only")
+        return decode_oxygen_envelope(blob, saved, cell=cell)
     magic, *identity = HEADER.unpack_from(body)
     valid_magics = ({MAGIC, COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC, STEAM_POINT_COMPACT_MAGIC}
                     if v5 else {MAGIC, COMPACT_MAGIC})
@@ -248,8 +256,76 @@ def decode_interval(text, saved, *, cell=CELL, v5=False):
                 sourceKey=SOURCE_KEY, lastAppliedTick=saved["tick"], patchLastAppliedTick=saved["tick"],
                 lastApplicationDeltaTicks=0, temperaturePerTick=HEAT_RATE, moisturePerTick=MOISTURE_RATE,
                 incoming=channel_counts)
+    if v5 and magic != MAGIC:
+        report["activeCells"] = sum(byte.bit_count() for byte in mask)
     if steam_count is not None:
         report.update(steamCount=steam_count, pointCount=point_count)
+    return report
+
+
+def decode_oxygen_envelope(blob, saved, *, cell):
+    need(len(blob) <= MAX_INTERVAL_BYTES and len(blob) >= 8 + 4 + 32 + 4 + 4 + 32,
+         "oxygen residual envelope size")
+    body, checksum = memoryview(blob)[:-32], blob[-32:]
+    need(hashlib.sha256(body).digest() == checksum,
+         "oxygen residual envelope body SHA-256")
+    magic, inner_length = struct.unpack_from("<Ii", body, 0)
+    need(magic == OXYGEN_ENVELOPE_MAGIC and inner_length >= 4
+         and 8 + inner_length + 32 + 4 + 4 <= len(body),
+         "oxygen residual envelope header and inner length")
+    offset = 8
+    inner = bytes(body[offset:offset + inner_length])
+    offset += inner_length
+    oxygen_digest = bytes(body[offset:offset + 32])
+    need(len(oxygen_digest) == 32, "oxygen residual grid digest width")
+    offset += 32
+    committed_count, = struct.unpack_from("<i", body, offset)
+    offset += 4
+    slot_count = MAP_SIZE**2
+    need(0 <= committed_count <= slot_count and offset + committed_count * RESIDUAL_CELL.size + 4 <= len(body),
+         "committed residual count and envelope bounds")
+    previous = -1
+    nonzero_committed = 0
+    for _ in range(committed_count):
+        active_cell, bits = RESIDUAL_CELL.unpack_from(body, offset)
+        offset += RESIDUAL_CELL.size
+        value, = struct.unpack("<f", struct.pack("<I", bits))
+        need(0 <= active_cell < slot_count and active_cell > previous,
+             "committed residual cells must be sorted and unique")
+        previous = active_cell
+        need(bits != 0 and math.isfinite(value) and abs(value) <= .5,
+             "committed residual bits must be finite, nonzero and within 0.5")
+        nonzero_committed += int(value != 0.0)
+    scratch_count, = struct.unpack_from("<i", body, offset)
+    offset += 4
+    need(0 <= scratch_count <= slot_count and offset + scratch_count * RESIDUAL_CELL.size == len(body),
+         "scratch residual count and envelope bounds")
+    previous = -1
+    for _ in range(scratch_count):
+        active_cell, bits = RESIDUAL_CELL.unpack_from(body, offset)
+        offset += RESIDUAL_CELL.size
+        value, = struct.unpack("<f", struct.pack("<I", bits))
+        need(0 <= active_cell < slot_count and active_cell > previous,
+             "scratch residual cells must be sorted and unique")
+        previous = active_cell
+        need(active_cell % MAP_SIZE in (0, MAP_SIZE - 1)
+             or active_cell // MAP_SIZE in (0, MAP_SIZE - 1),
+             "scratch residual entries must be on the map boundary")
+        need(bits != 0 and math.isfinite(value) and abs(value) <= .5,
+             "scratch residual bits must be finite, nonzero and within 0.5")
+
+    need(len(inner) >= 4 and struct.unpack_from("<I", inner, 0)[0]
+         in (COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC, STEAM_POINT_COMPACT_MAGIC),
+         "oxygen residual envelope must contain one sealed compact AOS2/AOS3/AOS4 interval")
+    inner_saved = dict(saved, sha256=hashlib.sha256(inner).hexdigest().upper())
+    inner_text = base64.b64encode(inner).decode("ascii")
+    report = decode_interval(inner_text, inner_saved, cell=cell, v5=True)
+    report.update(payloadBytes=len(blob), bodySha256=checksum.hex().upper(), innerPayloadBytes=len(inner),
+                  oxygenGridSha256=oxygen_digest.hex().upper(),
+                  oxygenCapsule=dict(oxygenGridSha256=oxygen_digest.hex().upper(),
+                                     residualCellsAtCut=committed_count,
+                                     nonzeroResidualCells=nonzero_committed,
+                                     scratchBoundaryResidualCells=scratch_count))
     return report
 
 

@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 from audit_b10_partial import CELL, CELL_BITS, HEADER, MAGIC, MAP_SIZE, SCHEMA, SOURCE, SOURCE_KEY
 from audit_b10_partial import (COMPACT_CELL, COMPACT_INPUT, COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC,
                                STEAM_POINT_COMPACT_MAGIC, COMPACT_OXYGEN_CELL, COMPACT_POINT_CELL)
+from audit_b10_partial import OXYGEN_ENVELOPE_MAGIC, RESIDUAL_CELL
 from audit_b10_partial import decode_interval, receipt, verify_restore_receipt, verify_saved_source
 
 
@@ -81,6 +82,27 @@ def encode_v5_steam_point(records, steam, points, *, cell=2323, anchor=900, tick
     return seal_interval(body, fields)
 
 
+def encode_v5_oxygen_envelope(committed=(), scratch=(), *, oxygen=None):
+    trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+    inner_text, saved = encode_v5_compact([(2323, trial_heat, trial_moisture, 0x3f800000)])
+    inner = base64.b64decode(inner_text)
+    oxygen = bytes([0]) * (MAP_SIZE**2) if oxygen is None else bytes(oxygen)
+    if len(oxygen) != MAP_SIZE**2:
+        raise ValueError("oxygen byte fixture must be 62500 bytes")
+    body = bytearray(struct.pack("<Ii", OXYGEN_ENVELOPE_MAGIC, len(inner)))
+    body.extend(inner)
+    body.extend(hashlib.sha256(oxygen).digest())
+    body.extend(struct.pack("<i", len(committed)))
+    for cell, bits in committed:
+        body.extend(RESIDUAL_CELL.pack(cell, bits))
+    body.extend(struct.pack("<i", len(scratch)))
+    for cell, bits in scratch:
+        body.extend(RESIDUAL_CELL.pack(cell, bits))
+    payload = bytes(body) + hashlib.sha256(body).digest()
+    saved["sha256"] = hashlib.sha256(payload).hexdigest().upper()
+    return base64.b64encode(payload).decode("ascii"), saved, oxygen, payload
+
+
 def seal_interval(body, fields):
     payload = bytes(body) + hashlib.sha256(body).digest()
     return base64.b64encode(payload).decode("ascii"), {**fields, "sha256": hashlib.sha256(payload).hexdigest().upper()}
@@ -122,6 +144,7 @@ class PartialTests(unittest.TestCase):
     def test_compact_payload_preserves_dense_fixture_semantics(self):
         dense = decode_interval(*encode_interval())
         compact = decode_interval(*encode_interval(compact=True))
+        self.assertNotIn("oxygenCapsule", compact)
         self.assertEqual((dense.pop("payloadBytes"), compact.pop("payloadBytes")), (750113, 7942))
         self.assertNotEqual(dense.pop("bodySha256"), compact.pop("bodySha256"))
         self.assertEqual(dense, compact)
@@ -208,6 +231,78 @@ class PartialTests(unittest.TestCase):
             with self.subTest(steam=steam, points=points), self.assertRaisesRegex(ValueError, reason):
                 text, saved = encode_v5_steam_point(records, steam, points)
                 decode_interval(text, saved, cell=2323, v5=True)
+
+    def test_v5_oxygen_envelope_validates_inner_grid_hash_and_signed_zero_counts(self):
+        from audit_b10_partial import decode_interval
+        oxygen = bytes(index % 101 for index in range(MAP_SIZE**2))
+        committed = [(11, struct.unpack("<I", struct.pack("<f", .25))[0]), (20, 0x80000000)]
+        scratch = [(0, struct.unpack("<I", struct.pack("<f", .5))[0]), (249, 0x80000000)]
+        text, saved, _, payload = encode_v5_oxygen_envelope(committed, scratch, oxygen=oxygen)
+        report = decode_interval(text, saved, cell=2323, v5=True)
+        capsule = report["oxygenCapsule"]
+        self.assertEqual((capsule["residualCellsAtCut"], capsule["nonzeroResidualCells"],
+                          capsule["scratchBoundaryResidualCells"]), (2, 1, 2))
+        self.assertEqual(capsule["oxygenGridSha256"], hashlib.sha256(oxygen).hexdigest().upper())
+        self.assertEqual(report["payloadBytes"], len(payload))
+        with self.assertRaisesRegex(ValueError, "branch-v5 only"):
+            decode_interval(text, saved, cell=2323, v5=False)
+
+    def test_v5_oxygen_envelope_allows_empty_residual_lists(self):
+        from audit_b10_partial import decode_interval
+        text, saved, _, _ = encode_v5_oxygen_envelope()
+        capsule = decode_interval(text, saved, cell=2323, v5=True)["oxygenCapsule"]
+        self.assertEqual((capsule["residualCellsAtCut"], capsule["nonzeroResidualCells"],
+                          capsule["scratchBoundaryResidualCells"]), (0, 0, 0))
+
+    def test_v5_oxygen_envelope_rejects_bad_digest_framing_residuals_and_nested_wrap(self):
+        from audit_b10_partial import decode_interval
+
+        def reseal(body, saved):
+            payload = bytes(body) + hashlib.sha256(body).digest()
+            return base64.b64encode(payload).decode("ascii"), {**saved, "sha256": hashlib.sha256(payload).hexdigest().upper()}
+
+        text, saved, _, payload = encode_v5_oxygen_envelope(
+            [(1, 0x3e800000), (2, 0x3e000000)], [(0, 0x3f000000)])
+        body = bytearray(payload[:-32])
+        body[8 + 12] ^= 1
+        broken, broken_saved = reseal(body, saved)
+        with self.assertRaisesRegex(ValueError, "body checksum"):
+            decode_interval(broken, broken_saved, cell=2323, v5=True)
+        body = bytearray(payload[:-32])
+        struct.pack_into("<i", body, 4, len(payload))
+        broken, broken_saved = reseal(body, saved)
+        with self.assertRaisesRegex(ValueError, "inner length"):
+            decode_interval(broken, broken_saved, cell=2323, v5=True)
+        corrupted = bytearray(base64.b64decode(text))
+        corrupted[-1] ^= 1
+        broken_saved = {**saved, "sha256": hashlib.sha256(corrupted).hexdigest().upper()}
+        with self.assertRaisesRegex(ValueError, "body checksum"):
+            decode_interval(base64.b64encode(corrupted).decode("ascii"), broken_saved, cell=2323, v5=True)
+        body = bytearray(payload[:-32])
+        # First committed cell value begins after outer header, inner bytes, oxygen hash and count.
+        inner_length, = struct.unpack_from("<i", body, 4)
+        residual_offset = 8 + inner_length + 32 + 4
+        struct.pack_into("<I", body, residual_offset + 4, 0)
+        broken, broken_saved = reseal(body, saved)
+        with self.assertRaisesRegex(ValueError, "nonzero and within"):
+            decode_interval(broken, broken_saved, cell=2323, v5=True)
+        body = bytearray(payload[:-32])
+        inner_length, = struct.unpack_from("<i", body, 4)
+        residual_offset = 8 + inner_length + 32 + 4
+        struct.pack_into("<i", body, residual_offset + RESIDUAL_CELL.size, 1)
+        broken, broken_saved = reseal(body, saved)
+        with self.assertRaisesRegex(ValueError, "sorted and unique"):
+            decode_interval(broken, broken_saved, cell=2323, v5=True)
+        nested, nested_saved, _, _ = encode_v5_oxygen_envelope()
+        nested_bytes = base64.b64decode(nested)
+        body = bytearray(struct.pack("<Ii", OXYGEN_ENVELOPE_MAGIC, len(nested_bytes)))
+        body.extend(nested_bytes)
+        body.extend(bytes(32))
+        body.extend(struct.pack("<ii", 0, 0))
+        nested_outer = bytes(body) + hashlib.sha256(body).digest()
+        nested_saved["sha256"] = hashlib.sha256(nested_outer).hexdigest().upper()
+        with self.assertRaisesRegex(ValueError, "one sealed compact"):
+            decode_interval(base64.b64encode(nested_outer).decode("ascii"), nested_saved, cell=2323, v5=True)
 
     def test_compact_payload_rejects_malformed_body_even_when_resealed(self):
         text, fields = encode_interval(compact=True)

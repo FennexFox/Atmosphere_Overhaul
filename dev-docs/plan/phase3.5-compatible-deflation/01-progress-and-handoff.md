@@ -1,17 +1,17 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0222 paused v5 input continuity**
+**2026-12-14 · Phase B open · B10-0225 retained oxygen on paused branch**
 
 ## Current decision
 
-**How can a paused reload retain the oxygen state consumed by the next drain?**
+**Can the next plant and breathing inputs keep their original elapsed ticks?**
+[318](phase-b-dynamic-topology/318-b10-oxygen-residual.md) retained
+both residual planes needed for the resumed oxygen drain. It prevented
+new-map seeding from overwriting the saved oxygen and active temperature
+on the isolated branch. One ordinary worker launched at 906, sync 934.
 [317](phase-b-dynamic-topology/317-b10-branch-partial-pause.md)
-verified held v5 terminal collection at 901 with all four original
-balances, ambient queues and an ordinary six-tick launch at 906.
-Scribe lost 2,107 nonzero committed oxygen residuals. Restore input
-equality is insufficient. The new worker synchronized at 933.
-[316](phase-b-dynamic-topology/316-b10-stopped-partial.md) covers
-detached reordered survivor and due-tick refusals.
+checked queued plant, mix and point inputs and survivor accounting.
+Keep its original loss of 2,107 committed residuals as a control.
 [315](phase-b-dynamic-topology/315-b10-packed-exterior.md) retains a
 small warm solver saving. No timing policy or admission change.
 [314](phase-b-dynamic-topology/314-b10-preparation-clock.md) rejects
@@ -59,12 +59,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace the oxygen residual lifecycle and producer cursors from
-   317. Compare the same first resumed drain with and without exact
-   committed state in a source-linked test. Keep old payloads readable,
-   refuse incompatible live destinations and audit the minimum required
-   state before another isolated trial. No repeats for client teardown,
-   no adoption of waits or production activation.
+3. Bound producer coverage at 930 and 960 offline. Determine which
+   state is required to retain the first plant and breathing offers
+   without replay. Separate existing producer initialization from
+   already accepted input. Stop before broadening unrelated model
+   work. No automatic Native repeat or ordinary policy change.
 
 ## Gate snapshot
 
@@ -103,7 +102,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0211 spent. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0225 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

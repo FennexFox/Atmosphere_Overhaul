@@ -74,8 +74,90 @@ partial class Cases
         CheckPartialWindows(compact: true);
         CheckCompactPartialMap();
         CheckPartialOxygen();
+        CheckOxygenResiduals();
+        string archived=Environment.GetEnvironmentVariable("AO_SOURCES_PAUSED_BRANCH");
+        if (!string.IsNullOrEmpty(archived)) CheckArchivedBranch(archived);
         CheckPartialRelease();
         CheckStoppedBranchWindow();
+    }
+
+    static void CheckArchivedBranch(string path)
+    {
+        var interval=File.ReadAllBytes(Path.Combine(path,"interval.bin"));
+        var oxygen=File.ReadAllBytes(Path.Combine(path,"oxygen.bin"));
+        const int tick=901, cell=2323;
+        Check(BitConverter.ToInt32(interval)==ResidualMagic && oxygen.Length==62500);
+        Find.TickManager.TicksGame=tick;
+        Find.TickManager.Paused=true;
+        var c=new Cases(0,250,250) { committedTick=900, incomingTemperatureDeltas=new float[62500],
+            incomingMoistureDeltas=new float[62500] };
+        oxygen.CopyTo(c.engine.Oxygen.Read,0);
+        for (int i=0;i<62500;i++) c.engine.ObstacleMask[i]=(interval[8+28+i/8]>>(i%8))&1;
+        var owner=new Thing { Map=c.map, thingIDNumber=42715, Position=(cell%250,cell/250) };
+        Check(c.RegisterContinuousSource(owner,"b10-partial",cell,WindowRates(.03125f,.015625f))==1);
+        Check(c.RestorePartialWindow(interval,tick,true) && !c.RestorePartialWindow(interval,tick,true) &&
+            c.CapturePartialWindow(tick,true,true,true).SequenceEqual(interval));
+        Console.WriteLine("PASS archived branch input with saved oxygen and mask, exact recapture and replay refusal");
+    }
+
+    static void CheckOxygenResiduals()
+    {
+        const int tick=901, width=8, count=width*width;
+        Find.TickManager.TicksGame=tick;
+        Find.TickManager.Paused=true;
+        Cases Start() => new Cases(0,width,width) { committedTick=900, incomingTemperatureDeltas=new float[count],
+            incomingMoistureDeltas=new float[count] };
+        var c=Start();
+        var live=new float[count];
+        var scratch=new float[count];
+        live[9]=.375f;
+        live[10]=-.25f;
+        scratch[1]=.0625f;
+        scratch[9]=.375f;
+        c.engine.InstallPausedOxygen(live,scratch);
+        c.incomingOxygenDeltas=new float[count];
+        c.incomingOxygenDeltas[9]=.25f;
+        c.incomingOxygenDeltas[10]=-2.5740482E-07f;
+        var legacy=c.CapturePartialWindow(tick,true,true);
+        var bytes=c.CapturePartialWindow(tick,true,true,true);
+        Check(bytes!=null && BitConverter.ToInt32(bytes)==ResidualMagic);
+        var target=Start();
+        int records=8+legacy.Length+DigestBytes+4;
+        void Reject(int offset,int value)
+        {
+            var body=bytes.Take(bytes.Length-DigestBytes).ToArray();
+            BitConverter.GetBytes(value).CopyTo(body,offset);
+            Check(!target.RestorePartialWindow(SealPayload(body),tick,true) && !target.partialRestored &&
+                target.incomingOxygenDeltas==null && target.engine.PausedOxygenResidual(9)==0f);
+        }
+        Reject(4,int.MaxValue);
+        Reject(8,ResidualMagic);
+        Reject(8+legacy.Length-4,~BitConverter.ToInt32(legacy,legacy.Length-4));
+        Reject(8+legacy.Length,0);
+        Reject(records+4,Bits(float.NaN));
+        Reject(records+4,Bits(.5001f));
+        Reject(records+8,9);
+        Reject(records+20,9);
+        Reject(records+20,count);
+        Reject(records+24,0);
+        target.engine.Oxygen.Read[9]=22;
+        Check(!target.RestorePartialWindow(bytes,tick,true));
+        target.engine.Oxygen.Read[9]=21;
+        target.engine.AddOxygenPercent(9,.25f);
+        Check(!target.RestorePartialWindow(bytes,tick,true) && target.engine.PausedOxygenResidual(9)==.25f);
+        target=Start();
+        Check(!target.RestorePartialWindow(bytes,tick) && target.RestorePartialWindow(bytes,tick,true) &&
+            !target.RestorePartialWindow(bytes,tick,true) && target.engine.PausedOxygenResidual(1,true)==.0625f &&
+            target.engine.PausedOxygenResidual(9,true)==0f &&
+            target.CapturePartialWindow(tick,true,true,true).SequenceEqual(bytes));
+        var old=Start();
+        Check(old.RestorePartialWindow(legacy,tick,true));
+        foreach (var state in new[] { c,target,old })
+            foreach (int i in new[] {9,10}) state.engine.AddOxygenPercent(i,state.incomingOxygenDeltas[i]);
+        Check(old.engine.Oxygen.Read[9]==21 && target.engine.Oxygen.Read[9]==22 &&
+            target.engine.Oxygen.Read.SequenceEqual(c.engine.Oxygen.Read) &&
+            Enumerable.Range(0,count).All(i=>Bits(c.engine.PausedOxygenResidual(i))==Bits(target.engine.PausedOxygenResidual(i))));
+        Console.WriteLine("PASS same oxygen drain, byte-only 21 vs uninterrupted and resumed 22, residuals exact");
     }
 
     static void CheckPartialRelease()
@@ -123,6 +205,17 @@ partial class Cases
         Check(target.RestorePartialWindow(bytes,tick,true) && !target.RestorePartialWindow(bytes,tick,true) &&
             target.pendingPointVolumes.SequenceEqual(c.pendingPointVolumes) &&
             target.CapturePartialWindow(tick,true,true).SequenceEqual(bytes));
+        var wrapped=c.CapturePartialWindow(tick,true,true,true);
+        var restored=Start();
+        restored.incomingTemperatureDeltas[1]=.5f;
+        Check(!restored.RestorePartialWindow(wrapped,tick,true) && restored.incomingTemperatureDeltas[1]==.5f &&
+            restored.pendingPointVolumes.Count==0 && restored.incomingMixHeat==null);
+        restored.incomingTemperatureDeltas[1]=0f;
+        restored.pendingPointVolumes.Add(1,1f);
+        Check(!restored.RestorePartialWindow(wrapped,tick,true) && restored.pendingPointVolumes[1]==1f);
+        restored.pendingPointVolumes.Clear();
+        Check(restored.RestorePartialWindow(wrapped,tick,true) &&
+            restored.CapturePartialWindow(tick,true,true,true).SequenceEqual(wrapped));
         c.incomingMixHeat=null;
         Check(c.CapturePartialWindow(tick,true,true)==null);
         Console.WriteLine("PASS coupled moisture, mist, heat mix and ordered point volumes, staged refusals and no replay");

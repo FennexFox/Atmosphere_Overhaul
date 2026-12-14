@@ -223,14 +223,97 @@ namespace AtmosphereOverhaul.RimWorld
             return mask;
         }
 
+        // Bind the sparse rounding state to both the exact Scribe byte grid and
+        // the sealed interval. Diffusion overwrites the scratch interior before
+        // swapping buffers, but the scratch border can reappear after a swap.
+        const int ResidualMagic = 0x35534F41;
+        bool OxygenBorder(int i) => i<engine.Width || i>=engine.Size-engine.Width ||
+            i%engine.Width==0 || i%engine.Width==engine.Width-1;
+
+        byte[] WrapOxygen(byte[] interval)
+        {
+            if (interval==null || !engine.PausedOxygenShape() || engine.Oxygen.Read.Any(x=>x>100)) return null;
+            using (var stream=new MemoryStream())
+            using (var writer=new BinaryWriter(stream))
+            {
+                writer.Write(ResidualMagic);
+                writer.Write(interval.Length);
+                writer.Write(interval);
+                writer.Write(SHA256.HashData(engine.Oxygen.Read));
+                for (int plane=0;plane<2;plane++)
+                {
+                    long start=stream.Position;
+                    writer.Write(0);
+                    int count=0;
+                    for (int i=0;i<engine.Size;i++)
+                    {
+                        if (plane==1 && !OxygenBorder(i)) continue;
+                        float value=engine.PausedOxygenResidual(i,plane==1);
+                        if (Bits(value)==0) continue;
+                        if (!IsFinite(value) || Math.Abs(value)>.5f) return null;
+                        writer.Write(i);
+                        writer.Write(value);
+                        count++;
+                    }
+                    stream.Position=start;
+                    writer.Write(count);
+                    stream.Position=stream.Length;
+                }
+                return stream.Length+DigestBytes<=750113 ? SealPayload(stream.ToArray()) : null;
+            }
+        }
+
+        bool RestoreOxygen(byte[] bytes,int tick)
+        {
+            if (bytes.Length>750113 || bytes.Length<80 || !engine.PausedOxygenShape() ||
+                engine.Oxygen.Read.Any(x=>x>100) ||
+                !SHA256.HashData(bytes.AsSpan(0,bytes.Length-DigestBytes)).AsSpan()
+                    .SequenceEqual(bytes.AsSpan(bytes.Length-DigestBytes))) return false;
+            for (int i=0;i<engine.Size;i++)
+                if (Bits(engine.PausedOxygenResidual(i))!=0 ||
+                    (OxygenBorder(i) && Bits(engine.PausedOxygenResidual(i,true))!=0)) return false;
+
+            using (var stream=new MemoryStream(bytes,0,bytes.Length-DigestBytes,false))
+            using (var reader=new BinaryReader(stream))
+            {
+                if (reader.ReadInt32()!=ResidualMagic) return false;
+                int length=reader.ReadInt32();
+                if (length<4 || length>stream.Length-stream.Position-DigestBytes-8) return false;
+                byte[] interval=reader.ReadBytes(length);
+                int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(interval);
+                if ((magic!=CompactPartialMagic && magic!=OxygenPartialMagic && magic!=ReleasePartialMagic) ||
+                    !reader.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(engine.Oxygen.Read))) return false;
+                var live=new float[engine.Size];
+                var scratch=new float[engine.Size];
+                for (int plane=0;plane<2;plane++)
+                {
+                    if (stream.Length-stream.Position<4) return false;
+                    int count=reader.ReadInt32(), previous=-1;
+                    if ((uint)count>engine.Size || count*8L>stream.Length-stream.Position) return false;
+                    for (int k=0;k<count;k++)
+                    {
+                        int i=reader.ReadInt32();
+                        float value=reader.ReadSingle();
+                        if (i<=previous || i>=engine.Size || (plane==1 && !OxygenBorder(i)) ||
+                            Bits(value)==0 || !IsFinite(value) || Math.Abs(value)>.5f) return false;
+                        (plane==0 ? live : scratch)[i]=value;
+                        previous=i;
+                    }
+                }
+                if (stream.Position!=stream.Length || !RestorePartialWindow(interval,tick,true)) return false;
+                engine.InstallPausedOxygen(live,scratch);
+                return true;
+            }
+        }
+
         // Both locks stay held while the paused map's accepted inputs are copied.
         // The map's committed fields, graph and other producers belong to its outer save owner.
-        byte[] CapturePartialWindow(int tick, bool compact = false, bool allowAmbient = false)
+        byte[] CapturePartialWindow(int tick, bool compact = false, bool allowAmbient = false, bool withResiduals = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (PartialRefusal(tick, allowAmbient) != null) return null;
+                if (PartialRefusal(tick, allowAmbient) != null || (withResiduals && (!allowAmbient || !compact))) return null;
                 int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
                 bool release=releases>0 || pendingPointVolumes.Count>0;
                 bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
@@ -240,7 +323,7 @@ namespace AtmosphereOverhaul.RimWorld
                     int changedCells = 0;
                     byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
                     // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
-                    if (oxygen && mask == null) return null;
+                    if ((oxygen || withResiduals) && mask == null) return null;
                     foreach (int value in new[] { release ? ReleasePartialMagic : oxygen ? OxygenPartialMagic :
                         mask == null ? PartialMagic : CompactPartialMagic,
                         partialMapId, engine.Width, engine.Height,
@@ -288,7 +371,8 @@ namespace AtmosphereOverhaul.RimWorld
                         writer.Write((ushort)key.Length);
                         writer.Write(key);
                     }
-                    return SealPayload(stream.ToArray());
+                    var interval=SealPayload(stream.ToArray());
+                    return withResiduals ? WrapOxygen(interval) : interval;
                 }
             }
         }
@@ -334,8 +418,10 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (partialRestored || !PartialReady(tick) || payload == null || payload.Length < DigestBytes ||
-                    payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
+                if (partialRestored || !PartialReady(tick) || payload == null || payload.Length < DigestBytes) return false;
+                if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
+                    return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick);
+                if (payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||
                     incomingTemperatureDeltas.Any(v => Bits(v) != 0) || incomingMoistureDeltas.Any(v => Bits(v) != 0))
