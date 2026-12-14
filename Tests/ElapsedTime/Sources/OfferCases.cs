@@ -101,6 +101,25 @@ partial class Cases
             Check(late.OfferResult().SequenceEqual(expected) && late.pendingPointVolumes.Single().Value == 9 &&
                 late.incomingTemperatureDeltas[28] == 7 && late.incomingMoistureDeltas[28] == 8);
         }
+        // Saturation must not advance the rate cursor, consume the next
+        // producer batch or replace any outstanding interval.
+        var full = OfferStart();
+        int anchor = 900;
+        for (int i = 0; i < NormalRecovery.Limit; i++)
+        {
+            full.Offer(anchor + 6);
+            Check(full.ReserveOffers(full.reserved, NormalRecovery.Limit, anchor, 0));
+            anchor += 6;
+        }
+        var queued = full.reserved.ToArray();
+        var before = full.RateCursors().ToArray();
+        full.Offer(anchor + 6);
+        Check(!full.ReserveOffers(full.reserved, NormalRecovery.Limit, anchor, 0) &&
+            full.reserved.SequenceEqual(queued) && !queued.Any(q => q.Claimed) &&
+            full.RateCursors().SequenceEqual(before) && full.pendingPointVolumes.Count == 2 &&
+            full.incomingTemperatureDeltas[28] == .0625f && full.incomingOxygenDeltas[26] == .25f);
+        Console.WriteLine("PASS full recovery queue preserves prior cuts, rate cursor and pending input");
+
         var bad = OfferStart();
         bad.Offer(906);
         var cursor = bad.RateCursors();

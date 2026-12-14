@@ -26,6 +26,12 @@ save and reload with Vanilla backup and autosave policy. Keep the AO
 and packed gas state consistent. Reuse bounded evidence and target
 affected paths. Excess performance margin belongs in Phase 4.
 
+[0266](03-decisions-and-backlog.md#b10-0266-owner-decision--2026-12-14)
+allows exceptional overload recovery to remain a pre-activation item
+if Normal does not saturate, existing data are protected and no simple
+safe time approximation covers it. Use a safety stop only to prevent
+state corruption. Preserve the risk to unsaved play in the handoff.
+
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The

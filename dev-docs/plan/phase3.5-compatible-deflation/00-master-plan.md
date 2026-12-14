@@ -111,9 +111,11 @@ Apply [0244](03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14)
 before major changes and further tests. Tie investment to a blocked
 B gate and compare cheaper paths and replacement costs. Keep elapsed
 history and receipts independent of interval policy where practical.
-Verify return to ordinary cadence and complete processing of
-elapsed time and accepted inputs across the delay. A late update alone
-does not block B. Send further headroom and accelerated work to Phase 4. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
+A late update alone does not block B. Under
+[0266](03-decisions-and-backlog.md#b10-0266-owner-decision--2026-12-14)
+defer exceptional saturation recovery only with unsaturated Normal
+evidence, protected existing saves and no economical safe approximation.
+Resolve it before activation. Send further headroom and accelerated work to Phase 4. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
 remain provisional. Return unsafe execution, growing debt or unexplained
 transients to review before scaling up.
 

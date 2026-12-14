@@ -105,6 +105,8 @@ def main():
             callers = (AO / "RimWorld/AtmosphereMapComponent.RecoveryCallers.cs").read_text(encoding="utf-8-sig")
             recovery_class = "\n".join([
                 "[ThreadStatic] private static RecoverySave stockSave;",
+                extract_class((AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig"),
+                              "private void RequireOrdinarySaveEntry()"),
                 extract_class(recovery_source, "private sealed class RecoverySave"),
                 extract_class(recovery_source, "[HarmonyPatch(typeof(GameDataSaveLoader)"),
                 extract_class(recovery_source, "[HarmonyPatch(typeof(SafeSaver)"),

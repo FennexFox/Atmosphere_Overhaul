@@ -59,6 +59,11 @@ namespace AtmosphereOverhaul.RimWorld
                 int cell = map.cellIndices.CellToIndex(door.Position);
                 if (!OrdinaryDoor(door, cell)) return false;
                 if (door.Open == before) return true;
+                // A newly placed door can open before construction reaches the
+                // engine. Its unobserved initial state has no served baseline.
+                if (masksDirty && engine.ObstacleMask[cell] != (before ? 1f : 0f) &&
+                    (!PendingVents || !ventHistory.Changes.Any(e => e.Cell == cell)))
+                    return false;
                 if (ventHistory == null) ventHistory = new RecoveryVentHistory();
                 ventHistory.Record(CurrentGameTick, recovery.Observed, door.thingIDNumber, cell,
                     false, door.Open ? 1f : 0f, before);
@@ -120,6 +125,14 @@ namespace AtmosphereOverhaul.RimWorld
             if (index < 0) return 0;
             if (vents.AxisX[index] != x) throw new InvalidOperationException("Changed vent axis.");
             return vents.Limit[index];
+        }
+
+        // At a real map refresh an empty former door cell has no command
+        // recipient. Never attach that history to a replacement or a vent.
+        private bool ForgetRemovedDoors()
+        {
+            return masksDirty && PendingVents && ventHistory.Changes.RemoveAll(e =>
+                e.DoorBefore.HasValue && map.edificeGrid.InnerArray[e.Cell] == null) != 0;
         }
 
         // Rebuilding for another building must not apply a newer door or

@@ -40,7 +40,7 @@ namespace AtmosphereOverhaul.RimWorld
         internal bool recoveryLoadPending;
         internal int settlements, captures;
         internal (string Delivery, string History, string Interval) Snapshot = ("delivery", "history", "interval");
-        internal void RequireOrdinarySaveEntry() { }
+        private Exception ordinaryCycleFailure;
         internal void SettleRecoveryForSave() => settlements++;
         internal (string Delivery, string History, string Interval) CaptureRecoverySnapshot(int tick)
         {
@@ -257,6 +257,12 @@ namespace AtmosphereOverhaul.RimWorld
                         Failure("blocked stock active rename", () => Write("active"), path, prior, writerFailed: true);
                 }
 
+                int priorSettlements = first.settlements;
+                first.ordinaryCycleFailure = new InvalidOperationException("Full Normal recovery queue");
+                Failure("quarantined owner", () => Write("active"), path, prior);
+                Need(first.settlements == priorSettlements && RecoverySaveContext.WriterFailure == null,
+                    "saturation refusal before worker settlement and file rotation");
+                first.ordinaryCycleFailure = null;
                 first.recoveryLoadPending = true;
                 Failure("incomplete load preflight", () => Write("active"), path, prior);
                 Need(RecoverySaveContext.WriterFailure == null, "rejected before stock writer");

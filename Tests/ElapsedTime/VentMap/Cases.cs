@@ -129,11 +129,21 @@ static class Program
         Need(!c.RecordRecoveryDoor(door,false),"unsupported door override");
         door.def.size.x=1;
         door.Open=true;
+        c.engine.ObstacleMask[6]=1;
+        Need(!c.RecordRecoveryDoor(door,false) && c.History.Changes.Count==1 &&
+            AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder.PreviewRecoveryMask(map,c.ServedOpeningLimits())[6]==1,
+            "new door invented a closed baseline before construction refresh");
+        c.engine.ObstacleMask[6]=0;
         Need(c.RecordRecoveryDoor(door,false) && c.History.Changes.Count==2,"missing pending door");
         var limits = c.ServedOpeningLimits();
         var concurrent = AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
         Need(concurrent[6] == 0 && concurrent[2] == 1 && limits[served.thingIDNumber] == 10 &&
             c.History.Changes.Count == 2 && door.Open && !served.vent.IsOpen, "construction consumed pending controls");
+        map.Edifices[6]=null;
+        Need(c.ForgetRemovedDoors() && c.History.Changes.Count==1 && c.History.Changes[0].Id==served.thingIDNumber,
+            "demolition failed to retire only the missing door");
+        map.Edifices[6]=door;
+        Need(c.RecordRecoveryDoor(door,false) && !c.ForgetRemovedDoors(),"live door retired");
         c.masksDirty = false;
         var wrapped=c.WithVentHistory("R2|AQ==|AQ==|AQ==",10);
         c.intervalSaved=wrapped;

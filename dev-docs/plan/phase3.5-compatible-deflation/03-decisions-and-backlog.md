@@ -4,6 +4,26 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0266 owner decision — 2026-12-14
+
+Amends 0244 for exceptional overload. First consider an economical,
+limited time approximation or omission that preserves meaningful
+accepted inputs and actual payments. Do not add a general overload
+system or a broad verification campaign. If ordinary Normal play does
+not saturate and prior game data are protected, fuller recovery at
+exceptional saturation may wait until before activation or Phase 4.
+A safety stop is a last resort against corruption. No pacing wait,
+speed limit or routine stop.
+
+**Delegated application.** Keep the existing observer and bounded
+queue. [351](phase-b-dynamic-topology/351-b10-normal-candidate.md)
+measured peaks of 10 and 8 out of 24. The cheap omissions examined
+cannot protect all accepted inputs and a consistent save. No new
+omission, batching or wait. Keep pre-mutation refusal and the last
+known good save. Progress since that save remains at risk on terminal
+quarantine. Address this before activation, including a usable recovery
+path for ordinary players.
+
 ### B10-0263 owner decision — 2026-12-14
 
 The owner approves simplifying Recovery after [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).

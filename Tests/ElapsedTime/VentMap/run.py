@@ -25,6 +25,7 @@ def main():
     vent = (AO / "Buildings/AirVent.cs").read_text(encoding="utf-8-sig")
     builder = (AO / "RimWorld/MapObstacleMaskBuilder.cs").read_text(encoding="utf-8-sig")
     comp_methods = [symbol(component, "internal bool RecordRecoveryVent("),
+              symbol(component, "private bool ForgetRemovedDoors(").replace("private ", "internal "),
               symbol(component, "private float ServedLimit("),
               symbol(component, "private Dictionary<int, float> ServedOpeningLimits(").replace("private ", "internal "),
               symbol(component, "private bool OrdinaryDoor("),

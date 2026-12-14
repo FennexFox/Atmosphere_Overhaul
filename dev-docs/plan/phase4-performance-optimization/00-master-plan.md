@@ -114,6 +114,12 @@ assembly where they contribute to the measured deficit.
 
 ### Bounded variable TimeStep for accelerated play
 
+Before activation, revisit exceptional saturation under
+[0266](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0266-owner-decision--2026-12-14).
+At capacity the current isolated owner protects the prior save but
+cannot save further progress. Include that risk, accepted work and
+usable recovery in the architecture comparison. No routine pause or cap.
+
 Carry forward [0244](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14).
 Reuse ordered input and event histories, elapsed and applied ticks,
 residuals and original-recipient receipts where possible. Reassess

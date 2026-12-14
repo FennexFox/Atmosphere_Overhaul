@@ -123,6 +123,7 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
+                bool removedDoor = ForgetRemovedDoors();
                 var limits = ServedOpeningLimits();
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 if (mask.Length != engine.Size || ductNetwork.Grilles.Any(g =>
@@ -149,7 +150,7 @@ namespace AtmosphereOverhaul.RimWorld
                 verifyGive();
                 verifyTake();
                 RefreshWallLeak();
-                if (changed.Count != 0)
+                if (changed.Count != 0 || removedDoor)
                 {
                     var wall = engine.WallLeak;
                     r.RebindWalls(start =>
