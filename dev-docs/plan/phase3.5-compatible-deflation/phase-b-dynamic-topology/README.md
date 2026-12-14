@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Staged ledger preview, retained graph ownership and a bounded v5 series. |
+| Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Four credits retained across 40 ordinary stopped steps. From worker seven, 204/204 ticks. |
 | Can one longer step replace two ordinary ones? | [322](322-b10-sealed-gap.md) | Accurate frozen long-step results still allow different signed delivery and accepted content. |
 | What does warm prepared timing include? | [321](321-b10-prepared-timing.md) | Reproducible trace-free kernel and measured deadlines with post-solve work subtracted. |
 | Which repeated checks or pressure copies can go? | [320](320-b10-window-cost.md) | Keep lease checks. Read-only Choke saved 1.50 MB per 250² solve. No consistent time gain. |

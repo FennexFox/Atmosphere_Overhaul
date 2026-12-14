@@ -57,3 +57,58 @@ the measured service window and retained in elapsed wall time. No
 independent species reconstruction beyond step one. Report signed
 terminal flows and final original-cell credits separately. Do not infer
 frame tails, whole-process allocations or accepted flow from Q alone.
+
+## Result · both launches spent
+
+6f0334c, MVID 7aa02571-8478-4bfe-844a-3c59a2e31b8f, SHA256
+9DED200DE7D2899783E36049112EA4FA632FEB53ADD40F6C8C1F3B75D1C83D73.
+Capture 20261214_110449_561_dc3330cbda8c4fce86dcbab300d5ef11,
+restore 20261214_110705_621_67b9a7c5f5684a688465744223292400,
+save SHA256 8E0F93398FA1788722D02F55FC167124586D41274E8D138137A97A61528C6F9C.
+Both launcher commands exited with a client-close error after audits.
+Verified each hidden PID, creation time, path, run root and MVID before
+closing. Rechecked both archives without relaunch.
+
+* Run the [317](317-b10-branch-partial-pause.md) paired checkpoint
+  and both source audits, then audit_b10_resume_series.py RESTORE.
+  Held 150/150, 13 references, 600 port joins, both source regions
+  (20 and 24 cells, 900 ticks) and 150 graph admissions verified.
+  AOS5 restored 2,113 residuals, 11,305 incoming oxygen cells,
+  58,967 active temperatures and all 62,500 oxygen drain checks.
+* First launch 906, sync 932. Trial rate advanced five ticks on
+  top of the saved cut, heat/moisture .28125/.109375 before worker
+  preparation and .27899322/.109375 after. No whole smoke units
+  exchanged at that drain. Four graph credits matched the preview.
+  Second launch 936 used 30 rate ticks. Subsequent gaps started
+  18, 18, 12, 6. All 40 completed with the ordinary map owner,
+  no pending gas at collection and no solver observer. Four
+  original-cell credits matched the terminal ledger at sync 1198.
+* Full 40 elapsed / trial source / represented 294/293/240.
+  Keep the 54-tick deficit visible. First four worker bodies
+  390.71, 202.16, 204.35, 127.10 ms. No claim that compilation
+  alone caused those delays. No trimming after the declared split.
+
+| Workers 7–40 | Median | P95 | Maximum |
+| --- | ---: | ---: | ---: |
+| Launch gap, ticks | 6 | 6 | 6 |
+| Sync gap, ticks | 6 | 7 | 7 |
+| Age at sync, ticks | 4 | 5 | 5 |
+| Worker ms | 52.43 | 70.37 | 80.05 |
+| Launch preparation through sync ms | 63.96 | 83.13 | 83.68 |
+| Worker allocation MB | 15.982 | 15.985 | 15.991 |
+
+204/204/204 ticks, including the incoming gap. Observed 59.95 TPS
+from launch 996 through sync 1198. Q ranges by original port
+−.02823 to −.01037, +.04759 to +.08462, −.03617 to −.02358 and
+−.02023 to −.01364. No sign changes in this window. This result
+covers only stopped operation after this restore.
+The 34 observations span 3.37 s. They cannot establish sustained
+powered service, frame quality, gas conservation after every later
+drain, plant continuity or a causal cost of the former observer.
+
+Both RW1.7 Release variants, MapAdmission, 32 runtime groups, source
+and transfer suites including Scribe passed. Python discovery 1,249
+with two skipped. Independently reviewed first-step timing, signed
+flow applicability, ownership and the final inspector. Reject wrong
+commands or clocks, invalid carries and stale launcher markers.
+Keep the delivery test flag isolated. No game or save policy change.

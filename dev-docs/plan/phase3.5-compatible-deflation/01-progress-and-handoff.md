@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0230 ordinary continuation protocol**
+**2026-12-14 · Phase B open · B10-0230 restored series result**
 
 ## Current decision
 
-**Can a resumed map retain ownership and cadence after the first drain?**
-[323](phase-b-dynamic-topology/323-b10-resume-series.md) stages
-first-step credits without taking them off the graph. Offline AOS5
-and two neutral drains passed. Native series pending.
+**Does unobserved Normal service hold through powered edits on both layouts?**
+[323](phase-b-dynamic-topology/323-b10-resume-series.md) retained
+graph ownership through 40 ordinary stopped steps on restored v5.
+204/204 represented after six, 240/294 overall. Worker median 52.43 ms.
+Previous powered misses remain open.
 [322](phase-b-dynamic-topology/322-b10-sealed-gap.md) preserves
 the cold refusal and rejects treating merged time as equivalent.
 Keep the six-tick comparison.
@@ -76,11 +77,13 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Execute [323](phase-b-dynamic-topology/323-b10-resume-series.md)
-   on the isolated opt-in build. One capture, then at most one restore
-   after full capture verification. Stop on any clock, safety, input,
-   ownership, numerical or audit failure. Judge recurring service
-   separately from startup. No broader scheduling or save adoption.
+3. Trace how to run [309](phase-b-dynamic-topology/309-b10-deferred-reference.md)'s
+   powered commands on the actual map path with no solver observer
+   or tick veto. Preserve required guards, accepted transport and
+   explicit clock and work receipts. Check the transition and observer
+   isolation offline. Stop if command ownership, evidence or safety
+   requires a policy change. Budget fresh Native work only on a
+   demonstrated gap.
 
 ## Gate snapshot
 
@@ -119,7 +122,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0225 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0230 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
