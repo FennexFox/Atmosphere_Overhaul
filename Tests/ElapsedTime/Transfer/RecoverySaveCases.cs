@@ -2,18 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using HarmonyLib;
 using Verse;
 
 namespace AtmosphereOverhaul.RimWorld
 {
-    // The real RecoverySave nested class is linked by run.py. Only its RimWorld
-    // owner, clock and map surroundings are represented here.
+    // The save guards and Harmony patches are source-linked. The detached
+    // fixture supplies the colony and the serialization action.
     public sealed partial class AtmosphereMapComponent
     {
         const string CheckpointTag = "aoDuctDelivery", HistoryTag = "aoDuctHistory", IntervalTag = "aoDuctInterval";
         internal static int CurrentGameTick;
-        static int continuations, reports;
+        static int reports;
         static void ReportSaveFailure(string file, Exception failure) => reports++;
+
+        sealed class TestCheckpoint { internal bool pendingStockWrite; }
+        static TestCheckpoint terminalCheckpoint;
 
         internal sealed class RecoveryState { }
         internal sealed class Grid
@@ -34,9 +38,9 @@ namespace AtmosphereOverhaul.RimWorld
         internal TestMap map;
         internal RecoveryState recovery;
         internal bool recoveryLoadPending;
-        internal int entryChecks, settlements, captures;
+        internal int settlements, captures;
         internal (string Delivery, string History, string Interval) Snapshot = ("delivery", "history", "interval");
-        internal void RequireOrdinarySaveEntry() => entryChecks++;
+        internal void RequireOrdinarySaveEntry() { }
         internal void SettleRecoveryForSave() => settlements++;
         internal (string Delivery, string History, string Interval) CaptureRecoverySnapshot(int tick)
         {
@@ -44,12 +48,35 @@ namespace AtmosphereOverhaul.RimWorld
             return Snapshot;
         }
 
+        enum Fault { None, MissingReceipt, DuplicateOwner, WrongMapId, MissingGas, WrongGas, WrongPayload }
+
         static class RecoverySaveContext
         {
             internal static bool Paused, permadeathMode;
-            internal static string permadeathModeUniqueName;
+            internal static string permadeathModeUniqueName, Directory;
             internal static object Game = new object();
             internal static List<TestMap> Maps;
+            internal static Action Serialize;
+            internal static Exception WriterFailure;
+            internal static string FilePathForSavedGame(string name) => Path.Combine(Directory, name + ".rws");
+        }
+
+        [HarmonyPatch(typeof(GameDataSaveLoader), nameof(GameDataSaveLoader.SaveGame), new[] { typeof(string) })]
+        static class DetachedColonyWriter
+        {
+            // Preserve SaveGame's swallowing of SafeSaver exceptions while
+            // exercising the installed stock file operations and serializers.
+            [HarmonyPriority(Priority.Last)]
+            static bool Prefix(string __0)
+            {
+                try
+                {
+                    SafeSaver.Save(RecoverySaveContext.FilePathForSavedGame(__0), "savegame",
+                        RecoverySaveContext.Serialize, RecoverySaveContext.permadeathMode);
+                }
+                catch (Exception ex) { RecoverySaveContext.WriterFailure = ex; }
+                return false;
+            }
         }
 
         static void Need(bool ok, string label)
@@ -70,183 +97,189 @@ namespace AtmosphereOverhaul.RimWorld
             return owner;
         }
 
-        static void Serialize(RecoverySave save, AtmosphereMapComponent first, AtmosphereMapComponent legacy,
-            Action duringWrite = null, bool omitLegacy = false)
+        static void Serialize(Fault fault, Action duringWrite)
         {
             Scribe.EnterNode("game");
             Scribe.EnterNode("maps");
-            foreach (var owner in new[] { first, legacy })
+            foreach (var map in RecoverySaveContext.Maps)
             {
+                var owner = map.Component;
+                bool active = owner.recovery != null;
                 Scribe.EnterNode("li");
-                uint[] bytes = owner.map.gasGrid.Words;
-                Scribe.saver.WriteElement("uniqueID", owner.map.uniqueID.ToString());
-                Scribe.EnterNode("gasGrid");
-                byte[] raw = new byte[bytes.Length * sizeof(uint)];
-                Buffer.BlockCopy(bytes, 0, raw, 0, raw.Length);
-                Scribe.saver.WriteElement("gasDensity", Convert.ToBase64String(raw));
-                Scribe.ExitNode();
+                Scribe.saver.WriteElement("uniqueID", (active && fault == Fault.WrongMapId ? 42 : map.uniqueID).ToString());
+                if (!active || fault != Fault.MissingGas)
+                {
+                    Scribe.EnterNode("gasGrid");
+                    byte[] raw = new byte[map.gasGrid.Words.Length * sizeof(uint)];
+                    Buffer.BlockCopy(map.gasGrid.Words, 0, raw, 0, raw.Length);
+                    if (active && fault == Fault.WrongGas) raw[1]++;
+                    Scribe.saver.WriteElement("gasDensity", Convert.ToBase64String(raw));
+                    Scribe.ExitNode();
+                }
                 Scribe.EnterNode("components");
                 Scribe.EnterNode("li");
                 Scribe.saver.WriteAttribute("Class", "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent");
-                if (!(omitLegacy && ReferenceEquals(owner, legacy))) save.Write(owner);
+                if (active || fault != Fault.MissingReceipt) stockSave?.Write(owner);
+                if (active && fault == Fault.WrongPayload)
+                    Scribe.saver.WriteElement("aoDuctDelivery", "changed-on-disk");
+                Scribe.ExitNode();
+                if (active && fault == Fault.DuplicateOwner)
+                {
+                    Scribe.EnterNode("li");
+                    Scribe.saver.WriteAttribute("Class", "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent");
+                    Scribe.ExitNode();
+                }
                 Scribe.ExitNode();
                 Scribe.ExitNode();
-                Scribe.ExitNode();
-                if (ReferenceEquals(owner, first)) duringWrite?.Invoke();
             }
+            duringWrite?.Invoke();
             Scribe.ExitNode();
             Scribe.ExitNode();
         }
 
-        static bool Attempt(string path, AtmosphereMapComponent first, AtmosphereMapComponent legacy,
-            Action beforeEnd = null, bool omitLegacy = false, bool publish = true)
+        static void Write(string name, Fault fault = Fault.None, Action duringWrite = null)
         {
-            RecoverySave save = null;
-            bool continued = false;
-            try
-            {
-                save = new RecoverySave(path, leaveOldFile: true, RecoverySaveContext.Maps.Select(m => m.Component).ToArray());
-                Action writer = () => Serialize(save, first, legacy, beforeEnd, omitLegacy);
-                string activePath = path;
-                save.Bind(ref activePath, "savegame", ref writer, leaveOldFile: true);
-                SafeSaver.Save(activePath, "savegame", writer, leaveOldFile: true);
-                if (publish) save.Publish(activePath);
-                continued = save.Published;
-                if (continued) continuations++;
-                return continued;
-            }
-            finally { save?.End(); }
+            RecoverySaveContext.Serialize = () => Serialize(fault, duringWrite);
+            GameDataSaveLoader.SaveGame(name);
         }
 
-        static void Failure(string label, Action action, string path, byte[] prior)
+        static void Failure(string label, Action action, string path, byte[] prior, bool writerFailed = false)
         {
-            int before = continuations;
             bool rejected = false;
+            RecoverySaveContext.WriterFailure = null;
             try { action(); }
             catch (Exception) { rejected = true; }
-            Need(rejected && continuations == before && File.ReadAllBytes(path).SequenceEqual(prior),
-                label + " rejected without continuation or replacing active save");
-            Need(!Directory.GetFiles(Path.GetDirectoryName(path), Path.GetFileName(path) + ".ao-stage-*.tmp").Any(),
-                label + " removed its stage");
+            Need(rejected && stockSave == null && RecoveryRequest.Active == null &&
+                Scribe.mode == LoadSaveMode.Inactive, label + " propagated and cleared the save scope");
+            Need((prior == null ? !File.Exists(path) : File.ReadAllBytes(path).SequenceEqual(prior)),
+                label + " preserved the active save");
+            if (writerFailed) Need(RecoverySaveContext.WriterFailure != null, label + " reached SafeSaver failure");
         }
 
-        static void CallerCases(string path, AtmosphereMapComponent first, AtmosphereMapComponent legacy)
+        static void CallerCases(AtmosphereMapComponent legacy)
         {
+            const string name = "active";
+            string path = RecoverySaveContext.FilePathForSavedGame(name);
             int effects = 0;
-            Action success = () => effects++;
-            Action write = () =>
-            {
-                RecoveryRequest.Active.Enter(path);
-                if (Attempt(path, first, legacy)) RecoveryRequest.Active.Confirm();
-            };
-            Action once = new RecoveryRequest().Guard(write, success);
-            once();
+            Action exit = new RecoveryRequest(rename: false).Guard(() => { Write(name); effects++; });
+            exit();
             byte[] prior = File.ReadAllBytes(path);
-            Failure("duplicate dispatch", once, path, prior);
-            Failure("same-tick unpublished request", new RecoveryRequest().Guard(
-                () => RecoveryRequest.Active.Enter(path), success), path, prior);
-            Failure("redirected manual save", new RecoveryRequest(path + ".other").Guard(write, success), path, prior);
-            Action stale = new RecoveryRequest().Guard(write, success);
+            Failure("duplicate exit", exit, path, prior);
+            Failure("same-tick failed exit", new RecoveryRequest(rename: false).Guard(
+                () => { Write(name, Fault.MissingReceipt); effects++; }), path, prior, writerFailed: true);
+            Failure("same-tick skipped exit write", new RecoveryRequest(rename: false).Guard(() => { }), path, prior);
+            Action stale = new RecoveryRequest(rename: false).Guard(() => { Write(name); effects++; });
             CurrentGameTick++;
             Failure("changed clock", stale, path, prior);
-            var swap = new RecoveryRequest().Guard(write, success);
+            var swap = new RecoveryRequest(rename: false).Guard(() => { Write(name); effects++; });
             RecoverySaveContext.Game = new object();
             Failure("changed game", swap, path, prior);
-            var changed = new RecoveryRequest().Guard(write, success);
+            var changed = new RecoveryRequest(rename: false).Guard(() => { Write(name); effects++; });
             RecoverySaveContext.Maps[1] = Owner(27, false, 7).map;
             Failure("replaced map", changed, path, prior);
             RecoverySaveContext.Maps[1] = legacy.map;
-            int due = 60000;
-            Failure("failed autosave", new RecoveryRequest().Guard(() =>
-            {
-                RecoveryRequest.Active.Enter(path);
-                Attempt(path, first, legacy, omitLegacy: true);
-            }, () => due = 0), path, prior);
-            Need(due == 60000 && effects == 1, "failed caller effects");
-            new RecoveryRequest().Guard(write, () => due = 0)();
-            Need(due == 0, "verified timer reset");
 
-            RecoverySaveContext.permadeathMode = true;
-            RecoverySaveContext.permadeathModeUniqueName = "old";
-            prior = File.ReadAllBytes(path);
-            foreach (string name in new[] { "new", "OLD" })
+            foreach (string newName in new[] { "renamed", "ACTIVE" })
             {
-                Failure("permadeath rename", new RecoveryRequest().Guard(() =>
+                Action rename = new RecoveryRequest(rename: true).Guard(() =>
                 {
-                    RecoverySaveContext.permadeathModeUniqueName = name;
-                    RecoveryRequest.Active.Enter(name);
-                    if (name == "OLD") effects++;
-                    throw new IOException("unpublished");
-                }, success), path, prior);
-                Need(RecoverySaveContext.permadeathModeUniqueName == "old", "restored name");
+                    RecoverySaveContext.permadeathModeUniqueName = newName;
+                    Write(newName, newName == "ACTIVE" ? Fault.None : Fault.WrongGas);
+                    File.Delete(path);
+                    effects++;
+                });
+                Failure("permadeath rename " + newName, rename, path, prior, writerFailed: newName == "renamed");
+                Need(RecoverySaveContext.permadeathModeUniqueName == name, "restored name");
             }
-            Need(effects == 1 && reports == 7 && RecoveryRequest.Active == null, "failure reporting without stale request");
-            RecoverySaveContext.permadeathMode = false;
-            RecoverySaveContext.permadeathModeUniqueName = null;
-            Console.WriteLine("PASS one-shot caller identity, fresh receipt, deferred timer, failed rename and stale dispatch");
+            Need(effects == 1 && reports > 0, "failure reporting without a destructive continuation");
+
+            new RecoveryRequest(rename: true).Guard(() =>
+            {
+                RecoverySaveContext.permadeathModeUniqueName = "renamed";
+                Write("renamed");
+                File.Delete(path);
+            })();
+            Need(!File.Exists(path) && File.Exists(RecoverySaveContext.FilePathForSavedGame("renamed")),
+                "rename only deleted the old file after a verified write");
+            Console.WriteLine("PASS fresh permadeath write receipt, stale exit rejection, alias protection and name rollback.");
         }
 
         internal static void RunRecoverySaveCases()
         {
+            var harmony = new Harmony("ao.transfer.recovery-stock");
             string directory = Directory.CreateTempSubdirectory("ao-recovery-save-").FullName;
-            string path = Path.Combine(directory, "active.xml");
+            RecoverySaveContext.Directory = directory;
+            string path = RecoverySaveContext.FilePathForSavedGame("active");
             try
             {
+                harmony.PatchAll(typeof(AtmosphereMapComponent).Assembly);
                 RecoverySaveContext.Paused = true;
+                RecoverySaveContext.permadeathMode = true;
+                RecoverySaveContext.permadeathModeUniqueName = "active";
                 var first = Owner(13, active: true, seed: 0x10203040);
                 var legacy = Owner(27, active: false, seed: 0xa0b0c0d0);
                 RecoverySaveContext.Maps = new List<TestMap> { first.map, legacy.map };
                 CurrentGameTick = 600;
 
-                Need(Attempt(path, first, legacy), "first write published");
-                byte[] firstBytes = File.ReadAllBytes(path);
+                Failure("wrong grid on absent target", () => Write("active", Fault.WrongGas), path, null, writerFailed: true);
+                terminalCheckpoint = new TestCheckpoint { pendingStockWrite = true };
+                try { Write("active"); }
+                finally { terminalCheckpoint = null; }
+                byte[] initial = File.ReadAllBytes(path);
                 Need(!File.Exists(path + ".old") && first.captures >= 2 && legacy.captures == 0 &&
-                    first.settlements == 1 && legacy.settlements == 0, "only recovery owner captured and settled");
-                Need(Attempt(path, first, legacy), "overwrite published");
-                byte[] overwriteBytes = File.ReadAllBytes(path);
-                Need(overwriteBytes.Length > 0 && File.ReadAllBytes(path + ".old").SequenceEqual(firstBytes),
-                    "SafeSaver active path and .old backup");
+                    first.settlements > 0 && legacy.settlements == 0, "only recovery owner captured and settled");
 
+                first.map.gasGrid.Words[0]++;
+                Write("active");
                 byte[] prior = File.ReadAllBytes(path);
+                Need(!prior.SequenceEqual(initial) && File.ReadAllBytes(path + ".old").SequenceEqual(initial),
+                    "stock overwrite left the previous active save in its backup");
+                foreach (Fault fault in new[] { Fault.MissingReceipt, Fault.DuplicateOwner, Fault.WrongMapId,
+                    Fault.MissingGas, Fault.WrongGas, Fault.WrongPayload })
+                {
+                    Failure(fault.ToString(), () => Write("active", fault), path, prior, writerFailed: true);
+                    Need(!File.Exists(path + ".old") && !File.Exists(path + ".new"),
+                        "SafeSaver cleared its prior backup and rejected output for " + fault);
+                }
+                Failure("changed grid while writing", () => Write("active", duringWrite: () => first.map.gasGrid.Words[0]++),
+                    path, prior, writerFailed: true);
+                Failure("changed payload while writing", () => Write("active",
+                    duringWrite: () => first.Snapshot = ("moved", "history", "interval")), path, prior, writerFailed: true);
+                first.Snapshot = ("delivery", "history", "interval");
+                var replacement = Owner(13, true, 0x10203040);
+                Failure("replaced owner", () => Write("active", duringWrite: () => RecoverySaveContext.Maps[0] = replacement.map),
+                    path, prior, writerFailed: true);
+                RecoverySaveContext.Maps[0] = first.map;
+
                 if (OperatingSystem.IsWindows())
                 {
                     using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        Failure("blocked final rename", () => Attempt(path, first, legacy), path, prior);
-                    using (File.Open(path + ".old", FileMode.Open, FileAccess.Read, FileShare.Read))
-                        Failure("blocked backup rename", () => Attempt(path, first, legacy), path, prior);
+                        Failure("blocked stock active rename", () => Write("active"), path, prior, writerFailed: true);
                 }
-                Failure("missing receipt", () => Attempt(path, first, legacy, omitLegacy: true), path, prior);
-                Failure("changed grid", () => Attempt(path, first, legacy, () => first.map.gasGrid.Words[0]++), path, prior);
-                Failure("changed payload", () => Attempt(path, first, legacy, () => first.Snapshot = ("moved", "history", "interval")), path, prior);
 
-                var replacement = Owner(13, true, 0x10203040);
-                RecoverySaveContext.Maps = new List<TestMap> { replacement.map, legacy.map };
-                Failure("replaced owner", () => Attempt(path, first, legacy), path, prior);
-                RecoverySaveContext.Maps = new List<TestMap> { first.map, legacy.map };
-                first.Snapshot = ("delivery", "history", "interval");
+                first.recoveryLoadPending = true;
+                Failure("incomplete load preflight", () => Write("active"), path, prior);
+                Need(RecoverySaveContext.WriterFailure == null, "rejected before stock writer");
+                first.recoveryLoadPending = false;
+                CallerCases(legacy);
 
-                var bindProbe = new RecoverySave(path, true, new[] { first, legacy });
-                string wrong = path + ".wrong";
-                Action noop = () => { };
-                Failure("wrong path", () => bindProbe.Bind(ref wrong, "savegame", ref noop, true), path, prior);
-                string bound = path;
-                bindProbe.Bind(ref bound, "savegame", ref noop, true);
-                Failure("repeated writer", () => bindProbe.Bind(ref bound, "savegame", ref noop, true), path, prior);
-                bindProbe.End();
-                int before = continuations;
-                Need(!Attempt(path, first, legacy, publish: false) && continuations == before,
-                    "no continuation without verified publication");
-                Need(File.ReadAllBytes(path).SequenceEqual(prior), "missing publication preserved active save");
-                CallerCases(path, first, legacy);
-                Console.WriteLine("PASS linked RecoverySave uses RW1.7 Scribe/SafeSaver; verified first write and overwrite, owner/grid/payload checks, receipt and writer rejection, and no failed continuation");
+                RecoverySaveContext.permadeathMode = false;
+                Write("normal");
+                Write("normal");
+                Need(!File.Exists(RecoverySaveContext.FilePathForSavedGame("normal") + ".old"),
+                    "stock normal overwrite removed its backup");
+                first.recovery = null;
+                Write("legacy");
+                Need(File.Exists(RecoverySaveContext.FilePathForSavedGame("legacy")), "Legacy save uses stock writer");
+                Console.WriteLine("PASS RW1.7 Harmony, SafeSaver, and Scribe checked actual output before rotation.");
             }
             finally
             {
+                harmony.UnpatchAll(harmony.Id);
                 Scribe.ForceStop();
                 RecoverySaveContext.Maps = null;
                 Directory.Delete(directory, true);
             }
         }
     }
-
 }

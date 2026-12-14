@@ -10,7 +10,7 @@ partial class Cases
     internal sealed class DuctNetwork
     {
         internal int ComponentCount = 1, Width = 250, NodeCount, ChainCount;
-        internal bool Prepared, HasFanMomentum;
+        internal bool Prepared, HasFanMomentum, IsStoppedSplit;
         internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
         internal record struct SkySpec(int Duct);
         internal SkySpec[] Skies = [];
@@ -374,6 +374,12 @@ partial class Cases
             }
             finally { reset(); }
         }
+        ductNetwork.ComponentCount=2;
+        if (BoundedMapReady()) throw new Exception("Unverified split admitted");
+        ductNetwork.IsStoppedSplit=true;
+        if (!BoundedMapReady()) throw new Exception("Verified split rejected");
+        ductNetwork.IsStoppedSplit=false;
+        ductNetwork.ComponentCount=1;
         Late(()=>fan.EffectiveSpeed=1f,()=>fan.EffectiveSpeed=0f);
         Late(()=>ductNetwork.HasFanMomentum=true,()=>ductNetwork.HasFanMomentum=false);
         Late(()=>grille.EffectiveOpening=0f,()=>grille.EffectiveOpening=1f);

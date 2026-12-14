@@ -8,13 +8,18 @@ namespace AtmosphereOverhaul.Simulation
     // The exact solver lease and Record/Finish receipt remain separate owners.
     internal sealed class AffineCycleFence
     {
-        // A refresh may follow the last already computed interval. It must
-        // never change the operator of any older, unclaimed interval.
+        // The owner may carry raw offers across a refresh only after
+        // checking their generation, order and each affected receiver.
         internal static bool CanRefreshInputs(int committed, int observed, int count,
-            bool active, bool claimed, int headEnd, int notification, int now)
+            bool active, bool claimed, int headEnd, int notification, int now, int verifiedInterval = 0)
         {
-            if (committed < 0 || observed < committed || notification < observed || notification > now)
+            if (committed < 0 || observed < committed || observed > now || notification > now)
                 return false;
+            if (verifiedInterval > 0 && count > 0)
+                return notification >= committed && claimed == active &&
+                    headEnd - (long)committed == verifiedInterval &&
+                    observed - (long)committed == (long)count * verifiedInterval;
+            if (notification < observed) return false;
             return active
                 ? claimed && count == 1 && headEnd == observed && observed > committed
                 : !claimed && count == 0 && observed == committed;

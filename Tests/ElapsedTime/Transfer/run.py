@@ -19,7 +19,8 @@ def extract(source, start, end):
 
 def extract_class(source, start):
     begin = source.index(start)
-    brace = source.index("{", begin)
+    declaration = source.index("private static class", begin) if start.startswith("[") else begin
+    brace = source.index("{", declaration)
     depth = 0
     for index in range(brace, len(source)):
         if source[index] == "{":
@@ -35,10 +36,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scribe", type=Path, metavar="RW17_DIRECTORY")
     parser.add_argument("--legacy-b", type=Path, metavar="B_V4_SAVE")
+    parser.add_argument("--harmony", type=Path, metavar="HARMONY_DLL",
+                        help="Defaults to the Steam Harmony mod beside the RW1.7 installation")
     args = parser.parse_args()
     game = args.scribe
-    if args.legacy_b and not game:
-        parser.error("--legacy-b needs --scribe")
+    if (args.legacy_b or args.harmony) and not game:
+        parser.error("--legacy-b and --harmony need --scribe")
     legacy = (AO / "RimWorld/AtmosphereMapComponent.Ducts.cs").read_text(encoding="utf-8-sig")
     methods = extract(legacy, "private void TransferDuctState(", "private void ExposeDucts(")
     fields = extract(legacy, "public sealed class DuctCellSave : IExposable", "public void ExposeData()")
@@ -49,9 +52,12 @@ def main():
         reference = ""
         if game:
             dll = (game / "Assembly-CSharp.dll").resolve(strict=True)
+            harmony = (args.harmony or dll.parents[2] /
+                       "workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll").resolve(strict=True)
             reference = f"""<PropertyGroup><DefineConstants>RW17_SCRIBE</DefineConstants></PropertyGroup>
   <ItemGroup><Reference Include="Assembly-CSharp"><HintPath>{escape(str(dll))}</HintPath></Reference>
     <Reference Include="UnityStubs"><HintPath>{escape(str(dll.with_name('UnityStubs.dll')))}</HintPath></Reference>
+    <Reference Include="0Harmony"><HintPath>{escape(str(harmony))}</HintPath></Reference>
   </ItemGroup>"""
             if args.legacy_b:
                 with args.legacy_b.open("rb") as stream:
@@ -97,16 +103,25 @@ def main():
             (folder / "RecoverySaveCases.cs").write_bytes((HERE / "RecoverySaveCases.cs").read_bytes())
             recovery_source = (AO / "RimWorld/AtmosphereMapComponent.RecoverySave.cs").read_text(encoding="utf-8-sig")
             callers = (AO / "RimWorld/AtmosphereMapComponent.RecoveryCallers.cs").read_text(encoding="utf-8-sig")
-            recovery_class = (extract_class(recovery_source, "private sealed class RecoverySave") + "\n" +
-                              extract_class(callers, "private static bool HasRecoveryOwner()") + "\n" +
-                              extract_class(callers, "private sealed class RecoveryRequest"))
+            recovery_class = "\n".join([
+                "[ThreadStatic] private static RecoverySave stockSave;",
+                extract_class(recovery_source, "private sealed class RecoverySave"),
+                extract_class(recovery_source, "[HarmonyPatch(typeof(GameDataSaveLoader)"),
+                extract_class(recovery_source, "[HarmonyPatch(typeof(SafeSaver)"),
+                extract_class(recovery_source, "[HarmonyPatch(typeof(ScribeSaver)"),
+                extract_class(callers, "private static bool HasRecoveryOwner()"),
+                extract_class(callers, "private sealed class RecoveryRequest"),
+                extract_class(callers, "[HarmonyPatch]"),
+            ])
             recovery_class = recovery_class.replace("Current.Game", "RecoverySaveContext.Game")
             recovery_class = recovery_class.replace("readonly Game game", "readonly object game")
             recovery_class = recovery_class.replace("Find.GameInfo.", "RecoverySaveContext.")
             recovery_class = recovery_class.replace("Find.TickManager.Paused", "RecoverySaveContext.Paused")
             recovery_class = recovery_class.replace("Find.Maps", "RecoverySaveContext.Maps")
+            recovery_class = recovery_class.replace("GenFilePaths.FilePathForSavedGame", "RecoverySaveContext.FilePathForSavedGame")
             (folder / "RecoverySaveLinked.cs").write_text(
-                "using System; using System.IO; using System.Linq; using AtmosphereOverhaul.Simulation; using Verse;\n"
+                "using System; using System.IO; using System.Linq; using System.Collections.Generic; using System.Reflection;\n"
+                "using AtmosphereOverhaul.Simulation; using HarmonyLib; using RimWorld; using Verse;\n"
                 "namespace AtmosphereOverhaul.RimWorld { public sealed partial class AtmosphereMapComponent {\n"
                 + recovery_class + "\n}}\n", encoding="utf-8")
             save_attempt = (AO / "Simulation/BoundedSaveAttempt.cs").read_text(encoding="utf-8-sig")
@@ -141,7 +156,7 @@ def main():
                          "private void RequireOrdinarySaveBoundary(")
         if game:
             checkpoint = (AO / "RimWorld/AtmosphereMapComponent.DeliveryCheckpoint.cs").read_text(encoding="utf-8-sig")
-            guards += extract(checkpoint, "private void SettleBoundedSaveWorkers()", "private void CaptureCheckpointDebt()")
+            guards += extract(checkpoint, "private void SettleBoundedSaveWorkers(", "private void CaptureCheckpointDebt()")
         (folder / "OrdinaryQueueGuards.cs").write_text(
             "using System; using AtmosphereOverhaul.Simulation;\n"
             "partial class BoundaryTransfer { sealed partial class OrdinaryQueueOwner {\n"

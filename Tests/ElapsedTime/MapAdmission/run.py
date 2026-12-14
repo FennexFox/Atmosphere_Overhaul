@@ -38,7 +38,7 @@ def main():
         section(offers, "private sealed class IntervalOffers", "// The ambient base"),
         section(recovery, "private sealed class RecoverySample", "// Main thread, before the next producer"),
         "void CheckTick(int currentTick, int simulationIntervalTicks, bool simulationTick) {",
-        section(tick, "// Speed controls how often", "                    if (simulationTick)"),
+        section(tick, "// Speed controls how often", "                    if (!recovery.Active && (masksDirty"),
         "}",
         section(recovery, "private void BeginRecovery(", "private void ApplyRecoveryEnvironment("),
         recovery[recovery.index("private void SettleRecovery("):recovery.rindex("\n    }")],

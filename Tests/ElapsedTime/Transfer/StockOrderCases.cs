@@ -104,7 +104,7 @@ partial class BoundaryTransfer
                     Need(owner.gasManager.B07bPendingTask != null, "published scheduled gas despite bad queue");
                 RejectQueueAction(owner.RequireBoundedSaveSettled, "unsettled writer " + fault, graph);
                 if (fault != "busy")
-                    RejectQueueAction(owner.SettleBoundedSaveWorkers, "quarantined retry " + fault, graph);
+                    RejectQueueAction(() => owner.SettleBoundedSaveWorkers(), "quarantined retry " + fault, graph);
             }
         }
     }

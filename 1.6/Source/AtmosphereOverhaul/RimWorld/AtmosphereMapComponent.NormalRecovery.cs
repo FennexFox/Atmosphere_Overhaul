@@ -41,6 +41,12 @@ namespace AtmosphereOverhaul.RimWorld
             internal int Committed, Observed, Launch, CompletedAt, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
+
+            internal void RebindWalls(LocalAtmosphereEngine.WallLeakPairs walls)
+            {
+                foreach (var sample in Environment)
+                    if (!Active || sample != Environment.Peek()) sample.Wall = walls;
+            }
             internal System.Text.StringBuilder Rows;
         }
 
@@ -186,19 +192,19 @@ namespace AtmosphereOverhaul.RimWorld
             return layout;
         }
 
-        private bool RecoveryInputsReady() => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
-            !explosionSimulationRequested && !masksDirty && FixedBoundedInterval() && settings.TimeStep == .2f &&
+        private bool RecoveryInputsReady(bool observing = false) => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
+            !explosionSimulationRequested && (observing || !masksDirty) && FixedBoundedInterval() && settings.TimeStep == .2f &&
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
             beamSources.Count == 0 && shaftSources.Count == 0 && vortexSources.Count == 0 &&
             installedJets.Count == 0 && airMovers.Count == 0 && pendingAirMovers.Count == 0 &&
             completedAirMoverTransfers.Count == 0;
 
-        private void CheckRecoveryDomain()
+        private void CheckRecoveryDomain(bool observing = false)
         {
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
             if ((!endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
-                boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady() ||
+                boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady(observing) ||
                 !BoundedReceiversIntact() ||
                 Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
                     !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f)))
@@ -218,7 +224,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool observe = recovery?.Rows != null;
             long start = observe ? Stopwatch.GetTimestamp() : 0;
             long bytes = observe ? GC.GetAllocatedBytesForCurrentThread() : 0;
-            CheckRecoveryDomain();
+            CheckRecoveryDomain(observing: true);
             var r = recovery;
             if (tick != CurrentGameTick || tick - r.Observed != PartialInterval ||
                 r.Inputs.Count != r.Environment.Count || r.Inputs.Count >= NormalRecovery.Limit)

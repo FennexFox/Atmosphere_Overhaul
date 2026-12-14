@@ -23,13 +23,19 @@ namespace AtmosphereOverhaul.Simulation
 
         private void HistoryDomain(int mapId,int tick,bool settled,bool previewGives=false)
         {
-            HistoryNeed(settled && BoundedOwnsTransport && mapId>=0 && tick>=0 && !Prepared && ComponentCount==1 &&
+            // The ordinary checkpoint remains a settled connected graph. The
+            // only split exception is the validated stopped-fan R08 layout;
+            // IsStoppedSplit owns its exact hardware, opening and topology
+            // checks. This keeps arbitrary disconnected graphs unsupported.
+            HistoryNeed(settled && BoundedOwnsTransport && mapId>=0 && tick>=0 && !Prepared &&
+                (ComponentCount==1 || IsStoppedSplit) &&
                 RegressionImpedanceDivisor==1 && Fans.Length==1 && Grilles.Length==4 && Skies.Length==0 &&
                 Fans[0].Id>0 && !Fans[0].Hidden && FanChain[0]>=0 && GrilleKey.All(k=>k>=0) &&
                 Grilles.All(g=>g.Id>0 && g.Id!=Fans[0].Id && g.Floor && !g.Hidden) &&
                 Grilles.Select(g=>g.Id).Distinct().Count()==4 && Grilles.Select(g=>g.Port).Distinct().Count()==4 &&
                 NodeCount>0 && NodeCount<=1024 && NodeCell.Distinct().Count()==NodeCount &&
-                NodeLayer.All(l=>l==LayerCommon || l==LayerDevice) && (previewGives || GasGiveCarry.Count==0),
+                NodeLayer.All(l=>l==LayerCommon || l==LayerDevice) &&
+                (previewGives || GasGiveCarry.Count==0),
                 "unsupported owner, unsettled graph or uncollected gives");
             lock(GasLock) HistoryNeed(PendingGas.Count==0,"pending gas");
         }

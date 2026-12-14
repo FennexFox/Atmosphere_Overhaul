@@ -201,7 +201,7 @@ namespace AtmosphereOverhaul.RimWorld
         // Called on the paused map before binding a writer. No task waits
         // or additional tick. Never let Scribe perform a receiver payment
         // after vanilla has already written the packed gas grid.
-        private void SettleBoundedSaveWorkers()
+        private void SettleBoundedSaveWorkers(bool refreshAtCollection = false)
         {
             RequireOrdinarySaveEntry();
             var local = simulationTask;
@@ -211,7 +211,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!OrdinaryScheduler || !Find.TickManager.Paused || patchSimulationTask != null ||
                 local == null || !local.IsCompleted || (gas != null && !gas.IsCompleted) ||
                 graph == null || cycle == null || graph != gasManager.Ducts || ductTopologyDirty ||
-                masksDirty || !PartialPauseMoversAbsent() || (boundedMapGraph != null && !BoundedReceiversIntact()))
+                masksDirty && !refreshAtCollection || !PartialPauseMoversAbsent() || (boundedMapGraph != null && !BoundedReceiversIntact()))
                 throw new InvalidOperationException("Unready bounded save owner.");
 
             try
@@ -222,7 +222,7 @@ namespace AtmosphereOverhaul.RimWorld
                 RequireOrdinaryWorkersHealthy();
                 if (gasManager.B07bPendingTask != null || simulationTask != local || boundedDuctCycle != cycle ||
                     ductNetwork != graph || gasManager.Ducts != graph || graph.PendingGas.Count != 1 ||
-                    graph.PendingGas[0] != batch || !PartialPauseMoversAbsent() || masksDirty || ductTopologyDirty ||
+                    graph.PendingGas[0] != batch || !PartialPauseMoversAbsent() || masksDirty && !refreshAtCollection || ductTopologyDirty ||
                     !OrdinaryScheduler || !Find.TickManager.Paused || patchSimulationTask != null ||
                     (boundedMapGraph != null && !BoundedReceiversIntact()))
                     throw new InvalidOperationException("Bounded save batch changed.");
@@ -394,14 +394,15 @@ namespace AtmosphereOverhaul.RimWorld
                     // Exercise the actual synchronous game writer. Only the
                     // fixture's scheduling and success receipt remain here.
                     Validate();
-                    Enqueue(new RecoveryRequest(CheckpointName).Guard(() =>
+                    bool attempted = false;
+                    Enqueue(() =>
                     {
+                        B07bNeed(!attempted, "repeated stock capture");
+                        attempted = true;
                         Validate();
                         pendingStockWrite = true;
                         try { GameDataSaveLoader.SaveGame(CheckpointName); }
                         finally { pendingStockWrite = false; }
-                    }, () =>
-                    {
                         moved = File.Exists(path);
                         B07bNeed(moved && stockSave == null, "missing stock publication");
                         VerifyPendingSettlement();
@@ -417,7 +418,7 @@ namespace AtmosphereOverhaul.RimWorld
                         PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
                         PublishPendingCapture(root);
                         PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
-                    }));
+                    });
                     return;
                 }
 #endif

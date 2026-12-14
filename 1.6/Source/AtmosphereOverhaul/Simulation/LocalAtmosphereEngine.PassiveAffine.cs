@@ -386,7 +386,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool bounded=dispatch.Backend==AffineBackend.BoundedInterior;
                 if(dispatch.MapOwner!=AffineCycleAdmission.MapKind.Off)
                     PreparationNeed(bounded && AffineCycleAdmission.MapSupports(dispatch.MapOwner,net.ComponentCount,
-                        net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered) &&
+                        net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered,net.IsStoppedSplit) &&
                         (immediateTrace==null || immediateTrace.R02Rooms==0), "prepared map domain mismatch");
                 bool boundedSeed=dispatch.IsolatedSeedPa!=0;
                 PreparationNeed(!boundedSeed || (bounded && immediateTrace!=null && immediateTrace.InteriorMic &&

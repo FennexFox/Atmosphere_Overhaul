@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using Verse;
 using AtmosphereOverhaul.Simulation;
 
 namespace AtmosphereOverhaul.Simulation
@@ -18,6 +19,60 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         private bool recoveryVentRefresh;
+        private int recoveryPipeCell = -1;
+        private bool recoveryConnectionDirty => recoveryPipeCell >= 0;
+
+        // Worker inputs and the pending gas batch belong to the previous
+        // graph. Only rebuild after the original receivers have been paid.
+        private void ReconcileRecoveryEdits()
+        {
+            if (!masksDirty && !recoveryConnectionDirty) return;
+            if (recovery.Active || simulationTask != null || boundedDuctCycle != null ||
+                gasManager.B07bPendingTask != null || gasManager.HasPendingDuctGas ||
+                patchSimulationTask != null || boundedLaunchActive ||
+                recovery.MainThread != Environment.CurrentManagedThreadId)
+                throw new InvalidOperationException("Unsettled recovery edit.");
+
+            lock (engineLock)
+            {
+                if (masksDirty) RefreshRecoveryMap(false);
+                if (recoveryConnectionDirty)
+                {
+                    CheckRecoveryDomain();
+                    var old = ductNetwork;
+                    if (old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old ||
+                        boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan || !StoppedFanCommandsIntact() ||
+                        !ductGrilleComps.SequenceEqual(ductGrilles) || !ductFanComps.SequenceEqual(ductFans))
+                        throw new InvalidOperationException("Changed recovery connection owner.");
+                    var cells = new int[ductNodes.Count];
+                    var layers = new byte[cells.Length];
+                    for (int i = 0; i < cells.Length; i++)
+                    {
+                        var node = ductNodes[i];
+                        var parent = node.parent;
+                        if (!parent.Spawned || parent.Map != map || !parent.Position.InBounds(map))
+                            throw new InvalidOperationException("Invalid registered recovery duct.");
+                        cells[i] = parent.Position.z * old.Width + parent.Position.x;
+                        layers[i] = node.Layer;
+                    }
+                    var next = old.StageStoppedConnection(cells, layers, cell =>
+                    {
+                        int donor = OpenSampleCell(cell);
+                        if (donor < 0) return null;
+                        return (engine.Temperature.Read[donor], engine.Moisture.Read[donor], engine.Oxygen.Read[donor]);
+                    }, recoveryPipeCell);
+                    if (next != old)
+                    {
+                        engine.RequireBoundedSupportBudget(next, boundedMapKind);
+                        next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts);
+                        preparedDucts = null;
+                        gasManager.Ducts = ductNetwork = boundedMapGraph = next;
+                    }
+                    recoveryPipeCell = -1;
+                }
+            }
+            SetOverlayDrawersDirty();
+        }
         private const string ResetHeader =
             "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion\n";
         private StringBuilder recoveryVentRows, recoveryDoorRows;
@@ -42,12 +97,22 @@ namespace AtmosphereOverhaul.RimWorld
         private void RefreshRecoveryMap(bool collecting)
         {
             var r = recovery;
-            var head = r.Inputs.Count == 0 ? null : r.Inputs.Peek();
+            // Rebuild against the present world. Queued raw offers can follow
+            // this change only when all their receiving cells survive.
+            int end = r.Committed;
+            foreach (var cut in r.Inputs)
+            {
+                if (cut.Claimed != (collecting && end == r.Committed) || cut.Generation != r.Generation ||
+                    cut.End - end != PartialInterval)
+                    throw new InvalidOperationException("Invalid recovery input ownership at edit.");
+                end = cut.End;
+            }
             if (System.Threading.Thread.CurrentThread.ManagedThreadId != r.MainThread ||
                 !masksDirty || recoveryVentRefresh || PendingVents || !System.Threading.Monitor.IsEntered(engineLock) ||
                 r.Active != collecting || r.Environment.Count != r.Inputs.Count ||
-                !AffineCycleFence.CanRefreshInputs(r.Committed, r.Observed, r.Inputs.Count, r.Active,
-                    head?.Claimed == true, head?.End ?? 0, recoveryDirtyTick, CurrentGameTick) ||
+                end != r.Observed || !AffineCycleFence.CanRefreshInputs(r.Committed, r.Observed,
+                    r.Inputs.Count, r.Active, r.Inputs.Count > 0 && r.Inputs.Peek().Claimed,
+                    r.Inputs.Count > 0 ? r.Inputs.Peek().End : 0, recoveryDirtyTick, CurrentGameTick, PartialInterval) ||
                 !BoundedReceiversIntact() || gasManager.Ducts != ductNetwork ||
                 gasManager.B07bPendingTask != null || gasManager.HasPendingDuctGas != collecting ||
                 (boundedDuctCycle != null) != collecting || (simulationTask != null) != collecting ||
@@ -82,6 +147,7 @@ namespace AtmosphereOverhaul.RimWorld
                 verifyGive();
                 verifyTake();
                 RefreshWallLeak();
+                if (changed.Count != 0) r.RebindWalls(engine.WallLeak);
                 int survivors = 0;
                 if (recoveryMapRows != null)
                 {
@@ -92,6 +158,7 @@ namespace AtmosphereOverhaul.RimWorld
                 for (int n = 0; n < changed.Count; n++)
                     RecordReset(recoveryResetRows, changed[n], mask[changed[n]] > 0, survivors, before[n]);
                 r.Generation++;
+                foreach (var cut in r.Inputs) cut.Generation = r.Generation;
                 recoveryDirtyTick = -1;
             }
         }
@@ -122,7 +189,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool ReceivesOffer(int cell, bool collecting = false)
         {
             foreach (var cut in recovery.Inputs)
-                if (cut.Claimed != collecting || cut.Generation != recovery.Generation ||
+                if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
                     cut.Cells.Any(v => v.cell == cell) || cut.Rates.Any(v => v.cell == cell) ||
                     Array.IndexOf(cut.PointCells, cell) >= 0) return true;
             if (continuousSources.Values.Any(s => s.CellIndex == cell) ||

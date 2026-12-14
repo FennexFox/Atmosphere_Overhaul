@@ -821,6 +821,31 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private readonly double[] fanDp, fanQv, fanWatts, fanSigma;
+        // The two separated pipes retain two live floor ports each. This
+        // describes hardware only. Map admission also binds live commands,
+        // receiver identity, layers and the original atmospheric support.
+        internal bool IsStoppedSplit
+        {
+            get
+            {
+                if (ComponentCount != 2 || Grilles.Length != 4 || Fans.Length != 1 || Skies.Length != 0 ||
+                    Fans[0].Hidden || Fans[0].Id <= 0 || FanChain[0] < 0 || FanSpeed[0] != 0 || HasFanMomentum)
+                    return false;
+                int first = 0;
+                for (int g = 0; g < Grilles.Length; g++)
+                {
+                    var port = Grilles[g];
+                    if (port.Id <= 0 || port.Id == Fans[0].Id || !port.Floor || port.Hidden ||
+                        GrilleOpening[g] != 1f || GrilleKey[g] < 0 || (uint)GrilleComponent[g] > 1)
+                        return false;
+                    for (int i = 0; i < g; i++)
+                        if (Grilles[i].Id == port.Id || Grilles[i].Port == port.Port) return false;
+                    if (GrilleComponent[g] == 0) first++;
+                }
+                return first == 2;
+            }
+        }
+
         internal bool HasFanMomentum
         {
             get { foreach(double spin in fanSigma) if(spin!=0d)return true; return false; }

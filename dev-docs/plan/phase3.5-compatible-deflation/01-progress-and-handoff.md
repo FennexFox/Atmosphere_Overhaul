@@ -1,14 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0263 ordinary play and edits**
+**2026-12-14 · Phase B open · B10-0263 stock save and connection**
 
 ## Current decision
 
-**Can ordinary duct edits keep the correct graph and delivery owner?**
+**Can an ordinary split survive a stock save and cold rejoin?**
+[350](phase-b-dynamic-topology/350-b10-stock-connection.md) linked checks pass.
 [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
 amends 0237 and resolves [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).
-Keep affordable Recovery, prioritize building, removal and controls.
-Prefer stock saving with AO integrity protection. No new trial yet.
+Judge Normal by sustained service and useful responses. Retain
+meaningful inputs and actual payments. Rebuild transient environment
+where appropriate. Keep Vanilla UI, backup and autosave behavior.
 [348](phase-b-dynamic-topology/348-b10-live-door-order.md) observed
 correct live door order and 140 ordered receipts through 900.
 Terminal five-consecutive observer FAIL. Debt cleared after the speed
@@ -192,12 +194,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse settled split/rejoin migration outside fixture dispatch.
-   Before accepting an edit verify actual map devices, outstanding work,
-   graph support, save continuity and exclusive original-cell delivery.
-   Keep unsupported changes away from Legacy transfer. Simplify saving
-   under 0263 and check the common failure boundary. Use targeted linked
-   checks before a bounded Native comparison.
+3. Run the bounded 350 split and cold rejoin pair. Stop on the first
+   discrepancy. Verify the live path before crediting ordinary edits.
 
 ## Gate snapshot
 

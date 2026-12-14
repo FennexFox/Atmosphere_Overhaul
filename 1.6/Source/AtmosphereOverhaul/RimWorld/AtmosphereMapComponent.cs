@@ -848,13 +848,20 @@ namespace AtmosphereOverhaul.RimWorld
                     // Speed controls how often the game advances. The same
                     // six-tick intervals remain owed across a speed change.
                     if (ductTopologyDirty || explosionSimulationRequested ||
-                        simulationIntervalTicks != PartialInterval ||
-                        (masksDirty && (recovery.Inputs.Count > (recovery.Active ? 1 : 0) ||
-                            simulationTick && recovery.Active)))
+                        simulationIntervalTicks != PartialInterval)
                         throw new InvalidOperationException(
                             $"Recovery at {currentTick}: mask={masksDirty}, graph={ductTopologyDirty}, explosion={explosionSimulationRequested}, " +
                             $"interval={simulationIntervalTicks}, speed={Find.TickManager.CurTimeSpeed}, observed={recovery.Observed}, " +
                             $"active={recovery.Active}, count={recovery.Inputs.Count}, firstDirty={recoveryDirtyTick}.");
+                    if (!recovery.Active && (masksDirty || recoveryConnectionDirty))
+                    {
+                        if (gasManager.B07bPendingTask != null)
+                        {
+                            if (simulationTick) ObserveRecovery(currentTick);
+                            return;
+                        }
+                        ReconcileRecoveryEdits();
+                    }
                     if (simulationTick)
                     {
                         if (regressionRun?.Service != null) IssueRecoveryFixtureDevices(currentTick);

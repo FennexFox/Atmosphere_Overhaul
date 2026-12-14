@@ -38,28 +38,38 @@ namespace AtmosphereOverhaul.RimWorld
                 if (owners.Any(c => c?.recoveryLoadPending == true))
                     throw new InvalidOperationException("Cannot save an incomplete recovery load.");
                 if (!owners.Any(c => c?.recovery != null)) return;
+                if (Find.GameInfo.permadeathMode && __0 != Find.GameInfo.permadeathModeUniqueName)
+                    throw new InvalidOperationException("Unexpected permadeath save name.");
                 var hooks = Harmony.GetPatchInfo(AccessTools.Method(typeof(SafeSaver), "Save",
                     new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) }));
+                var output = Harmony.GetPatchInfo(AccessTools.Method(typeof(ScribeSaver), nameof(ScribeSaver.FinalizeSaving)));
                 if (hooks == null || !hooks.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(RecoveryWriter)) ||
-                    !hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(RecoveryWriter)))
+                    !hooks.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(RecoveryWriter)) ||
+                    output == null || !output.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(RecoveryOutput)) ||
+                    !output.Postfixes.Any(p => p.PatchMethod.DeclaringType == typeof(RecoveryOutput)))
                     throw new InvalidOperationException("Missing recovery writer.");
                 stockSave = __state = new RecoverySave(GenFilePaths.FilePathForSavedGame(__0),
                     Find.GameInfo.permadeathMode, owners);
             }
 
-            private static Exception Finalizer(Exception __exception, RecoverySave __state)
+            private static Exception Finalizer(string __0, Exception __exception, RecoverySave __state)
             {
-                if (__state == null)
-                    return __exception ?? (RecoveryRequest.Active == null ? null :
-                        new InvalidOperationException("Skipped recovery save."));
-                stockSave = null;
-                __state.End();
-                if (__state.Published)
+                if (__state != null)
                 {
-                    RecoveryRequest.Active?.Confirm();
-                    return __exception;
+                    stockSave = null;
+                    __state.End();
+                    if (__state.Published)
+                    {
+                        if (__exception == null) RecoveryRequest.Active?.Confirm();
+                        return __exception;
+                    }
+                    __exception = __exception ?? new InvalidOperationException("Game save did not write a verified recovery snapshot.");
                 }
-                return __exception ?? new InvalidOperationException("Game save did not publish a verified recovery snapshot.");
+                if (RecoveryRequest.Active != null)
+                    return __exception ?? new InvalidOperationException("Skipped recovery save.");
+                if (__exception != null && (__state == null || !__state.Bound) && HasRecoveryOwner())
+                    ReportSaveFailure(__0, __exception);
+                return __exception;
             }
         }
 
@@ -69,10 +79,10 @@ namespace AtmosphereOverhaul.RimWorld
         private static class RecoveryWriter
         {
             [HarmonyPriority(Priority.First)]
-            private static void Prefix(ref string __0, string __1, ref Action __2, bool __3, out RecoverySave __state)
+            private static void Prefix(string __0, string __1, ref Action __2, bool __3, out RecoverySave __state)
             {
                 __state = stockSave;
-                if (__state != null) __state.Bind(ref __0, __1, ref __2, __3);
+                if (__state != null) __state.Bind(__0, __1, ref __2, __3);
             }
 
             private static void Postfix(string __0, RecoverySave __state, bool __runOriginal)
@@ -83,13 +93,32 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // SafeSaver.DoSave catches this failure before rotating the active
+        // file. Check the actual output after Scribe closes its stream.
+        [HarmonyPatch(typeof(ScribeSaver), nameof(ScribeSaver.FinalizeSaving))]
+        private static class RecoveryOutput
+        {
+            private static void Prefix(ScribeSaver __instance, Stream ___saveStream, out string __state)
+            {
+                __state = stockSave != null && ReferenceEquals(__instance, Scribe.saver)
+                    ? (___saveStream as FileStream)?.Name : null;
+            }
+
+            [HarmonyPriority(Priority.Last)]
+            private static void Postfix(ScribeSaver __instance, string __state, bool __runOriginal)
+            {
+                if (stockSave != null && ReferenceEquals(__instance, Scribe.saver))
+                    stockSave.Verify(__runOriginal ? __state : null);
+            }
+        }
+
         // The stock save action already owns a paused world. Collect only work
         // that was dispatched before that action. Never run extra intervals.
         private void SettleRecoveryForSave()
         {
             RequireOrdinarySaveEntry();
             if (recovery == null || recovery.MainThread != Environment.CurrentManagedThreadId ||
-                !Find.TickManager.Paused || patchSimulationTask != null || masksDirty || ductTopologyDirty ||
+                !Find.TickManager.Paused || patchSimulationTask != null || ductTopologyDirty ||
                 !BoundedReceiversIntact() || !PartialPauseMoversAbsent() ||
                 recovery.Active != (simulationTask != null) || recovery.Active != (boundedDuctCycle != null))
                 throw new InvalidOperationException("Invalid recovery save boundary.");
@@ -105,7 +134,7 @@ namespace AtmosphereOverhaul.RimWorld
                 RequireOrdinaryWorkersHealthy();
             }
             catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
-            if (local != null) SettleBoundedSaveWorkers();
+            if (local != null) SettleBoundedSaveWorkers(refreshAtCollection: true);
             else if (gas != null)
             {
                 if (gasManager.HasPendingDuctGas)
@@ -113,6 +142,7 @@ namespace AtmosphereOverhaul.RimWorld
                 try { gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false); }
                 catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
             }
+            ReconcileRecoveryEdits();
             RequireBoundedSaveSettled();
         }
 
@@ -131,17 +161,18 @@ namespace AtmosphereOverhaul.RimWorld
 
             private readonly Snapshot[] maps;
             private readonly int tick;
+            private readonly Game game = Current.Game;
             private readonly bool backup;
-            private readonly string target, stage;
+            private readonly string target;
             private readonly BoundedSaveAttempt attempt;
-            private bool writing, bound;
+            private bool verified;
+            internal bool Bound { get; private set; }
             internal bool Published { get; private set; }
 
             internal RecoverySave(string path, bool leaveOldFile, AtmosphereMapComponent[] owners)
             {
                 tick = CurrentGameTick;
                 target = Path.GetFullPath(path);
-                stage = BoundedSaveAttempt.CreateUniqueStagePath(target);
                 backup = leaveOldFile;
                 if (!Find.TickManager.Paused || Scribe.mode != LoadSaveMode.Inactive ||
                     owners.Any(owner => owner == null) || owners.Distinct().Count() != owners.Length)
@@ -152,7 +183,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (owner.recovery != null) owner.SettleRecoveryForSave();
                 }
                 maps = owners.Select(Freeze).ToArray();
-                attempt = new BoundedSaveAttempt(stage, maps.Select(s =>
+                attempt = new BoundedSaveAttempt(target, maps.Select(s =>
                     (s.Id, (object)s.Owner, s.Data.Delivery, s.Data.History, s.Data.Interval)).ToArray());
                 foreach (var s in maps)
                     if (s.Words != null) attempt.BindGrid(s.Id, s.Owner, s.Words);
@@ -171,7 +202,7 @@ namespace AtmosphereOverhaul.RimWorld
 
             private void Check()
             {
-                if (CurrentGameTick != tick || !Find.TickManager.Paused || Find.Maps.Count != maps.Length)
+                if (Current.Game != game || CurrentGameTick != tick || !Find.TickManager.Paused || Find.Maps.Count != maps.Length)
                     throw new InvalidOperationException("Moved recovery save clock or map set.");
                 foreach (var s in maps)
                 {
@@ -190,19 +221,18 @@ namespace AtmosphereOverhaul.RimWorld
                 }
             }
 
-            internal void Bind(ref string path, string document, ref Action save, bool leaveOldFile)
+            internal void Bind(string path, string document, ref Action save, bool leaveOldFile)
             {
-                if (writing || Published || target != Path.GetFullPath(path) || document != "savegame" ||
-                    backup != leaveOldFile || File.Exists(stage) || File.Exists(stage + ".new") || Scribe.mode != LoadSaveMode.Inactive)
+                if (Bound || target != Path.GetFullPath(path) || document != "savegame" ||
+                    backup != leaveOldFile || Scribe.mode != LoadSaveMode.Inactive)
                     throw new InvalidOperationException("Wrong recovery save call.");
-                path = stage;
-                save = attempt.Wrap(stage, save, Check);
-                bound = writing = true;
+                save = attempt.Wrap(target, save, Check);
+                Bound = true;
             }
 
             internal void Write(AtmosphereMapComponent owner)
             {
-                if (!writing || Scribe.mode != LoadSaveMode.Saving)
+                if (!Bound || Published || Scribe.mode != LoadSaveMode.Saving)
                     throw new InvalidOperationException("Unbound recovery writer.");
                 var data = maps.Single(s => s.Owner == owner).Data;
                 if (data.Interval != null)
@@ -214,24 +244,25 @@ namespace AtmosphereOverhaul.RimWorld
                 attempt.Complete(owner.map.uniqueID, owner);
             }
 
+            internal void Verify(string file)
+            {
+                if (!Bound || verified || Scribe.mode != LoadSaveMode.Inactive ||
+                    file != target && file != target + ".new")
+                    throw new InvalidOperationException("Unexpected recovery output.");
+                Check();
+                attempt.VerifyOutput(file);
+                verified = true;
+            }
+
             internal void Publish(string path)
             {
-                if (!writing || Scribe.mode != LoadSaveMode.Inactive)
-                    throw new InvalidOperationException("Unfinished recovery writer.");
+                if (!verified || Published || Scribe.mode != LoadSaveMode.Inactive)
+                    throw new InvalidOperationException("Unverified recovery output.");
                 attempt.Published(Path.GetFullPath(path));
-                attempt.EndCall();
-                writing = false;
-                Check();
-                attempt.PublishStaged(target, backup);
                 Published = true;
             }
 
-            internal void End()
-            {
-                if (writing) attempt.EndCall();
-                writing = false;
-                if (bound && !Published && File.Exists(stage)) File.Delete(stage);
-            }
+            internal void End() => attempt.EndCall();
         }
     }
 }

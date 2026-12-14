@@ -14,6 +14,7 @@ namespace AtmosphereOverhaul.Simulation
             ComponentGrilleStart = {0}, ComponentYOffset = {0};
         internal bool[] Open = {true,true};
         internal int ComponentCount=1;
+        internal bool IsStoppedSplit;
         internal int[] Fans=Array.Empty<int>(), Skies=Array.Empty<int>();
         internal float[] FanSpeed={0f};
         internal bool HasFanMomentum;
@@ -348,6 +349,14 @@ namespace AtmosphereOverhaul.Simulation
             {
                 Check(ActiveRegressionSolveTrace==null && stoppedBound.MapOwner==stoppedMap && !stoppedBound.Powered.Active,
                     "stopped map owner without powered command or observer");
+                stoppedGraph.ComponentCount=2;
+                Reject(()=>Prepare(stoppedGraph),"prepared stopped fan changed");
+                Check(!AffineCycleAdmission.MapSupports(stoppedMap,2,4,3,true,default) &&
+                    AffineCycleAdmission.MapSupports(stoppedMap,2,4,3,true,default,true) &&
+                    !AffineCycleAdmission.MapSupports(stoppedMap,2,4,2,true,default,true) &&
+                    !AffineCycleAdmission.MapSupports(AffineCycleAdmission.MapKind.FullFan,2,4,3,true,default,true),
+                    "split requires stopped hardware and unchanged joint support");
+                stoppedGraph.ComponentCount=1;
                 stoppedGraph.Open[1]=false;
                 Reject(()=>Prepare(stoppedGraph),"prepared stopped fan grille changed");
                 stoppedGraph.Open[1]=true;

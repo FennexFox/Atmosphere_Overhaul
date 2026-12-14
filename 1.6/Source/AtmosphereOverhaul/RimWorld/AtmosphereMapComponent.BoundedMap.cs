@@ -42,9 +42,11 @@ namespace AtmosphereOverhaul.RimWorld
                 float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || ductCowls.Count!=0 ||
                 airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
                 return MapKind.Off;
+            bool settled = !ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
+                !gasManager.HasPendingDuctGas && map.gasGrid!=null;
+            if (settled && net.IsStoppedSplit && BoundedHardwareMatches(net) && StoppedFanCommandsIntact()) return MapKind.FullFan;
             return AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
-                net.Skies.Length,!ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
-                !gasManager.HasPendingDuctGas && map.gasGrid!=null);
+                net.Skies.Length,settled);
         }
 
         private bool BoundedReceiversIntact() =>
@@ -154,6 +156,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void OptInBoundedMap(MapKind kind,int? closeGrilleId=null)
         {
             if(kind==MapKind.Off || RequiredDomain(kind)!=CurrentBoundedDomain() ||
+                ductNetwork.ComponentCount!=1 && kind!=MapKind.StoppedFan ||
                 (kind==MapKind.EndpointFan)!=closeGrilleId.HasValue || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null || !BoundedHardwareMatches(ductNetwork) ||

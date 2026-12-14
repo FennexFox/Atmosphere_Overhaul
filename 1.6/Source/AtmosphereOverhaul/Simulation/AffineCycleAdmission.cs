@@ -49,9 +49,10 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal static bool MapSupports(MapKind kind,int components,int grilles,int ductGroups,
-            bool hasJointSupport,PoweredCommand command)
+            bool hasJointSupport,PoweredCommand command,bool stoppedSplit=false)
         {
-            if(components!=1 || !hasJointSupport || !MapSupportShape(kind,grilles,ductGroups)) return false;
+            if(components!=1 && !(components==2 && kind==MapKind.StoppedFan && stoppedSplit)) return false;
+            if(!hasJointSupport || !MapSupportShape(kind,grilles,ductGroups)) return false;
             return kind==MapKind.PassivePair ? command.Policy==PoweredPolicy.None && !command.Active
                 : MapFanCommand(kind,command);
         }

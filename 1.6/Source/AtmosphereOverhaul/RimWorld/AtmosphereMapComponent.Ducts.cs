@@ -144,8 +144,38 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        internal void RegisterDuctNode(CompDuctNode node) { if (!ductNodes.Contains(node)) ductNodes.Add(node); ductTopologyDirty = true; ductIndexDirty = true; }
-        internal void DeregisterDuctNode(CompDuctNode node) { ductNodes.Remove(node); ductTopologyDirty = true; ductIndexDirty = true; }
+        internal void RegisterDuctNode(CompDuctNode node)
+        {
+            if (ductNodes.Contains(node)) return;
+            ductNodes.Add(node);
+            DuctNodeChanged(node);
+        }
+
+        internal void DeregisterDuctNode(CompDuctNode node)
+        {
+            if (ductNodes.Remove(node)) DuctNodeChanged(node);
+        }
+
+        private void DuctNodeChanged(CompDuctNode node)
+        {
+            ductIndexDirty = true;
+#if AO_B10_RECOVERY
+            // An in-flight worker still owns its graph and original grilles.
+            // A plain pipe edit cannot redirect that payment.
+            if (recovery != null && !boundedLaunchActive && node.Layer == DuctNetwork.LayerCommon &&
+                node.parent.Position.InBounds(map) &&
+                boundedMapKind == AffineCycleAdmission.MapKind.StoppedFan)
+            {
+                int cell = node.parent.Position.z * map.Size.x + node.parent.Position.x;
+                if (!recoveryConnectionDirty || recoveryPipeCell == cell)
+                {
+                    recoveryPipeCell = cell;
+                    return;
+                }
+            }
+#endif
+            ductTopologyDirty = true;
+        }
         internal void RegisterDuctGrille(CompVentGrille grille) { if (!ductGrilles.Contains(grille)) ductGrilles.Add(grille); ductTopologyDirty = true; }
         internal void DeregisterDuctGrille(CompVentGrille grille) { ductGrilles.Remove(grille); ductTopologyDirty = true; }
         internal void RegisterDuctFan(CompDuctFan fan) { if (!ductFans.Contains(fan)) ductFans.Add(fan); ductTopologyDirty = true; }

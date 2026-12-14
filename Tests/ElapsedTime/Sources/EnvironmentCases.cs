@@ -141,6 +141,19 @@ partial class Cases
         var snapshot = owner.PreviewSettledRecovery(state, tick, 6, active, wall, graph, Kind.EndpointFan, target, null);
         Check(snapshot == (preview.Delivery, preview.History, interval) && owner.committedTick == -1 &&
             state.Inputs.Count == 2 && !state.Inputs.Any(c => c.Claimed) && graph.GasGiveCarry[species][0] == 1.5);
+        // Opening an ordinary wall invalidates both old tables. Rebind only unlaunched samples.
+        owner.engine.ObstacleMask[512] = 1;
+        Reject(bytes);
+        state.Active = true;
+        state.RebindWalls(null);
+        Check(state.Environment.First().Wall == prior && state.Environment.Last().Wall == null);
+        state.Active = false;
+        state.RebindWalls(null);
+        Check(owner.PreviewSettledRecovery(state, tick, 6, active, null, graph,
+            Kind.EndpointFan, target, null).Item3 != null);
+        owner.engine.ObstacleMask[512] = 0;
+        state.Environment.First().Wall = prior;
+        state.Environment.Last().Wall = wall;
         var settled = new NormalRecovery { Committed = 612, Observed = 612, Launch = 612, CompletedAt = 613,
             Generation = 1, LastCanopy = 606 };
         foreach (int saveTick in new[] { 613, 617, 618 })

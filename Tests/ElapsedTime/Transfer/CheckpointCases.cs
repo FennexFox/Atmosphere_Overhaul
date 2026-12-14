@@ -123,6 +123,30 @@ partial class BoundaryTransfer
         return graph;
     }
 
+    static DuctNetwork StoppedSplitCheckpointGraph(bool joined=false, bool seed=false)
+    {
+        var cells=Enumerable.Range(23,9).Where(c=>joined || c!=26).ToArray();
+        var ports=new[]{23,25,27,31};
+        var graph=new DuctNetwork(11,5,cells,
+            ports.Select(c=>new DuctNetwork.GrilleSpec{Port=c,Duct=c,Floor=true,Id=c}).ToArray(),
+            new[]{new DuctNetwork.FanSpec{Cell=29,DirX=1,Id=29}});
+        if (!seed) return graph;
+        Array.Fill(graph.GrilleOpening,1f);
+        graph.FanSpeed[0]=0;
+        for(int i=0;i<graph.NodeCount;i++)
+        {
+            graph.NodeT[i]=18.25+.125*i; graph.NodeVapor[i]=.001+.0001*i;
+            graph.NodeMist[i]=.00001*i; graph.NodeOxygen[i]=20.5+.01*i;
+            graph.NodePressureAbs[i]=101100+.25*i; graph.NodeAmount[i]=.4+.01*i;
+        }
+        graph.GasAmountRef=graph.NodeAmount.Select(v=>v+1e-10).ToArray();
+        graph.GasConc.Add("tracer",graph.NodeAmount.Select(v=>v*.75).ToArray());
+        graph.GasTakeCarry.Add("tracer",new[]{.125,.25,.375,.5});
+        for(int i=0;i<graph.GrilleQ.Length;i++) graph.GrilleQ[i]=.125*(i+1);
+        for(int i=0;i<graph.ChainQ.Length;i++) graph.ChainQ[i]=-.0625*(i+1);
+        return graph;
+    }
+
     static DuctNetwork StoppedBranch(bool reverse)
     {
         var fixture = new RegressionFixture(RegressionFixture.IndependentName);
@@ -214,6 +238,71 @@ partial class BoundaryTransfer
              "restored next PrepareStep and flow differ from uninterrupted history");
 
         CheckCheckpointRejections(payload);
+
+        var connected = StoppedSplitCheckpointGraph(joined:true,seed:true);
+        var removed = connected.NodeCell.Where(cell => cell != 26).Reverse().ToArray();
+        var roles = new byte[removed.Length];
+        connected.GasGiveCarry.Add("tracer", new[] { .25, 2.5, 0, .125 });
+        RejectCheckpoint(connected, () => connected.StageStoppedConnection(removed.Append(23).ToArray(),
+            new byte[roles.Length+1], null), "duplicate registry cell");
+        RejectCheckpoint(connected, () => connected.StageStoppedConnection(removed.Skip(1).ToArray(),
+            roles.Skip(1).ToArray(), null), "multiple removals");
+        var staged = connected.StageStoppedConnection(removed, roles, null);
+        Need(staged.IsStoppedSplit && !staged.BoundedOwnsTransport &&
+            connected.GasGiveCarry["tracer"][1] == 2.5, "unchanged old owner during staging");
+        staged.AcceptBoundedMigrationFrom(connected,true);
+        Need(staged.BoundedOwnsTransport && connected.GasGiveCarry.Count==0 &&
+            staged.GasGiveCarry["tracer"][1]==2.5, "exclusive split debt");
+        var rebuilt = staged.StageStoppedConnection(connected.NodeCell,connected.NodeLayer,
+            c => c == 26 ? (19.125,.0025,20.9) : throw new Exception("wrong new cell"));
+        rebuilt.AcceptBoundedMigrationFrom(staged,true);
+        Need(rebuilt.ComponentCount==1 && rebuilt.NodeT[rebuilt.NodeOf(26)]==19.125 &&
+            staged.GasGiveCarry.Count==0 && rebuilt.GasGiveCarry["tracer"][1]==2.5,
+            "registry rejoin and exclusive due amount");
+        var extended = rebuilt.StageStoppedConnection(rebuilt.NodeCell.Append(12).ToArray(),
+            new byte[rebuilt.NodeCount+1], c => null);
+        extended.AcceptBoundedMigrationFrom(rebuilt,true);
+        var contracted = extended.StageStoppedConnection(rebuilt.NodeCell,rebuilt.NodeLayer,null);
+        contracted.AcceptBoundedMigrationFrom(extended,true);
+        Need(contracted.ComponentCount==1 && contracted.GasGiveCarry["tracer"][1]==2.5,
+            "connected extension and removal keep receiver debt");
+        var replacement = contracted.StageStoppedConnection(contracted.NodeCell, contracted.NodeLayer,
+            c => (21.75, .001, 20.8), 26);
+        replacement.AcceptBoundedMigrationFrom(contracted,true);
+        Need(replacement.NodeT[replacement.NodeOf(26)] == 21.75 && contracted.GasGiveCarry.Count == 0 &&
+            replacement.GasGiveCarry["tracer"][1] == 2.5, "replacement resets pipe and retains receiver debt");
+        Console.WriteLine("PASS registered split, rejoin, construction and removal with outstanding delivery");
+        var split=StoppedSplitCheckpointGraph(seed:true);
+        Need(split.IsStoppedSplit,"R08 checkpoint fixture is the validated stopped-fan split");
+        var closedSplit=StoppedSplitCheckpointGraph();
+        closedSplit.GrilleOpening[2]=0;
+        RejectCheckpoint(closedSplit,()=>closedSplit.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true),
+            "stopped split with a closed grille");
+        var poweredSplit=StoppedSplitCheckpointGraph();
+        poweredSplit.FanSpeed[0]=.25f;
+        RejectCheckpoint(poweredSplit,()=>poweredSplit.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true),
+            "powered split fan");
+        string splitPayload=split.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true);
+        var splitReceiver=StoppedSplitCheckpointGraph();
+        var restoredSplit=splitReceiver.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,splitPayload);
+        Need(restoredSplit.IsStoppedSplit && splitPayload==restoredSplit.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true)
+             && CheckpointHistoryRows(split).Zip(CheckpointHistoryRows(restoredSplit),SameCheckpointBits).All(v=>v),
+             "stopped R08 split checkpoint restores its numeric history exactly");
+
+        var expectedTake = restoredSplit.GasTakeCarry["tracer"].ToArray();
+        var rejoined=StoppedSplitCheckpointGraph(joined:true);
+        var receipt=restoredSplit.StageBoundedSingleNodeMigration(rejoined,26,true,
+            _=>(19.125,.0025,20.9));
+        rejoined.AcceptBoundedMigrationFrom(restoredSplit,true);
+        Need(rejoined.ComponentCount==1 && receipt.SurvivingNodes==restoredSplit.NodeCount
+             && restoredSplit.GasTakeCarry.Count == 0 && rejoined.GasTakeCarry["tracer"].SequenceEqual(expectedTake),
+             "paid single-node rejoin retains split-checkpoint state and transport ownership");
+        string rejoinedPayload=rejoined.CaptureBoundedHistory(CheckpointMap,CheckpointTick+1,true);
+        var rejoinedRestore=StoppedSplitCheckpointGraph(joined:true)
+            .RestoreBoundedHistory(CheckpointMap,CheckpointTick+1,true,rejoinedPayload);
+        Need(rejoinedPayload==rejoinedRestore.CaptureBoundedHistory(CheckpointMap,CheckpointTick+1,true)
+             && CheckpointHistoryRows(rejoined).Zip(CheckpointHistoryRows(rejoinedRestore),SameCheckpointBits).All(v=>v),
+             "joined checkpoint after paid rejoin restores exact history");
         Console.WriteLine("PASS settled duct checkpoint ordering, bitwise next response, and detached rejection");
     }
 

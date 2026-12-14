@@ -181,90 +181,12 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        // Stage files are unique and self-identify the destination they may
-        // publish to. The caller must use this path as the SafeSaver target.
-        internal static string CreateUniqueStagePath(string target)
+        // The stock writer has closed its output and can still discard it.
+        internal void VerifyOutput(string file)
         {
-            if (string.IsNullOrEmpty(target)) throw new ArgumentException("A target path is required.", nameof(target));
-            string fullTarget = Path.GetFullPath(target);
-            for (int i = 0; i < 8; i++)
-            {
-                string stagePath = fullTarget + ".ao-stage-" + Guid.NewGuid().ToString("N") + ".tmp";
-                if (!File.Exists(stagePath) && !File.Exists(stagePath + ".new")) return stagePath;
-            }
-            throw new IOException("Could not allocate a unique staged save path.");
+            Require(stage == Stage.Complete && snapshots != null);
+            using (var input = File.OpenRead(file)) VerifyStaged(input, grids, snapshots);
         }
-
-        // Both renames stay on the destination volume. Do not use
-        // ReplaceFileW, which can detach the active file before failing.
-        internal string PublishStaged(string target, bool leaveOldFile)
-        {
-            Require(!string.IsNullOrEmpty(target));
-            string stagePath = Path.GetFullPath(path);
-            string fullTarget = Path.GetFullPath(target);
-            string stagePrefix = fullTarget + ".ao-stage-";
-            Require(stagePath.Length == stagePrefix.Length + 32 + 4 &&
-                stagePath.StartsWith(stagePrefix, StringComparison.Ordinal) &&
-                stagePath.EndsWith(".tmp", StringComparison.Ordinal) &&
-                Guid.TryParseExact(stagePath.Substring(stagePrefix.Length, 32), "N", out _) &&
-                !PathExists(stagePath + ".new"));
-
-            Require(IsRegularFile(stagePath));
-            bool targetExists = PathExists(fullTarget);
-            if (targetExists) Require(IsRegularFile(fullTarget));
-            string oldPath = fullTarget + ".old";
-            if (leaveOldFile && PathExists(oldPath)) Require(IsRegularFile(oldPath));
-
-            // This consumes the single verified callback receipt. No target
-            // or backup path has been opened or changed if verification fails.
-            string digest = ConsumeStaged(stagePath);
-            try
-            {
-                if (!targetExists)
-                {
-                    File.Move(stagePath, fullTarget);
-                }
-                else
-                {
-                    if (leaveOldFile)
-                    {
-                        // A failed final rename may leave .old refreshed with
-                        // the still-active bytes, never a partial backup.
-                        string copy = stagePath + ".backup";
-                        bool created = false;
-                        try
-                        {
-                            using (var source = File.OpenRead(fullTarget))
-                            using (var destination = new FileStream(copy, FileMode.CreateNew, FileAccess.Write))
-                            {
-                                created = true;
-                                source.CopyTo(destination);
-                                destination.Flush(true);
-                            }
-                            File.Move(copy, oldPath, overwrite: true);
-                        }
-                        finally { if (created && File.Exists(copy)) File.Delete(copy); }
-                    }
-                    File.Move(stagePath, fullTarget, overwrite: true);
-                }
-                stage = Stage.Finished;
-                return digest;
-            }
-            catch
-            {
-                stage = Stage.Failed;
-                throw;
-            }
-        }
-
-        private static bool IsRegularFile(string file)
-        {
-            if (!PathExists(file)) return false;
-            var attributes = File.GetAttributes(file);
-            return (attributes & FileAttributes.Directory) == 0 && (attributes & FileAttributes.ReparsePoint) == 0;
-        }
-
-        private static bool PathExists(string file) => File.Exists(file) || Directory.Exists(file);
 
         // Deep serialization can succeed yet put a value on the wrong map.
         // Check the actual RW1.7 envelope in one pass before publishing the stage.
@@ -278,7 +200,7 @@ namespace AtmosphereOverhaul.Simulation
             const string owner = "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent";
             void Check(bool ok)
             {
-                if (!ok) throw new InvalidOperationException("Invalid staged atmosphere map or payload.");
+                if (!ok) throw new InvalidOperationException("Invalid atmosphere save map or payload.");
             }
             var remaining = new Dictionary<string, (string Delivery, string History, string Interval)>();
             Check(maps != null && maps.Length > 0);

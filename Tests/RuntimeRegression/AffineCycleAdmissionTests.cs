@@ -126,6 +126,12 @@ internal static class AffineCycleAdmissionTests
             (294,300,0,false,false,0,301), (300,300,0,false,false,0,309) })
             Check(!AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(state.Item1,state.Item2,
                 state.Item3,state.Item4,state.Item5,state.Item6,state.Item7,306), "unsafe edit chronology");
+        Check(AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,306,2,true,true,300,304,306,6) &&
+            AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,306,2,false,false,300,304,306,6) &&
+            !AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,306,2,true,false,300,304,306,6) &&
+            !AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,306,2,false,false,300,293,306,6) &&
+            !AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,306,1,true,true,300,304,306,6),
+            "verified survivors may cross a refresh with contiguous ownership");
         var endpointIds=new[]{11,12,13,14};
         A.TopologyDecision Endpoint(float target,int count,int mask,int closeId=13,int fanId=15)
             => A.RestrictEndpointFan(fan,4,count,target,true,new A.PoweredLayout(fanId,endpointIds,mask),closeId);

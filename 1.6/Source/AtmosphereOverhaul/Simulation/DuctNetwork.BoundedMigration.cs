@@ -96,11 +96,62 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // Compare against the actual registry before the graph constructor
+        // can coalesce duplicate cells. Keep the old order for every survivor.
+        internal DuctNetwork StageStoppedConnection(IList<int> cells, IList<byte> layers,
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, int editedCell = -1)
+        {
+            RequireBoundedMigration(BoundedOwnsTransport && !Prepared && Fans.Length == 1 &&
+                !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) &&
+                (ComponentCount == 1 || IsStoppedSplit) && cells.Count == layers.Count && cells.Count <= 1024,
+                "invalid stopped connection owner");
+            var live = new Dictionary<int, byte>();
+            for (int i = 0; i < cells.Count; i++)
+            {
+                RequireBoundedMigration((uint)cells[i] < (long)Width * Height &&
+                    !live.ContainsKey(cells[i]), "invalid or duplicate registered cell");
+                live.Add(cells[i], layers[i]);
+            }
+            var ordered = new List<int>(cells.Count);
+            var roles = new List<byte>(cells.Count);
+            int changed = -1;
+            for (int i = 0; i < NodeCount; i++)
+            {
+                int cell = NodeCell[i];
+                if (!live.TryGetValue(cell, out var layer))
+                {
+                    RequireBoundedMigration(changed < 0 && NodeLayer[i] == LayerCommon, "multiple or device removals");
+                    changed = cell;
+                    continue;
+                }
+                RequireBoundedMigration(layer == NodeLayer[i], "changed node layer");
+                ordered.Add(cell);
+                roles.Add(layer);
+                live.Remove(cell);
+            }
+            foreach (var pair in live)
+            {
+                RequireBoundedMigration(changed < 0 && pair.Value == LayerCommon, "multiple or device additions");
+                ordered.Add(changed = pair.Key);
+                roles.Add(pair.Value);
+            }
+            // A pipe can be replaced between collections without changing the cell set.
+            RequireBoundedMigration(changed < 0 || editedCell < 0 || changed == editedCell, "wrong registered edit");
+            if (changed < 0 && (editedCell < 0 || NodeOf(editedCell, false) < 0)) return this;
+            bool replaced = changed < 0;
+            if (replaced) changed = editedCell;
+            var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles);
+            RequireBoundedMigration(next.ComponentCount == 1 || next.IsStoppedSplit, "unsupported connection");
+            StageBoundedSingleNodeMigration(next, changed, true, initialize,
+                connectedEdit: ComponentCount == 1 && next.ComponentCount == 1, replaced: replaced);
+            return next;
+        }
+
         // The map holds exclusive ownership after successful collection and the
         // old FIFO drain. It publishes a fresh graph only while this graph is
         // still current. The read-only initializer samples the Legacy donor.
         internal BoundedMigrationReceipt StageBoundedSingleNodeMigration(DuctNetwork next, int changedCell, bool settled,
-            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize)
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, bool connectedEdit = false, bool replaced = false)
         {
             RequireBoundedMigration(settled && BoundedOwnsTransport && next != null && next.BoundedOwnsTransport && !ReferenceEquals(next, this)
                 && !Prepared && !next.Prepared && !next.Recorded && Width == next.Width && Height == next.Height
@@ -118,17 +169,21 @@ namespace AtmosphereOverhaul.Simulation
                 && GrilleKey.All(k => k >= 0) && next.GrilleKey.All(k => k >= 0)
                 && FanChain[0] >= 0 && next.FanChain[0] >= 0,
                 "changed or unsupported device identity");
-            bool split = ComponentCount == 1 && next.ComponentCount == 2 && NodeCount == next.NodeCount + 1;
-            bool rejoin = ComponentCount == 2 && next.ComponentCount == 1 && next.NodeCount == NodeCount + 1;
-            RequireBoundedMigration(split || rejoin, "requires a one-node split or rejoin");
-            var divided = split ? next : this;
-            RequireBoundedMigration(divided.GrilleComponent.All(c => c == 0 || c == 1)
-                && divided.GrilleComponent.Distinct().Count() == 2, "split component has no grille");
+            bool removing = NodeCount == next.NodeCount + 1;
+            RequireBoundedMigration(replaced ? next.NodeCount == NodeCount : removing || next.NodeCount == NodeCount + 1, "requires a single changed node");
+            var divided = removing ? next : this;
+            var whole = removing ? this : next;
+            RequireBoundedMigration(replaced ? ComponentCount == next.ComponentCount : whole.ComponentCount == 1 && (connectedEdit
+                ? divided.ComponentCount == 1
+                : divided.ComponentCount == 2 && divided.GrilleComponent.All(c => c == 0 || c == 1)
+                    && divided.GrilleComponent.Distinct().Count() == 2), "invalid connection shape");
 
             ValidateBoundedMigrationState();
             next.ValidateBoundedMigrationState();
             int removed = NodeOf(changedCell, false), added = next.NodeOf(changedCell, false);
-            RequireBoundedMigration(split ? removed >= 0 && added < 0 && NodeLayer[removed] == LayerCommon
+            RequireBoundedMigration(replaced ? removed >= 0 && added >= 0 &&
+                NodeLayer[removed] == LayerCommon && next.NodeLayer[added] == LayerCommon
+                : removing ? removed >= 0 && added < 0 && NodeLayer[removed] == LayerCommon
                 : added >= 0 && removed < 0 && next.NodeLayer[added] == LayerCommon, "changed duct cell or layer");
             var prior = new int[next.NodeCount];
             var survivors = new HashSet<int>();
@@ -140,7 +195,7 @@ namespace AtmosphereOverhaul.Simulation
                     && survivors.Add(old), "changed survivor cell or layer");
                 prior[n] = old;
             }
-            RequireBoundedMigration(survivors.Count == NodeCount - (split ? 1 : 0), "unexpected removed node");
+            RequireBoundedMigration(survivors.Count == NodeCount - (removed >= 0 ? 1 : 0), "unexpected removed node");
 
             var chainPrior = new int[next.ChainCount];
             var retainedChains = new HashSet<int>();
