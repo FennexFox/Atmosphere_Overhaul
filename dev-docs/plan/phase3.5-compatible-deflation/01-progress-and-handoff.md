@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0232 Normal powered service protocol**
+**2026-12-14 · Phase B open · B10-0232 Normal powered results**
 
 ## Current decision
 
-**Does Normal service without solver traces hold through powered edits on both layouts?**
-[324](phase-b-dynamic-topology/324-b10-powered-service.md) separates
-the worker from reference and source observations. Two Normal arms
-budgeted, no new numerical or per-species credit.
+**Can ordinary elapsed vent control use the map contract without solver observations?**
+[324](phase-b-dynamic-topology/324-b10-powered-service.md) joined
+all 2,000 powered flows and settled batches. Both Normal arms
+showed recurring service gaps despite 59.92–60.01 TPS. No observed
+damage. Preserve 264 FAIL and physical HOLD.
 [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14) makes Normal the B playability speed.
 Fast and Superfast performance passes to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
 [0233](03-decisions-and-backlog.md#b10-0233-owner-planning-instruction--2026-12-14)
@@ -85,10 +86,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Execute [324](phase-b-dynamic-topology/324-b10-powered-service.md)
-   on one isolated build. EndpointFan then StagedFan after verification.
-   Stop on any identity, admission, safety, clock or coverage failure.
-   Preserve recurring deficits. No repeats for timing noise.
+3. Check the elapsed B v4 arm against the real stopped-map selector
+   and observer-free service path. Reuse archived commands, Legacy
+   and numerical evidence where applicable. Verify ownership and
+   evidence joins offline. Do not repeat 324 for noise. Before new
+   launches bound the missing same-build evidence and safety checks.
 
 ## Gate snapshot
 
@@ -127,7 +129,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0230 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0232 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

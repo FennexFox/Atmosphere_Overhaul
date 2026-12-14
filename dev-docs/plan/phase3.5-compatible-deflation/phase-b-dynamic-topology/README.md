@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can Normal keep up through powered edits without solver probes? | [324](324-b10-powered-service.md) | Two map-owned Normal arms, real queue joins and frame evidence. |
+| Can Normal keep up through powered edits without solver probes? | [324](324-b10-powered-service.md) | 2,000 queue joins, zero observed damage, late Normal slots on both layouts. |
 | Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Four credits retained across 40 ordinary stopped steps. From worker seven, 204/204 ticks. |
 | Can one longer step replace two ordinary ones? | [322](322-b10-sealed-gap.md) | Accurate frozen long-step results still allow different signed delivery and accepted content. |
 | What does warm prepared timing include? | [321](321-b10-prepared-timing.md) | Reproducible trace-free kernel and measured deadlines with post-solve work subtracted. |
