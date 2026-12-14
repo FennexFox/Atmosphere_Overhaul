@@ -28,3 +28,32 @@ physical holds. No performance verdict.
    all four port joins per receipt and final clearance. Stop on any
    identity, safety, eligibility, payment, timeline or budget failure.
    Do not infer arbitrary edit support or quit credit.
+
+## Result — both launches used
+
+03716af, MVID cbbb06d6-09e9-4710-b4f8-1496b67b9817, SHA256
+6D52A5812CD87CDAF3C131ACFE018A992A43993BBE199A716EA14700457F1742.
+Four Release variants, linked VentMap and MapAdmission, 32 managed
+groups and Python discovery (1290, two skipped) passed.
+
+- Capture 20261214_145436_350_8d41fd6421c6486c827570d022bd1490.
+  Collected launch 55 at 56, committed through 24. Independently
+  decoded the published file. XML speed 10 for Vent42654, one
+  109-byte R3 section, no open baseline, one command (56, after 54,
+  42654, 7322, X, 10). Verified hashes including underlying R2
+  offers, tail, environment, graph and delivery. Five ends 30–54 and
+  two open ticks. Stored cell counts 0/15/15/10/10. Fan last on.
+- Restore 20261214_145547_880_cdc7934cc17a4bc0a999f4ba97a30c12.
+  The five saved ends joined with matching channels, live vent open,
+  served cell still closed through sync 131. One reset there, 58,967
+  surviving cells checked. First open end 60 launched at 131 and
+  published at 147. Every mask and limit matched through 900 at 903.
+  146 post-load receipts and 584 port joins, 568 nonzero. Peak 17
+  including active, 55 late completions. Debt cleared at 351 and
+  again at 401, last 85 on time, three open ticks.
+
+Both launchers returned 1 after verified publication because clients
+remained open. Closed only after PID, creation time, executable, root
+and MVID verification. Keep this as a cleanup failure. No ordinary
+quit claim. Evolved open baseline conductances have linked coverage
+only. No generalization to arbitrary topology edits or overload.
