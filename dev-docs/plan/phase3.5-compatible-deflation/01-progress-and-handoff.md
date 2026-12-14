@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0261 ordinary door order**
+**2026-12-14 · Phase B open · B10-0262 Recovery save scope**
 
 ## Current decision
 
-**Does each live door command affect only the right cuts?**
-[348](phase-b-dynamic-topology/348-b10-live-door-order.md) shares
-the edit history with ordinary doors. Keep generic guards.
+**Which AO save protections require intervention in RW1.7?**
+[348](phase-b-dynamic-topology/348-b10-live-door-order.md) observed
+correct live door order and 140 ordered receipts through 900.
+Terminal five-consecutive observer FAIL. Debt cleared after the speed
+transition and again by 892 under 0237. Keep generic guards.
 [347](phase-b-dynamic-topology/347-b10-ordinary-map.md) established
 fresh entry at 66 and stopped on an unidentified notification at
 218, two outstanding cuts. Speed transition NOT RUN.
@@ -186,8 +188,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the single 348 arm. Retain any stopped trace and diagnose
-   with actual notification evidence. Do not retime older inputs.
+3. Review 341/342 against installed SafeSaver and the owner's
+   minimum-change request. Keep worker settlement, exact payload
+   and gas consistency and stop failed destructive continuations.
 
 ## Gate snapshot
 

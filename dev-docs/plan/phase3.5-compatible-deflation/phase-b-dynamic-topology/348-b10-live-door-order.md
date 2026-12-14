@@ -40,3 +40,21 @@ the +48 vent and short Fast 12, Superfast six and Normal return
 only after recovery. Trace any generic invalidation separately.
 Stop on any identity, runtime, eligibility, mask, clock, debt or
 command failure. No speed performance credit. No noise repeat.
+
+## Result
+
+a21099b, 4f4ab8e8-4b73-4f71-99e0-bf45d4d726e6, DLL SHA256
+18548F020DEEC291ED6A84A1E61E5D7FDD5538CD3E618788CFAAF96A007E9F7C.
+External observer 70DA19C2AEC18258765CCE707AAE74AC2CD41A6AAEAF4962EA871BC6DE5A2EC1,
+fresh-e912ddb51cc34e35b425e1dc80cbd671. No regression owner or seed.
+
+Observer **FAIL** at the terminal five-consecutive check. Only the
+last three were on time (892/898/904). Keep that result. Under 0237
+the tick trace separately shows recovery. 839 observations, 66–904,
+140 consecutive receipts after 60 through 900. Peak four outstanding,
+zero left and four partial ticks. Door4765 open 72–95, served open
+89–114 for ends 78–96. Vent after 108 applied at 124. Fast 203–214,
+Superfast 215–220, then Normal. All due work cleared at 250 with
+13 consecutive timely completions and later 38 through 807. No
+generic invalidation observed. No attribution of 347, independent
+pressure or gas credit, or speed throughput conclusion. Budget closed.
