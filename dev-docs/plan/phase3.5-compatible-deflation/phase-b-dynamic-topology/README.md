@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can delayed service absorb missed periods? | [312](312-b10-unheld-recovery.md) | Normal has modeled headroom. Accelerated overload and wind publication order preclude a simple queue. |
 | Can unchanged rows stay private without copying again? | [311](311-b10-private-rows.md) | 47 raw comparisons match. Frozen allocation down 2 MB in scoped test. |
 | How much elapsed time does the unheld worker cover at speed? | [310](310-b10-unheld-speeds.md) | 204 of 576 and 864 source ticks after startup. Both open histories have zero reversals. |
 | Does one ordinary binary suppress the symptom and keep all powered references? | [309](309-b10-deferred-reference.md) | 13 to zero reversals. 23 references pass. Missed slots remain. |

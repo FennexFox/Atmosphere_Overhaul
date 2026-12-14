@@ -135,12 +135,49 @@ partial class Cases
         Check(vx[0] == 5 && vz[0] == 5 && vx[1] == 5 && vz[1] == 9);
     }
 
+    // The detached engine samples the last published velocity. Hold the
+    // previous result separately until the chosen publication boundary.
+    float WindAfterStop(bool publishBeforeStop, bool secondTarget = false)
+    {
+        Find.TickManager.TicksGame = 0;
+        var owner = new Thing { Map = map };
+        int id = RegisterContinuousSource(owner, "late stop", 0, TargetWind(4, 0, .5f));
+        Check(id > 0);
+        var workerX = new float[2];
+        LaunchWind(6).Apply(workerX, new float[2]);
+        Check(workerX[0] == 3.9375f);
+        var published = engine.VelocityX.Read;
+        if (publishBeforeStop) published[0] = workerX[0];
+
+        int other = secondTarget ? RegisterContinuousSource(owner, "second stop", 0, TargetWind(-2, 0, .5f)) : 0;
+        Find.TickManager.TicksGame = 8;
+        Check(UpdateContinuousSource(owner, id, null, default));
+        Check(continuousSources[id].LastAppliedTick == 8);
+        Check(incomingVelocityXDeltas[0] == (publishBeforeStop ? .046875f : 3f));
+        // Both changes sample the same published field. Applying the first
+        // delta before computing the second would change the second input.
+        if (secondTarget) Check(other > 0 && UnregisterContinuousSource(owner, other));
+        if (!publishBeforeStop) published[0] = workerX[0];
+
+        LaunchWind(12).Apply(published, engine.VelocityZ.Read);
+        float result = published[0];
+        LaunchWind(18).Apply(published, engine.VelocityZ.Read);
+        Check(published[0] == result && incomingVelocityXDeltas[0] == 0);
+        return result;
+    }
+
     static void CheckBoundedWind()
     {
         new Cases().CheckWindHandoff();
         new Cases().CheckQueuedWind();
         new Cases().CheckWindOrder();
         new Cases().CheckExpiredWind();
+        Check(new Cases().WindAfterStop(true) == 3.984375f);
+        Check(new Cases().WindAfterStop(false) == 6.9375f);
+        Check(new Cases().WindAfterStop(true, true) == -.46875f);
+        Check(new Cases().WindAfterStop(false, true) == 5.4375f);
+        Console.WriteLine("Witness: stop at tick 8, early/late publication gives 3.984375 / 6.9375, " +
+            "with second target -.46875 / 5.4375");
         Console.WriteLine("PASS bounded wind elapsed ownership, post-cut edits, same-tick without replay, expiry, clamping and registry order");
     }
 }

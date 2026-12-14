@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0212 private operator rows**
+**2026-12-14 · Phase B open · B10-0213 unheld recovery**
 
 ## Current decision
 
-**Can the bounded worker represent elapsed inputs without waiting?**
+**Which inputs can be sealed while a previous update is running?**
+[312](phase-b-dynamic-topology/312-b10-unheld-recovery.md) finds
+headroom for recurring costs at Normal in a serial replay only.
+Accelerated demand exceeds service. Wind flushes depend on the
+published velocity, so queueing alone cannot guarantee equivalence.
 [311](phase-b-dynamic-topology/311-b10-private-rows.md) cuts private
 copies and preserves all 47 raw results. Frozen time gain inconclusive.
 [310](phase-b-dynamic-topology/310-b10-unheld-speeds.md) found zero
@@ -41,11 +45,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Replay measured ordinary service costs against periodic arrivals.
-   Separate recoverable spikes from sustained demand beyond capacity.
-   Before any isolated scheduling experiment identify the actual
-   producer, command, gas and save ownership requirements. Preserve
-   edit, special-boundary and integrated obligations.
+3. On detached six-tick controls, check whether ordered additive
+   inputs can be captured before the previous result without touching
+   worker state. Cover changed rates, closure, capacity exhaustion,
+   late gas delivery and save refusal. Stop before any live scheduling
+   change if ownership or equivalent ordering is unproven. Preserve
+   the accelerated shortfall, physical HOLD and integrated gates.
 
 ## Gate snapshot
 
