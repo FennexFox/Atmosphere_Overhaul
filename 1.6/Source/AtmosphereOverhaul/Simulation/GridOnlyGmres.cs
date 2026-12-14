@@ -335,10 +335,11 @@ internal sealed partial class GridOnlyGmres
         epoch.RequireCurrent(lease, input, topology);
         float[] stored = scratch.Stored;
         GuardCheckpoint(input, stored, flow);
-        input.Pressure = reusableScratch == null ? stored : (float[])stored.Clone();
-        input.InitialFlow = flow;
+        float[] inputPressure = reusableScratch == null ? stored : (float[])stored.Clone();
         result.Pressure = (float[])stored.Clone();
         result.Flow = (double[])flow.Clone();
+        input.Pressure = inputPressure;
+        input.InitialFlow = flow;
         return result;
     }
 

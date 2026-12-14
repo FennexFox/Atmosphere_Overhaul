@@ -8,7 +8,7 @@ namespace AtmosphereOverhaul.Simulation
     // pressure, then checks the rounded result and exact raw flow.
     internal sealed class InteriorKrylov
     {
-        private const int MaxSteps = 64;
+        internal const int MaxSteps = 64;
         private const double DoubleEpsilon = 2.220446049250313e-16;
         private const double StoreFraction = 1.4901161193847656e-8;
 

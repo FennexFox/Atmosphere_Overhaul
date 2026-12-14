@@ -29,8 +29,9 @@ namespace AtmosphereOverhaul.Simulation
                 B04Need(w.BoundedNonzeros>=0 && (w.BoundedNonzeros>0)==direct
                     && w.BoundedBuilds==(direct?builds:0)
                     && (direct && rebuild?w.BoundedWork>=0:w.BoundedWork==0)
-                    && w.MicSteps>=0 && w.MicSteps<=(direct?0:64*sweeps)
                     && w.MicCapped>=0 && w.MicCapped<=(direct?0:sweeps)
+                    && w.MicSteps>=InteriorKrylov.MaxSteps*w.MicCapped
+                    && w.MicSteps<=(direct?0:InteriorKrylov.MaxSteps*sweeps)
                     && w.MicReuses>=0 && w.MicReuses<=(direct?0:sweeps),"B06 bounded factor or iteration work");
                 B04Need(w.Solve.Cells!=null && w.Solve.Cells.Length>0 && w.Solve.InitialResidual?.Length==3
                     && w.Solve.FinalResidual?.Length==3,"B06 bounded local block witness");

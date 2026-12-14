@@ -290,7 +290,8 @@ namespace AtmosphereOverhaul.Simulation
             if(topology==null)Reject("topology missing");
             if(topology!=null && (topology.GrilleOpen==null || topology.GrilleOpen.Length!=2 || !topology.GrilleOpen[0] || !topology.GrilleOpen[1]))
                 Reject("open="+ScopeVector(topology.GrilleOpen));
-            if(topology!=null && (topology.GrilleComponents==null || topology.GrilleComponents.Length!=2 || topology.GrilleComponents[0]!=topology.GrilleComponents[1]))
+            if(topology!=null && (topology.GrilleComponents==null || topology.GrilleComponents.Length!=2
+                || topology.GrilleComponents[0]<0 || topology.GrilleComponents[0]!=topology.GrilleComponents[1]))
                 Reject("components="+ScopeVector(topology.GrilleComponents));
             if(evaluate==null)Reject("evaluator missing");
             if(rejected!=null)Need(false,scope+string.Join("; ",rejected));

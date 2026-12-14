@@ -177,6 +177,7 @@ namespace AtmosphereOverhaul.Simulation
             var coefficientsBefore=DynamicChokeCheckpoint(beta,rhs);
             var immutable=new DynamicStateCheckpoint();
             bool recordStarted=false, published=false; long serial=0; string pathEvidence=B04Path("record",run.Ordinal);
+            int passiveWindows=0, passiveTransitions=0, passiveGroups=0;
             MemoryStream b06Buffer=null; BinaryWriter b06Proof=null;
             var b06Updates=projection?new List<string>():null;
             string b06Terminal=null;
@@ -568,8 +569,11 @@ namespace AtmosphereOverhaul.Simulation
                 B07Mark(5);
                 B04WriteRecord(pathEvidence,run.Ordinal,serial,response,basis,result,net,atmospheric,physicalX,physicalZ,nozzleRates,terminalLaw,rhs,jetRates,epochAudit,solvePolicy); published=true;
                 if(passiveCandidate)
-                    File.AppendAllText(Path.Combine(B04Root(),"result","b10-passive-kernel.csv"),
-                        FormattableString.Invariant($"{run.Ordinal},{serial},{result.Solve.Windows.Count},{result.Solve.Transitions.Count},{groups.Length}\n"));
+                {
+                    passiveWindows=result.Solve.Windows.Count;
+                    passiveTransitions=result.Solve.Transitions.Count;
+                    passiveGroups=groups.Length;
+                }
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
@@ -580,7 +584,6 @@ namespace AtmosphereOverhaul.Simulation
                 if(projection) b06RecordComplete=true;
                 else { b04PendingNetwork=net; b04PendingOrdinal=run.Ordinal; b04PendingGeneration=serial; }
                 B07Mark(7);
-                return LocalAtmosphereSolverPath.CoupledRhsSor;
             }
             catch(Exception ex)
             {
@@ -699,6 +702,20 @@ namespace AtmosphereOverhaul.Simulation
                 throw;
             }
             finally { if(b06Proof!=null)b06Proof.Dispose(); else if(b06Buffer!=null)b06Buffer.Dispose(); }
+
+            if (passiveCandidate)
+            {
+                try
+                {
+                    File.AppendAllText(Path.Combine(B04Root(), "result", "b10-passive-kernel.csv"),
+                        FormattableString.Invariant($"{run.Ordinal},{serial},{passiveWindows},{passiveTransitions},{passiveGroups}\n"));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Verse.Log.Warning($"[AtmosphereOverhaul] Passive-kernel evidence could not be appended for Record {run.Ordinal}: {ex.Message}");
+                }
+            }
+            return LocalAtmosphereSolverPath.CoupledRhsSor;
         }
 
     }

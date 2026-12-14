@@ -153,6 +153,8 @@ internal static class Cases
             RejectScope("envelope Pa=2000 Q=40",()=>s.FlowLimitQ=40d,()=>s.FlowLimitQ=20d);
             RejectScope("support coarse=0 additional=-1",()=>s.CoarseGroups=new int[0][],()=>s.CoarseGroups=null);
             RejectScope("components=[0,1]",()=>t.GrilleComponents[1]=1,()=>t.GrilleComponents[1]=0);
+            RejectScope("components=[-1,-1]",()=>{t.GrilleComponents[0]=-1;t.GrilleComponents[1]=-1;},
+                ()=>{t.GrilleComponents[0]=0;t.GrilleComponents[1]=0;});
             RejectScope("F0=[0.125,0]; envelope Pa=2000 Q=40",
                 ()=>{s.F0[0]=0.125;s.FlowLimitQ=40d;},
                 ()=>{s.F0[0]=0d;s.FlowLimitQ=20d;});
