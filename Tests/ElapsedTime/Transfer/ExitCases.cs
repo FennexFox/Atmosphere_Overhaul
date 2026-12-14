@@ -391,6 +391,7 @@ partial class BoundaryTransfer
             Queued(route,QueuedSaveFault.EnqueueThrow,"validate,enqueue",0);
         }
         Need(Effects().SequenceEqual(new[]{1,1,1,1}),"each queued save continuation has exactly one effect");
+
     }
 
     static void CheckArchiveOutput(string path)
@@ -408,10 +409,14 @@ partial class BoundaryTransfer
         }
         string a = Payload(13), b = Payload(27);
         foreach (var fault in new[] { "none", "subset", "substitution", "misplaced", "swapped", "unexpected",
-            "stale-grid", "sibling", "missing-grid", "duplicate-grid", "long-grid", "swapped-grid" })
+            "stale-grid", "sibling", "missing-grid", "duplicate-grid", "long-grid", "swapped-grid", "identity-failure" })
         {
             string stagePath = path;
             bool success = fault == "none";
+            bool identityFailure = fault == "identity-failure";
+            string publishedPath=stagePath+".published", historyPath=stagePath+".history";
+            string identityPath=stagePath+".identity", priorPath=stagePath+".prior";
+            if(identityFailure)File.WriteAllText(priorPath,"leave existing artifact");
             var attempt = new BoundedSaveAttempt(stagePath, (13, first, a, "history-a", "interval-13"),
                 (27, second, b, "history-b", null), (42, inactive, null, null, null));
             var packed = new[] { 0xa0b0c0fbu, 0x01020304u };
@@ -419,6 +424,15 @@ partial class BoundaryTransfer
             attempt.BindGrid(27, second, new[] { 27u });
             packed[0] = 0; // The caller cannot replace the frozen expectation.
             int published = 0, effects = 0;
+            bool historyOwned=false, saveOwned=false, identityOwned=false;
+            void Rollback()
+            {
+                try { if(identityOwned)File.Delete(identityPath); } catch { }
+                try { if(saveOwned)File.Delete(publishedPath); } catch { }
+                try { if(historyOwned)File.Delete(historyPath); } catch { }
+                try { if(File.Exists(stagePath))File.Delete(stagePath); } catch { }
+                throw new IOException("cleanup failure must not replace publication failure");
+            }
             void Map(int id, string payload, string history, string interval)
             {
                 Scribe.EnterNode("li");
@@ -491,10 +505,35 @@ partial class BoundaryTransfer
                 string digest = attempt.ConsumeStaged(stagePath);
                 Need(digest == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                     File.ReadAllBytes(stagePath))), "queued verified bytes");
-            }, () => published++, () => effects++);
-            if (success) run();
+            }, () =>
+            {
+                if(identityFailure)
+                {
+                    File.WriteAllText(historyPath,"prerequisite receipt"); historyOwned=true;
+                    File.Move(stagePath,publishedPath); saveOwned=true;
+                }
+                else published++;
+            }, () =>
+            {
+                if(identityFailure)
+                {
+                    File.WriteAllText(identityPath,"identity"); identityOwned=true;
+                    throw new IOException("identity publication failed");
+                }
+                effects++;
+            }, Rollback);
+            string failureMessage=null;
+            if (success || identityFailure)
+            {
+                try { run(); }
+                catch(IOException failure) { failureMessage=failure.Message; }
+            }
             else RejectSaveTransition(run, fault);
-            Need(published == (success ? 1 : 0) && effects == published, "queued publication " + fault);
+            Need(published == (success ? 1 : 0) && effects == published &&
+                (!identityFailure || (failureMessage=="identity publication failed" &&
+                    !File.Exists(stagePath)&&!File.Exists(publishedPath)&&!File.Exists(historyPath)&&!File.Exists(identityPath)
+                    &&File.ReadAllText(priorPath)=="leave existing artifact")), "queued publication " + fault);
+            if(identityFailure)File.Delete(priorPath);
             RejectSaveTransition(() => attempt.ConsumeStaged(stagePath), "reused queue " + fault);
             File.Delete(stagePath);
         }

@@ -1,5 +1,6 @@
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -123,7 +124,7 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bNeed(pair.Value.All(v => double.IsFinite(v) && v >= 0 &&
                         (v == 0 || smoke && pair.Key == BoundedDelivery.Species)), "unexpected coast gas");
             if (smoke)
-                B07bNeed(net.GasTakeCarry[BoundedDelivery.Species].All(v => v <= 1) &&
+                B07bNeed((!net.GasTakeCarry.TryGetValue(BoundedDelivery.Species, out var take) || take.All(v => v <= 1)) &&
                     net.GasConc[BoundedDelivery.Species].Length == 65, "missing branch gas history");
         }
         private const string CheckpointTag = "aoDuctDelivery";
@@ -320,11 +321,21 @@ namespace AtmosphereOverhaul.RimWorld
             "mapId=" + map.uniqueID.ToString(Inv), "packed=" + checkpointPacked.ToString(Inv),
             "payload=" + checkpointPayload };
 
-        private static void PublishDeliveryReceipt(string path, string[] rows)
+        private static void PublishDeliveryReceipt(string path, string[] rows, List<string> published = null)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllLines(temp, rows);
-            File.Move(temp, path);
+            try
+            {
+                File.WriteAllLines(temp, rows);
+                File.Move(temp, path);
+                published?.Add(path);
+            }
+            catch
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch { }
+                throw;
+            }
         }
 
         private void SaveDeliveryCheckpoint()
@@ -342,6 +353,10 @@ namespace AtmosphereOverhaul.RimWorld
                 string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
                 string hash = null;
                 bool moved = false;
+                bool stageOwned = false;
+                var publishedReceipts = new List<string>();
+                string historyPath = Path.Combine(root, "b10-history.txt");
+                string identityPath = Path.Combine(root, "b10-checkpoint.txt");
                 void Validate()
                 {
                     string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -378,15 +393,26 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 void Publish()
                 {
+                    PublishDeliveryReceipt(historyPath, new[] { checkpointHistory }, publishedReceipts);
+                    if (partialCapture)
+                        PublishIntervalReceipt(root, publishedReceipts);
                     File.Move(stage, path);
                     moved = true;
                     using (var stream = File.OpenRead(path))
                     using (var sha = SHA256.Create())
                         B07bNeed(hash == BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", ""),
                             "published checkpoint changed");
-                    PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
-                    if (partialCapture) PublishIntervalReceipt(root);
-
+                }
+                void Rollback()
+                {
+                    void DeleteOwned(string target)
+                    {
+                        try { if (File.Exists(target)) File.Delete(target); }
+                        catch { }
+                    }
+                    foreach (string receipt in publishedReceipts) DeleteOwned(receipt);
+                    if (moved) DeleteOwned(path);
+                    if (stageOwned) DeleteOwned(stage);
                 }
 #if AO_B10_RECOVERY
                 if (pendingCapture)
@@ -427,8 +453,15 @@ namespace AtmosphereOverhaul.RimWorld
                 var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
                     checkpointHistory, CaptureInterval ? intervalSaved : null));
                 attempt.BindGrid(map.uniqueID, this, checkpointWords);
-                attempt.Queue(Enqueue, Validate, () => hash = WriteDeliveryStage(stage, attempt), Publish,
-                    () => PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash)));
+                attempt.Queue(Enqueue, Validate, () =>
+                    {
+                        stageOwned = true;
+                        hash = WriteDeliveryStage(stage, attempt);
+                    }, Publish,
+                    () =>
+                    {
+                        PublishDeliveryReceipt(identityPath, DeliveryIdentity(hash), publishedReceipts);
+                    }, Rollback);
             }
             catch (Exception failure) { Fail(failure); }
         }

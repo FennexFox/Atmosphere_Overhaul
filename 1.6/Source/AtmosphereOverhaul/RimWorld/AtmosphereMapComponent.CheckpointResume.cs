@@ -44,19 +44,8 @@ namespace AtmosphereOverhaul.RimWorld
                 "resume graph or command");
             if (IndependentCheckpoint)
                 B07bNeed(dispatch.Powered.Target == 0, "running coast restore");
-            if (IndependentCheckpoint && !BranchGasCheckpoint)
-                B07bNeed(boundedDeliveryLedger.Capture() == EmptyIndependentLedger &&
-                    ductNetwork.GasGiveCarry.Count == 0, "nonempty or running coast restore");
-            else
-                B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
-                    checkpointHistory, checkpointTick), "resume delivery owner");
-            resumeSpin = ductNetwork.RegressionFanSpin(0);
-            if (partialRestored)
-            {
-                CheckIntervalSnapshot();
-                lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = partialAnchor;
-            }
             string series = B07bRequest("B10_RESUME_SERIES");
+            if (partialRestored) CheckIntervalSnapshot();
             if (!string.IsNullOrEmpty(series))
             {
                 bool coast = IndependentCheckpoint && BranchGasCheckpoint && partialAnchor==900 &&
@@ -66,8 +55,20 @@ namespace AtmosphereOverhaul.RimWorld
                     checkpointTick==partialAnchor+1 && restoredOxygenHash==null;
                 B07bNeed(series=="40" && (coast || powered) && partialRestored && inputStage==0 &&
                     resumeSeries==null && dispatch.Powered.Target==SeriesTarget, "unsupported continuation");
-                resumeSeries=new ResumeSeries(partialAnchor);
             }
+            if (IndependentCheckpoint && !BranchGasCheckpoint)
+                B07bNeed(boundedDeliveryLedger.Capture() == EmptyIndependentLedger &&
+                    ductNetwork.GasGiveCarry.Count == 0, "nonempty or running coast restore");
+            else
+                B07bNeed(boundedDeliveryLedger.ReturnToSurvivors(map.uniqueID, ductNetwork, true,
+                    checkpointHistory, checkpointTick), "resume delivery owner");
+            resumeSpin = ductNetwork.RegressionFanSpin(0);
+            if (partialRestored)
+            {
+                lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = partialAnchor;
+            }
+            if (!string.IsNullOrEmpty(series))
+                resumeSeries=new ResumeSeries(partialAnchor);
             resumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
@@ -126,10 +127,11 @@ namespace AtmosphereOverhaul.RimWorld
                 && engine.ActiveRegressionSolveTrace == null && completedSteps == 0 && regressionRun == null
                 && gasManager.HasPendingDuctGas && gasManager.B07bPendingTask == null, "resume drain owner");
             resumeGrid = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
-            resumeTakes = (double[])ductNetwork.GasTakeCarry[BoundedDelivery.Species].Clone();
+            resumeTakes = ductNetwork.GasTakeCarry.TryGetValue(BoundedDelivery.Species, out var take)
+                ? (double[])take.Clone() : new double[ductNetwork.Grilles.Length];
             // The empty coast ledger has nothing to hand back to the graph.
-            resumeGives = IndependentCheckpoint && !BranchGasCheckpoint ? new double[ductNetwork.Grilles.Length]
-                : (double[])ductNetwork.GasGiveCarry[BoundedDelivery.Species].Clone();
+            resumeGives = ductNetwork.GasGiveCarry.TryGetValue(BoundedDelivery.Species, out var give)
+                ? (double[])give.Clone() : new double[ductNetwork.Grilles.Length];
             B07bNeed(!IndependentCheckpoint || BranchGasCheckpoint || ductNetwork.GasGiveCarry.Count == 0,
                 "unexpected pre-drain gives");
             if (BranchGasCheckpoint)
@@ -179,12 +181,13 @@ namespace AtmosphereOverhaul.RimWorld
                 }
             }
             var rows = new StringBuilder("port,id,cell,before,after,takeBefore,giveBefore,takeAfter,giveAfter,q\n");
+            ductNetwork.GasTakeCarry.TryGetValue(BoundedDelivery.Species, out var take);
             for (int i = 0; i < ductNetwork.Grilles.Length; i++)
             {
                 var g = ductNetwork.Grilles[i];
                 rows.AppendFormat(Inv, "{0},{1},{2},{3},{4},{5:R},{6:R},{7:R},{8:R},{9:R}\n",
                     i, g.Id, g.Port, resumeGrid[i], map.gasGrid.GetDirect(g.Port), resumeTakes[i], resumeGives[i],
-                    ductNetwork.GasTakeCarry[BoundedDelivery.Species][i],
+                    take?[i] ?? 0,
                     ductNetwork.GasGiveCarry[BoundedDelivery.Species][i], ductNetwork.GrilleQ[i]);
             }
             if (resumeSeries==null)

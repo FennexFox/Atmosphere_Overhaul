@@ -109,6 +109,15 @@ namespace AtmosphereOverhaul.Gases
         }
 
 #if AO_B10_BOUNDED
+        internal void RequireBoundedCheckpointSpecies(DuctNetwork net)
+        {
+            var species = new List<(string name, bool bridge)>(gases.Count);
+            foreach (var state in gases)
+                if (state.Def != null)
+                    species.Add((state.Def.defName, state.Def.storageMode == AtmosphereGasStorageMode.VanillaGasGridBridge));
+            net.RequireBoundedCheckpointSpecies(species);
+        }
+
         // The ordinary collector has already authenticated this one Finish
         // payload. Only the port densities and duct gas stores belong to
         // this transaction. Failure still quarantines the whole cycle.
@@ -157,6 +166,13 @@ namespace AtmosphereOverhaul.Gases
                         throw new InvalidOperationException("Lost bounded drain receipt.");
                     RepaySettledGives(net, mask);
                     if (!ReferenceEquals(grid, map.gasGrid)) throw new InvalidOperationException("Gas grid replaced.");
+                    // The next gas step initializes a missing request row to zero.
+                    foreach (var state in gases)
+                    {
+                        string key = state.Def?.defName;
+                        if (key != null && net.GasTakeCarry.TryGetValue(key, out var row) && Array.TrueForAll(row, v => v == 0))
+                            net.GasTakeCarry.Remove(key);
+                    }
                 }
                 catch (Exception failure)
                 {

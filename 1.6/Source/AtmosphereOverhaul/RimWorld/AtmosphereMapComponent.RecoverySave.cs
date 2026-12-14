@@ -18,6 +18,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (boundedDeliveryLedger != null || !engine.ProductionAffineScheduleEligible(settings))
                 throw new InvalidOperationException("Unexpected recovery save domain.");
+            gasManager.RequireBoundedCheckpointSpecies(ductNetwork);
             ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, tick, true,
                 new DuctDeliveries(map.uniqueID, engine.Width, engine.Height));
         }

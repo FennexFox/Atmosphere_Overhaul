@@ -49,6 +49,7 @@ namespace AtmosphereOverhaul.RimWorld
                             !engine.ProductionAffineScheduleEligible(settings))
                             throw new InvalidOperationException("Unavailable recovery load domain.");
                         var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, tick, true, checkpointHistory);
+                        gasManager.RequireBoundedCheckpointSpecies(next);
                         var ledger = DuctDeliveries.Restore(map.uniqueID, engine.Width, engine.Height, checkpointLoaded);
                         var grilles = next.Grilles.Select(g => ductGrilleComps.Single(c =>
                             c.parent.thingIDNumber == g.Id)).ToArray();

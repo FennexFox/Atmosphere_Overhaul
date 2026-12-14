@@ -92,8 +92,9 @@ namespace AtmosphereOverhaul.RimWorld
             var q=ductNetwork.GrilleQ;
             var give=ductNetwork.GasGiveCarry[BoundedDelivery.Species];
             sample.Rows.AppendFormat(Inv,
-                "{0},{1},{2},{3},6,{4},{5},{6},{7},{8},{9},{10},{11},{12:R},{13},{14},{15:R},{16:R},{17:R},{18:R},{19:R},{20:R},{21:R},{22:R}\n",
-                completedSteps,sample.Launch,now,lastCompletedSimulationElapsedGameTicks,sample.Pending?1:0,
+                "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13:R},{14},{15},{16:R},{17:R},{18:R},{19:R},{20:R},{21:R},{22:R},{23:R}\n",
+                completedSteps,sample.Launch,now,lastCompletedSimulationElapsedGameTicks,
+                lastCompletedSimulationElapsedGameTicks,sample.Pending?1:0,
                 Stopwatch.Frequency,sample.Start,sample.WorkerStart,sample.WorkerEnd,finish,sample.Bytes,
                 engine.LastSolveSweeps,ductNetwork.LastDt,source.LastAppliedTick,source.LastApplicationDeltaTicks,
                 q[0],q[1],q[2],q[3],give[0],give[1],give[2],give[3]);

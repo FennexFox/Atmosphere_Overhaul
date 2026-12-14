@@ -102,6 +102,50 @@ partial class BoundaryTransfer
             throw new Exception("Accepted " + label);
         }
 
+        void CheckCheckpointSpecies()
+        {
+            var net = Ducts = Line();
+            gases.Clear();
+            for (int i = 0; i < 65; i++)
+                gases.Add(new AtmosphereGasState { Def = new AtmosphereGasDef { defName = "species" + i } });
+            RejectPayment(() => RequireBoundedCheckpointSpecies(net), "65 possible checkpoint species");
+            gases.RemoveAt(64);
+            RequireBoundedCheckpointSpecies(net);
+
+            net.GasTakeCarry["species0"] = new[] { 0d, 0, .125, 0 };
+            net.GasTakeCarry["species1"] = new double[net.Grilles.Length];
+            string old = net.CaptureBoundedHistory(uniqueID, 20, true);
+            Need(Line().RestoreBoundedHistory(uniqueID, 20, true, old).CaptureBoundedHistory(uniqueID, 20, true) == old,
+                "existing checkpoint with an empty carry row must still round trip");
+            net.PendingGas.Add(new DuctGasStep {
+                GrilleQ = new double[net.Grilles.Length], ChainQ = new double[net.ChainCount], Amount = net.NodeAmount,
+                PortAbs = Enumerable.Repeat(DuctNetwork.Pstd, net.Grilles.Length).ToArray(), Dt = .2, Substeps = 1
+            });
+            ApplyBoundedDuctGas(net, Enumerable.Repeat(1f, 55).ToArray());
+            Need(net.GasTakeCarry.Count == 1 && net.GasTakeCarry["species0"][2] == .125,
+                "settled drain keeps nonzero take carry and omits idle rows");
+            Need(net.PreviewBoundedCheckpoint(uniqueID, 21, true, ledger).History != null,
+                "settled drain remains checkpointable at the species limit");
+        }
+
+        void CheckRestoredRelease(double due)
+        {
+            var source = Line();
+            source.GasConc[SmokeSpecies] = new double[source.NodeCount];
+            source.GasGiveCarry[SmokeSpecies] = new[] { 0d, due, 0, 0 };
+            Need(ledger.Collect(uniqueID, source, true), "collected original-cell smoke");
+            string history = source.CaptureBoundedHistory(uniqueID, 20, true);
+            Ducts = Line().RestoreBoundedHistory(uniqueID, 20, true, history);
+            packed[Cell] = FullSmokeWord;
+            ReleaseBoundedBridge(ledger, Cell, SmokeSpecies, Enumerable.Repeat(1f, 55).ToArray(), history, 20);
+            Need(packed[Cell] == FullSmokeWord && ledger.Due(Cell, SmokeSpecies) == due - 5,
+                "restored release makes one payment and repeats without a second payment");
+            if (due == 5)
+                Need(ledger.ReturnToSurvivors(uniqueID, Ducts, true, history, 20) && Ducts.GasGiveCarry.Count == 0 &&
+                    !ledger.ReturnToSurvivors(uniqueID, Ducts, true, history, 21),
+                    "settled empty handoff accepts only the verified history");
+        }
+
         void DrainAndRemove(bool keepRetired)
         {
             var net=Ducts=new DuctNetwork(11,5,new[]{24,25,26},new[]{
@@ -681,6 +725,10 @@ partial class BoundaryTransfer
 
         internal void Test()
         {
+            new Receiver().CheckCheckpointSpecies();
+            new Receiver().CheckRestoredRelease(5);
+            new Receiver().CheckRestoredRelease(6);
+            Console.WriteLine("PASS checkpoint species limit, idle carry pruning and fully paid restored balance");
             new Receiver().DrainAndRemove(false);
             new Receiver().DrainAndRemove(true);
             new Receiver().PayMapScalar();

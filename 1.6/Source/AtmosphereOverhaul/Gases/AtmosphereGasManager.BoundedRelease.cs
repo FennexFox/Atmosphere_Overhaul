@@ -50,10 +50,11 @@ namespace AtmosphereOverhaul.Gases
                 {
                     double prior = ledger.Due(cell, species);
                     if (graph != Ducts || !ledger.ReturnToSurvivors(owner, graph, true, history, tick) ||
-                        graph.GasGiveCarry[species][1] != prior || ledger.Due(cell, species) != 0)
+                        (graph.GasGiveCarry.TryGetValue(species, out var gives) ? gives[1] : 0) != prior ||
+                        ledger.Due(cell, species) != 0)
                         throw new InvalidOperationException("Restored payment handoff failed.");
                     RepaySettledGives(graph, settledMask);
-                    double residual = graph.GasGiveCarry[species][1];
+                    double residual = gives?[1] ?? 0;
                     if (!ledger.Collect(owner, graph, true) || ledger.Due(cell, species) != residual)
                         throw new InvalidOperationException("Restored payment recollection failed.");
                     return prior - residual;

@@ -65,7 +65,7 @@ namespace AtmosphereOverhaul.Simulation
         // Only enqueue the guarded action. A caller effect (including a
         // synthetic exit) cannot be a second event or a scheduled scene.
         internal void Queue(Action<Action> enqueue, Action validate, Action write,
-            Action publish, Action continuation)
+            Action publish, Action continuation, Action rollback = null)
         {
             Require(stage == Stage.Ready && enqueue != null && validate != null && write != null
                 && publish != null && continuation != null);
@@ -98,6 +98,8 @@ namespace AtmosphereOverhaul.Simulation
                     catch
                     {
                         stage = Stage.Failed;
+                        try { rollback?.Invoke(); }
+                        catch { }
                         throw;
                     }
                 });

@@ -13,6 +13,7 @@ namespace AtmosphereOverhaul.Simulation
         // Isolated settled-graph prototype. Original-cell deliveries have
         // their own map owner. Never serialize a second copy on the graph.
         private const int HistoryMaxBytes=1024*1024;
+        private const int HistoryMaxSpecies=64;
         private const int HistoryVersion=1;
         private static readonly Encoding HistoryText=new UTF8Encoding(false,true);
 
@@ -59,13 +60,33 @@ namespace AtmosphereOverhaul.Simulation
 
         private static void WriteHistorySpecies(BinaryWriter writer,Dictionary<string,double[]> fields)
         {
-            HistoryNeed(fields.Count<=64,"species count");
+            HistoryNeed(fields.Count<=HistoryMaxSpecies,"species count");
             writer.Write(fields.Count);
             foreach(var pair in fields.OrderBy(p=>p.Key,StringComparer.Ordinal))
             {
                 HistoryNeed(ValidHistorySpeciesKey(pair.Key),"species key");
                 writer.Write(pair.Key);
                 foreach(double value in pair.Value) writer.Write(value);
+            }
+        }
+
+        // A loaded definition can reach graph storage after any later gas
+        // step. Reserve the format's two row budgets before owning the map.
+        internal void RequireBoundedCheckpointSpecies(IEnumerable<(string name, bool bridge)> available)
+        {
+            lock (GasLock)
+            {
+                var concentrations = new HashSet<string>(GasConc.Keys, StringComparer.Ordinal);
+                var requests = new HashSet<string>(GasTakeCarry.Keys, StringComparer.Ordinal);
+                foreach (var (name, bridge) in available)
+                {
+                    HistoryNeed(ValidHistorySpeciesKey(name) && name.IndexOfAny(new[]{'|', ':', '\r', '\n'}) < 0,
+                        "unsaveable gas definition");
+                    concentrations.Add(name);
+                    if (bridge) requests.Add(name);
+                }
+                HistoryNeed(concentrations.Count <= HistoryMaxSpecies && requests.Count <= HistoryMaxSpecies,
+                    "gas definitions exceed the species limit");
             }
         }
 
@@ -140,7 +161,7 @@ namespace AtmosphereOverhaul.Simulation
         private static void ReadHistorySpecies(BinaryReader reader,Dictionary<string,double[]> fields,int length)
         {
             int count=reader.ReadInt32();
-            HistoryNeed(count>=0 && count<=64,"bad species count");
+            HistoryNeed(count>=0 && count<=HistoryMaxSpecies,"bad species count");
             for(int i=0;i<count;i++)
             {
                 string key=reader.ReadString();

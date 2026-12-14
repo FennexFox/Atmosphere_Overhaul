@@ -66,7 +66,11 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             B07bNeed(saved.Length<1100000,"interval length");
             byte[] bytes=Convert.FromBase64String(saved);
-            if (bytes.Length<4 || BitConverter.ToInt32(bytes,0)!=ResidualMagic) return false;
+            if (bytes.Length<4 || BitConverter.ToInt32(bytes,0)!=ResidualMagic)
+            {
+                if (fromSave) throw new InvalidOperationException("Invalid recovery air window.");
+                return false;
+            }
             B07bNeed(bytes.Length>=80 && bytes.Length<=750113 && !vacuumSeedPending &&
                 savedTemperatureBytes?.Length==engine.Size*2 && savedOxygenBytes?.Length==engine.Size &&
                 SHA256.HashData(bytes.AsSpan(0,bytes.Length-32)).AsSpan().SequenceEqual(bytes.AsSpan(bytes.Length-32)),
@@ -298,7 +302,7 @@ namespace AtmosphereOverhaul.RimWorld
             inputStage=stage;
         }
 
-        private void PublishIntervalReceipt(string root)
+        private void PublishIntervalReceipt(string root, List<string> published = null)
         {
             var bytes=Convert.FromBase64String(intervalSaved);
             string F(float x) => x.ToString("R",Inv);
@@ -326,12 +330,12 @@ namespace AtmosphereOverhaul.RimWorld
                 if (partialRestored && restoredOxygenHash!=null)
                     PublishDeliveryReceipt(Path.Combine(root,"b10-air-fields.txt"), new[] {
                         "staleSeed="+hadStaleSeed, "legacySeed="+hadLegacySeed, "activeCells="+restoredAirCells,
-                        "oxygenSha256="+Convert.ToHexString(restoredOxygenHash) });
+                        "oxygenSha256="+Convert.ToHexString(restoredOxygenHash) }, published);
                 PublishDeliveryReceipt(Path.Combine(root,"b10-oxygen.txt"), new[] {
-                    "residualCellsAtCut="+residualCells, "drainCheckedCells="+(partialRestored ? engine.Size : 0) });
-                PublishDeliveryReceipt(Path.Combine(root,"b10-incoming.txt"), incomingReceipt);
+                    "residualCellsAtCut="+residualCells, "drainCheckedCells="+(partialRestored ? engine.Size : 0) }, published);
+                PublishDeliveryReceipt(Path.Combine(root,"b10-incoming.txt"), incomingReceipt, published);
             }
-            PublishDeliveryReceipt(Path.Combine(root,"b10-partial.txt"), rows.ToArray());
+            PublishDeliveryReceipt(Path.Combine(root,"b10-partial.txt"), rows.ToArray(), published);
         }
     }
 }

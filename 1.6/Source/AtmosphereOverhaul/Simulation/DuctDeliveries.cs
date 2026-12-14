@@ -103,7 +103,7 @@ namespace AtmosphereOverhaul.Simulation
         internal bool ReturnToSurvivors(int owner,DuctNetwork graph,bool settled,string history,int tick)
         {
             if(failed || paying || replacement!=null || !settled || owner!=map || graph==null || graph.BoundedReceiverReplaced || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
-                owed.Count==0 || string.IsNullOrEmpty(history)) return false;
+                string.IsNullOrEmpty(history)) return false;
             lock(graph.GasLock)
             {
                 if(graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0) return false;
@@ -115,6 +115,7 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     return false;
                 }
+                if(owed.Count==0) return true;
 
                 var ports=new Dictionary<int,int>(graph.Grilles.Length);
                 for(int i=0;i<graph.Grilles.Length;i++)

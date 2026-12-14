@@ -135,6 +135,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (boundedMapGraph == null) throw new InvalidOperationException("Missing recovery owner.");
             RequireBoundedLaunchOwner(boundedMapKind, PartialInterval, tick);
             CheckRecoveryDomain();
+            RequireFreshRecoverySave(tick);
             recovery = new NormalRecovery { Committed = origin, Observed = origin };
         }
 
