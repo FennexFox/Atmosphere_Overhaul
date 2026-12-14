@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from audit_b10_history import COMPONENT, decode_history, map_component
+from audit_b10_history import COMPONENT, decode_history, map_component, mapped_capture
 
 
 def signed(body):
@@ -39,6 +39,16 @@ def body(reference=1, spin=.75, take=.25, concentrations=None):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_mapped_capture_requires_both_owners_and_unheld_partial(self):
+        run = dict(b10Save="Capture", b10MapOwner="FullFan", b10Delivery="R07Bridge")
+        launch = dict(run, b10PartialDelivery=True)
+        self.assertTrue(mapped_capture(launch, run))
+        self.assertFalse(mapped_capture({}, {}))
+        for a, b in (({}, run), (launch, {}), (run, run),
+                     (launch, dict(run, b10MicIntervalGate=True)), (launch, dict(run, b10MapOwner="OpenFan"))):
+            with self.assertRaises(ValueError):
+                mapped_capture(a, b)
+
     def test_decode_ordered_payload_and_amounts(self):
         history = decode_history(signed(body()))
         self.assertEqual((history.map_id, history.tick, history.width, history.height), (0, 388, 12, 10))

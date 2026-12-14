@@ -16,6 +16,7 @@ from audit_b10_bounded_delivery import (
     audit, checkpoint, ordered, read_rows,
 )
 from inspect_b10_accounting import need
+from inspect_b10_cycle_fault import obj
 
 
 TAG = "aoDuctHistory"
@@ -260,8 +261,19 @@ def verify_terminal(result, history, tick):
          and fan["chainStandardFlow"] == chain["q"], "terminal directed fan chain")
 
 
+def mapped_capture(launch, run):
+    if all("b10MapOwner" not in row for row in (launch, run)):
+        return False
+    need(launch.get("b10PartialDelivery") is True and all(
+        row.get("b10MapOwner") == "FullFan" and row.get("b10Save") == "Capture" and
+        row.get("b10Delivery") == "R07Bridge" and not row.get("b10MicIntervalGate") for row in (launch, run)),
+        "mapped R07 history needs unheld FullFan partial capture")
+    return True
+
+
 def inspect(capture, restore=None):
-    report = audit(capture)
+    mapped = mapped_capture(obj(capture / "launcher.json"), obj(capture / "result/run.json"))
+    report = audit(capture, inflight_grille=mapped)
     checkpoint(capture, report, restore)
     raw, text = history_sidecar(capture)
     history = decode_history(text)

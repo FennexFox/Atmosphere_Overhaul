@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0236 powered pause and continuation**
+**2026-12-14 · Phase B open · B10-0236 powered continuation results**
 
 ## Current decision
 
-**Can the unheld R07 map pause with an active worker, publish one state and continue after reload?**
-[327](phase-b-dynamic-topology/327-b10-powered-resume.md) bounds the
-powered save and continuation on a shared build.
+**Can bounded solves reduce recurring checkpoint allocations without weakening rollback?**
+[327](phase-b-dynamic-topology/327-b10-powered-resume.md) joined
+both in-flight grille edits, the paused payment, the first and final
+credits and 40 powered steps. Normal 204/204 after six. Both clients
+required verified cleanup after publication. No stock exit credit.
 [326](phase-b-dynamic-topology/326-b10-save-order.md) reproduced
 a lost bridge unit in stock order. The isolated writer now preserves
 live graph credits and verifies every staged grid word.
@@ -95,9 +97,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run 327 capture first. Verify FullFan edits, six numerical
-   references and all checkpoint checks before the 40-step restore.
-   Stop on a contract failure. No user save, exit or timing policy.
+3. Compare solve-local scratch reuse with cloning on the 308
+   checkpoint and warmed 321 prepared boundaries. Require independent
+   overlapping owners, exact failure restoration and bounded retained
+   memory. Stop on aliasing, unbounded retention or weak savings.
+   No launch for this comparison.
 
 ## Gate snapshot
 
@@ -136,7 +140,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0234 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0236 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
