@@ -2,12 +2,14 @@
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from audit_b10_elapsed_vent import (
     Arm, CELLS, CONSTRUCTED_ROOF, DAMAGE_PROBES, DAMAGE_SETTINGS, DEADLINES, Damage, IDENTITY, PORTS, VentService,
-    compare, expected_damage_layout, flow_summary, inspect_held, load, observations, parse_service, validate_damage,
+    compare, expected_damage_layout, flow_summary, inspect_held, inspect_stopped, load, observations, parse_service,
+    stopped_work, validate_damage,
 )
 from audit_b10_frame_clock import Cycle
 
@@ -108,6 +110,38 @@ def structural_fixture():
 
 
 class ElapsedVentTests(unittest.TestCase):
+    def test_stopped_service_joins_all_ports_by_cell(self):
+        instance = arm(bounded=True)
+        cells = [PORTS[name] for name in ("outside", "insideB", "inside", "insideA")]
+        service = [dict(step=c.ordinal, launch=c.launch_tick, sync=c.sync_tick, elapsed=c.source_ticks,
+                        represented=6, pending=0, frequency=1000, start=c.launch-1, workerStart=c.launch+1,
+                        workerEnd=c.sync-2, finish=c.sync-1, bytes=4096, sweeps=24, dt=.2, substeps=1,
+                        **{f"q{i}": 1. for i in range(4)}, **{f"c{i}": cell for i, cell in enumerate(cells)})
+                   for c in instance.cycles]
+        with TemporaryDirectory() as folder:
+            result = Path(folder) / "result"
+            result.mkdir()
+            (result / "b10-ordinary-nominal.txt").write_text(
+                "schema=ao.b10.ordinary-nominal.v1\ncollections=40\npendingGas=False\nlocalConsumed=True\n"
+                "gasConsumed=True\nfailure=False\n", encoding="utf-8")
+            report = stopped_work(result, {"armTick": 1}, service, instance.states)
+            self.assertEqual(report["portFlowJoins"], 160)
+            self.assertEqual(report["sevenOnward"]["representedTicks"], 204)
+            self.assertEqual(report["all"]["qRanges"]["insideA"], [1., 1.])
+            service[9]["q1"] = .25
+            with self.assertRaisesRegex(ValueError, "queue and synchronized flow"):
+                stopped_work(result, {"armTick": 1}, service, instance.states)
+            service[9]["q1"] = 1.
+            service[9]["c1"] = 15
+            with self.assertRaisesRegex(ValueError, "queue order changed"):
+                stopped_work(result, {"armTick": 1}, service, instance.states)
+        with patch("audit_b10_elapsed_vent.load", return_value=instance):
+            with self.assertRaisesRegex(ValueError, "explicit StoppedFan"):
+                inspect_stopped(Path("bounded"))
+            instance.clock["identity"]["stoppedService"] = True
+            report = inspect_stopped(Path("bounded"))
+        self.assertEqual(report["bounded"]["ventService"]["open"]["serviceDelayTicks"], 6)
+
     def test_each_edge_is_an_explicit_receipt_at_the_first_safe_launch(self):
         a = arm(bounded=True)
         open_edge, close_edge = a.services

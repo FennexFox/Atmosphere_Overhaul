@@ -10,6 +10,7 @@ from audit_b10_frame_clock import (
     CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, after_startup, audit, parse_cycles, parse_due, parse_frames,
     summarize_cycles, summarize_due, summarize_frames,
 )
+from audit_b10_powered_service import HEADER as SERVICE_HEADER
 from inspect_b10_interior_vent import progress_evidence, request as timing_request
 
 
@@ -139,6 +140,48 @@ def write_elapsed_gate(root):
 
 
 class FrameClockTests(unittest.TestCase):
+    def test_stopped_service_pending_launch_and_due_slots(self):
+        source = cycle_rows()
+        source[9] = (10, 60, 67, 6, 6, 6000, 6695, 0)
+        source[10] = (11, 67, 68, 7, 6, 6700, 6800, 0)
+        source[11] = (12, 72, 73, 5, 6, 7200, 7300, 0)
+        with self.assertRaisesRegex(ValueError, "cycle 11 interval"):
+            parse_cycles(StringIO(csv_text(CYCLE_HEADER, source)), end_tick=248, bounded=True)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            write_run(root, bounded=True, held=False)
+            result = root / "result"
+            for path in (root / "launcher.json", result / "run.json"):
+                receipt = json.loads(path.read_text(encoding="utf-8"))
+                receipt.pop("b10MicTimingOnly")
+                receipt.update(b10ElapsedVent=True, b10MapOwner="StoppedFan", b10StoppedService=True)
+                if path.name == "run.json":
+                    receipt["endTick"] = 248
+                path.write_text(json.dumps(receipt), encoding="utf-8")
+            (result / "b10-clock-cycles.csv").write_text(csv_text(CYCLE_HEADER, source), encoding="utf-8")
+            (result / "b10-due.csv").write_text(csv_text(DUE_HEADER, due_rows(source)), encoding="utf-8")
+            service = [(i, launch, sync, elapsed, represented, int(launch == 67), 1000,
+                        start-2, start+2, end-2, end-1, 4096, 24, .2, 1, .125, -.125, 0, 0, 2346, 2355, 4846, 7346)
+                       for i, launch, sync, elapsed, represented, start, end, _ in source]
+            service_path = result / "b10-powered-service.csv"
+            service_path.write_text(csv_text(SERVICE_HEADER.split(","), service), encoding="utf-8")
+            report = audit(root, elapsed=True)
+            self.assertEqual(report["identity"]["mapOwner"], "StoppedFan")
+            self.assertEqual(report["cycles"]["sourceMinusRepresentedTicks"], 0)
+            self.assertEqual(report["cycles"]["missedLaunchSlots"], 1)
+            self.assertEqual(report["due"]["offNominalLaunchTicks"], [67])
+            self.assertEqual(report["due"]["skippedBeforeLastLaunchTicks"], [66])
+            self.assertEqual(report["afterStartup"]["cycles"]["missedLaunchSlots"], 1)
+            bad = list(service[10])
+            bad[8] = 6699
+            service[10] = bad
+            service_path.write_text(csv_text(SERVICE_HEADER.split(","), service), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "service/frame clock join"):
+                audit(root, elapsed=True)
+            (result / "evidence.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "excludes solver traces"):
+                audit(root, elapsed=True)
+
     def test_accelerated_progress_must_match_the_selected_speed(self):
         run = dict(startTick=6, endTick=246, measurementCompleted=40)
         with TemporaryDirectory() as folder:

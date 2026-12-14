@@ -38,17 +38,21 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void ArmPoweredService(RegressionRun run)
         {
-            B07bNeed(B07bRequest("B10_POWERED_SERVICE")=="1" && b10OrdinaryFault=="None" &&
-                run.DirectAffine && run.InteriorMic && b10PoweredFan && !run.MicTimingOnly &&
+            string mode=B07bRequest("B10_POWERED_SERVICE");
+            bool stopped=mode=="StoppedFan" && run.ElapsedVent && run.FrameClock &&
+                run.MapOwner=="StoppedFan" && run.Window.MeasureTarget==40 && !b10PoweredFan;
+            bool powered=mode=="1" && b10PoweredFan && !run.ElapsedVent &&
+                (run.Coast && run.FrameClock && run.MapOwner=="EndpointFan" && run.Window.MeasureTarget==150 ||
+                 run.StagedFan && !run.FrameClock && run.MapOwner=="StagedFan" && run.Window.MeasureTarget==350);
+            B07bNeed((stopped || powered) && b10OrdinaryFault=="None" && b10FanCandidate &&
+                run.DirectAffine && run.InteriorMic && !run.MicTimingOnly &&
                 run.Gate==null && !RequireSixTickClock && !regressionTemporalProbe && !run.PauseProbe &&
                 !b10DeliveryRequested && !b07bAuditEnabled && !b10SelectedAccounting && !b10JetCandidate &&
                 run.Window.WarmupTarget==0 && B07bRequest("B10_SAVE")=="" && B07bRequest("B10_SPEED")=="" &&
-                run.Profile==LocalAtmosphereProfileMode.Off && resumeSeries==null &&
-                (run.Coast && run.FrameClock && run.MapOwner=="EndpointFan" && run.Window.MeasureTarget==150 ||
-                 run.StagedFan && !run.FrameClock && run.MapOwner=="StagedFan" && run.Window.MeasureTarget==350),
+                run.Profile==LocalAtmosphereProfileMode.Off && resumeSeries==null,
                 "unexpected powered service request");
             // The authenticated StagedFan fixture has no separate clock request.
-            // Collect the same main-thread frames and damage on both service arms.
+            // Collect the same main-thread frames and damage on all service arms.
             run.FrameClock=true;
             run.Service=new PoweredService(run.Window.MeasureTarget);
         }
@@ -64,7 +68,9 @@ namespace AtmosphereOverhaul.RimWorld
                 !B10BathroomWitness && engine.ActiveRegressionSolveTrace==null && run.LegacyTrace==null &&
                 engine.ActiveCoupledDiagnosticsIdentity==null && dispatch!=null && !dispatch.ObserveRegression &&
                 dispatch.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior &&
-                dispatch.MapOwner==boundedMapKind && dispatch.Powered.Active && boundedDuctCycle!=null &&
+                dispatch.MapOwner==boundedMapKind && boundedDuctCycle!=null &&
+                (run.ElapsedVent ? boundedMapKind==AffineCycleAdmission.MapKind.StoppedFan &&
+                     !dispatch.Powered.Active && StoppedFanCommandsIntact() : dispatch.Powered.Active) &&
                 boundedMapGraph==ductNetwork && ductNetwork.Grilles.Length==4 &&
                 ductFanComps[0].EffectiveSpeed==fixtureFanCommand/100f, "powered service before drain");
         }

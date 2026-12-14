@@ -36,7 +36,9 @@ namespace AtmosphereOverhaul.RimWorld
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
                 r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
                 !b10BoundedSplit && !b10DeliveryRequested && !regressionTemporalProbe &&
-                (r.InteriorMic && r.DirectAffine && r.MicTimingOnly && b10FanCandidate ||
+                (r.InteriorMic && r.DirectAffine && b10FanCandidate &&
+                    (r.MicTimingOnly || (r.ElapsedVent && r.MapOwner=="StoppedFan" &&
+                     B07bRequest("B10_POWERED_SERVICE")=="StoppedFan" && r.Gate==null)) ||
                  r.Solver == ExperimentalDuctSolverMode.Legacy && !r.DirectAffine && r.Gate == null) &&
                 B07bRequest("FAN_SCHEDULE") == "0:0" && B07bRequest("VENT_SCHEDULE") == "0:0,10:1,30:0" &&
                 B07bRequest("DOOR_SCHEDULE") == "0:0" && B07bRequest("GRILLE_PORT") == "insideA" &&
@@ -78,10 +80,10 @@ namespace AtmosphereOverhaul.RimWorld
 
             // The pre-tick observer only timestamps requests. The existing world
             // edit still runs at a safe launch after collecting the last worker.
-            internal int VentSlot()
+            internal int VentSlot(bool pendingService)
             {
                 int tick = Find.TickManager.TicksGame;
-                B07bNeed(!invalid && tick >= 6 && tick % 6 == 0 && started == synced &&
+                B07bNeed(!invalid && tick >= 6 && (tick % 6 == 0 || pendingService && started > 0) && started == synced &&
                     ventRequested == (tick < 66 ? 0 : tick < 186 ? 1 : 2) &&
                     ventRequested - ventApplied <= 1, "missing or superseded vent request");
                 return tick / 6 - 1;

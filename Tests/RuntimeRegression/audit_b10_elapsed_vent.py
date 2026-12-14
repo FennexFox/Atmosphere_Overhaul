@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 
 from audit_b10_frame_clock import audit as audit_clock
-from audit_b10_frame_clock import csv_rows, nearest_ranks, parse_cycles, unsigned_fields
+from audit_b10_frame_clock import csv_rows, nearest_ranks, parse_cycles, stopped_service_rows, unsigned_fields
 from inspect_b10_cycle_fault import obj, read, rows
 from inspect_b10_interior_vent import (
     BOUNDED_TOTALS, WORK, cost_evidence, key_values, mic_timing_evidence, registration_evidence, sample_work,
@@ -177,6 +177,28 @@ def bounded_work(result, run, cycles, ticks, states, frequency, *, interval_gate
     return dict(totals={key: sum(sample[key] for sample in measured) for key in (*WORK, *BOUNDED_TOTALS)},
                 costs=costs, timing=timing, workerStages=worker_stages(measured),
                 queueDrain=drain, referenceAgreement="NOT_RUN_TIMING_ONLY")
+
+
+def stopped_work(result, run, data, states):
+    from audit_b10_powered_service import timing
+
+    drain = key_values(result / "b10-ordinary-nominal.txt")
+    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections="40", pendingGas="False",
+                       localConsumed="True", gasConsumed="True", failure="False")
+         and not any(path.exists() for path in (result / "failure.txt", result.parent / "bootstrap-error.txt",
+                                                result / "b10-preflight-rejected.txt"))
+         and not any(result.glob("b10-port-block-rejected-*.csv")), "StoppedFan ordinary completion receipt")
+    order = tuple(data[0][f"c{i}"] for i in range(4))
+    need(set(order) == set(PORTS.values()), "StoppedFan queue cell identity")
+    ports = {cell: name for name, cell in PORTS.items()}
+    for row in data:
+        need(tuple(row[f"c{i}"] for i in range(4)) == order, "StoppedFan queue order changed")
+        need(all(row[f"q{i}"] == states[row['step']][f"flow.{ports[cell]}.standardVolumeFlow"] and
+                 abs(row[f"q{i}"]) <= 4 for i, cell in enumerate(order)), "StoppedFan queue and synchronized flow")
+    return dict(queueDrain=drain, portFlowJoins=4*len(data), sweeps=sum(row["sweeps"] for row in data),
+                all=timing(data, 0, run["armTick"], order, PORTS),
+                sevenOnward=timing(data[6:], data[5]["launch"], data[5]["sync"], order, PORTS),
+                referenceAgreement="NOT_RUN_SERVICE_ONLY")
 
 
 def expected_damage_layout():
@@ -377,19 +399,26 @@ def load(root, *, bounded, interval_gate=False):
     expect(clock["identity"], {"numericalSchedule": expected_solver, "clockMode": "held" if interval_gate else "ordinary"},
            "elapsed arm")
     need(not clock["cycles"]["pendingCycles"], "elapsed comparison requires no pending duct gas at synchronization")
+    stopped = clock["identity"].get("stoppedService", False)
+    service = stopped_service_rows(result, run) if stopped else None
+    pending_launches = {row["launch"] for row in service if row["pending"]} if stopped else None
     fixture = obj(result / "fixture.json")
     expect(fixture, {"fixture": "B", "geometryVersion": 4, "roomGaugePa": 200, "lobePressureDifferencePa": 200,
                      "originX": 89, "originZ": 4, "ventX": 95, "ventZ": 29, "ventOpenSpeedMps": 10}, "fixture")
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded)
+        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded, pending_launches=pending_launches)
     with (result / "b10-vent-service.csv").open(encoding="utf-8-sig", newline="") as stream:
         services = parse_service(stream, cycles, interval_gate=interval_gate)
     ticks = [run["armTick"], *(cycle.sync_tick for cycle in cycles)]
     window(ticks, run)
     need(ticks[0] <= FIRST_TICK and ticks[-1] >= LAST_TICK, "full matched elapsed tick coverage")
     states, initial = observations(result, ticks, services)
-    work = (bounded_work(result, run, cycles, ticks, states, clock["clock"]["stopwatchFrequency"], interval_gate=interval_gate)
-            if bounded else None)
+    work = None
+    if stopped:
+        work = stopped_work(result, run, service, states)
+    elif bounded:
+        work = bounded_work(result, run, cycles, ticks, states, clock["clock"]["stopwatchFrequency"],
+                            interval_gate=interval_gate)
     return Arm(clock, cycles, ticks, states, services, initial, work, audit_damage(result, run["endTick"]))
 
 
@@ -507,6 +536,14 @@ def inspect_held(root):
                 intervalGate=arm.clock["intervalGate"], physicalScreen=physical_screen(arm.states))
 
 
+def inspect_stopped(root):
+    arm = load(root, bounded=True)
+    need(arm.clock["identity"].get("stoppedService") is True, "explicit StoppedFan service arm")
+    ticks = [(tick, bisect_right(arm.ticks, tick)-1) for tick in range(FIRST_TICK, LAST_TICK+1)]
+    return dict(schema="ao.b10.elapsed-vent-stopped-service.v1", bounded=arm_report(arm, root, ticks, 1),
+                physicalScreen=physical_screen(arm.states))
+
+
 def compare(legacy_root, bounded_root, *, interval_gate=False):
     legacy = load(legacy_root, bounded=False)
     bounded = load(bounded_root, bounded=True, interval_gate=interval_gate)
@@ -574,15 +611,26 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("legacy", type=Path, help="Legacy root, or held bounded root for a single-arm inspection")
     parser.add_argument("bounded", type=Path, nargs="?")
-    parser.add_argument("--interval-gate", action="store_true", help="Require Normal elapsed bounded StoppedFan")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--interval-gate", action="store_true", help="Require held elapsed bounded StoppedFan")
+    mode.add_argument("--stopped-service", action="store_true", help="Audit one unheld StoppedFan service arm")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if args.bounded is None and not args.interval_gate:
-        parser.error("a Legacy and bounded root are required without --interval-gate")
-    report = (inspect_held(args.legacy) if args.bounded is None
-              else compare(args.legacy, args.bounded, interval_gate=args.interval_gate))
+    if args.stopped_service:
+        if args.bounded is not None:
+            parser.error("--stopped-service requires one root")
+        report = inspect_stopped(args.legacy)
+    elif args.bounded is not None:
+        report = compare(args.legacy, args.bounded, interval_gate=args.interval_gate)
+    elif args.interval_gate:
+        report = inspect_held(args.legacy)
+    else:
+        parser.error("a Legacy and bounded root are required for a paired comparison")
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    if args.bounded is None:
+    if args.stopped_service:
+        print(report["bounded"]["fullRunClock"]["cycles"], "unheld elapsed StoppedFan cycles",
+              report["bounded"]["pressureWork"]["portFlowJoins"], "queued/published port joins")
+    elif args.bounded is None:
         print(report["bounded"]["fullRunClock"]["cycles"], "held elapsed cycles",
               report["intervalGate"]["vetoAttempts"], "busy vetoes")
     else:

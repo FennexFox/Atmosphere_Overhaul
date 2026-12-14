@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0232 Normal powered results**
+**2026-12-14 · Phase B open · B10-0234 ordinary stopped map**
 
 ## Current decision
 
-**Can ordinary elapsed vent control use the map contract without solver observations?**
+**Can the ordinary stopped map reproduce the symptom result without solver probes?**
+[325](phase-b-dynamic-topology/325-b10-stopped-service.md) bounds
+the Normal comparison and adds a distinct unheld StoppedFan receipt.
 [324](phase-b-dynamic-topology/324-b10-powered-service.md) joined
 all 2,000 powered flows and settled batches. Both Normal arms
 showed recurring service gaps despite 59.92–60.01 TPS. No observed
@@ -86,11 +88,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the elapsed B v4 arm against the real stopped-map selector
-   and observer-free service path. Reuse archived commands, Legacy
-   and numerical evidence where applicable. Verify ownership and
-   evidence joins offline. Do not repeat 324 for noise. Before new
-   launches bound the missing same-build evidence and safety checks.
+3. Run 325 Legacy first, then the stopped map only after the
+   control passes. Stop on the first contract failure. Preserve
+   the elapsed comparison and all incoming gaps.
 
 ## Gate snapshot
 

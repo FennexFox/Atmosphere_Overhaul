@@ -101,15 +101,18 @@ def parse_frames(stream):
     return frames
 
 
-def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES):
+def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES, pending_launches=None):
     cycles = []
     for i, row in enumerate(csv_rows(stream, CYCLE_HEADER), 1):
         cycle = Cycle(*unsigned_fields(row, len(CYCLE_HEADER), f"cycle {i}"))
         prior = cycles[-1] if cycles else None
         gap = cycle.launch_tick - (prior.launch_tick if prior else 0)
+        valid_slot = (gap >= INTERVAL and gap % INTERVAL == 0 if pending_launches is None else
+                      gap > 0 and (cycle.launch_tick % INTERVAL == 0 or cycle.launch_tick in pending_launches))
+        valid_sync = (cycle.launch_tick < cycle.sync_tick if pending_launches is None else
+                      cycle.launch_tick <= cycle.sync_tick)
         need(cycle.ordinal == i and cycle.represented_ticks == INTERVAL
-             and gap >= INTERVAL and gap % INTERVAL == 0 and cycle.source_ticks == gap
-             and cycle.launch_tick < cycle.sync_tick and 0 < cycle.launch < cycle.sync
+             and valid_slot and cycle.source_ticks == gap and valid_sync and 0 < cycle.launch < cycle.sync
              and (cycle.pending == 0 if bounded else cycle.pending in (0, 1)),
              f"cycle {i} interval, synchronization, or pending state")
         if prior:
@@ -121,8 +124,9 @@ def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES):
     return cycles
 
 
-def parse_due(stream, cycles, *, held, allow_rechecks=False):
+def parse_due(stream, cycles, *, held, allow_rechecks=False, pending_launches=None):
     need(held or not allow_rechecks, "due rechecks require the interval gate")
+    need(not held or pending_launches is None, "pending launches require the ordinary clock")
     attempts = []
     for i, row in enumerate(csv_rows(stream, DUE_HEADER)):
         due = Due(*unsigned_fields(row, len(DUE_HEADER), f"due attempt {i}"))
@@ -140,7 +144,20 @@ def parse_due(stream, cycles, *, held, allow_rechecks=False):
     launches = iter(cycles[1:])
     next_launch = next(launches, None)
     last_launch = cycles[0]
+    previous_due = None
+
+    def consume_pending(upper_tick, upper_timestamp):
+        nonlocal last_launch, next_launch
+        if pending_launches is None or next_launch is None or next_launch.launch_tick >= upper_tick:
+            return
+        need(previous_due is not None and next_launch.launch_tick in pending_launches
+             and last_launch.launch_tick < previous_due.tick < next_launch.launch_tick
+             and previous_due.timestamp <= next_launch.launch <= upper_timestamp,
+             "pending dispatch must follow an unused nominal slot")
+        last_launch, next_launch = next_launch, next(launches, None)
+
     for tick, group in groups.items():
+        consume_pending(tick, group[0].timestamp)
         vetoes = sum(due.veto for due in group)
         need(vetoes < len(group) and [due.veto for due in group] == [1]*vetoes + [0]*(len(group)-vetoes)
              and (allow_rechecks or vetoes == len(group)-1),
@@ -151,6 +168,8 @@ def parse_due(stream, cycles, *, held, allow_rechecks=False):
         if next_launch is not None and tick == next_launch.launch_tick:
             last_launch = next_launch
             next_launch = next(launches, None)
+        previous_due = group[-1]
+    consume_pending(cycles[-1].sync_tick + 1, cycles[-1].sync)
     need(next_launch is None, "due receipt for every launch after the first")
     return groups
 
@@ -245,8 +264,14 @@ def summarize_frames(frames, frequency):
     )
 
 
-def summarize_cycles(cycles, frequency):
+def nominal_slots_between(left, right):
+    return (right - 1) // INTERVAL - left // INTERVAL
+
+
+def summarize_cycles(cycles, frequency, *, allow_off_slot=False):
     launch_gaps = [right.launch_tick - left.launch_tick for left, right in pairwise(cycles)]
+    missed = ([nominal_slots_between(a.launch_tick, b.launch_tick) for a, b in pairwise(cycles)] if allow_off_slot
+              else [gap // INTERVAL - 1 for gap in launch_gaps])
     elapsed_ms = (cycles[-1].sync - cycles[0].launch) * 1000 / frequency
     elapsed_ticks = cycles[-1].sync_tick - cycles[0].launch_tick
     source = sum(cycle.source_ticks for cycle in cycles)
@@ -260,8 +285,9 @@ def summarize_cycles(cycles, frequency):
         firstLaunchToFinalSyncTicks=elapsed_ticks,
         firstLaunchToFinalSyncMs=elapsed_ms,
         observedTps=elapsed_ticks * 1000 / elapsed_ms,
-        missedLaunchSlots=sum(gap // INTERVAL - 1 for gap in launch_gaps),
-        launchGapsWithMisses=sum(gap > INTERVAL for gap in launch_gaps),
+        missedLaunchSlots=sum(missed),
+        launchGapsWithMisses=(sum(gap > 0 for gap in missed) if allow_off_slot else
+                             sum(gap > INTERVAL for gap in launch_gaps)),
         launchGapTicks=nearest_ranks(launch_gaps),
         launchGapMs=milliseconds((right.launch - left.launch for left, right in pairwise(cycles)), frequency),
         syncLagTicks=nearest_ranks(cycle.sync_tick - cycle.launch_tick for cycle in cycles),
@@ -275,13 +301,14 @@ def summarize_cycles(cycles, frequency):
     )
 
 
-def summarize_due(groups, cycles, frequency, missed_launch_slots):
+def summarize_due(groups, cycles, frequency, missed_launch_slots, *, allow_off_slot=False):
     launches = {cycle.launch_tick for cycle in cycles}
     first = [attempts[0] for attempts in groups.values()]
     launched = [due for due in first if due.tick in launches]
     skipped = [due for due in first if due.tick not in launches and due.tick < cycles[-1].launch_tick]
     tail = [due for due in first if due.tick > cycles[-1].launch_tick]
-    need(len(skipped) == missed_launch_slots and len(launched) == len(cycles) - 1,
+    off_slot = [cycle.launch_tick for cycle in cycles[1:] if cycle.launch_tick % INTERVAL] if allow_off_slot else []
+    need(len(skipped) == missed_launch_slots and len(launched) + len(off_slot) == len(cycles) - 1,
          "due skip count and launch gaps disagree")
 
     def counts(attempts):
@@ -292,7 +319,7 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
         }
 
     retried = [attempts for attempts in groups.values() if len(attempts) > 1]
-    return dict(
+    report = dict(
         dueTicks=len(first), attempts=sum(map(len, groups.values())),
         launchTicks=[due.tick for due in launched], skippedBeforeLastLaunchTicks=[due.tick for due in skipped],
         dueAfterLastLaunchTicks=[due.tick for due in tail],
@@ -302,25 +329,30 @@ def summarize_due(groups, cycles, frequency, missed_launch_slots):
         firstAttemptWorkers=dict(all=counts(first), launched=counts(launched), skipped=counts(skipped),
                                  afterLastLaunch=counts(tail)),
     )
+    if allow_off_slot:
+        report["offNominalLaunchTicks"] = off_slot
+    return report
 
 
-def after_startup(cycles, frames, due, frequency):
+def after_startup(cycles, frames, due, frequency, *, allow_off_slot=False):
     # Paired unheld layouts only. Keep the fixed six-worker split from
     # the startup analysis independent of which deadlines happened to slip.
     rest = cycles[6:]
     first = rest[0]
-    summary = summarize_cycles(rest, frequency)
+    summary = summarize_cycles(rest, frequency, allow_off_slot=allow_off_slot)
     # Source ticks belong to the receiving cycle. The gap leading into
     # the first retained launch belongs to the preceding worker.
-    incoming = first.source_ticks // INTERVAL - 1
-    need(summary["sourceMinusRepresentedTicks"] == (incoming + summary["missedLaunchSlots"]) * INTERVAL,
-         "post-start source intervals")
+    incoming = (nominal_slots_between(cycles[5].launch_tick, first.launch_tick) if allow_off_slot
+                else first.source_ticks // INTERVAL - 1)
+    if not allow_off_slot:
+        need(summary["sourceMinusRepresentedTicks"] == (incoming + summary["missedLaunchSlots"]) * INTERVAL,
+             "post-start source intervals")
     retained = [frame for frame in frames if frame.start >= first.launch]
     later_due = {tick: attempts for tick, attempts in due.items() if tick > first.launch_tick}
     return dict(firstCycle=first.ordinal, firstLaunchTick=first.launch_tick,
                 incomingMissedSlots=incoming, cycles=summary,
                 allCompletedFrames=summarize_frames(retained, frequency),
-                due=summarize_due(later_due, rest, frequency, summary["missedLaunchSlots"]))
+                due=summarize_due(later_due, rest, frequency, summary["missedLaunchSlots"], allow_off_slot=allow_off_slot))
 
 
 def validate_speed_request(launch, run, speed):
@@ -360,6 +392,11 @@ def validate_identity(root, launch, run, *, speed="Normal"):
     bounded = solver == "RhsOnly"
     held = launch.get("b10MicIntervalGate", False)
     need(type(held) is bool and (bounded or not held), "interval hold requires BoundedInterior")
+    stopped = launch.get("b10StoppedService", False)
+    need(type(stopped) is bool and run.get("b10StoppedService", False) is stopped and
+         (not stopped or (bounded and not held and speed == "Normal" and
+                          all(r.get("b10MapOwner") == "StoppedFan" for r in (launch, run)))),
+         "unheld StoppedFan service identity")
     for label, receipt, expected in (
         ("launcher", launch, {
             "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B", "geometryVersion": 4,
@@ -383,7 +420,7 @@ def validate_identity(root, launch, run, *, speed="Normal"):
              and receipt.get("b10FrameClock") is True
              and receipt.get("b10Schedule") == ("BoundedInterior" if bounded else None)
              and receipt.get("b10MicIntervalGate", False) is held
-             and receipt.get("b10MicTimingOnly", False) is bounded,
+             and receipt.get("b10MicTimingOnly", False) is (bounded and not stopped),
              f"{label} frame-clock and schedule identity")
         need(not any(receipt.get(key) for key in (
             "b10PortFloor", "completedMist", "b10Delivery", "b10MatchedR10", "b10ImmediateFault",
@@ -401,10 +438,32 @@ def validate_identity(root, launch, run, *, speed="Normal"):
     need(isinstance(digest, str) and re.fullmatch(r"[A-Fa-f0-9]{64}", digest)
          and isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision),
          "launch assembly SHA256 and source revision")
-    return dict(revision=revision, gameVersion=launch["gameVersion"], assemblyMvid=str(loaded),
+    identity = dict(revision=revision, gameVersion=launch["gameVersion"], assemblyMvid=str(loaded),
                 assemblySha256=digest.lower(), baseSaveSha256=save.lower(), mapId=run["mapId"],
                 solver=solver, numericalSchedule="BoundedInterior" if bounded else "Legacy",
                 clockMode="held" if held else "ordinary", timeSpeed=speed)
+    if stopped:
+        identity.update(mapOwner="StoppedFan", stoppedService=True)
+    return identity
+
+
+def stopped_service_rows(result, run):
+    from audit_b10_bounded_delivery import read_rows
+    from audit_b10_powered_service import HEADER, INTEGERS, verify_clocks
+
+    need(not (result / "evidence.json").exists() and not any(result.glob("b10-direct-terminal-*.json")),
+         "StoppedFan service excludes solver traces")
+    data = read_rows(result / "b10-powered-service.csv", HEADER, INTEGERS)
+    verify_clocks(data, run, CYCLES)
+    return data
+
+
+def join_stopped_service(cycles, data, frequency):
+    for c, row in zip(cycles, data, strict=True):
+        need((c.ordinal, c.launch_tick, c.sync_tick, c.source_ticks, c.represented_ticks, frequency) ==
+             tuple(row[k] for k in ("step", "launch", "sync", "elapsed", "represented", "frequency")) and
+             row["start"] <= c.launch <= row["workerStart"] < row["workerEnd"] <= row["finish"] <= c.sync,
+             f"StoppedFan service/frame clock join at cycle {c.ordinal}")
 
 
 def accelerated_evidence(result, launch, run, speed, cycles, due, frequency, *, bounded, held):
@@ -452,6 +511,13 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
     need(all(row.get("b10ElapsedVent", False) is elapsed for row in (launch, run))
          and (not elapsed or (identity["clockMode"] == ("held" if interval_gate else "ordinary") and speed == "Normal"))
          and (not interval_gate or elapsed and identity["solver"] == "RhsOnly"), "vent command clock identity")
+    stopped = identity.get("stoppedService", False)
+    if stopped:
+        need(elapsed and not interval_gate and not any(row.get(key) for row in (launch, run) for key in (
+            "b10Coast", "b10PauseCollector", "b10Save", "b10Resume", "b10PartialDelivery", "b10PoweredService",
+        )), "unheld elapsed StoppedFan conflicting option")
+    service = stopped_service_rows(result, run) if stopped else None
+    pending_launches = {row["launch"] for row in service if row["pending"]} if stopped else None
     if interval_gate:
         need(all(row.get("b10MapOwner") == "StoppedFan" for row in (launch, run)), "held elapsed StoppedFan map owner")
         need(not any(row.get(key) for row in (launch, run) for key in (
@@ -462,14 +528,18 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
     with (result / "b10-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
         frames = parse_frames(stream)
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=identity["solver"] == "RhsOnly")
+        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=identity["solver"] == "RhsOnly",
+                              pending_launches=pending_launches)
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
-        due = parse_due(stream, cycles, held=identity["clockMode"] == "held", allow_rechecks=interval_gate)
+        due = parse_due(stream, cycles, held=identity["clockMode"] == "held", allow_rechecks=interval_gate,
+                        pending_launches=pending_launches)
     need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
          and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
          "completed frames inside the measurement window")
     frequency = frames[0].frequency
-    cycles_summary = summarize_cycles(cycles, frequency)
+    if stopped:
+        join_stopped_service(cycles, service, frequency)
+    cycles_summary = summarize_cycles(cycles, frequency, allow_off_slot=stopped)
     report = dict(
         schema="ao.b10.frame-clock-audit.v1", identity=identity,
         clock=dict(stopwatchFrequency=frequency, osThreadId=frames[0].os_thread_id,
@@ -478,10 +548,11 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
                    firstCompleteFrameStartTimestamp=frames[0].start, lastCompleteFrameEndTimestamp=frames[-1].end),
         allCompletedFrames=summarize_frames(frames, frequency),
         renderEnqueuedFrames=summarize_frames([f for f in frames if f.render_enqueued], frequency),
-        cycles=cycles_summary, due=summarize_due(due, cycles, frequency, cycles_summary["missedLaunchSlots"]),
+        cycles=cycles_summary, due=summarize_due(due, cycles, frequency, cycles_summary["missedLaunchSlots"],
+                                                 allow_off_slot=stopped),
     )
     if elapsed and not interval_gate:
-        report["afterStartup"] = after_startup(cycles, frames, due, frequency)
+        report["afterStartup"] = after_startup(cycles, frames, due, frequency, allow_off_slot=stopped)
     if speed != "Normal":
         report["acceleratedEvidence"] = accelerated_evidence(
             result, launch, run, speed, cycles, due, frequency,

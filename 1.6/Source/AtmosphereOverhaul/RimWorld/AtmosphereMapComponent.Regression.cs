@@ -561,8 +561,11 @@ namespace AtmosphereOverhaul.RimWorld
             string mapOwner=B07bRequest("B10_MAP_OWNER");
             B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
                 (mapOwner=="EndpointFan" && coast && poweredFan && (B07bRequest("B10_SAVE")=="" || CoastDeliveryCapture)) ||
-                (mapOwner=="StoppedFan" && interiorMicVent && !independent && micTimingRequest=="1" &&
-                    B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" && B07bRequest("B10_MIC_INTERVAL")=="1" &&
+                (mapOwner=="StoppedFan" && interiorMicVent && !independent &&
+                    ((micTimingRequest=="1" && B07bRequest("B10_MIC_INTERVAL")=="1") ||
+                     (micTimingRequest=="" && B07bRequest("B10_MIC_INTERVAL")=="" &&
+                      B07bRequest("B10_POWERED_SERVICE")=="StoppedFan")) &&
+                    B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" &&
                     B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
                 (mapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
@@ -1329,7 +1332,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (r.ElapsedVent)
                 {
-                    ventSlot = r.Cadence.VentSlot();
+                    ventSlot = r.Cadence.VentSlot(r.Service!=null && coarseSimulationPending);
                     // Once a world edit starts, a partial failure must remain contained.
                     splitCommandIssued |= fixtureVentOpen != fixtureVentSchedule.OpenAt(ventSlot);
                 }
@@ -1970,7 +1973,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
-                if (r.Service!=null) b.Append(",\"b10PoweredService\":true");
+                if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
                 if (r.FrameClock && r.FrameSpeed != TimeSpeed.Normal)
