@@ -1,14 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0251 cold receiver**
+**2026-12-14 · Phase B open · B10-0251 pending inputs resumed**
 
 ## Current decision
 
-**Does a fresh map accept the exact paused inputs before first dispatch?**
-[337](phase-b-dynamic-topology/337-b10-pending-resume.md) published
-six queued intervals and a one-tick tail at 55. First restore refused.
-With unallocated producer arrays the archive reproduced refusal and
-now round-trips exactly in linked code. No Native resume credit yet.
+**Does Normal recover after the actual B v4 vent closes?**
+[337](phase-b-dynamic-topology/337-b10-pending-resume.md) recovered
+all six saved v5 intervals and a new one in order with 28 port joins.
+Twelve newer cuts remained at the deliberate stop. No stock exit
+or general post-load recovery credit. Preserve 0250 refusal.
 [336](phase-b-dynamic-topology/336-b10-projection-inputs.md) proved
 that separate next-projection wall and heat inputs matter. R2 preserved
 both. New heat remains sensitive to the inherited cached mean.
@@ -145,9 +145,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the 0251 paired test in [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
-   Check all saved cuts against the actual first resumed batches.
-   Stop on an affected failure. Do not retry on the loaded map.
+3. Use [331](phase-b-dynamic-topology/331-b10-recovery-edits.md)
+   to price the shortest discriminating post-edit recovery window.
+   Preserve the two requests and compare the original interval on
+   matched ticks. Do not change the solver to improve timing noise.
 
 ## Gate snapshot
 
@@ -186,7 +187,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0247 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0251 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

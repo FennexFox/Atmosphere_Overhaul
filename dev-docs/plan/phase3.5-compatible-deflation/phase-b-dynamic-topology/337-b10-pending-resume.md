@@ -95,3 +95,44 @@ Exactly the 0250 hypothesis, v5 commands, Normal clock, original
 settings, 12/25-step and 180/360-tick bounds, 24 pairs, seven windows,
 six refreshes and stop rules above. Expect 40–90 s each from 0250,
 240 s timeout per client. No other launch.
+
+## 0251 closed — the six saved cuts and a new cut settled
+
+eb74cbb, 1.7.5028 rev893, MVID 63e12f81-f572-4c1b-b74c-e9e13e51a548,
+SHA256 2B365AA241B9B3E1C3137ED6BA2E9BBAE5E0619AE33C9D5F64279761D874FC42.
+Capture 20261214_133508_943_cfc541d9c4794bf0ba63160679c6780d,
+restore 20261214_133609_558_6be4c0e3673442eaaf1a34d20693f386.
+The 74,130,582 byte save hashed to
+70BBC953DCE5A2D286BD1953496B5FFDEBBF394B5C27255533A13D7A651E6404.
+Both launchers verified their receipts, then exited 1 on automatic
+close. Verified the isolated processes, start times, MVID and roots
+before stopping them. No ordinary exit credit.
+
+Independently decoded the three R2 sections and their hashes. Tick
+55 after launch 45, through 18, captured through 54, one open tick,
+generation zero. Same six heat counts as 0250 and 736 nonzero
+projection cells. Interval text 378,693 characters. No external rate
+producer or give debt. Compare the decoded input end, counts by
+channel and commands to b10-pending-steps.csv.
+
+| Input end | Launch | Receipt | Heat cells | Fan | Waiting after receipt |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 56 | 79 | 5 | 0 | 9 |
+| 30 | 79 | 92 | 0 | 0 | 10 |
+| 36 | 92 | 103 | 15 | 0 | 11 |
+| 42 | 103 | 115 | 15 | 0 | 12 |
+| 48 | 115 | 123 | 10 | 0 | 12 |
+| 54 | 123 | 130 | 10 | 1 | 12 |
+| 60 | 130 | 137 | 9 | 1 | 12 |
+
+First launch one tick after load, then first free dispatch at each
+receipt. 28 queued port values joined, seven exact batch identities,
+seven 24-pair steps. The powered cut remained at 54 even with later
+ideal commands. All 55 archived heat-cell incidences plus nine fresh.
+No independent per-cell amount or species-payment claim here.
+At 137 the clock balanced 60 represented + 72 queued + 5 partial.
+The test deliberately stopped there. It does not demonstrate clearance
+of fresh post-load delay, a registered rate cursor, stock saves, exit
+or long-term thermal equivalence. Keep 0250 and 336's sensitivity.
+Both Release builds and linked v5, Transfer, 32 runtime groups,
+MapAdmission and 1,286 Python tests (two skips) checked across the pair.
