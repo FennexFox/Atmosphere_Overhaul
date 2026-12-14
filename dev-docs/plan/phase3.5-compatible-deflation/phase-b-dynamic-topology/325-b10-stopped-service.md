@@ -44,3 +44,49 @@ accelerated play or remove the need for sustained evidence.
 Stop on identity, admission, command, safety, execution or evidence
 failure. Investigate archived bytes before further client work.
 No retries for a shorter delay or a more favorable clock.
+
+## Result
+
+Budget closed. Both clients exited 0. RW1.7 1.7.5028 rev893 on
+34850a3, MVID a541f3ba-26ff-479e-a988-615fff4e2121, SHA256
+C641E7993F307502E61DE3059091EA6AF973BA055592F078D757D1A9321D599D.
+Input 989309e065a88de36d89a9541a23462a1734e7a93ec55bccb15a4da510a037dd.
+Regenerate with Tests/RuntimeRegression/audit_b10_elapsed_vent.py
+on these isolated-regression roots in order and --output FILE.
+
+- 20261214_113349_532_1eae8ed9f0dd49b58bfa3d58c2aac43e
+- 20261214_113454_148_f67d21538f4d4fa08c1272b179b3a2db
+
+| Normal, ordinary clock | Legacy | StoppedFan |
+| --- | ---: | ---: |
+| Open request 66, launched / published | 66 / 68 | 72 / 87 |
+| Close request 186, launched / published | 186 / 188 | 192 / 200 |
+| Inside B signed flow, ticks 87–185 | −22.227 to +26.666 | −0.411 to −0.029 |
+| Adjacent open reversals, same ticks | 12 | 0 |
+| B minimum °C, same ticks | 13.705 | 20.609 |
+| B gauge range Pa, ticks 6–240 | −2773 to +1452 | −100 to +26 |
+| B max wind m/s, ticks 6–240 | 2.625 | 0.062 |
+| B minimum °C, ticks 6–240 | 13.705 | 20.483 |
+| Bathroom max absolute Pa, ticks 6–240 | 2718 | 127 |
+| Published steps by 240 | 35 | 21 |
+| Represented / source ticks for all 40 steps | 240 / 264 | 240 / 360 |
+| Full TPS, frame work P95 / max ms | 60.21, 6.55 / 30.42 | 60.13, 9.15 / 31.73 |
+
+The common command and published-open intersection is 99 ticks.
+Published-only through 187 gives the same reversal counts and minima.
+235 elapsed ticks matched, only ten shared launch slots and source
+intervals. No observed damage on either arm. No independent pressure
+verdict from this comparison. All 160 signed queue values matched the
+published ports after drain. The 40 bounded steps used 960 sweeps.
+No claim of species conservation from volume flow alone.
+
+After six, 204/252 ticks, one incoming and seven further missed slots
+after steps 13–17 and 36. Worker median / P95 / max 70.75 / 143.72 /
+289.75 ms, service 83.42 / 150.39 / 300.56 ms, median worker allocation
+15,909,748 bytes. Peak sync spacing 20 ticks. No off-slot launches.
+Keep the observed improvement in the original symptom and the recurring
+Normal deficit together. Neither the early cost nor a favorable clock
+can explain away the later misses. No retry or approval of a time hold.
+
+Default and opt-in builds, MapAdmission and all 32 regression window
+groups passed. Python discovery ran 1,255 tests with two skips.

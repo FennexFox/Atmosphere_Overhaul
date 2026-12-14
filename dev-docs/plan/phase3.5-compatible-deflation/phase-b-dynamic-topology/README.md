@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Does the stopped map reproduce the elapsed vent result without solver probes? | [325](325-b10-stopped-service.md) | Ordinary map admission, commands, timing and transport. |
+| Does the stopped map reproduce the elapsed vent result without solver probes? | [325](325-b10-stopped-service.md) | 12 → 0 open reversals, 160 port joins. Normal 204/252 ticks after six. |
 | Can Normal keep up through powered edits without solver probes? | [324](324-b10-powered-service.md) | 2,000 queue joins, zero observed damage, late Normal slots on both layouts. |
 | Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Four credits retained across 40 ordinary stopped steps. From worker seven, 204/204 ticks. |
 | Can one longer step replace two ordinary ones? | [322](322-b10-sealed-gap.md) | Accurate frozen long-step results still allow different signed delivery and accepted content. |

@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0234 ordinary stopped map**
+**2026-12-14 · Phase B open · B10-0234 ordinary stopped results**
 
 ## Current decision
 
-**Can the ordinary stopped map reproduce the symptom result without solver probes?**
-[325](phase-b-dynamic-topology/325-b10-stopped-service.md) bounds
-the Normal comparison and adds a distinct unheld StoppedFan receipt.
+**Can a bounded save preserve a single settled gas state before vanilla serialization?**
+[325](phase-b-dynamic-topology/325-b10-stopped-service.md) reproduced
+12 → 0 common-open reversals and 13.71 → 20.61 °C minima with real
+map selection. No damage. Normal 204/252 ticks after six. Retain the
+recurring deficit and keep the ordinary clock.
 [324](phase-b-dynamic-topology/324-b10-powered-service.md) joined
 all 2,000 powered flows and settled batches. Both Normal arms
 showed recurring service gaps despite 59.92–60.01 TPS. No observed
@@ -88,9 +90,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run 325 Legacy first, then the stopped map only after the
-   control passes. Stop on the first contract failure. Preserve
-   the elapsed comparison and all incoming gaps.
+3. Reproduce vanilla gas-grid ordering with installed Scribe and
+   the linked drain. Check settlement before serialization, retaining
+   graph ownership on save, failure containment and unique reload.
+   Use detached tests first. No real saves or exit actions.
 
 ## Gate snapshot
 
@@ -129,7 +132,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0232 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0234 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
