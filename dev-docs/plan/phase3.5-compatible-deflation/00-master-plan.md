@@ -99,8 +99,8 @@ actual damage. Distinguish growing oscillation from damped reversals. Join
 stored pressure, operator epoch, `Record`, `FinishStep`, queue and synchronized
 state to the gas and energy actually accepted. Compare elapsed, represented
 and source ticks, update age, gaps, work, allocations, TPS, frame P95,
-stalls and memory over sustained play. Observe Normal and faster speeds
-within approved scope. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
+stalls and memory over sustained play. Judge playability at Normal under
+[0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Preserve accelerated results for Phase 4. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
 remain provisional. Return unsafe execution, growing debt or unexplained
 transients to review before scaling up.
 

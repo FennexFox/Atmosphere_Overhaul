@@ -11,6 +11,10 @@ for the complete R01–R14 history. No blanket authorization to modify physics.
 Apply the [RW1.7 warmup clarification](03-decisions-and-backlog.md#b10-0197-owner-clarification--2026-12-14)
 when interpreting playability. Retain full histories for the other gates.
 
+Under [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14), B requires **Normal** playability.
+Fast and Superfast performance shortfalls alone do not block completion.
+Keep correctness, safety, save, delivery and regression gates intact.
+
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The
@@ -110,7 +114,8 @@ the actual AO convention, not an invented common mass/energy variable.
 
 ## Phase 4 entry
 
-Only optimize a numerically accepted operator. Prioritize compatible
+Carry the [accelerated-play backlog](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff)
+forward with the measured update deficits. Only optimize a numerically accepted operator. Prioritize compatible
 packed SOR/port execution and reduced-operator assembly allocation.
 Retain Phase 3 raw benchmark data; match settings, iterations and
 actual workload, and separate Summary from Detailed instrumentation.

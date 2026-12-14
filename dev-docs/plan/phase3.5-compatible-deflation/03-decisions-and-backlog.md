@@ -4,6 +4,20 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0231 owner decision — 2026-12-14
+
+The owner sets **Normal** as the playability speed for Phase 3.5-B.
+Verify ordinary unheld play at Normal on the same identified candidate.
+Fast and Superfast throughput deficits and missed updates alone do
+not block B closure. Preserve the measured shortfalls and transfer
+whole-simulation optimization for accelerated play to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
+
+Keep all applicable numerical, safety, compatibility, save, delivery,
+physical-screen and regression obligations, including defects exposed
+at higher speeds. Keep the startup interpretation in 0197 and the
+no-wait and no-speed-cap decision in 0191. No change to official
+speed support, clock policy, or release defaults.
+
 ### B10-0197 owner clarification — 2026-12-14
 
 For RW1.7 the owner accepts one-time warmup just after load, including

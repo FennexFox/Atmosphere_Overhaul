@@ -16,6 +16,20 @@ review from controlled measurements. Keep the [gameplay goals](../phase3.5-compa
 provisional until reviewed. Six ticks at 60 TPS give about 100 ms for an
 entire update in that example. Faster-speed support remains a policy decision.
 
+## Accelerated play handoff
+
+[Owner decision 0231](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14)
+assigns whole-simulation optimization for Fast and Superfast to Phase 4.
+B checks Normal. Preserve [256](../phase3.5-compatible-deflation/phase-b-dynamic-topology/256-b10-accelerated-vent.md)
+and [310](../phase3.5-compatible-deflation/phase-b-dynamic-topology/310-b10-unheld-speeds.md).
+In 310, bounded workers 7–40 represented 204 of 576 Fast source ticks
+and 204 of 864 Superfast ticks. Incoming/subsequent missed slots were
+2/60 and 3/107 respectively. Do not extrapolate from a traced historical
+build. Remeasure on the accepted build and cover the full pipeline.
+Even removing the measured affine span alone left some updates too slow.
+No authority for speed limits, compulsory waiting or new support claims.
+The entry review above still applies.
+
 ## Measure before selecting work
 
 1. Pin Release revision, DLL, hardware, game version, mods, saves, settings,
