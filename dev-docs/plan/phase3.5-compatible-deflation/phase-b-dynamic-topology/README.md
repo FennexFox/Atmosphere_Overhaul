@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can one longer step replace two ordinary ones? | [322](322-b10-sealed-gap.md) | Accurate frozen long-step results still allow different signed delivery and accepted content. |
 | What does warm prepared timing include? | [321](321-b10-prepared-timing.md) | Reproducible trace-free kernel and measured deadlines with post-solve work subtracted. |
 | Which repeated checks or pressure copies can go? | [320](320-b10-window-cost.md) | Keep lease checks. Read-only Choke saved 1.50 MB per 250² solve. No consistent time gain. |
 | Would two producer clocks preserve later offers? | [319](319-b10-producer-boundary.md) | Clocks alone lost plant input. Rates alone lost an interval. Also splits historical recurring affine cost. |

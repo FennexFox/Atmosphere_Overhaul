@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0228 prepared timing and service**
+**2026-12-14 · Phase B open · B10-0229 elapsed input decision**
 
 ## Current decision
 
-**Can the bounded solver represent one longer interval accurately?**
+**Can a resumed map continue on the ordinary clock after the first drain?**
+[322](phase-b-dynamic-topology/322-b10-sealed-gap.md) preserves
+the cold refusal and rejects treating merged time as equivalent.
+Keep the six-tick comparison.
 [321](phase-b-dynamic-topology/321-b10-prepared-timing.md) added
 warm prepared timing without a regression trace. Removing the
 post-kernel interval cannot recover any of the examined first
@@ -70,13 +73,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Revisit [219](phase-b-dynamic-topology/219-b10-elapsed-time.md)
-   and [220](phase-b-dynamic-topology/220-b10-full-map-capacity.md)
-   offline with the bounded backend. Check a sealed six versus twelve
-   tick interval and available longer-step fields, preserving entry,
-   stored pressure, flow and delivery limits. Stop on control or guard
-   mismatch. Do not infer live catch-up, merge across changes or
-   change gameplay policy. No new launch budget.
+3. Trace the first-to-second transition in the [318](phase-b-dynamic-topology/318-b10-oxygen-residual.md)
+   paused restore. Separate first-step observations from durable
+   ownership. Test remaining input, gas handoff, ordinary authority
+   and stale or duplicate attempts offline first. Stop if real input
+   is missing or work would require a policy change. No new launches
+   until the owner and safety checks have a bounded protocol.
 
 ## Gate snapshot
 

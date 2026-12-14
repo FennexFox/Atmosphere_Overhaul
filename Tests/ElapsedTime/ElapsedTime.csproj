@@ -8,6 +8,15 @@
     <DefineConstants>$(DefineConstants);AO_B10_GMRES</DefineConstants>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(B10BoundedElapsed)' == 'true'">
+    <DefineConstants>$(DefineConstants);AO_B10_STRUCTURE;AO_B10_INTERIOR;AO_B10_BOUNDED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(B10BoundedElapsed)' == 'true'">
+    <Compile Include="BoundedGap.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorFactor.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorKrylov.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.Interior.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GridOnlyGmres.cs" Link="GridOnlyGmres.cs" />
     <Compile Include="Trial.cs" />

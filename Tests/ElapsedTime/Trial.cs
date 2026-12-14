@@ -73,7 +73,11 @@ sealed partial class Trial
         net.EvaluateFlows(a.Pressure,a.InitialFlow,null);
         var topology=new DynamicOperatorEpoch.Topology{AirStamp=1,DuctPrepareSerial=steps,
             GrilleComponents=net.GrilleComponent,GrilleOpen=new[]{true,true,true,true}};
+#if AO_B10_BOUNDED
+        var result=BoundedStep(a,topology);
+#else
         var result=DynamicGuardedSolve.RunImmediate(a,topology,u=>{},(v,f)=>net.EvaluateFlows(v,f,null),poweredFloor:true);
+#endif
         var final=result.Final;
         krylov+=result.KrylovSteps; products+=result.FullProducts; factors+=result.FactorBuilds;
         Check(result.KrylovSteps<=36 && result.FactorBuilds==1,"work budget");
@@ -183,6 +187,10 @@ sealed partial class Trial
 
     static void Main(string[] args)
     {
+#if AO_B10_BOUNDED
+        Check(args.SequenceEqual(new[]{"--bounded-gap"}),"expected --bounded-gap");
+        BoundedGap();
+#else
         if(args.SequenceEqual(new[]{"--deadline"})) { Deadline.RunChecks(); return; }
         if(args.SequenceEqual(new[]{"--boundary"})) { Deadline.Batched(); BoundaryGas(); return; }
         Check(args.Length==0,"expected --deadline, --boundary or no arguments");
@@ -202,5 +210,6 @@ sealed partial class Trial
             Report(gap,6,reference,reference);
             Report(gap,12,bounded,reference);
         }
+#endif
     }
 }
