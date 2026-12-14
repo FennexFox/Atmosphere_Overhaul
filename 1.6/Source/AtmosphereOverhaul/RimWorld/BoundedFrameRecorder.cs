@@ -164,20 +164,37 @@ namespace AtmosphereOverhaul.RimWorld
 
             string path = Path.Combine(directory, "b10-frames.csv");
             string temporary = path + ".tmp";
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var writer = new StreamWriter(stream))
+            bool ownsTemporary = false;
+            try
             {
-                writer.WriteLine(Header);
-                for (int i = 0; i < completeFrames; i++)
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    Frame frame = frames[i];
-                    Snapshot start = frame.Start;
-                    Snapshot end = frame.End;
-                    writer.WriteLine(FormattableString.Invariant(
-                        $"{i},{osThreadId},{start.Tick},{end.Tick},{start.Timestamp},{end.Timestamp},{Stopwatch.Frequency},{end.CpuCycles - start.CpuCycles},{end.Gen0 - start.Gen0},{end.Gen1 - start.Gen1},{end.Gen2 - start.Gen2},{(frame.RenderEnqueued ? 1 : 0)}"));
+                    ownsTemporary = true;
+                    using (var writer = new StreamWriter(stream))
+                    {
+                        writer.WriteLine(Header);
+                        for (int i = 0; i < completeFrames; i++)
+                        {
+                            Frame frame = frames[i];
+                            Snapshot start = frame.Start;
+                            Snapshot end = frame.End;
+                            writer.WriteLine(FormattableString.Invariant(
+                                $"{i},{osThreadId},{start.Tick},{end.Tick},{start.Timestamp},{end.Timestamp},{Stopwatch.Frequency},{end.CpuCycles - start.CpuCycles},{end.Gen0 - start.Gen0},{end.Gen1 - start.Gen1},{end.Gen2 - start.Gen2},{(frame.RenderEnqueued ? 1 : 0)}"));
+                        }
+                    }
                 }
+                File.Move(temporary, path);
+                ownsTemporary = false;
             }
-            File.Move(temporary, path);
+            catch
+            {
+                if (ownsTemporary)
+                {
+                    try { File.Delete(temporary); }
+                    catch { /* Preserve the write or move failure. */ }
+                }
+                throw;
+            }
         }
 
         [DllImport("kernel32.dll", ExactSpelling = true)]

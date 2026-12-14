@@ -309,13 +309,30 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (string.IsNullOrEmpty(directory)) return;
                 Directory.CreateDirectory(directory);
-                WritePlayDamageMeta(Path.Combine(directory, "b10-play-damage-meta.csv"), completed);
+                string metaPath = Path.Combine(directory, "b10-play-damage-meta.csv");
+                // Publish an incomplete marker before writing data so failures cannot
+                // leave a completed receipt from an earlier attempt in this directory.
+                WritePlayDamageMeta(metaPath, false);
                 WritePlayDamageTicks(Path.Combine(directory, "b10-play-damage-ticks.csv"));
                 WritePlayDamageChanges(Path.Combine(directory, "b10-play-damage-changes.csv"));
                 if (completed)
+                {
                     B07bNeed(playDamageDroppedChanges == 0 && playDamageTickCount > 0 &&
                         playDamageTickCount == playDamageLastTick - playDamageStartTick,
                         "incomplete structural observations");
+                    WritePlayDamageMeta(metaPath, true);
+                }
+            }
+            catch
+            {
+                // Keep partial CSV evidence explicitly incomplete if export or validation fails.
+                try
+                {
+                    if (!string.IsNullOrEmpty(directory))
+                        WritePlayDamageMeta(Path.Combine(directory, "b10-play-damage-meta.csv"), false);
+                }
+                catch { /* Preserve the original export or validation failure. */ }
+                throw;
             }
             finally { ClearPlayDamage(); }
         }
