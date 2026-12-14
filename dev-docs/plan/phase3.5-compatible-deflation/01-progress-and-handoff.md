@@ -1,13 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0252 extended vent observation**
+**2026-12-14 · Phase B open · B10-0252 Normal vent recovered**
 
 ## Current decision
 
-**Does Normal recover after the actual B v4 vent closes?**
-[338](phase-b-dynamic-topology/338-b10-stopped-recovery.md) extends
-only the isolated StoppedFan service observation. Keep the 235-tick
-Legacy comparison and inspect the full recovery tail.
+**Can the map own Normal recovery without the service probe?**
+[338](phase-b-dynamic-topology/338-b10-stopped-recovery.md) settled
+all 900 ticks on both layouts on 7c3b66c. No missing port joins.
+Shared published reversals 4 → 0. Keep the 73/55 tick response delays.
+No further timing tuning. The test currently arms the clock and owns
+unbounded diagnostics. Real edits and save integration remain open.
 [337](phase-b-dynamic-topology/337-b10-pending-resume.md) recovered
 all six saved v5 intervals and a new one in order with 28 port joins.
 Twelve newer cuts remained at the deliberate stop. No stock exit
@@ -148,9 +150,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Execute the bounded [338](phase-b-dynamic-topology/338-b10-stopped-recovery.md)
-   sequence. Stop on the first affected gate failure. Keep all debt,
-   input and gas checks across startup and through the final receipt.
+3. Separate the operational clock from the isolated observer.
+   Verify origin, actual launch spacing, represented interval and
+   completion under delay with source-linked tests. Preserve current
+   admission, safety checks and pending archive compatibility.
 
 ## Gate snapshot
 
@@ -189,7 +192,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0251 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0252 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
