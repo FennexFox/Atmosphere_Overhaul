@@ -1,12 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0247 live map refresh**
+**2026-12-14 · Phase B open · B10-0248 pending save inputs**
 
 ## Current decision
 
-**Can a live map refresh preserve receiver and interval ownership?**
-[334](phase-b-dynamic-topology/334-b10-live-map-refresh.md) adds
-preflight for idle and already computed boundaries.
+**Can a save preserve already reserved inputs and the open tail?**
+[335](phase-b-dynamic-topology/335-b10-pending-inputs.md) compares
+the minimal alternatives. No ordinary save or release approval.
+[334](phase-b-dynamic-topology/334-b10-live-map-refresh.md) recovered
+900 and 2100 ticks with 2,000 flow joins and no fan mismatch.
+No live refresh occurred. Retain both historical refusals and the
+−1,154 Pa pressure HOLD.
 [333](phase-b-dynamic-topology/333-b10-device-clock.md) matched
 109 cut targets and 436 flows before an idle refusal at 659.
 No full recovery verdict.
@@ -132,9 +136,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect 0247 completed or partial receipts and refresh events.
-   Preserve unsampled edits as unverified. Keep the pending-input
-   save dependency separate from play timing.
+3. Test ordered pending inputs against the uninterrupted source
+   path. Preserve graph and gas receipts, partial time and producer
+   cursors. Reject invalid records without mutating the live owner.
+   No Native launch before source-linked verification.
 
 ## Gate snapshot
 
@@ -173,7 +178,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0246 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0247 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

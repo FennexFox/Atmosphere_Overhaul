@@ -12,7 +12,8 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Can idle or computed map changes refresh safely? | [334](334-b10-live-map-refresh.md) | Original receivers and cut chronology. |
+| What must survive a save with pending inputs? | [335](335-b10-pending-inputs.md) | Ordered records and costs of a paused drain. |
+| Can idle or computed map changes refresh safely? | [334](334-b10-live-map-refresh.md) | Both Normal clocks recovered. No live refresh event. |
 | Are delayed device commands chronological? | [333](333-b10-device-clock.md) | Capture and apply by identity. |
 | What blocked independent recovery? | [332](332-b10-recovery-receipts.md) | Untimed input and invalidation checks. |
 | Does recovery survive controlled edits? | [331](331-b10-recovery-edits.md) | v5 aborted at 304. Two v4 resets, 160 matches, 36 ticks still owed. |
