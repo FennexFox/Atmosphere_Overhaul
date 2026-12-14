@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+partial class Cases
+{
+    // Exercise the real producer and drain code. The detached field receiver
+    // accumulates temperature without the game engine's final clamp.
+    static Cases OfferStart()
+    {
+        Find.TickManager.Paused = false;
+        Find.TickManager.TicksGame = 900;
+        var c = new Cases(width: 11, height: 5) { committedTick = 900 };
+        c.engine.Mist = new Engine.Field(55);
+        c.engine.heat[28] = 18;
+        c.incomingMistDeltas = new float[55];
+        c.incomingMixWeight = new float[55];
+        c.incomingMixHeat = new float[55];
+        var owner = new Thing { Map = c.map, thingIDNumber = 417 };
+        Check(c.RegisterContinuousSource(owner, "trial", 28, WindowRates(.03125f, .015625f)) == 1);
+        return c;
+    }
+
+    void Offer(int end)
+    {
+        Find.TickManager.TicksGame = end;
+        bool first = end == 906;
+        var oxygen = new float[55];
+        var heat = new float[55];
+        var water = new float[55];
+        oxygen[26] = first ? .375f : .25f;
+        heat[28] = first ? -.5859375f : .0625f;
+        water[28] = first ? .234375f : -.25f;
+        EnqueuePlantFluxBatch(new List<int> { 26, 28 }, oxygen, water, heat);
+        incomingMistDeltas[28] = first ? -2 : .75f;
+        incomingMixWeight[28] = first ? 1.25f : .125f;
+        incomingMixHeat[28] = first ? 50 : 2;
+        pendingPointVolumes.Add(30, first ? .02f : .04f);
+        pendingPointVolumes.Add(24, -.03f);
+    }
+
+    int[] OfferResult() => new[] { engine.heat, engine.water, engine.Mist.Read,
+            pendingTemperatureDeltas, pendingMoistureDeltas, preparedPointVolumes }
+        .SelectMany(a => a.Select(Bits)).Concat(preparedPointCells)
+        .Concat(new[] { (int)engine.Oxygen.Read[26], Bits(engine.PausedOxygenResidual(26)) }).ToArray();
+
+    static void CheckOffers()
+    {
+        foreach (bool heatOnly in new[] { false, true })
+        {
+            var cold = new Cases();
+            if (heatOnly) cold.EnqueueTemperatureExternalDelta(1, .5f);
+            Find.TickManager.TicksGame = 6;
+            Check(cold.ReserveInputs());
+            cold.ApplyOffers(cold.reserved.Peek(), 0, 0);
+            Check(cold.pendingTemperatureDeltas[1] == (heatOnly ? .5f : 0f) && cold.pendingMoistureDeltas[1] == 0);
+        }
+        var timely = OfferStart();
+        var states = new List<int[]>();
+        foreach (int end in new[] { 906, 912 })
+        {
+            timely.Offer(end);
+            Array.Clear(timely.pendingTemperatureDeltas);
+            Array.Clear(timely.pendingMoistureDeltas);
+            timely.LaunchWind(end).Apply(timely.engine.VelocityX.Read, timely.engine.VelocityZ.Read);
+            timely.PreparePointVolumes();
+            timely.sealedTick = end;
+            timely.Deliver();
+            states.Add(timely.OfferResult());
+        }
+        Check(timely.engine.Mist.Read[28] == .75f && timely.engine.Oxygen.Read[26] == 22 &&
+              timely.engine.PausedOxygenResidual(26) == -.375f);
+        var late = OfferStart();
+        late.Offer(906);
+        Check(late.ReserveInputs());
+        late.Offer(912);
+        Check(late.ReserveInputs() && late.engine.heat[28] == 18 && late.engine.Oxygen.Read[26] == 21 &&
+            late.RateCursors().SequenceEqual(timely.RateCursors()));
+        // The next producer batch is already live during both drains.
+        Find.TickManager.TicksGame = 913;
+        Check(late.TryPair(28, 7, 8));
+        late.pendingPointVolumes.Add(26, 9);
+        foreach (var expected in states)
+        {
+            var cut = late.reserved.Peek();
+            Check(late.StageOldest(0));
+            bool rejected = false;
+            try { late.ApplyOffers(cut, late.committedTick, late.generation); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected);
+            late.Deliver();
+            Check(late.OfferResult().SequenceEqual(expected) && late.pendingPointVolumes.Single().Value == 9 &&
+                late.incomingTemperatureDeltas[28] == 7 && late.incomingMoistureDeltas[28] == 8);
+        }
+        var bad = OfferStart();
+        bad.Offer(906);
+        var cursor = bad.RateCursors();
+        bad.incomingMixWeight[28] = 0;
+        Check(!bad.ReserveInputs() && bad.reserved.Count == 0 && bad.pendingPointVolumes.Count == 2 &&
+            bad.incomingOxygenDeltas[26] == .375f && bad.RateCursors().SequenceEqual(cursor));
+        bad.incomingMixWeight[28] = 1.25f;
+        Check(bad.ReserveInputs());
+        var refused = bad.reserved.Peek();
+        bad.engine.Mist = null;
+        bool missing = false;
+        try { bad.ApplyOffers(refused, 900, bad.generation); }
+        catch (InvalidOperationException) { missing = true; }
+        Check(missing && !refused.Claimed && bad.engine.heat[28] == 18 && bad.engine.Oxygen.Read[26] == 21);
+        Console.WriteLine("PASS delayed plant batch, oxygen residual, ordered rate, mix, mist, point order, " +
+            "next offers, duplicate and missing receiver");
+    }
+}

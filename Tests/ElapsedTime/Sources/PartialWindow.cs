@@ -87,16 +87,31 @@ partial class Cases
         var oxygen=File.ReadAllBytes(Path.Combine(path,"oxygen.bin"));
         const int tick=901, cell=2323;
         Check(BitConverter.ToInt32(interval)==ResidualMagic && oxygen.Length==62500);
-        Find.TickManager.TicksGame=tick;
-        Find.TickManager.Paused=true;
-        var c=new Cases(0,250,250) { committedTick=900, incomingTemperatureDeltas=new float[62500],
-            incomingMoistureDeltas=new float[62500] };
-        oxygen.CopyTo(c.engine.Oxygen.Read,0);
-        for (int i=0;i<62500;i++) c.engine.ObstacleMask[i]=(interval[8+28+i/8]>>(i%8))&1;
-        var owner=new Thing { Map=c.map, thingIDNumber=42715, Position=(cell%250,cell/250) };
-        Check(c.RegisterContinuousSource(owner,"b10-partial",cell,WindowRates(.03125f,.015625f))==1);
-        Check(c.RestorePartialWindow(interval,tick,true) && !c.RestorePartialWindow(interval,tick,true) &&
-            c.CapturePartialWindow(tick,true,true,true).SequenceEqual(interval));
+        Cases Restored()
+        {
+            Find.TickManager.TicksGame=tick;
+            Find.TickManager.Paused=true;
+            var copy=new Cases(0,250,250) { committedTick=900, incomingTemperatureDeltas=new float[62500],
+                incomingMoistureDeltas=new float[62500] };
+            oxygen.CopyTo(copy.engine.Oxygen.Read,0);
+            copy.engine.Mist=new Engine.Field(oxygen.Length);
+            for (int i=0;i<62500;i++) copy.engine.ObstacleMask[i]=(interval[8+28+i/8]>>(i%8))&1;
+            var owner=new Thing { Map=copy.map, thingIDNumber=42715, Position=(cell%250,cell/250) };
+            Check(copy.RegisterContinuousSource(owner,"b10-partial",cell,WindowRates(.03125f,.015625f))==1);
+            Check(copy.RestorePartialWindow(interval,tick,true) && !copy.RestorePartialWindow(interval,tick,true) &&
+                copy.CapturePartialWindow(tick,true,true,true).SequenceEqual(interval));
+            return copy;
+        }
+        var late=Restored();
+        Find.TickManager.Paused=false;
+        Find.TickManager.TicksGame=906;
+        Check(late.ReserveInputs() && late.RateCursors().Single()==(1,906,906,5));
+        Find.TickManager.TicksGame=912;
+        Check(late.ReserveInputs() && late.RateCursors().Single()==(1,912,912,6) &&
+            late.engine.Oxygen.Read.SequenceEqual(oxygen));
+        Find.TickManager.TicksGame=913;
+        Check(late.StageOldest(0));
+        var c=Restored();
         // Drive only the linked source drain. No plant, advection or gas step in between.
         // Tick 936 is the next six-tick slot after the archived first sync at 934.
         var expected=(byte[])oxygen.Clone();
@@ -117,6 +132,7 @@ partial class Cases
             Array.Clear(c.pendingTemperatureDeltas);
             Array.Clear(c.pendingMoistureDeltas);
             c.LaunchWind(launch).Apply(c.engine.VelocityX.Read,c.engine.VelocityZ.Read);
+            c.PreparePointVolumes();
             int elapsed=launch==906 ? 5 : launch==936 ? 30 : 6;
             Check(c.RateCursors().Single()==(1,launch,launch,elapsed) &&
                 c.pendingTemperatureDeltas[cell]==(launch==906 ? .125f : 0f)+elapsed*.03125f &&
@@ -125,6 +141,23 @@ partial class Cases
                 c.incomingOxygenDeltas.All(v=>v==0) && c.engine.Oxygen.Read.SequenceEqual(expected));
             for(int i=0;i<oxygen.Length;i++) Check(Bits(c.engine.PausedOxygenResidual(i))==Bits(residual[i]));
             Check(c.partialRestored && !c.RestorePartialWindow(interval,tick,true));
+            if (launch==906)
+            {
+                Check(late.pendingTemperatureDeltas.Select(Bits).SequenceEqual(c.pendingTemperatureDeltas.Select(Bits)) &&
+                    late.pendingMoistureDeltas.Select(Bits).SequenceEqual(c.pendingMoistureDeltas.Select(Bits)) &&
+                    late.engine.Oxygen.Read.SequenceEqual(expected) &&
+                    late.engine.Mist.Read.Select(Bits).SequenceEqual(c.engine.Mist.Read.Select(Bits)) &&
+                    late.engine.heat.Select(Bits).SequenceEqual(c.engine.heat.Select(Bits)) &&
+                    late.preparedPointCells.SequenceEqual(c.preparedPointCells) &&
+                    late.preparedPointVolumes.Select(Bits).SequenceEqual(c.preparedPointVolumes.Select(Bits)));
+                for(int i=0;i<oxygen.Length;i++) Check(Bits(late.engine.PausedOxygenResidual(i))==Bits(residual[i]));
+                Find.TickManager.TicksGame=914;
+                late.Deliver();
+                Check(late.StageOldest(0) && late.pendingTemperatureDeltas[cell]==6*.03125f &&
+                    late.pendingMoistureDeltas[cell]==6*.015625f && late.engine.Oxygen.Read.SequenceEqual(expected));
+                late.Deliver();
+                Check(late.committedTick==912 && !late.StageOldest(0));
+            }
         }
         Console.WriteLine("PASS archived first and subsequent source drains, exact oxygen, no replay, rate ticks 5/30/6");
     }

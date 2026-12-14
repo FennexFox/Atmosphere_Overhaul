@@ -126,6 +126,7 @@ partial class Cases
         CheckBoundedWind();
         CheckOrderedInputs();
         CheckRecovery();
+        CheckOffers();
         CheckPlantClock();
     }
 
@@ -198,7 +199,8 @@ partial class Engine
     public float[] ObstacleMask, externalDivergence;
     public float[] heat, water;
     // Intercept before field clamping, thermodynamics or transport.
-    void AddTemperatureDelta(int i, float v) => heat[i] += v;
+    public float GetTemperature(int i) => heat[i];
+    public void AddTemperatureDelta(int i, float v) => heat[i] += v;
     void AddMoistureDelta(int i, float v) => water[i] += v;
     bool compressibleActive => false;
     float[] RoofMask => throw new NotSupportedException();
@@ -209,7 +211,7 @@ partial class Engine
         public float[] Read { get; }
         public Field(int size) { Read = new float[size]; }
     }
-    public Field Mist => null;
+    public Field Mist { get; set; }
     public Field VelocityX { get; }
     public Field VelocityZ { get; }
     public Field Pressure => null;

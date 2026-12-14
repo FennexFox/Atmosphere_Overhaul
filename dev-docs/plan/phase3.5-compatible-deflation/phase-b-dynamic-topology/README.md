@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can delayed plant and release inputs survive? | [329](329-b10-interval-offers.md) | Linked two-cut transfer including archived oxygen residuals and ordered points. |
 | Does Normal recover earlier time after cadence returns? | [328](328-b10-normal-recovery.md) | Five histories still owed 54–120 ticks. Detached two-cut catch-up matched five results. |
 | Does powered delivery continue after an unheld save? | [327](327-b10-powered-resume.md) | Live edits, paused payment once, 40 powered steps. After six 204/204 ticks. |
 | Can saving split a gas payment across vanilla and AO? | [326](326-b10-save-order.md) | Late drain persists 250 instead of 251. Linked settlement and staged grid checks. |

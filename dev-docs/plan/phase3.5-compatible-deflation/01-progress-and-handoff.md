@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0238 delayed intervals**
+**2026-12-14 · Phase B open · B10-0239 input transfer**
 
 ## Current decision
 
-**Can ordinary producer inputs survive a late six-tick boundary?**
+**Can the unheld map retire due six-tick intervals after real delays?**
+[329](phase-b-dynamic-topology/329-b10-interval-offers.md) preserved
+two plant and release cuts including archived v5 oxygen and point inputs.
+No Native scheduling or persistence credit.
 [328](phase-b-dynamic-topology/328-b10-normal-recovery.md) joined
 the original clocks through reload. All five runs still owed 54–120
 ticks. Two delayed additive cuts matched the timely four-cell solve.
@@ -105,11 +108,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Test a bounded ownership transfer for the actual plant, oxygen,
-   mix, point and rate inputs under a stable mask. Compare timely
-   and delayed drains, late offers, refusals and capacity. Keep
-   worker-owned fields untouched and actual publication separate.
-   No live scheduling until prerequisites hold.
+3. Isolate a fixed-generation Normal trial using actual ingress,
+   six-tick wall spans, serial gas receipts and separate launch times.
+   Verify capacity, commands, save rejection and failure handling before
+   launching. Stop on a changed owner or a missing source.
 
 ## Gate snapshot
 

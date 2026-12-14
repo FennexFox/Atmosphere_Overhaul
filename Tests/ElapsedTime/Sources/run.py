@@ -34,9 +34,9 @@ def main():
     source = block(component, "public sealed class ContinuousSource : IExposable")
     fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
     drain = block(component, "private void DrainExternalIncomingDeltasUnsafe(")
-    # Link moisture, velocity and oxygen. Other channels are inspected at the intact cutoff.
-    moist = drain[drain.index("float[] moist = incomingMoistureDeltas;"):
-                  drain.index("float[] mist = incomingMistDeltas;")]
+    # Keep thermal mix, moisture and mist in their original order.
+    moist = drain[drain.index("int size = engine.Size;"):
+                  drain.index("float[] gt = incomingGroundTemperatureDeltas;")]
     wind = drain[drain.index("float[] vx = incomingVelocityXDeltas;"):
                  drain.index("float[] pr = incomingPressureDeltas;")]
     o2 = drain[drain.index("float[] oxygen = incomingOxygenDeltas;"):
@@ -105,12 +105,18 @@ def main():
             source = (AO / "Simulation" / name).read_text(encoding="utf-8-sig")
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")
+        offers = (AO / "RimWorld/AtmosphereMapComponent.IntervalOffers.cs").read_text(encoding="utf-8-sig")
+        movers = (AO / "RimWorld/AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
+        (folder / "Offers.cs").write_text(
+            "using System; using System.Linq; using System.Collections.Generic; partial class Cases {\n" +
+            offers[offers.index("        private sealed class IntervalOffers"):offers.rindex("\n    }")] +
+            block(movers, "private void PreparePointVolumes()") + "\n}", encoding="utf-8")
         (folder / "Codec.cs").write_text(
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
         for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs",
-                     "Recovery.cs", "PlantClock.cs"):
+                     "Recovery.cs", "OfferCases.cs", "PlantClock.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         env = os.environ.copy()
         env.pop("AO_SOURCES_PAUSED_BRANCH", None)

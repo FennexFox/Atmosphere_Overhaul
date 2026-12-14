@@ -9,75 +9,25 @@ partial class Cases
 {
     const int Capacity = 2;
     int generation;
-    readonly Queue<(int end, int generation, float[] mask, List<(int cell, float heat, float water)> terms)> reserved =
-        new Queue<(int, int, float[], List<(int, float, float)>)>(Capacity);
+    readonly Queue<IntervalOffers> reserved = new Queue<IntervalOffers>(Capacity);
     BoundedDuctCycle gas;
+    int[] preparedPointCells;
+    float[] preparedPointVolumes;
 
-    // The previous worker still owns the eventual ambient input. Float
-    // addition is monotone in that input. Test the worst finite endpoint
-    // of the same sign for each term, retaining the full finite range
-    // after each successful check. Sufficient only for this experiment.
-    static bool SafeTerm(float delta) => IsFinite(float.MaxValue + MathF.Abs(delta));
-
-    bool ReserveInputs()
-    {
-        lock (continuousSourcesLock)
-        lock (incomingDeltasLock)
-        {
-            int tick = CurrentGameTick;
-            int anchor = reserved.Count == 0 ? sealedTick ?? committedTick : reserved.Last().end;
-            if (reserved.Count >= Capacity || tick - anchor != PartialInterval ||
-                !AdditiveInputsReady(anchor, tick)) return false;
-            var terms = new List<(int, float, float)>();
-            for (int i = 0; i < engine.Size; ++i)
-            {
-                float h = incomingTemperatureDeltas[i], w = incomingMoistureDeltas[i];
-                if (!SafeTerm(h) || !SafeTerm(w)) return false;
-                if (h != 0 || w != 0) terms.Add((i, h, w));
-            }
-            foreach (var src in continuousSources.Values)
-            {
-                int dt = tick - src.LastAppliedTick;
-                if (dt == 0) continue;
-                float h = src.RatesPerTick.TemperaturePerTick * dt;
-                float w = src.RatesPerTick.MoisturePerTick * dt;
-                if (!SafeTerm(h) || !SafeTerm(w)) return false;
-                if (h != 0 || w != 0) terms.Add((src.CellIndex, h, w));
-            }
-            // Only producer-owned fields advance. Keep all rate terms in
-            // registry order, after the accumulated one-shots at each cell.
-            reserved.Enqueue((tick, generation, (float[])engine.ObstacleMask.Clone(), terms));
-            Array.Clear(incomingTemperatureDeltas);
-            Array.Clear(incomingMoistureDeltas);
-            foreach (var src in continuousSources.Values)
-            {
-                if (src.LastAppliedTick == tick) continue;
-                src.LastApplicationDeltaTicks = tick - src.LastAppliedTick;
-                src.LastAppliedTick = src.PatchLastAppliedTick = tick;
-            }
-            return true;
-        }
-    }
+    bool ReserveInputs() => ReserveOffers(reserved, Capacity,
+        reserved.Count == 0 ? sealedTick ?? committedTick : reserved.Last().End, generation);
 
     bool StageOldest(float ambient)
     {
         if (reserved.Count == 0 || sealedTick.HasValue || gas != null) return false;
         var cut = reserved.Peek();
-        if (cut.end - committedTick != PartialInterval || cut.generation != generation ||
-            !engine.ObstacleMask.Select(Bits).SequenceEqual(cut.mask.Select(Bits))) return false;
-        var heat = new float[engine.Size];
-        var water = new float[engine.Size];
-        heat[24] = water[24] = heat[30] = ambient;
-        foreach (var term in cut.terms)
-        {
-            int i = term.cell;
-            if (term.heat != 0) heat[i] += term.heat;
-            if (term.water != 0) water[i] += term.water;
-            if (!IsFinite(heat[i]) || !IsFinite(water[i])) return false;
-        }
-        heat.CopyTo(pendingTemperatureDeltas, 0);
-        water.CopyTo(pendingMoistureDeltas, 0);
-        sealedTick = cut.end;
+        if (cut.End - committedTick != PartialInterval || cut.Generation != generation ||
+            cut.Cells.Any(c => engine.ObstacleMask[c.cell] <= 0)) return false;
+        Array.Clear(pendingTemperatureDeltas);
+        Array.Clear(pendingMoistureDeltas);
+        pendingTemperatureDeltas[24] = pendingMoistureDeltas[24] = pendingTemperatureDeltas[30] = ambient;
+        ApplyOffers(cut, committedTick, generation);
+        sealedTick = cut.End;
         reserved.Dequeue();
         return true;
     }
@@ -159,8 +109,8 @@ partial class Cases
         Find.TickManager.TicksGame = 12;
         // At the tie, rounding to nearest-even overflows in either direction.
         float tie = MathF.ScaleB(1f, 103);
-        Check(!SafeTerm(tie) && !SafeTerm(-tie) && SafeTerm(MathF.BitDecrement(tie)) &&
-            SafeTerm(-MathF.BitDecrement(tie)));
+        Check(!CanReserveTerm(tie) && !CanReserveTerm(-tie) && CanReserveTerm(MathF.BitDecrement(tie)) &&
+            CanReserveTerm(-MathF.BitDecrement(tie)));
         Check(overflow.TryPair(24, float.MaxValue, 0));
         var prior = overflow.RateCursors();
         Check(!overflow.ReserveInputs() && overflow.reserved.Count == 0 &&
