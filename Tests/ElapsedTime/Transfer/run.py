@@ -162,6 +162,15 @@ def main():
         (folder / "Mask.cs").write_text(
             "using System; partial class Mask {\n" + opened[opened.index("internal void ReconcileOpenedCells("):
             opened.rindex("    }")] + blocked + "}\n", encoding="utf-8")
+        (folder / "VentHistoryCases.cs").write_bytes((HERE / "VentHistoryCases.cs").read_bytes())
+        (folder / "RecoveryVentHistory.cs").write_text(
+            "#define AO_B10_RECOVERY\n" +
+            (AO / "Simulation/RecoveryVentHistory.cs").read_text(encoding="utf-8-sig"), encoding="utf-8")
+        vents = (AO / "Simulation/LocalAtmosphereEngine.Vents.cs").read_text(encoding="utf-8-sig")
+        (folder / "Vents.cs").write_text(
+            "using System; partial class Mask {\n" +
+            extract(vents, "public sealed class VentCells", "private void ClampVentVelocities()") +
+            "}\n", encoding="utf-8")
         (folder / "MaskCases.cs").write_bytes((HERE / "MaskCases.cs").read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True, cwd=folder)
 

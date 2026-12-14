@@ -1798,7 +1798,11 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery.csv"), recovery.Rows.ToString());
                         if (r.ElapsedVent)
+                        {
                             File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-vent.csv"), recoveryVentRows.ToString());
+                            File.WriteAllLines(Path.Combine(r.Directory, "b10-served-vent.csv"),
+                                new[] { "cycle,tick,observed,committed,limit" }.Concat(servedVentRows ?? Enumerable.Empty<string>()));
+                        }
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-map.csv"), recoveryMapRows.ToString());
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-resets.csv"), recoveryResetRows.ToString());
 #if AO_B10_RECOVERY_AMOUNTS
@@ -2020,6 +2024,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
 #if AO_B10_RECOVERY
                 if (recovery != null) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true,\"b10RecoveryMapClock\":true");
+                if (recovery != null && r.ElapsedVent) b.Append(",\"b10VentInputClock\":true");
 #endif
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");

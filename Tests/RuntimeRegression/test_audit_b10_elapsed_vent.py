@@ -170,6 +170,28 @@ class ElapsedVentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "vent sync clock"):
                 observations(Path("."), ticks, edges)
 
+    def test_live_vent_can_lead_its_operator_but_neither_can_move_early(self):
+        ticks = [1] + [i * 6 + 15 for i in range(1, 34)]
+        edges = VentService(66, 78, 11, 1), VentService(186, 198, 31, 0)
+        tables = observation_tables(ticks, edges)
+        served = []
+        for i, tick in enumerate(ticks[1:], 1):
+            observed = (tick - 1) // 6 * 6
+            live = 66 <= observed < 186
+            tables["vent"][i].update(actualOpen=str(int(live)), speedLimitMps=10 if live else 0)
+            served.append(dict(cycle=i, tick=tick, observed=observed, committed=i*6,
+                               limit=10 if 11 <= i < 31 else 0))
+        with patch("audit_b10_elapsed_vent.rows", side_effect=lambda path: tables[path.stem]):
+            observations(Path("."), ticks, edges, served)
+            for field, bad in (("limit", 10), ("committed", 66), ("observed", 60)):
+                broken = deepcopy(served)
+                broken[9][field] = bad
+                with self.assertRaisesRegex(ValueError, "served vent operator"):
+                    observations(Path("."), ticks, edges, broken)
+            tables["vent"][10]["actualOpen"] = "0"
+            with self.assertRaisesRegex(ValueError, "actualOpen"):
+                observations(Path("."), ticks, edges, served)
+
     def test_held_service_requires_exactly_one_edge_on_each_due_tick(self):
         header = "requestedTick,launchTick,cycle,open\n"
         exact = header + "66,66,11,1\n186,186,31,0\n"

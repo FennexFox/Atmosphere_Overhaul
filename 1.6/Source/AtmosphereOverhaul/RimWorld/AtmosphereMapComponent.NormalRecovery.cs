@@ -160,7 +160,7 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Sun = ComputeCurrentSunPower();
             sample.Skin = SampleGroundSkinExcess();
             sample.Wind = GetAmbientWind();
-            sample.Wall = engine.WallLeak;
+            sample.Wall = WallAtCut();
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];

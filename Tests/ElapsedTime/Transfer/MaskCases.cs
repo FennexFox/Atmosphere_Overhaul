@@ -18,6 +18,8 @@ partial class Mask
     static class LocalAtmosphereSettings { internal const int DefaultOxygenPercent=21; }
     static class Mathf
     {
+        public static float Abs(float value) => Math.Abs(value);
+        public static float Max(float a,float b) => Math.Max(a,b);
         public static int Clamp(int v,int lo,int hi) => Math.Clamp(v,lo,hi);
         public static int RoundToInt(float v) => (int)Math.Round(v);
     }
@@ -97,8 +99,28 @@ partial class Mask
         Console.WriteLine("PASS three reset ledgers, opposite neighbor errors detected, isolated stale fields witnessed");
     }
 
+    readonly float[] FaceOpenX=new float[Size], FaceOpenZ=new float[Size];
+    readonly Grid<float> Pressure=new Grid<float>();
+
+    void VentOperator()
+    {
+        Vents = new VentCells {Count=1, Cell=new[]{7}, AxisX=new[]{true}, Limit=new[]{10f},
+            Face=new[]{6,7}, Conductance=new[]{VentInitialConductance,VentInitialConductance}};
+        FaceOpenX[6]=FaceOpenX[7]=1;
+        Pressure.Read[6]=20;
+        UpdateVentConductance(1);
+        ApplyVentConductance();
+        if(FaceOpenX[6]!=.5f || FaceOpenX[7]!=1) throw new Exception("unequal live vent faces");
+        Vents.Conductance=new[]{VentInitialConductance,VentInitialConductance};
+        ApplyVentConductance();
+        if(FaceOpenX[6]!=.01f || FaceOpenX[7]!=.01f) throw new Exception("missing vent history witness");
+        Console.WriteLine("Vent reload without history changes first pressure faces from .5/1 to .01/.01");
+    }
+
     internal void Run()
     {
+        new Mask().VentOperator();
+        CheckVentHistory();
         ObstacleMask[6]=ObstacleMask[7]=ObstacleMask[8]=1;
         Mist.Read[6]=1;
         Mist.Read[7]=4;

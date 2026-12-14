@@ -93,8 +93,9 @@ namespace AtmosphereOverhaul.RimWorld
                 recovery.Launch != lastSimulationLaunchTick || recovery.Launch != lastSynchronizedSimulationTick ||
                 lastCompletedSimulationElapsedGameTicks != PartialInterval)
                 throw new InvalidOperationException("Recovery save owner changed.");
-            return PreviewSettledRecovery(recovery, tick, lastPlantStatsRebuildTick, engine.CanopyShade,
+            var snapshot = PreviewSettledRecovery(recovery, tick, lastPlantStatsRebuildTick, engine.CanopyShade,
                 engine.WallLeak, ductNetwork, boundedMapKind, boundedCloseGrilleId, boundedDeliveryLedger);
+            return (snapshot.Delivery, snapshot.History, WithVentHistory(snapshot.Interval, tick));
         }
 
         private void PublishPendingCapture(string root)

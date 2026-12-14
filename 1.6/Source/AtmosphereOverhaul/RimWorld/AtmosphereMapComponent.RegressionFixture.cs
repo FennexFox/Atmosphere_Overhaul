@@ -973,10 +973,24 @@ namespace AtmosphereOverhaul.RimWorld
         // The script changes live controls at the input boundary. It never
         // writes the network or rewinds controls to issue queued solves.
         private bool recoveryLiveGrilleOpen = true;
+        private bool fixtureRequestedOpen;
+        private List<string> servedVentRows;
         private void IssueRecoveryFixtureDevices(int tick)
         {
-            if (regressionRun.ElapsedVent) return;
             int slot = tick / PartialInterval - 1;
+            if (regressionRun.ElapsedVent)
+            {
+                bool desired = fixtureVentSchedule.OpenAt(slot);
+                if (desired != fixtureRequestedOpen)
+                {
+                    var vent = GetFixtureVent(autoFixture);
+                    vent.ApplySpeedLimit(desired ? 10f : 0f);
+                    B07bNeed(vent.IsOpen == desired && PendingVents &&
+                        ventHistory.Changes.Last().After == tick - PartialInterval, "vent request not captured");
+                    fixtureRequestedOpen = desired;
+                }
+                return;
+            }
             int percent = fixtureFanSchedule.PercentAt(slot);
             if (ductFanComps[0].EffectiveSpeed != percent / 100f)
                 ductFanComps[0].SetRegressionSpeed(percent / 100f);
@@ -1110,6 +1124,11 @@ namespace AtmosphereOverhaul.RimWorld
                 if (recovery == null)
 #endif
                     foreach (var comp in ductGrilleComps) comp.SetRegressionOpening(ExpectedGrilleOpening(comp) != 0);
+#if AO_B10_RECOVERY
+                // The served vent has advanced. ApplyFixtureVentCommand checks
+                // this entire partition after advancing the expected state.
+                if (recovery != null && regressionRun?.ElapsedVent == true) return;
+#endif
                 ValidateFixtureTopology();
             }
         }
@@ -1164,11 +1183,16 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (open != fixtureVentOpen)
                 {
-                    // Scheduler has synchronized the preceding task. Rebuild
-                    // before launching this solve, not on the next game tick.
 #if AO_B10_RECOVERY
+                    // Live commands were issued at input time. The map must
+                    // already have served the right topology before admission.
                     if (recovery != null)
-                        EditRecoveryVent(FixtureIndex(autoFixture.InteriorVent), open, () => SetAndRefreshVent(open));
+                    {
+                        B07bNeed(regressionRun.ElapsedVent &&
+                            ServedLimit(FixtureIndex(autoFixture.InteriorVent), true) == (open ? 10f : 0f),
+                            "vent not served at the input boundary");
+                        fixtureVentOpen = open;
+                    }
                     else
 #endif
                         SetAndRefreshVent(open);
@@ -1182,7 +1206,15 @@ namespace AtmosphereOverhaul.RimWorld
             int vent = FixtureIndex(f.InteriorVent), port = FixtureIndex(f.InsideB);
             int bath = FixtureIndex(new RegressionFixture.Cell(5, 25));
             var comp = GetFixtureVent(f);
-            if (comp.IsOpen != fixtureVentOpen || comp.SpeedLimit != (fixtureVentOpen ? 10f : 0f))
+            bool requested = fixtureVentOpen;
+#if AO_B10_RECOVERY
+            if (recovery != null && regressionRun?.ElapsedVent == true)
+            {
+                requested = fixtureRequestedOpen;
+                B07bNeed(ServedLimit(vent, true) == (fixtureVentOpen ? 10f : 0f), "vent operator differs");
+            }
+#endif
+            if (comp.IsOpen != requested || comp.SpeedLimit != (requested ? 10f : 0f))
                 throw new InvalidOperationException("Interior vent state differs.");
             if (fixtureVentOpen)
             {
@@ -1222,6 +1254,14 @@ namespace AtmosphereOverhaul.RimWorld
                 var vent = GetFixtureVent(f);
                 int port = FixtureIndex(f.InsideB), bath = FixtureIndex(new RegressionFixture.Cell(5, 25));
                 int vi = FixtureIndex(f.InteriorVent);
+#if AO_B10_RECOVERY
+                if (recovery != null && regressionRun?.ElapsedVent == true)
+                {
+                    if (cycle == 1) servedVentRows = new List<string>();
+                    servedVentRows.Add(string.Format(Inv, "{0},{1},{2},{3},{4:R}", cycle,
+                        CurrentGameTick, recovery.Observed, recovery.Committed, ServedLimit(vi, true)));
+                }
+#endif
                 // Closed is a blocked cell; zeroes are sentinels, not air samples.
                 double p = fixtureVentOpen ? engine.StoredPressureAt(vi) : 0;
                 double u = engine.VelocityX.Read[vi], v = engine.VelocityZ.Read[vi];

@@ -43,7 +43,7 @@ namespace AtmosphereOverhaul.RimWorld
             var r = recovery;
             var head = r.Inputs.Count == 0 ? null : r.Inputs.Peek();
             if (System.Threading.Thread.CurrentThread.ManagedThreadId != r.MainThread ||
-                !masksDirty || recoveryVentRefresh || !System.Threading.Monitor.IsEntered(engineLock) ||
+                !masksDirty || recoveryVentRefresh || PendingVents || !System.Threading.Monitor.IsEntered(engineLock) ||
                 r.Active != collecting || r.Environment.Count != r.Inputs.Count ||
                 !AffineCycleFence.CanRefreshInputs(r.Committed, r.Observed, r.Inputs.Count, r.Active,
                     head?.Claimed == true, head?.End ?? 0, recoveryDirtyTick, CurrentGameTick) ||
@@ -152,48 +152,78 @@ namespace AtmosphereOverhaul.RimWorld
             };
         }
 
-        // The world command is issued on its first eligible input cut. Only
-        // legacy initialization of the changed cell is allowed. The graph,
-        // original delivery cells and all queued source targets must survive.
-        private void EditRecoveryVent(int cell, bool opening, Action edit)
+        // Consume only the changes immediately following paid work. Other
+        // vents may already have newer commands on the world map.
+        private void ServeRecoveryVents()
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
                 CheckRecoveryDomain();
                 var r = recovery;
-                if (boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan || r.Active ||
-                    simulationTask != null || boundedDuctCycle != null || gasManager.HasPendingDuctGas ||
-                    gasManager.B07bPendingTask != null || recoveryVentRefresh ||
-                    (uint)cell >= engine.Size || (engine.ObstacleMask[cell] > 0) == opening ||
-                    ductNetwork.Grilles.Any(g => g.Port == cell) || ReceivesOffer(cell))
-                    throw new InvalidOperationException("Unsafe recovery vent transfer.");
+                if (r.Active || simulationTask != null || boundedDuctCycle != null || gasManager.HasPendingDuctGas ||
+                    gasManager.B07bPendingTask != null || recoveryVentRefresh || apiRegions.Count != 0 ||
+                    pendingShipAir.Count != 0 || ventHistory.Changes[0].After != r.Committed)
+                    throw new InvalidOperationException("Unsafe recovery vent boundary.");
+                LiveVents(ventHistory);
+                var limits = new System.Collections.Generic.Dictionary<int, float>();
+                var edited = new System.Collections.Generic.HashSet<int>();
+                foreach (var command in ventHistory.Changes)
+                {
+                    if (command.After == r.Committed)
+                    {
+                        if (ductNetwork.Grilles.Any(g => g.Port == command.Cell) || !edited.Add(command.Cell))
+                            throw new InvalidOperationException("Changed delivery or duplicate vent cell.");
+                        limits.Add(command.Id, command.Limit);
+                    }
+                    else if (!limits.ContainsKey(command.Id))
+                        limits.Add(command.Id, ServedLimit(command.Cell, command.X));
+                }
+                var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
+                for (int i = 0; i < mask.Length; i++)
+                    if (mask[i] != engine.ObstacleMask[i] && (!edited.Contains(i) || ReceivesOffer(i)))
+                        throw new InvalidOperationException("Unowned mask change or vent input at " + i);
                 var verifyGive = WatchRecoveryCarry(ductNetwork.GasGiveCarry);
                 var verifyTake = WatchRecoveryCarry(ductNetwork.GasTakeCarry);
                 var before = Enumerable.Range(0, engine.Size).Select(ReadRecoveryCell).ToArray();
                 recoveryVentRefresh = true;
-                try { edit(); }
-                finally { recoveryVentRefresh = false; }
+                maskBuilder.ServedVents = limits;
+                try
+                {
+                    gasManager.NotifyMapDataDirty();
+                    RefreshCachedMapDataUnsafe();
+                    RefreshWallLeak();
+                    engine.EnsureAirMoverConnectivity();
+                }
+                finally { maskBuilder.ServedVents = null; recoveryVentRefresh = false; }
                 CheckRecoveryDomain();
-                if ((engine.ObstacleMask[cell] > 0) != opening || ReceivesOffer(cell))
-                    throw new InvalidOperationException("Changed vent target or input.");
                 verifyGive();
                 verifyTake();
                 int survivors = 0;
                 for (int i = 0; i < before.Length; i++)
                 {
-                    if (i == cell) continue;
-                    if (engine.ObstacleMask[i] != before[i].mask ||
-                        (before[i].mask > 0 && !before[i].Equals(ReadRecoveryCell(i))))
+                    if (engine.ObstacleMask[i] != mask[i])
+                        throw new InvalidOperationException("Vent rebuild differed from preview.");
+                    if (mask[i] <= 0 || before[i].mask <= 0) continue;
+                    if (!before[i].Equals(ReadRecoveryCell(i)))
                         throw new InvalidOperationException("Changed surviving recovery cell " + i);
-                    if (before[i].mask > 0) survivors++;
+                    survivors++;
                 }
-                // These raw offers are still owned by the same cells. The
-                // operator and wall conductances follow the actual edit.
+                foreach (var command in ventHistory.Changes)
+                {
+                    if (command.After != r.Committed) break;
+                    int cell = command.Cell;
+                    if (ServedLimit(cell, command.X) != command.Limit)
+                        throw new InvalidOperationException("Vent command was not installed.");
+                    if (before[cell].mask != mask[cell])
+                        RecordReset(recoveryVentRows, cell, mask[cell] > 0, survivors, before[cell]);
+                }
+                // Only raw inputs on proven survivors remain. Each wall table
+                // already belongs to its own observation and is never retimed.
                 r.Generation++;
                 foreach (var cut in r.Inputs) cut.Generation = r.Generation;
-                foreach (var sample in r.Environment) sample.Wall = engine.WallLeak;
-                RecordReset(recoveryVentRows, cell, opening, survivors, before[cell]);
+                ventHistory.Changes.RemoveAll(e => e.After == r.Committed);
+                SetOverlayDrawersDirty();
             }
         }
     }

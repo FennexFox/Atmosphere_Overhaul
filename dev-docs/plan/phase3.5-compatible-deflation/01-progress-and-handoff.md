@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0256 cold clearance**
+**2026-12-14 · Phase B open · B10-0257 vent input clock**
 
 ## Current decision
 
-**How should a live edit reach the first affected interval?**
+**Does the real vent callback preserve each earlier input?**
+[344](phase-b-dynamic-topology/344-b10-vent-input-clock.md) separates
+issued and served settings. Check Normal B v4 before extending to a
+stock save with distinct live and served settings.
 [343](phase-b-dynamic-topology/343-b10-cold-clearance.md) collected
 an outstanding launch in the stock save. After cold load v5 recovered
 through 900 at 903 with 584 joined ports and 85 on-time final
@@ -170,10 +173,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace real powered/vent controls and compare input-time and
-   current-world mask ownership under delayed dispatch. Preserve
-   actual receiver and surviving-cell identity. Use a linked
-   boundary test before changing a Native driver. No open budget.
+3. Use only the single 344 launch after the linked checks. Stop at
+   the first failed receipt or ownership check and inspect it.
+   Preserve the original timing, physical and accounting failures.
 
 ## Gate snapshot
 

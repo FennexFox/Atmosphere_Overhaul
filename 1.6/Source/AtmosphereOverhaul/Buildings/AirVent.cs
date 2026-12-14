@@ -53,7 +53,11 @@ namespace AtmosphereOverhaul.Buildings
 
         private void MarkDirty()
         {
-            parent.Map?.GetComponent<AtmosphereMapComponent>()?.MarkCachedMapDataDirty();
+            var owner = parent.Map?.GetComponent<AtmosphereMapComponent>();
+#if AO_B10_RECOVERY
+            if (owner != null && owner.RecordRecoveryVent(this)) return;
+#endif
+            owner?.MarkCachedMapDataDirty();
         }
 
                 public float MaxSpeedLimit { get { return Props.maxSpeedLimit; } }

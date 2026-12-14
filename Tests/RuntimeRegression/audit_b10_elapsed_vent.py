@@ -100,7 +100,7 @@ def parse_service(stream, cycles, *, interval_gate=False, input_ends=None):
     return tuple(service)
 
 
-def observations(result, ticks, services):
+def observations(result, ticks, services, served=None):
     tables = {name: rows(result / f"{name}.csv") for name in ("trajectory", "flows", "vent", "fan", "topology")}
     for name, label, labels, fields in (
         ("trajectory", "region", CELLS, TRAJECTORY),
@@ -126,9 +126,19 @@ def observations(result, ticks, services):
         cycle = int(row["cycle"])
         opened = services[0].cycle <= cycle < services[1].cycle
         flag, count = str(int(opened)), "31" if opened else "15"
-        expect(row, {"commandOpen": flag, "actualOpen": flag, "portCells": count, "bathroomCells": count,
+        # Live player settings may have moved ahead of this solve.
+        # Check both clocks independently, including the actual engine limit.
+        live = opened
+        if served is not None and cycle:
+            state = served[cycle - 1]
+            observed = 6 * ((ticks[cycle] - 1) // 6)
+            need((int(state["cycle"]), int(state["tick"]), int(state["observed"]), int(state["committed"])) ==
+                 (cycle, ticks[cycle], observed, cycle * 6) and float(state["limit"]) == (10 if opened else 0),
+                 f"served vent operator at cycle {cycle}")
+            live = DEADLINES[0] <= observed < DEADLINES[1]
+        expect(row, {"commandOpen": flag, "actualOpen": str(int(live)), "portCells": count, "bathroomCells": count,
                      "aggregateCount": "3" if opened else "2"}, f"observed vent cycle {cycle}")
-        need(float(row["speedLimitMps"]) == (10 if opened else 0)
+        need(float(row["speedLimitMps"]) == (10 if live else 0)
              and float(row["ventWindMps"]) >= 0
              and (opened or all(float(row[field]) == 0 for field in VENT_FIELDS)),
              f"observed vent state at cycle {cycle}")
@@ -428,7 +438,11 @@ def load(root, *, bounded, interval_gate=False):
     ticks = [run["armTick"], *(cycle.sync_tick for cycle in cycles)]
     window(ticks, run)
     need(ticks[0] <= FIRST_TICK and ticks[-1] >= LAST_TICK, "full matched elapsed tick coverage")
-    states, initial = observations(result, ticks, services)
+    served = None
+    if run.get("b10VentInputClock") is True:
+        served = rows(result / "b10-served-vent.csv")
+        need(input_ends is not None and len(served) == len(cycles), "missing vent operator history")
+    states, initial = observations(result, ticks, services, served)
     work = None
     if stopped:
         work = stopped_work(result, run, service, states)

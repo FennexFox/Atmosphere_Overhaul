@@ -341,6 +341,10 @@ namespace AtmosphereOverhaul.RimWorld
                 EnsureEngine();
 
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                if (recoveryLoadPending)
+                    ventHistory = RecoveryVentHistory.Unwrap(ref intervalSaved, engine.Size, CurrentGameTick);
+#endif
                 bool checkpointFields=BindSavedAirFields();
 #endif
                 RestoreEngineSnapshot();
@@ -348,7 +352,17 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 float[] restoredTemperature=checkpointFields ? (float[])engine.Temperature.Read.Clone() : null;
 #endif
+#if AO_B10_RECOVERY
+                try
+                {
+                    if (recoveryLoadPending) PrepareSavedVents();
+                    RefreshCachedMapDataUnsafe();
+                }
+                finally { maskBuilder.ServedVents = null; }
+                if (recoveryLoadPending) RestoreSavedVents();
+#else
                 RefreshCachedMapDataUnsafe();
+#endif
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (checkpointFields) CheckSavedAirFields(restoredTemperature);
 #endif
@@ -885,6 +899,22 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                         RebuildObstacleMask();
                 }
+#if AO_B10_RECOVERY
+                if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
+                {
+                    try
+                    {
+                        if (gasManager.B07bPendingTask != null)
+                        {
+                            if (simulationTick && recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
+                            coarseSimulationPending = true;
+                            return;
+                        }
+                        lock (engineLock) ServeRecoveryVents();
+                    }
+                    catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+                }
+#endif
                 if (regressionOwner != null && !RegressionBeforeLaunch()) return;
                 try
                 {
@@ -3556,6 +3586,9 @@ namespace AtmosphereOverhaul.RimWorld
             LocalAtmosphereEngine e = engine;
             if (e == null || e.ObstacleMask == null || map.edificeGrid == null) return;
             e.WallLeak = WallLeakBuilder.Build(map, e);
+#if AO_B10_RECOVERY
+            projectedVentWall = null;
+#endif
         }
 
         private void RunGlobalSubcyclingUnsafe(float sunPower, int synchronizationTick, int elapsedTicks)

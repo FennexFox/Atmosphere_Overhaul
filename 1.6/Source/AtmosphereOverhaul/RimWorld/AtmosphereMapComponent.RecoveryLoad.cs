@@ -57,6 +57,8 @@ namespace AtmosphereOverhaul.RimWorld
                         if (record == null || record.Kind == MapKind.StoppedFan &&
                             (next.HasFanMomentum || ductFanComps[0].EffectiveSpeed != 0f))
                             throw new InvalidOperationException("Invalid restored recovery commands.");
+                        ventHistory.CheckTimeline(record.State.Committed, record.State.Observed,
+                            record.State.Inputs.Select(cut => cut.End));
                         engine.RequireBoundedSupportBudget(next, record.Kind);
                         try
                         {

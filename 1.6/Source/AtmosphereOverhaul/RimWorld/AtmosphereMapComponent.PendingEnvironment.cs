@@ -286,6 +286,7 @@ namespace AtmosphereOverhaul.RimWorld
                         return values;
                     }
                     LocalAtmosphereEngine.WallLeakPairs prior = null;
+                    var wallMask = engine.ObstacleMask;
                     LocalAtmosphereEngine.WallLeakPairs Table()
                     {
                         int n = r.ReadInt32();
@@ -300,7 +301,8 @@ namespace AtmosphereOverhaul.RimWorld
                         {
                             int a = r.ReadInt32(), b = r.ReadInt32();
                             float air = Finite(), heat = Finite();
-                            if (!ValidPoint(a, air) || !ValidPoint(b, heat) || b <= a || air < 0 || heat < 0 ||
+                            if ((uint)a >= wallMask.Length || (uint)b >= wallMask.Length ||
+                                !(wallMask[a] > 0f) || !(wallMask[b] > 0f) || b <= a || air < 0 || heat < 0 ||
                                 air + heat <= 0 || OxygenBorder(a) || OxygenBorder(b) ||
                                 i > 0 && (a < table.A[i-1] || a == table.A[i-1] && b <= table.B[i-1]))
                                 throw new InvalidDataException();
@@ -308,7 +310,7 @@ namespace AtmosphereOverhaul.RimWorld
                             if ((b - a) % stride != 0 || b - a < 2 * stride ||
                                 b - a > (WallLeakBuilder.MaxWallCells + 1) * stride) throw new InvalidDataException();
                             for (int cell = a + stride; cell < b; cell += stride)
-                                if (engine.ObstacleMask[cell] > 0) throw new InvalidDataException();
+                                if (wallMask[cell] > 0) throw new InvalidDataException();
                             table.A[i] = a; table.B[i] = b;
                             table.AirConductance[i] = air; table.HeatConductance[i] = heat;
                         }
@@ -330,6 +332,20 @@ namespace AtmosphereOverhaul.RimWorld
                         s.Layout = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, mask);
                         int count = ids.Count(id => s.Layout.OpeningFor(id) > 0);
                         if (!ValidRecoveryCommand(kind, closeId, s.Layout, count, s.FanAtCut)) return null;
+#if AO_B10_RECOVERY
+                        if (PendingVents)
+                        {
+                            foreach (var command in ventHistory.Changes)
+                            {
+                                if (command.After != cut.End - PartialInterval) continue;
+                                if (wallMask == engine.ObstacleMask) wallMask = (float[])wallMask.Clone();
+                                var edifice = map.edificeGrid.InnerArray[command.Cell];
+                                wallMask[command.Cell] = command.Limit > 0 || (edifice?.thingIDNumber != command.Id &&
+                                    MapObstacleMaskBuilder.AirCanMoveThrough(edifice)) ? 1f : 0f;
+                                prior = null;
+                            }
+                        }
+#endif
                         s.Wall = Table();
                         if (Flag() != (cut.End - state.LastCanopy >= PlantStatsRebuildIntervalTicks)) return null;
                         if (cut.End - state.LastCanopy >= PlantStatsRebuildIntervalTicks)
