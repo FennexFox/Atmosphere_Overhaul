@@ -24,6 +24,12 @@ behavior on dynamic maps.
 
 ## Phase B — from reproduction to play
 
+**Technical exit under [0267](03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14).**
+The [handoff](01-progress-and-handoff.md) records the selected source,
+evidence and remaining limits. The questions below preserve the route
+to this decision. The initial 0052 candidate restriction was superseded
+within B by 0099.
+
 Use the [B contract](02-regression-matrix.md#b--dynamic-and-excluded-conditions)
 throughout. The following order spends effort on the earliest question
 that could rule a candidate out. Each action stays within its own approval.

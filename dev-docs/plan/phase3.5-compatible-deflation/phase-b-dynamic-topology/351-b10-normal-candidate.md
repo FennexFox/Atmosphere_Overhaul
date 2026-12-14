@@ -37,7 +37,7 @@ changed from 2783eb4 to 63b1829. Rebuilt at 63b1829 for all three
 unseeded runs, RW1.7.5028 rev893, MVID caa472e9-bb03-4e1f-acc2-28bebe281358,
 SHA256 F6448963A41EE205EF6FB6E3426E75FCEE3DEA7BD3E3B737E5D4D65EFCBFAC48.
 The seeded 350 DLL has different identity. Neither build includes the
-external observer in the candidate assembly. The only differences between those commits are documentation.
+external observer in the candidate assembly.
 
 | Arm | Isolated run |
 | --- | --- |

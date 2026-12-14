@@ -13,17 +13,17 @@ vent, operate a fan, change a connection and keep playing without runaway
 flow, accumulating simulation delay or lost transfers. Demonstrate those
 properties together on an identified build.
 
-**Continue at Phase 3.5-B.** The [playability review](phase3.5-compatible-deflation/05-playability-review.md)
-shows why this phase needs an early ordinary-play check. In the B v4 control,
-Immediate GMRES calmed the vent but took 730 game ticks for the same 40
-cycles that took Legacy 276. Different elapsed time changes the forcing.
-Check whether a safe, accurate path can keep up before broad validation.
+**Phase 3.5-B has reached technical handoff.** The next review is
+[Phase 3.5-D](phase3.5-compatible-deflation/phase-d-physical-accounting/README.md).
+[The Normal pair](phase3.5-compatible-deflation/phase-b-dynamic-topology/351-b10-normal-candidate.md)
+met the bounded play objective on both layouts. Keep the tested scope,
+physical holds and pre-activation limits in the handoff. Legacy stays default.
 
 ### Remaining delivery plan
 
 | Phase | Decision and output for the next phase | If evidence falls short |
 | --- | --- | --- |
-| [3.5-B — dynamic coupling and integrated A/B](phase3.5-compatible-deflation/00-master-plan.md#phase-b--from-reproduction-to-play) | Which implementation can safely address the failure in play? Compare on identical inputs, challenge known failures, then seek an ordinary Normal-speed RW1.7 demonstration on B v4 and a second complex layout. Verify [Normal recovery](phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14) including control response, material inputs and actual transfers. Deliver one identified candidate with the applicable B/C and integrated A/B results. | Stop an unpromising approach early. Bring unresolved cost, coverage or safety trade-offs to review before expanding scope. |
+| [3.5-B — reviewed technical exit](phase3.5-compatible-deflation/01-progress-and-handoff.md#gate-snapshot) | Use source `b61e996`, its same-build Normal evidence and the documented door delta. Carry forward the applicable B/C and integrated A/B controls. | Return new numerical or execution regressions to B. Keep real activation separate. |
 | [3.5-D — physical accounting and regression](phase3.5-compatible-deflation/phase-d-physical-accounting/README.md) | Does the same path preserve accepted transfers and physical behavior over time? Deliver D01–D10 accounting and R01–R14 dispositions with explicit limitations. | Trace the first discrepancy. Return numerical or execution failures to B. Review model changes separately. |
 | [4 — sustained performance](phase4-performance-optimization/00-master-plan.md) | Can the accepted implementation sustain the proposed play conditions? Deliver matched timings, supported workload evidence and reviewed limits. Include whole-simulation work for Fast and Superfast under [0231](phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Include the [bounded variable TimeStep comparison](phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play) in 4-B. Optimize only demonstrated bottlenecks. | Revisit affected gates or seek a decision on the measured trade-off. |
 | [5 — final verification, upstream contribution and release preparation](phase5-upstream-review/00-master-plan.md) | Does the staged package still solve the problem? Prepare the upstream patch and PR, release candidate, installation checks, player notes and tested rollback. Report review and release readiness separately. | Return regressions to their owning phase. PR submission, activation and publishing each need authorization. |

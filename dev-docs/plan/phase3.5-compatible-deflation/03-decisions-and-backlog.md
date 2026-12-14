@@ -4,6 +4,24 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0267 delegated technical exit — 2026-12-14
+
+Under 0099, applying 0263 and 0266, accept the bounded RW1.7
+candidate at `b61e996` for D. See the [gate ledger](01-progress-and-handoff.md#gate-snapshot),
+[registered edits and payments](phase-b-dynamic-topology/350-b10-stock-connection.md)
+and [Normal comparison](phase-b-dynamic-topology/351-b10-normal-candidate.md).
+Independent reviews covered numerical applicability, transfer ownership,
+edit and save safety and the post-run door change. No remaining mandatory
+B change was identified within the approved target. This is the root's
+technical decision. Keep the approved support and current Legacy default.
+
+Apply the fan-absent R02 evidence to the passive two- and three-room
+requirement only. The separate fan-installed two-room extension remains
+unqualified. Special boundaries retain 0085 exclusions and pre-source
+regression checks. Retain physical FAIL/HOLD and historical NOT RUN
+records. D handles the model questions identified in the handoff.
+No production activation or authority to run D follows.
+
 ### B10-0266 owner decision — 2026-12-14
 
 Amends 0244 for exceptional overload. First consider an economical,

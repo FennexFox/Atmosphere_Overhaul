@@ -2,6 +2,14 @@
 
 ## Entry
 
+**Ready for review, D not run.** [0267](../03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14)
+hands off `b61e996` with [351](../phase-b-dynamic-topology/351-b10-normal-candidate.md)
+as the common Normal reference and linked post-run door checks.
+Start from [the gate ledger](../01-progress-and-handoff.md#gate-snapshot).
+Retain the R01, FanLong, R08, Jet and independent-room flags.
+Use the [350](../phase-b-dynamic-topology/350-b10-stock-connection.md)
+tracer as a distinct seeded control. No production admission.
+
 After reviewed B/C acceptance including integrated A/B, take the candidate
 identified in the [Phase B plan](../00-master-plan.md#phase-b--from-reproduction-to-play).
 Bring its build, configuration, supported cases, ordinary-play observations,
@@ -50,8 +58,10 @@ limitations and pass the reviewed build and workloads to
 Supply matched inputs, elapsed event schedules, accepted gas and energy
 references and failure cases so 4-A can measure limits and 4-B/4-C can
 check alternative designs against the same requirements.
-Include the [Normal recovery evidence](../03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14)
-from B. Return omitted simulation time or unprocessed accepted inputs to B.
+Include [Normal recovery](../03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
+from B. Report elapsed and represented time. Return persistent Normal
+lag, missing meaningful inputs or duplicated transfers to B. Preserve
+the [exceptional overload limit](../03-decisions-and-backlog.md#b10-0266-owner-decision--2026-12-14).
 Further delay reduction and headroom belong to Phase 4. Keep the
 fixed six-tick control and the 220 and 322 failures with the
 [4-B variable TimeStep comparison](../../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).

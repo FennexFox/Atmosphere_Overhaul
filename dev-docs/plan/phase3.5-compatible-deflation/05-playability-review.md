@@ -9,6 +9,11 @@ The investigation found a reproducible failure and several ways to suppress it i
 
 The [handoff](01-progress-and-handoff.md) sets priorities. The [owner decisions](03-decisions-and-backlog.md#owner-decisions) and [matrix](02-regression-matrix.md) still govern permission and acceptance. This review changes work order within B. It grants no new trial, supported domain, release or waiver.
 
+**Later outcome.** [351](phase-b-dynamic-topology/351-b10-normal-candidate.md)
+reports the bounded Normal pair that followed this dated diagnosis.
+Use the [current disposition](01-progress-and-handoff.md) for scope and
+remaining limits.
+
 ## What the player experiences
 
 The [original report](../phase2-native-duct-pressure/03-experiment-history.md#problem-and-reference-experiments) describes violent reversals, damage and cooling even with the fan stopped. The B v4 control connects rooms to the outside through one 42-node network and four grilles. Opening an ordinary interior vent joins two rooms across a narrow connection. The duct graph stays fixed. This isolates a real failure mode on a 250 × 250 map. Map dimensions alone say little about network complexity.
