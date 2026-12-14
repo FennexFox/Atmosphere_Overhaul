@@ -14,6 +14,10 @@ from audit_b10_bounded_delivery import (CHAINS, CYCLES as DELIVERY_CYCLES, NODES
 from audit_b10_history import decode_history, history_sidecar, map_component, saved_cell, verify_saved_graph
 from audit_b10_resume import PORT_SCHEMA, SIBLING_BYTES, SMOKE_BYTE, exact_fields, verify_command, verify_launch, verify_receipt
 from audit_b10_resume_smoke import grid_data
+from audit_b10_partial import (COMPACT_MAGIC, HEAT, MOISTURE, OXYGEN_COMPACT_MAGIC,
+                               SOURCE_KEY, STEAM_POINT_COMPACT_MAGIC,
+                               decode_interval, receipt as partial_receipt, verify_restore_receipt,
+                               verify_saved_source)
 from inspect_b10_coast import CYCLES, inspect as inspect_coast
 from inspect_b10_cycle_fault import need, obj, read, rows
 from inspect_b10_independent_fixture import NAME, save_digest
@@ -22,6 +26,7 @@ from inspect_b10_independent_fixture import NAME, save_digest
 EMPTY_LEDGER = "1:0:250:250:0"
 DELIVERY_MODE = "CoastCheckpoint"
 PORTS = dict(inside=2323, outside=2341, insideA=4829, insideB=7323)
+PARTIAL_CELL = PORTS["inside"]
 CHECKPOINT_CELL = PORTS["outside"]
 FAN_CELL = 2340
 CHECKPOINT_FIELDS = {"tick", "mapId", "mvid", "packed", "payload", "sha256"}
@@ -234,7 +239,8 @@ def verify_no_release(root):
          "coast checkpoint release or failure artifact")
 
 
-def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes, *, delivery=None, packed=None):
+def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes, *, delivery=None,
+                   packed=None, partial_delivery=False):
     loaded = obj(restore / "launcher.json")
     expected = dict(schema="ao.regression-launch.v1", fixture=NAME, geometryVersion=5, operation="reload",
                     measure=0, b10Save="Restore", gameVersion=launch["gameVersion"],
@@ -247,7 +253,8 @@ def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, hi
          and Path(loaded["checkpointSource"]).resolve() == capture.resolve(), "coast restore provenance")
     if delivery is not None:
         need(loaded.get("b10Battery", False) is False and loaded.get("b10MicIntervalGate", False) is False
-             and "b10PartialDelivery" not in loaded, "coast delivery restore uses the paused ordinary step")
+             and (loaded.get("b10PartialDelivery") is True if partial_delivery
+                  else "b10PartialDelivery" not in loaded), "coast delivery restore uses the paused ordinary step")
     verify_launch(launch, loaded, read(capture / "isolated-ready.txt"), read(restore / "isolated-ready.txt"))
     verify_no_release(restore)
     need(not (restore / "result/run.json").exists() and not (restore / "result/evidence.json").exists()
@@ -284,17 +291,107 @@ def verify_restore(capture, restore, launch, receipt, receipt_bytes, history, hi
                 accountingScope="Resumed drain only. Paused-to-drain vanilla gas changes are separate observations.")
 
 
-def inspect(capture, restore=None, *, delivery_checkpoint=False):
+def verify_partial_timing(run, terminal_cycle, saved, history):
+    need(saved["anchor"] == 900 and saved["tick"] == 901 and saved["cell"] == PARTIAL_CELL
+         and saved["owner"] == history.grilles[0][0] and saved["heat"] == HEAT and saved["moisture"] == MOISTURE,
+         "coast partial source joins the final launch, first grille and one-shot inputs")
+    need(run["endTick"] == saved["tick"] and terminal_cycle["cycle"] == CYCLES
+         and terminal_cycle["launchTick"] == saved["anchor"] and terminal_cycle["syncTick"] == saved["tick"],
+         "coast partial final 150th launch and synchronization tick")
+
+
+def verify_partial_map_owner(xml, game_map, component, history, saved, delivery_ledger):
+    need(saved["owner"] == history.grilles[0][0] and saved["cell"] == history.grilles[0][1],
+         "coast partial owner resolves to the first saved grille")
+    interval_tags = xml.findall(".//aoDuctInterval")
+    need(len(interval_tags) == 1 and interval_tags[0] is component.find("aoDuctInterval")
+         and len(interval_tags[0]) == 0 and interval_tags[0].text,
+         "coast partial checkpoint has one compact interval in the map owner")
+    need(delivery_ledger == component.findtext("aoDuctDelivery")
+         and len(component.findall("aoDuctDelivery")) == 1,
+         "coast partial interval shares the checkpoint owner with the delivery ledger")
+    source = decode_interval(interval_tags[0].text, saved, cell=PARTIAL_CELL, v5=True)
+    need(base64_magic(interval_tags[0].text) in {COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC, STEAM_POINT_COMPACT_MAGIC}
+         and source["sourceKey"] == SOURCE_KEY and source["lastAppliedTick"] == 901,
+         "coast partial payload is a supported compact R07 source at tick 901")
+    verify_saved_source(game_map, component, saved, cell=PARTIAL_CELL)
+    return source
+
+
+def verify_incoming_receipt(root, incoming):
+    fields = {"schema", "heatCells", "moistureCells", "oxygenCells", "oxygenSha256"}
+    actual = exact_fields(read(root / "b10-incoming.txt"), fields, "incoming fields receipt")
+    need(actual["schema"] == "ao.b10.incoming.v1"
+         and all(actual[key].isascii() and actual[key].isdecimal() for key in
+                 ("heatCells", "moistureCells", "oxygenCells"))
+         and re.fullmatch(r"[0-9A-F]{64}", actual["oxygenSha256"]),
+         "incoming receipt schema, counts and uppercase oxygen digest")
+    expected = {"schema": "ao.b10.incoming.v1", **{
+        key: str(incoming[key]) for key in ("heatCells", "moistureCells", "oxygenCells")
+    }, "oxygenSha256": incoming["oxygenSha256"]}
+    need(actual == expected, "incoming receipt matches decoded compact interval")
+    return dict(schema=actual["schema"], heatCells=int(actual["heatCells"]),
+                moistureCells=int(actual["moistureCells"]), oxygenCells=int(actual["oxygenCells"]),
+                oxygenSha256=actual["oxygenSha256"])
+
+
+def residual_cells(root, *, restored=False):
+    fields = exact_fields(read(root / "b10-oxygen.txt"), {"residualCellsAtCut", "drainCheckedCells"},
+                          "oxygen residual observation")
+    count = fields["residualCellsAtCut"]
+    need(re.fullmatch(r"0|[1-9][0-9]{0,4}", count) and int(count) <= 62500
+         and fields["drainCheckedCells"] == ("62500" if restored else "0"),
+         "oxygen residual count and drain coverage")
+    return int(count)
+
+
+def verify_partial_checkpoint(capture, history, saved, delivery_ledger, *, restore=None, resumed=None):
+    verify_partial_timing(obj(capture / "result/run.json"),
+                          read_rows(capture / "result/b10-delivery-cycles.csv", DELIVERY_CYCLES,
+                                    "cycle launchTick syncTick mapId", "species")[-1], saved, history)
+    xml, game_map, component = map_component(capture / CHECKPOINT_SAVE, history_sidecar(capture)[1])
+    source = verify_partial_map_owner(xml, game_map, component, history, saved, delivery_ledger)
+    incoming = verify_incoming_receipt(capture, source["incoming"])
+    residuals = {"captureCells": residual_cells(capture)}
+    if restore is not None:
+        restored = partial_receipt(read(restore / "b10-partial.txt"), restored=True, cell=PARTIAL_CELL)
+        need(restored["launch"] == 906 and resumed is not None,
+             "coast partial restore begins at the first launch after the paused cut")
+        observed = verify_restore_receipt(saved, restored, resumed)
+        restored_incoming = verify_incoming_receipt(restore, source["incoming"])
+        residuals["restoreCells"] = residual_cells(restore, restored=True)
+        residuals["continuity"] = ("COUNT_MISMATCH" if residuals["captureCells"] != residuals["restoreCells"]
+                                   else "UNVERIFIED")
+        return dict(capture=saved, scribe=source, incoming=incoming, residuals=residuals,
+                    restoredIncoming=restored_incoming, resumed=observed)
+    return dict(capture=saved, scribe=source, incoming=incoming, residuals=residuals)
+
+
+def base64_magic(payload):
+    import base64
+    import struct
+    blob = base64.b64decode(payload, validate=True)
+    return struct.unpack_from("<I", blob)[0]
+
+
+def inspect(capture, restore=None, *, delivery_checkpoint=False, partial_delivery=False):
+    need(not partial_delivery or delivery_checkpoint, "--partial-delivery requires --delivery-checkpoint")
     launch = obj(capture / "launcher.json")
     run = obj(capture / "result/run.json")
     need(launch.get("b10Save") == run.get("b10Save") == "Capture" and "b10Resume" not in launch
          and all(item.get("b10Delivery") == DELIVERY_MODE if delivery_checkpoint else "b10Delivery" not in item
-                 for item in (launch, run)), "explicit coast delivery capture" if delivery_checkpoint else "explicit clean coast capture")
+                 for item in (launch, run))
+         and (launch.get("b10PartialDelivery") is True if partial_delivery
+              else "b10PartialDelivery" not in launch)
+         and "b10PartialDelivery" not in run,
+         "explicit coast delivery capture" if delivery_checkpoint else "explicit clean coast capture")
     verify_no_release(capture)
-    coast = (inspect_coast(capture, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+    coast = (inspect_coast(capture, map_owner=True, interval_gate=True, delivery_checkpoint=True,
+                           **({"partial_delivery": True} if partial_delivery else {}))
              if delivery_checkpoint else inspect_coast(capture))
     if delivery_checkpoint:
-        delivery_audit = audit_delivery(capture, coast=True, delivery_checkpoint=True)
+        delivery_audit = audit_delivery(capture, coast=True, delivery_checkpoint=True,
+                                        **({"partial_delivery": True} if partial_delivery else {}))
         need(delivery_audit["deliveryMode"] == DELIVERY_MODE, "explicit audited coast delivery checkpoint")
     path = capture / "b10-checkpoint.txt"
     receipt_bytes = path.read_bytes()
@@ -316,9 +413,17 @@ def inspect(capture, restore=None, *, delivery_checkpoint=False):
                                      delivery=delivery)
     receiver = packed[CHECKPOINT_CELL] if delivery_checkpoint else packed
     need(receipt["packed"] == str(receiver), "coast checkpoint receipt packed receiver")
+    partial = None
+    if partial_delivery:
+        partial_saved = partial_receipt(read(capture / "b10-partial.txt"), cell=PARTIAL_CELL)
+        need(partial_saved["tick"] == run["endTick"] == int(receipt["tick"]),
+             "coast partial receipt and checkpoint tick")
     resumed = (None if restore is None else
                verify_restore(capture, restore, launch, receipt, receipt_bytes, history, history_bytes,
-                              delivery=delivery, packed=packed))
+                              delivery=delivery, packed=packed, partial_delivery=partial_delivery))
+    if partial_delivery:
+        partial = verify_partial_checkpoint(capture, history, partial_saved, receipt["payload"], restore=restore,
+                                            resumed=None if resumed is None else resumed["step"])
     report = dict(schema="ao.b10.coast-checkpoint-audit.v1", cycles=CYCLES, tick=tick, mapId=history.map_id,
                 numericalDisposition=coast["numericalDisposition"], selectedReferences=coast["selectedReferences"],
                 firstSnappedCycle=coast["fan"]["firstSnappedCycle"], assemblyMvid=coast["assemblyMvid"],
@@ -331,6 +436,8 @@ def inspect(capture, restore=None, *, delivery_checkpoint=False):
                 resumed=resumed)
     if delivery_checkpoint:
         report.update(deliveryMode=DELIVERY_MODE, packedPorts=packed, balances=delivery["balances"])
+    if partial_delivery:
+        report["partialDelivery"] = partial
     return report
 
 
@@ -339,9 +446,11 @@ if __name__ == "__main__":
     parser.add_argument("capture", type=Path)
     parser.add_argument("restore", type=Path, nargs="?")
     parser.add_argument("--delivery-checkpoint", action="store_true")
+    parser.add_argument("--partial-delivery", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = json.dumps(inspect(args.capture, args.restore, delivery_checkpoint=args.delivery_checkpoint),
+    report = json.dumps(inspect(args.capture, args.restore, delivery_checkpoint=args.delivery_checkpoint,
+                                partial_delivery=args.partial_delivery),
                         indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(report, encoding="utf-8")

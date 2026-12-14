@@ -77,7 +77,8 @@ def sampled_terminals(result, fixture, work, by_flow, cells, captures, *, batter
 
 
 def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoint=False,
-            delivery=False, delivery_checkpoint=False):
+            delivery=False, delivery_checkpoint=False, partial_delivery=False):
+    need(not partial_delivery or delivery_checkpoint, "--partial-delivery requires --delivery-checkpoint")
     need(not disjoint or (map_owner and not battery),
          "disjoint source audit requires --map-owner without --battery")
     need(not battery or (map_owner and interval_gate), "battery source audit requires --map-owner and --interval-gate")
@@ -86,11 +87,15 @@ def inspect(root, *, map_owner=False, interval_gate=False, battery=False, disjoi
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
     fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate,
-                               battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint)
+                               battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint,
+                               **({"partial_delivery": True} if partial_delivery else {}))
     cells = sorted(fixture.regions[region])
     work = trace["samples"]
     owner = check_owner(launch, run, work, map_owner, delivery_checkpoint=delivery_checkpoint)
     clocks, _, _, gate_report = coast_clocks(result, run, work, interval_gate=interval_gate, owner=owner)
+    if partial_delivery:
+        need(clocks[-1].launch_tick == 900 and clocks[-1].sync_tick == run["endTick"] == 901,
+             "source history does not end at the paused branch cut")
     ticks = [run["armTick"], *(clock.sync_tick for clock in clocks)]
     trajectory = [row for row in rows(result / "trajectory.csv") if row["region"] == region]
     need(samples(trajectory, CYCLES, "region", (region,), TRAJECTORY) == ticks
@@ -192,8 +197,9 @@ if __name__ == "__main__":
     delivery_group = parser.add_mutually_exclusive_group()
     delivery_group.add_argument("--delivery", action="store_true", help="Audit the held CoastBridge experiment")
     delivery_group.add_argument("--delivery-checkpoint", action="store_true", help="Audit the held CoastCheckpoint capture")
+    parser.add_argument("--partial-delivery", action="store_true", help="Check the terminal paused branch cut")
     args = parser.parse_args()
     print(json.dumps(inspect(args.root, map_owner=args.map_owner, interval_gate=args.interval_gate,
                              battery=args.battery, disjoint=args.disjoint, delivery=args.delivery,
-                             delivery_checkpoint=args.delivery_checkpoint),
+                             delivery_checkpoint=args.delivery_checkpoint, partial_delivery=args.partial_delivery),
                      indent=2, allow_nan=False))

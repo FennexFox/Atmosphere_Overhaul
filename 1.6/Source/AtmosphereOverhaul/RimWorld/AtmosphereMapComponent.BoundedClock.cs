@@ -140,7 +140,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal void Sync(AtmosphereMapComponent owner)
             {
                 long now = Stopwatch.GetTimestamp();
-                B07bNeed(Find.TickManager.CurTimeSpeed == speed && started == synced + 1 && owner.lastSynchronizedSimulationTick == cycles[synced].Launch,
+                B07bNeed((Find.TickManager.CurTimeSpeed == speed || (started == cycles.Length && owner.PausedCoastSync(this))) &&
+                    started == synced + 1 && owner.lastSynchronizedSimulationTick == cycles[synced].Launch,
                     "frame clock synchronization owner");
                 cycles[synced].End = now;
                 cycles[synced].Sync = Find.TickManager.TicksGame;

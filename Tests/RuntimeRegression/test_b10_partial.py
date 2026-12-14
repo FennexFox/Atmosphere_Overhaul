@@ -5,31 +5,79 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from audit_b10_partial import CELL, CELL_BITS, HEADER, MAGIC, MAP_SIZE, SCHEMA, SOURCE, SOURCE_KEY
-from audit_b10_partial import COMPACT_CELL, COMPACT_MAGIC
+from audit_b10_partial import (COMPACT_CELL, COMPACT_INPUT, COMPACT_MAGIC, OXYGEN_COMPACT_MAGIC,
+                               STEAM_POINT_COMPACT_MAGIC, COMPACT_OXYGEN_CELL, COMPACT_POINT_CELL)
 from audit_b10_partial import decode_interval, receipt, verify_restore_receipt, verify_saved_source
 
 
-def saved_fields():
-    return dict(schema=SCHEMA, anchor=390, tick=391, mapId=0, cell=CELL, source=1, owner=42658,
+def saved_fields(cell=CELL):
+    return dict(schema=SCHEMA, anchor=390, tick=391, mapId=0, cell=cell, source=1, owner=42658,
                 sha256="A" * 64, heat=.125, moisture=.03125)
 
 
-def encode_interval(*, foreign_bits=0, key=SOURCE_KEY.encode("utf-8"), last_applied=391, compact=False):
-    fields = saved_fields()
-    body = bytearray(HEADER.pack(COMPACT_MAGIC if compact else MAGIC, 0, MAP_SIZE, MAP_SIZE, 391, 390, 1))
+def encode_interval(*, foreign_bits=0, key=SOURCE_KEY.encode("utf-8"), last_applied=391, compact=False,
+                    cell=CELL, anchor=390, tick=391, source=1, owner=42658):
+    fields = saved_fields(cell)
+    fields.update(anchor=anchor, tick=tick, source=source, owner=owner)
+    body = bytearray(HEADER.pack(COMPACT_MAGIC if compact else MAGIC, 0, MAP_SIZE, MAP_SIZE, tick, anchor, 1))
     if compact:
         mask = bytearray((MAP_SIZE**2 + 7) // 8)
-        mask[CELL // 8] = 1 << (CELL % 8)
+        mask[cell // 8] = 1 << (cell % 8)
         heat_bits, moisture_bits = struct.unpack("<II", struct.pack("<ff", .125, .03125))
         body.extend(mask)
-        body.extend(COMPACT_CELL.pack(1, CELL, heat_bits, moisture_bits))
+        body.extend(COMPACT_CELL.pack(1, cell, heat_bits, moisture_bits))
     else:
         body.extend(bytes(MAP_SIZE**2 * CELL_BITS.size))
-        struct.pack_into("<fff", body, HEADER.size + CELL * CELL_BITS.size, 1, .125, .03125)
-        struct.pack_into("<I", body, HEADER.size + (CELL + 1) * CELL_BITS.size + 4, foreign_bits)
+        struct.pack_into("<fff", body, HEADER.size + cell * CELL_BITS.size, 1, .125, .03125)
+        struct.pack_into("<I", body, HEADER.size + (cell + 1) * CELL_BITS.size + 4, foreign_bits)
     heat, moisture = struct.unpack("<ii", struct.pack("<ff", .03125, .015625))
-    body.extend(SOURCE.pack(1, 42658, CELL, 0, 0, heat, moisture, last_applied, 391, 0, len(key)))
+    body.extend(SOURCE.pack(source, owner, cell, 0, 0, heat, moisture, last_applied, tick, 0, len(key)))
     body.extend(key)
+    return seal_interval(body, fields)
+
+
+def encode_v5_compact(records, *, magic=OXYGEN_COMPACT_MAGIC, key=SOURCE_KEY.encode("utf-8"),
+                      anchor=900, tick=901, cell=2323, source=3, owner=77):
+    fields = saved_fields(cell)
+    fields.update(anchor=anchor, tick=tick, source=source, owner=owner)
+    body = bytearray(HEADER.pack(magic, 0, MAP_SIZE, MAP_SIZE, tick, anchor, 1))
+    mask = bytearray((MAP_SIZE**2 + 7) // 8)
+    for active_cell, *_ in records:
+        mask[active_cell // 8] |= 1 << (active_cell % 8)
+    body.extend(mask)
+    body.extend(struct.pack("<i", len(records)))
+    if magic in (OXYGEN_COMPACT_MAGIC, STEAM_POINT_COMPACT_MAGIC):
+        for active_cell, heat, moisture, oxygen in records:
+            body.extend(COMPACT_OXYGEN_CELL.pack(active_cell, heat, moisture, oxygen))
+    else:
+        for active_cell, heat, moisture in records:
+            body.extend(COMPACT_INPUT.pack(active_cell, heat, moisture))
+    heat_rate, moisture_rate = struct.unpack("<ii", struct.pack("<ff", .03125, .015625))
+    body.extend(SOURCE.pack(source, owner, cell, 0, 0, heat_rate, moisture_rate, tick, tick, 0, len(key)))
+    body.extend(key)
+    return seal_interval(body, fields)
+
+
+def encode_v5_steam_point(records, steam, points, *, cell=2323, anchor=900, tick=901, source=3, owner=77):
+    fields = saved_fields(cell)
+    fields.update(anchor=anchor, tick=tick, source=source, owner=owner)
+    body = bytearray(HEADER.pack(STEAM_POINT_COMPACT_MAGIC, 0, MAP_SIZE, MAP_SIZE, tick, anchor, 1))
+    mask = bytearray((MAP_SIZE**2 + 7) // 8)
+    for active_cell, *_ in (*records, *steam, *points):
+        mask[active_cell // 8] |= 1 << (active_cell % 8)
+    body.extend(mask)
+    body.extend(struct.pack("<i", len(records)))
+    for row in records:
+        body.extend(COMPACT_OXYGEN_CELL.pack(*row))
+    body.extend(struct.pack("<i", len(steam)))
+    for row in steam:
+        body.extend(COMPACT_OXYGEN_CELL.pack(*row))
+    body.extend(struct.pack("<i", len(points)))
+    for row in points:
+        body.extend(COMPACT_POINT_CELL.pack(*row))
+    heat_rate, moisture_rate = struct.unpack("<ii", struct.pack("<ff", .03125, .015625))
+    body.extend(SOURCE.pack(source, owner, cell, 0, 0, heat_rate, moisture_rate, tick, tick, 0, len(SOURCE_KEY)))
+    body.extend(SOURCE_KEY.encode("utf-8"))
     return seal_interval(body, fields)
 
 
@@ -80,6 +128,86 @@ class PartialTests(unittest.TestCase):
         for change in (dict(last_applied=390), dict(key=b"b11-partial")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "binary continuous-source"):
                 decode_interval(*encode_interval(compact=True, **change))
+
+    def test_compact_payload_can_join_the_coast_first_grille_cell(self):
+        from audit_b10_coast_checkpoint import PARTIAL_CELL
+        text, fields = encode_interval(compact=True, cell=PARTIAL_CELL, last_applied=901,
+                                       anchor=900, tick=901)
+        self.assertEqual(decode_interval(text, fields, cell=PARTIAL_CELL)["lastAppliedTick"], 901)
+        self.assertEqual(fields["cell"], 2323)
+
+    def test_v5_oxygen_compact_counts_raw_nonzero_bits_and_hashes_dense_channel(self):
+        from audit_b10_partial import decode_interval
+        trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        one = struct.unpack("<I", struct.pack("<f", 1.0))[0]
+        negative_zero = 0x80000000
+        text, saved = encode_v5_compact([
+            (100, negative_zero, 0, one),
+            (200, 0, negative_zero, negative_zero),
+            (2323, trial_heat, trial_moisture, 0),
+        ])
+        report = decode_interval(text, saved, cell=2323, v5=True)
+        oxygen = bytearray(MAP_SIZE**2 * 4)
+        struct.pack_into("<I", oxygen, 4 * 100, one)
+        struct.pack_into("<I", oxygen, 4 * 200, negative_zero)
+        self.assertEqual(report["incoming"], dict(heatCells=2, moistureCells=2, oxygenCells=2,
+                                                  oxygenSha256=hashlib.sha256(oxygen).hexdigest().upper()))
+        self.assertEqual(report["payloadBytes"], len(base64.b64decode(text)))
+        with self.assertRaisesRegex(ValueError, "binary header"):
+            decode_interval(text, saved, cell=2323)
+
+    def test_v5_accepts_prior_aos2_extra_finite_inputs_but_v4_stays_one_cell_strict(self):
+        trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        text, saved = encode_v5_compact([(100, 0x80000000, 0), (2323, trial_heat, trial_moisture)],
+                                        magic=COMPACT_MAGIC)
+        report = decode_interval(text, saved, cell=2323, v5=True)
+        self.assertEqual(report["incoming"]["heatCells"], 2)
+        self.assertEqual(report["incoming"]["moistureCells"], 1)
+        with self.assertRaisesRegex(ValueError, "exactly one queued input"):
+            decode_interval(text, saved, cell=2323)
+
+    def test_v5_oxygen_compact_rejects_missing_oxygen_and_bad_trial_or_order(self):
+        trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        for records, reason in (
+            ([(2323, trial_heat, trial_moisture, 0)], "at least one nonzero oxygen"),
+            ([(2323, trial_heat ^ 1, trial_moisture, 1)], "exact queued input bits"),
+            ([(2323, trial_heat, trial_moisture, 1), (100, 0, 0, 1)], "sorted and unique"),
+            ([(100, 0, 0, 0x7f800000), (2323, trial_heat, trial_moisture, 1)], "finite nonzero bit triple"),
+        ):
+            with self.subTest(records=records), self.assertRaisesRegex(ValueError, reason):
+                text, saved = encode_v5_compact(records)
+                decode_interval(text, saved, cell=2323, v5=True)
+
+    def test_v5_steam_point_compact_reports_counts_and_accepts_zero_oxygen(self):
+        from audit_b10_partial import decode_interval
+        trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        fbits = lambda value: struct.unpack("<I", struct.pack("<f", value))[0]
+        text, saved = encode_v5_steam_point(
+            [(2323, trial_heat, trial_moisture, 0)],
+            [(20, fbits(.25), fbits(.5), fbits(1.0)), (40, fbits(.125), 0, 0)],
+            [(80, fbits(0.0)), (50, fbits(1.5))],
+        )
+        report = decode_interval(text, saved, cell=2323, v5=True)
+        self.assertEqual((report["steamCount"], report["pointCount"]), (2, 2))
+        self.assertEqual(report["incoming"]["oxygenCells"], 0)
+        self.assertEqual(report["incoming"]["oxygenSha256"], hashlib.sha256(bytes(MAP_SIZE**2 * 4)).hexdigest().upper())
+
+    def test_v5_steam_point_compact_rejects_bad_counts_channels_and_unique_points(self):
+        trial_heat, trial_moisture = struct.unpack("<II", struct.pack("<ff", .125, .03125))
+        fbits = lambda value: struct.unpack("<I", struct.pack("<f", value))[0]
+        records = [(2323, trial_heat, trial_moisture, 0)]
+        cases = (
+            ([], [], "requires a record"),
+            ([(20, 0, 0, 0)], [], "steam record must be active, finite and nonzero"),
+            ([(20, fbits(.1), fbits(-1), fbits(1))], [], "steam mix weight and heat relation"),
+            ([(20, fbits(.1), 0, fbits(1))], [], "steam mix weight and heat relation"),
+            ([(20, fbits(.1), fbits(1e-45), fbits(3.4028234e38))], [], "finite binary32"),
+            ([], [(80, fbits(1.0)), (80, fbits(0.0))], "point cells must be unique"),
+        )
+        for steam, points, reason in cases:
+            with self.subTest(steam=steam, points=points), self.assertRaisesRegex(ValueError, reason):
+                text, saved = encode_v5_steam_point(records, steam, points)
+                decode_interval(text, saved, cell=2323, v5=True)
 
     def test_compact_payload_rejects_malformed_body_even_when_resealed(self):
         text, fields = encode_interval(compact=True)

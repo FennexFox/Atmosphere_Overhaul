@@ -6,26 +6,45 @@ using System.Linq;
 using System.Security.Cryptography;
 using Verse;
 
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        internal float PausedOxygenResidual(int cell) => oxygenResidual?[cell] ?? 0f;
+    }
+}
+
 namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
         private const string IntervalTag = "aoDuctInterval", TrialKey = "b10-partial";
-        private const int TrialCell = 2346;
+        // Bind on the main thread before any worker can sample the partial input.
+        private int trialCell = -1;
         private const float Heat = .125f, Water = .03125f, HeatRate = .03125f, WaterRate = .015625f;
         private string intervalSaved;
         private bool partialCapture;
         private int trialSource, inputStage;
+        private string[] incomingReceipt;
+        private int residualCells;
+        private float[] savedOxygenQueue, expectedResidual;
+        private byte[] expectedPercent;
+        private KeyValuePair<int,float>[] pointInputs;
+        private float[] expectedWater, expectedHeat, expectedMist;
         private float heatBase, waterBase, heatDrained, waterDrained, heatApplied, waterApplied;
         private float heatAtWorker, waterAtWorker;
 
         private void PrepareIntervalTrial(bool restore)
         {
-            B07bNeed(Find.TickManager.Paused && terminalCheckpoint==this && !IndependentCheckpoint &&
+            bool branch = BranchGasCheckpoint;
+            B07bNeed(trialCell==-1 && (!IndependentCheckpoint || (branch && checkpointTick==901)),
+                "partial fixture or duplicate owner");
+            trialCell = branch ? 2323 : 2346;
+            B07bNeed(Find.TickManager.Paused && terminalCheckpoint==this &&
                 checkpointTick==CurrentGameTick && checkpointTick>1 && checkpointTick%6==1 &&
                 map.uniqueID==0 && AtmosphereOverhaulSettings.SimulationIntervalTicks==6 &&
-                ductNetwork.Grilles[0].Port==TrialCell &&
-                engine.ObstacleMask[TrialCell]>0 && !partialRestored && partialAnchor==-1 &&
+                ductNetwork.Grilles[0].Port==trialCell &&
+                engine.ObstacleMask[trialCell]>0 && !partialRestored && partialAnchor==-1 &&
                 (restore ? B07bRequest("B10_RESUME")=="1" && intervalSaved!=null
                     : partialCapture && partialCollected && partialPauseTick==checkpointTick &&
                       partialPauseLaunchTick==checkpointTick-1 && lastSynchronizedSimulationTick==partialPauseLaunchTick &&
@@ -33,7 +52,7 @@ namespace AtmosphereOverhaul.RimWorld
             partialAnchor=checkpointTick-1;
             var grille=ductGrilleComps[0].parent;
             B07bNeed(grille.Spawned && grille.Map==map && grille.thingIDNumber==ductNetwork.Grilles[0].Id &&
-                grille.Position.z*engine.Width+grille.Position.x==TrialCell, "interval source owner");
+                grille.Position.z*engine.Width+grille.Position.x==trialCell, "interval source owner");
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
@@ -41,37 +60,63 @@ namespace AtmosphereOverhaul.RimWorld
                     "partial input owner, tasks or sources");
                 if (incomingTemperatureDeltas==null) incomingTemperatureDeltas=new float[engine.Size];
                 if (incomingMoistureDeltas==null) incomingMoistureDeltas=new float[engine.Size];
-                B07bNeed(incomingTemperatureDeltas.Length==engine.Size && incomingMoistureDeltas.Length==engine.Size &&
-                    incomingTemperatureDeltas.All(x=>x==0) && incomingMoistureDeltas.All(x=>x==0),
-                    "unexpected accepted inputs");
+                // Inspect all pre-existing channels before registering the controlled source.
+                string refusal=PartialRefusal(checkpointTick,branch);
+                bool requireEmpty=restore || !branch;
+                if (refusal!=null || (requireEmpty ?
+                        incomingTemperatureDeltas.Any(x=>Bits(x)!=0) || incomingMoistureDeltas.Any(x=>Bits(x)!=0) ||
+                        (incomingOxygenDeltas!=null && incomingOxygenDeltas.Any(x=>Bits(x)!=0)) :
+                        Bits(incomingTemperatureDeltas[trialCell])!=0 || Bits(incomingMoistureDeltas[trialCell])!=0))
+                {
+                    string Describe(float[] values)
+                    {
+                        int first=Array.FindIndex(values,v=>v!=0);
+                        return first<0 ? "empty" : $"{values.Count(v=>v!=0)} first={first} value={values[first]:R}";
+                    }
+                    throw new InvalidOperationException($"Pre-existing inputs: heat={Describe(incomingTemperatureDeltas)} " +
+                        $"water={Describe(incomingMoistureDeltas)} refusal={refusal ?? "none"}");
+                }
                 if (!restore)
                 {
                     // Controlled inputs accepted after the last completed launch, before the save.
-                    trialSource=RegisterContinuousSource(grille,TrialKey,TrialCell,
+                    trialSource=RegisterContinuousSource(grille,TrialKey,trialCell,
                         new AtmosphereSourceRates { TemperaturePerTick=HeatRate, MoisturePerTick=WaterRate });
-                    EnqueueTemperatureExternalDelta(TrialCell,Heat);
-                    EnqueueMoistureExternalDelta(TrialCell,Water);
+                    EnqueueTemperatureExternalDelta(trialCell,Heat);
+                    EnqueueMoistureExternalDelta(trialCell,Water);
                 }
                 var source=continuousSources.Values.Single();
                 if (restore) trialSource=source.Id;
                 B07bNeed(source.Id>0 && source.Id==trialSource && source.Owner==grille &&
-                    source.SourceKey==TrialKey && source.CellIndex==TrialCell && source.LastAppliedTick==checkpointTick &&
+                    source.SourceKey==TrialKey && source.CellIndex==trialCell && source.LastAppliedTick==checkpointTick &&
                     source.PatchLastAppliedTick==checkpointTick && source.RatesPerTick.TemperaturePerTick==HeatRate &&
                     source.RatesPerTick.MoisturePerTick==WaterRate, "partial Scribe source");
                 if (restore)
                 {
                     B07bNeed(intervalSaved.Length<1100000, "interval size");
                     var bytes=Convert.FromBase64String(intervalSaved);
-                    B07bNeed(RestorePartialWindow(bytes,checkpointTick) && !RestorePartialWindow(bytes,checkpointTick),
+                    B07bNeed(RestorePartialWindow(bytes,checkpointTick,branch) && !RestorePartialWindow(bytes,checkpointTick,branch),
                         "interval restore rejected or applied twice");
                 }
                 else
                 {
-                    var bytes=CapturePartialWindow(checkpointTick,compact:true);
-                    B07bNeed(bytes!=null, "unsupported partial input");
+                    var bytes=CapturePartialWindow(checkpointTick,compact:true,allowAmbient:branch);
+                    if (bytes==null) throw new InvalidOperationException("Unsupported partial input: " + (PartialRefusal(checkpointTick,branch) ?? "compact capacity"));
                     intervalSaved=Convert.ToBase64String(bytes);
                 }
                 CheckIntervalSnapshot();
+                if (branch)
+                {
+                    // Read back the actual queues independently of their sparse representation.
+                    var oxygen=incomingOxygenDeltas ?? new float[engine.Size];
+                    B07bNeed(BitConverter.IsLittleEndian, "incoming byte order");
+                    int Count(float[] field) => field.Count(v=>Bits(v)!=0);
+                    residualCells=Enumerable.Range(0,engine.Size).Count(i=>engine.PausedOxygenResidual(i)!=0f);
+                    if (restore) savedOxygenQueue=(float[])oxygen.Clone();
+                    incomingReceipt=new[] { "schema=ao.b10.incoming.v1",
+                        "heatCells="+Count(incomingTemperatureDeltas), "moistureCells="+Count(incomingMoistureDeltas),
+                        "oxygenCells="+Count(oxygen), "oxygenSha256="+Convert.ToHexString(
+                            SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(oxygen.AsSpan()))) };
+                }
             }
         }
 
@@ -80,11 +125,60 @@ namespace AtmosphereOverhaul.RimWorld
             // Reproduce the original wire format even if a dense archive would
             // now qualify for compact writing. Always compare the complete bytes.
             var saved=Convert.FromBase64String(intervalSaved);
-            bool compact=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(saved)==CompactPartialMagic;
-            var bytes=CapturePartialWindow(checkpointTick,compact);
+            int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(saved);
+            bool compact=magic==CompactPartialMagic || magic==OxygenPartialMagic || magic==ReleasePartialMagic;
+            var bytes=CapturePartialWindow(checkpointTick,compact,BranchGasCheckpoint);
             B07bNeed(bytes!=null && Convert.ToBase64String(bytes)==intervalSaved &&
-                incomingTemperatureDeltas[TrialCell]==Heat && incomingMoistureDeltas[TrialCell]==Water,
+                incomingTemperatureDeltas[trialCell]==Heat && incomingMoistureDeltas[trialCell]==Water,
                 "partial window changed");
+        }
+
+        private void CheckPreparedPoints()
+        {
+            if (pointInputs==null) return;
+            B07bNeed(pointInputs.Length==preparedPointCells.Length && pointInputs.Length==preparedPointVolumes.Length,
+                "partial point count");
+            for (int k=0;k<pointInputs.Length;k++)
+                B07bNeed(pointInputs[k].Key==preparedPointCells[k] && Bits(pointInputs[k].Value)==Bits(preparedPointVolumes[k]),
+                    "partial point volumes or order");
+        }
+
+        // This witness runs only on the isolated first resumed preparation.
+        private void CheckAmbientDrain(int stage)
+        {
+            if (stage==1)
+            {
+                pointInputs=pendingPointVolumes.ToArray();
+                expectedWater=new float[engine.Size];
+                expectedHeat=new float[engine.Size];
+                expectedMist=new float[engine.Size];
+                expectedPercent=new byte[engine.Size];
+                expectedResidual=new float[engine.Size];
+            }
+            for (int i=0; i<engine.Size; i++)
+            {
+                float queued=incomingOxygenDeltas?[i] ?? 0f;
+                float residual=engine.PausedOxygenResidual(i);
+                byte percent=engine.Oxygen.Read[i];
+                if (stage==1)
+                {
+                    float mist=incomingMistDeltas?[i] ?? 0f;
+                    expectedMist[i]=mist==0f ? engine.Mist.Read[i] : Math.Max(0f,engine.Mist.Read[i]+mist);
+                    expectedWater[i]=pendingMoistureDeltas[i]+incomingMoistureDeltas[i];
+                    expectedHeat[i]=pendingTemperatureDeltas[i]+incomingTemperatureDeltas[i];
+                    B07bNeed(Bits(queued)==Bits(savedOxygenQueue[i]) && IsFinite(residual), "oxygen queue changed");
+                    if (queued==0f) { expectedPercent[i]=percent; expectedResidual[i]=residual; continue; }
+                    float value=Math.Clamp(percent+residual+queued,0f,100f);
+                    expectedPercent[i]=(byte)Math.Round(value,MidpointRounding.ToEven);
+                    expectedResidual[i]=value-expectedPercent[i];
+                }
+                else B07bNeed(queued==0f && percent==expectedPercent[i] && Bits(residual)==Bits(expectedResidual[i]) &&
+                    (incomingMistDeltas?[i] ?? 0f)==0f && (incomingMixWeight?[i] ?? 0f)==0f &&
+                    (incomingMixHeat?[i] ?? 0f)==0f && engine.Mist.Read[i]==expectedMist[i] &&
+                    incomingMoistureDeltas[i]==0f && incomingTemperatureDeltas[i]==0f &&
+                    pendingMoistureDeltas[i]==expectedWater[i] && pendingTemperatureDeltas[i]==expectedHeat[i],
+                    "ambient drain or residual changed");
+            }
         }
 
         // Record the real pending accumulators around the normal source methods.
@@ -93,18 +187,19 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(inputStage+1==stage && CurrentGameTick==partialAnchor+PartialInterval &&
                 resumeIdentity!=null && completedSteps==0 && !temporalPatchManager.Active,
                 "interval drain ordering");
+            if (savedOxygenQueue!=null && stage<=2) CheckAmbientDrain(stage);
             var src=continuousSources[trialSource];
-            float t=pendingTemperatureDeltas[TrialCell], m=pendingMoistureDeltas[TrialCell];
+            float t=pendingTemperatureDeltas[trialCell], m=pendingMoistureDeltas[trialCell];
             if (stage==1)
             {
-                B07bNeed(incomingTemperatureDeltas[TrialCell]==Heat && incomingMoistureDeltas[TrialCell]==Water &&
+                B07bNeed(incomingTemperatureDeltas[trialCell]==Heat && incomingMoistureDeltas[trialCell]==Water &&
                     src.LastAppliedTick==checkpointTick, "pending input or cursor changed");
                 heatBase=t; waterBase=m;
             }
             else if (stage==2)
             {
                 B07bNeed(t==heatBase+Heat && m==waterBase+Water &&
-                    incomingTemperatureDeltas[TrialCell]==0 && incomingMoistureDeltas[TrialCell]==0,
+                    incomingTemperatureDeltas[trialCell]==0 && incomingMoistureDeltas[trialCell]==0,
                     "one-shot merge");
                 heatDrained=t; waterDrained=m;
             }
@@ -124,7 +219,7 @@ namespace AtmosphereOverhaul.RimWorld
             string F(float x) => x.ToString("R",Inv);
             var rows=new List<string> {
                 "schema=ao.b10.partial.v1", "anchor="+partialAnchor, "tick="+checkpointTick,
-                "mapId="+map.uniqueID, "cell="+TrialCell, "source="+trialSource,
+                "mapId="+map.uniqueID, "cell="+trialCell, "source="+trialSource,
                 "owner="+ductNetwork.Grilles[0].Id, "sha256="+Convert.ToHexString(SHA256.HashData(bytes)),
                 "heat="+F(Heat), "moisture="+F(Water)
             };
@@ -140,6 +235,12 @@ namespace AtmosphereOverhaul.RimWorld
                     "drainedHeat="+F(heatDrained), "drainedMoisture="+F(waterDrained),
                     "appliedHeat="+F(heatApplied), "appliedMoisture="+F(waterApplied),
                     "workerHeat="+F(heatAtWorker), "workerMoisture="+F(waterAtWorker) });
+            }
+            if (incomingReceipt!=null)
+            {
+                PublishDeliveryReceipt(Path.Combine(root,"b10-oxygen.txt"), new[] {
+                    "residualCellsAtCut="+residualCells, "drainCheckedCells="+(partialRestored ? engine.Size : 0) });
+                PublishDeliveryReceipt(Path.Combine(root,"b10-incoming.txt"), incomingReceipt);
             }
             PublishDeliveryReceipt(Path.Combine(root,"b10-partial.txt"), rows.ToArray());
         }

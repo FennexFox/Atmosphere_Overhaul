@@ -83,6 +83,33 @@ internal static class IsolatedIntervalGateChecks
         Reject(() => gate.AfterCollection(11, null, null));
     }
 
+    internal static void TerminalPartialCollection()
+    {
+        // The map's partial collector runs after the first gameplay tick.
+        // Only the launch-tick probe uses TryBeginPausedCollection.
+        var gate = new IsolatedIntervalGate(10);
+        for (int cycle = 1; cycle < 150; cycle++)
+        {
+            int start = 6 * cycle;
+            gate.BeforeLaunch(start, null, null);
+            gate.Launched(Task.CompletedTask);
+            Check(!gate.ShouldVeto(start + 5, Task.CompletedTask, null, cycle), "prior deadline");
+            gate.AfterCollection(start + 6, null, null);
+        }
+        var local = new TaskCompletionSource<bool>();
+        gate.BeforeLaunch(900, null, null);
+        gate.Launched(local.Task);
+        Check(!gate.ShouldVeto(900, local.Task, null, 150), "first post-launch tick");
+        local.SetResult(true);
+        gate.AfterCollection(901, null, null, terminal:true);
+        Check(gate.Polls == 0 && gate.Held == 0 && gate.Rechecks == 0 && gate.HoldTicks == 0,
+            "no deadline attempt for a terminal partial collection");
+        Reject(() => gate.BeforeLaunch(906, null, null));
+        Reject(() => Launch(Task.CompletedTask,900).AfterCollection(901,null,Task.CompletedTask,true));
+        Reject(() => Launch(new TaskCompletionSource<bool>().Task,900).AfterCollection(901,null,null,true));
+        Reject(() => Launch(Task.CompletedTask,900).AfterCollection(906,null,null,true));
+    }
+
     internal static void EarlyCollection()
     {
         var local = new TaskCompletionSource<bool>();

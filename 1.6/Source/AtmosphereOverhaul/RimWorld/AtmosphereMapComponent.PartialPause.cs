@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // The isolated terminal R07 capture holds the tick at launch+1. Only
+        // The isolated terminal capture holds the tick at launch+1. Only
         // already launched work may be collected at this boundary.
         private static AtmosphereMapComponent partialPauseOwner;
         private RegressionRun partialPauseRun;
@@ -22,11 +22,23 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool PartialPauseRequest(RegressionRun run) =>
             run != null && regressionOwner == this && run.InteriorMic && run.DirectAffine &&
-            !run.MicTimingOnly && !run.FrameClock && !run.PauseProbe && run.Gate == null &&
-            run.Delivery == "R07Bridge" && b10Delivery != null && b10DeliveryMode == run.Delivery &&
-            autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
-            B07bRequest("B10_SAVE") == "Capture" && B07bRequest("B10_PARTIAL") == "1" &&
-            run.Window.MeasureTarget == 40 && run.Window.MeasuredCompleted == 39 && b07bSynced == 39;
+            !run.MicTimingOnly && !run.PauseProbe && b10Delivery != null && b10DeliveryMode == run.Delivery &&
+            partialCapture && B07bRequest("B10_SAVE") == "Capture" && B07bRequest("B10_PARTIAL") == "1" &&
+            run.Window.MeasuredCompleted == run.Window.MeasureTarget - 1 && b07bSynced == run.Window.MeasuredCompleted &&
+            (run.Coast
+                ? run.FrameClock && run.Gate != null && run.Gate.LaunchTick == 900 && run.Gate.Polls == 0 &&
+                  run.Window.MeasureTarget == 150 && run.Delivery == "CoastCheckpoint" && BranchGasCheckpoint &&
+                  run.MapOwner == "EndpointFan" && HeldCoastReplay && CoastDeliveryCapture && autoFixture.GeometryVersion == 5
+                : !run.FrameClock && run.Gate == null && run.Window.MeasureTarget == 40 &&
+                  run.Delivery == "R07Bridge" && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4);
+
+        // Only the terminal collection owns this exception to the cadence observer's speed check.
+        private bool PausedCoastSync(PlaybackClock cadence) =>
+            servicingPartialPause && partialCollected && partialPauseOwner == this && partialPauseRun == regressionRun &&
+            partialPauseRun?.Cadence == cadence && partialPauseRun.Coast && PartialPauseRequest(partialPauseRun) &&
+            Find.TickManager.Paused && Find.TickManager.TicksGame == partialPauseTick && partialPauseTick == 901 &&
+            lastSynchronizedSimulationTick == partialPauseLaunchTick && partialPauseLaunchTick == 900 &&
+            simulationTask == null && gasManager.B07bPendingTask == null && boundedDuctCycle == null;
 
         private void TryBeginPartialPause(int currentTick)
         {
@@ -45,7 +57,8 @@ namespace AtmosphereOverhaul.RimWorld
                     clock.TicksGame == currentTick && ordinaryCycleFailure == null && OrdinaryScheduler &&
                     patchSimulationTask == null && boundedDuctCycle != null && ductNetwork != null &&
                     lastSimulationLaunchTick == b07bLaunchTick && lastSynchronizedSimulationTick >= 0 &&
-                    lastSynchronizedSimulationTick < lastSimulationLaunchTick,
+                    lastSynchronizedSimulationTick < lastSimulationLaunchTick &&
+                    (!run.Coast || (currentTick == 901 && lastSynchronizedSimulationTick == 894)),
                     "partial pause entry");
                 partialPauseRun = run;
                 partialPauseLocal = local;
@@ -67,6 +80,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void RequirePartialPauseBoundary(RegressionRun run, bool collected)
         {
             var clock = Find.TickManager;
+            if (run?.Coast == true) CheckIntervalOwner(clock,run,paused:true);
             B07bNeed(partialPauseOwner == this && partialPauseRun == run && regressionRun == run &&
                 PartialPauseRequest(run) && ordinaryCycleFailure == null && !partialCollected &&
                 B10OrdinaryFaultOwned && b10OrdinaryFault == "None" && OrdinaryScheduler && !b07bPaced &&
@@ -104,13 +118,15 @@ namespace AtmosphereOverhaul.RimWorld
                 RequireOrdinaryWorkersHealthy();
                 B07bCheckPacingSettings();
                 B07bNeed(RegressionConditions(run) && completedSteps == run.ObservedSteps &&
-                    b10OrdinaryNominalCollections == 39 && lastSynchronizedSimulationTick == partialPausePreviousLaunchTick &&
+                    b10OrdinaryNominalCollections == run.Window.MeasuredCompleted && lastSynchronizedSimulationTick == partialPausePreviousLaunchTick &&
                     !masksDirty && !ductTopologyDirty && ductNetwork == partialPauseGraph && fixtureFanNetwork == partialPauseGraph &&
                     gasManager.Ducts == partialPauseGraph && boundedDuctCycle == partialPauseCycle &&
                     !partialPauseGraph.Prepared && partialPauseGraph.Recorded && partialPauseGraph.PendingGas.Count == 1 &&
                     !fixtureDoorOpen && !fixtureVentOpen && fixtureGrilleOpen && fixtureDuctConnected &&
-                    fixtureFanCommand == 100 && ductFanComps.Length == 1 && ductFanComps[0].EffectiveSpeed == 1f &&
-                    partialPauseGraph.FanSpeed[0] == 1f && PartialPauseMoversAbsent(),
+                    ductFanComps.Length == 1 && fixtureFanCommand == (run.Coast ? 0 : 100) &&
+                    ductFanComps[0].EffectiveSpeed == (run.Coast ? 0f : 1f) &&
+                    partialPauseGraph.FanSpeed[0] == (run.Coast ? 0f : 1f) &&
+                    (!run.Coast || (BoundedReceiversIntact() && StoppedFanCommandsIntact())) && PartialPauseMoversAbsent(),
                     "partial pause graph, edit or drain changed");
                 ValidateFixtureTopology();
                 if (partialPauseGas != null)
@@ -120,14 +136,14 @@ namespace AtmosphereOverhaul.RimWorld
                 CompleteFinishedSimulation();
                 RequirePartialPauseBoundary(run, true);
                 B07bNeed(regressionLastCycleSucceeded && completedSteps == run.ObservedSteps + 1 &&
-                    b10OrdinaryNominalCollections == 40 && lastSynchronizedSimulationTick == partialPauseLaunchTick &&
+                    b10OrdinaryNominalCollections == run.Window.MeasureTarget && lastSynchronizedSimulationTick == partialPauseLaunchTick &&
                     lastCompletedSimulationElapsedGameTicks == partialPauseLaunchTick - partialPausePreviousLaunchTick &&
                     !masksDirty && !ductTopologyDirty && ductNetwork == partialPauseGraph &&
                     gasManager.Ducts == partialPauseGraph && boundedDuctCycle == null && !gasManager.HasPendingDuctGas &&
                     PartialPauseMoversAbsent(),
                     "partial pause local collection did not complete once");
                 partialCollected = true;
-                B07bNeed(RegressionAfterSynchronization() && run.Window.MeasuredCompleted == 40 &&
+                B07bNeed(RegressionAfterSynchronization() && run.Window.MeasuredCompleted == run.Window.MeasureTarget &&
                     regressionRun == null && ordinaryCycleFailure == null && terminalCheckpoint == this &&
                     checkpointPending && checkpointTick == partialPauseTick,
                     "partial pause did not reach the terminal checkpoint");

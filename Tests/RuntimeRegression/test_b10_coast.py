@@ -137,6 +137,13 @@ class CoastTests(unittest.TestCase):
         scope = dict(map_owner=True, interval_gate=True, battery=False, delivery=False, delivery_checkpoint=True)
         coast.validate_delivery_request(root, launch, run, **scope)
         validate_interval_request(launch, run, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+        partial_launch = dict(launch, b10PartialDelivery=True)
+        coast.validate_delivery_request(root, partial_launch, run, **scope, partial_delivery=True)
+        validate_interval_request(partial_launch, run, map_owner=True, interval_gate=True,
+                                  delivery_checkpoint=True, partial_delivery=True)
+        with self.assertRaisesRegex(ValueError, "exact launcher/run Capture"):
+            coast.validate_delivery_request(root, partial_launch, dict(run, b10PartialDelivery=True),
+                                            **scope, partial_delivery=True)
         work = [{"mapOwner": "EndpointFan"} for _ in range(CYCLES)]
         self.assertEqual(check_owner(launch, run, work, True, delivery_checkpoint=True), "EndpointFan")
         for candidate in ({"b10Save": "Restore"}, {"b10Save": None}, {"b10Delivery": "CoastBridge"},
@@ -152,8 +159,10 @@ class CoastTests(unittest.TestCase):
             with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, problem):
                 coast.validate_delivery_request(root, launch, run, **(scope | candidate))
 
-        for candidate in ({"b10Resume": "Delivery"}, {"b10PartialDelivery": True}, {"b10MapOwner": "FullFan"}):
-            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, "held CoastCheckpoint"):
+        for candidate, problem in (({"b10Resume": "Delivery"}, "held CoastCheckpoint"),
+                                   ({"b10PartialDelivery": True}, "exact launcher/run Capture"),
+                                   ({"b10MapOwner": "FullFan"}, "held CoastCheckpoint")):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, problem):
                 coast.validate_request(root, launch, run | candidate, {}, map_owner=True, interval_gate=True,
                                        delivery_checkpoint=True)
         work[0]["mapOwner"] = "FullFan"

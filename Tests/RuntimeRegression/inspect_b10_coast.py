@@ -194,7 +194,8 @@ def battery_fan_observations(fans, queue_dts, clocks, battery):
     return history
 
 
-def validate_interval_request(launch, run, *, map_owner, interval_gate, delivery_checkpoint=False):
+def validate_interval_request(launch, run, *, map_owner, interval_gate, delivery_checkpoint=False,
+                              partial_delivery=False):
     need(not interval_gate or map_owner, "held coast requires explicit EndpointFan map ownership")
     problem = ("held CoastCheckpoint requires EndpointFan capture without resume or partial delivery"
                if delivery_checkpoint else "held coast requires EndpointFan and excludes checkpoint requests")
@@ -203,7 +204,9 @@ def validate_interval_request(launch, run, *, map_owner, interval_gate, delivery
         if interval_gate:
             need(receipt.get("b10MapOwner") == "EndpointFan"
                  and (receipt.get("b10Save") == "Capture" if delivery_checkpoint else "b10Save" not in receipt)
-                 and not any(key in receipt for key in ("b10Resume", "b10PartialDelivery")),
+                 and "b10Resume" not in receipt
+                 and (receipt.get("b10PartialDelivery") is True if partial_delivery and receipt is launch
+                      else "b10PartialDelivery" not in receipt),
                  problem)
     if interval_gate:
         frame_clock.validate_speed_request(launch, run, "Normal")
@@ -218,7 +221,7 @@ def validate_battery_request(launch, run, *, map_owner, interval_gate, battery):
 
 
 def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, battery, delivery,
-                              delivery_checkpoint=False):
+                              delivery_checkpoint=False, partial_delivery=False):
     need(not (delivery and delivery_checkpoint), "--delivery and --delivery-checkpoint are mutually exclusive")
     need(not delivery or (map_owner and interval_gate and not battery),
          "CoastBridge requires --map-owner and --interval-gate without --battery")
@@ -226,6 +229,8 @@ def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, ba
         need(map_owner and interval_gate and not battery,
              "CoastCheckpoint requires --map-owner and --interval-gate without --battery")
         need(all(receipt.get("b10Delivery") == "CoastCheckpoint" and receipt.get("b10Save") == "Capture"
+                 and (receipt.get("b10PartialDelivery") is True if partial_delivery and receipt is launch
+                      else "b10PartialDelivery" not in receipt)
                  for receipt in (launch, run)), "CoastCheckpoint requires exact launcher/run Capture and delivery markers")
         need(not (root / "b10-reloaded.txt").exists(), "CoastCheckpoint excludes restore artifacts")
     elif delivery:
@@ -241,11 +246,12 @@ def validate_delivery_request(root, launch, run, *, map_owner, interval_gate, ba
 
 
 def validate_request(root, launch, run, trace, *, map_owner=False, interval_gate=False, battery=False,
-                     delivery=False, delivery_checkpoint=False):
+                     delivery=False, delivery_checkpoint=False, partial_delivery=False):
     validate_delivery_request(root, launch, run, map_owner=map_owner, interval_gate=interval_gate,
-                              battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint)
+                              battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint,
+                              partial_delivery=partial_delivery)
     validate_interval_request(launch, run, map_owner=map_owner, interval_gate=interval_gate,
-                              delivery_checkpoint=delivery_checkpoint)
+                              delivery_checkpoint=delivery_checkpoint, partial_delivery=partial_delivery)
     validate_battery_request(launch, run, map_owner=map_owner, interval_gate=interval_gate, battery=battery)
     expect(launch, dict(schema="ao.regression-launch.v1", operation="run", fixture=NAME, scenario="Default",
                         solver="RhsOnly", profile="Off", gameVersion="1.7.5028 rev893", geometryVersion=5,
@@ -399,11 +405,15 @@ def coast_clocks(result, run, work, *, interval_gate, owner):
     return cycles, due, frames, gate_report
 
 
-def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delivery=False, delivery_checkpoint=False):
+def inspect(root, *, map_owner=False, interval_gate=False, battery=False, delivery=False, delivery_checkpoint=False,
+            partial_delivery=False):
     result = root / "result"
     launch, run, trace = obj(root / "launcher.json"), obj(result / "run.json"), obj(result / "evidence.json")
-    fixture = validate_request(root, launch, run, trace, map_owner=map_owner, interval_gate=interval_gate,
-                               battery=battery, delivery=delivery, delivery_checkpoint=delivery_checkpoint)
+    request_options = dict(map_owner=map_owner, interval_gate=interval_gate, battery=battery, delivery=delivery,
+                           delivery_checkpoint=delivery_checkpoint)
+    if partial_delivery:
+        request_options["partial_delivery"] = True
+    fixture = validate_request(root, launch, run, trace, **request_options)
     drain = key_values(result / "b10-ordinary-nominal.txt")
     need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(CYCLES), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")

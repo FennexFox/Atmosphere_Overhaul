@@ -529,7 +529,8 @@ def check_replaced_grille(path, release, cycle, ports):
     return row
 
 
-def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_checkpoint=False):
+def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_checkpoint=False,
+          partial_delivery=False):
     result = root/"result"
     need(not delivery_checkpoint or coast, "--delivery-checkpoint requires --coast")
     need(not (coast and (split or inflight_grille)), "CoastBridge requires a dedicated --coast audit")
@@ -560,7 +561,10 @@ def audit(root, *, split=False, inflight_grille=False, coast=False, delivery_che
         from inspect_b10_coast import inspect as inspect_coast
 
         if delivery_checkpoint:
-            coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery_checkpoint=True)
+            options = dict(map_owner=True, interval_gate=True, delivery_checkpoint=True)
+            if partial_delivery:
+                options["partial_delivery"] = True
+            coast_report = inspect_coast(root, **options)
         else:
             coast_report = inspect_coast(root, map_owner=True, interval_gate=True, delivery=True)
     elif split:

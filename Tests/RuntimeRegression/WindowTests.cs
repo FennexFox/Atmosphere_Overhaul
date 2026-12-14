@@ -442,7 +442,8 @@ internal static class WindowTests
             AffineCycleFenceTests.CycleFenceNominal, AffineCycleFenceTests.CycleFencePreflight, AffineCycleFenceTests.CycleFenceFailures, AffineCycleFenceTests.SchedulerHandleAndFailureBoundary,
             IsolatedIntervalGateChecks.DeadlineAndDownstreamRechecks, IsolatedIntervalGateChecks.EarlyCollection,
             IsolatedIntervalGateChecks.WorkerFailures, IsolatedIntervalGateChecks.OwnershipAndIntervals,
-            IsolatedIntervalGateChecks.TimeoutAndClock, IsolatedIntervalGateChecks.PausedCollection };
+            IsolatedIntervalGateChecks.TimeoutAndClock, IsolatedIntervalGateChecks.PausedCollection,
+            IsolatedIntervalGateChecks.TerminalPartialCollection };
         foreach (var test in cases) { test(); Console.WriteLine("PASS " + test.Method.Name); }
         Console.WriteLine(cases.Length + "/" + cases.Length + " regression window groups passed");
         return 0;

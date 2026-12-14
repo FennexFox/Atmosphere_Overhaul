@@ -3248,8 +3248,9 @@ namespace AtmosphereOverhaul.RimWorld
                             if (partialRestored)
                             {
                                 B07bNeed(inputStage==3, "partial worker order");
-                                heatAtWorker=pendingTemperatureDeltas[TrialCell];
-                                waterAtWorker=pendingMoistureDeltas[TrialCell];
+                                CheckPreparedPoints();
+                                heatAtWorker=pendingTemperatureDeltas[trialCell];
+                                waterAtWorker=pendingMoistureDeltas[trialCell];
                                 inputStage=4;
                             }
 #endif

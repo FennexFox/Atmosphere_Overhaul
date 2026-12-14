@@ -9,6 +9,7 @@ using AtmosphereOverhaul.Simulation;
 partial class Cases
 {
     int nextContinuousSourceId = 1;
+    readonly Dictionary<int,float> pendingPointVolumes = new Dictionary<int,float>();
     readonly int partialMapId;
     Cases(int mapId = 7, int width = 2, int height = 1)
     {
@@ -72,7 +73,101 @@ partial class Cases
         CheckPartialWindows(compact: false);
         CheckPartialWindows(compact: true);
         CheckCompactPartialMap();
+        CheckPartialOxygen();
+        CheckPartialRelease();
         CheckStoppedBranchWindow();
+    }
+
+    static void CheckPartialRelease()
+    {
+        const int tick=901, size=64;
+        Find.TickManager.TicksGame=tick;
+        Find.TickManager.Paused=true;
+        Cases Start() => new Cases(0,size,1) { committedTick=900, incomingTemperatureDeltas=new float[size],
+            incomingMoistureDeltas=new float[size] };
+        var c=Start();
+        var target=Start();
+        c.incomingMoistureDeltas[4]=64.75417f;
+        c.incomingMistDeltas=new float[size];
+        c.incomingMixWeight=new float[size];
+        c.incomingMixHeat=new float[size];
+        c.incomingMistDeltas[4]=.6457827f;
+        c.incomingMixWeight[4]=.003750001f;
+        c.incomingMixHeat[4]=.37500012f;
+        c.pendingPointVolumes.Add(5,.002f);
+        c.pendingPointVolumes.Add(4,.003750001f);
+        var bytes=c.CapturePartialWindow(tick,true,true);
+        Check(bytes!=null && BitConverter.ToInt32(bytes)==ReleasePartialMagic &&
+            !c.AdditiveInputsReady(900,tick) && c.CapturePartialWindow(tick,true)==null &&
+            !target.RestorePartialWindow(bytes,tick));
+        target.pendingPointVolumes.Add(3,.01f);
+        Check(!target.RestorePartialWindow(bytes,tick,true) && target.pendingPointVolumes[3]==.01f);
+        target.pendingPointVolumes.Clear();
+        int first=7*sizeof(int)+c.PartialMaskByteCount+4+OxygenCellBytes+4;
+        void Reject(int offset,int value)
+        {
+            var body=bytes.Take(bytes.Length-DigestBytes).ToArray();
+            BitConverter.GetBytes(value).CopyTo(body,first+offset);
+            Check(!target.RestorePartialWindow(SealPayload(body),tick,true) && !target.partialRestored &&
+                target.pendingPointVolumes.Count==0 && target.incomingMixHeat==null &&
+                target.incomingMoistureDeltas[4]==0f);
+        }
+        Reject(4,Bits(float.NaN));
+        Reject(8,0);
+        Reject(8,Bits(-1f));
+        Reject(8,Bits(float.Epsilon));
+        Reject(12,Bits(float.PositiveInfinity));
+        Reject(16,size+1);
+        Reject(28,5);
+        Reject(32,Bits(float.NaN));
+        Check(target.RestorePartialWindow(bytes,tick,true) && !target.RestorePartialWindow(bytes,tick,true) &&
+            target.pendingPointVolumes.SequenceEqual(c.pendingPointVolumes) &&
+            target.CapturePartialWindow(tick,true,true).SequenceEqual(bytes));
+        c.incomingMixHeat=null;
+        Check(c.CapturePartialWindow(tick,true,true)==null);
+        Console.WriteLine("PASS coupled moisture, mist, heat mix and ordered point volumes, staged refusals and no replay");
+    }
+
+    static void CheckPartialOxygen()
+    {
+        const int tick=7;
+        var original=WindowStart();
+        var target=WindowStart();
+        Find.TickManager.TicksGame=tick;
+        Find.TickManager.Paused=true;
+        original.incomingTemperatureDeltas[0]=.125f;
+        original.incomingMoistureDeltas[0]=.03125f;
+        original.incomingOxygenDeltas=new[] { -0f, -2.5740482E-07f, 0f, 0f };
+        Check(!original.AdditiveInputsReady(6,tick) && original.CapturePartialWindow(tick,true)==null &&
+            original.CapturePartialWindow(tick,false,true)==null);
+        var bytes=original.CapturePartialWindow(tick,true,true);
+        Check(bytes!=null && BitConverter.ToInt32(bytes)==OxygenPartialMagic);
+        Check(!target.RestorePartialWindow(bytes,tick));
+        target.incomingOxygenDeltas=new[] { 1f,0f,0f,0f };
+        Check(!target.RestorePartialWindow(bytes,tick,true) && target.incomingOxygenDeltas[0]==1f);
+        target.incomingOxygenDeltas=null;
+        int first=7*sizeof(int)+original.PartialMaskByteCount+sizeof(int);
+        void Refuse(params (int offset,int bits)[] edits)
+        {
+            var body=bytes.Take(bytes.Length-DigestBytes).ToArray();
+            foreach(var edit in edits) BitConverter.GetBytes(edit.bits).CopyTo(body,first+edit.offset);
+            Check(!target.RestorePartialWindow(SealPayload(body),tick,true) && !target.partialRestored &&
+                target.incomingOxygenDeltas==null && target.incomingTemperatureDeltas[0]==0);
+        }
+        Refuse((12,Bits(float.NaN)));
+        Refuse((16,2));
+        Refuse((16,0));
+        Refuse((28,0));
+        Refuse((12,0),(20,Bits(1f)),(28,0));
+        original.incomingOxygenDeltas[2]=.1f;
+        Check(original.CapturePartialWindow(tick,true,true)==null);
+        original.incomingOxygenDeltas[2]=0;
+        original.incomingOxygenDeltas[3]=.2f;
+        Check(original.CapturePartialWindow(tick,true,true)==null); // exceeds the dense budget
+        original.incomingOxygenDeltas[3]=0;
+        Check(target.RestorePartialWindow(bytes,tick,true) && !target.RestorePartialWindow(bytes,tick,true) &&
+            target.incomingOxygenDeltas.Select(Bits).SequenceEqual(original.incomingOxygenDeltas.Select(Bits)) &&
+            target.CapturePartialWindow(tick,true,true).SequenceEqual(bytes));
     }
 
     static void CheckPartialWindows(bool compact)
@@ -310,6 +405,8 @@ partial class Cases
             target.incomingExplosionVelocityX = target.incomingExplosionVelocityZ =
             target.incomingExplosionPressureResidue = target.incomingMixWeight = target.incomingMixHeat = blocked;
         blocked[1] = 1;
+        string reason=target.PartialRefusal(tick);
+        Check(reason.Contains("windZ count=1 first=1") && reason.Contains("mixHeat count=1 first=1"));
         Check(target.CapturePartialWindow(tick) == null && !target.RestorePartialWindow(valid, tick) && blocked[1] == 1);
         blocked[1] = 0;
         Check(target.TryPair(0, .125f, .25f));

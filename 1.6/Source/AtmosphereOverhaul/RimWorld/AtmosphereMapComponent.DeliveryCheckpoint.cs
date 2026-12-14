@@ -165,6 +165,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             lock (engineLock)
             {
+                B07bNeed(!partialCapture || (servicingPartialPause && partialPauseOwner == this &&
+                    partialCollected && partialPauseTick == CurrentGameTick), "missed partial pause boundary");
                 EnterTerminalCheckpoint();
                 CheckDeliveryOwner();
                 B07bNeed(checkpointLoaded == null && checkpointHistory == null && boundedDeliveryLedger == null && regressionOwner == this
@@ -340,7 +342,7 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed(expected == actual, "checkpoint map or tick");
             File.WriteAllText(Path.Combine(root, "autoload-identity-confirmed.txt"), actual, Encoding.UTF8);
             B07bNeed(B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
-                (intervalSaved==null || (!IndependentCheckpoint && B07bRequest("B10_RESUME")=="1")),
+                (intervalSaved==null || ((!IndependentCheckpoint || BranchGasCheckpoint) && B07bRequest("B10_RESUME")=="1")),
                 "partial selection mismatch");
             var restored = DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointLoaded);
             checkpointPayload = restored.Capture();

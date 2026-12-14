@@ -129,6 +129,7 @@ $coastMapInterval = $B10BoundedCoast -and $B10MapOwner -and $B10MicIntervalGate 
 $coastDeliveryCheckpoint = $coastDeliveryRestore -or ($coastMapInterval -and $B10SaveCoast)
 $coastAuditArgs = @()
 if ($coastDeliveryCheckpoint) { $coastAuditArgs += '--delivery-checkpoint' }
+if ($coastDeliveryCheckpoint -and $B10PartialDelivery) { $coastAuditArgs += '--partial-delivery' }
 $stoppedFanMapInterval = $B10BoundedVent -and $B10MicTimingOnly -and $B10FrameClock -and $B10ElapsedVent -and
     $B10MapOwner -and $B10MicIntervalGate -and -not ($saveCheckpoint -or $restoreCheckpoint)
 $deliverySave = if ($saveCheckpoint) { 'Capture' } elseif ($restoreCheckpoint) { 'Restore' } else { '' }
@@ -138,10 +139,15 @@ if (Test-Path Env:AO_REGRESSION_B10_PARTIAL) { throw 'Inherited partial delivery
 if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
     throw 'B10ResumeDelivery requires B10RestoreDelivery.'
 }
-if ($B10PartialDelivery -and ($B10SaveCoast -or $B10RestoreCoast -or $B10MapOwner -or
-    -not (($B10SaveDelivery -and -not $B10RestoreDelivery) -or
-          ($B10RestoreDelivery -and $B10ResumeDelivery -and -not $B10SaveDelivery)))) {
-    throw 'B10PartialDelivery requires an isolated delivery capture or a resumed delivery restore.'
+if ($B10PartialDelivery) {
+    $partialDeliveryCapture = $B10SaveDelivery -and -not $B10RestoreDelivery -and -not $B10SaveCoast -and -not $B10RestoreCoast -and -not $B10MapOwner
+    $partialDeliveryResume = $B10RestoreDelivery -and $B10ResumeDelivery -and -not $B10SaveDelivery -and -not $B10SaveCoast -and -not $B10RestoreCoast -and -not $B10MapOwner
+    $partialCoastCapture = $B10SaveCoast -and $B10BoundedCoast -and $B10MapOwner -and $B10MicIntervalGate -and $B10Delivery -and
+        -not ($B10SaveDelivery -or $B10RestoreDelivery -or $B10RestoreCoast -or $B10ResumeDelivery)
+    $partialCoastResume = $B10RestoreCoast -and $B10Delivery -and -not ($B10SaveCoast -or $B10SaveDelivery -or $B10RestoreDelivery -or $B10ResumeDelivery -or $B10MapOwner)
+    if (-not ($partialDeliveryCapture -or $partialDeliveryResume -or $partialCoastCapture -or $partialCoastResume)) {
+        throw 'B10PartialDelivery requires an isolated R07 capture/resume or the held BIndependent CoastCheckpoint capture/resume.'
+    }
 }
 if ($B10SaveCoast -and -not $B10BoundedCoast) { throw 'B10SaveCoast requires B10BoundedCoast.' }
 if ($coastMapInterval -or $stoppedFanMapInterval -or $coastDeliveryRestore) {
@@ -152,6 +158,7 @@ if ($coastMapInterval -or $stoppedFanMapInterval -or $coastDeliveryRestore) {
 if ($B10RestoreCoast) {
     $coastRestoreKeys = @('B10RestoreCoast','CheckpointRun','Fixture','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($coastDeliveryRestore) { $coastRestoreKeys += 'B10Delivery' }
+    if ($B10PartialDelivery) { $coastRestoreKeys += 'B10PartialDelivery' }
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $coastRestoreKeys }).Count -or
         ($coastDeliveryRestore -and $Fixture -cne 'BIndependent') -or
         ($PSBoundParameters.ContainsKey('Fixture') -and $Fixture -cne 'BIndependent')) {
@@ -176,6 +183,7 @@ if ($B10BoundedCoast) {
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($coastMapInterval) { $coastKeys += @('B10MicIntervalGate','B10Delivery') }
+    if ($partialCoastCapture) { $coastKeys += 'B10PartialDelivery' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $coastKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'BIndependent' -or $Solver -cne 'RhsOnly' -or
         $Scenario -cne 'Default' -or $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 150 -or $Repeat -ne 1 -or
@@ -639,6 +647,11 @@ function Read-CoastCapture([string]$Path, [switch]$DeliveryCheckpoint) {
     } elseif ($null -ne $captureLaunch.PSObject.Properties['b10Delivery'] -or $null -ne $captureRun.PSObject.Properties['b10Delivery']) {
         throw 'Unexpected Coast delivery checkpoint identity.'
     }
+    $partialMarker = $captureLaunch.PSObject.Properties['b10PartialDelivery']
+    if (($null -ne $partialMarker) -ne [bool]$B10PartialDelivery -or
+        ($null -ne $partialMarker -and ($partialMarker.Value -isnot [bool] -or -not $partialMarker.Value))) {
+        throw 'Coast capture partial delivery selection mismatch.'
+    }
     if ((Test-Path -LiteralPath (Join-Path $capture 'result\b10-delivery-release.csv')) -or
         $captureRun.schema -cne 'ao.regression-window.v1' -or $captureRun.status -cne 'completed' -or
         $captureRun.reason -cne 'target_reached' -or $captureRun.b10Save -cne 'Capture' -or
@@ -669,6 +682,10 @@ function Read-CoastCapture([string]$Path, [switch]$DeliveryCheckpoint) {
     $null = Get-DeliveryPath (Join-Path $capture 'b10-history.txt')
     $save = Get-DeliveryPath (Join-Path $capture 'Saves\ao-b10-checkpoint.rws')
     if ((Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $receipt.sha256) { throw 'Coast capture checkpoint SHA-256 mismatch.' }
+    if ($B10PartialDelivery) {
+        Assert-PartialDeliverySave $save
+        Assert-PartialDeliveryReceipt $capture
+    }
     return @{Root=$capture; Save=$save; Receipt=$receipt}
 }
 
@@ -1240,6 +1257,7 @@ try {
                 throw 'Unexpected replay or payment during Coast restore; client left open.'
             }
             Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result -Coast -CoastDelivery:$coastDeliveryCheckpoint)
+            if ($B10PartialDelivery) { Assert-PartialDeliveryReceipt $root }
             & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $capture.Root $root @coastAuditArgs
             if ($LASTEXITCODE -ne 0) { throw 'Coast resume audit failed; client left open.' }
             Write-Host "Coast checkpoint restored and resumed: $root"
