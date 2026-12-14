@@ -31,6 +31,10 @@ namespace AtmosphereOverhaul.RimWorld
             private static bool Prefix(string __0)
             {
                 var owner = terminalCheckpoint;
+#if AO_B10_RECOVERY
+                if (owner?.pendingStockWrite == true)
+                    return __0 == CheckpointName && stockSave != null && owner.pendingCapture && !owner.checkpointWriting;
+#endif
                 if (owner?.checkpointAttempt == null || owner.checkpointWriting || __0 != CheckpointName) return false;
                 owner.checkpointWriting = true;
                 return true;
@@ -152,11 +156,22 @@ namespace AtmosphereOverhaul.RimWorld
             if (Scribe.mode == LoadSaveMode.LoadingVars && RegressionAutoload.LoadingVerifiedReplay
                 && (B07bRequest("B10_SAVE") == "Restore" || B07bRequest("B10_SAVE") == "Capture"))
             {
+#if AO_B10_RECOVERY
+                if (PendingTrial && B07bRequest("B10_SAVE") == "Restore")
+                {
+                    ReadRecoverySave();
+                    pendingRead = (checkpointLoaded, checkpointHistory);
+                    return;
+                }
+#endif
                 Scribe_Values.Look(ref checkpointLoaded, CheckpointTag);
                 Scribe_Values.Look(ref checkpointHistory, HistoryTag);
                 Scribe_Values.Look(ref intervalSaved, IntervalTag);
                 checkpointRead++;
             }
+#if AO_B10_RECOVERY
+            else if (Scribe.mode == LoadSaveMode.LoadingVars) ReadRecoverySave();
+#endif
             if (Scribe.mode == LoadSaveMode.Saving && checkpointWriting)
             {
                 var attempt = checkpointAttempt;
@@ -327,9 +342,6 @@ namespace AtmosphereOverhaul.RimWorld
                 string stage = Path.GetFullPath(Path.Combine(root, "checkpoint-" + Guid.NewGuid().ToString("N") + ".tmp"));
                 string hash = null;
                 bool moved = false;
-                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
-                    checkpointHistory, CaptureInterval ? intervalSaved : null));
-                attempt.BindGrid(map.uniqueID, this, checkpointWords);
                 void Validate()
                 {
                     string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -364,12 +376,41 @@ namespace AtmosphereOverhaul.RimWorld
                             "published checkpoint changed");
                     PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
                     if (partialCapture) PublishIntervalReceipt(root);
-#if AO_B10_RECOVERY
-                    if (pendingCapture) PublishPendingCapture(root);
-#endif
+
                 }
+#if AO_B10_RECOVERY
+                if (pendingCapture)
+                {
+                    // Exercise the actual synchronous game writer. Only the
+                    // fixture's scheduling and success receipt remain here.
+                    Validate();
+                    Enqueue(() =>
+                    {
+                        Validate();
+                        pendingStockWrite = true;
+                        try { GameDataSaveLoader.SaveGame(CheckpointName); }
+                        finally { pendingStockWrite = false; }
+                        moved = File.Exists(path);
+                        B07bNeed(moved && stockSave == null, "missing stock publication");
+                        Validate();
+                        using (var input = File.OpenRead(path))
+                        {
+                            BoundedSaveAttempt.VerifyStaged(input, (map.uniqueID, checkpointPayload, checkpointHistory, intervalSaved));
+                            input.Position = 0;
+                            hash = Convert.ToHexString(SHA256.HashData(input));
+                        }
+                        PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
+                        PublishPendingCapture(root);
+                        PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
+                    });
+                    return;
+                }
+#endif
                 // The only caller effect in this disposable client is the
                 // success receipt. Never schedule a level change or shutdown.
+                var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
+                    checkpointHistory, CaptureInterval ? intervalSaved : null));
+                attempt.BindGrid(map.uniqueID, this, checkpointWords);
                 attempt.Queue(Enqueue, Validate, () => hash = WriteDeliveryStage(stage, attempt), Publish,
                     () => PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash)));
             }
@@ -409,8 +450,8 @@ namespace AtmosphereOverhaul.RimWorld
                         B07bRequest("B10_DELIVERY") == "" && checkpointLoaded == EmptyIndependentLedger))
                     : B07bRequest("FIXTURE") == "B")
                 && B07bRequest("MEASURE") == "0" && B07bRequest("SAVE_BASE") == "0" && Find.TickManager.Paused
-                && regressionRun == null && boundedDeliveryLedger == null && !string.IsNullOrEmpty(checkpointLoaded)
-                && !string.IsNullOrEmpty(checkpointHistory),
+                && regressionRun == null && (PendingTrial || (boundedDeliveryLedger == null &&
+                    !string.IsNullOrEmpty(checkpointLoaded) && !string.IsNullOrEmpty(checkpointHistory))),
                 "unexpected checkpoint replay");
             checkpointTick = Find.TickManager.TicksGame;
             checkpointPacked = map.gasGrid.GetDirect(CheckpointCell);
@@ -420,8 +461,19 @@ namespace AtmosphereOverhaul.RimWorld
                 "expected=" + expected + "\nactual=" + actual, Encoding.UTF8);
             B07bNeed(expected == actual, "checkpoint map or tick");
             File.WriteAllText(Path.Combine(root, "autoload-identity-confirmed.txt"), actual, Encoding.UTF8);
-            B07bNeed(PendingTrial ? intervalSaved != null :
-                B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
+#if AO_B10_RECOVERY
+            if (PendingTrial)
+            {
+                checkpointPayload = pendingRead.Delivery;
+                var expectedIdentity = DeliveryIdentity(B07bRequest("BASE_SHA256"));
+                B07bNeed(!string.IsNullOrEmpty(checkpointPayload) &&
+                    File.ReadAllLines(Path.Combine(root, "b10-checkpoint.txt")).SequenceEqual(expectedIdentity),
+                    "pending checkpoint identity");
+                lock (engineLock) ResumePendingCheckpoint(expectedIdentity);
+                return;
+            }
+#endif
+            B07bNeed(B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
                 (intervalSaved==null || ((!IndependentCheckpoint || BranchGasCheckpoint) && B07bRequest("B10_RESUME")=="1")),
                 "partial selection mismatch");
             var restored = DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointLoaded);
@@ -444,13 +496,6 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(fan.Spawned && fan.Map == map && fan.thingIDNumber == next.Fans[0].Id
                     && next.Grilles[1].Port == CheckpointCell, "checkpoint receiver join");
 
-#if AO_B10_RECOVERY
-                if (PendingTrial)
-                {
-                    ResumePendingCheckpoint(next, grilles, restored, identity);
-                    return;
-                }
-#endif
                 ductGrilleComps = grilles;
                 gasManager.Ducts = ductNetwork = next;
                 boundedDeliveryLedger = restored;

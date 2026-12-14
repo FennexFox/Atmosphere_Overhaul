@@ -202,7 +202,7 @@ namespace AtmosphereOverhaul.RimWorld
         public override void ExposeData()
         {
 #if AO_B10_RECOVERY
-            if (Scribe.mode == LoadSaveMode.Saving && recovery != null &&
+            if (Scribe.mode == LoadSaveMode.Saving && recovery != null && stockSave == null &&
                 !(pendingCapture && terminalCheckpoint == this && checkpointWriting && checkpointAttempt != null))
                 throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
 #endif
@@ -328,6 +328,9 @@ namespace AtmosphereOverhaul.RimWorld
                 engine != null ? engine.StoredPressurePa : null, "engineCompressiblePressure", -303975f, 303975f);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
             ExposeDeliveryCheckpoint();
+#if AO_B10_RECOVERY
+            if (Scribe.mode == LoadSaveMode.Saving) stockSave?.Write(this);
+#endif
 #endif
         }
 
@@ -353,6 +356,9 @@ namespace AtmosphereOverhaul.RimWorld
                 temporalPatchManager.RestoreAfterMapReady(engine, settings);
                 engine.PublishSnapshot();
                 SetOverlayDrawersDirty();
+#if AO_B10_RECOVERY
+                if (recoveryLoadPending && checkpointFields) ScheduleRecoveryLoad();
+#endif
             }
         }
 
@@ -749,6 +755,10 @@ namespace AtmosphereOverhaul.RimWorld
         {
 #if AO_B10_BOUNDED
             if (boundedLaunchActive) return;
+#endif
+#if AO_B10_RECOVERY
+            if (recoveryLoadPending && ordinaryCycleFailure == null)
+                LatchOrdinaryCycleFailure(new InvalidOperationException("Unfinished recovery load before tick."));
 #endif
             if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }
             if (b03bLiveQuarantined || b07bQuarantined) { Find.TickManager?.Pause(); return; }

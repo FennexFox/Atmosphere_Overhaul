@@ -28,6 +28,10 @@ partial class Cases
             live.engine.ObstacleMask[i] = (offers[32 + i / 8] >> (i % 8)) & 1;
         var record = live.PreviewRestoredInterval(interval, tick, graph, Kind.EndpointFan, 42717, delivery, history);
         Check(record != null && record.State.Inputs.Count > 0 && live.engine.CanReceiveProjection());
+        var inferred = live.PreviewRestoredInterval(interval, tick, graph, Kind.Off, null, delivery, history, readOwner: true);
+        Check(inferred != null && inferred.Kind == Kind.EndpointFan && inferred.CloseId == 42717 &&
+            inferred.State.Observed == anchor);
+        Check(live.PreviewRestoredInterval(interval, tick, graph, Kind.Off, null, delivery, history) == null);
         Check(live.PartialRefusal(tick, true, true) == "input shape or count");
         Check(delivery == "1:0:250:250:0" && live.incomingTemperatureDeltas == null && live.incomingMoistureDeltas == null);
         live.incomingTemperatureDeltas = new float[1];
@@ -157,9 +161,10 @@ partial class Cases
             resumed.engine.ObstacleMask[512] = 0;
             var net = StoppedBranch(true).RestoreBoundedHistory(0, saveTick, true, ready.History);
             var debt = DuctDeliveries.Restore(0, 250, 250, ready.Delivery);
-            var saved = resumed.PreviewRestoredInterval(ready.Interval, saveTick, net, Kind.EndpointFan, target,
-                ready.Delivery, ready.History);
-            Check(saved != null && saved.State.Inputs.Count == 0 && saved.State.CompletedAt == 613 &&
+            var saved = resumed.PreviewRestoredInterval(ready.Interval, saveTick, net, Kind.Off, null,
+                ready.Delivery, ready.History, readOwner: true);
+            Check(saved != null && saved.Kind == Kind.EndpointFan && saved.CloseId == target &&
+                saved.State.Inputs.Count == 0 && saved.State.CompletedAt == 613 &&
                 resumed.RestorePendingInputs(saved, saveTick, net, debt, ready.Delivery, ready.History));
             Check(resumed.incomingTemperatureDeltas[2323] == .03125f && net.GasGiveCarry[species][0] == 1.5 &&
                 resumed.PreviewSettledRecovery(saved.State, saveTick, 606, active, wall, net,

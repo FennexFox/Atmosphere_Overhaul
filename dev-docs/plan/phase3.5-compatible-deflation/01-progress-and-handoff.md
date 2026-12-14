@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0254 settled recovery snapshot**
+**2026-12-14 · Phase B open · B10-0255 stock publication**
 
 ## Current decision
 
-**Can stock save publication protect the active file and caller?**
+**Does the stock writer publish a recoverable map before further service?**
+[341](phase-b-dynamic-topology/341-b10-stock-publication.md) binds
+the paused stock writer and cold callback to R2. Linked publication
+passed including locked files. Manual feedback, autosave, exits and
+fresh managed-gas representability remain open.
 [340](phase-b-dynamic-topology/340-b10-stock-recovery.md) reproduced
 R2 with zero and two queued intervals, original credits and an open
 tail of up to five ticks. The stock caller remains unqualified.
@@ -157,9 +161,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Validate same-directory publication against installed SafeSaver,
-   bind whole-map receipts to the actual call and withhold the
-   continuation on failure. Keep experimental data in isolation.
+3. Run only 341's bounded pending v5 capture, then the matched
+   cold resume on verified publication. Inspect each receipt and
+   stop the experiment on any mismatch. Keep UI and payment safety
+   separate. No real save or exit.
 
 ## Gate snapshot
 

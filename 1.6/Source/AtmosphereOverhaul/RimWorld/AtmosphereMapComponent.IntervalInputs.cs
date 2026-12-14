@@ -14,7 +14,7 @@ namespace AtmosphereOverhaul.RimWorld
         // The isolated owner supplies the verified map and last represented tick.
         private int partialMapId => map.uniqueID;
         private int partialAnchor = -1;
-        private bool PartialOwnerReady() => terminalCheckpoint == this && SettledPartialInputs();
+        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) && SettledPartialInputs();
         private bool SettledPartialInputs() => ordinaryCycleFailure == null &&
             !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
             !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
@@ -27,6 +27,7 @@ namespace AtmosphereOverhaul.RimWorld
         const int DigestBytes = 32, MaxKeyBytes = 128, PartialCellBytes = 3 * sizeof(int);
         static readonly Encoding PartialEncoding = new UTF8Encoding(false, true);
         bool partialRestored;
+        bool installingRecovery;
 
         static int Bits(float value) => BitConverter.SingleToInt32Bits(value);
 
@@ -39,7 +40,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false, bool restoring = false)
         {
-            if (!Find.TickManager.Paused || tick != CurrentGameTick || partialAnchor < 0 ||
+            if ((!Find.TickManager.Paused && !(restoring && installingRecovery)) || tick != CurrentGameTick || partialAnchor < 0 ||
                 tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
             if (!PartialOwnerReady()) return "owner";
             return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring);

@@ -17,6 +17,20 @@ def extract(source, start, end):
     return source[source.index(start):source.index(end, source.index(start))]
 
 
+def extract_class(source, start):
+    begin = source.index(start)
+    brace = source.index("{", begin)
+    depth = 0
+    for index in range(brace, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[begin:index + 1]
+    raise ValueError("RecoverySave class is not balanced")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scribe", type=Path, metavar="RW17_DIRECTORY")
@@ -66,8 +80,29 @@ def main():
                 "#define AO_B10_BOUNDED\nusing System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
                 "partial class BoundaryTransfer { sealed partial class Receiver {\n"
                 + "\n".join(bodies) + "}}", encoding="utf-8")
-            for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs", "StockOrderCases.cs"):
+            for name in ("DeliveryScribe.cs", "StockOrderCases.cs"):
                 (folder / name).write_bytes((HERE / name).read_bytes())
+            receiver = (HERE / "Receiver.cs").read_text(encoding="utf-8-sig")
+            if receiver.count("sealed class AtmosphereMapComponent") != 1:
+                raise ValueError("Receiver owner fixture changed")
+            (folder / "Receiver.cs").write_text(
+                receiver.replace("sealed class AtmosphereMapComponent", "sealed partial class AtmosphereMapComponent", 1),
+                encoding="utf-8")
+            exit_cases = (HERE / "ExitCases.cs").read_text(encoding="utf-8-sig")
+            marker = "static void ExitCases()\n    {"
+            if exit_cases.count(marker) != 1:
+                raise ValueError("ExitCases entry point changed")
+            exit_cases = exit_cases.replace(marker, marker + "\n        AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.RunRecoverySaveCases();", 1)
+            (folder / "ExitCases.cs").write_text(exit_cases, encoding="utf-8")
+            (folder / "RecoverySaveCases.cs").write_bytes((HERE / "RecoverySaveCases.cs").read_bytes())
+            recovery_source = (AO / "RimWorld/AtmosphereMapComponent.RecoverySave.cs").read_text(encoding="utf-8-sig")
+            recovery_class = extract_class(recovery_source, "private sealed class RecoverySave")
+            recovery_class = recovery_class.replace("Find.TickManager.Paused", "RecoverySaveContext.Paused")
+            recovery_class = recovery_class.replace("Find.Maps", "RecoverySaveContext.Maps")
+            (folder / "RecoverySaveLinked.cs").write_text(
+                "using System; using System.IO; using System.Linq; using AtmosphereOverhaul.Simulation; using Verse;\n"
+                "namespace AtmosphereOverhaul.RimWorld { public sealed partial class AtmosphereMapComponent {\n"
+                + recovery_class + "\n}}\n", encoding="utf-8")
             save_attempt = (AO / "Simulation/BoundedSaveAttempt.cs").read_text(encoding="utf-8-sig")
             (folder / "BoundedSaveAttempt.cs").write_text(
                 "#define AO_B10_BOUNDED\n#define AO_B10_INTERVAL\n" + save_attempt, encoding="utf-8")

@@ -46,14 +46,20 @@ namespace AtmosphereOverhaul.RimWorld
         // the saved map. Only a complete isolated checkpoint owns both fields.
         private bool BindSavedAirFields()
         {
-            if (intervalSaved==null || !loadedFromSave || checkpointRead!=1 || (!BranchGasCheckpoint && !PendingTrial)) return false;
+            bool fromSave = false;
+#if AO_B10_RECOVERY
+            fromSave = recoveryLoadPending;
+#endif
+            if (!fromSave && (intervalSaved==null || !loadedFromSave || checkpointRead!=1 || (!BranchGasCheckpoint && !PendingTrial))) return false;
+            if (intervalSaved == null || !loadedFromSave || checkpointRead != 1)
+                throw new InvalidOperationException("Missing recovery interval.");
             string saved = intervalSaved;
 #if AO_B10_RECOVERY
-            if (PendingTrial)
+            if (fromSave || PendingTrial)
             {
                 int start = saved.IndexOf('|', 3) + 1;
                 int end = saved.IndexOf('|', start);
-                B07bNeed(B07bRequest("B10_SAVE") == "Restore" && saved.StartsWith("R2|", StringComparison.Ordinal) &&
+                B07bNeed((fromSave || B07bRequest("B10_SAVE") == "Restore") && saved.StartsWith("R2|", StringComparison.Ordinal) &&
                     start > 4 && end > start && end - start < 1100000, "pending air window");
                 saved = saved.Substring(start, end - start);
             }

@@ -62,7 +62,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private PendingEnvironment PreviewRestoredInterval(string interval, int tick, DuctNetwork graph,
-            AffineCycleAdmission.MapKind kind, int? closeId, string delivery, string history)
+            AffineCycleAdmission.MapKind kind, int? closeId, string delivery, string history, bool readOwner = false)
         {
             if (string.IsNullOrEmpty(interval) || !interval.StartsWith("R2|", StringComparison.Ordinal) ||
                 string.IsNullOrEmpty(delivery) || string.IsNullOrEmpty(history)) return null;
@@ -80,7 +80,7 @@ namespace AtmosphereOverhaul.RimWorld
                 var tail = Convert.FromBase64String(interval.Substring(first + 1, second - first - 1));
                 var samples = Convert.FromBase64String(interval.Substring(second + 1));
                 var result = ReadEnvironment(samples, tick, graph, kind, closeId, offers, tail,
-                    PartialEncoding.GetBytes(delivery + "\n" + history));
+                    PartialEncoding.GetBytes(delivery + "\n" + history), readOwner);
                 if (result != null) result.Tail = tail;
                 return result;
             }
@@ -216,6 +216,8 @@ namespace AtmosphereOverhaul.RimWorld
         private sealed class PendingEnvironment
         {
             internal NormalRecovery State;
+            internal AffineCycleAdmission.MapKind Kind;
+            internal int? CloseId;
             internal byte[] Tail;
             internal (float[] wall, float[] heat) Projection;
             internal float[] Canopy;
@@ -224,7 +226,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private PendingEnvironment ReadEnvironment(byte[] bytes, int tick, DuctNetwork graph,
-            AffineCycleAdmission.MapKind kind, int? closeId, byte[] offers, byte[] tail, byte[] graphHistory)
+            AffineCycleAdmission.MapKind kind, int? closeId, byte[] offers, byte[] tail, byte[] graphHistory, bool readOwner = false)
         {
             if (bytes == null || bytes.Length <= DigestBytes || offers == null || tail == null || graphHistory == null ||
                 bytes.Length > 260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size)) return null;
@@ -246,6 +248,15 @@ namespace AtmosphereOverhaul.RimWorld
                         return null;
                     foreach (var part in new[] { offers, tail, graphHistory })
                         if (!r.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(part))) return null;
+                    if (readOwner)
+                    {
+                        long start = stream.Position;
+                        kind = (AffineCycleAdmission.MapKind)r.ReadInt32();
+                        int id = r.ReadInt32();
+                        closeId = id == 0 ? (int?)null : id;
+                        if (closeId.HasValue && (id < 1 || graph.Grilles.Count(g => g.Id == id) != 1)) return null;
+                        stream.Position = start;
+                    }
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
                     var queue = ReadPendingOffers(offers, NormalRecovery.Limit, state.Committed, state.Observed, state.Generation);
@@ -303,7 +314,7 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         return prior = table;
                     }
-                    var result = new PendingEnvironment { State = state, CanopyTick = active,
+                    var result = new PendingEnvironment { State = state, CanopyTick = active, Kind = kind, CloseId = closeId,
                         Projection = engine.ReadPendingProjection(r), Canopy = Shade(), Wall = Table() };
                     var ids = graph.Grilles.Select(g => g.Id).ToArray();
                     state.LastCanopy = active;

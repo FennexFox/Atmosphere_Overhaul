@@ -407,16 +407,22 @@ partial class BoundaryTransfer
             return ledger.Capture();
         }
         string a = Payload(13), b = Payload(27);
-        foreach (var fault in new[] { "none", "subset", "substitution", "misplaced", "swapped", "unexpected",
+        foreach (bool queued in new[] { true, false })
+        foreach (var fault in new[] { "none", "none", "none", "none-no-old", "subset", "substitution", "misplaced", "swapped", "unexpected",
             "stale-grid", "sibling", "missing-grid", "duplicate-grid", "long-grid", "swapped-grid" })
         {
-            var attempt = new BoundedSaveAttempt(path, (13, first, a, "history-a", "interval-13"),
+            string stagePath = BoundedSaveAttempt.CreateUniqueStagePath(path);
+            Need(stagePath != BoundedSaveAttempt.CreateUniqueStagePath(path), "unique stage paths");
+            byte[] previousTarget = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            byte[] previousOld = File.Exists(path + ".old") ? File.ReadAllBytes(path + ".old") : null;
+            bool success = fault == "none" || fault == "none-no-old";
+            bool leaveOldFile = fault != "none-no-old";
+            var attempt = new BoundedSaveAttempt(stagePath, (13, first, a, "history-a", "interval-13"),
                 (27, second, b, "history-b", null), (42, inactive, null, null, null));
             var packed = new[] { 0xa0b0c0fbu, 0x01020304u };
             attempt.BindGrid(13, first, packed);
             attempt.BindGrid(27, second, new[] { 27u });
             packed[0] = 0; // The caller cannot replace the frozen expectation.
-            Action queued = null;
             int published = 0, effects = 0;
             void Map(int id, string payload, string history, string interval)
             {
@@ -474,24 +480,72 @@ partial class BoundaryTransfer
                 attempt.Complete(27, second);
                 attempt.Complete(42, inactive);
             }
-            void Write()
+            void WriteStage()
             {
                 try
                 {
-                    SafeSaver.Save(path, "savegame", attempt.Wrap(path, Serialize, () => { }), leaveOldFile: true);
-                    attempt.Published(path);
+                    SafeSaver.Save(stagePath, "savegame", attempt.Wrap(stagePath, Serialize, () => { }), leaveOldFile: true);
+                    attempt.Published(stagePath);
                 }
                 finally { attempt.EndCall(); }
-                string digest = attempt.ConsumeStaged(path);
+            }
+            if (queued)
+            {
+                Action run = null;
+                attempt.Queue(action => run = action, () => { }, () =>
+                {
+                    WriteStage();
+                    string digest = attempt.ConsumeStaged(stagePath);
+                    Need(digest == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        File.ReadAllBytes(stagePath))), "queued verified bytes");
+                }, () => published++, () => effects++);
+                if (success) run();
+                else RejectSaveTransition(run, fault);
+                Need(published == (success ? 1 : 0) && effects == published, "queued publication " + fault);
+                RejectSaveTransition(() => attempt.ConsumeStaged(stagePath), "reused queue " + fault);
+                if (File.Exists(stagePath)) File.Delete(stagePath);
+                continue;
+            }
+            WriteStage();
+            if (success)
+            {
+                string digest = attempt.PublishStaged(path, leaveOldFile);
                 Need(digest == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),
                     "verified staged bytes");
+                published++;
+                effects++;
             }
-            attempt.Queue(action => queued = action, () => { }, Write, () => published++, () => effects++);
-            if (fault == "none") queued();
-            else RejectSaveTransition(queued, fault);
-            Need(published == (fault == "none" ? 1 : 0) && effects == published, "staged publication " + fault);
-            RejectSaveTransition(() => attempt.ConsumeStaged(path), "reused stage " + fault);
+            else RejectSaveTransition(() => attempt.PublishStaged(path, leaveOldFile), fault);
+            Need(published == (success ? 1 : 0) && effects == published, "staged publication " + fault);
+            RejectSaveTransition(() => attempt.PublishStaged(path, leaveOldFile), "reused stage " + fault);
+            if (success)
+            {
+                Need(File.Exists(path) && !File.Exists(stagePath), "published stage removed");
+                if (leaveOldFile && previousTarget != null)
+                    Need(File.ReadAllBytes(path + ".old").SequenceEqual(previousTarget), "atomic overwrite backup");
+                else
+                    Need((previousOld == null) == !File.Exists(path + ".old") &&
+                        (previousOld == null || File.ReadAllBytes(path + ".old").SequenceEqual(previousOld)),
+                        "unowned backup preserved");
+            }
+            else
+            {
+                Need((previousTarget == null) == !File.Exists(path) &&
+                    (previousTarget == null || File.ReadAllBytes(path).SequenceEqual(previousTarget)),
+                    "verification failure preserved target: " + fault);
+                Need((previousOld == null) == !File.Exists(path + ".old") &&
+                    (previousOld == null || File.ReadAllBytes(path + ".old").SequenceEqual(previousOld)),
+                    "verification failure preserved backup: " + fault);
+            }
+            if (File.Exists(stagePath)) File.Delete(stagePath);
+            if (File.Exists(stagePath + ".new")) File.Delete(stagePath + ".new");
         }
+        string mismatchedStage = BoundedSaveAttempt.CreateUniqueStagePath(path + ".other");
+        var mismatched = new BoundedSaveAttempt(mismatchedStage,
+            (13, first, a, "history-a", "interval-13"));
+        RejectSaveTransition(() => mismatched.PublishStaged(path, leaveOldFile: true), "stage bound to another target");
+        Console.WriteLine("PASS same-directory unique staged publication: verified first write, overwrite backup, leaveOldFile=false, " +
+            "map/grid validation failures preserving target and .old, and target binding.");
     }
 
     static void ExitCases()
