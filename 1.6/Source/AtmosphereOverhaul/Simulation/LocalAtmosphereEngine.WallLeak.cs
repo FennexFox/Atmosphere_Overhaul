@@ -74,10 +74,11 @@ namespace AtmosphereOverhaul.Simulation
             audit?.Complete("consumeEnd", 0);
         }
 
-        public void ApplyWallLeakage(int elapsedTicks)
+        public void ApplyWallLeakage(int elapsedTicks) => ApplyWallLeakage(elapsedTicks, WallLeak);
+
+        internal void ApplyWallLeakage(int elapsedTicks, WallLeakPairs pairs)
         {
             var audit = BeginSelectedWallAudit();
-            WallLeakPairs pairs = WallLeak;
             if (pairs == null || pairs.Count == 0 || elapsedTicks <= 0)
             {
                 audit?.Complete("produceEnd", elapsedTicks);

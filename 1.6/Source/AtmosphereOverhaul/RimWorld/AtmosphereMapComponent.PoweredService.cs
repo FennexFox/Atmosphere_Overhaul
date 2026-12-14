@@ -55,6 +55,9 @@ namespace AtmosphereOverhaul.RimWorld
             // Collect the same main-thread frames and damage on all service arms.
             run.FrameClock=true;
             run.Service=new PoweredService(run.Window.MeasureTarget);
+#if AO_B10_RECOVERY
+            normalRecoveryRequested = powered && run.StagedFan;
+#endif
         }
 
         private void CheckPoweredService(LocalAtmosphereEngine.AffineDispatch dispatch)

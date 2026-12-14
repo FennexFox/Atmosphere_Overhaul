@@ -112,6 +112,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void MixReleasedGasCore(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
         {
+#if AO_B10_RECOVERY
+            if (recovery != null && recovery.MainThread != System.Threading.Thread.CurrentThread.ManagedThreadId)
+                throw new InvalidOperationException("Concurrent release in isolated recovery trial.");
+#endif
             if (engine == null || cellVolumes <= 0f || (uint)index >= (uint)engine.Size) return;
             int size = engine.Size, width = engine.Width;
             int comp = engine.AirMoverComponentOf(index);
@@ -141,6 +145,9 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingMixWeight[i] += fraction;
                     incomingMixHeat[i] += fraction * gasCelsius;
                 }
+#if AO_B10_RECOVERY
+                if (recovery != null && budget <= 1e-5f) break;
+#endif
                 int x = i % width, z = i / width;
                 if (x > 0) MixVisit(i - 1, engine.FaceOpenX[i - 1], ref tail);
                 if (x < width - 1) MixVisit(i + 1, engine.FaceOpenX[i], ref tail);
@@ -158,6 +165,11 @@ namespace AtmosphereOverhaul.RimWorld
 
         internal void SubmitPointVolume(int index, float cellVolumes)
         {
+#if AO_B10_RECOVERY
+            if (recovery != null && (recovery.MainThread != System.Threading.Thread.CurrentThread.ManagedThreadId ||
+                simulationTask != null && cellVolumes > 1f))
+                throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+#endif
             if ((uint)index >= (uint)(map.Size.x * map.Size.z) || float.IsNaN(cellVolumes) || cellVolumes == 0f) return;
             float old;
             pendingPointVolumes.TryGetValue(index, out old);

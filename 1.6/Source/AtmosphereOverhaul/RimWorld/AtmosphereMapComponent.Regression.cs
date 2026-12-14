@@ -1772,6 +1772,17 @@ namespace AtmosphereOverhaul.RimWorld
                     string name=full ? "b10-powered-service.csv" : "b10-powered-incomplete.csv";
                     try { File.WriteAllText(Path.Combine(r.Directory,name),r.Service.Rows.ToString()); }
                     catch (Exception io) when (!completed) { Log.Warning("[AtmosphereOverhaul] Incomplete service export failed: "+io); }
+#if AO_B10_RECOVERY
+                    if (recovery != null)
+                    {
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery.csv"), recovery.Rows.ToString());
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-end.csv"),
+                            "tick,observed,committed,queued,active,completed\n" +
+                            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4},{5}\n",
+                                CurrentGameTick, recovery.Observed, recovery.Committed,
+                                recovery.Inputs.Count, recovery.Active ? 1 : 0, completed ? 1 : 0));
+                    }
+#endif
                     B07bNeed(!completed || full,"powered service count");
                 }
                 try { r.Cadence?.Finish(r.Directory, completed); }

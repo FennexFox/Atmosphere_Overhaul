@@ -201,6 +201,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void ExposeData()
         {
+#if AO_B10_RECOVERY
+            if (Scribe.mode == LoadSaveMode.Saving && recovery != null)
+                throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
+#endif
             // Isolated paced runs must not use the save path to wait, collect,
             // or serialize an in-flight/failed cycle. Ordinary guard is separate.
 #if AO_B10_INTERVAL
@@ -782,6 +786,20 @@ namespace AtmosphereOverhaul.RimWorld
             if (regressionRun?.ObserveStructures == true) ObservePlayDamage();
 #endif
             TickLocalForcings();
+#if AO_B10_RECOVERY
+            if (recovery != null)
+            {
+                try
+                {
+                    if (masksDirty || ductTopologyDirty || explosionSimulationRequested ||
+                        simulationIntervalTicks != PartialInterval || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
+                        throw new InvalidOperationException("Unexpected Normal recovery scheduling request.");
+                    if (simulationTick && recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
+                    if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
+                }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+            }
+#endif
 
             // A task may finish after the synchronization at the top of this
             // tick. Every scheduler must consume it before replacing its handle.
@@ -889,6 +907,20 @@ namespace AtmosphereOverhaul.RimWorld
                     if (regressionRun?.Service != null) CheckPoweredService(affineDispatch);
                     sampleClock?.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
 #endif
+#if AO_B10_RECOVERY
+                    if (normalRecoveryRequested)
+                    {
+                        if (recovery == null)
+                        {
+                            if (currentTick != PartialInterval || !simulationTick || completedSteps != 0 ||
+                                Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
+                                throw new InvalidOperationException("Missing Normal recovery origin.");
+                            recovery = new NormalRecovery();
+                        }
+                        if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
+                        BeginRecovery(currentTick);
+                    }
+#endif
                     PrepareTemperatureSources();
                     if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
                     {
@@ -928,6 +960,9 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             }
 
+#if AO_B10_RECOVERY
+            if (recovery != null && lastSimulationLaunchTick == currentTick) simulationTick = true;
+#endif
             if (!simulationTick && currentTick >= gasManager.NextDispatchTick)
             {
                 try
@@ -1739,6 +1774,16 @@ namespace AtmosphereOverhaul.RimWorld
 
                 RebuildPlantStatsUnsafe();
 
+#if AO_B10_RECOVERY
+                if (recovery != null)
+                {
+                    pendingGroundSunPower = LaunchSample.Sun;
+                    temporalPatchManager.CommitDetection(engine, settings, coarseInterval, CurrentGameTick,
+                        lastSimulationLaunchTick, pendingGroundSunPower, pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
+                    ApplyRecovery();
+                    return;
+                }
+#endif
                 pendingGroundSunPower = ComputeCurrentSunPower();
 
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
@@ -3199,6 +3244,10 @@ namespace AtmosphereOverhaul.RimWorld
                 ? Math.Max(1, synchronizationTick - lastSynchronizedSimulationTick)
                 : AtmosphereOverhaulSettings.SimulationIntervalTicks;
             pendingSimulationElapsedGameTicks = elapsedTicksForCycle;
+#if AO_B10_RECOVERY
+            var recoverySample = LaunchSample;
+            if (recoverySample != null) elapsedTicksForCycle = PartialInterval;
+#endif
 
             EnsureLatitudeCached();
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;
@@ -3354,6 +3403,10 @@ namespace AtmosphereOverhaul.RimWorld
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
                                 B07bAuditState("beforeWall");
                                 engine.B10CaptureSourceStage("afterProjection");
+#if AO_B10_RECOVERY
+                                if (recoverySample != null) engine.ApplyWallLeakage(elapsedTicksForCycle, recoverySample.Wall);
+                                else
+#endif
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
                                 B07bAuditState("afterWall");
                                 engine.B10CaptureSourceStage("afterWallTransport");
@@ -3554,6 +3607,9 @@ namespace AtmosphereOverhaul.RimWorld
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;
+#if AO_B10_RECOVERY
+            if (recovery != null) SettleRecovery();
+#endif
 #if AO_B10_BOUNDED
             boundedDuctCycle=null;
 #endif
@@ -3943,6 +3999,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void RefreshCachedMapDataUnsafe()
         {
+#if AO_B10_RECOVERY
+            if (recovery != null) throw new InvalidOperationException("Changed Normal recovery generation.");
+#endif
             RebuildObstacleMaskUnsafe();
             windLoad.Rebuild(map, engine, settings);
             windPassables.RebuildBuildings(map, engine, settings);
@@ -3994,13 +4053,24 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void PreparePendingFieldDeltasUnsafe()
         {
+#if AO_B10_RECOVERY
+            var sample = LaunchSample;
+            float outdoorTemperature = sample?.Temperature ?? GetOutdoorTemperatureSafe();
+            float outdoorHumidity = sample?.Humidity ?? GetAmbientRelativeHumidity();
+#else
             float outdoorTemperature = GetOutdoorTemperatureSafe();
             float outdoorHumidity = GetAmbientRelativeHumidity();
+#endif
             settings.AmbientRelativeHumidity = outdoorHumidity;
             float outdoorVapor = engine.RelativeHumidityToAbsoluteVapor(outdoorTemperature, outdoorHumidity, settings);
             settings.AmbientTemperatureCelsius = outdoorTemperature;
+#if AO_B10_RECOVERY
+            Vector2 currentAmbientWind = sample?.Wind ?? GetAmbientWind();
+            engine.AmbientSurfacePressurePa = sample?.Pressure ?? ComputeAmbientSurfacePressure();
+#else
             Vector2 currentAmbientWind = GetAmbientWind();
             engine.AmbientSurfacePressurePa = ComputeAmbientSurfacePressure();
+#endif
             settings.AmbientWindSpeed = currentAmbientWind.x;
             settings.AmbientWindNorthSpeed = currentAmbientWind.y;
 

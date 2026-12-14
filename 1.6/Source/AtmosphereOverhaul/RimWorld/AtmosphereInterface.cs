@@ -184,6 +184,9 @@ namespace AtmosphereOverhaul.RimWorld
             AtmosphereMapComponent c = Component(map);
             int index;
             if (!ResolveIndex(c, cell, out index)) return false;
+#if AO_B10_RECOVERY
+            if (cellVolumes > 0f) c.RequireStableReleaseTemperature();
+#endif
             c.SubmitPointVolume(index, cellVolumes);
 
             if (cellVolumes > 0f)
