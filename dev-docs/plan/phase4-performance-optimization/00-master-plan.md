@@ -112,6 +112,35 @@ assembly where they contribute to the measured deficit.
   measured scaling evidence for dense-kernel changes. No automatic solver,
   GPU, scheduling, iteration-budget or physics redesign.
 
+### Bounded variable TimeStep for accelerated play
+
+Under [0242](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14),
+compare against fixed six-tick (.2 s) sequential recovery on Fast
+and Superfast. Preserve [330](../phase3.5-compatible-deflation/phase-b-dynamic-topology/330-b10-normal-service.md)
+as a historical Normal control. Re-establish the baseline on the
+accepted build and the same hardware, maps, elapsed ticks and events.
+
+Consider extending a calculation interval to cover **actual elapsed
+ticks** within a stability bound validated for the current state.
+Split at input or boundary changes, including fans, doors and grilles,
+and subdivide at the bound. Preserve partial time and ordered accepted
+inputs through each split. Never prepay future ticks. Rebuild the
+operator, forcing, wall and transport scales for each interval and
+validate eligibility before mutation. Twelve ticks is an example only.
+
+Keep [220](../phase3.5-compatible-deflation/phase-b-dynamic-topology/220-b10-full-map-capacity.md)'s
+cold initial 41.612695 Q refusal above 40 Q and
+[322](../phase3.5-compatible-deflation/phase-b-dynamic-topology/322-b10-sealed-gap.md)'s
+different signed volume and received thermal content for 6+6 versus
+12. Include cold starts, strong coupling, sustained forcing, edits
+inside a proposed interval, shutdown and recovery. Check per-step
+accuracy against independent references. At equal elapsed time compare
+stability, pressure and signed flow, conservation, actual accepted
+delivery by receiver and species, and long-run accumulated differences.
+Measure complete cost including preparation and splits, throughput,
+lateness and time to drain outstanding work. Apply the same 4-B
+stopping rules. No automatic adoption, tolerance, speed or support change.
+
 ## Phase 4-C — Select, integrate and verify
 
 Select a design that preserves required accuracy and conservation. Integrate

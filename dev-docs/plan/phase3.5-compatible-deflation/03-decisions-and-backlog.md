@@ -4,6 +4,19 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0242 owner planning instruction — 2026-12-14
+
+Continue B under 0231 and 0237 with fixed six-tick (.2 s) input
+boundaries and ordered recovery after the preceding worker and delivery
+complete. Preserve the ordinary clock, exactly-once processing, and
+the remaining B obligations. No forced waiting or speed limit.
+
+For accelerated play include [bounded variable TimeStep in 4-B](../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
+Use the fixed path as control. Split at changes and at a validated
+stability bound. Twelve ticks is illustrative. Preserve 220 and 322.
+This plans comparison only. No variable step in B, adoption, relaxation
+of accuracy, time policy or support change.
+
 ### B10-0237 owner decision — 2026-12-14
 
 The owner supplements 0231. Temporary delays at **Normal** are acceptable

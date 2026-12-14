@@ -5,6 +5,9 @@
 ## Current decision
 
 **Does unheld recovery retain accepted inputs through edits on both layouts?**
+[0242](03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14) keeps B on fixed six-tick
+sequential recovery. Carry the bounded variable TimeStep comparison
+to [4-B](../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
 [330](phase-b-dynamic-topology/330-b10-normal-service.md) recovered
 all 2,100 ticks on StagedFan, 24 late launches and no vetoes. First
 clear at 155, all 1,400 port matches. No admission or elapsed-vent
