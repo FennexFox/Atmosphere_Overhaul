@@ -42,3 +42,26 @@ receipts. No solver or amount probes, no production timing claim.
 Stop on safety, clock, topology, input, audit or delivery mismatch.
 No repeat, speed run, Legacy comparison or save credit in this budget.
 Keep the earlier pressure HOLD and 264 FAIL.
+
+## Result — budget closed
+
+f813586, MVID ef75f97b-667b-4f21-9123-3d2e90a3845a, SHA256
+65E9125334AAFF11879AC29C8E3E83AB8F9786F7203562EAD114BA4FDA245B33.
+Root 20261214_145000_596_55ef5a5bc9b346f8a78cd3633fb3e7fb exited 0.
+The live setting was already 10 at sync 71 while the served limit
+was still 0 through end 60. Commands at 66/186 first affected ends
+66/186, launched at 134/235 and visible at 147/241. Preserve the
+81/55 tick delays and both first physical launch misses. Both edits
+checked 59,001 active survivors. The reset ledger at 7345 includes
+the closing leak and expansion (−1.31e−9, −3.26e−5). 600/600 joins,
+69 late launches, peak 15 including active. Queue empty at 426,
+all due paid at 431, last 79 launches on time. End 900 paid at 902,
+two open ticks.
+
+After six startup steps, about 60.03 TPS, whole median/P95
+60.35/98.92 ms, worker 48.65/85.45 ms, 15.91 MB process allocation
+median per cycle. Frame P95 5.60 ms, max 50.57 ms. InsideB signed
+flow −0.332 to −0.014. All-step minimum room temperature 19.02 C,
+bathroom minimum pressure −478.38 Pa, max wind 0.076 m/s, no
+observed damage. Keep the pressure disposition. No new matched
+Legacy or arbitrary invalidation claim.

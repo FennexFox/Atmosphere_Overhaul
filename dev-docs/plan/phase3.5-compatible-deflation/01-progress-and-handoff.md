@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0257 vent input clock**
+**2026-12-14 · Phase B open · B10-0257 ordered vent receipts**
 
 ## Current decision
 
-**Does the real vent callback preserve each earlier input?**
-[344](phase-b-dynamic-topology/344-b10-vent-input-clock.md) separates
-issued and served settings. Check Normal B v4 before extending to a
-stock save with distinct live and served settings.
+**Will a newer live vent survive a save without changing older cuts?**
+[344](phase-b-dynamic-topology/344-b10-vent-input-clock.md) served
+live requests on the correct inputs. At 431 all due debt cleared.
+79 final on-time launches, 600 joined ports, 81/55 tick delays.
+Both physical launch misses stand.
 [343](phase-b-dynamic-topology/343-b10-cold-clearance.md) collected
 an outstanding launch in the stock save. After cold load v5 recovered
 through 900 at 903 with 584 joined ports and 85 on-time final
@@ -173,9 +174,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use only the single 344 launch after the linked checks. Stop at
-   the first failed receipt or ownership check and inspect it.
-   Preserve the original timing, physical and accounting failures.
+3. Use the existing v5 stock capture to create a mismatch between
+   the live vent and served mask. Check saved identity, cold mask,
+   command order and delivery before any change in scope.
 
 ## Gate snapshot
 
@@ -214,7 +215,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0256 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0257 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
