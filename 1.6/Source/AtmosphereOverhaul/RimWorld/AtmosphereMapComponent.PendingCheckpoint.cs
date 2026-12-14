@@ -65,27 +65,29 @@ namespace AtmosphereOverhaul.RimWorld
             for (int i = 0; i < checkpointWords.Length; i++) checkpointWords[i] = map.gasGrid.GetDirect(i);
             checkpointPacked = checkpointWords[CheckpointCell];
             boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, engine.Width, engine.Height);
-            (checkpointPayload, checkpointHistory) = ductNetwork.PreviewBoundedCheckpoint(
-                map.uniqueID, checkpointTick, true, boundedDeliveryLedger);
-            partialAnchor = recovery.Observed;
-            intervalSaved = CapturePendingWindow();
-            B07bNeed(intervalSaved != null, "invalid pending environment, graph or input window");
+            (checkpointPayload, checkpointHistory, intervalSaved) = CapturePendingWindow();
             checkpointPending = true;
         }
 
-        private string CapturePendingWindow()
+        private (string Delivery, string History, string Interval) CapturePendingWindow()
         {
-            CheckRecoveryDomain();
             B07bNeed(pendingCapture && terminalCheckpoint == this && regressionOwner == this &&
-                PendingTrial && recovery != null && !recovery.Active && partialAnchor == recovery.Observed &&
-                recovery.CompletedAt == checkpointTick && recovery.Inputs.Count > 0 && admittingSample == null,
+                PendingTrial && recovery != null && partialAnchor == -1 &&
+                recovery.CompletedAt == checkpointTick && recovery.Inputs.Count > 0,
                 "pending queue changed");
-            var tail = CapturePartialWindow(checkpointTick, true, true, true, includeBoundary: true);
-            if (tail == null) throw new InvalidOperationException("Pending tail: " +
-                (PartialRefusal(checkpointTick, true, true) ?? "residual or capacity"));
-            return PreviewRecoveryInterval(recovery, checkpointTick, lastPlantStatsRebuildTick,
-                engine.CanopyShade, engine.WallLeak, ductNetwork, boundedMapKind, boundedCloseGrilleId,
-                tail, checkpointPayload, checkpointHistory);
+            return CaptureRecoverySnapshot(checkpointTick);
+        }
+
+        private (string Delivery, string History, string Interval) CaptureRecoverySnapshot(int tick)
+        {
+            RequireBoundedSaveSettled();
+            CheckRecoveryDomain();
+            if (!SettledPartialInputs() || recovery == null || admittingSample != null ||
+                recovery.Launch != lastSimulationLaunchTick || recovery.Launch != lastSynchronizedSimulationTick ||
+                lastCompletedSimulationElapsedGameTicks != PartialInterval)
+                throw new InvalidOperationException("Recovery save owner changed.");
+            return PreviewSettledRecovery(recovery, tick, lastPlantStatsRebuildTick, engine.CanopyShade,
+                engine.WallLeak, ductNetwork, boundedMapKind, boundedCloseGrilleId, boundedDeliveryLedger);
         }
 
         private void PublishPendingCapture(string root)

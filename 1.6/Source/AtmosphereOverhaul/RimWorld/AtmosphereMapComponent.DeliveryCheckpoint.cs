@@ -290,12 +290,12 @@ namespace AtmosphereOverhaul.RimWorld
                 && map.gasGrid.GetDirect(CheckpointCell) == checkpointPacked && !ductNetwork.Prepared
                 && !ductTopologyDirty && ductNetwork == gasManager.Ducts
                 && CaptureIntact()
-                && ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, checkpointTick, true, boundedDeliveryLedger)
-                    == (checkpointPayload, checkpointHistory),
+                && (pendingCapture || ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, checkpointTick, true, boundedDeliveryLedger)
+                    == (checkpointPayload, checkpointHistory)),
                 "checkpoint moved");
             if (partialCapture) CheckIntervalSnapshot();
 #if AO_B10_RECOVERY
-            if (pendingCapture) B07bNeed(CapturePendingWindow() == intervalSaved, "pending ownership moved");
+            if (pendingCapture) B07bNeed(CapturePendingWindow() == (checkpointPayload, checkpointHistory, intervalSaved), "pending ownership moved");
 #endif
         }
 

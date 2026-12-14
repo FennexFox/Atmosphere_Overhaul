@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using AtmosphereOverhaul.Simulation;
 using UnityEngine;
+using Verse;
 
 namespace AtmosphereOverhaul.RimWorld
 {
@@ -15,6 +16,32 @@ namespace AtmosphereOverhaul.RimWorld
         // exact bytes to this preview so a different attempt cannot supply
         // a compatible-looking section. No engine state is installed here.
         private const int EnvironmentMagic = 0x32454f41;
+
+        // Freeze a settled map while the ordinary save action owns the clock.
+        // No producer cursors, pending offers or credits move into the writer.
+        private (string Delivery, string History, string Interval) PreviewSettledRecovery(
+            NormalRecovery state, int tick, int canopyTick, float[] canopy, LocalAtmosphereEngine.WallLeakPairs wall,
+            DuctNetwork graph, AffineCycleAdmission.MapKind kind, int? closeId, DuctDeliveries ledger)
+        {
+            if (state == null || state.Active || state.MainThread != Environment.CurrentManagedThreadId ||
+                !Find.TickManager.Paused || CurrentGameTick != tick || state.CompletedAt > tick ||
+                state.Committed <= 0 || state.Observed > tick || tick - (long)state.Observed >= PartialInterval)
+                throw new InvalidOperationException("Unsettled recovery save clock.");
+
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                string refusal = AdditiveRefusal(state.Observed, tick, true);
+                if (refusal != null) throw new InvalidOperationException("Recovery inputs: " + refusal);
+                var tail = EncodePartialWindow(tick, state.Observed, true, true, true);
+                var data = graph.PreviewBoundedCheckpoint(partialMapId, tick, true,
+                    ledger ?? new DuctDeliveries(partialMapId, engine.Width, engine.Height));
+                string interval = PreviewRecoveryInterval(state, tick, canopyTick, canopy, wall, graph, kind,
+                    closeId, tail, data.Delivery, data.History);
+                if (interval == null) throw new InvalidOperationException("Invalid recovery interval or receiver.");
+                return (data.Delivery, data.History, interval);
+            }
+        }
 
         // Version the opt-in interval value. Preserve the existing graph and
         // delivery fields and require them to be from this exact checkpoint.

@@ -14,7 +14,8 @@ namespace AtmosphereOverhaul.RimWorld
         // The isolated owner supplies the verified map and last represented tick.
         private int partialMapId => map.uniqueID;
         private int partialAnchor = -1;
-        private bool PartialOwnerReady() => terminalCheckpoint == this && ordinaryCycleFailure == null &&
+        private bool PartialOwnerReady() => terminalCheckpoint == this && SettledPartialInputs();
+        private bool SettledPartialInputs() => ordinaryCycleFailure == null &&
             !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
             !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
             simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
@@ -315,66 +316,72 @@ namespace AtmosphereOverhaul.RimWorld
             lock (incomingDeltasLock)
             {
                 if (PartialRefusal(tick, allowAmbient, includeBoundary) != null || (withResiduals && (!allowAmbient || !compact))) return null;
-                int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
-                bool release=releases>0 || pendingPointVolumes.Count>0;
-                bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
-                using (var stream = new MemoryStream())
-                using (var writer = new BinaryWriter(stream, PartialEncoding))
+                return EncodePartialWindow(tick, partialAnchor, compact, allowAmbient, withResiduals);
+            }
+        }
+
+        // The caller holds both producer locks and verified ownership and time.
+        private byte[] EncodePartialWindow(int tick, int anchor, bool compact, bool allowAmbient, bool withResiduals)
+        {
+            int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
+            bool release=releases>0 || pendingPointVolumes.Count>0;
+            bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, PartialEncoding))
+            {
+                int changedCells = 0;
+                byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
+                // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
+                if ((oxygen || withResiduals) && mask == null) return null;
+                foreach (int value in new[] { release ? ReleasePartialMagic : oxygen ? OxygenPartialMagic :
+                    mask == null ? PartialMagic : CompactPartialMagic,
+                    partialMapId, engine.Width, engine.Height,
+                    tick, anchor, continuousSources.Count }) writer.Write(value);
+                if (mask != null)
                 {
-                    int changedCells = 0;
-                    byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
-                    // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
-                    if ((oxygen || withResiduals) && mask == null) return null;
-                    foreach (int value in new[] { release ? ReleasePartialMagic : oxygen ? OxygenPartialMagic :
-                        mask == null ? PartialMagic : CompactPartialMagic,
-                        partialMapId, engine.Width, engine.Height,
-                        tick, partialAnchor, continuousSources.Count }) writer.Write(value);
-                    if (mask != null)
-                    {
-                        // Compact cell data stores the mask, then ordered (cell, heat, moisture[, oxygen]) records.
-                        writer.Write(mask);
-                        writer.Write(changedCells);
-                    }
-                    for (int i = 0; i < engine.Size; i++)
-                    {
-                        int t = Bits(incomingTemperatureDeltas[i]), m = Bits(incomingMoistureDeltas[i]);
-                        int o = oxygen ? Bits(incomingOxygenDeltas?[i] ?? 0f) : 0;
-                        if (mask != null && (t | m | o) == 0) continue;
-                        writer.Write(mask == null ? Bits(engine.ObstacleMask[i]) : i);
-                        writer.Write(t);
-                        writer.Write(m);
-                        if (oxygen) writer.Write(o);
-                    }
-                    if (release)
-                    {
-                        if (stream.Position-7*sizeof(int)+8L+16L*releases+8L*pendingPointVolumes.Count >=
-                            engine.Size*(long)PartialCellBytes) return null;
-                        writer.Write(releases);
-                        for (int i=0;i<engine.Size;i++)
-                        {
-                            if (!ReleaseCell(i)) continue;
-                            writer.Write(i);
-                            writer.Write(incomingMistDeltas?[i] ?? 0f);
-                            writer.Write(incomingMixWeight?[i] ?? 0f);
-                            writer.Write(incomingMixHeat?[i] ?? 0f);
-                        }
-                        writer.Write(pendingPointVolumes.Count);
-                        foreach (var point in pendingPointVolumes) { writer.Write(point.Key); writer.Write(point.Value); }
-                    }
-                    // Preserve registry order since float additions to a shared cell are ordered.
-                    foreach (var source in continuousSources.Values)
-                    {
-                        foreach (int value in new[] { source.Id, source.Owner.thingIDNumber, source.CellIndex,
-                            source.OwnerOffsetX, source.OwnerOffsetZ, Bits(source.RatesPerTick.TemperaturePerTick),
-                            Bits(source.RatesPerTick.MoisturePerTick), source.LastAppliedTick,
-                            source.PatchLastAppliedTick, source.LastApplicationDeltaTicks }) writer.Write(value);
-                        byte[] key = PartialEncoding.GetBytes(source.SourceKey);
-                        writer.Write((ushort)key.Length);
-                        writer.Write(key);
-                    }
-                    var interval=SealPayload(stream.ToArray());
-                    return withResiduals ? WrapOxygen(interval) : interval;
+                    // Compact cell data stores the mask, then ordered (cell, heat, moisture[, oxygen]) records.
+                    writer.Write(mask);
+                    writer.Write(changedCells);
                 }
+                for (int i = 0; i < engine.Size; i++)
+                {
+                    int t = Bits(incomingTemperatureDeltas[i]), m = Bits(incomingMoistureDeltas[i]);
+                    int o = oxygen ? Bits(incomingOxygenDeltas?[i] ?? 0f) : 0;
+                    if (mask != null && (t | m | o) == 0) continue;
+                    writer.Write(mask == null ? Bits(engine.ObstacleMask[i]) : i);
+                    writer.Write(t);
+                    writer.Write(m);
+                    if (oxygen) writer.Write(o);
+                }
+                if (release)
+                {
+                    if (stream.Position-7*sizeof(int)+8L+16L*releases+8L*pendingPointVolumes.Count >=
+                        engine.Size*(long)PartialCellBytes) return null;
+                    writer.Write(releases);
+                    for (int i=0;i<engine.Size;i++)
+                    {
+                        if (!ReleaseCell(i)) continue;
+                        writer.Write(i);
+                        writer.Write(incomingMistDeltas?[i] ?? 0f);
+                        writer.Write(incomingMixWeight?[i] ?? 0f);
+                        writer.Write(incomingMixHeat?[i] ?? 0f);
+                    }
+                    writer.Write(pendingPointVolumes.Count);
+                    foreach (var point in pendingPointVolumes) { writer.Write(point.Key); writer.Write(point.Value); }
+                }
+                // Preserve registry order since float additions to a shared cell are ordered.
+                foreach (var source in continuousSources.Values)
+                {
+                    foreach (int value in new[] { source.Id, source.Owner.thingIDNumber, source.CellIndex,
+                        source.OwnerOffsetX, source.OwnerOffsetZ, Bits(source.RatesPerTick.TemperaturePerTick),
+                        Bits(source.RatesPerTick.MoisturePerTick), source.LastAppliedTick,
+                        source.PatchLastAppliedTick, source.LastApplicationDeltaTicks }) writer.Write(value);
+                    byte[] key = PartialEncoding.GetBytes(source.SourceKey);
+                    writer.Write((ushort)key.Length);
+                    writer.Write(key);
+                }
+                var interval=SealPayload(stream.ToArray());
+                return withResiduals ? WrapOxygen(interval) : interval;
             }
         }
 

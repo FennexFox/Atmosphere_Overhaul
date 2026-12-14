@@ -132,6 +132,42 @@ partial class Cases
         wall.B[0] = 514;
         Reject(Pack(state, active, wall));
         wall.B[0] = 513;
+        // The snapshot cannot rely on the terminal fixture's mutable anchor.
+        owner.committedTick = -1;
+        var snapshot = owner.PreviewSettledRecovery(state, tick, 6, active, wall, graph, Kind.EndpointFan, target, null);
+        Check(snapshot == (preview.Delivery, preview.History, interval) && owner.committedTick == -1 &&
+            state.Inputs.Count == 2 && !state.Inputs.Any(c => c.Claimed) && graph.GasGiveCarry[species][0] == 1.5);
+        var settled = new NormalRecovery { Committed = 612, Observed = 612, Launch = 612, CompletedAt = 613,
+            Generation = 1, LastCanopy = 606 };
+        foreach (int saveTick in new[] { 613, 617, 618 })
+        {
+            Find.TickManager.TicksGame = saveTick;
+            if (saveTick == 618)
+            {
+                try
+                {
+                    owner.PreviewSettledRecovery(settled, saveTick, 606, active, wall, graph, Kind.EndpointFan, target, null);
+                    throw new Exception("Accepted a missing full boundary");
+                }
+                catch (InvalidOperationException) {}
+                break;
+            }
+            var ready = owner.PreviewSettledRecovery(settled, saveTick, 606, active, wall, graph, Kind.EndpointFan, target, null);
+            var resumed = new Cases(0, 250, 250) { committedTick = 612 };
+            resumed.engine.ObstacleMask[512] = 0;
+            var net = StoppedBranch(true).RestoreBoundedHistory(0, saveTick, true, ready.History);
+            var debt = DuctDeliveries.Restore(0, 250, 250, ready.Delivery);
+            var saved = resumed.PreviewRestoredInterval(ready.Interval, saveTick, net, Kind.EndpointFan, target,
+                ready.Delivery, ready.History);
+            Check(saved != null && saved.State.Inputs.Count == 0 && saved.State.CompletedAt == 613 &&
+                resumed.RestorePendingInputs(saved, saveTick, net, debt, ready.Delivery, ready.History));
+            Check(resumed.incomingTemperatureDeltas[2323] == .03125f && net.GasGiveCarry[species][0] == 1.5 &&
+                resumed.PreviewSettledRecovery(saved.State, saveTick, 606, active, wall, net,
+                    Kind.EndpointFan, target, debt) == ready);
+        }
+        Find.TickManager.TicksGame = tick;
+        owner.committedTick = 612;
+        Console.WriteLine("PASS settled recovery snapshots, pending and empty, exact balances and open tail through five ticks");
         string delivery = preview.Delivery, history = preview.History;
 #if RW17_SCRIBE
         (interval, delivery, history) = RoundTripPending(interval, delivery, history);

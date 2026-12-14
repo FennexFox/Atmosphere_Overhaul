@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0253 map-owned recovery clock**
+**2026-12-14 · Phase B open · B10-0254 settled recovery snapshot**
 
 ## Current decision
 
-**Can a stock save freeze complete recovery state before the vanilla grid?**
+**Can stock save publication protect the active file and caller?**
+[340](phase-b-dynamic-topology/340-b10-stock-recovery.md) reproduced
+R2 with zero and two queued intervals, original credits and an open
+tail of up to five ticks. The stock caller remains unqualified.
 [339](phase-b-dynamic-topology/339-b10-map-recovery-clock.md)
 separated the explicit map clock from receipts and qualified a
 phased origin in linked tests. Keep activation isolated. No live
@@ -154,11 +157,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse [326](phase-b-dynamic-topology/326-b10-save-order.md)
-   and [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
-   Check a map-owned R2 snapshot with empty and pending queues, at
-   a real save boundary, with no new solver work. Reject lost or
-   duplicated amounts and unverified publication before continuation.
+3. Validate same-directory publication against installed SafeSaver,
+   bind whole-map receipts to the actual call and withhold the
+   continuation on failure. Keep experimental data in isolation.
 
 ## Gate snapshot
 
