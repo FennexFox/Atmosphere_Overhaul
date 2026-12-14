@@ -886,7 +886,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                     if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
 #if AO_B10_RECOVERY
-                    if (normalRecoveryRequested) StageRecoveryDevices(currentTick, simulationTick);
+                    if (recovery != null) StageRecoveryDevices(currentTick, simulationTick);
 #endif
                     var affineDispatch = engine.CaptureAffineDispatch();
                     bool inactiveSelection=false;
@@ -965,7 +965,7 @@ namespace AtmosphereOverhaul.RimWorld
                     sampleClock?.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
 #endif
 #if AO_B10_RECOVERY
-                    if (normalRecoveryRequested)
+                    if (recovery != null)
                     {
                         if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
                         BeginRecovery(currentTick);
@@ -3333,11 +3333,11 @@ namespace AtmosphereOverhaul.RimWorld
             int elapsedTicksForCycle = lastSynchronizedSimulationTick >= 0
                 ? Math.Max(1, synchronizationTick - lastSynchronizedSimulationTick)
                 : AtmosphereOverhaulSettings.SimulationIntervalTicks;
-            pendingSimulationElapsedGameTicks = elapsedTicksForCycle;
 #if AO_B10_RECOVERY
             var recoverySample = LaunchSample;
-            if (recoverySample != null) elapsedTicksForCycle = PartialInterval;
+            if (recoverySample != null) elapsedTicksForCycle = recovery.Inputs.Peek().End - recovery.Committed;
 #endif
+            pendingSimulationElapsedGameTicks = elapsedTicksForCycle;
 
             EnsureLatitudeCached();
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;

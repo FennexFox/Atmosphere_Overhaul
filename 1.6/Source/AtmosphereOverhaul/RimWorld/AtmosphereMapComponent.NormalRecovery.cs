@@ -33,14 +33,15 @@ namespace AtmosphereOverhaul.RimWorld
         private sealed class NormalRecovery
         {
             internal const int Limit = 24;
+            internal const string RowHeader =
+                "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes,oxygen,mist,mix,heat,water,fanAtCut\n";
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
             internal readonly Queue<IntervalOffers> Inputs = new Queue<IntervalOffers>(Limit);
             internal readonly Queue<RecoverySample> Environment = new Queue<RecoverySample>(Limit);
             internal int Committed, Observed, Launch, CompletedAt, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
-            internal readonly System.Text.StringBuilder Rows = new System.Text.StringBuilder(
-                "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes,oxygen,mist,mix,heat,water,fanAtCut\n");
+            internal System.Text.StringBuilder Rows;
         }
 
         internal void RequireStableReleaseTemperature()
@@ -49,7 +50,6 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Relative release during isolated recovery work.");
         }
 
-        private bool normalRecoveryRequested;
         private NormalRecovery recovery;
         private RecoverySample admittingSample;
         private RecoverySample LaunchSample => recovery != null && recovery.Environment.Count != 0
@@ -64,15 +64,30 @@ namespace AtmosphereOverhaul.RimWorld
             return sample;
         }
 
+        // Explicit isolated opt-in on a due tick, before the first input claim.
+        // An existing map must have paid the preceding interval. A new map may
+        // start at zero only when this is the first full boundary.
+        internal void OptInNormalRecovery()
+        {
+            int tick = CurrentGameTick;
+            int origin = lastSynchronizedSimulationTick;
+            if (origin == -1 && completedSteps == 0 && lastSimulationLaunchTick == -1)
+                origin = 0;
+            else if (completedSteps <= 0 || origin != lastSimulationLaunchTick ||
+                lastCompletedSimulationElapsedGameTicks != PartialInterval)
+                throw new InvalidOperationException("Unsettled Normal recovery origin.");
+            if (origin < 0 || tick - (long)origin != PartialInterval ||
+                !map.IsHashIntervalTick(PartialInterval) || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal ||
+                recovery != null || admittingSample != null || boundedLaunchActive ||
+                boundedMapGraph == null || gasManager.B07bPendingTask != null)
+                throw new InvalidOperationException("Missing Normal recovery boundary.");
+            RequireBoundedLaunchOwner(boundedMapKind, PartialInterval, tick);
+            CheckRecoveryDomain();
+            recovery = new NormalRecovery { Committed = origin, Observed = origin };
+        }
+
         private void StageRecoveryDevices(int tick, bool due)
         {
-            if (recovery == null)
-            {
-                if (tick != PartialInterval || !due || completedSteps != 0 ||
-                    Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
-                    throw new InvalidOperationException("Missing Normal recovery origin.");
-                recovery = new NormalRecovery();
-            }
             if (admittingSample != null || recovery.Active || recovery.Inputs.Count != recovery.Environment.Count)
                 throw new InvalidOperationException("Unexpected recovery admission owner.");
             if (recovery.Inputs.Count != 0) return;
@@ -102,7 +117,8 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool RecoveryInputsReady() => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
-            !explosionSimulationRequested && !masksDirty && FixedBoundedInterval() && patchSimulationTask == null &&
+            !explosionSimulationRequested && !masksDirty && FixedBoundedInterval() && settings.TimeStep == .2f &&
+            patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
             beamSources.Count == 0 && shaftSources.Count == 0 && vortexSources.Count == 0 &&
             installedJets.Count == 0 && airMovers.Count == 0 && pendingAirMovers.Count == 0 &&
@@ -129,7 +145,9 @@ namespace AtmosphereOverhaul.RimWorld
         // of live pending worker arrays or field-dependent source application.
         private void ObserveRecovery(int tick)
         {
-            long start = Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
+            bool observe = recovery?.Rows != null;
+            long start = observe ? Stopwatch.GetTimestamp() : 0;
+            long bytes = observe ? GC.GetAllocatedBytesForCurrentThread() : 0;
             CheckRecoveryDomain();
             var r = recovery;
             if (tick != CurrentGameTick || tick - r.Observed != PartialInterval ||
@@ -161,8 +179,11 @@ namespace AtmosphereOverhaul.RimWorld
             admittingSample = null;
             r.Observed = tick;
             if (sample.Canopy != null) r.LastCanopy = tick;
-            sample.Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-            sample.Cost = Stopwatch.GetTimestamp() - start;
+            if (observe)
+            {
+                sample.Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                sample.Cost = Stopwatch.GetTimestamp() - start;
+            }
         }
 
         private void BeginRecovery(int tick)
@@ -252,6 +273,7 @@ namespace AtmosphereOverhaul.RimWorld
             r.Committed = cut.End;
             r.CompletedAt = CurrentGameTick;
             r.Active = false;
+            if (r.Rows == null) return;
             r.Rows.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10},{11},{12},{13},{14},{15},{16},{17:R}\n",
                 cut.End, r.Launch, CurrentGameTick, r.Observed, r.Inputs.Count,

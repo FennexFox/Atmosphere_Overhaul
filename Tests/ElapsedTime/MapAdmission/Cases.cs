@@ -21,6 +21,8 @@ partial class Cases
     }
     internal sealed class Map(Cases component)
     {
+        internal int phase;
+        internal bool IsHashIntervalTick(int interval) => (Find.TickManager.TicksGame - phase) % interval == 0;
         internal int uniqueID = 1;
         internal object gasGrid = new();
         internal IntVec3 Size = new(250,250);
@@ -51,8 +53,17 @@ partial class Cases
         public virtual void PostSpawnSetup(bool load) {}
         public virtual void PostDeSpawn(Map map, DestroyMode mode) {}
     }
-    static class AtmosphereInterface { internal static void UnregisterAirMovers(Map map,Thing t) {} }
-    static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; } }
+    static class AtmosphereInterface { internal static bool RecoveryListeners; internal static void UnregisterAirMovers(Map map,Thing t) {} }
+    enum TimeSpeed { Normal, Fast }
+    static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; internal TimeSpeed CurTimeSpeed; } }
+    const int PartialInterval = 6;
+    int lastSimulationLaunchTick = -1, lastSynchronizedSimulationTick = -1, completedSteps;
+    int pendingSimulationElapsedGameTicks, lastCompletedSimulationElapsedGameTicks;
+    object boundedWindInputs;
+    bool explosionSimulationRequested;
+    readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[];
+    static bool IsFinite(float x) => float.IsFinite(x);
+    partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
     sealed class GrilleProps { internal bool floor=true; }
     record CompVentGrille(Thing parent)
     {
@@ -98,6 +109,7 @@ partial class Cases
     internal sealed class Settings
     {
         internal float CompressiblePressure=1f, EnableTemporalPatches=1f;
+        internal float TimeStep=.2f;
         internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
@@ -533,6 +545,95 @@ partial class Cases
         moving.RejectOptIn("registry");
     }
 
+    static void CheckRecoveryOrigin()
+    {
+        static Cases Stopped()
+        {
+            var c=new Cases(true,stopped:true,installOwner:false);
+            c.engine.SupportBudget=(graph,kind)=>
+            {
+                if(graph!=c.ductNetwork || kind!=MapKind.StoppedFan || c.engine.Captured.ObserveRegression)
+                    throw new Exception("Invalid recovery support preflight");
+            };
+            c.OptInSettledMap();
+            return c;
+        }
+        static void Reject(Cases c)
+        {
+            try { c.OptInNormalRecovery(); }
+            catch(InvalidOperationException) when(c.recovery==null && c.drains==0) { return; }
+            throw new Exception("Unexpected recovery origin or source drain");
+        }
+        var first=Stopped();
+        first.OptInNormalRecovery();
+        if(first.recovery.Committed!=0 || first.recovery.Rows!=null) throw new Exception("First recovery boundary");
+        Reject(new Cases(true));
+        Find.TickManager.TicksGame=103;
+        Reject(Stopped());
+        var live=Stopped();
+        live.completedSteps=2;
+        live.lastSynchronizedSimulationTick=live.lastSimulationLaunchTick=97;
+        live.lastCompletedSimulationElapsedGameTicks=6;
+        Reject(live);
+        live.map.phase=1;
+        live.settings.TimeStep=.4f;
+        Reject(live);
+        live.settings.TimeStep=.2f;
+        AtmosphereInterface.RecoveryListeners=true;
+        Reject(live);
+        AtmosphereInterface.RecoveryListeners=false;
+        live.gasManager.HasPendingDuctGas=true;
+        Reject(live);
+        live.gasManager.HasPendingDuctGas=false;
+        live.gasManager.B07bPendingTask=Task.CompletedTask;
+        Reject(live);
+        live.gasManager.B07bPendingTask=null;
+        live.lastCompletedSimulationElapsedGameTicks=12;
+        Reject(live);
+        live.lastCompletedSimulationElapsedGameTicks=6;
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
+        Reject(live);
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        live.OptInNormalRecovery();
+        var state=live.recovery;
+        if(state.Committed!=97 || state.Observed!=97 || state.Rows!=null) throw new Exception("Phased recovery origin");
+        live.settings.TimeStep=.4f;
+        try { live.StageRecoveryDevices(103,true); throw new Exception("Unscaled input reservation"); }
+        catch(InvalidOperationException) when(live.admittingSample==null && state.Inputs.Count==0) {}
+        live.settings.TimeStep=.2f;
+        live.StageRecoveryDevices(103,true);
+        // Producer data and worker success stand in for the linked offer tests.
+        state.Inputs.Enqueue(new IntervalOffers { End=103, PointCells=[] });
+        state.Environment.Enqueue(live.admittingSample);
+        live.admittingSample=null;
+        state.Observed=103;
+        live.boundedDuctCycle=new(live.ductNetwork);
+        live.BeginRecovery(103);
+        state.Inputs.Peek().Claimed=true;
+        live.lastSimulationLaunchTick=103;
+        if(live.WorkerDuration()!=6) throw new Exception("Initial duration");
+        state.Inputs.Enqueue(new IntervalOffers { End=109, PointCells=[] });
+        state.Environment.Enqueue(live.ReadRecoveryDevices());
+        state.Observed=109;
+        Find.TickManager.TicksGame=113;
+        live.gasManager.HasPendingDuctGas=true;
+        try { live.SettleRecovery(); throw new Exception("Skipped gas"); }
+        catch(InvalidOperationException) when(state.Active && state.Inputs.Count==2 && state.Committed==97) {}
+        live.gasManager.HasPendingDuctGas=false;
+        live.SettleRecovery();
+        live.lastSynchronizedSimulationTick=103;
+        live.BeginRecovery(113);
+        live.lastSimulationLaunchTick=113;
+        state.Inputs.Peek().Claimed=true;
+        if(live.WorkerDuration()!=6 || live.pendingSimulationElapsedGameTicks!=6)
+            throw new Exception("Launch spacing replaced represented ticks");
+        Find.TickManager.TicksGame=114;
+        live.SettleRecovery();
+        if(state.CompletedAt!=114 || state.Committed!=109 || state.Launch!=113 || state.Inputs.Count!=0 ||
+            state.Environment.Count!=0 || state.Rows!=null || state.Active) throw new Exception("Unobserved retirement");
+        Find.TickManager.TicksGame=6;
+    }
+
     static void Main()
     {
         foreach (int interval in new[]{3,12})
@@ -560,6 +661,7 @@ partial class Cases
         new Cases(true,stopped:true).CheckReceiverPreflight();
         CheckInactiveReceiver();
         CheckIssuer();
+        CheckRecoveryOrigin();
         Console.WriteLine("PASS bounded registry, graph, opt-in, callback and support budget checks");
     }
 }

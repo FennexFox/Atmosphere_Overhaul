@@ -57,7 +57,6 @@ namespace AtmosphereOverhaul.RimWorld
             run.FrameClock=true;
             run.Service=new PoweredService(run.Window.MeasureTarget);
 #if AO_B10_RECOVERY
-            normalRecoveryRequested = powered || stopped;
             pendingCapture = PendingTrial && B07bRequest("B10_SAVE")=="Capture";
 #endif
         }
@@ -91,10 +90,17 @@ namespace AtmosphereOverhaul.RimWorld
             int sync=Find.TickManager.TicksGame;
             var t=run.Service;
             var batch=t.Batch;
+            int launchGap=t.Launch-t.Prior;
+#if AO_B10_RECOVERY
+            int represented=lastCompletedSimulationElapsedGameTicks;
+            B07bNeed(recovery != null && represented==PartialInterval, "recovery service duration");
+#else
+            const int represented=6;
+            B07bNeed(lastCompletedSimulationElapsedGameTicks==launchGap, "service launch spacing");
+#endif
             B07bNeed(OrdinaryScheduler && Find.TickManager.CurTimeSpeed==TimeSpeed.Normal &&
                 t.Count==run.Window.MeasuredCompleted && t.Launch==lastSynchronizedSimulationTick &&
                 t.Launch==lastSimulationLaunchTick && sync>=t.Launch &&
-                lastCompletedSimulationElapsedGameTicks==t.Launch-t.Prior &&
                 0<t.Start && t.Start<=t.WorkerStart && t.WorkerStart<t.WorkerEnd && t.WorkerEnd<=finish &&
                 t.Bytes>=0 && engine.LastSolveSweeps==24 && engine.ActiveRegressionSolveTrace==null &&
                 engine.LastIndependentSchedule==DynamicGuardedSolve.NumericalSchedule.BoundedInterior &&
@@ -106,8 +112,8 @@ namespace AtmosphereOverhaul.RimWorld
             var q=batch.GrilleQ;
             var g=ductNetwork.Grilles;
             t.Rows.AppendFormat(Inv,
-                "{0},{1},{2},{3},6,{4},{5},{6},{7},{8},{9},{10},{11},{12:R},{13},{14:R},{15:R},{16:R},{17:R},{18},{19},{20},{21}\n",
-                t.Count+1,t.Launch,sync,lastCompletedSimulationElapsedGameTicks,t.Pending?1:0,
+                "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13:R},{14},{15:R},{16:R},{17:R},{18:R},{19},{20},{21},{22}\n",
+                t.Count+1,t.Launch,sync,launchGap,represented,t.Pending?1:0,
                 Stopwatch.Frequency,t.Start,t.WorkerStart,t.WorkerEnd,finish,t.Bytes,
                 engine.LastSolveSweeps,batch.Dt,batch.Substeps,q[0],q[1],q[2],q[3],
                 g[0].Port,g[1].Port,g[2].Port,g[3].Port);

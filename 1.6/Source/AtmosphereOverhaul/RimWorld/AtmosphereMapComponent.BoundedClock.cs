@@ -61,7 +61,7 @@ namespace AtmosphereOverhaul.RimWorld
 
             private struct Cycle
             {
-                internal int Launch, Sync, Source, Pending;
+                internal int Launch, Sync, Source, Represented, Pending;
                 internal long Begin, End;
             }
 
@@ -153,7 +153,16 @@ namespace AtmosphereOverhaul.RimWorld
                     "frame clock synchronization owner");
                 cycles[synced].End = now;
                 cycles[synced].Sync = Find.TickManager.TicksGame;
-                cycles[synced].Source = owner.lastCompletedSimulationElapsedGameTicks;
+                // The historical sourceTicks column is the physical launch gap.
+                // A delayed worker can consume a different interval.
+                cycles[synced].Source = cycles[synced].Launch - (synced == 0 ? 0 : cycles[synced - 1].Launch);
+                cycles[synced].Represented = 6;
+#if AO_B10_RECOVERY
+                if (owner.recovery != null)
+                    cycles[synced].Represented = owner.lastCompletedSimulationElapsedGameTicks;
+                else
+#endif
+                    B07bNeed(cycles[synced].Source == owner.lastCompletedSimulationElapsedGameTicks, "clock launch spacing");
                 cycles[synced].Pending = owner.gasManager.HasPendingDuctGas ? 1 : 0;
                 synced++;
             }
@@ -185,8 +194,8 @@ namespace AtmosphereOverhaul.RimWorld
                     for (int i = 0; i < synced; i++)
                     {
                         var c = cycles[i];
-                        output.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},6,{4},{5},{6}",
-                            i+1,c.Launch,c.Sync,c.Source,c.Begin,c.End,c.Pending));
+                        output.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4},{5},{6},{7}",
+                            i+1,c.Launch,c.Sync,c.Source,c.Represented,c.Begin,c.End,c.Pending));
                     }
                 }
             }

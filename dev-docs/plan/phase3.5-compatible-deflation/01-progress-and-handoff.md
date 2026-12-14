@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0252 Normal vent recovered**
+**2026-12-14 · Phase B open · B10-0253 map-owned recovery clock**
 
 ## Current decision
 
-**Can the map own Normal recovery without the service probe?**
+**Can a stock save freeze complete recovery state before the vanilla grid?**
+[339](phase-b-dynamic-topology/339-b10-map-recovery-clock.md)
+separated the explicit map clock from receipts and qualified a
+phased origin in linked tests. Keep activation isolated. No live
+save, ordinary UI edit or overload safety credit.
 [338](phase-b-dynamic-topology/338-b10-stopped-recovery.md) settled
 all 900 ticks on both layouts on 7c3b66c. No missing port joins.
 Shared published reversals 4 → 0. Keep the 73/55 tick response delays.
@@ -150,10 +154,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Separate the operational clock from the isolated observer.
-   Verify origin, actual launch spacing, represented interval and
-   completion under delay with source-linked tests. Preserve current
-   admission, safety checks and pending archive compatibility.
+3. Reuse [326](phase-b-dynamic-topology/326-b10-save-order.md)
+   and [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
+   Check a map-owned R2 snapshot with empty and pending queues, at
+   a real save boundary, with no new solver work. Reject lost or
+   duplicated amounts and unverified publication before continuation.
 
 ## Gate snapshot
 

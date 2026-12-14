@@ -21,6 +21,9 @@ def main():
     jets = (AO / "Buildings/CompPairedJet.cs").read_text(encoding="utf-8-sig")
     movers = (world / "AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
     enclosures = (AO / "Simulation/LocalAtmosphereEngine.Enclosures.cs").read_text(encoding="utf-8-sig")
+    recovery = (world / "AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
+    offers = (world / "AtmosphereMapComponent.IntervalOffers.cs").read_text(encoding="utf-8-sig")
+    environment = (world / "AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")
     body = section(tick, '                    if (boundedDuctCycle!=null)\n',
                    '                    PrepareTemperatureSources();')
     if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
@@ -28,9 +31,19 @@ def main():
             < tick.index("finally { boundedLaunchActive=false; }")):
         raise ValueError("bounded preparation order changed")
     generated = "\n".join((
+        "using System.Diagnostics; using System.Numerics;",
         "using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;",
         "using AtmosphereMapComponent = Cases; using AtmosphereOverhaul.Simulation; partial class Cases {",
         section(tick, "private static int CurrentGameTick", "private void ApplyPatchTargetWindAfterSolverUnsafe("),
+        section(offers, "private sealed class IntervalOffers", "// The ambient base"),
+        section(recovery, "private sealed class RecoverySample", "// Main thread, before the next producer"),
+        section(recovery, "private void BeginRecovery(", "private void ApplyRecoveryEnvironment("),
+        recovery[recovery.index("private void SettleRecovery("):recovery.rindex("\n    }")],
+        section(environment, "private static bool ValidRecoveryCommand(", "private static int[] PendingDeviceIdentity("),
+        "int WorkerDuration() {",
+        section(tick, "int synchronizationTick = lastSimulationLaunchTick;", "EnsureLatitudeCached();")
+        .replace("#if AO_B10_RECOVERY", "").replace("#endif", ""),
+        "return elapsedTicksForCycle; }",
         section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),

@@ -108,7 +108,7 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedSaveSettled();
             B07bNeed(PendingTrial && B07bRequest("B10_RESUME") == "1" && B07bRequest("B10_SAVE") == "Restore" &&
                 B07bRequest("B10_POWERED_SERVICE") == "" && !DebugSettings.fastEcology && regressionOwner == null &&
-                regressionRun == null && engine.ActiveRegressionSolveTrace == null && !normalRecoveryRequested &&
+                regressionRun == null && engine.ActiveRegressionSolveTrace == null &&
                 recovery == null && checkpointTick == CurrentGameTick && completedSteps == 0 &&
                 lastSimulationLaunchTick == -1 && lastSynchronizedSimulationTick == -1 && !coarseSimulationPending &&
                 restoredOxygenHash != null && partialAnchor == -1 && !partialRestored && PartialOwnerReady() &&
@@ -156,11 +156,12 @@ namespace AtmosphereOverhaul.RimWorld
             lastPlantStatsRebuildTick = record.CanopyTick;
             engine.WallLeak = record.Wall;
             recovery = record.State;
+            ArmRecoveryObservers();
             pendingStart = recovery.Committed;
             pendingThrough = recovery.Observed;
             pendingTarget = recovery.Inputs.Count + 1;
             lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = recovery.Launch;
-            coarseSimulationPending = normalRecoveryRequested = true;
+            coarseSimulationPending = true;
             pendingResumeIdentity = identity;
             CheckRecoveryDomain();
             RegressionAutoload.ReleaseReplayTickHold();
@@ -192,7 +193,7 @@ namespace AtmosphereOverhaul.RimWorld
                     batch.Substeps > 0 && Math.Abs(batch.Dt - .2) < 1e-7 &&
                     batch.GrilleQ.SequenceEqual(ductNetwork.GrilleQ) &&
                     recovery.Committed == pendingStart + completedSteps * PartialInterval &&
-                    recovery.CompletedAt == CurrentGameTick, "pending resume batch receipt");
+                    lastCompletedSimulationElapsedGameTicks == PartialInterval && recovery.CompletedAt == CurrentGameTick, "pending resume batch receipt");
                 pendingResumeBatch = null;
             }
             if (completedSteps < pendingTarget) return false;

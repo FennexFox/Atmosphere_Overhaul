@@ -20,12 +20,21 @@ namespace AtmosphereOverhaul.RimWorld
         private bool recoveryVentRefresh;
         private const string ResetHeader =
             "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion\n";
-        private readonly StringBuilder recoveryVentRows = new StringBuilder(ResetHeader);
-        private readonly StringBuilder recoveryResetRows = new StringBuilder(ResetHeader);
+        private StringBuilder recoveryVentRows;
+        private StringBuilder recoveryResetRows;
 
         private int recoveryDirtyTick = -1;
-        private readonly StringBuilder recoveryMapRows = new StringBuilder(
-            "notified,refresh,observed,collecting,changed,survivors\n");
+        private StringBuilder recoveryMapRows;
+
+        private void ArmRecoveryObservers()
+        {
+            if (recovery == null || recovery.Rows != null)
+                throw new InvalidOperationException("Unexpected recovery receipt owner.");
+            recovery.Rows = new StringBuilder(NormalRecovery.RowHeader);
+            recoveryVentRows = new StringBuilder(ResetHeader);
+            recoveryResetRows = new StringBuilder(ResetHeader);
+            recoveryMapRows = new StringBuilder("notified,refresh,observed,collecting,changed,survivors\n");
+        }
 
         // Called only when idle or from collection after a verified worker.
         // A dirty notification need not imply that any fluid cell changed.
@@ -73,9 +82,12 @@ namespace AtmosphereOverhaul.RimWorld
                 verifyTake();
                 RefreshWallLeak();
                 int survivors = 0;
-                for (int i = 0; i < mask.Length; i++)
-                    if (mask[i] > 0 && previousObstacleMask[i] > 0) survivors++;
-                recoveryMapRows.AppendLine($"{recoveryDirtyTick},{CurrentGameTick},{r.Observed},{(collecting ? 1 : 0)},{changed.Count},{survivors}");
+                if (recoveryMapRows != null)
+                {
+                    for (int i = 0; i < mask.Length; i++)
+                        if (mask[i] > 0 && previousObstacleMask[i] > 0) survivors++;
+                    recoveryMapRows.AppendLine($"{recoveryDirtyTick},{CurrentGameTick},{r.Observed},{(collecting ? 1 : 0)},{changed.Count},{survivors}");
+                }
                 for (int n = 0; n < changed.Count; n++)
                     RecordReset(recoveryResetRows, changed[n], mask[changed[n]] > 0, survivors, before[n]);
                 r.Generation++;
@@ -91,10 +103,12 @@ namespace AtmosphereOverhaul.RimWorld
             var after = ReadRecoveryCell(cell);
             var reset = opening ? after : prior;
             var inactive = opening ? prior : after;
-            foreach (var state in new[] { reset, inactive })
-                if (!IsFinite(state.p) || !IsFinite(state.t) || !IsFinite(state.v) || !IsFinite(state.mist) ||
-                    !IsFinite(state.residual) || !IsFinite(state.leak) || !IsFinite(state.expansion))
-                    throw new InvalidOperationException("Nonfinite recovery vent reset.");
+            if (!IsFinite(reset.p) || !IsFinite(reset.t) || !IsFinite(reset.v) || !IsFinite(reset.mist) ||
+                !IsFinite(reset.residual) || !IsFinite(reset.leak) || !IsFinite(reset.expansion) ||
+                !IsFinite(inactive.p) || !IsFinite(inactive.t) || !IsFinite(inactive.v) || !IsFinite(inactive.mist) ||
+                !IsFinite(inactive.residual) || !IsFinite(inactive.leak) || !IsFinite(inactive.expansion))
+                throw new InvalidOperationException("Nonfinite recovery vent reset.");
+            if (rows == null) return;
             rows.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7:R},{8:R},{9:R},{10:R},{11:R},{12:R},{13},{14:R},{15:R},{16:R}," +
                 "{17:R},{18:R},{19:R},{20:R},{21:R},{22},{23:R},{24:R},{25:R}\n",

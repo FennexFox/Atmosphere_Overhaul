@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Who selects Normal recovery and owns represented time? | [339](339-b10-map-recovery-clock.md) | Explicit map opt-in, nonzero origin and delivery-gated completion without observers. |
 | Does B v4 clear the vent backlog? | [338](338-b10-stopped-recovery.md) | Vent and v5 recovered through 900 on one DLL. Published reversals 4 → 0. |
 | Can Normal resume a real pending queue? | [337](337-b10-pending-resume.md) | Six archived cuts and one new cut settled, twelve newer cuts outstanding. |
 | What must the next projection receive? | [336](336-b10-projection-inputs.md) | Separate wall and heat inputs, new-offer mean sensitivity. |

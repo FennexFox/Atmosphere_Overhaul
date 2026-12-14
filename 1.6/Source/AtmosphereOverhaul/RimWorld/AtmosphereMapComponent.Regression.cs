@@ -1340,7 +1340,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int? inputEnd = null;
 #if AO_B10_RECOVERY
-                    if (normalRecoveryRequested) inputEnd = (recovery?.Committed ?? 0) + PartialInterval;
+                    if (r.Service != null) inputEnd = (recovery?.Committed ?? 0) + PartialInterval;
 #endif
                     ventSlot = r.Cadence.VentSlot(r.Service!=null && coarseSimulationPending, inputEnd);
                     // Once a world edit starts, a partial failure must remain contained.
@@ -1362,6 +1362,13 @@ namespace AtmosphereOverhaul.RimWorld
                     if (boundedMapGraph==null) OptInSettledMap();
                     r.IssuedMapOwner=boundedMapKind.ToString();
                     B07bNeed(r.IssuedMapOwner==r.MapOwner, "unexpected settled map profile");
+#if AO_B10_RECOVERY
+                    if (r.Service != null)
+                    {
+                        OptInNormalRecovery();
+                        ArmRecoveryObservers();
+                    }
+#endif
                 }
 #endif
                 if (r.Window.BeforeLaunch() == RegressionWindow.Transition.StartMeasurement) BeginRegressionMeasurement(r);
@@ -1374,8 +1381,14 @@ namespace AtmosphereOverhaul.RimWorld
             }
             catch (Exception ex)
             {
-                // The world command cannot be undone by discarding a staged graph.
+                // Neither an applied world edit nor an installed recovery map
+                // can be rolled back by discarding the measurement window.
+#if AO_B10_RECOVERY
+                bool installedService = boundedMapGraph != null && regressionRun?.Service != null;
+                if (installedService || splitCommandIssued) LatchOrdinaryCycleFailure(ex);
+#else
                 if (splitCommandIssued) LatchOrdinaryCycleFailure(ex);
+#endif
                 Log.Warning("[AtmosphereOverhaul] Regression launch failed: " + ex);
                 FinishRegression(false, "harness_exception", true, ex, "before_launch");
                 return false;
@@ -2006,7 +2019,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                 if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
 #if AO_B10_RECOVERY
-                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true,\"b10RecoveryMapClock\":true");
+                if (recovery != null) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true,\"b10RecoveryMapClock\":true");
 #endif
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
