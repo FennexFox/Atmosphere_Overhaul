@@ -756,7 +756,19 @@ namespace AtmosphereOverhaul.Simulation
             Need(last.LastSweep==expectedSweeps && last.Epoch==finalLease.Version && result.Transitions.Count==6
                 && result.Transitions[result.Transitions.Count-1].IsFinal,"final epoch/cadence mismatch");
             if(fault==Fault.BeforeReturn)throw new InvalidOperationException("DynamicGuardedSolve: injected before return");
-            result.Final=Detach(a);result.FinalEpoch=finalLease.Version;
+#if AO_B10_BOUNDED
+            // Scoped refreshes cannot retain the solver's private rows. Only
+            // pressure and flow still alias a window retained in the result.
+            if (mic && scopedUpdate!=null && !captureWindows)
+            {
+                a.Pressure=Copy(a.Pressure);
+                a.InitialFlow=Copy(a.InitialFlow);
+                result.Final=a;
+            }
+            else
+#endif
+                result.Final=Detach(a);
+            result.FinalEpoch=finalLease.Version;
 #if AO_B10_GMRES
             if(immediate)result.Final.Sweeps=expectedSweeps;
 #endif

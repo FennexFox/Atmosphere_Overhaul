@@ -140,6 +140,17 @@ internal static class InteriorChecks
                 x.Frames.Select(f=>f.EnergyUpper).SequenceEqual(y.Frames.Select(f=>f.EnergyUpper)),
                 "scoped face window");
         }
+        var last=next.Windows[^1].Solve;
+        var final=next.Final;
+        Need(final.Pressure.SequenceEqual(last.Pressure) && final.InitialFlow.SequenceEqual(last.Flow) &&
+            !ReferenceEquals(final.Pressure,last.Pressure) && !ReferenceEquals(final.InitialFlow,last.Flow),
+            "terminal store must be independent of retained window");
+        var sourceRows=new[]{a.X,a.Z,a.Beta,a.Rhs,a.Mask,a.Alpha,a.Pn,a.Omega,a.Pressure};
+        foreach(var row in new[]{final.X,final.Z,final.Beta,final.Rhs,final.Mask,final.Alpha,final.Pn,final.Omega,final.Pressure})
+            Need(!sourceRows.Contains(row),"terminal row borrowed from source");
+        Need(!ReferenceEquals(final.Y,a.Y) && !ReferenceEquals(final.Ports,a.Ports) &&
+            !ReferenceEquals(final.F0,a.F0) && !ReferenceEquals(final.InitialFlow,a.InitialFlow),
+            "terminal response borrowed from source");
         Console.WriteLine($"Changing face, 250x250, detached {before}, scoped {after} bytes");
         // Whole solves also allocate runtime bookkeeping. Report the net change
         // separately from the exact 30 skipped array payloads.

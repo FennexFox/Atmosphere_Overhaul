@@ -578,6 +578,9 @@ internal static partial class Cases
                     f.InteriorCoordinate==g.InteriorCoordinate,"packed frame witness");
             }
         }
+        var terminal=packed.Solve.Final;
+        terminal.X[0]=terminal.Beta[0]=terminal.Rhs[0]=float.NaN;
+        if(terminal.CoarseGroups!=null) terminal.CoarseGroups[0][0]=-1;
         Unchanged();
         ResetCalls();
         Reject(()=>Packed((slot,ticks)=>{}),"packed scratch ownership");

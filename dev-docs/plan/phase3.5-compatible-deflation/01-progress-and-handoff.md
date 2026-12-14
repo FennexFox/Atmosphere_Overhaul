@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0211 faster service**
+**2026-12-14 · Phase B open · B10-0212 private operator rows**
 
 ## Current decision
 
 **Can the bounded worker represent elapsed inputs without waiting?**
+[311](phase-b-dynamic-topology/311-b10-private-rows.md) cuts private
+copies and preserves all 47 raw results. Frozen time gain inconclusive.
 [310](phase-b-dynamic-topology/310-b10-unheld-speeds.md) found zero
 open reversals at both faster speeds but represented only 204 of 576
 and 864 source ticks from worker seven. No speed policy change.
@@ -39,11 +41,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Separate mandatory work and repeated construction or diagnostic
-   work in the affine remainder. Use source and existing receipts
-   first. Removing exterior work alone cannot cover these clocks.
-   Bound any change against full recurring cost and stop if immaterial.
-   Preserve save, edit, special-boundary and integrated obligations.
+3. Replay measured ordinary service costs against periodic arrivals.
+   Separate recoverable spikes from sustained demand beyond capacity.
+   Before any isolated scheduling experiment identify the actual
+   producer, command, gas and save ownership requirements. Preserve
+   edit, special-boundary and integrated obligations.
 
 ## Gate snapshot
 

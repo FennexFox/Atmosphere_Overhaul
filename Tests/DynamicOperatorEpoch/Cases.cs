@@ -227,6 +227,26 @@ internal static class Cases
         Check(e.Observe(a,t)==Change.Atmosphere,"restored mask mutation");
         Reject(()=>e.RequireCurrent(lease,a,t),"stale lease");
         e.RequireCurrent(e.Current,a,t);
+        // An accepted transition must own both the changed rows and the
+        // unchanged rows carried through from the previous snapshot.
+        a.X[5]=.75f;
+        a.Rhs[6]+=.125f;
+        Check(e.Observe(a,t)==(Change.Atmosphere|Change.Rhs),"mixed transition");
+        var mixed=e.Current;
+        foreach(var row in new[]{a.Mask,a.X,a.Z,a.Alpha,a.Beta,a.Pn,a.Rhs,a.Omega})
+        {
+            var saved=row[6];
+            row[6]=MathF.BitIncrement(saved);
+            Reject(()=>e.RequireCurrent(mixed,a,t),"unobserved operator change");
+            row[6]=saved;
+        }
+        a.X[5]=1;
+        a.Omega[24]=float.NaN;
+        Reject(()=>e.Observe(a,t),"omega nonfinite");
+        a.Omega[24]=0;
+        Reject(()=>e.RequireCurrent(mixed,a,t),"unobserved operator change");
+        a.X[5]=.75f;
+        e.RequireCurrent(mixed,a,t);
         Console.WriteLine("Live epoch validation passed for all eight fields");
     }
     public static void Main()

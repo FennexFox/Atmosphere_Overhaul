@@ -59,12 +59,12 @@ namespace AtmosphereOverhaul.Simulation
         // Each baseline row belongs to the detached, fully validated snapshot.
         // A numerical match proves finiteness too, including for opposite zeros.
         // Never reuse live storage when installing a new snapshot.
-        private static float[] LiveRow(float[] a, int n, string name, float[] baseline)
+        private static float[] LiveRow(float[] a, int n, string name, float[] baseline, bool detach)
         {
             if (a != null && a.Length == n && Same(a, baseline)) return baseline;
             // A changed row must still report shape or finiteness errors in
             // capture order before Difference can report an unobserved change.
-            return Floats(a, n, name, false);
+            return Floats(a, n, name, detach);
         }
 
         private static bool Same(float[] a, float[] b)
@@ -120,9 +120,11 @@ namespace AtmosphereOverhaul.Simulation
             Need(a.Y != null && a.Y.GetLength(0) == m && a.Y.GetLength(1) == m, "Y shape");
             Need(GuardedPortBlock.ValidJacobiWeight(a), "invalid Jacobi weight");
 #if AO_B10_STRUCTURE
-            Snapshot prior = detachFloats ? null : current;
+            // Reuse only rows of the private immutable snapshot. A changed
+            // row must pass validation and be detached before installation.
+            Snapshot prior = current;
             float[] Row(float[] data, string name, float[] baseline) =>
-                prior == null ? Floats(data, n, name, detachFloats) : LiveRow(data, n, name, baseline);
+                LiveRow(data, n, name, baseline, detachFloats);
 #endif
             var s = new Snapshot {
                 Width = a.Width, Height = a.Height,
@@ -216,12 +218,6 @@ namespace AtmosphereOverhaul.Simulation
         // Invalid capture cannot replace the previously accepted snapshot/lease.
         internal Change Observe(GuardedPortBlock.Input a, Topology t)
         {
-#if AO_B10_INTERIOR && AO_B10_STRUCTURE
-            // Only the single owner can observe here. LiveRow checks every value
-            // against detached finite rows. Never publish the borrowed view.
-            if (current != null && Difference(current,Capture(a,t,detachFloats:false)) == Change.None)
-                return Change.None;
-#endif
             Snapshot next = Capture(a,t);
             Change change = Difference(current,next);
             if (change == Change.None) return change;
@@ -238,8 +234,8 @@ namespace AtmosphereOverhaul.Simulation
         internal void RequireCurrent(Lease lease, GuardedPortBlock.Input a, Topology t)
         {
             Need(lease != null && ReferenceEquals(lease,Current), "stale lease");
-            // Never publish this temporary view. Observe still captures detached
-            // arrays before installing a lease. No mutation is permitted during
+            // Never publish this temporary view. Observe installs only private
+            // arrays in a lease. No mutation is permitted during
             // validation/comparison (existing single-owner transaction contract).
             Need(Difference(current,Capture(a,t,detachFloats:false)) == Change.None, "unobserved operator change");
         }
