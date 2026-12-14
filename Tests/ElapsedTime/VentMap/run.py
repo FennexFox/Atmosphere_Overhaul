@@ -21,12 +21,16 @@ def symbol(source, marker):
 
 def main():
     component = (AO / "RimWorld/AtmosphereMapComponent.VentCommands.cs").read_text(encoding="utf-8-sig")
+    refresh = (AO / "RimWorld/AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
+    recovery = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
     history = (AO / "Simulation/RecoveryVentHistory.cs").read_text(encoding="utf-8-sig")
     vent = (AO / "Buildings/AirVent.cs").read_text(encoding="utf-8-sig")
     builder = (AO / "RimWorld/MapObstacleMaskBuilder.cs").read_text(encoding="utf-8-sig")
     comp_methods = [symbol(component, "internal bool RecordRecoveryVent("),
-              symbol(component, "private bool ForgetRemovedDoors(").replace("private ", "internal "),
+              symbol(component, "private RecoveryVentHistory StageLiveOpeningHistory("),
+              symbol(refresh, "private void RefreshRecoveryMap("),
               symbol(component, "private float ServedLimit("),
+              symbol(component, "private LocalAtmosphereEngine.WallLeakPairs WallAtCut(").replace("private ", "internal ", 1),
               symbol(component, "private Dictionary<int, float> ServedOpeningLimits(").replace("private ", "internal "),
               symbol(component, "private bool OrdinaryDoor("),
               symbol(component, "internal bool RecordRecoveryDoor("),
@@ -49,9 +53,11 @@ def main():
         (d / "VentMap.csproj").write_text("""<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion></PropertyGroup></Project>""")
         template = (HERE / "Cases.cs").read_text(encoding="utf-8-sig")
         template = template.replace("// COMPONENT_METHODS", "\n".join(comp_methods))
+        template = template.replace("// REBIND", symbol(recovery, "internal void RebindWalls("))
         template = template.replace("// VENT_METHODS", "\n".join(vent_methods))
         template = template.replace("// MAP_METHODS", "\n".join(map_methods))
         (d / "History.cs").write_text("#define AO_B10_RECOVERY\n" + history)
+        (d / "WallLeakBuilder.cs").write_bytes((AO / "RimWorld/WallLeakBuilder.cs").read_bytes())
         (d / "Linked.cs").write_text("#define AO_B10_RECOVERY\n" + template)
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(d)], check=True, cwd=d)
 

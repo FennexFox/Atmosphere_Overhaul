@@ -159,7 +159,7 @@ namespace AtmosphereOverhaul.RimWorld
                 dispatch.MapOwner != kind || !MatchesIndependentGraph(dispatch))
                 throw new InvalidOperationException("Recovery preflight at " + stage + ": " + decision.Reason);
             RequireFreshRecoverySave(tick);
-            engine.RequireBoundedSupportBudget(ductNetwork, kind);
+            engine.RequireBoundedSupportBudget(ductNetwork, kind, settings);
             RequireFirstRecoveryInputs(origin, tick);
             var next = new NormalRecovery { Committed = origin, Observed = origin };
             OptInBoundedMap(kind, closeId);

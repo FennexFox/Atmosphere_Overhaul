@@ -42,6 +42,7 @@ namespace AtmosphereOverhaul.Simulation
         private double[] ductEval = Array.Empty<double>(), ductShift, ductPort;
         private sealed class NozzlePump { internal int Inlet, Outlet; internal int[] InletCells; }
         private readonly List<NozzlePump> nozzlePumps = new List<NozzlePump>();
+        private static float CompressibleStorageCoefficient(float dt, float h) => AirDensity / (dt * dt * h) / Ambient;
 
         private LocalAtmosphereEngine(int roomWidth, bool chokeRoom = false, bool benchmark = false)
         {
@@ -155,7 +156,7 @@ namespace AtmosphereOverhaul.Simulation
             Reject(() => CaptureIndependentPassiveDispatch(decision, (int)ExperimentalDuctSolverMode.RhsOnly,
                 Block.MaxPa, 20d, 6d, true, backend: AffineBackend.BoundedInterior, mapOwner: kind), "unobserved WorkingOnly");
             EnsureEnclosures();
-            RequireBoundedSupportBudget(dispatch.Graph, dispatch.MapOwner);
+            RequireBoundedSupportBudget(dispatch.Graph, dispatch.MapOwner, new LocalAtmosphereSettings());
             var cycle = new BoundedDuctCycle(net);
             var attempt = dynamicPreparation.Begin(net);
             net.GrilleRoomResistance = new[] { .5 * .2 * Ambient / (DuctNetwork.CellVolume * room.Length), 0d };

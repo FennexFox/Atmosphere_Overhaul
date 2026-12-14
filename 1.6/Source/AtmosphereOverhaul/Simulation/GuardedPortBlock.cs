@@ -231,6 +231,7 @@ namespace AtmosphereOverhaul.Simulation
 #endif
         private static float Diag(Input a,int c)
             => a.X[c-1]+a.X[c]+a.Z[c-a.Width]+a.Z[c]+a.Alpha[c]+a.Beta[c];
+        internal static bool InteriorBoundaryCovered(double cross, float diagonal) => 2d * cross > diagonal;
         private static int Neighbour(int c,int w,int k) => k==0?c-1:k==1?c+1:k==2?c-w:c+w;
         private static float Face(Input a,int c,int k) => k==0?a.X[c-1]:k==1?a.X[c]:k==2?a.Z[c-a.Width]:a.Z[c];
         private static double[] Affine(Input a,float[] p)

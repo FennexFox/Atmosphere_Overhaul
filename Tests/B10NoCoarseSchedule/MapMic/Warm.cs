@@ -12,6 +12,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal int PressureIterations = 24;
             internal float CompressibleSolver = 1, CompressibleAdaptive = 0;
+            internal float TimeStep = .2f, PressureAccelerationScale = 2f, CompressibleSkyCoupling = .2f;
         }
         private bool FrozenPostSmoothActive => false;
         private int ChokeEvery => 4;

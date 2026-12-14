@@ -281,7 +281,7 @@ namespace AtmosphereOverhaul.Simulation
             { compAlpha = new float[Size]; compBeta = new float[Size]; compPn = new float[Size]; compRhs = new float[Size]; }
             float[] alpha = compAlpha, beta = compBeta, pn = compPn, rhs = compRhs, stored = StoredPressurePa;
 
-            float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
+            float alphaBase = CompressibleStorageCoefficient(dt, h);
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
             var affineDispatch=RequireAffineDispatch();
@@ -527,6 +527,9 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceAfter(matrixTraceCorrection);
             }
         }
+        private static float CompressibleStorageCoefficient(float dt, float h) =>
+            AirDensity * CellMetres / (dt * dt * h) / AtmosphereColorUtility.StandardPressurePascals;
+
         private double[] deflationResidual, deflationWeight;
 
                 private void StoreCompressiblePressure(float acceleration, LocalAtmosphereSettings settings)

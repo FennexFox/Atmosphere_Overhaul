@@ -150,7 +150,7 @@ partial class Cases
         }
         internal void ValidateAffineDispatch(Dispatch dispatch) {}
         internal Action<DuctNetwork,MapKind> SupportBudget = (_,_) => throw new Exception("Unexpected support budget check");
-        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind)
+        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind, Settings settings)
         {
             RequireBoundedReceiverCells(net);
             SupportBudget(net,kind);

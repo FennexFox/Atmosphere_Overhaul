@@ -24,6 +24,11 @@ internal static class RestrictedAtmosphericSupport
     internal const int MaxCells = 4096;
 }
 
+public sealed class LocalAtmosphereSettings
+{
+    public float TimeStep = .2f, PressureAccelerationScale = 2f, CompressibleSkyCoupling = .2f;
+}
+
 public sealed partial class LocalAtmosphereEngine
 {
     private readonly int Width, Height, Size;
@@ -32,6 +37,22 @@ public sealed partial class LocalAtmosphereEngine
     private int airMoverConnectivityStamp;
     private int[] airMoverComponents;
     private readonly List<bool> airMoverOpenComponents = new();
+    private bool ChokeOn => true;
+    private bool chokeAny;
+    private float[] chokeX, chokeZ, chokeSky;
+    private sealed class VentCells
+    {
+        internal int Count;
+        internal bool[] AxisX;
+        internal int[] Face;
+        internal float[] Conductance;
+    }
+    private VentCells Vents;
+
+    private static float CompressibleStorageCoefficient(float dt, float h) => 1.2f / (dt * dt * h) / 101325f;
+    private bool CoupledCoarseInterior(int c) => c % Width > 0 && c % Width < Width - 1 && c / Width > 0 && c / Width < Height - 1;
+    private void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind) =>
+        RequireBoundedSupportBudget(net, kind, new LocalAtmosphereSettings());
 
     private LocalAtmosphereEngine(int width = 72, int height = 68)
     {
@@ -269,6 +290,29 @@ public sealed partial class LocalAtmosphereEngine
         map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
     }
 
+    private static void InitialInteriorCoverage()
+    {
+        var map = new LocalAtmosphereEngine();
+        int port = map.Room(3, 2, 3, 3), hole = map.Air(4, 3, roofed: false), exterior = map.Exterior(2);
+        var net = map.Duct(port, exterior);
+        var settings = new LocalAtmosphereSettings { CompressibleSkyCoupling = 10f };
+        RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair, settings), "interior group coverage");
+        map.RequireBoundedSupportBudget(map.Duct(hole, exterior), MapKind.PassivePair, settings);
+
+        settings.CompressibleSkyCoupling = 3f;
+        map.RequireBoundedSupportBudget(net, MapKind.PassivePair, settings);
+        map.Vents = new VentCells { Count = 1, AxisX = new[] { true }, Face = new[] { hole - 1, hole }, Conductance = new[] { .25f, .25f } };
+        RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair, settings), "interior group coverage");
+        Check(map.FaceOpenX[hole - 1] == 1f && map.FaceOpenX[hole] == 1f, "Preflight changed vent faces");
+        map.chokeX = Enumerable.Repeat(1f, map.Size).ToArray();
+        map.chokeZ = (float[])map.chokeX.Clone();
+        map.chokeSky = (float[])map.chokeX.Clone();
+        map.chokeAny = true;
+        map.chokeSky[hole] = .5f;
+        map.RequireBoundedSupportBudget(net, MapKind.PassivePair, settings);
+        Check(map.chokeSky[hole] == .5f && map.airMoverConnectivityDirty, "Preflight changed the represented choke or connectivity");
+    }
+
     private static void Main()
     {
         PassageAndGroupLimit();
@@ -277,6 +321,7 @@ public sealed partial class LocalAtmosphereEngine
         IncompleteClosedDuct();
         StagedFanAndDirtyEdge();
         ReceiverCells();
-        Console.WriteLine("Bounded support preflight: 6 case groups passed");
+        InitialInteriorCoverage();
+        Console.WriteLine("Bounded support preflight: 7 case groups passed");
     }
 }

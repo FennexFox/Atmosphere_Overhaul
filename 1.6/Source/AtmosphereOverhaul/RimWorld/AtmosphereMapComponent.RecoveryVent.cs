@@ -63,7 +63,7 @@ namespace AtmosphereOverhaul.RimWorld
                     }, recoveryPipeCells);
                     if (next != old)
                     {
-                        engine.RequireBoundedSupportBudget(next, boundedMapKind);
+                        engine.RequireBoundedSupportBudget(next, boundedMapKind, settings);
                         next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts);
                         preparedDucts = null;
                         gasManager.Ducts = ductNetwork = boundedMapGraph = next;
@@ -123,8 +123,9 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                bool removedDoor = ForgetRemovedDoors();
-                var limits = ServedOpeningLimits();
+                var history = StageLiveOpeningHistory();
+                bool removedOpening = history != ventHistory;
+                var limits = ServedOpeningLimits(history);
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 if (mask.Length != engine.Size || ductNetwork.Grilles.Any(g =>
                     (uint)g.Port >= mask.Length || mask[g.Port] != 1f || engine.ObstacleMask[g.Port] != 1f))
@@ -150,14 +151,14 @@ namespace AtmosphereOverhaul.RimWorld
                 verifyGive();
                 verifyTake();
                 RefreshWallLeak();
-                if (changed.Count != 0 || removedDoor)
+                if (changed.Count != 0 || removedOpening)
                 {
                     var wall = engine.WallLeak;
                     r.RebindWalls(start =>
                     {
                         if (limits == null) return wall;
                         bool rebuild = false;
-                        foreach (var command in ventHistory.Changes)
+                        foreach (var command in history.Changes)
                             if (command.After == start)
                             {
                                 limits[command.Id] = command.Limit;
@@ -177,6 +178,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 for (int n = 0; n < changed.Count; n++)
                     RecordReset(recoveryResetRows, changed[n], mask[changed[n]] > 0, survivors, before[n]);
+                ventHistory = history;
                 r.Generation++;
                 foreach (var cut in r.Inputs) cut.Generation = r.Generation;
                 recoveryDirtyTick = -1;
@@ -253,7 +255,7 @@ namespace AtmosphereOverhaul.RimWorld
                     gasManager.B07bPendingTask != null || recoveryVentRefresh || apiRegions.Count != 0 ||
                     pendingShipAir.Count != 0 || ventHistory.Changes[0].After != r.Committed)
                     throw new InvalidOperationException("Unsafe recovery vent boundary.");
-                var limits = ServedOpeningLimits();
+                var limits = ServedOpeningLimits(ventHistory);
                 var edited = new System.Collections.Generic.HashSet<int>();
                 foreach (var command in ventHistory.Changes)
                 {

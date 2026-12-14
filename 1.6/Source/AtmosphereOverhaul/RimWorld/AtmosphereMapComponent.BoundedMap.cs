@@ -148,7 +148,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if(dispatch==null || dispatch.MapOwner!=kind || !MatchesIndependentGraph(dispatch))
                     throw new InvalidOperationException("Bounded opt-in command changed.");
-                engine.RequireBoundedSupportBudget(ductNetwork,kind);
+                engine.RequireBoundedSupportBudget(ductNetwork,kind,settings);
             }
             OptInBoundedMap(kind);
         }

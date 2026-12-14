@@ -69,7 +69,7 @@ namespace AtmosphereOverhaul.Simulation
                                 j % a.Width != 0 && j % a.Width != a.Width-1))
                                 cross += Face(a,c,k);
                         }
-                        if (2*cross <= Diag(a,c)) continue;
+                        if (!InteriorBoundaryCovered(cross,Diag(a,c))) continue;
                     }
                     Exclude[c] = cells.Count;
                     cells.Add(c);

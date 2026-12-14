@@ -127,9 +127,10 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        // Before the map consumes sources. Only geometry is read here. Settling
+        // Before the map consumes sources. Settling
         // dirty air-mover connectivity would redistribute stored pressure.
-        internal void RequireBoundedSupportBudget(DuctNetwork net, AffineCycleAdmission.MapKind kind)
+        internal void RequireBoundedSupportBudget(DuctNetwork net, AffineCycleAdmission.MapKind kind,
+            LocalAtmosphereSettings settings)
         {
             if (net == null || net.Width != Width || net.Height != Height || net.Grilles == null)
                 throw new InvalidOperationException("Missing bounded support geometry.");
@@ -145,6 +146,11 @@ namespace AtmosphereOverhaul.Simulation
             // All grilles participate in native coarse selection, including shut
             // ones. An edge-connected component contributes no duct enclosure.
             int ducts = 0, groups = 0, cells = 0;
+            float dt = Math.Max(1e-4f, settings.TimeStep);
+            float h = Math.Max(1e-3f, Math.Max(0f, settings.PressureAccelerationScale) * 0.5f);
+            float alpha = CompressibleStorageCoefficient(dt, h);
+            float sky = Math.Max(0f, settings.CompressibleSkyCoupling);
+            bool choked = ChokeOn && chokeAny && chokeX?.Length == Size;
             foreach (var grille in net.Grilles)
             {
                 int c = grille.Port;
@@ -185,9 +191,50 @@ namespace AtmosphereOverhaul.Simulation
                     if (aggregateCells[aggregateStart[aggregateOf[c]]] == c) groups++;
                 }
                 GuardedPortBlock.RequireCoarseBudget(groups, cells);
+                if (port >= 0 && sky > 0f)
+                    for (int k = 0; k < count; k++)
+                    {
+                        int c = enclosureCells[start + k];
+                        if (enclosureHole[c] && !BoundedInteriorRowCovered(net, c, alpha, sky, choked))
+                            throw new InvalidOperationException("Bounded interior group coverage: uncovered cell " + c);
+                    }
             }
             if (!AffineCycleAdmission.MapSupportShape(kind, net.Grilles.Length, ducts))
                 throw new InvalidOperationException("Bounded duct support count changed.");
+        }
+
+        private bool BoundedInteriorRowCovered(DuctNetwork net, int cell, float alpha, float sky, bool choked)
+        {
+            bool IsPort(int c)
+            {
+                foreach (var grille in net.Grilles)
+                    if (grille.Port == c) return true;
+                return false;
+            }
+
+            float Beta(int c) => RoofMask[c] > 0.5f ? 0f : sky * (choked ? chokeSky[c] : 1f);
+
+            float beta = Beta(cell);
+            if (beta == 0f || IsPort(cell)) return true;
+            float diagonal = 0f;
+            double cross = 0d;
+            for (int d = 0; d < 4; d++)
+            {
+                FaceOf(cell, d, out int neighbour, out int face, out bool axisX);
+                float f = (axisX ? FaceOpenX : FaceOpenZ)[face];
+                if (Vents != null && f > 0f)
+                    for (int k = 0; k < Vents.Count; k++)
+                    {
+                        if (Vents.AxisX[k] != axisX) continue;
+                        for (int side = 2 * k; side < 2 * k + 2; side++)
+                            if (Vents.Face[side] == face && f > 0f) f = Vents.Conductance[side];
+                    }
+                if (choked) f *= (axisX ? chokeX : chokeZ)[face];
+                diagonal += f;
+                if (IsPort(neighbour) || (CoupledCoarseInterior(neighbour) && ObstacleMask[neighbour] > 0f && Beta(neighbour) == 0f))
+                    cross += f;
+            }
+            return GuardedPortBlock.InteriorBoundaryCovered(cross, diagonal + alpha + beta);
         }
 
         private bool BoundedReachesEdge(int seed)

@@ -998,7 +998,7 @@ namespace AtmosphereOverhaul.RimWorld
                             if (ownerAtEntry!=AffineCycleAdmission.MapKind.Off)
                             {
                                 if (masksDirty) throw new InvalidOperationException("Bounded masks changed before source consumption.");
-                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry);
+                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings);
                             }
                             boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
                         }

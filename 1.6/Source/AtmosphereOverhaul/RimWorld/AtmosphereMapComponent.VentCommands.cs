@@ -59,11 +59,17 @@ namespace AtmosphereOverhaul.RimWorld
                 int cell = map.cellIndices.CellToIndex(door.Position);
                 if (!OrdinaryDoor(door, cell)) return false;
                 if (door.Open == before) return true;
-                // A newly placed door can open before construction reaches the
-                // engine. Its unobserved initial state has no served baseline.
-                if (masksDirty && engine.ObstacleMask[cell] != (before ? 1f : 0f) &&
-                    (!PendingVents || !ventHistory.Changes.Any(e => e.Cell == cell)))
-                    return false;
+                if (masksDirty)
+                {
+                    // A replacement's first state belongs to the map refresh.
+                    // Only the same door can extend a pending command chain.
+                    var pending = PendingVents ? ventHistory.Changes.Find(e => e.Cell == cell) : default;
+                    if (pending.Id != 0)
+                    {
+                        if (pending.Id != door.thingIDNumber || !pending.DoorBefore.HasValue) return false;
+                    }
+                    else if (engine.ObstacleMask[cell] != (before ? 1f : 0f)) return false;
+                }
                 if (ventHistory == null) ventHistory = new RecoveryVentHistory();
                 ventHistory.Record(CurrentGameTick, recovery.Observed, door.thingIDNumber, cell,
                     false, door.Open ? 1f : 0f, before);
@@ -127,22 +133,45 @@ namespace AtmosphereOverhaul.RimWorld
             return vents.Limit[index];
         }
 
-        // At a real map refresh an empty former door cell has no command
-        // recipient. Never attach that history to a replacement or a vent.
-        private bool ForgetRemovedDoors()
+        // Discard commands whose recipient was removed at the map edit
+        // boundary. A vanilla replacement door enters through the live map.
+        private RecoveryVentHistory StageLiveOpeningHistory()
         {
-            return masksDirty && PendingVents && ventHistory.Changes.RemoveAll(e =>
-                e.DoorBefore.HasValue && map.edificeGrid.InnerArray[e.Cell] == null) != 0;
+            if (!PendingVents) return ventHistory;
+            var vents = MapObstacleMaskBuilder.AllVentCandidates(map).Where(b => b.Spawned && b.Map == map).ToArray();
+            var ventCells = vents.Select(b => map.cellIndices.CellToIndex(b.Position)).ToHashSet();
+            var ventIds = vents.Select(b => b.thingIDNumber).ToHashSet();
+            var staged = new RecoveryVentHistory();
+            foreach (var command in ventHistory.Changes)
+            {
+                var edifice = map.edificeGrid.InnerArray[command.Cell];
+                if (!ventCells.Contains(command.Cell))
+                {
+                    if (command.DoorBefore.HasValue)
+                    {
+                        var door = edifice as global::RimWorld.Building_Door;
+                        if (edifice == null || OrdinaryDoor(door, command.Cell) && door.thingIDNumber != command.Id)
+                            continue;
+                    }
+                    else if (!ventIds.Contains(command.Id) && !(edifice is global::RimWorld.Building_Door) &&
+                        edifice?.def.HasComp(typeof(CompAirVent)) != true)
+                        continue;
+                }
+                staged.Changes.Add(command);
+            }
+            if (staged.Changes.Count == ventHistory.Changes.Count) return ventHistory;
+            staged.Open.AddRange(ventHistory.Open);
+            return staged;
         }
 
         // Rebuilding for another building must not apply a newer door or
         // vent command before the interval that owns it.
-        private Dictionary<int, float> ServedOpeningLimits()
+        private Dictionary<int, float> ServedOpeningLimits(RecoveryVentHistory history)
         {
-            if (!PendingVents) return null;
-            ValidateLiveOpenings(ventHistory);
+            if (history == null || history.Changes.Count == 0) return null;
+            ValidateLiveOpenings(history);
             var limits = new Dictionary<int, float>();
-            foreach (var command in ventHistory.Changes)
+            foreach (var command in history.Changes)
                 if (!limits.ContainsKey(command.Id))
                     limits.Add(command.Id, command.DoorBefore.HasValue
                         ? engine.ObstacleMask[command.Cell] : ServedLimit(command.Cell, command.X));
@@ -153,6 +182,11 @@ namespace AtmosphereOverhaul.RimWorld
         // remain immutable even while the live vent has a newer command.
         private LocalAtmosphereEngine.WallLeakPairs WallAtCut()
         {
+            // A queued cut can see an edited wall while the worker still owns
+            // the served mask. Sample live conductance at this cut, including
+            // same-mask edits and the current opening command boundary.
+            if (masksDirty)
+                return WallLeakBuilder.Build(map, engine, MapObstacleMaskBuilder.PreviewRecoveryMask(map));
             if (!PendingVents) return engine.WallLeak;
             if (projectedVentWall == null)
             {

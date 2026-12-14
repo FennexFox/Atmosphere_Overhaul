@@ -61,6 +61,8 @@ def main():
                        "    public sealed partial class LocalAtmosphereEngine")
         choke = section("LocalAtmosphereEngine.Choke.cs", "internal static float OpeningDischargeCoefficient",
                         "        private const int JetRadius")
+        vent_fields = section("LocalAtmosphereEngine.Vents.cs", "        public sealed class VentCells",
+                              "                private void ApplyVentConductance()")
         choke_guards = section("LocalAtmosphereEngine.DynamicGuarded.cs", "        private static void DynamicNeed(",
                                "        private LocalAtmosphereSolverPath SolveDynamicGuardedNative(")
         pressure_checkpoint = section("LocalAtmosphereEngine.PassiveAffine.cs",
@@ -79,7 +81,7 @@ def main():
             "using System; using System.Collections.Generic;\n"
             "namespace AtmosphereOverhaul.Simulation {\n" + mode + "public sealed partial class LocalAtmosphereEngine {\n"
             + supports + classifier + dispatch + binding + recorder + end_solve + scratch
-            + choke + choke_guards + pressure_checkpoint + kernel + "}}\n", encoding="utf-8")
+            + choke + vent_fields + choke_guards + pressure_checkpoint + kernel + "}}\n", encoding="utf-8")
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
         (folder / "MapMic.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
           <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
