@@ -44,16 +44,18 @@ namespace AtmosphereOverhaul.RimWorld
 
         private sealed class ResumeSeries : ServiceClock
         {
-            internal ResumeSeries() : base(40) { Prior=900; }
+            internal ResumeSeries(int anchor) : base(40) { Prior=anchor; }
             internal readonly StringBuilder Rows=new StringBuilder(
                 "step,launch,sync,elapsed,represented,pending,frequency,start,workerStart,workerEnd,finish,bytes,sweeps,dt,sourceLast,sourceTicks,q0,q1,q2,q3,g0,g1,g2,g3\n");
         }
+
+        private static float SeriesTarget => IndependentCheckpoint ? 0f : 1f;
 
         private void RequireSeriesCommand()
         {
             B07bCheckPacingSettings();
             B07bNeed(terminalCheckpoint==this && resumeIdentity!=null && !explosionSimulationRequested &&
-                boundedMapGraph==ductNetwork && ductFanComps.Length==1 && ductFanComps[0].EffectiveSpeed==0 &&
+                boundedMapGraph==ductNetwork && ductFanComps.Length==1 && ductFanComps[0].EffectiveSpeed==SeriesTarget &&
                 ductGrilleComps.Length==4 && Array.TrueForAll(ductGrilleComps,g=>g.EffectiveOpening==1f) &&
                 engine.ActiveRegressionSolveTrace==null && regressionRun==null && regressionOwner==null,
                 "resume series command");
@@ -76,10 +78,13 @@ namespace AtmosphereOverhaul.RimWorld
                 boundedMapKind==AffineCycleAdmission.MapKind.OpenFan && boundedMapGraph==ductNetwork &&
                 BoundedReceiversIntact() && boundedDuctCycle==null && !ductNetwork.Prepared && ductNetwork.Recorded &&
                 simulationTask==null && patchSimulationTask==null && gasManager.B07bPendingTask==null &&
-                !gasManager.HasPendingDuctGas && ductNetwork.PendingGas.Count==0 && ductNetwork.FanSpeed[0]==0 &&
+                !gasManager.HasPendingDuctGas && ductNetwork.PendingGas.Count==0 && ductNetwork.FanSpeed[0]==SeriesTarget &&
                 Math.Abs(ductNetwork.LastDt-.2)<1e-7 && boundedDeliveryLedger.Capture()==EmptyIndependentLedger,
                 "resume series ownership");
-            CheckStoppedBranch(ductNetwork);
+            if (IndependentCheckpoint) CheckStoppedBranch(ductNetwork);
+            else B07bNeed(ductNetwork.HasFanMomentum && ductNetwork.Grilles[1].Port==CheckpointCell &&
+                ductNetwork.RegressionFanSpin(0)>0 && ductNetwork.RegressionFanSpin(0)<=1,
+                "resume powered fan or original receiver");
             var source=continuousSources[trialSource];
             B07bNeed(source.LastAppliedTick==sample.Launch && source.PatchLastAppliedTick==sample.Launch &&
                 source.LastApplicationDeltaTicks==sample.Launch-(sample.Count==0 ? checkpointTick : sample.Prior),

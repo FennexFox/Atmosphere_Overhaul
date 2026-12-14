@@ -5,8 +5,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from audit_b10_resume_series import HEADER, audit
+from audit_b10_resume_series import HEADER, R07_CELLS, audit, audit_r07
 
 
 def fixture(root):
@@ -113,6 +114,82 @@ class ResumeSeriesTests(unittest.TestCase):
                 path.write_text(path.read_text().replace(old, new))
                 with self.assertRaises(ValueError):
                     audit(root)
+
+
+def r07_fixture(root):
+    capture, restore = root / "capture", root / "restore"
+    (capture / "result").mkdir(parents=True)
+    restore.mkdir()
+    rows = fixture(restore)
+    base = dict(fixture="B", geometryVersion=4, revision="a"*40, gameVersion="1.7.5028 rev893", assemblySha256="b"*64)
+    maker = dict(base, operation="run", b10Save="Capture", b10Delivery="R07Bridge", b10PartialDelivery=True,
+                 b10MapOwner="FullFan")
+    launch = dict(base, operation="reload", b10Save="Restore", b10PartialDelivery=True, b10Resume=1, b10ResumeSeries=40)
+    (capture / "launcher.json").write_text(json.dumps(maker), encoding="utf-8")
+    (capture / "result/run.json").write_text(json.dumps(maker), encoding="utf-8")
+    (capture / "result/evidence.json").write_text(json.dumps(dict(samples=[dict(b10MapOwner="FullFan", mapOwner="FullFan")]*40)),
+                                                 encoding="utf-8")
+    (restore / "launcher.json").write_text(json.dumps(launch), encoding="utf-8")
+    for row in rows:
+        for field in ("launch", "sync", "sourceLast"):
+            row[field] -= 564
+    (restore / "b10-series-ledger.txt").write_text(f"1:0:250:250:1|{R07_CELLS[0]}:AO_BlindSmoke:0.5\n", encoding="utf-8")
+    ports = [dict(port=i, cell=cell, q=rows[0][f"q{i}"], giveAfter=rows[0][f"g{i}"]) for i, cell in enumerate(R07_CELLS)]
+    first = dict(mapOwner="OpenFan", launch=342, sync=370, speed=1, spinBefore=.98, spinAfter=.9819, dt=.2)
+    command = dict(target=1, powerOn=True, switchOn=True)
+    first_ledger = [dict(cell=R07_CELLS[0], species="AO_BlindSmoke", amount=.5)]
+    partial = dict(capture=dict(anchor=336, tick=337), resume=dict(resume=first, command=command, history=dict(mapId=0),
+                   ports=ports, idlePayment=dict(steps="0"), recollectedLedger=first_ledger))
+    return capture, restore, rows, partial
+
+
+class R07ResumeSeriesTests(unittest.TestCase):
+    def test_joins_powered_resume_to_the_saved_partial_window(self):
+        with tempfile.TemporaryDirectory() as folder:
+            capture, restore, rows, partial = r07_fixture(Path(folder))
+            write_rows(restore, rows)
+            with patch("audit_b10_resume_series.audit_partial", return_value=partial) as audited:
+                report = audit_r07(capture, restore)
+            audited.assert_called_once_with(capture, restore, idle_payment=True)
+        self.assertEqual((report["anchor"], report["checkpointTick"], report["firstLaunch"], report["firstSync"]),
+                         (336, 337, 342, 370))
+        self.assertEqual(report["firstCommand"]["target"], 1)
+        self.assertEqual(report["all"]["sourceTicks"], 263)
+        self.assertEqual(report["sevenOnward"]["representedTicks"], 204)
+        self.assertEqual(report["terminalLedger"], report["firstLedger"])
+
+    def test_first_command_rows_and_terminal_ledger_reject_corruption(self):
+        cases = (
+            (lambda data, receipt: receipt["resume"]["command"].update(powerOn=False), "retain full power"),
+            (lambda data, receipt: receipt["resume"]["resume"].update(spinBefore=0), "retain full power"),
+            (lambda data, receipt: data[0].update(sourceTicks=6), "trial source tick"),
+            (lambda data, receipt: data[0].update(q1=.1), "first port join"),
+            (lambda data, receipt: data[-1].update(g0=.25), "smoke obligations"),
+        )
+        for corrupt, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as folder:
+                capture, restore, rows, partial = r07_fixture(Path(folder))
+                corrupt(rows, partial)
+                write_rows(restore, rows)
+                with (patch("audit_b10_resume_series.audit_partial", return_value=partial),
+                      self.assertRaisesRegex(ValueError, message)):
+                    audit_r07(capture, restore)
+
+    def test_owner_and_exact_resume_marker_are_required(self):
+        for target, fields, message in (
+            ("capture", {"b10MapOwner": "OpenFan"}, "requires FullFan"),
+            ("capture", {"b10MicIntervalGate": True}, "unheld"),
+            ("restore", {"b10ResumeSeries": True}, "resume series"),
+            ("restore", {"revision": "c"*40}, "common build"),
+        ):
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as folder:
+                capture, restore, _, _ = r07_fixture(Path(folder))
+                path = (capture if target == "capture" else restore) / "launcher.json"
+                launch = json.loads(path.read_text(encoding="utf-8"))
+                launch.update(fields)
+                path.write_text(json.dumps(launch), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    audit_r07(capture, restore)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // One explicitly requested ordinary step after a verified paused load.
+        // Explicit ordinary continuation after a verified paused load.
         // The save veto remains armed. Never enter a fixture or attach a solve trace.
         private string[] resumeIdentity;
         private uint[] resumeGrid;
@@ -59,10 +59,14 @@ namespace AtmosphereOverhaul.RimWorld
             string series = B07bRequest("B10_RESUME_SERIES");
             if (!string.IsNullOrEmpty(series))
             {
-                B07bNeed(series=="40" && IndependentCheckpoint && BranchGasCheckpoint && partialRestored &&
-                    partialAnchor==900 && checkpointTick==901 && inputStage==0 && restoredOxygenHash!=null &&
-                    resumeSeries==null, "unsupported continuation");
-                resumeSeries=new ResumeSeries();
+                bool coast = IndependentCheckpoint && BranchGasCheckpoint && partialAnchor==900 &&
+                    checkpointTick==901 && restoredOxygenHash!=null;
+                bool powered = !IndependentCheckpoint && B07bRequest("FIXTURE")=="B" &&
+                    B07bRequest("B10_DELIVERY")=="" && partialAnchor>0 && partialAnchor%6==0 &&
+                    checkpointTick==partialAnchor+1 && restoredOxygenHash==null;
+                B07bNeed(series=="40" && (coast || powered) && partialRestored && inputStage==0 &&
+                    resumeSeries==null && dispatch.Powered.Target==SeriesTarget, "unsupported continuation");
+                resumeSeries=new ResumeSeries(partialAnchor);
             }
             resumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();

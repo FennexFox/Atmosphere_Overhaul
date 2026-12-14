@@ -568,7 +568,9 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" &&
                     B07bRequest("B10_SPEED")=="" && B07bRequest("B10_SAVE")=="" && delivery=="") ||
                 (mapOwner=="PassivePair" && boundedMatched) ||
-                (mapOwner=="FullFan" && B07bRequest("B10_SAVE")=="" &&
+                (mapOwner=="FullFan" && (B07bRequest("B10_SAVE")=="" ||
+                     (delivery=="R07Bridge" && B07bRequest("B10_SAVE")=="Capture" &&
+                      B07bRequest("B10_PARTIAL")=="1" && B07bRequest("B10_MIC_INTERVAL")=="")) &&
                     (delivery=="R07Bridge" ||
 #if AO_B10_INTERVAL
                     delivery=="R07Release" || delivery=="R07Replace" ||

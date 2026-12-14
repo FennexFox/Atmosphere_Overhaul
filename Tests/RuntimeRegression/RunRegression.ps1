@@ -154,15 +154,20 @@ if ($PSBoundParameters.ContainsKey('B10PoweredService') -and
     throw 'Powered service requires the unheld isolated EndpointFan or StagedFan replay.'
 }
 if (Test-Path Env:AO_REGRESSION_B10_RESUME_SERIES) { throw 'Inherited resume series marker.' }
+$poweredSave = $B10SaveDelivery -and $B10MapOwner -and $B10Delivery -and $B10PartialDelivery -and $B10BoundedPowered
+$poweredSeries = $B10ResumeSeries -and $B10RestoreDelivery -and $B10ResumeDelivery -and $B10PartialDelivery
+if (($poweredSave -or $poweredSeries) -and ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1)) {
+    throw 'Mapped R07 save and continuation reject inherited regression settings.'
+}
 if ($PSBoundParameters.ContainsKey('B10ResumeSeries') -and
-    -not ($B10ResumeSeries -and $B10RestoreCoast -and $B10Delivery -and $B10PartialDelivery)) {
-    throw 'B10ResumeSeries requires an isolated partial Coast delivery restore.'
+    -not ($poweredSeries -or ($B10ResumeSeries -and $B10RestoreCoast -and $B10Delivery -and $B10PartialDelivery))) {
+    throw 'B10ResumeSeries requires an isolated partial Coast or mapped R07 delivery restore.'
 }
 if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
     throw 'B10ResumeDelivery requires B10RestoreDelivery.'
 }
 if ($B10PartialDelivery) {
-    $partialDeliveryCapture = $B10SaveDelivery -and -not $B10RestoreDelivery -and -not $B10SaveCoast -and -not $B10RestoreCoast -and -not $B10MapOwner
+    $partialDeliveryCapture = $B10SaveDelivery -and -not $B10RestoreDelivery -and -not $B10SaveCoast -and -not $B10RestoreCoast -and (-not $B10MapOwner -or $poweredSave)
     $partialDeliveryResume = $B10RestoreDelivery -and $B10ResumeDelivery -and -not $B10SaveDelivery -and -not $B10SaveCoast -and -not $B10RestoreCoast -and -not $B10MapOwner
     $partialCoastCapture = $B10SaveCoast -and $B10BoundedCoast -and $B10MapOwner -and $B10MicIntervalGate -and $B10Delivery -and
         -not ($B10SaveDelivery -or $B10RestoreDelivery -or $B10RestoreCoast -or $B10ResumeDelivery)
@@ -193,6 +198,7 @@ if ($B10RestoreCoast) {
 } elseif ($B10RestoreDelivery) {
     $restoreKeys = @('B10RestoreDelivery','B10ResumeDelivery','CheckpointRun','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10PartialDelivery) { $restoreKeys += 'B10PartialDelivery' }
+    if ($poweredSeries) { $restoreKeys += 'B10ResumeSeries' }
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $restoreKeys }).Count) {
         throw 'Delivery restore requires an isolated Capture root and only client options.'
     }
@@ -419,8 +425,8 @@ if ($B10ReplaceGrille) {
 $boundedMapEdit = $B10BoundedPowered -and $Fixture -ceq 'B' -and ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request)
 if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapEdit -or $B10BoundedR10 -or $stoppedFanMapInterval -or $B10StoppedService -or
     ($B10BoundedCoast -and -not $B10SaveCoast) -or
-    ($B10Delivery -and -not $B10SaveDelivery)))) {
-    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, R07Release, or elapsed VentCycle interval replay without a checkpoint.'
+    ($B10Delivery -and -not $B10SaveDelivery) -or $poweredSave))) {
+    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, R07Release, elapsed VentCycle or partial R07 checkpoint replay.'
 }
 if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and -not ($coastMapInterval -or $coastDeliveryRestore) -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
@@ -610,6 +616,14 @@ function Read-DeliveryCapture([string]$Path) {
         assemblySha256=$assembly.SHA256; baseSaveSha256=$pinnedBv4Descriptor.Split(',')[-1]}
     foreach ($key in $expectedLaunch.Keys) {
         if ($captureLaunch.$key -ne $expectedLaunch[$key]) { throw "Capture launcher identity mismatch: $key" }
+    }
+    if ($poweredSave -or $poweredSeries) {
+        if ($captureLaunch.b10MapOwner -cne 'FullFan' -or $captureRun.b10MapOwner -cne 'FullFan' -or
+            $captureLaunch.b10MicIntervalGate -or $captureRun.b10MicIntervalGate) {
+            throw 'Powered checkpoint requires an unheld FullFan map.'
+        }
+    } elseif ($captureLaunch.b10MapOwner -or $captureRun.b10MapOwner) {
+        throw 'Mapped R07 checkpoint requires the matching series restore.'
     }
     $partialMarker = $captureLaunch.PSObject.Properties['b10PartialDelivery']
     if (($null -ne $partialMarker) -ne [bool]$B10PartialDelivery -or
@@ -1305,11 +1319,17 @@ try {
             if ((Get-Item -LiteralPath (Get-DeliveryPath $releaseReceipt)).Length -le 0) { throw 'Restore payment receipt empty; client left open.' }
             Assert-DeliveryReceiptMatch $capture.Receipt (Read-DeliverySaveReceipt $result)
             if ($B10PartialDelivery) { Assert-PartialDeliveryReceipt $root }
-            & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $capture.Root --restore $root --output (Join-Path $root 'delivery.json')
+            $deliveryArgs = @()
+            if ($poweredSeries) { $deliveryArgs += '--inflight-grille' }
+            & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $capture.Root @deliveryArgs --restore $root --output (Join-Path $root 'delivery.json')
             if ($LASTEXITCODE -ne 0) { throw 'Restored delivery audit failed; client left open.' }
             if ($B10ResumeDelivery) {
                 & python -B (Join-Path $PSScriptRoot 'audit_b10_resume.py') $capture.Root $root
                 if ($LASTEXITCODE -ne 0) { throw 'Restored delivery resume audit failed; client left open.' }
+                if ($poweredSeries) {
+                    & python -B (Join-Path $PSScriptRoot 'audit_b10_resume_series.py') --r07 $capture.Root $root
+                    if ($LASTEXITCODE -ne 0) { throw 'Powered continuation audit failed; client left open.' }
+                }
                 Write-Host "Delivery checkpoint restored and resumed: $root"
             } else { Write-Host "Paused delivery checkpoint restored: $root" }
         } elseif ($failureProbe) {
@@ -1542,7 +1562,9 @@ try {
                     & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $root @coastAuditArgs
                 } else {
                     $captured = Read-DeliveryCapture $root
-                    & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $root --output (Join-Path $root 'delivery.json')
+                    $deliveryArgs = @()
+                    if ($poweredSave) { $deliveryArgs += '--inflight-grille' }
+                    & python -B (Join-Path $PSScriptRoot 'audit_b10_bounded_delivery.py') $root @deliveryArgs --output (Join-Path $root 'delivery.json')
                 }
                 if ($LASTEXITCODE -ne 0) { throw 'Capture producer audit failed; client left open.' }
                 if ($B10SaveCoast) { Write-Host "Paused Coast checkpoint saved: $($captured.Save)" }

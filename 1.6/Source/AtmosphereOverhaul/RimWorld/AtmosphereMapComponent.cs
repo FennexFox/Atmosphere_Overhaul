@@ -883,7 +883,7 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         RequireSeriesCommand();
                         B07bNeed(boundedDuctCycle!=null && affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.OpenFan &&
-                            !affineDispatch.ObserveRegression && affineDispatch.Powered.Target==0 &&
+                            !affineDispatch.ObserveRegression && affineDispatch.Powered.Target==SeriesTarget &&
                             completedSteps==resumeSeries.Count, "resume series before sources");
                     }
                     if (regressionRun?.Service != null) CheckPoweredService(affineDispatch);

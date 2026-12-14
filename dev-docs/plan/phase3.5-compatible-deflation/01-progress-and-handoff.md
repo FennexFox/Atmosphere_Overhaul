@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0235 settled save order**
+**2026-12-14 · Phase B open · B10-0236 powered pause and continuation**
 
 ## Current decision
 
 **Can the unheld R07 map pause with an active worker, publish one state and continue after reload?**
+[327](phase-b-dynamic-topology/327-b10-powered-resume.md) bounds the
+powered save and continuation on a shared build.
 [326](phase-b-dynamic-topology/326-b10-save-order.md) reproduced
 a lost bridge unit in stock order. The isolated writer now preserves
 live graph credits and verifies every staged grid word.
@@ -93,10 +95,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Join FullFan R07 grille edits and the partial save boundary.
-   Verify the saved owner and the restored 100% command through
-   multiple ordinary steps. Bound launches first. No user save,
-   automatic, exit, release or new timing policy.
+3. Run 327 capture first. Verify FullFan edits, six numerical
+   references and all checkpoint checks before the 40-step restore.
+   Stop on a contract failure. No user save, exit or timing policy.
 
 ## Gate snapshot
 
