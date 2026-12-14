@@ -30,7 +30,12 @@ Even removing the measured affine span alone left some updates too slow.
 No authority for speed limits, compulsory waiting or new support claims.
 The entry review above still applies.
 
-## Measure before selecting work
+The [owner's planning instruction](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0233-owner-planning-instruction--2026-12-14)
+includes a review of the simulation's computational structure. This plan
+does not select an architecture or authorize deployment, changes to
+physics, tolerances, time policy or official support.
+
+## Phase 4-A — Measure performance limits
 
 1. Pin Release revision, DLL, hardware, game version, mods, saves, settings,
    actual path, iterations, speed, clock and event schedule. Use the B v4
@@ -49,18 +54,48 @@ The entry review above still applies.
    median, mean and P95 costs, allocations, memory trend and GC context.
    Keep process-wide effects distinct from measured solver costs.
 
-If sustained performance meets reviewed needs, document headroom and
-stop tuning. Otherwise rank changes by measured whole-update impact,
-correctness risk and maintenance cost. Show how much of the gap each
-could plausibly close before implementing it.
+4. Match elapsed game time, map, settings, events and initial conditions.
+   Break down pressure, advection, diffusion, thermodynamics, gas transport,
+   input preparation, collection and synchronization. Measure CPU time,
+   bytes allocated and copied, memory bandwidth, cache behavior, SIMD
+   efficiency, core utilization, serial spans and time waiting for work.
+   Separate overlap from critical-path duration. Mark unavailable counters
+   and distinguish estimates from direct measurements.
+5. For each speed, derive the update budget from the requested tick rate
+   and represented ticks per update. Report required and delivered updates
+   per second, the shortfall and its uncertainty. Estimate the throughput
+   ceiling of the current design from serial work, bandwidth and measured
+   scaling. Compare the optimistic saving from each change with the gap.
+   If reviewed needs are met, verify headroom in 4-C and stop tuning.
+   Otherwise identify which design changes warrant a prototype.
 
-## Conditional optimization
+## Phase 4-B — Compare architectures
+
+Choose alternatives from the limits measured in 4-A. Consider fused
+traversals, buffer reuse and SIMD on CPU, cache-friendly multicore tiles
+and revised task dependencies, and multiresolution or adaptive work.
+Consider a GPU-centered path only when the measured deficit warrants it.
+Charge halo exchange, resolution boundaries and conservation corrections,
+task dispatch, CPU/GPU transfers, synchronization and any fallback work.
+
+For each promising isolated prototype, record the expected end-to-end
+gain, comparison workload, time and run budget and stopping conditions
+before implementation. Stop a path if even the best credible combined
+gain cannot close the gap, if a required invariant fails or if another
+measurement cannot change selection. Move to a different structure when
+the evidence warrants it.
+
+Check numerical accuracy and conservation on identical inputs against
+independent references. Separately compare play at equal elapsed game
+time. Rank feasible designs by whole-update cost, throughput, memory,
+coverage, compatibility, maintenance and upstream review burden.
+Carry only justified changes into integration.
 
 Use the [backlog](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#phase-4-optimization-backlog-not-prerequisites-to-c)
 as options. [E4](../phase3.5-compatible-deflation/evidence/E4/22-e4-performance-results.md)
 profiled Clean Coarse. Its hot loops and allocation estimates apply to that
 implementation. Check compatible packed SOR/port work and reduced-operator
-assembly first where present on the accepted path.
+assembly where they contribute to the measured deficit.
 
 - For packed sweeps, verify indexing, coefficients and refreshed RHS.
   Both colors must see the same lagged duct input. Avoid duplicate corrections.
@@ -72,7 +107,17 @@ assembly first where present on the accepted path.
   measured scaling evidence for dense-kernel changes. No automatic solver,
   GPU, scheduling, iteration-budget or physics redesign.
 
-## Exit review
+## Phase 4-C — Select, integrate and verify
+
+Select a design that preserves required accuracy and conservation. Integrate
+within reviewed scope. Repeat the 4-A comparison on representative and
+high-load maps at Normal, Fast and Superfast. Report sustained throughput,
+TPS, P95 frame time and stalls, missed or delayed updates, input and
+publication ticks, represented time, and actual accepted gas transfers.
+Recheck affected numerical, physical, edit, save, reload and recovery
+gates, including safe rejection and ownership under failure.
+
+### Exit review
 
 Keep each optimization independently reversible. Compare before and after
 at equivalent accuracy. Build Release, run linked tests and independent
@@ -82,6 +127,8 @@ transport evidence to D. Reject unexplained regressions.
 
 Deliver matched measurements, scaling limits, remaining risks and a
 recommendation for [Phase 5](../phase5-upstream-review/00-master-plan.md).
-If the path still cannot keep up, quantify the shortfall and seek a
+Document demonstrated operating ranges separately from official support.
+If the path still cannot keep up, quantify the remaining deficit and
+costs of alternative designs. Bring that comparison to the owner for a
 decision on coverage or design. Record the impact and explicit review
 of any deferral. Unused optimization ideas do not block exit.

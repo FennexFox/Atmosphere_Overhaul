@@ -4,6 +4,16 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0233 owner planning instruction — 2026-12-14
+
+The owner requests a [Phase 4](../phase4-performance-optimization/00-master-plan.md)
+review of the whole simulation's computational structure. Analyze limits,
+compare justified isolated architectures, then select, integrate and
+verify within approved scope. Keep B at Normal and review D before 4-A.
+This is planning authority only. No architecture, physics or accuracy
+change, compulsory waiting, speed limit, support change or deployment
+is approved by this instruction.
+
 ### B10-0231 owner decision — 2026-12-14
 
 The owner sets **Normal** as the playability speed for Phase 3.5-B.
@@ -334,6 +344,9 @@ The following decisions describe their original validation scope. See [historica
 | E4 | Measurement complete; clean Coarse solve +90.9%, local simulation step +25.4%; not measured game-wide MSPT. [E4](evidence/E4/22-e4-performance-results.md) |
 
 ## Phase 4 optimization backlog (not prerequisites to C)
+
+Use these as options under [4-B](../phase4-performance-optimization/00-master-plan.md#phase-4-b--compare-architectures).
+Measure the full pipeline in 4-A before prioritizing a kernel.
 
 1. Recover packed SOR efficiency preserving coefficients and sweep semantics.
 2. Reuse assembly workspace and topology metadata with explicit invalidation.

@@ -10,7 +10,9 @@ the worker from reference and source observations. Two Normal arms
 budgeted, no new numerical or per-species credit.
 [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14) makes Normal the B playability speed.
 Fast and Superfast performance passes to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
-Keep all correctness, save, delivery and safety gates.
+[0233](03-decisions-and-backlog.md#b10-0233-owner-planning-instruction--2026-12-14)
+adds a whole-simulation architecture review after D. Keep all
+correctness, save, delivery and safety gates.
 [323](phase-b-dynamic-topology/323-b10-resume-series.md) retained
 graph ownership through 40 ordinary stopped steps on restored v5.
 204/204 represented after six, 240/294 overall. Worker median 52.43 ms.

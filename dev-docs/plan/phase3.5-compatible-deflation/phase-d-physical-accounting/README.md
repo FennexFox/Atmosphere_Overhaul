@@ -47,5 +47,8 @@ execution or selected accounting failures to B. Refer proposed changes
 to model, criteria or supported domain to the owner. Record residual
 limitations and pass the reviewed build and workloads to
 [Phase 4](../../phase4-performance-optimization/00-master-plan.md).
+Supply matched inputs, elapsed event schedules, accepted gas and energy
+references and failure cases so 4-A can measure limits and 4-B/4-C can
+check alternative designs against the same requirements.
 
 For historical dependencies see the [B06 gate review](../phase-b-dynamic-topology/80-b06-preclosure-audit.md), [repository audit](../phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md), [B08 checkpoint](../phase-b-dynamic-topology/92-b08-bounded-checkpoint.md) and [B09 handoff](../phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).

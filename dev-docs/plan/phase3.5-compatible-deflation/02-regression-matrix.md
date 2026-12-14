@@ -115,8 +115,9 @@ the actual AO convention, not an invented common mass/energy variable.
 ## Phase 4 entry
 
 Carry the [accelerated-play backlog](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff)
-forward with the measured update deficits. Only optimize a numerically accepted operator. Prioritize compatible
-packed SOR/port execution and reduced-operator assembly allocation.
+forward with the measured update deficits. Start 4-A from the accepted
+operator. Rank compatible packed SOR/port work and reduced-operator
+assembly allocation alongside measured whole-simulation alternatives.
 Retain Phase 3 raw benchmark data; match settings, iterations and
 actual workload, and separate Summary from Detailed instrumentation.
 Any optimization changing iteration semantics returns to numerical gates.
