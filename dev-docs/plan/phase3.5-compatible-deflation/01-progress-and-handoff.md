@@ -1,13 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0241 Normal environment**
+**2026-12-14 · Phase B open · B10-0241 recovered StagedFan**
 
 ## Current decision
 
-**Does the isolated serial service clear all due StagedFan time?**
-[330](phase-b-dynamic-topology/330-b10-normal-service.md) bounds
-one changed Normal service trial after the 0240 domain refusal.
-Include the ground skin and plant canopy at each applicable cut.
+**Does unheld recovery retain accepted inputs through edits on both layouts?**
+[330](phase-b-dynamic-topology/330-b10-normal-service.md) recovered
+all 2,100 ticks on StagedFan, 24 late launches and no vetoes. First
+clear at 155, all 1,400 port matches. No admission or elapsed-vent
+credit. Preserve the −1,154 Pa bathroom diagnostic.
 [329](phase-b-dynamic-topology/329-b10-interval-offers.md) preserved
 two plant and release cuts including archived v5 oxygen and point inputs.
 No Native scheduling or persistence credit.
@@ -111,10 +112,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check [330](phase-b-dynamic-topology/330-b10-normal-service.md)
-   and the actual launch root before spending 0241. Inspect
-   terminal and per-step time, inputs and transport receipts. Stop
-   on an unowned input, missed boundary or bad clock.
+3. Bind accepted amounts and point ownership through recovery.
+   Check EndpointFan and StoppedFan with real command timing and
+   0097/0098 protections. Keep savings beyond recovery in Phase 4.
+   No Native budget carries over.
 
 ## Gate snapshot
 
@@ -153,7 +154,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0236 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0241 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

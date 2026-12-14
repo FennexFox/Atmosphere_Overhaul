@@ -77,3 +77,45 @@ these changed inputs. Same 0104 isolated StagedFan protocol and stops
 as 0240. Maximum 350 × 24 pairs, six refreshes each. Normal, no hold.
 Expect approximately two minutes from 324, 300 s timeout. Stop on
 any refusal and inspect its fields before further work.
+
+## 0241 closed — all due StagedFan time recovered
+
+e8a3abb, MVID 49fb9165-7fb4-4eac-8d75-c2aed97f0985,
+SHA256 F056C39D21FC0C97299A67ABA2082D6EBBC880DB0FC1776B996ADEFA5FF778EA.
+20261214_121951_078_93f5b57c972946b2a937a2e6f4559281. Launcher 0.
+Run python -B Tests/RuntimeRegression/audit_b10_recovery_service.py
+ROOT --summary. The missing periodic milestones are expected on this arm.
+
+All 350 cuts started at max(end, previous sync). 24 late, peak
+launch lateness 39 ticks. Depth 8 including active, peak outstanding
+48 ticks before and 42 after settlement. First clear at step 25,
+tick 155. Later whole intervals due on the collection tick cleared
+by ticks 262 and 322. Last 324 launches at regular six-tick cadence.
+2,100 represented through 2,100, sync 2,103. Zero queued, zero
+unsealed full intervals, three partial ticks. All 349 due prefixes
+observed without veto. 350 valid skin samples and four canopy reads.
+The original 0240 disallowed this skin state. All applied fan commands
+agreed with speeds at cut. All 1,400 published flows matched the batch
+by cell. No observed structure damage. No solver probes.
+
+| Cost | Median | P95 | Max |
+| --- | ---: | ---: | ---: |
+| Capture ms, all | .416 | 1.105 | 20.259 |
+| Capture bytes, all | 1,408 | 2,097,800 | 2,347,856 |
+| Worker ms, after six | 34.34 | 60.81 | 93.55 |
+| Launch to receipt ms, after six | 49.32 | 68.48 | 101.12 |
+| Main work ms, after six | 1.25 | 8.63 | 20.39 |
+
+Recurring 60.006 TPS, 15.904 MB median worker allocation. Capture
+can be outside the launch span when queued. Do not add overlapping
+timers. Capture allocated 87.85 MB total, with no peak heap claim.
+307 nonempty cuts, 932,201 oxygen, 2,594 heat, 2,506 water incidences,
+664 each mist, mix and point entries. No continuous rates. These
+counts and successful single-use ownership do not independently
+measure the individual accepted quantities or all scheduled species.
+First and last actual dispatch clocks remain distinct from rate cursors.
+
+Bathroom minimum 17.1515 °C and −1,154.20 Pa. Retain the pressure
+diagnostic, earlier thermal failure and physical HOLD. No actual
+adoption. Delegate further speed headroom to Phase 4 on this arm.
+Verify actual input amounts, the independent layout and edits.
