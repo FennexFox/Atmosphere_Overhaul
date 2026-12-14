@@ -1,13 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0264 live delivery**
+**2026-12-14 · Phase B open · B10-0265 Normal comparison**
 
 ## Current decision
 
-**Does a live rejoin keep the correct species amounts?**
-[350](phase-b-dynamic-topology/350-b10-stock-connection.md) verified
-ordinary removal, stock save at 252 and cold rejoin. All due work
-cleared by 459. Independent review led to linked overlap fixes.
+**Does the updated Normal build resolve the symptom on both layouts?**
+[351](phase-b-dynamic-topology/351-b10-normal-candidate.md) owns the
+comparison. [350](phase-b-dynamic-topology/350-b10-stock-connection.md)
+verified registered pipe removal, stock saving and cold rejoin.
+A seeded follow-up joined 140 records with 27 smoke units taken, 26
+paid and 1.000191659 owed across original cells. No extra queue.
 [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
 amends 0237 and resolves [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).
 Judge Normal by sustained service and useful responses. Retain
@@ -196,9 +198,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. One 0264 tracer continuation from the 350 split save. Stop on
-   discrepancy. Check real source and recipient receipts before
-   the final two-layout comparison.
+3. Execute 351 within its three-client budget. Check the first
+   service result before comparison. Preserve failures and audit
+   remaining mandatory dependencies against 0263.
 
 ## Gate snapshot
 

@@ -99,3 +99,33 @@ the same grille IDs and cells. Stop on changed owner, nonempty seed,
 guard, mismatch, timeout or completion. Require actual positive debits
 and credits. No timing, unseeded physics or broader conservation credit.
 External observer SHA256 E9B4FFEF80E7C2E3267297312B17A8F3705AB419657B7F1167B1A2EDDD85EF48.
+
+## 0264 result · launch spent
+
+2783eb4, MVID a0a25fa3-b5b7-4222-b3e6-98f44b7d6005, SHA256
+0C1098771E63BBE76DB29A550FD61A23CEC94C633491AD78D738792E83174F69.
+fresh-5b1d7eec988f41728a0fc11245972ab9, smoke.csv and ticks.csv.
+Cold start from 252. Built at 358 with seven outstanding, one graph
+at 363, 35 intervals paid through 462 at 467. Peak depth nine.
+The observer checked queued Q against the graph, step identity,
+the consumed amount array, empty queue, single smoke visit and
+readback through SettleRecovery. Identity-checked cleanup after success.
+
+All 140 records retained grilles 42658–42661 at 2346, 2355, 4846,
+7346. Independent CSV recomputation used positive Q times dt, donor
+density, cell volume 5 and 101325 / max(1000, port pressure) for
+requested take. Apply the stored fraction and integer cap, compare
+actual source concentration against take / volume, then floor the
+offer plus prior credit up to remaining room. Each packed low byte
+and both carries matched. No jump at rejoin.
+
+| Topology | Taken | Offered | Paid |
+| --- | ---: | ---: | ---: |
+| Split | 3 | 3.000299954 | 3 |
+| Rejoined | 24 | 23.999891706 | 23 |
+
+The remaining 1.000191659 units are owed across different cells.
+No aggregate rounding or second payment. This tests actual accepted
+bridge quantities for one tracer. Broader mass redistribution and
+model accuracy stay with D. No elapsed cost inference from an injected
+observer or seeded load.

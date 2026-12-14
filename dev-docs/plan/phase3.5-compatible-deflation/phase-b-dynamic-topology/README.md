@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does the revised Normal build retain both layout results? | [351](351-b10-normal-candidate.md) | Unseeded candidate and Legacy comparison. |
 | Can ordinary pipe edits survive stock saving? | [350](350-b10-stock-connection.md) | Registered split, replacement, ownership and stock save checks. |
 | Which guarantees above Legacy protect play? | [349](349-b10-play-scope-review.md) | Timing, edit history, saves, gas, guards and whole-project cost. Review only. |
 | Do live doors affect the right cut? | [348](348-b10-live-door-order.md) | Real callback, identity, paid mask and mixed history. |
