@@ -52,6 +52,8 @@ final packaging and production dependency audit.
 3. Return a newly unexplained large transient, invalid operator,
    material input loss or unsafe delivery to B. Do not reinterpret
    historical launch plans as authority for further runs.
+4. After D exit review, complete [experiment cleanup](phase-d-physical-accounting/README.md#post-d-cleanup)
+   and verify the cleaned build against D before 4-A timing.
 
 ## Gate snapshot
 

@@ -53,8 +53,8 @@ scope. Carry forward earlier failures and untested cases until resolved.
 Keep generalized R01 and the historical save exclusion. Return pressure,
 execution or selected accounting failures to B. Refer proposed changes
 to model, criteria or supported domain to the owner. Record residual
-limitations and pass the reviewed build and workloads to
-[Phase 4](../../phase4-performance-optimization/00-master-plan.md).
+limitations and pin the reviewed build and workloads as the reference
+for [post-D cleanup](#post-d-cleanup).
 Supply matched inputs, elapsed event schedules, accepted gas and energy
 references and failure cases so 4-A can measure limits and 4-B/4-C can
 check alternative designs against the same requirements.
@@ -67,3 +67,37 @@ fixed six-tick control and the 220 and 322 failures with the
 [4-B variable TimeStep comparison](../../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
 
 For historical dependencies see the [B06 gate review](../phase-b-dynamic-topology/80-b06-preclosure-audit.md), [repository audit](../phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md), [B08 checkpoint](../phase-b-dynamic-topology/92-b08-bounded-checkpoint.md) and [B09 handoff](../phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md).
+
+## Post-D cleanup
+
+After D exit review and before [4-A](../../phase4-performance-optimization/00-master-plan.md)
+measures sustained performance, prepare a separate, reviewable cleanup
+against the accepted D revision. During D retain the checkpoint and receiver
+controls, optional amount tracing and forced R13 comparison needed for D10.
+
+1. **Classify by use.** Trace callers, build flags, launcher switches,
+   linked tests and offline readers. Review the B03b–B09 replay paths,
+   B10 solver comparisons, cost probes and Python tools. Retire obsolete
+   interventions with their switches and temporary outputs. Preserve
+   reproducible failed controls, pinned evidence, required readers and
+   maintained regressions. Check B06 proof dependencies before removing
+   B03b helpers. Record the remaining use of each retained experiment group.
+2. **Separate shared behavior first.** Preserve the delivery ledger,
+   `aoDuctDelivery` and `aoDuctHistory` save keys, `CaptureRecoverySnapshot`
+   and collection of completed but unconsumed gas tasks (`B07bPendingTask`).
+   Isolate fixture decisions, fault injection and receipt writers from
+   ordinary execution. Check the RW1.7 shared source glob and compiled
+   paths. Keep only the instrumentation needed for reproducible controls
+   and Phase 4 measurements, with detailed probes off for baseline timing.
+3. **Verify the handoff.** Build RW1.7 Release for Legacy default and the
+   opt-in candidate. Compare affected paths against D on matched inputs
+   using pinned evidence and linked tests first. Check stored pressure,
+   accepted transfers, queue ownership, edit and save/reload behavior as
+   applicable. Use isolated Native runs only for unresolved runtime questions
+   under the existing launch rules. Stop on unexplained differences and
+   return them to the owning gate before timing.
+
+Record both revisions, DLL identities, flags, checks and remaining limitations
+in the handoff. Start 4-A on the verified cleaned build with D's workloads.
+[Phase 5](../../phase5-upstream-review/00-master-plan.md) still audits the
+actual staged package and any probes introduced during performance work.

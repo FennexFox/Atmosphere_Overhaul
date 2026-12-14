@@ -138,7 +138,8 @@ Preserve FAIL, HOLD and unverified cases. Pair the
 result with ordinary-play evidence and limits for that candidate. A short
 successful run cannot close the matrix. After B/C acceptance, hand the
 same candidate and remaining physical questions to [D](phase-d-physical-accounting/README.md).
-Review D before [Phase 4](../phase4-performance-optimization/00-master-plan.md).
+After D review, complete [experiment cleanup and equivalence checks](phase-d-physical-accounting/README.md#post-d-cleanup)
+before [Phase 4](../phase4-performance-optimization/00-master-plan.md) measurements.
 Hand off actual workloads, event clocks, coverage gaps and accepted
 transfer references for the 4-A analysis, 4-B comparisons and 4-C review.
 

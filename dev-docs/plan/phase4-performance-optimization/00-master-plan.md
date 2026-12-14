@@ -4,6 +4,8 @@
 
 Start after review of [Phase 3.5](../phase3.5-compatible-deflation/00-master-plan.md),
 including [D](../phase3.5-compatible-deflation/phase-d-physical-accounting/README.md).
+Use the verified [post-D cleanup build](../phase3.5-compatible-deflation/phase-d-physical-accounting/README.md#post-d-cleanup)
+for the 4-A baseline and retain the accepted D build as its reference.
 Check the [handoff](../phase3.5-compatible-deflation/01-progress-and-handoff.md)
 and [Phase 4 entry rules](../phase3.5-compatible-deflation/02-regression-matrix.md#phase-4-entry).
 Earlier feasibility work, including [B07](../phase3.5-compatible-deflation/phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md),
