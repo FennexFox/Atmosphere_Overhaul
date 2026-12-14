@@ -58,12 +58,26 @@ def main():
   </PropertyGroup>
 </Project>""")
         (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
+        # Reuse the same detached gas receipt as the transfer suite.
+        transfer = HERE.parent / "Transfer"
+        queue = (transfer / "QueueCases.cs").read_text(encoding="utf-8")
+        line = (transfer / "Cases.cs").read_text(encoding="utf-8")
+        trial = (HERE.parent / "Trial.cs").read_text(encoding="utf-8")
+        gas = ["using System; using System.Linq; using AtmosphereOverhaul.Simulation;",
+               block(trial, "namespace AtmosphereOverhaul.Simulation"), "partial class Cases {",
+               block(line, "static DuctNetwork Line("), block(queue, "static DuctGasStep SnapshotGasStep("),
+               block(queue, "static (DuctNetwork graph, BoundedDuctCycle cycle, DuctGasStep step) QueueTrial("),
+               block(queue, "static void DrainQueue("), "}"]
+        (folder / "Gas.cs").write_text("\n".join(gas), encoding="utf-8")
+        for name in ("DuctNetwork.cs", "DuctNetwork.BoundedMigration.cs", "BoundedDuctCycle.cs"):
+            source = (AO / "Simulation" / name).read_text(encoding="utf-8-sig")
+            (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")
         (folder / "Codec.cs").write_text(
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs"):
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True)
 

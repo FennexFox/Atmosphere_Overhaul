@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0213 unheld recovery**
+**2026-12-14 · Phase B open · B10-0214 ordered inputs**
 
 ## Current decision
 
-**Which inputs can be sealed while a previous update is running?**
+**Can StepPreparing invalidate an already scaled update?**
+[313](phase-b-dynamic-topology/313-b10-ordered-inputs.md) preserved
+additive order in isolation. A refused boundary is irrecoverable after
+later impulses merge. Stop expansion into live queued scheduling.
 [312](phase-b-dynamic-topology/312-b10-unheld-recovery.md) finds
 headroom for recurring costs at Normal in a serial replay only.
 Accelerated demand exceeds service. Wind flushes depend on the
@@ -45,12 +48,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. On detached six-tick controls, check whether ordered additive
-   inputs can be captured before the previous result without touching
-   worker state. Cover changed rates, closure, capacity exhaustion,
-   late gas delivery and save refusal. Stop before any live scheduling
-   change if ownership or equivalent ordering is unproven. Preserve
-   the accelerated shortfall, physical HOLD and integrated gates.
+3. Use the source-linked map admission harness to change the interval
+   in a preparation callback while both intervals permit a bounded
+   solve. Check scaled settings and the actual source interval before
+   any drain or transport reservation. Preserve ordinary inactive and
+   stable paths. Do not adopt a new cadence or scheduling policy.
 
 ## Gate snapshot
 

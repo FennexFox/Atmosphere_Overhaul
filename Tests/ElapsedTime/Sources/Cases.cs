@@ -124,6 +124,7 @@ partial class Cases
         CheckPartialWindows();
         CheckBoundedIncomingTargets();
         CheckBoundedWind();
+        CheckOrderedInputs();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }
@@ -182,6 +183,8 @@ partial class Engine
         externalDivergence = new float[Size];
         heat = new float[Size];
         water = new float[Size];
+        VelocityX = new Field(Size);
+        VelocityZ = new Field(Size);
     }
 
     public int Size => Width * Height;
@@ -196,10 +199,14 @@ partial class Engine
     float[] RoofMask => throw new NotSupportedException();
     void NoteThermalExpansion(int i, float v) => throw new NotSupportedException();
     void NoteVaporVolume(int i, float v) => throw new NotSupportedException();
-    public class Field { public float[] Read { get; } = new float[2]; }
+    public class Field
+    {
+        public float[] Read { get; }
+        public Field(int size) { Read = new float[size]; }
+    }
     public Field Mist => null;
-    public Field VelocityX { get; } = new Field();
-    public Field VelocityZ { get; } = new Field();
+    public Field VelocityX { get; }
+    public Field VelocityZ { get; }
     public Field Pressure => null;
     public float[] GroundTemperature => null;
     public void AddOxygenPercent(int i, float v) => throw new NotSupportedException();

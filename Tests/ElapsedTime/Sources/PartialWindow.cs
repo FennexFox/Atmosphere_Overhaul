@@ -17,7 +17,7 @@ partial class Cases
         pendingMoistureDeltas = new float[engine.Size];
     }
     int partialAnchor => committedTick;
-    bool PartialOwnerReady() => !sealedTick.HasValue;
+    bool PartialOwnerReady() => !sealedTick.HasValue && reserved.Count == 0 && gas == null;
     float[] incomingMistDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas,
         incomingPressureDeltas, incomingOxygenDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ,
         incomingExplosionPressureResidue, incomingMixWeight, incomingMixHeat;

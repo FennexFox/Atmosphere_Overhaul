@@ -11,7 +11,7 @@ partial class Cases
 
     bool Ready(int tick, bool requireSettled, int closingCell = -1)
     {
-        if (sealedTick.HasValue || incomingTemperatureDeltas?.Length != engine.Size ||
+        if (!PartialOwnerReady() || incomingTemperatureDeltas?.Length != engine.Size ||
             incomingMoistureDeltas?.Length != engine.Size) return false;
         for (int i = 0; i < engine.Size; i++)
         {
@@ -64,13 +64,16 @@ partial class Cases
         }
     }
 
-    void Deliver()
+    void Deliver() => Check(TryDeliver());
+
+    bool TryDeliver()
     {
-        Check(sealedTick.HasValue);
+        if (!sealedTick.HasValue || gas != null) return false;
         engine.ApplyTemperatureDeltas(pendingTemperatureDeltas, 1);
         engine.ApplyMoistureDeltas(pendingMoistureDeltas, 1);
         committedTick = sealedTick.Value;
         sealedTick = null;
+        return true;
     }
 
     bool TryPair(int i, float t, float m)

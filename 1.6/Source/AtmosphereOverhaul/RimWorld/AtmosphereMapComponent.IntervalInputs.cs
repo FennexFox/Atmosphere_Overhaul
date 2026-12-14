@@ -38,8 +38,15 @@ namespace AtmosphereOverhaul.RimWorld
         bool PartialReady(int tick)
         {
             if (!Find.TickManager.Paused || tick != CurrentGameTick || partialAnchor < 0 ||
-                tick <= partialAnchor || tick - partialAnchor >= PartialInterval || !PartialOwnerReady() ||
-                incomingTemperatureDeltas?.Length != engine.Size || incomingMoistureDeltas?.Length != engine.Size ||
+                tick <= partialAnchor || tick - partialAnchor >= PartialInterval || !PartialOwnerReady()) return false;
+            return AdditiveInputsReady(partialAnchor, tick);
+        }
+
+        // Both producer locks and a stable mask are required. No worker
+        // fields, pending deltas, or save authorization are acquired here.
+        bool AdditiveInputsReady(int anchor, int tick)
+        {
+            if (incomingTemperatureDeltas?.Length != engine.Size || incomingMoistureDeltas?.Length != engine.Size ||
                 engine.ObstacleMask?.Length != engine.Size || continuousSources.Count > 1024) return false;
             foreach (var other in new[] { incomingMistDeltas, incomingGroundTemperatureDeltas,
                 incomingVelocityXDeltas, incomingVelocityZDeltas, incomingPressureDeltas, incomingOxygenDeltas,
@@ -62,12 +69,12 @@ namespace AtmosphereOverhaul.RimWorld
                 var owner = source.Owner;
                 int cell = source.CellIndex;
                 if (owner == null || owner.Destroyed || !owner.Spawned || owner.Map != map ||
-                    !AreSourceRatesFinite(source.RatesPerTick) || source.LastAppliedTick < partialAnchor ||
+                    !AreSourceRatesFinite(source.RatesPerTick) || source.LastAppliedTick < anchor ||
                     source.LastAppliedTick > tick || (uint)cell >= engine.Size || engine.ObstacleMask[cell] <= 0 ||
                     (long)owner.Position.x + source.OwnerOffsetX != cell % engine.Width ||
                     (long)owner.Position.z + source.OwnerOffsetZ != cell / engine.Width ||
-                    (source.LastAppliedTick > partialAnchor &&
-                        source.LastApplicationDeltaTicks > source.LastAppliedTick - partialAnchor)) return false;
+                    (source.LastAppliedTick > anchor &&
+                        source.LastApplicationDeltaTicks > source.LastAppliedTick - anchor)) return false;
                 var rates = source.RatesPerTick;
                 if (entry.Key <= 0 || source.Id != entry.Key || owner.thingIDNumber <= 0 ||
                     !ValidSourceKey(source.SourceKey) ||
