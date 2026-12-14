@@ -51,3 +51,51 @@ No regression owner or worker probes.
 Stop on changed identity, unsafe publication, ownership discrepancy,
 missed callback, save failure, quarantine, timeout or success. Preserve
 the failed stage and diagnose before any additional launch.
+
+## Result · both launches spent
+
+58cbdb2, MVID 0a4cf4d6-ece7-4c07-8c0c-d960852d9fa2, SHA256
+9FA301F5475D425DFC14C8002FC7C490B4256F323410C7B360D3ED4E51194EC5.
+
+- fresh-560947be10364d68bf61ecdb19ea9efc entered at 120. Removed
+  at 188 with 180 paid. Two components and 41 nodes at 192, 186 paid.
+  Save collected 246→252 at 252. All three AO tags present, split.rws
+  SHA256 F369999573258C0E93A6AE2E2010B82DD9C9BCAA8DA6A4603CBE7D4B87F89591.
+- fresh-49fb9570e9274ff2a70a1552ba3c74d3 cold first observation at
+  253 with 252 paid and two components. Spawned 51831 at 365 with
+  eight outstanding intervals. One component, 42 nodes at 369.
+  Peak depth 11, 34 new payments through 456 at 459, none outstanding.
+  Both clients stopped by the external runner after success markers.
+  These were actual Destroy and GenSpawn callbacks in a disposable game.
+  No construction AI, species amount or sustained throughput inference.
+
+## Overlap review and next check · 0264
+
+Independent review identified two avoidable failures. A pending door
+command could block even a geometry-neutral pipe notification, and two
+pipe jobs completing during one worker could prevent saving. Reuse the
+served opening projection, rebuild invalidated wall tables only for
+unstarted work, and stage the final registered graph once per collection.
+Use touched cells to distinguish replacement from survival. Keep the
+same terminal shape and recipient restrictions. Supersedes the one-cell
+implementation limit above. No extra saved history. Linked VentMap
+checks pending door and vent commands during construction. Transfer
+checks two installations, two removals and an unregistered removal.
+Repeated the local verification above successfully.
+
+**One isolated Native client** from the exact split.rws above. Does the
+revised path preserve actual AO_BlindSmoke take, offer, payment and
+remainder across a registered rejoin? 265 used the fixture owner and
+350 lacks species amounts. Normal six ticks / 0.2 s, 200/200, 24 pairs,
+seven windows, six refreshes, at most 78 further intervals through
+720. Estimate 60–120 seconds from the preceding pair, timeout 240.
+Seed only the unloaded-work, empty-smoke control after restore with
+160 in each port and 100 concentration in each existing pipe node.
+Use the same rejoin after 60 paid ticks. Inspect every queue and
+settled port word up to clearance after 120 more ticks. Independently
+check takes against Q, duration, pressure and density, then offers
+against available capacity, packed deltas and remaining balances at
+the same grille IDs and cells. Stop on changed owner, nonempty seed,
+guard, mismatch, timeout or completion. Require actual positive debits
+and credits. No timing, unseeded physics or broader conservation credit.
+External observer SHA256 E9B4FFEF80E7C2E3267297312B17A8F3705AB419657B7F1167B1A2EDDD85EF48.

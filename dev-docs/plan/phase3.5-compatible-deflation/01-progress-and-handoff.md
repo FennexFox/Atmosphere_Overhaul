@@ -1,11 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0263 stock save and connection**
+**2026-12-14 · Phase B open · B10-0264 live delivery**
 
 ## Current decision
 
-**Can an ordinary split survive a stock save and cold rejoin?**
-[350](phase-b-dynamic-topology/350-b10-stock-connection.md) linked checks pass.
+**Does a live rejoin keep the correct species amounts?**
+[350](phase-b-dynamic-topology/350-b10-stock-connection.md) verified
+ordinary removal, stock save at 252 and cold rejoin. All due work
+cleared by 459. Independent review led to linked overlap fixes.
 [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
 amends 0237 and resolves [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).
 Judge Normal by sustained service and useful responses. Retain
@@ -194,8 +196,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run the bounded 350 split and cold rejoin pair. Stop on the first
-   discrepancy. Verify the live path before crediting ordinary edits.
+3. One 0264 tracer continuation from the 350 split save. Stop on
+   discrepancy. Check real source and recipient receipts before
+   the final two-layout comparison.
 
 ## Gate snapshot
 

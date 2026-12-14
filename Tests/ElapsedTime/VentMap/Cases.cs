@@ -115,6 +115,7 @@ static class Program
         c.engine.Vents=new AtmosphereOverhaul.Simulation.LocalAtmosphereEngine.VentCells{Count=1,Cell=new[]{2},AxisX=new[]{true},Limit=new[]{10f},Conductance=new[]{.5f,1f},Face=new[]{1,2}};
         served.vent.IsOpen=true;
         // Actual component command callback records through actual map method.
+        c.masksDirty = true;
         served.vent.ApplySpeedLimit(10);
         served.vent.IsOpen=false; served.vent.ApplySpeedLimit(0);
         Need(c.PendingVents,"ApplySpeedLimit did not record the command");
@@ -129,6 +130,11 @@ static class Program
         door.def.size.x=1;
         door.Open=true;
         Need(c.RecordRecoveryDoor(door,false) && c.History.Changes.Count==2,"missing pending door");
+        var limits = c.ServedOpeningLimits();
+        var concurrent = AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
+        Need(concurrent[6] == 0 && concurrent[2] == 1 && limits[served.thingIDNumber] == 10 &&
+            c.History.Changes.Count == 2 && door.Open && !served.vent.IsOpen, "construction consumed pending controls");
+        c.masksDirty = false;
         var wrapped=c.WithVentHistory("R2|AQ==|AQ==|AQ==",10);
         c.intervalSaved=wrapped;
         // Live state now reflects a newer close; the served projection must retain the saved open vent.

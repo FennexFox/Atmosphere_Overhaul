@@ -244,33 +244,43 @@ partial class BoundaryTransfer
         var roles = new byte[removed.Length];
         connected.GasGiveCarry.Add("tracer", new[] { .25, 2.5, 0, .125 });
         RejectCheckpoint(connected, () => connected.StageStoppedConnection(removed.Append(23).ToArray(),
-            new byte[roles.Length+1], null), "duplicate registry cell");
+            new byte[roles.Length+1], null, new HashSet<int>{26}), "duplicate registry cell");
         RejectCheckpoint(connected, () => connected.StageStoppedConnection(removed.Skip(1).ToArray(),
-            roles.Skip(1).ToArray(), null), "multiple removals");
-        var staged = connected.StageStoppedConnection(removed, roles, null);
+            roles.Skip(1).ToArray(), null, new HashSet<int>{26}), "unregistered second removal");
+        var staged = connected.StageStoppedConnection(removed, roles, null, new HashSet<int>{26});
         Need(staged.IsStoppedSplit && !staged.BoundedOwnsTransport &&
             connected.GasGiveCarry["tracer"][1] == 2.5, "unchanged old owner during staging");
         staged.AcceptBoundedMigrationFrom(connected,true);
         Need(staged.BoundedOwnsTransport && connected.GasGiveCarry.Count==0 &&
             staged.GasGiveCarry["tracer"][1]==2.5, "exclusive split debt");
         var rebuilt = staged.StageStoppedConnection(connected.NodeCell,connected.NodeLayer,
-            c => c == 26 ? (19.125,.0025,20.9) : throw new Exception("wrong new cell"));
+            c => c == 26 ? (19.125,.0025,20.9) : throw new Exception("wrong new cell"), new HashSet<int>{26});
         rebuilt.AcceptBoundedMigrationFrom(staged,true);
         Need(rebuilt.ComponentCount==1 && rebuilt.NodeT[rebuilt.NodeOf(26)]==19.125 &&
             staged.GasGiveCarry.Count==0 && rebuilt.GasGiveCarry["tracer"][1]==2.5,
             "registry rejoin and exclusive due amount");
         var extended = rebuilt.StageStoppedConnection(rebuilt.NodeCell.Append(12).ToArray(),
-            new byte[rebuilt.NodeCount+1], c => null);
+            new byte[rebuilt.NodeCount+1], c => null, new HashSet<int>{12});
         extended.AcceptBoundedMigrationFrom(rebuilt,true);
-        var contracted = extended.StageStoppedConnection(rebuilt.NodeCell,rebuilt.NodeLayer,null);
+        var contracted = extended.StageStoppedConnection(rebuilt.NodeCell,rebuilt.NodeLayer,null, new HashSet<int>{12});
         contracted.AcceptBoundedMigrationFrom(extended,true);
         Need(contracted.ComponentCount==1 && contracted.GasGiveCarry["tracer"][1]==2.5,
             "connected extension and removal keep receiver debt");
         var replacement = contracted.StageStoppedConnection(contracted.NodeCell, contracted.NodeLayer,
-            c => (21.75, .001, 20.8), 26);
+            c => (21.75, .001, 20.8), new HashSet<int>{26});
         replacement.AcceptBoundedMigrationFrom(contracted,true);
         Need(replacement.NodeT[replacement.NodeOf(26)] == 21.75 && contracted.GasGiveCarry.Count == 0 &&
             replacement.GasGiveCarry["tracer"][1] == 2.5, "replacement resets pipe and retains receiver debt");
+        var jobs = new HashSet<int>{12,13};
+        var enlarged = replacement.StageStoppedConnection(replacement.NodeCell.Concat(jobs).ToArray(),
+            new byte[replacement.NodeCount+2], c => (c+10,.001,20.8), jobs);
+        enlarged.AcceptBoundedMigrationFrom(replacement,true);
+        Need(enlarged.NodeT[enlarged.NodeOf(12)]==22 && enlarged.NodeT[enlarged.NodeOf(13)]==23 &&
+            enlarged.NodeT[enlarged.NodeOf(26)]==21.75, "two new pipes and surviving state");
+        var smaller = enlarged.StageStoppedConnection(replacement.NodeCell,replacement.NodeLayer,null,jobs);
+        smaller.AcceptBoundedMigrationFrom(enlarged,true);
+        Need(smaller.NodeCount == replacement.NodeCount && enlarged.GasGiveCarry.Count==0 &&
+            smaller.GasGiveCarry["tracer"][1]==2.5, "concurrent removal and exclusive debt");
         Console.WriteLine("PASS registered split, rejoin, construction and removal with outstanding delivery");
         var split=StoppedSplitCheckpointGraph(seed:true);
         Need(split.IsStoppedSplit,"R08 checkpoint fixture is the validated stopped-fan split");

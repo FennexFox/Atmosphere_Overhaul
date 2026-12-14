@@ -145,10 +145,10 @@ partial class Cases
         owner.engine.ObstacleMask[512] = 1;
         Reject(bytes);
         state.Active = true;
-        state.RebindWalls(null);
+        state.RebindWalls(start => start == 606 ? (WallLeakPairs)null : throw new Exception("wrong wall cut"));
         Check(state.Environment.First().Wall == prior && state.Environment.Last().Wall == null);
         state.Active = false;
-        state.RebindWalls(null);
+        state.RebindWalls(start => null);
         Check(owner.PreviewSettledRecovery(state, tick, 6, active, null, graph,
             Kind.EndpointFan, target, null).Item3 != null);
         owner.engine.ObstacleMask[512] = 0;

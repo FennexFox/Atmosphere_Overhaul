@@ -167,11 +167,8 @@ namespace AtmosphereOverhaul.RimWorld
                 boundedMapKind == AffineCycleAdmission.MapKind.StoppedFan)
             {
                 int cell = node.parent.Position.z * map.Size.x + node.parent.Position.x;
-                if (!recoveryConnectionDirty || recoveryPipeCell == cell)
-                {
-                    recoveryPipeCell = cell;
-                    return;
-                }
+                recoveryPipeCells.Add(cell);
+                return;
             }
 #endif
             ductTopologyDirty = true;

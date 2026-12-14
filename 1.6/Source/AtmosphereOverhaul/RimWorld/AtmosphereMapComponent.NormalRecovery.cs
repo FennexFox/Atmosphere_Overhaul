@@ -42,10 +42,14 @@ namespace AtmosphereOverhaul.RimWorld
             internal int LastCanopy = int.MinValue;
             internal bool Active;
 
-            internal void RebindWalls(LocalAtmosphereEngine.WallLeakPairs walls)
+            internal void RebindWalls(System.Func<int, LocalAtmosphereEngine.WallLeakPairs> atStart)
             {
+                int start = Committed;
                 foreach (var sample in Environment)
-                    if (!Active || sample != Environment.Peek()) sample.Wall = walls;
+                {
+                    if (!Active || start != Committed) sample.Wall = atStart(start);
+                    start += PartialInterval;
+                }
             }
             internal System.Text.StringBuilder Rows;
         }

@@ -22,7 +22,7 @@ namespace AtmosphereOverhaul.RimWorld
             try
             {
                 if (recovery.MainThread != Environment.CurrentManagedThreadId || !vent.parent.Spawned ||
-                    vent.parent.Map != map || masksDirty || ordinaryCycleFailure != null)
+                    vent.parent.Map != map || ordinaryCycleFailure != null)
                     throw new InvalidOperationException("Unowned vent command.");
                 if (ventHistory == null) ventHistory = new RecoveryVentHistory();
                 var parent = vent.parent;
@@ -54,7 +54,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (recovery == null || recoveryVentRefresh) return false;
             try
             {
-                if (recovery.MainThread != Environment.CurrentManagedThreadId || masksDirty || ordinaryCycleFailure != null)
+                if (recovery.MainThread != Environment.CurrentManagedThreadId || ordinaryCycleFailure != null)
                     return false;
                 int cell = map.cellIndices.CellToIndex(door.Position);
                 if (!OrdinaryDoor(door, cell)) return false;
@@ -120,6 +120,20 @@ namespace AtmosphereOverhaul.RimWorld
             if (index < 0) return 0;
             if (vents.AxisX[index] != x) throw new InvalidOperationException("Changed vent axis.");
             return vents.Limit[index];
+        }
+
+        // Rebuilding for another building must not apply a newer door or
+        // vent command before the interval that owns it.
+        private Dictionary<int, float> ServedOpeningLimits()
+        {
+            if (!PendingVents) return null;
+            ValidateLiveOpenings(ventHistory);
+            var limits = new Dictionary<int, float>();
+            foreach (var command in ventHistory.Changes)
+                if (!limits.ContainsKey(command.Id))
+                    limits.Add(command.Id, command.DoorBefore.HasValue
+                        ? engine.ObstacleMask[command.Cell] : ServedLimit(command.Cell, command.X));
+            return limits;
         }
 
         // Only edits allocate a projected mask. Older sealed wall tables

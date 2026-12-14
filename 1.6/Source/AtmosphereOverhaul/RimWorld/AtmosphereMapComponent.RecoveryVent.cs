@@ -19,8 +19,8 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         private bool recoveryVentRefresh;
-        private int recoveryPipeCell = -1;
-        private bool recoveryConnectionDirty => recoveryPipeCell >= 0;
+        private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells = new System.Collections.Generic.HashSet<int>();
+        private bool recoveryConnectionDirty => recoveryPipeCells.Count != 0;
 
         // Worker inputs and the pending gas batch belong to the previous
         // graph. Only rebuild after the original receivers have been paid.
@@ -60,7 +60,7 @@ namespace AtmosphereOverhaul.RimWorld
                         int donor = OpenSampleCell(cell);
                         if (donor < 0) return null;
                         return (engine.Temperature.Read[donor], engine.Moisture.Read[donor], engine.Oxygen.Read[donor]);
-                    }, recoveryPipeCell);
+                    }, recoveryPipeCells);
                     if (next != old)
                     {
                         engine.RequireBoundedSupportBudget(next, boundedMapKind);
@@ -68,7 +68,7 @@ namespace AtmosphereOverhaul.RimWorld
                         preparedDucts = null;
                         gasManager.Ducts = ductNetwork = boundedMapGraph = next;
                     }
-                    recoveryPipeCell = -1;
+                    recoveryPipeCells.Clear();
                 }
             }
             SetOverlayDrawersDirty();
@@ -108,7 +108,7 @@ namespace AtmosphereOverhaul.RimWorld
                 end = cut.End;
             }
             if (System.Threading.Thread.CurrentThread.ManagedThreadId != r.MainThread ||
-                !masksDirty || recoveryVentRefresh || PendingVents || !System.Threading.Monitor.IsEntered(engineLock) ||
+                !masksDirty || recoveryVentRefresh || maskBuilder.ServedVents != null || !System.Threading.Monitor.IsEntered(engineLock) ||
                 r.Active != collecting || r.Environment.Count != r.Inputs.Count ||
                 end != r.Observed || !AffineCycleFence.CanRefreshInputs(r.Committed, r.Observed,
                     r.Inputs.Count, r.Active, r.Inputs.Count > 0 && r.Inputs.Peek().Claimed,
@@ -123,7 +123,8 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map);
+                var limits = ServedOpeningLimits();
+                var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 if (mask.Length != engine.Size || ductNetwork.Grilles.Any(g =>
                     (uint)g.Port >= mask.Length || mask[g.Port] != 1f || engine.ObstacleMask[g.Port] != 1f))
                     throw new InvalidOperationException("Changed original recovery receiver.");
@@ -139,15 +140,33 @@ namespace AtmosphereOverhaul.RimWorld
                 var verifyGive = WatchRecoveryCarry(ductNetwork.GasGiveCarry);
                 var verifyTake = WatchRecoveryCarry(ductNetwork.GasTakeCarry);
                 recoveryVentRefresh = true;
+                maskBuilder.ServedVents = limits;
                 try { RefreshCachedMapDataUnsafe(); }
-                finally { recoveryVentRefresh = false; }
+                finally { maskBuilder.ServedVents = null; recoveryVentRefresh = false; }
                 if (!mask.SequenceEqual(engine.ObstacleMask) || !BoundedReceiversIntact() ||
                     gasManager.Ducts != ductNetwork || masksDirty)
                     throw new InvalidOperationException("Recovery map differs from preflight.");
                 verifyGive();
                 verifyTake();
                 RefreshWallLeak();
-                if (changed.Count != 0) r.RebindWalls(engine.WallLeak);
+                if (changed.Count != 0)
+                {
+                    var wall = engine.WallLeak;
+                    r.RebindWalls(start =>
+                    {
+                        if (limits == null) return wall;
+                        bool rebuild = false;
+                        foreach (var command in ventHistory.Changes)
+                            if (command.After == start)
+                            {
+                                limits[command.Id] = command.Limit;
+                                rebuild = true;
+                            }
+                        if (rebuild) wall = WallLeakBuilder.Build(map, engine,
+                            MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits));
+                        return wall;
+                    });
+                }
                 int survivors = 0;
                 if (recoveryMapRows != null)
                 {
@@ -233,8 +252,7 @@ namespace AtmosphereOverhaul.RimWorld
                     gasManager.B07bPendingTask != null || recoveryVentRefresh || apiRegions.Count != 0 ||
                     pendingShipAir.Count != 0 || ventHistory.Changes[0].After != r.Committed)
                     throw new InvalidOperationException("Unsafe recovery vent boundary.");
-                ValidateLiveOpenings(ventHistory);
-                var limits = new System.Collections.Generic.Dictionary<int, float>();
+                var limits = ServedOpeningLimits();
                 var edited = new System.Collections.Generic.HashSet<int>();
                 foreach (var command in ventHistory.Changes)
                 {
@@ -242,11 +260,8 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         if (ductNetwork.Grilles.Any(g => g.Port == command.Cell) || !edited.Add(command.Cell))
                             throw new InvalidOperationException("Changed delivery or duplicate vent cell.");
-                        limits.Add(command.Id, command.Limit);
+                        limits[command.Id] = command.Limit;
                     }
-                    else if (!limits.ContainsKey(command.Id))
-                        limits.Add(command.Id, command.DoorBefore.HasValue
-                            ? engine.ObstacleMask[command.Cell] : ServedLimit(command.Cell, command.X));
                 }
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 for (int i = 0; i < mask.Length; i++)

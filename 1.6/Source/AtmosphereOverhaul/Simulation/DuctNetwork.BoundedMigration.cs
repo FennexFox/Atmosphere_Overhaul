@@ -99,7 +99,7 @@ namespace AtmosphereOverhaul.Simulation
         // Compare against the actual registry before the graph constructor
         // can coalesce duplicate cells. Keep the old order for every survivor.
         internal DuctNetwork StageStoppedConnection(IList<int> cells, IList<byte> layers,
-            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, int editedCell = -1)
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, HashSet<int> edited)
         {
             RequireBoundedMigration(BoundedOwnsTransport && !Prepared && Fans.Length == 1 &&
                 !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) &&
@@ -114,36 +114,33 @@ namespace AtmosphereOverhaul.Simulation
             }
             var ordered = new List<int>(cells.Count);
             var roles = new List<byte>(cells.Count);
-            int changed = -1;
+            bool changed = false;
             for (int i = 0; i < NodeCount; i++)
             {
                 int cell = NodeCell[i];
                 if (!live.TryGetValue(cell, out var layer))
                 {
-                    RequireBoundedMigration(changed < 0 && NodeLayer[i] == LayerCommon, "multiple or device removals");
-                    changed = cell;
+                    RequireBoundedMigration(edited.Contains(cell) && NodeLayer[i] == LayerCommon, "unregistered or device removal");
+                    changed = true;
                     continue;
                 }
                 RequireBoundedMigration(layer == NodeLayer[i], "changed node layer");
+                changed |= edited.Contains(cell);
                 ordered.Add(cell);
                 roles.Add(layer);
                 live.Remove(cell);
             }
             foreach (var pair in live)
             {
-                RequireBoundedMigration(changed < 0 && pair.Value == LayerCommon, "multiple or device additions");
-                ordered.Add(changed = pair.Key);
+                RequireBoundedMigration(edited.Contains(pair.Key) && pair.Value == LayerCommon, "unregistered or device addition");
+                changed = true;
+                ordered.Add(pair.Key);
                 roles.Add(pair.Value);
             }
-            // A pipe can be replaced between collections without changing the cell set.
-            RequireBoundedMigration(changed < 0 || editedCell < 0 || changed == editedCell, "wrong registered edit");
-            if (changed < 0 && (editedCell < 0 || NodeOf(editedCell, false) < 0)) return this;
-            bool replaced = changed < 0;
-            if (replaced) changed = editedCell;
+            if (!changed) return this;
             var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles);
             RequireBoundedMigration(next.ComponentCount == 1 || next.IsStoppedSplit, "unsupported connection");
-            StageBoundedSingleNodeMigration(next, changed, true, initialize,
-                connectedEdit: ComponentCount == 1 && next.ComponentCount == 1, replaced: replaced);
+            StageBoundedNodes(next, edited, initialize);
             return next;
         }
 
@@ -151,51 +148,73 @@ namespace AtmosphereOverhaul.Simulation
         // old FIFO drain. It publishes a fresh graph only while this graph is
         // still current. The read-only initializer samples the Legacy donor.
         internal BoundedMigrationReceipt StageBoundedSingleNodeMigration(DuctNetwork next, int changedCell, bool settled,
-            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, bool connectedEdit = false, bool replaced = false)
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize)
         {
-            RequireBoundedMigration(settled && BoundedOwnsTransport && next != null && next.BoundedOwnsTransport && !ReferenceEquals(next, this)
+            RequireBoundedMigration(settled && next != null && (uint)changedCell < (long)Width * Height &&
+                Math.Abs(NodeCount - next.NodeCount) == 1, "requires a single changed node");
+            bool removing = NodeCount > next.NodeCount;
+            var divided = removing ? next : this;
+            var whole = removing ? this : next;
+            RequireBoundedMigration(whole.ComponentCount == 1 && divided.ComponentCount == 2 &&
+                divided.GrilleComponent.All(c => c == 0 || c == 1) &&
+                divided.GrilleComponent.Distinct().Count() == 2, "invalid connection shape");
+            int removed = NodeOf(changedCell, false), added = next.NodeOf(changedCell, false);
+            RequireBoundedMigration(removing ? removed >= 0 && added < 0 : removed < 0 && added >= 0,
+                "wrong changed cell");
+            var counts = StageBoundedNodes(next, new HashSet<int> { changedCell }, initialize);
+            return new BoundedMigrationReceipt(removing ? new BoundedResetNode(this, removed) : null,
+                removing ? null : new BoundedResetNode(next, added), counts.nodes, counts.chains);
+        }
+
+        // Jobs finishing during one worker share a single graph rebuild.
+        // A touched cell present on both sides is a replacement.
+        private (int nodes, int chains) StageBoundedNodes(DuctNetwork next, HashSet<int> edited,
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize)
+        {
+            RequireBoundedMigration(BoundedOwnsTransport && next != null && next.BoundedOwnsTransport && !ReferenceEquals(next, this)
                 && !Prepared && !next.Prepared && !next.Recorded && Width == next.Width && Height == next.Height
                 && RegressionImpedanceDivisor == 1 && next.RegressionImpedanceDivisor == 1
                 && next.GasAmountRef == null && next.GasConc.Count == 0 && next.GasTakeCarry.Count == 0
                 && next.GasGiveCarry.Count == 0, "unsettled or nonfresh graph");
             lock (GasLock) RequireBoundedMigration(PendingGas.Count == 0, "old queue");
             lock (next.GasLock) RequireBoundedMigration(next.PendingGas.Count == 0, "candidate queue");
-            RequireBoundedMigration((uint)changedCell < (long)Width * Height && Grilles.Length == 4 && Fans.Length == 1
+            RequireBoundedMigration(Grilles.Length == 4 && Fans.Length == 1
                 && Fans[0].Id > 0 && !Fans[0].Hidden && Skies.Length == 0 && next.Skies.Length == 0
                 && Grilles.Select(g => g.Id).Distinct().Count() == Grilles.Length
                 && Grilles.Select(g => g.Port).Distinct().Count() == Grilles.Length
-                && Grilles.All(g => g.Id > 0 && g.Id != Fans[0].Id && g.Floor && !g.Hidden && g.Port != changedCell && g.Duct != changedCell)
-                && Fans[0].Cell != changedCell && Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans)
+                && Grilles.All(g => g.Id > 0 && g.Id != Fans[0].Id && g.Floor && !g.Hidden && !edited.Contains(g.Port) && !edited.Contains(g.Duct))
+                && !edited.Contains(Fans[0].Cell) && Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans)
                 && GrilleKey.All(k => k >= 0) && next.GrilleKey.All(k => k >= 0)
                 && FanChain[0] >= 0 && next.FanChain[0] >= 0,
                 "changed or unsupported device identity");
-            bool removing = NodeCount == next.NodeCount + 1;
-            RequireBoundedMigration(replaced ? next.NodeCount == NodeCount : removing || next.NodeCount == NodeCount + 1, "requires a single changed node");
-            var divided = removing ? next : this;
-            var whole = removing ? this : next;
-            RequireBoundedMigration(replaced ? ComponentCount == next.ComponentCount : whole.ComponentCount == 1 && (connectedEdit
-                ? divided.ComponentCount == 1
-                : divided.ComponentCount == 2 && divided.GrilleComponent.All(c => c == 0 || c == 1)
-                    && divided.GrilleComponent.Distinct().Count() == 2), "invalid connection shape");
-
             ValidateBoundedMigrationState();
             next.ValidateBoundedMigrationState();
-            int removed = NodeOf(changedCell, false), added = next.NodeOf(changedCell, false);
-            RequireBoundedMigration(replaced ? removed >= 0 && added >= 0 &&
-                NodeLayer[removed] == LayerCommon && next.NodeLayer[added] == LayerCommon
-                : removing ? removed >= 0 && added < 0 && NodeLayer[removed] == LayerCommon
-                : added >= 0 && removed < 0 && next.NodeLayer[added] == LayerCommon, "changed duct cell or layer");
             var prior = new int[next.NodeCount];
             var survivors = new HashSet<int>();
+            var seeds = new (double Temperature, double Vapor, double Oxygen)?[next.NodeCount];
             for (int n = 0; n < next.NodeCount; n++)
             {
-                if (n == added) { prior[n] = -1; continue; }
+                if (edited.Contains(next.NodeCell[n]))
+                {
+                    RequireBoundedMigration(next.NodeLayer[n] == LayerCommon && initialize != null,
+                        "changed device or missing Legacy initializer");
+                    prior[n] = -1;
+                    var sample = seeds[n] = initialize(next.NodeCell[n]);
+                    if (sample.HasValue)
+                        RequireBoundedMigration(double.IsFinite(sample.Value.Temperature)
+                            && double.IsFinite(sample.Value.Vapor) && sample.Value.Vapor >= 0
+                            && double.IsFinite(sample.Value.Oxygen) && sample.Value.Oxygen >= 0 && sample.Value.Oxygen <= 100,
+                            "nonfinite or invalid Legacy sample");
+                    continue;
+                }
                 int old = NodeOf(next.NodeCell[n], false);
-                RequireBoundedMigration(old >= 0 && old != removed && NodeLayer[old] == next.NodeLayer[n]
+                RequireBoundedMigration(old >= 0 && NodeLayer[old] == next.NodeLayer[n]
                     && survivors.Add(old), "changed survivor cell or layer");
                 prior[n] = old;
             }
-            RequireBoundedMigration(survivors.Count == NodeCount - (removed >= 0 ? 1 : 0), "unexpected removed node");
+            for (int n = 0; n < NodeCount; n++)
+                RequireBoundedMigration(survivors.Contains(n) ||
+                    edited.Contains(NodeCell[n]) && NodeLayer[n] == LayerCommon, "unexpected removed node");
 
             var chainPrior = new int[next.ChainCount];
             var retainedChains = new HashSet<int>();
@@ -204,19 +223,6 @@ namespace AtmosphereOverhaul.Simulation
                 chainPrior[c] = FindBoundedSurvivingChain(next, c, prior);
                 if (chainPrior[c] >= 0)
                     RequireBoundedMigration(retainedChains.Add(chainPrior[c]), "ambiguous chain identity");
-            }
-
-            var removedState = removed >= 0 ? new BoundedResetNode(this, removed) : null;
-            (double Temperature, double Vapor, double Oxygen)? seed = null;
-            if (added >= 0)
-            {
-                RequireBoundedMigration(initialize != null, "missing Legacy initializer");
-                seed = initialize(changedCell);
-                if (seed.HasValue)
-                    RequireBoundedMigration(double.IsFinite(seed.Value.Temperature)
-                        && double.IsFinite(seed.Value.Vapor) && seed.Value.Vapor >= 0
-                        && double.IsFinite(seed.Value.Oxygen) && seed.Value.Oxygen >= 0 && seed.Value.Oxygen <= 100,
-                        "nonfinite or invalid Legacy sample");
             }
 
             // Allocate and validate before writing to the detached successor.
@@ -237,6 +243,7 @@ namespace AtmosphereOverhaul.Simulation
                 int old = prior[n];
                 if (old < 0)
                 {
+                    var seed = seeds[n];
                     if (seed.HasValue)
                     {
                         next.NodeT[n] = seed.Value.Temperature;
@@ -269,8 +276,7 @@ namespace AtmosphereOverhaul.Simulation
                 next.chainQPrev[c] = old >= 0 ? chainQPrev[old] : 0;
                 next.chainThrottle[c] = old >= 0 ? chainThrottle[old] : 1;
             }
-            var addedState = added >= 0 ? new BoundedResetNode(next, added) : null;
-            return new BoundedMigrationReceipt(removedState, addedState, survivors.Count, retainedChains.Count);
+            return (survivors.Count, retainedChains.Count);
         }
 
         // Stage one same-port receiver replacement without changing the duct
