@@ -202,8 +202,7 @@ namespace AtmosphereOverhaul.RimWorld
         public override void ExposeData()
         {
 #if AO_B10_RECOVERY
-            if (Scribe.mode == LoadSaveMode.Saving && recovery != null && stockSave == null &&
-                !(pendingCapture && terminalCheckpoint == this && checkpointWriting && checkpointAttempt != null))
+            if (Scribe.mode == LoadSaveMode.Saving && recovery != null && stockSave == null)
                 throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
 #endif
             // Isolated paced runs must not use the save path to wait, collect,
@@ -1113,14 +1112,6 @@ namespace AtmosphereOverhaul.RimWorld
             if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
 #endif
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-#if AO_B10_RECOVERY
-            if (pendingPaused)
-            {
-                pendingPaused = false;
-                try { lock (engineLock) PreparePendingSave(); }
-                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
-            }
-#endif
             if (checkpointPending) { SaveDeliveryCheckpoint(); return; }
 #endif
             TryAutoRegression();

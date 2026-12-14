@@ -858,7 +858,7 @@ function Assert-PendingStepsCsv([string]$Path, [long]$ExpectedRows) {
     $expectedHeader = 'end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes,oxygen,mist,mix,heat,water,fanAtCut'
     if ((Get-Content -LiteralPath $Path -TotalCount 1) -cne $expectedHeader) { throw 'Pending steps CSV header mismatch.' }
     $rows = @(Import-Csv -LiteralPath $Path)
-    if ($rows.Count -ne $ExpectedRows) { throw 'Pending steps CSV count does not match waiting backlog plus open interval.' }
+    if ($rows.Count -ne $ExpectedRows) { throw 'Pending steps CSV count does not match the required interval range.' }
 }
 
 function Read-PendingCapture([string]$Path) {
@@ -1288,6 +1288,11 @@ try {
         if ($B10ResumeSeries) { $launch['b10ResumeSeries'] = 40 }
         if ($B10PoweredService) { $launch['b10PoweredService'] = $true }
         if ($B10PendingCheckpoint) { $launch['b10PendingCheckpoint'] = $true }
+        if ($b10PendingRestore) {
+            $launch['pendingThrough'] = 900
+            $launch['pendingFanSchedule'] = '0:0,8:100,40:0'
+            $launch['pendingInsideASchedule'] = '0:1,16:0,32:1'
+        }
         if ($B10StoppedService) { $launch['b10StoppedService'] = $true }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast -or $B10RestoreCoast) { $launch['b10Coast'] = $true }
@@ -1488,8 +1493,14 @@ try {
             if ($resumedLines -cne $capturedLines -or $restoredIdentity -cne $restoredBaseline) {
                 throw 'Pending restore receipt order or loaded baseline identity mismatch; client left open.'
             }
-            Assert-PendingStepsCsv (Join-Path $root 'b10-pending-steps.csv') ($capture.Pending.Numbers.waiting + 1)
-            Write-Host "Pending checkpoint resumed through all captured cuts and one fresh interval: $root"
+            $expected = 150 - $capture.Pending.Steps
+            Assert-PendingStepsCsv (Join-Path $root 'b10-pending-steps.csv') $expected
+            $ports = Get-DeliveryPath (Join-Path $root 'b10-pending-ports.csv')
+            if ((Get-Content -LiteralPath $ports -TotalCount 1) -cne 'end,sync,id,cell,q,opening' -or
+                @(Import-Csv -LiteralPath $ports).Count -ne 4 * $expected) {
+                throw 'Missing pending port joins.'
+            }
+            Write-Host "Pending checkpoint resumed through absolute cut 900: $root"
         } elseif ($B10RestoreCoast) {
             if ((Test-Path -LiteralPath (Join-Path $root 'result\run.json')) -or
                 (Test-Path -LiteralPath (Join-Path $root 'result\b10-delivery-release.csv'))) {

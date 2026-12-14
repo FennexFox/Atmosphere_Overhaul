@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10 recovery caller effects**
+**2026-12-14 · Phase B open · B10-0256 active save and clearance**
 
 ## Current decision
 
-**Can a cold load clear all new debt while delivering the saved work?**
+**Can stock collection of an active dispatch lead to complete recovery?**
+[343](phase-b-dynamic-topology/343-b10-cold-clearance.md) extends
+the disposable v5 observer through 900 with no extra storage.
 [342](phase-b-dynamic-topology/342-b10-save-callers.md) covered
 one-shot caller effects and tiny bounded payments in linked tests.
 Installed patches bound. No actual quit, rename or manual UI credit.
@@ -165,10 +167,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Extend the isolated cold witness to sustained service with the
-   existing queue bound. Use the new caller receipt. Check active
-   save collection and all prior work before claiming recovery.
-   No real UI exit or user files.
+3. Execute only 343's active capture and conditional cold restore.
+   Audit raw clocks and commands, all receipts and residual debt.
+   No performance or UI exit credit.
 
 ## Gate snapshot
 

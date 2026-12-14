@@ -14,30 +14,33 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // Disposable v5 checkpoint only. Stop at an actual synchronization
-        // after this tick's producers, before the next catch-up dispatch.
-        private bool pendingPaused, pendingStockWrite;
+        // Disposable v5 checkpoint only. Leave the current dispatch to
+        // the stock save collector. Never start another worker to save.
+        private bool pendingStockWrite;
+        private const int PendingEnd = 900;
+        private const string PendingPortsHeader = "end,sync,id,cell,q,opening\n";
+        private StringBuilder pendingPorts;
         private string[] pendingResumeIdentity;
-        private int pendingTarget, pendingStart, pendingThrough;
+        private int pendingTarget, pendingStart;
         private DuctGasStep pendingResumeBatch;
         private const int PendingInsideA = 4829;
 
         private bool PausePendingCheckpoint(int tick)
         {
             var r = recovery;
-            B07bNeed(tick <= 180 && completedSteps <= 12 && !pendingPaused, "pending capture budget");
-            if (r.Active || r.CompletedAt != tick || r.Observed < 54 ||
-                r.Inputs.Count == 0 || !r.Inputs.Any(c => c.Cells.Count != 0) ||
-                !r.Environment.Any(s => s.FanAtCut == 0f) || !r.Environment.Any(s => s.FanAtCut == 1f))
+            B07bNeed(tick <= 180 && completedSteps < 12 && !checkpointPending, "pending capture budget");
+            if (!r.Active || r.Observed < 54 || tick == r.Observed ||
+                r.Inputs.Count < 3 || !r.Inputs.Skip(1).Any(c => c.Cells.Count != 0) ||
+                !r.Environment.Skip(1).Any(s => s.FanAtCut == 0f) || !r.Environment.Skip(1).Any(s => s.FanAtCut == 1f))
             {
-                B07bNeed(completedSteps < 12, "no mixed pending capture within budget");
                 return false;
             }
             B07bNeed(terminalCheckpoint == null && PendingTrial && regressionOwner == this &&
                 regressionRun?.Service?.Count == completedSteps && completedSteps > 0 && CoastReplay &&
                 BoundedReceiversIntact() && boundedMapKind == MapKind.EndpointFan &&
                 ductNetwork.Grilles.Single(g => g.Port == PendingInsideA).Id == boundedCloseGrilleId &&
-                !masksDirty && coarseSimulationPending && r.Committed == completedSteps * PartialInterval &&
+                !masksDirty && simulationTask != null && boundedDuctCycle != null &&
+                r.Committed == completedSteps * PartialInterval &&
                 tick - r.Observed >= 0 && tick - r.Observed < PartialInterval && checkpointLoaded == null &&
                 checkpointHistory == null && intervalSaved == null && !partialCapture && partialAnchor < 0,
                 "pending capture boundary");
@@ -45,18 +48,24 @@ namespace AtmosphereOverhaul.RimWorld
             EnterTerminalCheckpoint();
             Find.TickManager.Pause();
             checkpointTick = tick;
-            pendingPaused = true;
+            checkpointPending = true;
             return true;
         }
 
-        // The map update runs after all components of the saving tick.
-        // No admission, collection, payment or additional step during Scribe.
-        private void PreparePendingSave()
+        // Derive the expected file independently from the paid live map.
+        private void VerifyPendingSettlement()
         {
             RequireBoundedSaveSettled();
             CheckDeliveryOwner();
+            var service = regressionRun.Service;
+            var batch = service.Batch;
             B07bNeed(CurrentGameTick == checkpointTick && terminalCheckpoint == this &&
-                boundedDeliveryLedger == null && regressionRun.Service.Count == completedSteps &&
+                boundedDeliveryLedger == null && service.Count + 1 == completedSteps &&
+                batch != null && ductNetwork.GasAmountRef == batch.Amount && batch.Substeps > 0 &&
+                Math.Abs(batch.Dt - .2) < 1e-7 && batch.GrilleQ.SequenceEqual(ductNetwork.GrilleQ) &&
+                engine.LastSolveSweeps == 24 && engine.ActiveRegressionSolveTrace == null &&
+                engine.LastIndependentSchedule == DynamicGuardedSolve.NumericalSchedule.BoundedInterior &&
+                recovery.Committed == completedSteps * PartialInterval && regressionLastCycleSucceeded &&
                 lastSimulationLaunchTick == recovery.Launch && lastSynchronizedSimulationTick == recovery.Launch,
                 "unsettled pending map");
             checkpointGraph = ductNetwork;
@@ -64,9 +73,7 @@ namespace AtmosphereOverhaul.RimWorld
             checkpointWords = new uint[map.cellIndices.NumGridCells];
             for (int i = 0; i < checkpointWords.Length; i++) checkpointWords[i] = map.gasGrid.GetDirect(i);
             checkpointPacked = checkpointWords[CheckpointCell];
-            boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, engine.Width, engine.Height);
             (checkpointPayload, checkpointHistory, intervalSaved) = CapturePendingWindow();
-            checkpointPending = true;
         }
 
         private (string Delivery, string History, string Interval) CapturePendingWindow()
@@ -144,8 +151,8 @@ namespace AtmosphereOverhaul.RimWorld
             pendingRead = default;
             ArmRecoveryObservers();
             pendingStart = recovery.Committed;
-            pendingThrough = recovery.Observed;
-            pendingTarget = recovery.Inputs.Count + 1;
+            pendingTarget = (PendingEnd - pendingStart) / PartialInterval;
+            pendingPorts = new StringBuilder(PendingPortsHeader);
             pendingResumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
@@ -177,16 +184,23 @@ namespace AtmosphereOverhaul.RimWorld
                     batch.GrilleQ.SequenceEqual(ductNetwork.GrilleQ) &&
                     recovery.Committed == pendingStart + completedSteps * PartialInterval &&
                     lastCompletedSimulationElapsedGameTicks == PartialInterval && recovery.CompletedAt == CurrentGameTick, "pending resume batch receipt");
+                for (int i = 0; i < batch.GrilleQ.Length; i++)
+                    pendingPorts.AppendFormat(Inv, "{0},{1},{2},{3},{4:R},{5:R}\n",
+                        recovery.Committed, CurrentGameTick, ductNetwork.Grilles[i].Id,
+                        ductNetwork.Grilles[i].Port, batch.GrilleQ[i], ductNetwork.GrilleOpening[i]);
                 pendingResumeBatch = null;
             }
             if (completedSteps < pendingTarget) return false;
-            B07bNeed(completedSteps == pendingTarget && recovery.Committed == pendingThrough + PartialInterval &&
+            B07bNeed(completedSteps == pendingTarget && recovery.Committed == PendingEnd &&
+                recovery.Observed == PendingEnd && recovery.Inputs.Count == 0 && recovery.Environment.Count == 0 &&
+                CurrentGameTick >= PendingEnd && CurrentGameTick - PendingEnd < PartialInterval &&
                 recovery.Committed == pendingStart + completedSteps * PartialInterval && !recovery.Active &&
                 recovery.CompletedAt == CurrentGameTick && lastSynchronizedSimulationTick == recovery.Launch &&
                 BoundedReceiversIntact() && regressionLastCycleSucceeded, "pending resume settlement");
             Find.TickManager.Pause();
             RequireBoundedSaveSettled();
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-steps.csv"), recovery.Rows.ToString());
+            File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-ports.csv"), pendingPorts.ToString());
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-pending-resumed.txt"), pendingResumeIdentity);
             pendingResumeIdentity = null;
             return true;

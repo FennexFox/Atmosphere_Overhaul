@@ -356,6 +356,16 @@ namespace AtmosphereOverhaul.RimWorld
                         && (pendingCapture || File.Exists(Path.Combine(root, "result", "run.json")))
                         && File.Exists(path) == moved && File.Exists(stage) == (hash != null && !moved),
                         "checkpoint path or owner");
+#if AO_B10_RECOVERY
+                    if (pendingCapture && !moved)
+                    {
+                        B07bNeed(CurrentGameTick == checkpointTick && Find.TickManager.Paused &&
+                            recovery.Active && simulationTask != null && boundedDuctCycle != null &&
+                            recovery.Inputs.Peek().Claimed && pendingCapture && regressionOwner == this &&
+                            regressionRun?.Service?.Count == completedSteps, "missing active save worker");
+                        return;
+                    }
+#endif
                     CheckDeliverySnapshot();
                 }
                 void Enqueue(Action guarded)
@@ -384,25 +394,30 @@ namespace AtmosphereOverhaul.RimWorld
                     // Exercise the actual synchronous game writer. Only the
                     // fixture's scheduling and success receipt remain here.
                     Validate();
-                    Enqueue(() =>
+                    Enqueue(new RecoveryRequest(CheckpointName).Guard(() =>
                     {
                         Validate();
                         pendingStockWrite = true;
                         try { GameDataSaveLoader.SaveGame(CheckpointName); }
                         finally { pendingStockWrite = false; }
+                    }, () =>
+                    {
                         moved = File.Exists(path);
                         B07bNeed(moved && stockSave == null, "missing stock publication");
+                        VerifyPendingSettlement();
                         Validate();
                         using (var input = File.OpenRead(path))
                         {
-                            BoundedSaveAttempt.VerifyStaged(input, (map.uniqueID, checkpointPayload, checkpointHistory, intervalSaved));
+                            BoundedSaveAttempt.VerifyStaged(input,
+                                new System.Collections.Generic.Dictionary<string, uint[]> { [map.uniqueID.ToString(Inv)] = checkpointWords },
+                                (map.uniqueID, checkpointPayload, checkpointHistory, intervalSaved));
                             input.Position = 0;
                             hash = Convert.ToHexString(SHA256.HashData(input));
                         }
                         PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
                         PublishPendingCapture(root);
                         PublishDeliveryReceipt(Path.Combine(root, "b10-checkpoint.txt"), DeliveryIdentity(hash));
-                    });
+                    }));
                     return;
                 }
 #endif

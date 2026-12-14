@@ -79,7 +79,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (pendingResumeIdentity != null && ordinaryCycleFailure == null)
             {
                 if (clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal &&
-                    clock.TicksGame >= checkpointTick && clock.TicksGame - checkpointTick < 360 &&
+                    clock.TicksGame >= checkpointTick && clock.TicksGame < PendingEnd + 60 &&
                     Find.CurrentMap == map && Find.Maps.Count == 1 && OrdinaryScheduler &&
                     regressionOwner == null && regressionRun == null && !DebugSettings.fastEcology &&
                     boundedMapGraph == ductNetwork && !ductTopologyDirty && !explosionSimulationRequested)
