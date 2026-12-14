@@ -125,6 +125,7 @@ partial class Cases
         CheckBoundedIncomingTargets();
         CheckBoundedWind();
         CheckOrderedInputs();
+        CheckPlantClock();
     }
 
     static class Find { public static readonly Clock TickManager = new Clock(); }
@@ -145,6 +146,7 @@ partial class Cases
     {
         public static float Pow(float x, float y) => MathF.Pow(x, y);
         public static float Clamp01(float x) => Math.Clamp(x, 0f, 1f);
+        public static float Min(float x, float y) => MathF.Min(x,y);
         public static float Max(float x, float y) => MathF.Max(x, y);
     }
     void EnqueueMistExternalDelta(int i, float v) => Check(v == 0);

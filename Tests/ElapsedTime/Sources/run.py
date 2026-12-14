@@ -52,6 +52,13 @@ def main():
                 "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
                 "internal void EnqueueVelocityExternalDelta("):
         parts.append(block(component, sig))
+    plants = (AO / "Plants/SoilWaterMapComponent.cs").read_text(encoding="utf-8-sig")
+    inputs = (AO / "RimWorld/AtmosphereMapComponent.Plants.cs").read_text(encoding="utf-8-sig")
+    parts += [block(inputs, "internal void EnqueuePlantFluxBatch("), "partial class PlantClock {"]
+    for name in ("FluxIntervalTicks", "BreathIntervalTicks"):
+        start = plants.index("public const int " + name)
+        parts.append(plants[start:plants.index(";", start) + 1])
+    parts += [block(plants, "private void ApplyFluxes("), "}"]
     parts.append("} partial class Engine {")
     partial = (AO / "RimWorld/AtmosphereMapComponent.PartialCheckpoint.cs").read_text(encoding="utf-8-sig")
     parts.append(partial[partial.index("        internal float PausedOxygenResidual"):partial.index("\n    }\n}", partial.index("internal float PausedOxygenResidual"))])
@@ -94,7 +101,7 @@ def main():
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs"):
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs", "PlantClock.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         env = os.environ.copy()
         env.pop("AO_SOURCES_PAUSED_BRANCH", None)

@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0225 retained oxygen on paused branch**
+**2026-12-14 · Phase B open · B10-0226 recurring cost decision**
 
 ## Current decision
 
-**Can the next plant and breathing inputs keep their original elapsed ticks?**
+**Which recurring affine cost can be removed without weakening checks?**
+[319](phase-b-dynamic-topology/319-b10-producer-boundary.md)
+attributes 15.52–19.50 ms to work outside six inner spans.
+Cursor-only persistence did not preserve future plant offers. Keep
+this inherited issue separate from the accepted queued inputs.
 [318](phase-b-dynamic-topology/318-b10-oxygen-residual.md) retained
 both residual planes needed for the resumed oxygen drain. It prevented
 new-map seeding from overwriting the saved oxygen and active temperature
@@ -59,11 +63,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bound producer coverage at 930 and 960 offline. Determine which
-   state is required to retain the first plant and breathing offers
-   without replay. Separate existing producer initialization from
-   already accepted input. Stop before broadening unrelated model
-   work. No automatic Native repeat or ordinary policy change.
+3. Reuse the 311 source-linked MapMic trial and 315 warm pairs.
+   Measure the recurring cost across affine construction, validation
+   and return. Exclude harness checks from timing. Test a reduction
+   only on an identified redundant operation with exact numerical,
+   rejection and ownership parity. Stop on divergence or no gain.
+   Avoid new launches for a small isolated saving.
 
 ## Gate snapshot
 
@@ -79,7 +84,7 @@ All numbers below link to bounded evidence, not general admission.
 | Other regions and boundaries | [250](phase-b-dynamic-topology/250-b10-inactive-branch.md) inactive R09, [258](phase-b-dynamic-topology/258-b10-bounded-r10.md) R10, [270](phase-b-dynamic-topology/270-b10-special-preflight.md) special exclusion including zero request. Retain [212](phase-b-dynamic-topology/212-b10-jet-exterior.md) Jet HOLD, historical negative controls and applicable special regressions. [292](phase-b-dynamic-topology/292-b10-independent-forcing.md) explains selected pressure drift. [293](phase-b-dynamic-topology/293-b10-branch-delivery.md) and [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) reconcile actual branch receipts. Broader physical model accounting belongs to D. |
 | Ordinary use | [251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) compares elapsed Legacy and bounded vent. [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) pairs held vent and independent branch on one DLL. No growing open reversal there. [309](phase-b-dynamic-topology/309-b10-deferred-reference.md) pairs ordinary vent, independent commands and FanLong. Unheld missed deadlines and [256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) fast-speed costs remain. [Goals](phase-b-dynamic-topology/199-b10-speed-goals.md) provisional. No policy adoption. |
 | Ownership and failure | [283](phase-b-dynamic-topology/283-b10-settled-issuer.md) settled issuer, [275](phase-b-dynamic-topology/275-b10-support-preflight.md) support limits, [269](phase-b-dynamic-topology/269-b10-map-containment.md) containment, [290](phase-b-dynamic-topology/290-b10-drain-journal.md) drain journal. Keep [whole-cycle recovery](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) separate. No retry on mutation. [227](phase-b-dynamic-topology/227-b10-reset-accounting.md) and [228](phase-b-dynamic-topology/228-b10-delivery-save.md) require survivor and original-cell accounting. [288](phase-b-dynamic-topology/288-b10-retired-grille.md) removed the actual grille. [295](phase-b-dynamic-topology/295-b10-receiver-preflight.md) rejects invalid active ports before source consumption. [297](phase-b-dynamic-topology/297-b10-replacement-owner.md) verified settled replacement and one payment with a live successor. |
-| Saves | [279](phase-b-dynamic-topology/279-b10-queued-save.md) single staged publication with synthetic exit, [286](phase-b-dynamic-topology/286-b10-restored-owners.md) partial inputs on B v4, [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) exact paused balances on independent v5. [299](phase-b-dynamic-topology/299-b10-packed-scratch.md) compact paused R07Bridge reload. Cross-load timing, general in-flight saves, all-map success before exit and compatibility remain open. |
+| Saves | [279](phase-b-dynamic-topology/279-b10-queued-save.md) single staged publication with synthetic exit, [286](phase-b-dynamic-topology/286-b10-restored-owners.md) partial inputs on B v4, [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) exact paused balances on independent v5. [299](phase-b-dynamic-topology/299-b10-packed-scratch.md) compact paused R07Bridge reload. [318](phase-b-dynamic-topology/318-b10-oxygen-residual.md) isolated branch retained one partial window and saved fields. Cross-load timing, general in-flight saves, all-map success before exit and compatibility remain open. |
 
 ## Open work by dependency
 
