@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0259 independent map entry**
+**2026-12-14 · Phase B open · B10-0260 Legacy handoff**
 
 ## Current decision
 
-**Does an actual Legacy map enter and recover without the regression owner?**
+**Does ordinary entry preserve every cut through a speed change?**
+[347](phase-b-dynamic-topology/347-b10-ordinary-map.md) budgets one
+isolated Legacy handoff with a temporary external observer.
 [346](phase-b-dynamic-topology/346-b10-independent-entry.md) added
 one-shot isolated map actions. The linked transition, source and
 checkpoint checks pass. Native entry remains unproven.
@@ -181,9 +183,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Verify ordinary Legacy handoff, ordered recovery and a short
-   speed change under an independent isolated observer. No throughput
-   claim or deliberate overload. Keep saturation safety open.
+3. Use the 347 budget and stop at the first broken precondition.
+   Inspect the actual receipts before further work. No saturation
+   or general support claim.
 
 ## Gate snapshot
 

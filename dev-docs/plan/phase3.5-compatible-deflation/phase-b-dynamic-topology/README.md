@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does a Legacy map enter without a test owner? | [347](347-b10-ordinary-map.md) | Stock origin, live command, speed transition and ordered receipts. |
 | Can a clean map request recovery? | [346](346-b10-independent-entry.md) | Explicit isolated entry, first offer and save preflight, linked speed transitions. |
 | Can live and served vent states differ across save? | [345](345-b10-live-vent-reload.md) | Stock mixed-backlog capture and cold order. |
 | When does a live vent command enter the operator? | [344](344-b10-vent-input-clock.md) | Input-clock capture, paid boundary, cold mask and conductance. |
