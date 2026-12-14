@@ -4,6 +4,30 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0244 owner decision — 2026-12-14
+
+Keep 0231, 0237 and 0242. Deliver the simplest reliable Normal
+six-tick recovery that meets all applicable B gates. Before substantial
+changes or further trials, name the blocked gate, observation, cheaper
+alternatives, likely replacement in 4-B and whole-project cost. Defer
+work that cannot change B acceptance. Unless B demonstrably depends
+on it, defer sustained overload queues, deep queue storage or compression,
+fixed-cadence tuning, exhaustive rare edit combinations and general
+scheduling infrastructure. Protect data under overload. An experimental
+stop gives no ordinary play safety credit.
+
+Where cheap, separate elapsed history and ordered events from interval
+selection, physics, delivery, synchronization and saving. Use start/end
+ticks, actual completion, residual time, original cells, recipient identity
+and receipts for recovery. Avoid embedding six in storage or adding
+fields or abstractions solely for future reuse.
+
+Before major fixed-step persistence work, quantify minimal options
+against the cost and benefit of bringing forward part of the 4-B
+variable-step feasibility comparison. Recommend any necessary stage
+change to the owner and continue independent B work. No early Phase 4,
+adoption, gate or support change, forced waiting or speed limit.
+
 ### B10-0242 owner planning instruction — 2026-12-14
 
 Continue B under 0231 and 0237 with fixed six-tick (.2 s) input

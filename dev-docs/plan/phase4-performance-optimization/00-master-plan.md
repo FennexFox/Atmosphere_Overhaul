@@ -114,6 +114,12 @@ assembly where they contribute to the measured deficit.
 
 ### Bounded variable TimeStep for accelerated play
 
+Carry forward [0244](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14).
+Reuse ordered input and event histories, elapsed and applied ticks,
+residuals and original-recipient receipts where possible. Reassess
+overload storage and fixed-step tuning after architecture comparison.
+Any earlier feasibility work needs a separate stage decision.
+
 Under [0242](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14),
 compare against fixed six-tick (.2 s) sequential recovery on Fast
 and Superfast. Preserve [330](../phase3.5-compatible-deflation/phase-b-dynamic-topology/330-b10-normal-service.md)

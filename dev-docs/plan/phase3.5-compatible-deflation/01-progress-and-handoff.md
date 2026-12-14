@@ -8,6 +8,10 @@
 [331](phase-b-dynamic-topology/331-b10-recovery-edits.md) scopes
 the cross-layout trial. Keep actual service delays distinct from
 the input boundary of each command.
+[0244](03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14)
+limits further work to B dependencies. Compare smaller options and
+4-B replacement costs before investing. Keep recoverable tick and
+receipt evidence. No early Phase 4 or general queue redesign.
 [0242](03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14) keeps B on fixed six-tick
 sequential recovery. Carry the bounded variable TimeStep comparison
 to [4-B](../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
