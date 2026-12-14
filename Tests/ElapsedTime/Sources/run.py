@@ -34,14 +34,16 @@ def main():
     source = block(component, "public sealed class ContinuousSource : IExposable")
     fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
     drain = block(component, "private void DrainExternalIncomingDeltasUnsafe(")
-    # Link moisture and velocity from the external drain. Other channels are inspected at the intact cutoff.
+    # Link moisture, velocity and oxygen. Other channels are inspected at the intact cutoff.
     moist = drain[drain.index("float[] moist = incomingMoistureDeltas;"):
                   drain.index("float[] mist = incomingMistDeltas;")]
     wind = drain[drain.index("float[] vx = incomingVelocityXDeltas;"):
                  drain.index("float[] pr = incomingPressureDeltas;")]
+    o2 = drain[drain.index("float[] oxygen = incomingOxygenDeltas;"):
+               drain.index("DrainIntoPending(incomingExplosionVelocityX,")]
     parts = ["using System; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
-             "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + wind + "} }"]
+             "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + wind + o2 + "} }"]
     for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
                 "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",

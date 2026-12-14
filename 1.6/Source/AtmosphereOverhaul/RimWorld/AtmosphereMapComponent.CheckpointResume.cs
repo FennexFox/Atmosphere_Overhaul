@@ -56,6 +56,14 @@ namespace AtmosphereOverhaul.RimWorld
                 CheckIntervalSnapshot();
                 lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = partialAnchor;
             }
+            string series = B07bRequest("B10_RESUME_SERIES");
+            if (!string.IsNullOrEmpty(series))
+            {
+                B07bNeed(series=="40" && IndependentCheckpoint && BranchGasCheckpoint && partialRestored &&
+                    partialAnchor==900 && checkpointTick==901 && inputStage==0 && restoredOxygenHash!=null &&
+                    resumeSeries==null, "unsupported continuation");
+                resumeSeries=new ResumeSeries();
+            }
             resumeIdentity = identity;
             RegressionAutoload.ReleaseReplayTickHold();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Normal;
@@ -66,10 +74,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (resumeIdentity != null && ordinaryCycleFailure == null)
             {
                 if (clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal
-                    && clock.TicksGame >= checkpointTick && clock.TicksGame - checkpointTick < 120
+                    && clock.TicksGame >= checkpointTick && clock.TicksGame - checkpointTick < (completedSteps==0 ? 120 : 960)
                     && Find.CurrentMap == map && Find.Maps.Count == 1 && !DebugSettings.fastEcology
                     && regressionOwner == null && regressionRun == null && OrdinaryScheduler
-                    && completedSteps == 0 && boundedMapGraph == ductNetwork && !ductTopologyDirty
+                    && completedSteps == (resumeSeries?.Count ?? 0) && boundedMapGraph == ductNetwork && !ductTopologyDirty
                     && !explosionSimulationRequested) return false;
                 LatchOrdinaryCycleFailure(new InvalidOperationException("Resume clock or owner changed."));
             }
@@ -83,12 +91,13 @@ namespace AtmosphereOverhaul.RimWorld
             var fan = ductFanComps.Single();
             var power = fan.parent.GetComp<CompPowerTrader>();
             var flick = fan.parent.GetComp<CompFlickable>();
-            B07bNeed(power != null && flick != null && boundedDuctCycle != null && completedSteps == 0
+            B07bNeed(power != null && flick != null && boundedDuctCycle != null && completedSteps == (resumeSeries?.Count ?? 0)
                 && dispatch?.MapOwner == AffineCycleAdmission.MapKind.OpenFan && !dispatch.ObserveRegression
                 && dispatch.Backend == LocalAtmosphereEngine.AffineBackend.BoundedInterior
                 && engine.ActiveRegressionSolveTrace == null && fan.EffectiveSpeed == ductNetwork.FanSpeed[0]
                 && (!IndependentCheckpoint || fan.EffectiveSpeed == 0),
                 "resume launch");
+            if (completedSteps != 0) return;
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed-command.txt"), new[] {
                 "launch=" + lastSimulationLaunchTick.ToString(Inv), "fanId=" + fan.parent.thingIDNumber.ToString(Inv),
                 "powerOn=" + power.PowerOn, "switchOn=" + flick.SwitchIsOn,
@@ -118,9 +127,16 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private void EndCheckpointResume()
+        private bool ObserveRestoredInput => partialRestored && (resumeSeries==null || resumeSeries.Count==0);
+
+        private bool EndCheckpointResume()
         {
-            Find.TickManager.Pause();
+            if (resumeSeries!=null)
+            {
+                FinishResumeSample();
+                if (completedSteps>1) return FinishResumeSeries();
+            }
+            else Find.TickManager.Pause();
             int now = Find.TickManager.TicksGame;
             B07bCheckPacingSettings();
             B07bNeed(completedSteps == 1 && lastSimulationLaunchTick == lastSynchronizedSimulationTick
@@ -155,11 +171,15 @@ namespace AtmosphereOverhaul.RimWorld
                     ductNetwork.GasTakeCarry[BoundedDelivery.Species][i],
                     ductNetwork.GasGiveCarry[BoundedDelivery.Species][i], ductNetwork.GrilleQ[i]);
             }
-            B07bNeed(boundedDeliveryLedger.Collect(map.uniqueID, ductNetwork, true)
-                && ductNetwork.GasGiveCarry.Count == 0, "resume recollection");
+            if (resumeSeries==null)
+                B07bNeed(boundedDeliveryLedger.Collect(map.uniqueID, ductNetwork, true)
+                    && ductNetwork.GasGiveCarry.Count == 0, "resume recollection");
+            string ledger=resumeSeries==null ? boundedDeliveryLedger.Capture()
+                : boundedDeliveryLedger.PreviewCollection(map.uniqueID,ductNetwork,true);
+            B07bNeed(ledger!=null, "unsettled first drain");
             File.WriteAllText(Path.Combine(autoRegressionRoot, "result", "b10-resumed-ports.csv"), rows.ToString());
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed-ledger.txt"),
-                new[] { boundedDeliveryLedger.Capture() });
+                new[] { ledger });
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-resumed.txt"), new[] {
                 "schema=ao.b10.resume.v1", "tick=" + checkpointTick.ToString(Inv),
                 "launch=" + lastSimulationLaunchTick.ToString(Inv), "sync=" + now.ToString(Inv),
@@ -169,8 +189,10 @@ namespace AtmosphereOverhaul.RimWorld
                 "spinBefore=" + resumeSpin.ToString("R", Inv), "spinAfter=" + ductNetwork.RegressionFanSpin(0).ToString("R", Inv),
                 "dt=" + ductNetwork.LastDt.ToString("R", Inv) });
             if (partialRestored) PublishIntervalReceipt(autoRegressionRoot);
+            if (resumeSeries!=null) return false;
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-reloaded.txt"), resumeIdentity);
             resumeIdentity = null;
+            return true;
         }
     }
 }

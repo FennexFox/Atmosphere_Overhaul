@@ -97,7 +97,36 @@ partial class Cases
         Check(c.RegisterContinuousSource(owner,"b10-partial",cell,WindowRates(.03125f,.015625f))==1);
         Check(c.RestorePartialWindow(interval,tick,true) && !c.RestorePartialWindow(interval,tick,true) &&
             c.CapturePartialWindow(tick,true,true,true).SequenceEqual(interval));
-        Console.WriteLine("PASS archived branch input with saved oxygen and mask, exact recapture and replay refusal");
+        // Drive only the linked source drain. No plant, advection or gas step in between.
+        // Tick 936 is the next six-tick slot after the archived first sync at 934.
+        var expected=(byte[])oxygen.Clone();
+        var residual=new float[oxygen.Length];
+        Check(c.incomingOxygenDeltas.Count(v=>v!=0)==11305);
+        for(int i=0;i<oxygen.Length;i++)
+        {
+            residual[i]=c.engine.PausedOxygenResidual(i);
+            float delta=c.incomingOxygenDeltas[i];
+            if(delta==0) continue;
+            float value=Math.Clamp(oxygen[i]+residual[i]+delta,0f,100f);
+            expected[i]=(byte)Math.Round(value,MidpointRounding.ToEven);
+            residual[i]=value-expected[i];
+        }
+        Find.TickManager.Paused=false;
+        foreach(int launch in new[]{906,936,942})
+        {
+            Array.Clear(c.pendingTemperatureDeltas);
+            Array.Clear(c.pendingMoistureDeltas);
+            c.LaunchWind(launch).Apply(c.engine.VelocityX.Read,c.engine.VelocityZ.Read);
+            int elapsed=launch==906 ? 5 : launch==936 ? 30 : 6;
+            Check(c.RateCursors().Single()==(1,launch,launch,elapsed) &&
+                c.pendingTemperatureDeltas[cell]==(launch==906 ? .125f : 0f)+elapsed*.03125f &&
+                c.pendingMoistureDeltas[cell]==(launch==906 ? .03125f : 0f)+elapsed*.015625f &&
+                c.incomingTemperatureDeltas.All(v=>v==0) && c.incomingMoistureDeltas.All(v=>v==0) &&
+                c.incomingOxygenDeltas.All(v=>v==0) && c.engine.Oxygen.Read.SequenceEqual(expected));
+            for(int i=0;i<oxygen.Length;i++) Check(Bits(c.engine.PausedOxygenResidual(i))==Bits(residual[i]));
+            Check(c.partialRestored && !c.RestorePartialWindow(interval,tick,true));
+        }
+        Console.WriteLine("PASS archived first and subsequent source drains, exact oxygen, no replay, rate ticks 5/30/6");
     }
 
     static void CheckOxygenResiduals()
@@ -371,7 +400,39 @@ partial class Cases
         SameCommittedFields(reference,resume);
         Check(resume.engine.heat[cell]==.28125f && resume.engine.water[cell]==.109375f &&
             !resume.Seal(due,interval:PartialInterval) && next.GasGiveCarry[species].SequenceEqual(debt));
-        Console.WriteLine("PASS stopped branch partial window, five rate ticks, four survivor balances, reordered receivers and due refusal");
+        // During continued play the graph keeps the four credits. Collecting into
+        // the terminal ledger after the first receipt would remove them from it.
+        var zero=new float[250*250];
+        var temperature=Enumerable.Repeat(21f,zero.Length).ToArray();
+        var mask=Enumerable.Repeat(1f,zero.Length).ToArray();
+        Array.Fill(next.GrilleOpening,1f);
+        var live=next.GasGiveCarry[species];
+        Check(loaded.PreviewCollection(1,next,true)==null && loaded.PreviewCollection(0,next,false)==null);
+        live[2]=double.NaN;
+        Check(loaded.PreviewCollection(0,next,true)==null && double.IsNaN(live[2]));
+        live[2]=debt[2];
+        for(int pass=0;pass<2;pass++)
+        {
+            var cycle=new BoundedDuctCycle(next);
+            next.PrepareStep(zero,101325,temperature,zero,zero,mask,.2,12,.2);
+            var flows=new double[4];
+            next.EvaluateFlows(zero,flows,null);
+            Check(flows.All(v=>v==0) && !loaded.Collect(0,next,true));
+            next.Record(flows,new double[4]);
+            next.FinishStep(101325);
+            var step=SnapshotGasStep(next);
+            step.Substeps=next.Substeps(step.ChainQ,step.GrilleQ,step.Amount,step.Dt);
+            cycle.Enqueue(next,step);
+            Check(loaded.PreviewCollection(0,next,true)==null && !loaded.Collect(0,next,true) && next.PendingGas.Count==1);
+            cycle.RequireQueued(next,next,true);
+            DrainQueue(next,step); // Amount receipt only. No species movement at zero flow.
+            cycle.Complete(next,next);
+            Check(loaded.PreviewCollection(0,next,true)==payload && ReferenceEquals(live,next.GasGiveCarry[species]));
+            Check(next.GasGiveCarry[species].SequenceEqual(debt) && loaded.Capture()=="1:0:250:250:0" &&
+                !loaded.ReturnToSurvivors(0,next,true,history,tick));
+        }
+        Check(loaded.Collect(0,next,true) && loaded.Capture()==payload && next.GasGiveCarry.Count==0);
+        Console.WriteLine("PASS two stopped branch receipts, four graph-owned balances and terminal collection");
     }
 
     static void CheckCompactPartialMap()

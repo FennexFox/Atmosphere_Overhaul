@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0229 elapsed input decision**
+**2026-12-14 · Phase B open · B10-0230 ordinary continuation protocol**
 
 ## Current decision
 
-**Can a resumed map continue on the ordinary clock after the first drain?**
+**Can a resumed map retain ownership and cadence after the first drain?**
+[323](phase-b-dynamic-topology/323-b10-resume-series.md) stages
+first-step credits without taking them off the graph. Offline AOS5
+and two neutral drains passed. Native series pending.
 [322](phase-b-dynamic-topology/322-b10-sealed-gap.md) preserves
 the cold refusal and rejects treating merged time as equivalent.
 Keep the six-tick comparison.
@@ -73,12 +76,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace the first-to-second transition in the [318](phase-b-dynamic-topology/318-b10-oxygen-residual.md)
-   paused restore. Separate first-step observations from durable
-   ownership. Test remaining input, gas handoff, ordinary authority
-   and stale or duplicate attempts offline first. Stop if real input
-   is missing or work would require a policy change. No new launches
-   until the owner and safety checks have a bounded protocol.
+3. Execute [323](phase-b-dynamic-topology/323-b10-resume-series.md)
+   on the isolated opt-in build. One capture, then at most one restore
+   after full capture verification. Stop on any clock, safety, input,
+   ownership, numerical or audit failure. Judge recurring service
+   separately from startup. No broader scheduling or save adoption.
 
 ## Gate snapshot
 

@@ -66,6 +66,7 @@ param(
     [switch]$B10RestoreDelivery,
     [switch]$B10ResumeDelivery,
     [switch]$B10PartialDelivery,
+    [switch]$B10ResumeSeries,
     [switch]$B10SaveCoast,
     [switch]$B10RestoreCoast,
     [string]$CheckpointRun,
@@ -136,6 +137,11 @@ $deliverySave = if ($saveCheckpoint) { 'Capture' } elseif ($restoreCheckpoint) {
 if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
 if ($env:AO_REGRESSION_B10_RESUME) { throw 'Inherited delivery resume marker.' }
 if (Test-Path Env:AO_REGRESSION_B10_PARTIAL) { throw 'Inherited partial delivery marker.' }
+if (Test-Path Env:AO_REGRESSION_B10_RESUME_SERIES) { throw 'Inherited resume series marker.' }
+if ($PSBoundParameters.ContainsKey('B10ResumeSeries') -and
+    -not ($B10ResumeSeries -and $B10RestoreCoast -and $B10Delivery -and $B10PartialDelivery)) {
+    throw 'B10ResumeSeries requires an isolated partial Coast delivery restore.'
+}
 if ($PSBoundParameters.ContainsKey('B10ResumeDelivery') -and -not $B10RestoreDelivery) {
     throw 'B10ResumeDelivery requires B10RestoreDelivery.'
 }
@@ -159,6 +165,7 @@ if ($B10RestoreCoast) {
     $coastRestoreKeys = @('B10RestoreCoast','CheckpointRun','Fixture','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($coastDeliveryRestore) { $coastRestoreKeys += 'B10Delivery' }
     if ($B10PartialDelivery) { $coastRestoreKeys += 'B10PartialDelivery' }
+    if ($B10ResumeSeries) { $coastRestoreKeys += 'B10ResumeSeries' }
     if (-not $CheckpointRun -or @($PSBoundParameters.Keys | Where-Object { $_ -notin $coastRestoreKeys }).Count -or
         ($coastDeliveryRestore -and $Fixture -cne 'BIndependent') -or
         ($PSBoundParameters.ContainsKey('Fixture') -and $Fixture -cne 'BIndependent')) {
@@ -981,6 +988,7 @@ $keys = @('OPERATION','ROOT','MVID','FIXTURE','SCENARIO','SOLVER','PROFILE','WAR
 $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','FROZEN_PRESSURE','FROZEN_COUPLED','FROZEN_POST_SMOOTH','FROZEN_TERMINAL_PROJECTION','ATMOSPHERIC_CORRECTION','VENT_TRANSITION','MULTI_AGGREGATE','E4_TIMING','C_BASE_SWEEP','GUARDED_PORT','GUARDED_PORT_FAULT','B03B_OBSERVE','B03B_MANUFACTURED','B03B_LIVE','DYNAMIC_PORT','DYNAMIC_PORT_PROTOCOL','DYNAMIC_PORT_COARSE','DYNAMIC_PORT_FAULT','DYNAMIC_PORT_LIMIT_PA','DYNAMIC_PORT_LIMIT_Q','B03B_TRANSPORT','B03B_WEIGHTED_JACOBI')
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
+if ($B10ResumeSeries) { $keys += 'B10_RESUME_SERIES' }
 if ($B10PartialDelivery) { $keys += 'B10_PARTIAL' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
@@ -1072,6 +1080,7 @@ try {
         if ($B10PartialDelivery) { $launch['b10PartialDelivery'] = $true }
         if ($restoreCheckpoint) { $launch['checkpointSource'] = $capture.Root }
         if ($resumeCheckpoint) { $launch['b10Resume'] = 1 }
+        if ($B10ResumeSeries) { $launch['b10ResumeSeries'] = 40 }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast -or $B10RestoreCoast) { $launch['b10Coast'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
@@ -1136,6 +1145,7 @@ try {
         $vals['B10_DELIVERY'] = [string]$launch['b10Delivery']
         $vals['B10_SAVE'] = $deliverySave
         if ($resumeCheckpoint) { $vals['B10_RESUME'] = '1' }
+        if ($B10ResumeSeries) { $vals['B10_RESUME_SERIES'] = '40' }
         if ($B10PartialDelivery) { $vals['B10_PARTIAL'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
@@ -1260,6 +1270,10 @@ try {
             if ($B10PartialDelivery) { Assert-PartialDeliveryReceipt $root }
             & python -B (Join-Path $PSScriptRoot 'audit_b10_coast_checkpoint.py') $capture.Root $root @coastAuditArgs
             if ($LASTEXITCODE -ne 0) { throw 'Coast resume audit failed; client left open.' }
+            if ($B10ResumeSeries) {
+                & python -B (Join-Path $PSScriptRoot 'audit_b10_resume_series.py') $root
+                if ($LASTEXITCODE -ne 0) { throw 'Resume series audit failed; client left open.' }
+            }
             Write-Host "Coast checkpoint restored and resumed: $root"
         } elseif ($B10RestoreDelivery) {
             if (-not (Test-Path -LiteralPath $releaseReceipt -PathType Leaf) -or
@@ -1511,8 +1525,8 @@ try {
 }
 finally {
     foreach ($k in $keys) {
-        if ($k -ceq 'B10_PARTIAL') {
-            [Environment]::SetEnvironmentVariable('AO_REGRESSION_B10_PARTIAL',[NullString]::Value,'Process')
+        if ($k -cin @('B10_PARTIAL','B10_RESUME_SERIES')) {
+            [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[NullString]::Value,'Process')
         } else {
             [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,$old[$k],'Process')
         }

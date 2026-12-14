@@ -43,11 +43,27 @@ namespace AtmosphereOverhaul.Simulation
         // can be retired even if the last grille or the entire network disappeared.
         internal bool Collect(int owner,DuctNetwork graph,bool settled)
         {
+            if(!TryStageCollection(owner,graph,settled,out var next)) return false;
+            var receipt=new WeakReference<DuctNetwork>(graph);
+            owed=next;
+            graph.GasGiveCarry.Clear();
+            collected=receipt;
+            return true;
+        }
+
+        // Observe a settled boundary without moving balances off a continuing graph
+        // or issuing an ownership receipt. The caller holds the same exclusive cut.
+        internal string PreviewCollection(int owner,DuctNetwork graph,bool settled) =>
+            TryStageCollection(owner,graph,settled,out var next) ? FormatBalances(next) : null;
+
+        private bool TryStageCollection(int owner,DuctNetwork graph,bool settled,
+            out Dictionary<(int cell,string species),double> next)
+        {
+            next=null;
             if(failed || paying || !settled || map!=owner || graph==null || !graph.BoundedOwnsTransport || graph.Width!=width || graph.Height!=height ||
                 graph.Prepared || graph.PendingGas.Count!=0) return false;
             if(replacement!=null && graph!=replacement) return false;
-            var receipt=new WeakReference<DuctNetwork>(graph);
-            var next=new Dictionary<(int,string),double>(owed);
+            next=new Dictionary<(int,string),double>(owed);
             foreach(var pair in graph.GasGiveCarry)
             {
                 if(pair.Value.Length!=graph.Grilles.Length) return false;
@@ -63,9 +79,6 @@ namespace AtmosphereOverhaul.Simulation
                     next[key]=total;
                 }
             }
-            owed=next;
-            graph.GasGiveCarry.Clear();
-            collected=receipt;
             return true;
         }
 
@@ -176,8 +189,13 @@ namespace AtmosphereOverhaul.Simulation
         internal string Capture()
         {
             if(paying || failed) throw new InvalidOperationException("unsettled delivery");
-            var rows=new List<string> { FormattableString.Invariant($"1:{map}:{width}:{height}:{owed.Count}") };
-            foreach(var row in owed.OrderBy(p=>p.Key.cell).ThenBy(p=>p.Key.species,StringComparer.Ordinal))
+            return FormatBalances(owed);
+        }
+
+        private string FormatBalances(Dictionary<(int cell,string species),double> balances)
+        {
+            var rows=new List<string> { FormattableString.Invariant($"1:{map}:{width}:{height}:{balances.Count}") };
+            foreach(var row in balances.OrderBy(p=>p.Key.cell).ThenBy(p=>p.Key.species,StringComparer.Ordinal))
                 rows.Add(FormattableString.Invariant($"{row.Key.cell}:{row.Key.species}:{row.Value:R}"));
             return string.Join("|",rows);
         }

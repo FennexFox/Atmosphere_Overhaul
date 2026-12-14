@@ -729,7 +729,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     CollectFinishedTasks();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                    if (resumeIdentity != null && completedSteps != 0) { EndCheckpointResume(); return; }
+                    if (resumeIdentity != null && completedSteps > (resumeSeries?.Count ?? 0) && EndCheckpointResume()) return;
 #endif
                     // An authenticated failure probe must stop on the first cycle.
                     if (B10OrdinaryFaultOwned && b10OrdinaryFault != "None" && completedSteps != regressionRun.ObservedSteps)
@@ -771,6 +771,9 @@ namespace AtmosphereOverhaul.RimWorld
             if ((simulationTick || coarseSimulationPending || explosionSimulationRequested)
                 && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                long seriesStart = resumeSeries == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);
 #if AO_B10_BOUNDED
                 if (regressionOwner==this && regressionRun?.MapDoor==true)
@@ -857,6 +860,16 @@ namespace AtmosphereOverhaul.RimWorld
                     if (inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
                         || AssessAffineTopology(true,true,false,false,false,false,null).Reason!=AffineCycleAdmission.TopologyReason.NoCoupling))
                         throw new InvalidOperationException("Inactive selection changed before source consumption.");
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    if (resumeSeries != null)
+                    {
+                        RequireSeriesCommand();
+                        B07bNeed(boundedDuctCycle!=null && affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.OpenFan &&
+                            !affineDispatch.ObserveRegression && affineDispatch.Powered.Target==0 &&
+                            completedSteps==resumeSeries.Count, "resume series before sources");
+                        resumeSeries.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
+                    }
+#endif
                     PrepareTemperatureSources();
                     if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
                     {
@@ -957,6 +970,9 @@ namespace AtmosphereOverhaul.RimWorld
                     resumeReportedFailure = true;
                     System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "bootstrap-error.txt"),
                         ordinaryCycleFailure.ToString());
+                    if (resumeSeries != null && resumeSeries.Count > 0)
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "result",
+                            "b10-resume-incomplete.csv"), resumeSeries.Rows.ToString());
                 }
 #endif
                 B10FinishOrdinaryFaultIfSettled();
@@ -1707,7 +1723,7 @@ namespace AtmosphereOverhaul.RimWorld
                 pendingGroundSunPower = ComputeCurrentSunPower();
 
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (partialRestored) ObserveIntervalInput(1);
+                if (ObserveRestoredInput) ObserveIntervalInput(1);
 #endif
                 int currentTick;
 #if AO_B10_BOUNDED
@@ -1721,7 +1737,7 @@ namespace AtmosphereOverhaul.RimWorld
                     currentTick=CommitDetectedSourcesUnsafe(coarseInterval);
                 }
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (partialRestored) ObserveIntervalInput(3);
+                if (ObserveRestoredInput) ObserveIntervalInput(3);
 #endif
                 temporalPatchManager.AdvanceTo(engine, settings, currentTick, pendingGroundSunPower, ApplyPatchTargetWindAfterSolverUnsafe);
                 PrepareAirMovers(currentTick);
@@ -1731,7 +1747,7 @@ namespace AtmosphereOverhaul.RimWorld
         private int CommitDetectedSourcesUnsafe(int coarseInterval)
         {
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-            if (partialRestored) ObserveIntervalInput(2);
+            if (ObserveRestoredInput) ObserveIntervalInput(2);
 #endif
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
             ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
@@ -3214,6 +3230,9 @@ namespace AtmosphereOverhaul.RimWorld
             {
 #if AO_B10_INTERIOR
 #if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                resumeSeries?.StartWorker();
+#endif
                 micTrace?.Stage(0);
 #endif
                 if (micTrace != null) micTrace.MicTaskStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -3254,7 +3273,7 @@ namespace AtmosphereOverhaul.RimWorld
                             B07bAuditState("beforeSources");
                             if (b10SelectedAccounting || b10JetStageCycle) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                            if (partialRestored)
+                            if (ObserveRestoredInput)
                             {
                                 B07bNeed(inputStage==3, "partial worker order");
                                 CheckPreparedPoints();
@@ -3349,6 +3368,9 @@ namespace AtmosphereOverhaul.RimWorld
                     }
 #if AO_B10_INTERIOR
 #if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                    resumeSeries?.EndWorker();
+#endif
                     micTrace?.Stage(13);
 #endif
                     if (micTrace != null) micTrace.MicTaskEnd = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -3476,7 +3498,7 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-            if (resumeIdentity != null) ObserveResumeDrain();
+            if (resumeIdentity != null && completedSteps == 0) ObserveResumeDrain();
 #endif
             CompleteDuctsMainThread();
 #if AO_B10_BOUNDED
