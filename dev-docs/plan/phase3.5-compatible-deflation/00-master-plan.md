@@ -100,7 +100,10 @@ stored pressure, operator epoch, `Record`, `FinishStep`, queue and synchronized
 state to the gas and energy actually accepted. Compare elapsed, represented
 and source ticks, update age, gaps, work, allocations, TPS, frame P95,
 stalls and memory over sustained play. Judge playability at Normal under
-[0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Preserve accelerated results for Phase 4. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
+[0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Apply [0237](03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14)
+to delayed work. Verify return to ordinary cadence and complete processing of
+elapsed time and accepted inputs across the delay. A late update alone
+does not block B. Send further headroom and accelerated work to Phase 4. [Speed goals](phase-b-dynamic-topology/199-b10-speed-goals.md)
 remain provisional. Return unsafe execution, growing debt or unexplained
 transients to review before scaling up.
 

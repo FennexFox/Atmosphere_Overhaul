@@ -15,6 +15,15 @@ Under [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14), B
 Fast and Superfast performance shortfalls alone do not block completion.
 Keep correctness, safety, save, delivery and regression gates intact.
 
+Under [0237](03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14), allow transient Normal delays.
+Show cadence recovery without growing backlog and complete processing
+of time and accepted inputs through each delay. Keep the prior balance
+when reporting a warmed window. Require actual synchronized work and
+once-only input and delivery receipts. A steady tail with missing time,
+dropped inputs or duplicate payment fails recovery. Distinguish still
+pending work at a truncated endpoint from demonstrated loss. After
+recovery, move additional performance margin to Phase 4.
+
 ## Gate contract (original text retained except explicit scope amendment)
 
 Original-save verification is OUT OF SCOPE across C/B/D/Phase 5. The

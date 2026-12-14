@@ -4,6 +4,27 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0237 owner decision — 2026-12-14
+
+The owner supplements 0231. Temporary delays at **Normal** are acceptable
+when ordinary cadence returns, outstanding simulation time does not keep
+growing and **all elapsed simulation time and accepted inputs are processed
+exactly once**, including during the delay. A missed deadline alone cannot
+fail B. A return to regular intervals with an earlier omission is not
+recovery. Preserve 0197 for one-time latency only, 0191 for no forced wait
+or speed cap, and all numerical, gas, ownership, safety and save obligations.
+
+Once this is demonstrated, send further delay reduction and performance
+headroom to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
+Concentrate B on the remaining required evidence and closure.
+
+**Delegated application.** Trace due, launched, represented and synchronized
+time from a known boundary through recovery. Separate time still in flight
+from an omitted interval. Join actual input and delivery receipts to their
+owners across the delay. Report peak backlog, the residual through recovery
+and later cadence. Never reset the accounting at warmup, edit or reload.
+No automatic change to scheduling, step size or persistence policy.
+
 ### B10-0233 owner planning instruction — 2026-12-14
 
 The owner requests a [Phase 4](../phase4-performance-optimization/00-master-plan.md)
