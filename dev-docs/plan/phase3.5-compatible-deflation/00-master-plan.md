@@ -100,9 +100,13 @@ stored pressure, operator epoch, `Record`, `FinishStep`, queue and synchronized
 state to the gas and energy actually accepted. Compare elapsed, represented
 and source ticks, update age, gaps, work, allocations, TPS, frame P95,
 stalls and memory over sustained play. Judge playability at Normal under
-[0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Apply [0237](03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14)
-to delayed work. Keep B on fixed six-tick sequential recovery under
-[0242](03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14). Compare bounded variable steps only in Phase 4-B.
+[0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14). Apply [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
+to delayed work. Verify restored cadence and control response without
+accumulating lag. Retain six-tick recovery while economical. Protect
+meaningful inputs, original recipients and actual delivery. Prioritize
+ordinary building, removal and operating changes. Prefer stock SafeSaver
+with pre-grid settlement and AO failure protection. Compare bounded
+variable steps in Phase 4-B.
 Apply [0244](03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14)
 before major changes and further tests. Tie investment to a blocked
 B gate and compare cheaper paths and replacement costs. Keep elapsed

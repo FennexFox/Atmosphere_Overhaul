@@ -15,14 +15,16 @@ Under [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14), B
 Fast and Superfast performance shortfalls alone do not block completion.
 Keep correctness, safety, save, delivery and regression gates intact.
 
-Under [0237](03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14), allow transient Normal delays.
-Show cadence recovery without growing backlog and complete processing
-of time and accepted inputs through each delay. Keep the prior balance
-when reporting a warmed window. Require actual synchronized work and
-once-only input and delivery receipts. A steady tail with missing time,
-dropped inputs or duplicate payment fails recovery. Distinguish still
-pending work at a truncated endpoint from demonstrated loss. After
-recovery, move additional performance margin to Phase 4.
+Under [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14), temporary Normal
+delays are acceptable if ordinary cadence and player response recover
+without persistent lag. Report actual elapsed and represented time,
+update age and delivery. Exact replay of every interval or transient
+environment is optional. Preserve meaningful applied and accepted
+inputs, actual quantities, recipient identity, stability and data
+safety. Exercise ordinary building, removal and controls. Verify safe
+save and reload with Vanilla backup and autosave policy. Keep the AO
+and packed gas state consistent. Reuse bounded evidence and target
+affected paths. Excess performance margin belongs in Phase 4.
 
 ## Gate contract (original text retained except explicit scope amendment)
 

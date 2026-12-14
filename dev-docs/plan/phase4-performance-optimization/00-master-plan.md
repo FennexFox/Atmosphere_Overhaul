@@ -20,10 +20,10 @@ entire update in that example. Faster-speed support remains a policy decision.
 
 [Owner decision 0231](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14)
 assigns whole-simulation optimization for Fast and Superfast to Phase 4.
-[Owner decision 0237](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14)
-also assigns further Normal delay reduction and headroom here after B
-demonstrates ordinary cadence recovery, no accumulating backlog and no
-missing elapsed work or lost or duplicated inputs. Preserve those delay
+[Owner decision 0263](../phase3.5-compatible-deflation/03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14)
+keeps further Normal delay reduction and headroom here after B demonstrates
+cadence and control response recovery without accumulating lag, material
+input loss or duplicate delivery. Preserve those delay
 histories as regression cases. Revisit [checkpoint allocation](../phase3.5-compatible-deflation/phase-b-dynamic-topology/308-b10-ordinary-disjoint.md)
 only if whole-update profiling warrants it. Preserve [256](../phase3.5-compatible-deflation/phase-b-dynamic-topology/256-b10-accelerated-vent.md)
 and [310](../phase3.5-compatible-deflation/phase-b-dynamic-topology/310-b10-unheld-speeds.md).

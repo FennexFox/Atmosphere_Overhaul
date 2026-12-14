@@ -4,6 +4,36 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0263 owner decision — 2026-12-14
+
+The owner approves simplifying Recovery after [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).
+This amends 0237, the fixed-step requirement of 0242 and the save
+guidance in 0191. It resolves the three policy choices in 0262.
+
+- Normal must recover ordinary update cadence and responsive controls
+  after temporary delays. No sustained accumulation of lag. Full replay
+  of every tick and six-tick cut is no longer an absolute gate. Retain
+  existing recovery where economical. Consider limited time approximation
+  or omission if exact recovery would require significant added complexity.
+  Report actual coverage. No material input loss, duplicated delivery,
+  instability, forced waits or speed cap.
+- Preserve meaningful applied and accepted inputs, actual transfers and
+  original recipients. Reuse the existing balance mechanism. Regenerable
+  environment, caches and every transient event missed by Legacy need
+  no exact replay. Keep 0097/0098. Full physical conservation remains in D.
+- Prefer Vanilla saving and SafeSaver, including stock backup limitations
+  and autosave failure behavior. Keep only the protection required for
+  consistent AO and vanilla grid state and to prevent material user data
+  loss on AO failures.
+- Prioritize ordinary connections, construction, removal, doors and
+  controls. Verify the defect, material regressions and safety in proportion
+  to risk. No exhaustive exception campaign or early D or Phase 4.
+
+**Delegated application.** Retain the working six-tick path. No new time
+omission selected. Reuse paid graph migration and original-cell ownership.
+Move file rotation and caller policy back to stock with AO failure checks.
+Keep earlier evidence and failed trials at their original settings.
+
 ### B10-0262 owner review request — 2026-12-14
 
 Review B against ordinary RW1.7 play and the original duct defect.
@@ -46,6 +76,8 @@ adoption, gate or support change, forced waiting or speed limit.
 
 ### B10-0242 owner planning instruction — 2026-12-14
 
+The B replay requirement below is amended by [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14). The 4-B comparison remains planned.
+
 Continue B under 0231 and 0237 with fixed six-tick (.2 s) input
 boundaries and ordered recovery after the preceding worker and delivery
 complete. Preserve the ordinary clock, exactly-once processing, and
@@ -58,6 +90,8 @@ This plans comparison only. No variable step in B, adoption, relaxation
 of accuracy, time policy or support change.
 
 ### B10-0237 owner decision — 2026-12-14
+
+Historical wording below. Apply [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14) to current acceptance.
 
 The owner supplements 0231. Temporary delays at **Normal** are acceptable
 when ordinary cadence returns, outstanding simulation time does not keep
