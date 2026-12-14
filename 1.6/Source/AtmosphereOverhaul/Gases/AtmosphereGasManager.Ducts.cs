@@ -54,7 +54,7 @@ namespace AtmosphereOverhaul.Gases
             return true;
         }
 
-        private void ApplyPendingDuctGas()
+        private void ApplyPendingDuctGas(bool boundedRecovery = false)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DuctGasTransport))
             {
@@ -98,7 +98,7 @@ namespace AtmosphereOverhaul.Gases
                     foreach (double[] conc in net.GasConc.Values)
                         for (int n = 0; n < conc.Length; n++) conc[n] *= net.GasAmountRef[n] / step.Amount[n];
                 net.GasAmountRef = step.Amount;
-                for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step);
+                for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step, boundedRecovery);
 #if AO_B10_BOUNDED
                 delivery?.EndDrain(net, step);
 #endif
@@ -151,7 +151,7 @@ namespace AtmosphereOverhaul.Gases
                 }
                 try
                 {
-                    ApplyPendingDuctGas();
+                    ApplyPendingDuctGas(boundedRecovery: true);
                     if (Ducts != net || !ReferenceEquals(grid, map.gasGrid) ||
                         net.PendingGas.Count != 0 || net.GasAmountRef != step.Amount)
                         throw new InvalidOperationException("Lost bounded drain receipt.");
@@ -311,7 +311,7 @@ namespace AtmosphereOverhaul.Gases
         }
 #endif
 
-        private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step)
+        private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step, bool boundedRecovery = false)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DuctGasTransfer))
             {
@@ -430,11 +430,25 @@ namespace AtmosphereOverhaul.Gases
                 if ((uint)c >= (uint)size) continue;
                 float receiver = ReadGasDensity(state, c);
                 double room = Math.Max(0, cap - receiver);
-                double give = bridge ? Math.Min(Math.Floor(total), Math.Floor(room)) : Math.Min(total, room);
+                double give;
+                float target;
+#if AO_B10_BOUNDED
+                if (boundedRecovery && !bridge && def.storageMode == AtmosphereGasStorageMode.ManagedScalar)
+                {
+                    // As for settled credit, debit only a durable, representable increase.
+                    target = DuctDeliveries.PaymentTarget(total, receiver, false, cap);
+                    give = (double)target - receiver;
+                }
+                else
+#endif
+                {
+                    give = bridge ? Math.Min(Math.Floor(total), Math.Floor(room)) : Math.Min(total, room);
+                    target = (float)(receiver + give);
+                }
                 giveCarry[g] = total - give;
                 if (give > 0)
                 {
-                    WriteGasDensity(state, c, (float)(receiver + give));
+                    WriteGasDensity(state, c, target);
                     if (b07bAudit != null) b07bAudit.B07bAuditGas(step, "give", def.defName, g, c, give, receiver, ReadGasDensity(state, c));
                 }
 #if AO_B10_BOUNDED

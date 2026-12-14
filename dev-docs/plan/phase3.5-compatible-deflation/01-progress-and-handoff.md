@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0255 verified stock publication**
+**2026-12-14 · Phase B open · B10 bounded payment durability**
 
 ## Current decision
 
 **Can ordinary callers defer success until verified publication?**
+[342](phase-b-dynamic-topology/342-b10-save-callers.md) fixed the
+fresh managed payment cutoff in the bounded drain. Keep later
+diffusion and withdrawals separate.
 [341](phase-b-dynamic-topology/341-b10-stock-publication.md) verified
 stock publication and cold installation in one isolated v5 pair.
 Six stored intervals and one new one completed in order. Sixteen
@@ -163,10 +166,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the smallest linked controls for manual feedback, autosave
-   timer and failed permadeath continuation, plus fresh managed-gas
-   payment against the save cutoff. No repeat of 0255 for those
-   questions. Require evidence of safe service after load.
+3. Verify manual and automatic caller effects, failed permadeath
+   continuations and then post-load clearance. Reuse 341 where
+   applicable. Do not expand the fixed queue.
 
 ## Gate snapshot
 

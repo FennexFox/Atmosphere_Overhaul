@@ -411,6 +411,95 @@ partial class BoundaryTransfer
             Console.WriteLine("PASS R07 native idle carry and active sister payment at zero receiver flow");
         }
 
+        void BoundedManagedGiveThreshold()
+        {
+            var state=gases[1];
+            state.Def.maxDensity=255f;
+            Array.Clear(state.Density,0,state.Density.Length);
+            ManagedRevision=0;
+
+            DuctNetwork MakeNetwork()
+            {
+                var graph=Ducts=SmokeGraph();
+                graph.GasGiveCarry["test"]=new double[3];
+                WriteGasDensity(state,24,10f);
+                return graph;
+            }
+            DuctGasStep Step(DuctNetwork graph,double flow) => new DuctGasStep {
+                GrilleQ=new[]{flow,0d,-flow}, ChainQ=new double[graph.ChainCount],
+                Amount=graph.NodeAmount, PortAbs=new[]{DuctNetwork.Pstd,DuctNetwork.Pstd,DuctNetwork.Pstd},
+                Dt=.2, Substeps=1 };
+            void DrainBounded(DuctNetwork graph,DuctGasStep pending)
+            {
+                graph.PendingGas.Add(pending);
+                ApplyBoundedDuctGas(graph,Enumerable.Repeat(1f,NumGridCells).ToArray());
+            }
+
+            var net=MakeNetwork();
+            var step=Step(net,.0015);
+            MoveDuctGas(net,state,step,boundedRecovery:true);
+            double first=ductOut[2];
+            Need(first>0 && first<.001 && state.Density[Cell]==0 &&
+                net.GasGiveCarry["test"][2]==first,
+                "bounded fresh give below managed save threshold stays with original port carry");
+
+            // The next accepted offer is accumulated against that same port.
+            WriteGasDensity(state,24,10f);
+            step=Step(net,.0015);
+            MoveDuctGas(net,state,step,boundedRecovery:true);
+            double second=ductOut[2], paid=state.Density[Cell];
+            double total=first+second;
+            Need(second>0 && paid>.001f && net.GasGiveCarry["test"][2]>=0 &&
+                Math.Abs(paid+net.GasGiveCarry["test"][2]-total)<1e-12,
+                "crossing the managed save threshold pays only its actual float delta");
+
+            // Existing durable gas accepts small additions; capacity clipping
+            // retains the part that the representable destination cannot take.
+            Array.Clear(state.Density,0,state.Density.Length);
+            var above=MakeNetwork();
+            WriteGasDensity(state,Cell,.01f);
+            step=Step(above,.0002);
+            MoveDuctGas(above,state,step,boundedRecovery:true);
+            double small=ductOut[2], tinyPaid=(double)state.Density[Cell]-.01f;
+            Need(small>0 && small<.001 && tinyPaid>0 &&
+                above.GasGiveCarry["test"][2]>=0 &&
+                Math.Abs(tinyPaid+above.GasGiveCarry["test"][2]-small)<1e-12,
+                "small managed addition to a durable receiver is measured once");
+
+            Array.Clear(state.Density,0,state.Density.Length);
+            var capped=MakeNetwork();
+            WriteGasDensity(state,Cell,254.9995f);
+            double capBefore=state.Density[Cell];
+            step=Step(capped,.004);
+            MoveDuctGas(capped,state,step,boundedRecovery:true);
+            double offered=ductOut[2], capPaid=(double)state.Density[Cell]-capBefore;
+            double capCarry=capped.GasGiveCarry["test"][2];
+            Need(state.Density[Cell]<=255f && capPaid>0 && capCarry>0 &&
+                Math.Abs(capPaid+capCarry-offered)<1e-10,
+                "managed capacity clipping retains the unrepresentable remainder");
+
+            Array.Clear(state.Density,0,state.Density.Length);
+            var legacy=MakeNetwork();
+            step=Step(legacy,.0015);
+            MoveDuctGas(legacy,state,step);
+            Need(state.Density[Cell]>0 && state.Density[Cell]<=.001f &&
+                legacy.GasGiveCarry["test"][2]==0,
+                "default transport retains its prior small-give behavior");
+
+            Array.Clear(state.Density,0,state.Density.Length);
+            var pipeline=MakeNetwork();
+            var queued=Step(pipeline,.0015);
+            DrainBounded(pipeline,queued);
+            Need(state.Density[Cell]==0 && pipeline.GasGiveCarry["test"][2]>0 &&
+                pipeline.GasGiveCarry["test"][2]<.001,
+                "bounded drain path retains a fresh sub-threshold managed give");
+
+            // MoveDuctGas takes all positive-flow cells before its output loop.
+            // A newly paid receiver cannot be sourced again in the same step;
+            // a later reversed step is a separate existing save-threshold rule.
+            Console.WriteLine("PASS bounded managed fresh gives retain ≤0.001, accumulate, and debit actual representable deltas");
+        }
+
         void PayIdleCarry()
         {
             var net=Ducts=SmokeGraph();
@@ -597,6 +686,7 @@ partial class BoundaryTransfer
             new Receiver().PayMapScalar();
             new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
+            new Receiver().BoundedManagedGiveThreshold();
             new Receiver().PayIdleCarry();
             new Receiver().RetireR07Carry();
             new Receiver().ReplaceSettledGrille();

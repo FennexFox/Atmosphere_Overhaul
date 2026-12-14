@@ -28,7 +28,7 @@ class QueuePublication(unittest.TestCase):
         for token in ordered:
             offset = collect.index(token, offset) + len(token)
         drain = (ROOT / 'Gases/AtmosphereGasManager.Ducts.cs').read_text(encoding='utf-8')
-        self.assertLess(drain.index('net.GasAmountRef = step.Amount;'), drain.index('MoveDuctGas(net, gases[i], step);'))
+        self.assertLess(drain.index('net.GasAmountRef = step.Amount;'), drain.index('MoveDuctGas(net, gases[i], step, boundedRecovery);'))
 
     def test_marker_retirement_and_audit_identity(self):
         s = (ROOT / 'Regression/PhaseB/LocalAtmosphereEngine.AffineEvidence.cs').read_text(encoding='utf-8')
