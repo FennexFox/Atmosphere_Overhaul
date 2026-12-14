@@ -27,6 +27,7 @@
     <DefineConstants Condition="'$(B10ImmediateIntegration)' == 'true' and '$(B10StructureTrial)' == 'true' and '$(B10InteriorIntegration)' == 'true' and '$(B10IntervalTrial)' == 'true'">$(DefineConstants);AO_B10_INTERVAL</DefineConstants>
     <DefineConstants Condition="'$(B10ImmediateIntegration)' == 'true' and '$(B10StructureTrial)' == 'true' and '$(B10InteriorIntegration)' == 'true' and '$(B10BoundedDirect)' == 'true'">$(DefineConstants);AO_B10_BOUNDED</DefineConstants>
     <DefineConstants Condition="'$(B10NormalRecovery)' == 'true' and '$(B10IntervalTrial)' == 'true' and '$(B10ImmediateIntegration)' == 'true' and '$(B10StructureTrial)' == 'true' and '$(B10InteriorIntegration)' == 'true' and '$(B10BoundedDirect)' == 'true'">$(DefineConstants);AO_B10_RECOVERY</DefineConstants>
+    <DefineConstants Condition="'$(B10RecoveryAmounts)' == 'true'">$(DefineConstants);AO_B10_RECOVERY_AMOUNTS</DefineConstants>
     <RimWorld17Dir Condition="'$(RimWorld17Dir)' == ''">$(MSBuildThisFileDirectory)../../../../</RimWorld17Dir>
   </PropertyGroup>
   <ItemGroup>

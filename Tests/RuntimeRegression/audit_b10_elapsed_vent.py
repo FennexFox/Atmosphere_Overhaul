@@ -81,12 +81,17 @@ class Arm:
     damage: Damage | None = None
 
 
-def parse_service(stream, cycles, *, interval_gate=False):
+def parse_service(stream, cycles, *, interval_gate=False, input_ends=None):
     service = [VentService(*unsigned_fields(row, len(SERVICE_HEADER), "vent service"))
                for row in csv_rows(stream, SERVICE_HEADER)]
     need(len(service) == len(DEADLINES), "both elapsed vent command receipts")
+    if input_ends is not None:
+        need(not interval_gate and len(input_ends) == len(cycles) and all(
+            end == cycle.ordinal * 6 <= cycle.launch_tick for cycle, end in zip(cycles, input_ends, strict=True)),
+            "vent recovery requires a complete ordered input history")
     for edge, deadline, opened in zip(service, DEADLINES, (1, 0), strict=True):
-        first_safe = next((cycle for cycle in cycles if cycle.launch_tick >= deadline), None)
+        first_safe = next((cycle for cycle in cycles if cycle.launch_tick >= deadline and
+                           (input_ends is None or input_ends[cycle.ordinal - 1] >= deadline)), None)
         need(first_safe is not None and edge.requested_tick == deadline and edge.opened == opened
              and edge.cycle == first_safe.ordinal and edge.launch_tick == first_safe.launch_tick,
              f"elapsed vent service at first safe launch for tick {deadline}")
@@ -407,8 +412,15 @@ def load(root, *, bounded, interval_gate=False):
                      "originX": 89, "originZ": 4, "ventX": 95, "ventZ": 29, "ventOpenSpeedMps": 10}, "fixture")
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded, pending_launches=pending_launches)
+    input_ends = None
+    if stopped and run.get("b10NormalRecovery") is True:
+        receipts = rows(result / "b10-recovery.csv")
+        need(len(receipts) == len(cycles) and all(
+            (int(row["launch"]), int(row["sync"])) == (cycle.launch_tick, cycle.sync_tick)
+            for row, cycle in zip(receipts, cycles, strict=True)), "vent recovery service clock")
+        input_ends = [int(row["end"]) for row in receipts]
     with (result / "b10-vent-service.csv").open(encoding="utf-8-sig", newline="") as stream:
-        services = parse_service(stream, cycles, interval_gate=interval_gate)
+        services = parse_service(stream, cycles, interval_gate=interval_gate, input_ends=input_ends)
     ticks = [run["armTick"], *(cycle.sync_tick for cycle in cycles)]
     window(ticks, run)
     need(ticks[0] <= FIRST_TICK and ticks[-1] >= LAST_TICK, "full matched elapsed tick coverage")
@@ -491,7 +503,9 @@ def arm_report(arm, root, matches, cycle_column):
     edges = {}
     for edge, name in zip(arm.services, ("open", "close"), strict=True):
         observed_tick = arm.ticks[edge.cycle]
+        first = next(c for c in arm.cycles if c.launch_tick >= edge.requested_tick)
         edges[name] = dict(requestedTick=edge.requested_tick, launchTick=edge.launch_tick, cycle=edge.cycle,
+                           firstPhysicalLaunch=first.launch_tick, servedAtFirstPhysicalLaunch=first.ordinal == edge.cycle,
                            serviceDelayTicks=edge.launch_tick - edge.requested_tick, firstObservedTick=observed_tick,
                            serviceToObservedTicks=observed_tick - edge.launch_tick,
                            requestedToObservedTicks=observed_tick - edge.requested_tick)

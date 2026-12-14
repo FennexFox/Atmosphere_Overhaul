@@ -1,4 +1,4 @@
-"""Audit a complete B v4 StagedFan Normal input-queue recovery run."""
+"""Audit a complete Normal input-queue recovery run."""
 
 import argparse
 from bisect import bisect_right
@@ -6,12 +6,15 @@ import json
 from pathlib import Path
 
 from audit_b10_bounded_delivery import read_rows
+from audit_b10_elapsed_vent import inspect_stopped
+from audit_b10_frame_clock import CYCLES as STOPPED_STEPS
 from audit_b10_frame_clock import DUE_HEADER, INTERVAL, Due, csv_rows, nearest_ranks, parse_cycles, unsigned_fields
 from audit_b10_jet_mixing import f32
 from audit_b10_normal_recovery import full_ticks
 import audit_b10_powered_service as powered
+from inspect_b10_coast import fan_command as endpoint_command
 from inspect_b10_cycle_fault import need, obj, rows
-from inspect_b10_fanlong import CYCLES, fan_command
+from inspect_b10_fanlong import fan_command
 
 
 CHANNELS = ("oxygen", "mist", "mix", "heat", "water")
@@ -19,9 +22,12 @@ HEADER = "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,capt
 HEADER += "," + ",".join((*CHANNELS, "fanAtCut"))
 INTEGERS = " ".join(field for field in HEADER.split(",") if field not in ("fan", "fanAtCut"))
 END_HEADER = "tick,observed,committed,queued,active,completed"
+ENVIRONMENT_HEADER = "skin,canopy"
 QUEUE_LIMIT = 24
 MAP_CELLS = 250 * 250
 STARTUP_STEPS = 6
+CUTS_PER_CANOPY = 600 // INTERVAL
+FAN_COMMAND = {"StagedFan": fan_command, "EndpointFan": endpoint_command, "StoppedFan": lambda step: 0}
 
 
 def due_clock(stream, cycles):
@@ -50,7 +56,36 @@ def verify_end(markers, last):
     return expected
 
 
-def settlements(recovery, service, cycles, fans):
+def verify_environment(markers, count):
+    need(len(markers) == 1, "one recovery environment receipt")
+    receipt = markers[0]
+    need(0 <= receipt["skin"] <= count and receipt["canopy"] == (count + CUTS_PER_CANOPY - 1) // CUTS_PER_CANOPY,
+         "recovery environment application counts")
+    return receipt
+
+
+def verify_edits(records, edges, cuts):
+    need(len(records) == 2, "both recovery vent resets")
+    for row, name in zip(records, ("open", "close"), strict=True):
+        edge = edges[name]
+        committed = (edge["cycle"] - 1) * INTERVAL
+        tick = edge["launchTick"]
+        # If already queued, the current due cut is reserved before editing.
+        # If idle, capture follows the edit at this same launch.
+        observed = full_ticks(tick) if tick > committed + INTERVAL else committed
+        need(row["tick"] == tick == cuts[edge["cycle"] - 1]["launch"] and
+             row["opening"] == int(name == "open") and row["cell"] == 29 * 250 + 95 and
+             row["committed"] == committed and row["observed"] == observed and
+             row["queued"] * INTERVAL == observed - committed, "vent reset ownership")
+        need(row["activeSurvivors"] == records[0]["activeSurvivors"] > 0 and row["mask"] > 0 and row["inactiveMask"] == 0 and
+             row["ambient"] > 0 and 0 <= row["oxygen"] <= 100, "vent reset state")
+        weight = (1 if name == "open" else -1) * 5 * max(1000, row["ambient"] + row["pressure"]) / 101325
+        row["signedWeight"] = weight
+        row["weightedReset"] = {k: weight * row[k] for k in ("temperature", "vapor", "mist", "oxygen")}
+    return records
+
+
+def settlements(recovery, service, cycles, fans, *, map_owner="StagedFan"):
     need(bool(service) and len(recovery) == len(service) == len(cycles) == len(fans),
          "recovery settlement coverage")
     points = []
@@ -82,11 +117,12 @@ def settlements(recovery, service, cycles, fans):
         frequency, cost, size = (cut[key] for key in ("frequency", "captureCost", "captureBytes"))
         need(frequency == work["frequency"] > 0 and cost >= 0 and size >= 0,
              f"recovery capture cost at step {step}")
-        command = fan_command(step)
+        command = FAN_COMMAND[map_owner](step)
         need((int(fan["cycle"]), int(fan["gameTick"]), int(fan["commandPercent"])) == (step, sync, command) and
              0 <= cut["fan"] <= 1 and 0 <= cut["fanAtCut"] <= 1 and
              f32(cut["fan"]) == f32(float(fan["sampledSpeed"])) == f32(command / 100),
-             f"recovery applied ordinal fan command at step {step}")
+             f"recovery applied fan command at step {step}")
+        need(map_owner != "StoppedFan" or cut["fanAtCut"] == 0, f"recovery fan stopped at cut {step}")
         points.append(dict(step=step, inputEndTick=end, launchTick=launch, syncTick=sync,
                            launchElapsedTicks=work["elapsed"], representedTicks=work["represented"],
                            observedThroughTick=observed, queuedAfterSync=waiting, queueBeforeSettlement=waiting + 1,
@@ -151,28 +187,51 @@ def summarize(points, prior=None):
 
 def audit(root):
     result = root / "result"
-    baseline = powered.audit(root)
-    need(baseline["mapOwner"] == "StagedFan" and baseline["fixture"] == "B" and
-         not (result / "b10-vent-service.csv").exists(), "recovery requires the B v4 StagedFan ordinal-command arm")
-    play = powered.play_observations(root)
+    owner = obj(root / "launcher.json").get("b10MapOwner")
+    need(owner in FAN_COMMAND, "recovery map owner")
+    if owner == "StoppedFan":
+        baseline = inspect_stopped(root)
+        elapsed = baseline["bounded"]
+        play = dict(frames=elapsed["frames"], damage=elapsed["damage"])
+        count = STOPPED_STEPS
+    else:
+        baseline = powered.audit(root)
+        need(not (result / "b10-vent-service.csv").exists(), "powered recovery arm excludes elapsed vent commands")
+        play = powered.play_observations(root)
+        count = powered.CASES[owner]["count"]
     service = read_rows(result / "b10-powered-service.csv", powered.HEADER, powered.INTEGERS)
     cuts = read_rows(result / "b10-recovery.csv", HEADER, INTEGERS)
     fans = rows(result / "fan.csv")
     end_tick = obj(result / "run.json")["endTick"]
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        cycles = parse_cycles(stream, end_tick=end_tick, bounded=True, expected_count=CYCLES,
+        cycles = parse_cycles(stream, end_tick=end_tick, bounded=True, expected_count=count,
                               pending_launches={row["launch"] for row in service if row["pending"]})
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
         due_attempts = due_clock(stream, cycles)
-    timeline = settlements(cuts, service, cycles, fans[1:])
+    timeline = settlements(cuts, service, cycles, fans[1:], map_owner=owner)
+    if owner == "StoppedFan":
+        play["ventService"] = {
+            name: dict(edge, inputEndTick=timeline[edge["cycle"] - 1]["inputEndTick"])
+            for name, edge in elapsed["ventService"].items()
+        }
+        edits = read_rows(result / "b10-recovery-vent.csv",
+                          "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,"
+                          "temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,"
+                          "inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion",
+                          "tick committed observed queued cell opening activeSurvivors oxygen inactiveOxygen")
+        play["resets"] = verify_edits(edits, play["ventService"], cuts)
     final = verify_end(read_rows(result / "b10-recovery-end.csv", END_HEADER, END_HEADER.replace(",", " ")),
                        cuts[-1])
-    return dict(schema="ao.b10.recovery-service.audit.v1", service=baseline, play=play, dueAttempts=due_attempts,
+    environment = verify_environment(read_rows(result / "b10-recovery-environment.csv", ENVIRONMENT_HEADER,
+                                               ENVIRONMENT_HEADER.replace(",", " ")), count)
+    return dict(schema="ao.b10.recovery-service.audit.v1", mapOwner=owner, service=baseline, play=play,
+                dueAttempts=due_attempts, environmentApplications=environment,
                 terminalReceipt=final, all=summarize(timeline),
                 sevenOnward=summarize(timeline[STARTUP_STEPS:], timeline[STARTUP_STEPS - 1]), timeline=timeline,
                 semantics=("Actual launch elapsed and six represented ticks measure service. Whole due ticks include a "
                            "full boundary incurred at synchronization, even if capture on that tick has yet to run. "
-                           "Fan commands apply by solver ordinal. Fan at cut is an earlier observation. Captured channel "
+                           "Powered fan commands apply by solver ordinal. StoppedFan elapsed vent commands apply "
+                           "at the first safe actual launch. Fan at cut is an earlier observation. Captured channel "
                            "counts record nonzero incidences and do not establish input equivalence or amounts. "
                            "Capture cost accounts for the settled cuts only. Costs of cuts still queued were not exported."))
 

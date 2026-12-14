@@ -1114,6 +1114,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (comp.IsOpen != open) throw new InvalidOperationException("Fixture interior vent command not applied.");
             fixtureVentOpen = open;
         }
+        private void SetAndRefreshVent(bool open)
+        {
+            SetFixtureVent(open);
+            RefreshCachedMapDataUnsafe();
+            RefreshWallLeak();
+            engine.EnsureAirMoverConnectivity();
+        }
         private void ApplyFixtureVentCommand(int completed)
         {
             if (autoFixture == null || !autoFixture.Partitioned) return;
@@ -1125,10 +1132,12 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     // Scheduler has synchronized the preceding task. Rebuild
                     // before launching this solve, not on the next game tick.
-                    SetFixtureVent(open);
-                    RefreshCachedMapDataUnsafe();
-                    RefreshWallLeak();
-                    engine.EnsureAirMoverConnectivity();
+#if AO_B10_RECOVERY
+                    if (recovery != null)
+                        EditRecoveryVent(FixtureIndex(autoFixture.InteriorVent), open, () => SetAndRefreshVent(open));
+                    else
+#endif
+                        SetAndRefreshVent(open);
                     ObserveNativeWallLeak("vent", completed);
                 }
                 ValidateFixtureTopology();

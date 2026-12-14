@@ -124,9 +124,10 @@ def parse_cycles(stream, *, end_tick, bounded, expected_count=CYCLES, pending_la
     return cycles
 
 
-def parse_due(stream, cycles, *, held, allow_rechecks=False, pending_launches=None):
+def parse_due(stream, cycles, *, held, allow_rechecks=False, pending_launches=None, recovery=False):
     need(held or not allow_rechecks, "due rechecks require the interval gate")
     need(not held or pending_launches is None, "pending launches require the ordinary clock")
+    need(not recovery or pending_launches is not None, "recovery requires ordinary pending receipts")
     attempts = []
     for i, row in enumerate(csv_rows(stream, DUE_HEADER)):
         due = Due(*unsigned_fields(row, len(DUE_HEADER), f"due attempt {i}"))
@@ -148,13 +149,14 @@ def parse_due(stream, cycles, *, held, allow_rechecks=False, pending_launches=No
 
     def consume_pending(upper_tick, upper_timestamp):
         nonlocal last_launch, next_launch
-        if pending_launches is None or next_launch is None or next_launch.launch_tick >= upper_tick:
-            return
-        need(previous_due is not None and next_launch.launch_tick in pending_launches
-             and last_launch.launch_tick < previous_due.tick < next_launch.launch_tick
-             and previous_due.timestamp <= next_launch.launch <= upper_timestamp,
-             "pending dispatch must follow an unused nominal slot")
-        last_launch, next_launch = next_launch, next(launches, None)
+        while pending_launches is not None and next_launch is not None and next_launch.launch_tick < upper_tick:
+            need(previous_due is not None and next_launch.launch_tick in pending_launches
+                 and previous_due.tick < next_launch.launch_tick
+                 and previous_due.timestamp <= next_launch.launch <= upper_timestamp,
+                 "pending dispatch must follow its preceding nominal slot")
+            need(recovery or last_launch.launch_tick < previous_due.tick,
+                 "pending dispatch must follow an unused nominal slot")
+            last_launch, next_launch = next_launch, next(launches, None)
 
     for tick, group in groups.items():
         consume_pending(tick, group[0].timestamp)
@@ -532,7 +534,8 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
                               pending_launches=pending_launches)
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
         due = parse_due(stream, cycles, held=identity["clockMode"] == "held", allow_rechecks=interval_gate,
-                        pending_launches=pending_launches)
+                        pending_launches=pending_launches,
+                        recovery=stopped and run.get("b10NormalRecovery") is True)
     need(cycles[0].launch <= frames[0].start and frames[-1].end <= cycles[-1].sync
          and cycles[0].launch_tick <= frames[0].tick_start and frames[-1].tick_end <= cycles[-1].sync_tick,
          "completed frames inside the measurement window")

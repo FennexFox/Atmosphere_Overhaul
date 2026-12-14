@@ -4011,7 +4011,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void RefreshCachedMapDataUnsafe()
         {
 #if AO_B10_RECOVERY
-            if (recovery != null) throw new InvalidOperationException("Changed Normal recovery generation.");
+            if (recovery != null && !recoveryVentRefresh) throw new InvalidOperationException("Changed Normal recovery generation.");
 #endif
             RebuildObstacleMaskUnsafe();
             windLoad.Rebuild(map, engine, settings);

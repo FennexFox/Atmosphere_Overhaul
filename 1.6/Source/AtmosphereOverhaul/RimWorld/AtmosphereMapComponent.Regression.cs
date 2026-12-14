@@ -1334,7 +1334,11 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (r.ElapsedVent)
                 {
-                    ventSlot = r.Cadence.VentSlot(r.Service!=null && coarseSimulationPending);
+                    int? inputEnd = null;
+#if AO_B10_RECOVERY
+                    if (normalRecoveryRequested) inputEnd = (recovery?.Committed ?? 0) + PartialInterval;
+#endif
+                    ventSlot = r.Cadence.VentSlot(r.Service!=null && coarseSimulationPending, inputEnd);
                     // Once a world edit starts, a partial failure must remain contained.
                     splitCommandIssued |= fixtureVentOpen != fixtureVentSchedule.OpenAt(ventSlot);
                 }
@@ -1344,7 +1348,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                     ApplyFixtureVentCommand(ventSlot);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                if (r.ElapsedVent) r.Cadence.VentServiced(fixtureVentOpen);
+                if (r.ElapsedVent) r.Cadence.VentServiced(fixtureVentOpen, ventSlot);
 #endif
                 ApplyFixtureFanCommand(r.Window.MeasuredCompleted);
                 bool first = !r.Window.Started;
@@ -1776,6 +1780,11 @@ namespace AtmosphereOverhaul.RimWorld
                     if (recovery != null)
                     {
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery.csv"), recovery.Rows.ToString());
+                        if (r.ElapsedVent)
+                            File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-vent.csv"), recoveryVentRows.ToString());
+#if AO_B10_RECOVERY_AMOUNTS
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-amounts.csv"), RecoveryAmountRows());
+#endif
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-environment.csv"),
                             $"skin,canopy\n{recovery.SkinSamples},{recovery.CanopySamples}\n");
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-end.csv"),
@@ -1989,6 +1998,9 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
                 if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
+#if AO_B10_RECOVERY
+                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true");
+#endif
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
                 if (r.FrameClock && r.FrameSpeed != TimeSpeed.Normal)

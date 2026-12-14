@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does recovery survive controlled edits? | [331](331-b10-recovery-edits.md) | Endpoint, elapsed vent and reset checks. |
 | Can unheld StagedFan retire six-tick intervals? | [330](330-b10-normal-service.md) | 2,100/2,100 represented, no vetoes. Retain pressure HOLD. |
 | Can delayed plant and release inputs survive? | [329](329-b10-interval-offers.md) | Linked two-cut transfer including archived oxygen residuals and ordered points. |
 | Does Normal recover earlier time after cadence returns? | [328](328-b10-normal-recovery.md) | Five histories still owed 54–120 ticks. Detached two-cut catch-up matched five results. |

@@ -80,19 +80,23 @@ namespace AtmosphereOverhaul.RimWorld
 
             // The pre-tick observer only timestamps requests. The existing world
             // edit still runs at a safe launch after collecting the last worker.
-            internal int VentSlot(bool pendingService)
+            internal int VentSlot(bool pendingService, int? inputEnd = null)
             {
                 int tick = Find.TickManager.TicksGame;
                 B07bNeed(!invalid && tick >= 6 && (tick % 6 == 0 || pendingService && started > 0) && started == synced &&
                     ventRequested == (tick < 66 ? 0 : tick < 186 ? 1 : 2) &&
                     ventRequested - ventApplied <= 1, "missing or superseded vent request");
-                return tick / 6 - 1;
+                if (inputEnd.HasValue)
+                    B07bNeed(inputEnd == (started + 1) * 6 && inputEnd <= tick, "unowned elapsed vent cut");
+                return (inputEnd ?? tick) / 6 - 1;
             }
 
-            internal void VentServiced(bool open)
+            internal void VentServiced(bool open, int slot)
             {
-                B07bNeed(open == (ventRequested == 1), "elapsed vent state mismatch");
-                if (ventApplied == ventRequested) return;
+                int eligible = slot < 10 ? 0 : slot < 30 ? 1 : 2;
+                B07bNeed(ventApplied <= eligible && eligible <= ventRequested &&
+                    open == (eligible == 1), "elapsed vent state mismatch");
+                if (ventApplied == eligible) return;
                 ventService[ventApplied++] = string.Format(CultureInfo.InvariantCulture,
                     "{0},{1},{2},{3}", open ? 66 : 186, Find.TickManager.TicksGame, started + 1, open ? 1 : 0);
             }

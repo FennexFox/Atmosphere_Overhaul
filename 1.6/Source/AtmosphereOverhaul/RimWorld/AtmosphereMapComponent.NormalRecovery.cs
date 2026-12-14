@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.RimWorld
 
     public sealed partial class AtmosphereMapComponent
     {
-        // Isolated Normal experiment. Only fixed hardware, stable masks and
+        // Isolated Normal experiment. Only fixed hardware, verified edits and
         // additive producers. Admission and command checks remain live.
         private sealed class RecoverySample
         {
@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
             internal readonly Queue<IntervalOffers> Inputs = new Queue<IntervalOffers>(Limit);
             internal readonly Queue<RecoverySample> Environment = new Queue<RecoverySample>(Limit);
-            internal int Committed, Observed, Launch, SkinSamples, CanopySamples;
+            internal int Committed, Observed, Launch, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
             internal readonly System.Text.StringBuilder Rows = new System.Text.StringBuilder(
@@ -53,14 +53,17 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void CheckRecoveryDomain()
         {
-            if (boundedMapKind != AffineCycleAdmission.MapKind.StagedFan || !OrdinaryScheduler ||
+            bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
+            if ((!endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
+                boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !OrdinaryScheduler ||
                 AtmosphereInterface.RecoveryListeners || explosionSimulationRequested || masksDirty ||
                 !BoundedReceiversIntact() || !FixedBoundedInterval() || patchSimulationTask != null ||
                 AtmosphereOverhaulSettings.SimulationIntervalTicks != PartialInterval ||
                 beamSources.Count != 0 || shaftSources.Count != 0 || vortexSources.Count != 0 ||
                 installedJets.Count != 0 || airMovers.Count != 0 || pendingAirMovers.Count != 0 ||
                 completedAirMoverTransfers.Count != 0 ||
-                Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f))
+                Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
+                    !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f)))
                 throw new InvalidOperationException(
                     $"Unstable recovery domain {boundedMapKind}, ordinary={OrdinaryScheduler}, listeners={AtmosphereInterface.RecoveryListeners}, " +
                     $"explosion={explosionSimulationRequested}, masks={masksDirty}, receivers={BoundedReceiversIntact()}, " +
@@ -96,7 +99,7 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Nonfinite Normal recovery sample.");
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
-                if (!ReserveOffers(r.Inputs, NormalRecovery.Limit, r.Observed, boundedMapId))
+                if (!ReserveOffers(r.Inputs, NormalRecovery.Limit, r.Observed, r.Generation))
                     throw new InvalidOperationException("Unsupported Normal recovery offer at " + tick + " " +
                         AdditiveRefusal(r.Observed, tick, true));
             r.Environment.Enqueue(sample);
@@ -147,7 +150,21 @@ namespace AtmosphereOverhaul.RimWorld
                 engine.Temperature.Snapshot?.Length != engine.Size)
                 throw new InvalidOperationException("Missing recovery temperature receiver.");
             boundedWindInputs = new BoundedWindInputs(engine.Size, null);
-            ApplyOffers(r.Inputs.Peek(), r.Committed, boundedMapId);
+            var cut = r.Inputs.Peek();
+            if (cut.PointCells.Length != 0)
+            {
+                engine.EnsureAirMoverConnectivity();
+                foreach (int i in cut.PointCells)
+                    if (engine.ComponentCellCount(engine.AirMoverComponentOf(i)) <= 0)
+                        throw new InvalidOperationException("Missing recovery point component at " + i);
+            }
+#if AO_B10_RECOVERY_AMOUNTS
+            PreviewRecoveryAmounts(cut);
+#endif
+            ApplyOffers(cut, r.Committed, r.Generation);
+#if AO_B10_RECOVERY_AMOUNTS
+            VerifyRecoveryAmounts(cut);
+#endif
         }
 
         // Only called after the ordinary local and gas collectors succeeded.

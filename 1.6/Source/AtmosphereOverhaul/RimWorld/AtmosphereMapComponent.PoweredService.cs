@@ -56,7 +56,7 @@ namespace AtmosphereOverhaul.RimWorld
             run.FrameClock=true;
             run.Service=new PoweredService(run.Window.MeasureTarget);
 #if AO_B10_RECOVERY
-            normalRecoveryRequested = powered && run.StagedFan;
+            normalRecoveryRequested = powered || stopped;
 #endif
         }
 

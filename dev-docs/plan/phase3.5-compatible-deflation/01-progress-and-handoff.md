@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0241 recovered StagedFan**
+**2026-12-14 · Phase B open · B10-0243 recovery through edits**
 
 ## Current decision
 
-**Does unheld recovery retain accepted inputs through edits on both layouts?**
+**Does ordered recovery survive powered edits and elapsed vent changes?**
+[331](phase-b-dynamic-topology/331-b10-recovery-edits.md) scopes
+the cross-layout trial. Keep actual service delays distinct from
+the input boundary of each command.
 [0242](03-decisions-and-backlog.md#b10-0242-owner-planning-instruction--2026-12-14) keeps B on fixed six-tick
 sequential recovery. Carry the bounded variable TimeStep comparison
 to [4-B](../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
@@ -115,10 +118,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bind accepted amounts and point ownership through recovery.
-   Check EndpointFan and StoppedFan with real command timing and
-   0097/0098 protections. Keep savings beyond recovery in Phase 4.
-   No Native budget carries over.
+3. Inspect 0243 launch roots and [331](phase-b-dynamic-topology/331-b10-recovery-edits.md)
+   before using its bounded budget. Preserve incomplete receipts and
+   the original physical launch screen.
 
 ## Gate snapshot
 

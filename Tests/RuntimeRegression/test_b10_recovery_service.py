@@ -3,12 +3,14 @@ from dataclasses import replace
 from io import StringIO
 import unittest
 
-from audit_b10_frame_clock import Cycle
-from audit_b10_recovery_service import due_clock, fan_command, settlements, summarize, verify_end
+from audit_b10_elapsed_vent import parse_service
+from audit_b10_frame_clock import Cycle, parse_due
+from audit_b10_recovery_service import FAN_COMMAND, due_clock, settlements, summarize, verify_end, verify_environment, verify_edits
 
 
-def receipts(timing):
+def receipts(timing, *, map_owner="StagedFan"):
     cuts, work, clocks, fans = [], [], [], []
+    fan_command = FAN_COMMAND[map_owner]
     for step, (launch, sync, observed, begin, finish) in enumerate(timing, 1):
         end = step * 6
         elapsed = launch - (work[-1]["launch"] if work else 0)
@@ -30,6 +32,17 @@ DUE = "tick,timestamp,local,patch,gas,veto\n12,130,1,0,0,0\n18,180,2,0,2,0\n24,2
 
 
 class RecoveryServiceTests(unittest.TestCase):
+    def test_vent_reset_identity_on_late_and_timely_dispatch(self):
+        cuts, *_ = receipts(RECOVERY)
+        edges = dict(open=dict(cycle=2, launchTick=19), close=dict(cycle=4, launchTick=24))
+        row = dict(tick=19, opening=1, cell=7345, committed=6, observed=18, queued=2, activeSurvivors=200,
+                   mask=1, inactiveMask=0, ambient=101325, pressure=0, temperature=18, vapor=1, mist=.2, oxygen=21)
+        pair = [row, dict(row, tick=24, opening=0, committed=18, queued=0)]
+        self.assertEqual([r["signedWeight"] for r in verify_edits(pair, edges, cuts)], [5, -5])
+        for bad in (dict(cell=7344), dict(queued=0), dict(observed=24), dict(committed=12)):
+            with self.assertRaisesRegex(ValueError, "vent reset ownership"):
+                verify_edits([dict(row, **bad), pair[1]], edges, cuts)
+
     def test_pending_launches_can_share_one_nominal_gap(self):
         cuts, work, clocks, fans = receipts(RECOVERY)
         self.assertEqual(due_clock(StringIO(DUE), clocks), 3)
@@ -48,6 +61,26 @@ class RecoveryServiceTests(unittest.TestCase):
         recurring = summarize(points[1:], points[0])
         self.assertEqual(recurring["incomingOutstandingAtSyncTicks"], 12)
         self.assertEqual(recurring["incomingLaunchElapsedTicks"], 13)
+
+    def test_existing_due_reader_keeps_historical_single_pending_policy(self):
+        _, _, clocks, _ = receipts(RECOVERY)
+        pending = {19, 21}
+        groups = parse_due(StringIO(DUE), clocks, held=False, pending_launches=pending, recovery=True)
+        self.assertEqual(list(groups), [12, 18, 24])
+        with self.assertRaisesRegex(ValueError, "unused nominal slot"):
+            parse_due(StringIO(DUE), clocks, held=False, pending_launches=pending)
+        with self.assertRaisesRegex(ValueError, "preceding nominal slot"):
+            parse_due(StringIO(DUE), clocks, held=False, pending_launches={19}, recovery=True)
+
+    def test_recovery_due_reader_allows_pending_after_a_nominal_launch(self):
+        timing = ((6, 18, 12, 100, 185), (18, 19, 18, 190, 195),
+                  (19, 21, 18, 200, 220), (21, 24, 18, 230, 250))
+        _, _, clocks, _ = receipts(timing)
+        pending = {19, 21}
+        groups = parse_due(StringIO(DUE), clocks, held=False, pending_launches=pending, recovery=True)
+        self.assertEqual(list(groups), [12, 18, 24])
+        with self.assertRaisesRegex(ValueError, "launch timestamp order"):
+            parse_due(StringIO(DUE.replace("180", "203")), clocks, held=False, pending_launches=pending, recovery=True)
 
     def test_sync_on_nominal_tick_can_witness_current_or_previous_cut(self):
         timing = [*RECOVERY[:2], (21, 24, 24, 230, 250), RECOVERY[3]]
@@ -68,8 +101,63 @@ class RecoveryServiceTests(unittest.TestCase):
         self.assertEqual(report["representedTicks"], 344 * 6)
         self.assertEqual(report["capturedInputCounts"]["oxygen"]["cutsWithNonzero"], 344)
         fans[50]["commandPercent"] = 0
-        with self.assertRaisesRegex(ValueError, "applied ordinal fan command"):
+        with self.assertRaisesRegex(ValueError, "applied fan command"):
             settlements(cuts, work, clocks, fans)
+
+    def test_endpoint_commands_and_stopped_fan_at_cut(self):
+        timing = [(step * 6, step * 6 + 2, step * 6, step * 100, step * 100 + 10)
+                  for step in range(1, 151)]
+        points = settlements(*receipts(timing, map_owner="EndpointFan"), map_owner="EndpointFan")
+        self.assertEqual([point["step"] for point in points if point["fanChangedSinceCut"]], [9, 41])
+        self.assertEqual(points[39]["fanCommandPercent"], 100)
+        self.assertEqual(points[40]["fanCommandPercent"], 0)
+        cuts, work, clocks, fans = receipts(timing[:40], map_owner="StoppedFan")
+        points = settlements(cuts, work, clocks, fans, map_owner="StoppedFan")
+        self.assertTrue(all(point["fanCommandPercent"] == 0 for point in points))
+        cuts[10]["fanAtCut"] = .1
+        with self.assertRaisesRegex(ValueError, "fan stopped at cut 11"):
+            settlements(cuts, work, clocks, fans, map_owner="StoppedFan")
+
+    def test_vent_edges_apply_at_the_first_actual_launch_on_or_after_deadline(self):
+        timing = [(step * 6, step * 6 + 2, step * 6, step * 100, step * 100 + 10)
+                  for step in range(1, 41)]
+        for last_before_vent in (10, 30):
+            launch, _, observed, start, end = timing[last_before_vent - 1]
+            timing[last_before_vent - 1] = (launch, launch + 7, observed, start, end)
+            launch, sync, observed, start, end = timing[last_before_vent]
+            timing[last_before_vent] = (launch + 1, sync, observed, start, end)
+        _, _, clocks, _ = receipts(timing, map_owner="StoppedFan")
+        header = "requestedTick,launchTick,cycle,open\n"
+        edges = parse_service(StringIO(header + "66,67,11,1\n186,187,31,0\n"), clocks)
+        self.assertEqual([edge.launch_tick for edge in edges], [67, 187])
+        with self.assertRaisesRegex(ValueError, "first safe launch"):
+            parse_service(StringIO(header + "66,72,12,1\n186,187,31,0\n"), clocks)
+
+    def test_queued_history_cannot_apply_a_vent_to_an_earlier_cut(self):
+        timing = [(step * 6 + 12, step * 6 + 15, step * 6 + 12, step * 100, step * 100 + 10)
+                  for step in range(1, 41)]
+        _, _, clocks, _ = receipts(timing, map_owner="StoppedFan")
+        ends = list(range(6, 241, 6))
+        header = "requestedTick,launchTick,cycle,open\n"
+        ordered = header + "66,78,11,1\n186,198,31,0\n"
+        self.assertEqual(len(parse_service(StringIO(ordered), clocks, input_ends=ends)), 2)
+        with self.assertRaisesRegex(ValueError, "first safe launch"):
+            parse_service(StringIO(ordered), clocks)
+        with self.assertRaisesRegex(ValueError, "first safe launch"):
+            parse_service(StringIO(header + "66,66,9,1\n186,186,29,0\n"), clocks, input_ends=ends)
+        with self.assertRaisesRegex(ValueError, "ordered input history"):
+            parse_service(StringIO(ordered), clocks, input_ends=ends[1:])
+
+    def test_environment_requires_one_receipt_and_counts_applied_cuts(self):
+        for count, canopy in ((40, 1), (100, 1), (150, 2), (350, 4)):
+            marker = dict(skin=count, canopy=canopy)
+            self.assertEqual(verify_environment([marker], count), marker)
+            self.assertEqual(verify_environment([dict(marker, skin=0)], count)["skin"], 0)
+            for markers in ([], [marker, marker], [dict(marker, canopy=canopy + 1)], [dict(marker, skin=count + 1)],
+                            [dict(marker, skin=-1)]):
+                with self.subTest(count=count, markers=markers):
+                    with self.assertRaisesRegex(ValueError, "recovery environment"):
+                        verify_environment(markers, count)
 
     def test_rejects_bad_ordinals_observed_queue_and_capture(self):
         good = receipts(RECOVERY)
@@ -81,8 +169,8 @@ class RecoveryServiceTests(unittest.TestCase):
             (1, {"waiting": 0}, "queue depth"),
             (1, {"mist": 4}, "input counts"),
             (1, {"captureBytes": -1}, "capture cost"),
-            (1, {"fan": .1}, "ordinal fan command"),
-            (1, {"fanAtCut": 2}, "ordinal fan command"),
+            (1, {"fan": .1}, "applied fan command"),
+            (1, {"fanAtCut": 2}, "applied fan command"),
         ):
             with self.subTest(change=change):
                 data = copy.deepcopy(good)
