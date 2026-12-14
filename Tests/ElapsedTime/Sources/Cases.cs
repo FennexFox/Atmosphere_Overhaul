@@ -127,6 +127,7 @@ partial class Cases
         CheckOrderedInputs();
         CheckRecovery();
         CheckOffers();
+        CheckPendingEnvironment();
         CheckPlantClock();
     }
 

@@ -36,7 +36,7 @@ namespace AtmosphereOverhaul.RimWorld
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
             internal readonly Queue<IntervalOffers> Inputs = new Queue<IntervalOffers>(Limit);
             internal readonly Queue<RecoverySample> Environment = new Queue<RecoverySample>(Limit);
-            internal int Committed, Observed, Launch, SkinSamples, CanopySamples, Generation;
+            internal int Committed, Observed, Launch, CompletedAt, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
             internal readonly System.Text.StringBuilder Rows = new System.Text.StringBuilder(
@@ -96,11 +96,8 @@ namespace AtmosphereOverhaul.RimWorld
                 else if (grille.EffectiveOpening != 0f) throw new InvalidOperationException("Invalid opening.");
             }
             var layout = new AffineCycleAdmission.PoweredLayout(ductFanComps[0].parent.thingIDNumber, ids, mask);
-            bool valid = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan
-                ? layout.ValidEndpoint(count, target, boundedCloseGrilleId ?? 0)
-                : layout.ValidStaged(count, target) &&
-                  (boundedMapKind == AffineCycleAdmission.MapKind.StagedFan || target == 0);
-            if (!valid) throw new InvalidOperationException("Ineligible recovery device command.");
+            if (!ValidRecoveryCommand(boundedMapKind, boundedCloseGrilleId, layout, count, target))
+                throw new InvalidOperationException("Ineligible recovery device command.");
             return layout;
         }
 
@@ -251,6 +248,7 @@ namespace AtmosphereOverhaul.RimWorld
             var cut = r.Inputs.Dequeue();
             var sample = r.Environment.Dequeue();
             r.Committed = cut.End;
+            r.CompletedAt = CurrentGameTick;
             r.Active = false;
             r.Rows.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10},{11},{12},{13},{14},{15},{16},{17:R}\n",

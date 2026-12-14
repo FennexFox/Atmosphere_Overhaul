@@ -38,7 +38,7 @@ sealed partial class Trial
 
 partial class Cases
 {
-    static List<long[]> RunRecovery(bool delayed, bool interruptDrain = false)
+    static List<long[]> RunRecovery(bool delayed, bool interruptDrain = false, bool reloadOffers = false)
     {
         var c = FirstStep();
         var worker = Trial.StartRecovery();
@@ -75,6 +75,15 @@ partial class Cases
                     c.gas.Complete(graph, graph);
                     c.gas = null;
                     c.Deliver();
+                    if (reloadOffers && now == 19)
+                    {
+                        Check(c.gas == null && c.reserved.Count == 2 && c.committedTick == 6);
+                        var saved = c.PackPendingOffers(c.reserved, Capacity, 6, 18, c.generation);
+                        var restored = c.ReadPendingOffers(saved, Capacity, 6, 18, c.generation);
+                        Check(restored != null && restored.Count == 2);
+                        c.reserved.Clear();
+                        foreach (var input in restored) c.reserved.Enqueue(input);
+                    }
                     collections.Add(now);
                     Check(!c.TryDeliver() && c.committedTick == (history.Count + 1) * 6);
                     history.Add(worker.ResultBits().Concat(new[] { c.pendingTemperatureDeltas,
@@ -117,6 +126,9 @@ partial class Cases
         var timely = RunRecovery(false);
         var late = RunRecovery(true);
         for (int i = 0; i < timely.Count; ++i) Check(timely[i].SequenceEqual(late[i]));
+        var reloaded = RunRecovery(true, reloadOffers: true);
+        for (int i = 0; i < timely.Count; ++i) Check(timely[i].SequenceEqual(reloaded[i]));
+        CheckPendingSave();
         Check(RunRecovery(true, true).Count == 0);
         var edited = FirstStep();
         edited.ProduceInputs(12);

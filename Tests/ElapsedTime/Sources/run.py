@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import zlib
 import subprocess
 from tempfile import TemporaryDirectory
+from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 AO = HERE.parents[2] / "1.6/Source/AtmosphereOverhaul"
@@ -27,6 +28,8 @@ def block(text, signature):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paused-branch", type=Path, help="Replay a pinned v5 AOS5 checkpoint .rws")
+    parser.add_argument("--scribe", type=Path, metavar="RW17_DIRECTORY",
+                        help="Exercise pending sections through the installed RW1.7 Scribe")
     args = parser.parse_args()
     component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
     engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
@@ -71,14 +74,25 @@ def main():
     parts.append("}")
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        (folder / "Sources.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+        reference = ""
+        constants = "AO_B10_GMRES;AO_B10_STRUCTURE;AO_B10_INTERIOR;AO_B10_BOUNDED"
+        if args.scribe:
+            dll = (args.scribe / "Assembly-CSharp.dll").resolve(strict=True)
+            unity = dll.with_name("UnityStubs.dll").resolve(strict=True)
+            constants += ";RW17_SCRIBE"
+            reference = f'''<ItemGroup><Reference Include="Assembly-CSharp"><HintPath>{escape(str(dll))}</HintPath></Reference>
+    <Reference Include="UnityStubs"><HintPath>{escape(str(unity))}</HintPath></Reference>
+  </ItemGroup>'''
+            (folder / "PendingScribe.cs").write_bytes((HERE / "PendingScribe.cs").read_bytes())
+        (folder / "Sources.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>7.3</LangVersion>
     <StartupObject>Cases</StartupObject>
-    <DefineConstants>AO_B10_GMRES;AO_B10_STRUCTURE;AO_B10_INTERIOR;AO_B10_BOUNDED</DefineConstants>
+    <DefineConstants>{constants}</DefineConstants>
   </PropertyGroup>
+  {reference}
 </Project>""")
         (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
         # Reuse the same detached gas receipt as the transfer suite.
@@ -106,6 +120,11 @@ def main():
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")
         offers = (AO / "RimWorld/AtmosphereMapComponent.IntervalOffers.cs").read_text(encoding="utf-8-sig")
+        pending = (AO / "RimWorld/AtmosphereMapComponent.PendingOffers.cs").read_text(encoding="utf-8-sig")
+        (folder / "Pending.cs").write_text(
+            pending[pending.index("using System;"):pending.index("namespace AtmosphereOverhaul")] +
+            "partial class Cases {\n" + pending[pending.index("        private const int PendingMagic"):pending.rindex("\n    }")] +
+            "\n}", encoding="utf-8")
         movers = (AO / "RimWorld/AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
         (folder / "Offers.cs").write_text(
             "using System; using System.Linq; using System.Collections.Generic; partial class Cases {\n" +
@@ -116,8 +135,23 @@ def main():
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
         for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs",
-                     "Recovery.cs", "OfferCases.cs", "PlantClock.cs"):
+                     "Recovery.cs", "OfferCases.cs", "PendingSave.cs", "PlantClock.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
+        clock = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
+        section = (AO / "RimWorld/AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")
+        walls = (AO / "Simulation/LocalAtmosphereEngine.WallLeak.cs").read_text(encoding="utf-8-sig")
+        component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+        builder = (AO / "RimWorld/WallLeakBuilder.cs").read_text(encoding="utf-8-sig")
+        wall_limit = next(line for line in builder.splitlines() if "const int MaxWallCells =" in line)
+        plant_clock = next(line for line in component.splitlines() if "const int PlantStatsRebuildIntervalTicks =" in line)
+        (folder / "PendingEnvironment.cs").write_text(
+            section[section.index("using System;"):section.index("using UnityEngine;")] +
+            "static class WallLeakBuilder { " + wall_limit + " }\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
+            block(clock, "private sealed class NormalRecovery") +
+            block(clock, "private sealed class RecoverySample").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
+            section[section.index("        private const int EnvironmentMagic"):section.rindex("\n    }")].replace(
+                "LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") + "\n}", encoding="utf-8")
+        (folder / "EnvironmentCases.cs").write_bytes((HERE / "EnvironmentCases.cs").read_bytes())
         env = os.environ.copy()
         env.pop("AO_SOURCES_PAUSED_BRANCH", None)
         if args.paused_branch:
@@ -130,7 +164,8 @@ def main():
             (folder / "oxygen.bin").write_bytes(oxygen)
             (folder / "interval.bin").write_bytes(interval)
             env["AO_SOURCES_PAUSED_BRANCH"] = str(folder)
-        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)], check=True, env=env)
+        subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(folder)],
+                       check=True, env=env, cwd=folder)
 
 
 if __name__ == "__main__":

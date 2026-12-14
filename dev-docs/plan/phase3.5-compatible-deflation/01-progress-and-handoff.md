@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0248 pending save inputs**
+**2026-12-14 · Phase B open · B10-0248 detached pending inputs**
 
 ## Current decision
 
-**Can a save preserve already reserved inputs and the open tail?**
-[335](phase-b-dynamic-topology/335-b10-pending-inputs.md) compares
-the minimal alternatives. No ordinary save or release approval.
+**What must the first resumed projection receive after a pause?**
+[335](phase-b-dynamic-topology/335-b10-pending-inputs.md) preserved
+two reserved cuts, open inputs, sampled environment and original
+balances through installed Scribe. Detached ownership only.
+No ordinary save or release approval.
 [334](phase-b-dynamic-topology/334-b10-live-map-refresh.md) recovered
 900 and 2100 ticks with 2,000 flow joins and no fan mismatch.
 No live refresh occurred. Retain both historical refusals and the
@@ -136,10 +138,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Test ordered pending inputs against the uninterrupted source
-   path. Preserve graph and gas receipts, partial time and producer
-   cursors. Reject invalid records without mutating the live owner.
-   No Native launch before source-linked verification.
+3. Compare the first projection with and without pending wall
+   volume and expansion using identical visible fields. Preserve
+   only proven necessary state. Join the open tail to the last
+   observed cut and preflight the graph before restoring producers.
+   No launches before source-linked checks and a bounded plan.
 
 ## Gate snapshot
 
