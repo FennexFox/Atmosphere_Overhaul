@@ -1,14 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0255 stock publication**
+**2026-12-14 · Phase B open · B10-0255 verified stock publication**
 
 ## Current decision
 
-**Does the stock writer publish a recoverable map before further service?**
-[341](phase-b-dynamic-topology/341-b10-stock-publication.md) binds
-the paused stock writer and cold callback to R2. Linked publication
-passed including locked files. Manual feedback, autosave, exits and
-fresh managed-gas representability remain open.
+**Can ordinary callers defer success until verified publication?**
+[341](phase-b-dynamic-topology/341-b10-stock-publication.md) verified
+stock publication and cold installation in one isolated v5 pair.
+Six stored intervals and one new one completed in order. Sixteen
+newer ones remained. Both clients needed identity-checked cleanup.
+Keep caller effects, live worker saves, ordinary edits, fresh
+managed-gas payment and post-load clearance open.
 [340](phase-b-dynamic-topology/340-b10-stock-recovery.md) reproduced
 R2 with zero and two queued intervals, original credits and an open
 tail of up to five ticks. The stock caller remains unqualified.
@@ -161,10 +163,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Run only 341's bounded pending v5 capture, then the matched
-   cold resume on verified publication. Inspect each receipt and
-   stop the experiment on any mismatch. Keep UI and payment safety
-   separate. No real save or exit.
+3. Check the smallest linked controls for manual feedback, autosave
+   timer and failed permadeath continuation, plus fresh managed-gas
+   payment against the save cutoff. No repeat of 0255 for those
+   questions. Require evidence of safe service after load.
 
 ## Gate snapshot
 
@@ -203,7 +205,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0252 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0255 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
