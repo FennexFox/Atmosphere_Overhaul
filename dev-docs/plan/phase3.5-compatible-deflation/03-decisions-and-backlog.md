@@ -4,6 +4,15 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0268 fork review scope — 2026-12-14
+
+For PR #5, permit plain pipe construction, removal, connection and
+separation within stopped-fan Recovery. Retain detached nodes and their
+state in the existing graph and checkpoint. Keep the supported active
+layouts and device limits. General multi-network support remains outside
+this approval. Make [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing)
+a mandatory early D fix. Neither change grants production activation.
+
 ### B10-0267 delegated technical exit — 2026-12-14
 
 Under 0099, applying 0263 and 0266, accept the bounded RW1.7

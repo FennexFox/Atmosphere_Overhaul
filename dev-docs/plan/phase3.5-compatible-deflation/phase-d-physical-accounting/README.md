@@ -19,6 +19,33 @@ selected source and flow checks and unexplained large transients. Consult the
 [scope amendments](../03-decisions-and-backlog.md#owner-decisions) before
 proposing new runs.
 
+## Required early fix for queued oxygen mixing
+
+Resolve this at D entry before using release scenarios for physical acceptance.
+PR #5 identified a stale reference in `MixReleasedGasCore`. For each cell
+it queues `(releaseO2 - Oxygen.Snapshot[i]) * fraction` as an additive
+external delta. `IntervalOffers.ApplyOffers` later calls `AddOxygenPercent`
+on the then-current state. Earlier cuts may already have changed that state.
+For example, ignoring other processes, two successive half replacements
+with 100% oxygen starting at 20% give 60% then 80%. Two deltas computed
+from the same 20% snapshot give 100%. This is an arithmetic witness,
+not a measured game trajectory. Clamping cannot recover the intended mix.
+
+- Keep genuine additive inputs separate. Carry release composition and
+  fraction to the receiving cut and mix against its current state. Evaluate
+  reuse of `incomingMixWeight` with an oxygen channel alongside heat.
+  A summed weight alone loses order. Specify how repeated releases within
+  one cut compose, including weights above one and intervening additives.
+  Review any change to the physical rule before adoption.
+- Cover raw pending offers, sealed cuts and checkpoint recovery together.
+  Version changed payloads, keep existing saves readable and never decode
+  a historical additive delta as composition.
+- Compare identical releases applied immediately and across delayed cuts,
+  with and without a cold reload between cuts. Check enrichment, depletion,
+  mixed sources, clipping, quantization residuals and exactly-once delivery
+  per cell against an independent calculation. Keep Legacy as a control.
+  Require agreement for the same ordered inputs before closing this item.
+
 ## Reconcile what the game actually applied
 
 Use the [D contract](../02-regression-matrix.md#d--staged-physical-accounting-and-consolidated-regression),

@@ -51,7 +51,8 @@ and revisit affected checks before transferring credit.
 
 1. Check branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
    and [owner decisions](03-decisions-and-backlog.md#owner-decisions).
-2. The B Goal ends here. At D entry, start with the existing pressure,
+2. The B Goal ends here. At D entry, resolve [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing).
+   Start with the existing pressure,
    accepted payment and thermal ledgers below. Review [D's contract](phase-d-physical-accounting/README.md)
    before proposing any new experiment. D, Phase 4 and activation remain unexecuted.
 3. Return a newly unexplained large transient, invalid operator,
@@ -158,14 +159,22 @@ Exit and rename guards depend on the installed vanilla synchronous event
 delegates. Rewrapped delegates and third-party suppression of save errors
 remain unverified.
 
-Keep two open review risks visible before activation. A detached plain pipe
-can still quarantine stopped-fan Recovery after registration. Only one
-connected graph or the validated two-component split with two original
-floor ports per side is supported. Also, successive gas releases buffered
-against one published oxygen snapshot can mix incorrectly across cuts.
-Changing the queued composition representation requires a compatible
-save/load design and physical review. Large absolute-temperature releases
-can wait for the worker's engine lock. Their frame cost is unmeasured.
+Under [0268](03-decisions-and-backlog.md#b10-0268-fork-review-scope--2026-12-14),
+stopped-fan Recovery retains device-free common pipes in the same graph.
+Only port-bearing components count toward the original four-port or
+two-plus-two layouts. Numerical anchors and zero-flow advection leave
+detached node state intact. No extra registry or save format is needed.
+
+At `e8b2d07` all five build profiles above passed. The Recovery DLL
+SHA256 was `C4439DAE1AD739CA2BBF9120BA5CB9FFA9ADF231054E72136D65D2E2460B0FC5`.
+PR #5 follow-up verification passed the
+linked Transfer suite with Scribe, including independent construction
+and removal, split, pressure finish, advection, cold reload and reconnection.
+MapAdmission, VentMap, NativeDuctPreparation and MapMic cover the adjacent
+gates and existing controls. No new Native run or performance claim.
+Queued oxygen mixing remains open and mandatory at D entry. Large
+absolute-temperature releases can wait for the worker's engine lock.
+Their frame cost is unmeasured.
 
 ## Maintaining this snapshot
 
