@@ -55,3 +55,51 @@ owner or command failure. Check archived rows before spending more.
 Keep chronological stops and scope limits explicit. Verify each
 completed arm with audit_b10_recovery_service.py and use
 audit_b10_elapsed_vent.py for matched elapsed observations.
+
+## Results — 0243 closed
+
+d75496f, 1.7.5028 rev893, MVID edcef3cc-da3e-40ff-bab4-78d8024eb4a9,
+SHA256 4618EE57C5C9544B8AA86BCC008D87CFF2DA9491DFA283F9C50875668FE6B2FB.
+The amount observer was absent. The docs-only f18c864 HEAD change
+prevented Legacy launch at preflight. Ran its unchanged launcher
+from a local checkout of the exact build revision.
+
+| Arm | Isolated root | Outcome |
+| --- | --- | --- |
+| EndpointFan | 20261214_123113_206_59874674c67646b2a06ee48dd86483c6 | Abort 304, launcher 1 |
+| StoppedFan | 20261214_123420_301_43e3794c8a7948c0825fb94ed568a8fa | 40 receipts, launcher 0 |
+| Legacy | 20261214_123549_621_10b7577a9e5f479aa300d1494f2d6003 | 40 receipts, launcher 0 |
+
+**Independent failure.** 49 committed through 294, sync 298. The
+worker for 300 completed. Collection encountered dirty map data and
+refused refresh with the claimed cut and duct batch still pending.
+No replay, no safety or completion credit. Verified the terminal
+quarantine, path, start, root and MVID before closing the failed
+isolated client. No hook origin in archive. Independent review
+confirmed that building, terrain, roof and door hooks are wider
+than the fixture census. Do not infer a harmless notification.
+
+**Vent chronology.** Requests at 66/186. First physical launches
+71/186 both missed. Serviced on ends 66/186 at ticks 135/235 and
+observed 144/242. 12/9 queued at edits. Both resets preserved 59,001
+active survivors and gas balances. Cell 7345 signed weights
++4.48115549/−4.48474922, weighted temperature +93.93703/−92.79545,
+vapor +12.06672/−12.11028, oxygen +94.10427/−94.17973, mist zero.
+At close the inactive side retained leak −1.3147742e−9 and expansion
+−3.257076e−5. No redistribution credit for subsequent clearing.
+These are diagnostic weights, not physical conservation.
+
+Both auditors above joined 160 port publications and 235 matched
+ticks with one shared launch/source slot. During common serviced
+and published opening (144–185), Legacy insideB Q ranged −22.453
+to +27.120 with four adjacent reversals and 13.849 °C minimum.
+Bounded Q ranged −.33164 to −.02267 with zero reversals and
+20.619 °C minimum. No observed bounded structural loss. This shorter
+overlap cannot replace [325](325-b10-stopped-service.md).
+
+59.365 TPS overall. Main work P95 12.029 ms, max 63.646, one over
+50 ms. Audited transitions included. 240 represented, 276 observed,
+280 elapsed. Six cuts queued and four partial ticks. The 34 steps
+after six gained 27 ticks (204 represented vs 177 between launches)
+but did not clear the earlier deficit. No 0237 recovery pass. No
+repeat to seek lower latency.

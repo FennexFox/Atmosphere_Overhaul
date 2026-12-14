@@ -1,13 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0243 recovery through edits**
+**2026-12-14 · Phase B open · B10-0245 input receipts and live edits**
 
 ## Current decision
 
-**Does ordered recovery survive powered edits and elapsed vent changes?**
-[331](phase-b-dynamic-topology/331-b10-recovery-edits.md) scopes
-the cross-layout trial. Keep actual service delays distinct from
-the input boundary of each command.
+**Which live event invalidates v5 and did the delayed amounts reach their receivers?**
+[332](phase-b-dynamic-topology/332-b10-recovery-receipts.md)
+combines the outstanding input check and first caller trace.
+[331](phase-b-dynamic-topology/331-b10-recovery-edits.md) stopped
+v5 after 49 steps with pending gas. StoppedFan joined all 160 ports
+but missed both first physical launches. Six intervals remained.
+Common serviced and published reversals 4 → 0. No catch-up credit.
 [0244](03-decisions-and-backlog.md#b10-0244-owner-decision--2026-12-14)
 limits further work to B dependencies. Compare smaller options and
 4-B replacement costs before investing. Keep recoverable tick and
@@ -122,9 +125,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect 0243 launch roots and [331](phase-b-dynamic-topology/331-b10-recovery-edits.md)
-   before using its bounded budget. Preserve incomplete receipts and
-   the original physical launch screen.
+3. Inspect the single untimed 0245 v5 run, including all receipts
+   before the first failure. Do not skip the dirty guard or retry
+   a claimed cut. Keep 0237, 0242 and 0244 in force.
 
 ## Gate snapshot
 
@@ -163,7 +166,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0241 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0243 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

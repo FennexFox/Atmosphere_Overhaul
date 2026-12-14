@@ -6,6 +6,14 @@ using System.Text;
 using System.Threading;
 using AtmosphereOverhaul.Simulation;
 
+namespace AtmosphereOverhaul.Simulation
+{
+    public sealed partial class LocalAtmosphereEngine
+    {
+        internal float RecoveryPointValue(int cell) => externalDivergence[cell];
+    }
+}
+
 namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
@@ -28,6 +36,58 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private RecoveryAmountPreview recoveryAmountPreview;
+        private (int cell, float volume)[] recoveryPointReceipt;
+        private bool recoveryPointsApplied;
+        private readonly StringBuilder recoveryNotifications = new StringBuilder();
+
+        internal void RecoveryDoorNotification(global::RimWorld.Building_Door door, bool before)
+        {
+            if (recovery == null) return;
+            recoveryNotifications.AppendLine($"{CurrentGameTick} door {door.thingIDNumber} {door.Position} {before}->{door.Open}");
+        }
+
+        private void RecordRecoveryInvalidation()
+        {
+            if (recovery == null || recoveryVentRefresh) return;
+            recoveryNotifications.AppendLine($"{CurrentGameTick} observed {recovery.Observed} committed {recovery.Committed} active {recovery.Active}");
+            recoveryNotifications.AppendLine(Environment.StackTrace);
+        }
+
+        private float[] expectedPointValues;
+
+        private void PreviewRecoveryPoints(int[] cells, float[] volumes, float fraction, float denominator)
+        {
+            var expected = recoveryPointReceipt;
+            if (recoveryPointsApplied || expected == null || cells.Length != expected.Length ||
+                volumes.Length != expected.Length || fraction != 1f || !IsFinite(denominator) || denominator <= 0f)
+                throw new InvalidOperationException("Missing or duplicate recovery point batch.");
+            expectedPointValues = new float[expected.Length];
+            if (expected.Length == 0) recoveryPointsApplied = true;
+            for (int i = 0; i < expected.Length; i++)
+            {
+                int cell = expected[i].cell;
+                float volume = expected[i].volume;
+                if (cells[i] != cell || Bits(volumes[i]) != Bits(volume) || engine.ObstacleMask[cell] <= 0)
+                    throw new InvalidOperationException("Changed recovery point input.");
+                float absolute = Math.Max(1000f, engine.AmbientSurfacePressurePa + engine.StoredPressureAt(cell));
+                float ledger = volume * absolute / AtmosphereColorUtility.StandardPressurePascals;
+                float value = engine.RecoveryPointValue(cell);
+                if (volume != 0f) value += ledger / denominator / engine.ObstacleMask[cell];
+                expectedPointValues[i] = value;
+            }
+        }
+
+        private void VerifyRecoveryPoints()
+        {
+            for (int i = 0; i < expectedPointValues.Length; i++)
+            {
+                int cell = recoveryPointReceipt[i].cell;
+                float value = expectedPointValues[i];
+                if (!IsFinite(value) || Bits(value) != Bits(engine.RecoveryPointValue(cell)))
+                    throw new InvalidOperationException("Changed recovery point delivery at " + cell);
+            }
+            recoveryPointsApplied = true;
+        }
         private readonly StringBuilder recoveryAmountRows = new StringBuilder(
             "end,launch,cells,heat,water,oxygen,mist,mix,rates,rateHeat,rateWater,points,expected,received\n");
 
@@ -172,6 +232,8 @@ namespace AtmosphereOverhaul.RimWorld
                 preview.End, preview.Launch, preview.Cells.Count, preview.Heat, preview.Water, preview.Oxygen,
                 preview.Mist, preview.Mix, preview.Rates, preview.RateHeat, preview.RateWater, preview.Points.Length,
                 expectedBits, receivedBits);
+            recoveryPointReceipt = preview.Points;
+            recoveryPointsApplied = false;
             recoveryAmountPreview = null;
         }
 

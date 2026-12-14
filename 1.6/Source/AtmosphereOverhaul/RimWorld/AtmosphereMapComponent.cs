@@ -1107,6 +1107,9 @@ namespace AtmosphereOverhaul.RimWorld
         public void MarkCachedMapDataDirty()
         {
 
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            RecordRecoveryInvalidation();
+#endif
             Volatile.Write(ref masksDirty, true);
             gasManager.NotifyMapDataDirty();
         }

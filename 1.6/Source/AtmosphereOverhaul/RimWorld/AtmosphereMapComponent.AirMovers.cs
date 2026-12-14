@@ -194,9 +194,15 @@ namespace AtmosphereOverhaul.RimWorld
             float denominator = stepSettings.TimeStep * stepSettings.PressureAccelerationScale;
             int[] cells = preparedPointCells;
             float[] volumes = preparedPointVolumes;
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            if (recovery != null) PreviewRecoveryPoints(cells, volumes, stepFraction, denominator);
+#endif
             if (cells.Length == 0 || volumes.Length != cells.Length || denominator <= 0f) return;
             for (int n = 0; n < cells.Length; n++)
                 engine.AddPointVolume(cells[n], volumes[n] * stepFraction, denominator);
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            if (recovery != null) VerifyRecoveryPoints();
+#endif
         }
 
         private void PrepareAirMovers(int tick)

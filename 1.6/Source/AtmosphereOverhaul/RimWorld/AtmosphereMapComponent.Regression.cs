@@ -1784,6 +1784,7 @@ namespace AtmosphereOverhaul.RimWorld
                             File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-vent.csv"), recoveryVentRows.ToString());
 #if AO_B10_RECOVERY_AMOUNTS
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-amounts.csv"), RecoveryAmountRows());
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-notifications.txt"), recoveryNotifications.ToString());
 #endif
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-environment.csv"),
                             $"skin,canopy\n{recovery.SkinSamples},{recovery.CanopySamples}\n");

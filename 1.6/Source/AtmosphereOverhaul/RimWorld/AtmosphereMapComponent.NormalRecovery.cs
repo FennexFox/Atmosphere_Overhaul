@@ -175,6 +175,10 @@ namespace AtmosphereOverhaul.RimWorld
                 r.Launch != lastSimulationLaunchTick || !r.Inputs.Peek().Claimed ||
                 gasManager.HasPendingDuctGas || gasManager.B07bPendingTask != null)
                 throw new InvalidOperationException("Missing Normal recovery receipt.");
+#if AO_B10_RECOVERY_AMOUNTS
+            if (!recoveryPointsApplied) throw new InvalidOperationException("Missing recovery point application.");
+            recoveryPointReceipt = null;
+#endif
             var cut = r.Inputs.Dequeue();
             var sample = r.Environment.Dequeue();
             r.Committed = cut.End;
