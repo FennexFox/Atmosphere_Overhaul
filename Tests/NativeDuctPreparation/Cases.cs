@@ -14,7 +14,7 @@ namespace AtmosphereOverhaul.Simulation
             ComponentGrilleStart = {0}, ComponentYOffset = {0};
         internal bool[] Open = {true,true};
         internal int ComponentCount=1;
-        internal bool IsStoppedSplit;
+        internal int StoppedComponentCount => ComponentCount == 1 ? 1 : 0;
         internal int[] Fans=Array.Empty<int>(), Skies=Array.Empty<int>();
         internal float[] FanSpeed={0f};
         internal bool HasFanMomentum;

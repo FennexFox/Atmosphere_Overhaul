@@ -44,7 +44,7 @@ namespace AtmosphereOverhaul.RimWorld
                 return MapKind.Off;
             bool settled = !ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
                 !gasManager.HasPendingDuctGas && map.gasGrid!=null;
-            if (settled && net.IsStoppedSplit && BoundedHardwareMatches(net) && StoppedFanCommandsIntact()) return MapKind.FullFan;
+            if (settled && net.ComponentCount > 1 && net.StoppedComponentCount > 0 && BoundedHardwareMatches(net) && StoppedFanCommandsIntact()) return MapKind.FullFan;
             return AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
                 net.Skies.Length,settled);
         }
@@ -170,6 +170,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if(closeGrilleId.Value<=0 || matches!=1)
                     throw new InvalidOperationException("Endpoint requires one installed floor grille.");
             }
+            if (kind == MapKind.StoppedFan) ductNetwork.RetainDetachedPipes();
             boundedGasGrid=map.gasGrid;
             boundedMapId=map.uniqueID;
             boundedMapGraph=ductNetwork;

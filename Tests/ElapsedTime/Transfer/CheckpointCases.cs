@@ -147,6 +147,137 @@ partial class BoundaryTransfer
         return graph;
     }
 
+    static DuctNetwork StoppedPlainIslandGraph(bool staged=false, bool seed=false)
+    {
+        // Two supported pipe sections occupy row 2. The removed cells 46 and
+        // 52 split the fan graph and detach the plain 72-73 pipe island.
+        var cells = new List<int>(Enumerable.Range(43, 9).Concat(new[] { 52, 72, 73 })); // x=3..11, z=2
+        if (staged) { cells.Remove(46); cells.Remove(52); }
+        var ports = new[] { 43, 45, 47, 51 };
+        var devices = new HashSet<int>(ports) { 49 };
+        var layers = cells.Select(c => (byte)(devices.Contains(c) ? DuctNetwork.LayerDevice : DuctNetwork.LayerCommon)).ToArray();
+        var graph = new DuctNetwork(20, 10, cells,
+            ports.Select(c => new DuctNetwork.GrilleSpec { Id = c, Port = c, Duct = c, Floor = true }).ToArray(),
+            new[] { new DuctNetwork.FanSpec { Id = 49, Cell = 49, DirX = 1 } }, layers);
+        if (!seed) return graph;
+        Array.Fill(graph.GrilleOpening, 1f);
+        for (int i = 0; i < graph.NodeCount; i++)
+        {
+            graph.NodeT[i] = 18.25 + .125 * i; graph.NodeVapor[i] = .001 + .0001 * i;
+            graph.NodeMist[i] = .00001 * i; graph.NodeOxygen[i] = 20.5 + .01 * i;
+            graph.NodePressureAbs[i] = 101100 + .25 * i; graph.NodeAmount[i] = .4 + .01 * i;
+        }
+        graph.GasAmountRef = graph.NodeAmount.Select(v => v + 1e-10).ToArray();
+        graph.GasConc.Add("tracer", graph.NodeAmount.Select(v => v * .75).ToArray());
+        graph.GasTakeCarry.Add("tracer", new[] { .125, .25, .375, .5 });
+        for (int i = 0; i < graph.GrilleQ.Length; i++) graph.GrilleQ[i] = .125 * (i + 1);
+        for (int i = 0; i < graph.ChainQ.Length; i++) graph.ChainQ[i] = -.0625 * (i + 1);
+        return graph;
+    }
+
+    void CheckStoppedPlainIsland()
+    {
+        var connected = StoppedPlainIslandGraph(seed: true);
+        Need(connected.ComponentCount == 1 && connected.NodeOf(72) >= 0 && connected.NodeOf(73) >= 0,
+            "plain island starts connected to stopped fan graph");
+        var edited = new HashSet<int> { 46, 52 };
+        var cells = connected.NodeCell.Where(c => !edited.Contains(c)).ToArray();
+        var layers = cells.Select(c => connected.NodeLayer[connected.NodeOf(c)]).ToArray();
+        var staged = connected.StageStoppedConnection(cells, layers, null, edited);
+        Need(staged.ComponentCount == 3 && staged.NodeOf(72) >= 0 && staged.NodeOf(73) >= 0,
+            "stopped Recovery retains a device-free detached pipe component");
+        foreach (int cell in staged.NodeCell)
+        {
+            int old = connected.NodeOf(cell), now = staged.NodeOf(cell);
+            Need(staged.NodeT[now] == connected.NodeT[old] && staged.NodeVapor[now] == connected.NodeVapor[old]
+                && staged.NodeMist[now] == connected.NodeMist[old] && staged.NodeOxygen[now] == connected.NodeOxygen[old]
+                && staged.NodePressureAbs[now] == connected.NodePressureAbs[old]
+                && staged.NodeAmount[now] == connected.NodeAmount[old], "surviving plain pipe physical/gas state");
+        }
+        staged.AcceptBoundedMigrationFrom(connected, true);
+        Need(staged.GasConc["tracer"].Length == staged.NodeCount && staged.GasTakeCarry["tracer"].SequenceEqual(new[] { .125, .25, .375, .5 })
+            && connected.GasTakeCarry.Count == 0, "staged island retains concentration and exclusive transport state");
+
+        var fields = new[] { (double[])staged.NodeT.Clone(), (double[])staged.NodeOxygen.Clone() };
+        var beforeIsland = staged.NodeCell.Where(c => c == 72 || c == 73)
+            .Select(c => (Cell: c, T: fields[0][staged.NodeOf(c)], O: fields[1][staged.NodeOf(c)])).ToArray();
+        var sources = new[] { new double[staged.Grilles.Length], new double[staged.Grilles.Length] };
+        var outputs = new[] { new double[staged.Grilles.Length], new double[staged.Grilles.Length] };
+        sources[0][0] = 40; sources[1][0] = 90;
+        var advectionFlows = new double[staged.Grilles.Length]; advectionFlows[0] = .01;
+        staged.Advect(fields, 2, sources, outputs, new double[staged.ChainCount], advectionFlows,
+            staged.NodeAmount, .5, 1);
+        Need(beforeIsland.All(row => fields[0][staged.NodeOf(row.Cell)] == row.T &&
+                fields[1][staged.NodeOf(row.Cell)] == row.O) &&
+            fields[0][staged.NodeOf(43)] != staged.NodeT[staged.NodeOf(43)],
+            "partial advection changes connected fields and retains distinct detached pipe fields");
+
+        Array.Fill(staged.GrilleOpening, 1f);
+        var pressure = new float[20 * 10]; pressure[43] = 2f;
+        var temperature = Enumerable.Repeat(21f, pressure.Length).ToArray();
+        var mask = Enumerable.Repeat(1f, pressure.Length).ToArray();
+        var zero = new float[pressure.Length];
+        staged.PrepareStep(pressure, 101325, temperature, zero, zero, mask, .2, 8, .2);
+        var finishFlows = new double[staged.Grilles.Length];
+        staged.EvaluateFlows(pressure.Select(p => p / 8).ToArray(), finishFlows, null);
+        var detachedPressure = new[] { staged.NodePressureAbs[staged.NodeOf(72)], staged.NodePressureAbs[staged.NodeOf(73)] };
+        staged.Record(finishFlows, new double[staged.Grilles.Length]);
+        staged.FinishStep(101325);
+        Need(!staged.Prepared && staged.NodePressureAbs[staged.NodeOf(72)] == detachedPressure[0]
+            && staged.NodePressureAbs[staged.NodeOf(73)] == detachedPressure[1],
+            "actual FinishStep preserves detached plain pipe pressure state");
+
+        string payload = staged.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true);
+        var cold = StoppedPlainIslandGraph(staged: true);
+        var restored = cold.RestoreBoundedHistory(CheckpointMap, CheckpointTick, true, Persist(payload));
+        Need(restored.ComponentCount == 3 && restored.NodeOf(72) >= 0 && restored.NodeOf(73) >= 0
+            && restored.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true) == payload
+            && CheckpointHistoryRows(staged).Zip(CheckpointHistoryRows(restored), SameCheckpointBits).All(v => v),
+            "cold checkpoint reload preserves detached plain pipe component and history");
+
+        // Restore the two bridges one at a time. Only the rebuilt cells
+        // may receive room samples, even when physical component IDs change.
+        DuctNetwork Add(DuctNetwork old, int cell)
+        {
+            var next = old.StageStoppedConnection(old.NodeCell.Append(cell).ToArray(),
+                old.NodeLayer.Append(DuctNetwork.LayerCommon).ToArray(),
+                c => c == cell ? (31.5, .003, 18.0) : throw new Exception("resampled survivor"),
+                new HashSet<int> { cell });
+            next.AcceptBoundedMigrationFrom(old, true);
+            return next;
+        }
+        var joined = Add(restored, 46);
+        Need(joined.ComponentCount == 2 && joined.StoppedComponentCount == 1,
+            "one supported component and a separate pipe");
+        var reconnected = Add(joined, 52);
+        Need(reconnected.ComponentCount == 1, "reconnected the detached branch");
+        foreach (int cell in new[] { 72, 73 })
+        {
+            int a = staged.NodeOf(cell), b = reconnected.NodeOf(cell);
+            Need(reconnected.NodePressureAbs[b] == staged.NodePressureAbs[a] &&
+                reconnected.NodeT[b] == staged.NodeT[a] && reconnected.NodeVapor[b] == staged.NodeVapor[a] &&
+                reconnected.NodeMist[b] == staged.NodeMist[a] && reconnected.NodeOxygen[b] == staged.NodeOxygen[a] &&
+                reconnected.NodeAmount[b] == staged.NodeAmount[a] && reconnected.GasAmountRef[b] == staged.GasAmountRef[a] &&
+                reconnected.GasConc["tracer"][b] == staged.GasConc["tracer"][a],
+                "reconnected branch keeps its saved inventory");
+        }
+        var built = Add(Add(reconnected, 110), 155);
+        Need(built.ComponentCount == 3 && built.StoppedComponentCount == 1 &&
+            built.NodeT[built.NodeOf(110)] == 31.5, "construct independent pipes");
+        var removed = built.StageStoppedConnection(reconnected.NodeCell, reconnected.NodeLayer, null,
+            new HashSet<int> { 110, 155 });
+        removed.AcceptBoundedMigrationFrom(built, true);
+        Need(removed.ComponentCount == 1 && removed.NodeCell.SequenceEqual(reconnected.NodeCell) &&
+            removed.GasTakeCarry["tracer"].SequenceEqual(new[] { .125, .25, .375, .5 }),
+            "remove independent pipes without losing receiver debt");
+
+        var active = StoppedPlainIslandGraph(seed: true);
+        active.FanSpeed[0] = .25f;
+        RejectCheckpoint(active, () => active.StageStoppedConnection(cells, layers, null, edited),
+            "active fan split into a detached plain pipe component");
+        Console.WriteLine("PASS stopped detached plain pipe component migration and cold reload");
+    }
+
     static DuctNetwork StoppedBranch(bool reverse)
     {
         var fixture = new RegressionFixture(RegressionFixture.IndependentName);
@@ -204,6 +335,7 @@ partial class BoundaryTransfer
     void CheckBoundedHistory()
     {
         CheckStoppedBranchHistory();
+        CheckStoppedPlainIsland();
         CheckContinuingCheckpoint();
         var source = CheckpointSource();
         string payload = source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true);

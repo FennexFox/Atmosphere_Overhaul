@@ -148,7 +148,7 @@ namespace AtmosphereOverhaul.RimWorld
             if ((kind != AffineCycleAdmission.MapKind.EndpointFan && kind != AffineCycleAdmission.MapKind.StagedFan &&
                 kind != AffineCycleAdmission.MapKind.StoppedFan) || graph == null || graph.Grilles.Length != 4 || graph.Fans.Length != 1 ||
                 graph.Skies.Length != 0 || (graph.ComponentCount != 1 &&
-                    !(kind == AffineCycleAdmission.MapKind.StoppedFan && graph.IsStoppedSplit)) ||
+                    !(kind == AffineCycleAdmission.MapKind.StoppedFan && graph.StoppedComponentCount > 0)) ||
                 (kind == AffineCycleAdmission.MapKind.EndpointFan) != closeId.HasValue)
                 throw new InvalidDataException("Invalid pending devices.");
             var fan = graph.Fans[0];

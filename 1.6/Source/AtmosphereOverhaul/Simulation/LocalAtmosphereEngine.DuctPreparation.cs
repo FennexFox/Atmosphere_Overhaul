@@ -201,7 +201,7 @@ namespace AtmosphereOverhaul.Simulation
             var dispatch = affineDispatchScope?.Dispatch;
             bool stoppedFan = dispatch?.MapOwner == AffineCycleAdmission.MapKind.StoppedFan;
             if (stoppedFan)
-                PreparationNeed(ReferenceEquals(dispatch.Graph, net) && (net.ComponentCount == 1 || net.IsStoppedSplit) &&
+                PreparationNeed(ReferenceEquals(dispatch.Graph, net) && net.StoppedComponentCount > 0 &&
                     net.Grilles.Length == 4 && net.Fans.Length == 1 && net.Skies.Length == 0 &&
                     net.FanSpeed[0] == 0f && !net.HasFanMomentum, "prepared stopped fan changed");
             var ids = Array.ConvertAll(net.Grilles, g => g.Id);

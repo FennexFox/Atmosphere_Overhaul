@@ -10,7 +10,10 @@ partial class Cases
     internal sealed class DuctNetwork
     {
         internal int ComponentCount = 1, Width = 250, NodeCount, ChainCount;
-        internal bool Prepared, HasFanMomentum, IsStoppedSplit;
+        internal bool Prepared, HasFanMomentum;
+        internal int StoppedComponents;
+        internal int StoppedComponentCount => ComponentCount == 1 ? 1 : StoppedComponents;
+        internal void RetainDetachedPipes() { if (StoppedComponentCount == 0) throw new InvalidOperationException(); }
         internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
         internal record struct SkySpec(int Duct);
         internal SkySpec[] Skies = [];
@@ -376,9 +379,16 @@ partial class Cases
         }
         ductNetwork.ComponentCount=2;
         if (BoundedMapReady()) throw new Exception("Unverified split admitted");
-        ductNetwork.IsStoppedSplit=true;
+        ductNetwork.StoppedComponents=2;
         if (!BoundedMapReady()) throw new Exception("Verified split rejected");
-        ductNetwork.IsStoppedSplit=false;
+        ductNetwork.ComponentCount=3;
+        if (!BoundedMapReady()) throw new Exception("Split with detached pipe rejected");
+        ductNetwork.StoppedComponents=1;
+        if (!BoundedMapReady()) throw new Exception("Connected owner with detached pipes rejected");
+        fan.EffectiveSpeed=1f;
+        if (BoundedMapReady()) throw new Exception("Powered detached graph admitted");
+        fan.EffectiveSpeed=0f;
+        ductNetwork.StoppedComponents=0;
         ductNetwork.ComponentCount=1;
         Late(()=>fan.EffectiveSpeed=1f,()=>fan.EffectiveSpeed=0f);
         Late(()=>ductNetwork.HasFanMomentum=true,()=>ductNetwork.HasFanMomentum=false);

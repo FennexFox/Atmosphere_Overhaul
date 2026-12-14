@@ -145,7 +145,9 @@ def main():
         deliveries = (AO / "Simulation/DuctDeliveries.cs").read_text(encoding="utf-8-sig")
         (folder / "DuctDeliveries.cs").write_text(
             "#define AO_B10_BOUNDED\n" + deliveries, encoding="utf-8")
-        (folder / "DuctNetwork.cs").write_bytes((AO / "Simulation/DuctNetwork.cs").read_bytes())
+        (folder / "DuctNetwork.cs").write_text(
+            "#define AO_B10_BOUNDED\n" +
+            (AO / "Simulation/DuctNetwork.cs").read_text(encoding="utf-8-sig"), encoding="utf-8")
         # Keep AO_B10_BOUNDED local to the linked sources, so it cannot alter
         # the legacy transfer extraction or the detached fixture stubs.
         for name in ("DuctNetwork.BoundedMigration.cs", "DuctNetwork.BoundedCheckpoint.cs", "BoundedDuctCycle.cs"):

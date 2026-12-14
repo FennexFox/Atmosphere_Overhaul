@@ -821,30 +821,57 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private readonly double[] fanDp, fanQv, fanWatts, fanSigma;
-        // The two separated pipes retain two live floor ports each. This
-        // describes hardware only. Map admission also binds live commands,
-        // receiver identity, layers and the original atmospheric support.
-        internal bool IsStoppedSplit
+        // Keep the physical component IDs and zero-width response blocks.
+        // Only a stopped owner may disregard components made of plain pipes.
+        internal int StoppedComponentCount
         {
             get
             {
-                if (ComponentCount != 2 || Grilles.Length != 4 || Fans.Length != 1 || Skies.Length != 0 ||
+                if (ComponentCount == 1) return 1;
+                if (Grilles.Length != 4 || Fans.Length != 1 || Skies.Length != 0 ||
                     Fans[0].Hidden || Fans[0].Id <= 0 || FanChain[0] < 0 || FanSpeed[0] != 0 || HasFanMomentum)
-                    return false;
-                int first = 0;
+                    return 0;
+                int fan = KeyComponent[ChainStart[FanChain[0]]];
+                int active = 0;
+                for (int c = 0; c < ComponentCount; c++)
+                {
+                    int ports = ComponentGrilleCount[c];
+                    if (ports == 0) continue;
+                    if (ports != 2 && ports != 4) return 0;
+                    active++;
+                }
+                if (ComponentGrilleCount[fan] == 0) return 0;
                 for (int g = 0; g < Grilles.Length; g++)
                 {
                     var port = Grilles[g];
                     if (port.Id <= 0 || port.Id == Fans[0].Id || !port.Floor || port.Hidden ||
-                        GrilleOpening[g] != 1f || GrilleKey[g] < 0 || (uint)GrilleComponent[g] > 1)
-                        return false;
+                        GrilleOpening[g] != 1f || GrilleKey[g] < 0 || GrilleComponent[g] < 0)
+                        return 0;
                     for (int i = 0; i < g; i++)
-                        if (Grilles[i].Id == port.Id || Grilles[i].Port == port.Port) return false;
-                    if (GrilleComponent[g] == 0) first++;
+                        if (Grilles[i].Id == port.Id || Grilles[i].Port == port.Port) return 0;
                 }
-                return first == 2;
+                if (active < ComponentCount)
+                    for (int n = 0; n < NodeCount; n++)
+                        if (NodeKey[n] >= 0 && ComponentGrilleCount[KeyComponent[NodeKey[n]]] == 0 &&
+                            NodeLayer[n] != LayerCommon) return 0;
+                return active;
             }
         }
+
+        internal bool IsStoppedSplit => StoppedComponentCount == 2;
+
+#if AO_B10_BOUNDED
+        private bool retainDetachedPipes;
+        internal void RetainDetachedPipes()
+        {
+            int active = StoppedComponentCount;
+            if (active == 0) throw new InvalidOperationException("Unsupported stopped duct layout.");
+            retainDetachedPipes = active < ComponentCount;
+        }
+
+        private bool DetachedPipeKey(int key) =>
+            retainDetachedPipes && ComponentGrilleCount[KeyComponent[key]] == 0;
+#endif
 
         internal bool HasFanMomentum
         {
@@ -886,7 +913,16 @@ namespace AtmosphereOverhaul.Simulation
                 chainThrottle[c] = NextThrottle(chainThrottle[c], a == b ? chainGLin[c] * chainE[c] : free, chainCap[c]);
             }
 
-            for (int n = 0; n < NodeCount; n++) if (NodeKey[n] >= 0) NodePressureAbs[n] = Math.Max(0, ambient + solveB[NodeKey[n]]);
+            for (int n = 0; n < NodeCount; n++)
+            {
+                int key = NodeKey[n];
+                if (key < 0) continue;
+#if AO_B10_BOUNDED
+                // The numerical anchor has no physical reservoir behind it.
+                if (DetachedPipeKey(key)) continue;
+#endif
+                NodePressureAbs[n] = Math.Max(0, ambient + solveB[key]);
+            }
             for (int c = 0; c < ChainCount; c++)
             {
                 int count = ChainCellCount[c];
@@ -1009,6 +1045,11 @@ namespace AtmosphereOverhaul.Simulation
                     if (c < 0) continue;
                     key = chainQ[c] >= 0 ? ChainStart[c] : ChainEnd[c];
                 }
+#if AO_B10_BOUNDED
+                // A zero-flow key's hold term samples only its first node.
+                // Keep every disconnected node's own thermal and gas state.
+                if (DetachedPipeKey(key)) continue;
+#endif
                 for (int k = 0; k < fieldCount; k++) fields[k][n] = scratch[rhs0 + k * S + key];
             }
             }

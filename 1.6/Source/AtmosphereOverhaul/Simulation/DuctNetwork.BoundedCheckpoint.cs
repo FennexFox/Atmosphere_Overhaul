@@ -24,12 +24,10 @@ namespace AtmosphereOverhaul.Simulation
 
         private void HistoryDomain(int mapId,int tick,bool settled,bool previewGives=false)
         {
-            // The ordinary checkpoint remains a settled connected graph. The
-            // only split exception is the validated stopped-fan R08 layout;
-            // IsStoppedSplit owns its exact hardware, opening and topology
-            // checks. This keeps arbitrary disconnected graphs unsupported.
+            // Preserve all registered nodes, including device-free fragments.
+            // Multiple physical components still require a stopped owner.
             HistoryNeed(settled && BoundedOwnsTransport && mapId>=0 && tick>=0 && !Prepared &&
-                (ComponentCount==1 || IsStoppedSplit) &&
+                StoppedComponentCount > 0 &&
                 RegressionImpedanceDivisor==1 && Fans.Length==1 && Grilles.Length==4 && Skies.Length==0 &&
                 Fans[0].Id>0 && !Fans[0].Hidden && FanChain[0]>=0 && GrilleKey.All(k=>k>=0) &&
                 Grilles.All(g=>g.Id>0 && g.Id!=Fans[0].Id && g.Floor && !g.Hidden) &&
@@ -225,6 +223,7 @@ namespace AtmosphereOverhaul.Simulation
                     ReadHistorySpecies(r,next.GasTakeCarry,Grilles.Length);
                     HistoryNeed(r.BaseStream.Position==length && next.CaptureBoundedHistory(mapId,tick,true)==payload,
                         "noncanonical history");
+                    if (next.ComponentCount > 1) next.RetainDetachedPipes();
                     return next;
                 }
             }

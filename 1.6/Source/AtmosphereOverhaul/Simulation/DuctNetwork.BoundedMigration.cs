@@ -103,7 +103,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             RequireBoundedMigration(BoundedOwnsTransport && !Prepared && Fans.Length == 1 &&
                 !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) &&
-                (ComponentCount == 1 || IsStoppedSplit) && cells.Count == layers.Count && cells.Count <= 1024,
+                StoppedComponentCount > 0 && cells.Count == layers.Count && cells.Count <= 1024,
                 "invalid stopped connection owner");
             var live = new Dictionary<int, byte>();
             for (int i = 0; i < cells.Count; i++)
@@ -139,7 +139,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             if (!changed) return this;
             var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles);
-            RequireBoundedMigration(next.ComponentCount == 1 || next.IsStoppedSplit, "unsupported connection");
+            next.RetainDetachedPipes();
             StageBoundedNodes(next, edited, initialize);
             return next;
         }
