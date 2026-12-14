@@ -21,6 +21,9 @@ namespace AtmosphereOverhaul.Debugging
         private static bool loadReturned;
         private static bool firstTickHeld;
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+        internal static bool LoadingVerifiedReplay => replayRoot != null && !loadReturned;
+#endif
         internal static bool ReplayLoadReturned { get { return loadReturned; } }
 
         // Only a verified explicit replay can arm this barrier. Do not reset
@@ -158,6 +161,9 @@ namespace AtmosphereOverhaul.Debugging
         private static bool Prefix(TickManager __instance)
         {
             return !RegressionAutoload.HoldGameplayTick(__instance)
+#if AO_B10_INTERVAL
+                && !AtmosphereMapComponent.HoldIntervalTick(__instance)
+#endif
                 && !AtmosphereMapComponent.B07bHoldGameplayTick(__instance);
         }
     }

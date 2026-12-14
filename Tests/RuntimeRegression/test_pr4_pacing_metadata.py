@@ -17,7 +17,9 @@ class PacingMetadataTests(unittest.TestCase):
         before = self.reg.split('private void B07bBeforeLaunch()', 1)[1].split('private void B07bCapturePreparedAmbient()', 1)[0]
         self.assertIn('b07bDt = settings.TimeStep;', before)
         self.assertNotIn('settings.Ambient', before)
-        start = self.main.split('private void StartSimulationTask()', 1)[1]
+        # The launch-owned dispatch adds a parameter; weather ordering is
+        # independent of the signature. Restrict the check to this method.
+        start = self.main.split('private void StartSimulationTask(', 1)[1].split('\n        private ', 1)[0]
         self.assertLess(start.index('PrepareDuctLaunch();'), start.index('B07bCapturePreparedAmbient();'))
         self.assertLess(start.index('B07bCapturePreparedAmbient();'), start.index('simulationTask = Task.Factory.StartNew'))
         capture = self.reg.split('private void B07bCapturePreparedAmbient()', 1)[1].split('private void B07bAfterSynchronization()', 1)[0]

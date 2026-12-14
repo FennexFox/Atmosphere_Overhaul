@@ -291,6 +291,19 @@ def inspect_vent(directory, n, ticks, launch, seed_pressure=None):
     if launch is not None:
         try:
             commands = vent_commands(launch['ventSchedule'], n)
+            if launch.get('b10ElapsedVent'):
+                from audit_b10_elapsed_vent import parse_service
+                from audit_b10_frame_clock import audit, parse_cycles
+                clock = audit(directory.parent, elapsed=True)
+                if n != 40 or clock['identity']['solver'] != 'Legacy' or launch['ventSchedule'] != '0:0,10:1,30:0':
+                    raise ValueError('unexpected elapsed Legacy control')
+                with (directory / 'b10-clock-cycles.csv').open(encoding='utf-8-sig', newline='') as stream:
+                    cycles = parse_cycles(stream, end_tick=ticks[n], bounded=False)
+                if any(ticks[c.ordinal] != c.sync_tick for c in cycles):
+                    raise ValueError('elapsed control synchronization mismatch')
+                with (directory / 'b10-vent-service.csv').open(encoding='utf-8-sig', newline='') as stream:
+                    opened, closed = parse_service(stream, cycles)
+                commands = {k: int(opened.cycle <= k < closed.cycle) for k in range(n+1)}
         except (KeyError, AttributeError, ValueError, TypeError):
             errors.append('invalid launcher vent schedule')
     seen = []

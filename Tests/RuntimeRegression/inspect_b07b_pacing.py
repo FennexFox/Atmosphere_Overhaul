@@ -55,6 +55,10 @@ def inspect(root, scenario="R10", *, tracer_control=False, tracer_repeat=False):
     need(run['status']=='completed' and run['reason']=='target_reached' and run['measurementTarget']==run['measurementCompleted']==count and run['intervalTicks']==6, 'incomplete run')
     out=validate_ticks(read_rows(r/'b07b-ticks.csv'),read_rows(r/'b07b-cycles.csv'),run['armTick'],run['endTick'],count,tracer_control=tracer_control,tracer_repeat=tracer_repeat)
     need(run['startTick']==out['launchTicks'][0], 'measurement start')
+    return observations(r, out, count, scenario)
+
+
+def observations(r, out, count, scenario):
     regions={'ductRoom','A','B','corridor'}
     schemas={
         'trajectory.csv':('region',regions,('cells','meanGaugePa','minGaugePa','maxGaugePa','minTempC','maxTempC','maxWindMps')),

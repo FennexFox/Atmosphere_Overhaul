@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AtmosphereOverhaul.Gases;
 using AtmosphereOverhaul.Debugging;
+using HarmonyLib;
 using RimWorld;
 using AtmosphereOverhaul.Simulation;
 using AtmosphereOverhaul.Simulation.Global;
@@ -25,6 +26,13 @@ namespace AtmosphereOverhaul.RimWorld
         private Task patchSimulationTask;
         private Exception simulationException;
         private Exception patchSimulationException;
+        // Main-thread latch. No rollback, automatic resume, or save recovery.
+        private Exception ordinaryCycleFailure;
+#if AO_B10_BOUNDED
+        private BoundedDuctCycle boundedDuctCycle;
+#endif
+        private bool OrdinaryScheduler => (regressionOwner == null || B10OrdinaryFaultOwned) && !b03bLiveOwned
+            && !b03bLiveQuarantined && !b07bPaced && !b07bQuarantined;
         private bool coarseSimulationPending;
         private int completedSteps;
         private bool ambientInitialized;
@@ -192,17 +200,95 @@ namespace AtmosphereOverhaul.RimWorld
 
         internal float MistReadoutMinimumDensity { get { return settings.MistRenderZeroDensity; } }
 
+        // Vanilla writes its gas grid before the map components. Settle any
+        // ordinary duct transfers before either side of a transfer is saved.
+        [HarmonyPatch(typeof(Map), nameof(Map.ExposeData))]
+        private static class OrdinaryMapSave
+        {
+            private static void Prefix(Map __instance)
+            {
+                if (Scribe.mode != LoadSaveMode.Saving) return;
+                var owner = __instance.GetComponent<AtmosphereMapComponent>();
+                if (owner == null || !owner.OrdinaryScheduler) return;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (owner.checkpointWriting) return;
+#endif
+#if AO_B10_RECOVERY
+                if (owner.recovery != null) return;
+#endif
+                owner.SettleOrdinaryWorkersForSave();
+            }
+        }
+
+        private void SettleOrdinaryWorkersForSave()
+        {
+            RequireOrdinarySaveEntry();
+            try
+            {
+                RequireOrdinaryWorkersHealthy();
+                patchSimulationTask?.GetAwaiter().GetResult();
+                CompleteFinishedPatchSimulation();
+                if (simulationTask != null)
+                {
+                    simulationTask.GetAwaiter().GetResult();
+                    RequireOrdinaryWorkersHealthy();
+                    var gasTask = gasManager.B07bPendingTask;
+                    if (gasManager.HasPendingDuctGas && gasTask != null)
+                    {
+                        gasTask.GetAwaiter().GetResult();
+                        RequireOrdinaryWorkersHealthy();
+                        gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false);
+                    }
+                    CompleteFinishedSimulation();
+                    if (simulationTask != null)
+                        throw new InvalidOperationException("Cannot serialize uncollected local atmosphere state.");
+                }
+                RequireOrdinaryWorkersHealthy();
+            }
+            catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
+        }
+
         public override void ExposeData()
         {
+#if AO_B10_RECOVERY
+            if (Scribe.mode == LoadSaveMode.Saving && recovery != null && stockSave == null)
+                throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
+#endif
+            // Isolated paced runs must not use the save path to wait, collect,
+            // or serialize an in-flight/failed cycle. Ordinary guard is separate.
+#if AO_B10_INTERVAL
+            if (Scribe.mode == LoadSaveMode.Saving && regressionRun?.Gate != null)
+                throw new InvalidOperationException("Cannot save an isolated interval trial.");
+#endif
+            if (Scribe.mode == LoadSaveMode.Saving && (b07bPaced || b07bQuarantined))
+                throw new InvalidOperationException("Cannot save an armed or quarantined isolated paced regression.");
+            bool ordinarySave = Scribe.mode == LoadSaveMode.Saving && OrdinaryScheduler;
+            bool collectWorkers = Scribe.mode == LoadSaveMode.Saving && !ordinarySave;
+            if (Scribe.mode == LoadSaveMode.Saving) RequireOrdinarySaveEntry();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            // The vanilla grid precedes map components. A staged save must
+            // validate its settled snapshot before any component writes.
+            if (Scribe.mode == LoadSaveMode.Saving && checkpointWriting)
+            {
+                CheckDeliverySnapshot();
+                collectWorkers = false;
+            }
+#endif
+            if (ordinarySave)
+            {
+                RequireOrdinarySaveBoundary();
+                if (patchSimulationTask != null || simulationTask != null)
+                    throw new InvalidOperationException("Cannot serialize uncollected atmosphere workers.");
+            }
             base.ExposeData();
             if (Scribe.mode == LoadSaveMode.LoadingVars) loadedFromSave = true;
-            if (Scribe.mode == LoadSaveMode.Saving && patchSimulationTask != null && !patchSimulationTask.IsCompleted)
+            if (collectWorkers && patchSimulationTask != null && !patchSimulationTask.IsCompleted)
             {
                 try { patchSimulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Patch task ended while preparing save: " + ex); }
                 CompleteFinishedPatchSimulation();
             }
-            if (Scribe.mode == LoadSaveMode.Saving && simulationTask != null && !simulationTask.IsCompleted)
+            if (collectWorkers && simulationTask != null && !simulationTask.IsCompleted)
             {
                 try { simulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Solver task ended while preparing save: " + ex); }
@@ -241,6 +327,7 @@ namespace AtmosphereOverhaul.RimWorld
                     continuousSourcesForScribe = null;
                 }
             }
+            if (ordinarySave) RequireOrdinarySaveBoundary();
             gasManager.ExposeData();
             ExposeAirMovers();
             ExposeDucts();
@@ -269,6 +356,12 @@ namespace AtmosphereOverhaul.RimWorld
 
             AtmosphereScribeUtility.LookFieldInt16(ref savedCompressibleBytes,
                 engine != null ? engine.StoredPressurePa : null, "engineCompressiblePressure", -303975f, 303975f);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            ExposeDeliveryCheckpoint();
+#if AO_B10_RECOVERY
+            if (Scribe.mode == LoadSaveMode.Saving) stockSave?.Write(this);
+#endif
+#endif
         }
 
         public override void FinalizeInit()
@@ -278,12 +371,38 @@ namespace AtmosphereOverhaul.RimWorld
                 RefreshRuntimeSettings();
                 EnsureEngine();
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                if (recoveryLoadPending)
+                    ventHistory = RecoveryVentHistory.Unwrap(ref intervalSaved, engine.Size, CurrentGameTick);
+#endif
+                bool checkpointFields=BindSavedAirFields();
+#endif
                 RestoreEngineSnapshot();
                 InitializeAmbientFieldsIfNeeded();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                float[] restoredTemperature=checkpointFields ? (float[])engine.Temperature.Read.Clone() : null;
+#endif
+#if AO_B10_RECOVERY
+                try
+                {
+                    if (recoveryLoadPending) PrepareSavedVents();
+                    RefreshCachedMapDataUnsafe();
+                }
+                finally { maskBuilder.ServedVents = null; }
+                if (recoveryLoadPending) RestoreSavedVents();
+#else
                 RefreshCachedMapDataUnsafe();
+#endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (checkpointFields) CheckSavedAirFields(restoredTemperature);
+#endif
                 temporalPatchManager.RestoreAfterMapReady(engine, settings);
                 engine.PublishSnapshot();
                 SetOverlayDrawersDirty();
+#if AO_B10_RECOVERY
+                if (recoveryLoadPending && checkpointFields) ScheduleRecoveryLoad();
+#endif
             }
         }
 
@@ -300,8 +419,392 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // Read exception fields only after observing task completion. A live
+        // task is neither failed nor safe to replace. The owner retains its
+        // handle on rejection; no cleanup or drain is attempted here.
+        private void RequireOrdinaryWorkersHealthy()
+        {
+            if (ordinaryCycleFailure != null)
+                throw new InvalidOperationException("Atmosphere cycle quarantined.", ordinaryCycleFailure);
+            if (simulationTask != null && simulationTask.IsCompleted)
+                AffineCycleFence.RequireSettledSuccess(simulationTask, simulationException);
+            if (patchSimulationTask != null && patchSimulationTask.IsCompleted)
+                AffineCycleFence.RequireSettledSuccess(patchSimulationTask, patchSimulationException);
+            var gas = gasManager.B07bPendingTask;
+            if (gas != null && gas.IsCompleted) AffineCycleFence.RequireSettledSuccess(gas, null);
+        }
+
+        private void LatchOrdinaryCycleFailure(Exception failure)
+        {
+            if (ordinaryCycleFailure == null)
+            {
+                ordinaryCycleFailure = failure;
+                Log.Error("[AtmosphereOverhaul] Atmosphere cycle quarantined; state may be partial. Reload a known-good save; do not retry this cycle. " + failure);
+            }
+            Find.TickManager?.Pause();
+        }
+
+        private void RequireOrdinarySaveEntry()
+        {
+#if AO_B10_BOUNDED
+            if (boundedLaunchActive)
+                throw new InvalidOperationException("Cannot serialize an atmosphere launch during source preparation.");
+#endif
+            if (ordinaryCycleFailure != null)
+                throw new InvalidOperationException("Cannot serialize quarantined atmosphere state.", ordinaryCycleFailure);
+        }
+
+        private void RequireOrdinarySaveBoundary()
+        {
+            try { RequireOrdinaryWorkersHealthy(); }
+            catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
+        }
+
+        // A read-only candidate preflight. Use actual spawned map components,
+        // not fixture IDs, pressure seeds, environment or diagnostic flags.
+        // A positive result is not yet a production execution grant.
+        // The issuer owns opt-in. Selection receives only the requested capabilities.
+        private readonly struct AffineRequest
+        {
+            internal readonly bool Direct, Sky, Fan, Jet, Powered;
+            internal readonly int? Ramp, CloseGrilleId;
+            internal readonly int IsolatedSeedPa;
+            internal readonly GuardedPortBlock.SeedPolicy Seed;
+            internal readonly LocalAtmosphereEngine.AffineBackend Backend;
+            internal readonly double Scratch, Record;
+
+            internal AffineRequest(bool direct,bool sky,bool fan,bool jet,bool powered,int? ramp,
+                GuardedPortBlock.SeedPolicy seed,double scratch,double record,
+                LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null, int isolatedSeedPa=0)
+            {
+                Direct=direct; Sky=sky; Fan=fan; Jet=jet; Powered=powered; Ramp=ramp;
+                Seed=seed; Scratch=scratch; Record=record; Backend=backend; CloseGrilleId=closeGrilleId; IsolatedSeedPa=isolatedSeedPa;
+            }
+
+#if AO_B10_BOUNDED
+            internal static AffineRequest Bounded(bool fan,bool powered,int? closeGrilleId=null) =>
+                new AffineRequest(true,false,fan,false,powered,null,GuardedPortBlock.SeedPolicy.WorkingOnly,
+                    fan?40d:20d,fan?4d:6d,LocalAtmosphereEngine.AffineBackend.BoundedInterior,closeGrilleId);
+#endif
+        }
+
+        private bool TrySelectAffineLaunch(AffineRequest request,ref LocalAtmosphereEngine.AffineDispatch affineDispatch,
+            out bool inactiveSelection,out DuctNetwork inactiveGraph,out AffineCycleAdmission.TopologyDecision decision,
+            out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null,
+            AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off)
+        {
+            inactiveGraph=null;
+            if (request.Direct && (affineDispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null))
+                throw new InvalidOperationException("Independent selection conflicts with an affine protocol or coupled diagnostic session.");
+            stage="registry";
+            decision=AssessAffineTopology(true,false,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId,
+                mapOwner==AffineCycleAdmission.MapKind.StagedFan);
+            // A fan request can never degrade to passive or inactive selection.
+            // Until surviving identity transfer is certified, do not rebuild a live fan.
+            if (request.Fan && request.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior &&
+                (decision.Reason!=AffineCycleAdmission.TopologyReason.FanCandidate ||
+                    (ductTopologyDirty && ductNetwork!=null && ductNetwork.Fans.Length>0)))
+                decision=new AffineCycleAdmission.TopologyDecision(true,true,
+                    AffineCycleAdmission.Eligibility.UnsupportedTopology,AffineCycleAdmission.TopologyReason.UnsupportedPoweredLayout);
+            if((mapOwner==AffineCycleAdmission.MapKind.OpenFan || mapOwner==AffineCycleAdmission.MapKind.StagedFan ||
+                mapOwner==AffineCycleAdmission.MapKind.EndpointFan) &&
+                !AffineCycleAdmission.MapFanCommand(mapOwner,decision.Powered))
+                throw new InvalidOperationException("Live fan command outside the opted-in map domain.");
+            observe?.Invoke(stage,decision);
+            inactiveSelection=request.Direct && decision.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
+                && decision.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;
+            if (!inactiveSelection && decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
+            if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(decision,
+                (int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,request.Scratch,request.Record,
+                !request.Direct,request.Seed,request.Backend,mapOwner,request.IsolatedSeedPa);
+
+            // Rebuild/cache transfer precedes source consumption. Reject an unsettled graph.
+            if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
+            stage="graph";
+            decision=AssessAffineTopology(true,true,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId,
+                mapOwner==AffineCycleAdmission.MapKind.StagedFan);
+            observe?.Invoke(stage,decision);
+            if (inactiveSelection)
+            {
+                if (decision.SelectedRoute!=AffineCycleAdmission.Route.ExistingSelection
+                    || decision.Reason!=AffineCycleAdmission.TopologyReason.NoCoupling)
+                {
+                    decision=new AffineCycleAdmission.TopologyDecision(true,true,
+                        AffineCycleAdmission.Eligibility.Unknown,AffineCycleAdmission.TopologyReason.UnknownTopology);
+                    return false;
+                }
+                inactiveGraph=ductNetwork;
+                return true;
+            }
+            if (decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
+            if (request.Fan && decision.Reason!=AffineCycleAdmission.TopologyReason.FanCandidate ||
+                !affineDispatch.Powered.Matches(decision.Powered) ||
+                (request.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior && request.Fan &&
+                 !request.Powered && (ductNetwork==null || ductFanComps.Length!=1 || ductFanComps[0]==null ||
+                     ductFanComps[0].EffectiveSpeed!=0f || ductNetwork.HasFanMomentum)))
+            {
+                decision=new AffineCycleAdmission.TopologyDecision(true,true,
+                    AffineCycleAdmission.Eligibility.UnsupportedTopology,AffineCycleAdmission.TopologyReason.UnsupportedPoweredLayout);
+                return false;
+            }
+            affineDispatch=engine.BindIndependentPassiveGraph(affineDispatch,decision,ductNetwork);
+            return true;
+        }
+
+        private AffineCycleAdmission.TopologyDecision AssessAffineTopology(bool optedIn,bool graphBuilt,
+            bool allowSky,bool allowFan,bool allowJet,bool powered,int? rampCycle,int? closeGrilleId=null,bool stagedFan=false)
+        {
+            if (!optedIn)
+                return AffineCycleAdmission.AssessTopology(false,false,false,0,0,0,0,0,0,0,false,false,false);
+            int nodes=0, grilles=0, nonFloor=0, fans=0, skies=0;
+            bool allClosed=true;
+            int openCommands=0, openMask=0, fanId=0;
+#if AO_B10_RECOVERY
+            var sealedSample = LaunchSample;
+#endif
+            int[] grilleIds=powered ? new int[4] : null;
+            float effectiveSpeed=0f;
+            bool poweredLayout=true;
+            bool known=settings!=null && engine!=null && !float.IsNaN(settings.CompressiblePressure)
+                && !float.IsInfinity(settings.CompressiblePressure);
+            if (graphBuilt)
+            {
+                // The actual graph replaces the registry count. A dirty graph
+                // that could not be rebuilt is not a trusted candidate.
+                var net=ductNetwork;
+                known &= !ductTopologyDirty;
+                if (net!=null)
+                {
+                    nodes=net.NodeCount; grilles=net.Grilles.Length;
+                    fans=net.Fans.Length; skies=net.Skies.Length;
+                    if(allowFan) for(int f=0;f<fans;f++)
+                        if(net.FanChain[f]<0 || net.FanChain[f]>=net.ChainCount
+                            || (net.FanSign[f]!=1 && net.FanSign[f]!=-1))known=false;
+                    if(powered)
+                    {
+                        // Use the same command source as PrepareDuctLaunch. The network
+                        // speed and openings still describe the previous launch.
+                        var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
+                        poweredLayout=fans==1 && net.ComponentCount==1 && fan!=null &&
+                            fan.parent.Spawned && fan.parent.Map==map && fan.parent.thingIDNumber==net.Fans[0].Id;
+                        if(poweredLayout && (stagedFan || closeGrilleId.HasValue))
+                        {
+                            var at=fan.parent.Position;
+                            var dir=fan.parent.Rotation.FacingCell;
+                            var spec=net.Fans[0];
+                            poweredLayout=!fan.UsesHiddenGrid && at.z*net.Width+at.x==spec.Cell &&
+                                dir.x==spec.DirX && dir.z==spec.DirZ;
+                        }
+                        if(poweredLayout)
+                        {
+                            fanId=fan.parent.thingIDNumber;
+#if AO_B10_RECOVERY
+                            effectiveSpeed=sealedSample?.SpeedFor(fanId) ?? fan.EffectiveSpeed;
+#else
+                            effectiveSpeed=fan.EffectiveSpeed;
+#endif
+                        }
+                    }
+                    // A cowl must map to an actual floor grille in the graph.
+                    // Opening and active response are checked after Prepare.
+                    if(allowSky) for(int k=0;k<skies;k++)
+                    {
+                        int g=net.SkyGrille[k];
+                        if(g<0 || g>=grilles || net.SkyKey[k]<0 || !net.Grilles[g].Floor
+                            || net.Grilles[g].Port!=net.Skies[k].Duct || net.Grilles[g].Duct!=net.Skies[k].Duct
+                            || net.SkyKey[k]>=net.KeyCount || net.KeyComponent[net.SkyKey[k]]!=net.GrilleComponent[g])known=false;
+                        for(int j=0;j<k;j++)if(net.SkyGrille[j]==g)known=false;
+                    }
+                    known &= ductGrilleComps.Length==grilles;
+                    for (int g=0;g<grilles;g++)
+                    {
+                        // Same ordered component array used by PrepareDuctLaunch.
+                        var comp=g<ductGrilleComps.Length?ductGrilleComps[g]:null;
+                        if(comp==null || !comp.parent.Spawned || comp.parent.Map!=map
+                            || comp.parent.thingIDNumber!=net.Grilles[g].Id) known=false;
+                        else
+                        {
+#if AO_B10_RECOVERY
+                            float opening=sealedSample?.Layout.OpeningFor(comp.parent.thingIDNumber) ?? comp.EffectiveOpening;
+#else
+                            float opening=comp.EffectiveOpening;
+#endif
+                            if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
+                            allClosed &= opening==0f;
+                            if(powered && g<4)
+                            {
+                                if(stagedFan || closeGrilleId.HasValue)
+                                {
+                                    var port=comp.parent.Position;
+                                    var duct=comp.DuctCell;
+                                    poweredLayout &= comp.Props.floor && !comp.UsesHiddenGrid &&
+                                        port.z*net.Width+port.x==net.Grilles[g].Port &&
+                                        duct.z*net.Width+duct.x==net.Grilles[g].Duct;
+                                }
+                                grilleIds[g]=comp.parent.thingIDNumber;
+                                if(opening==1f) { openCommands++; openMask|=1<<g; }
+                                else if(opening!=0f) poweredLayout=false;
+                            }
+                        }
+                        if(powered && grilles==4)
+                        {
+                            int cell=net.Grilles[g].Port;
+                            poweredLayout &= net.GrilleKey[g]>=0 && net.GrilleComponent[g]==0 &&
+                                AffineCycleAdmission.PoweredPortInBounds(cell,map.Size.x,map.Size.z);
+                            for(int j=0;j<g && poweredLayout;j++)
+                                poweredLayout=GuardedPortBlock.SeparatedPorts(cell,net.Grilles[j].Port,map.Size.x);
+                        }
+                        if (!net.Grilles[g].Floor) nonFloor++;
+                        if (net.GrilleComponent[g]<0) known=false;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var node in ductNodes)
+                    if (node.parent.Spawned && node.parent.Map==map) nodes++;
+                foreach (var grille in ductGrilles)
+                {
+                    if (!grille.parent.Spawned || grille.parent.Map!=map) continue;
+                    grilles++;
+#if AO_B10_RECOVERY
+                    float opening=sealedSample?.Layout.OpeningFor(grille.parent.thingIDNumber) ?? grille.EffectiveOpening;
+#else
+                    float opening=grille.EffectiveOpening;
+#endif
+                    if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
+                    allClosed &= opening==0f;
+                    if(powered && grilles<=4)
+                    {
+                        grilleIds[grilles-1]=grille.parent.thingIDNumber;
+                        if(opening==1f) { openCommands++; openMask|=1<<(grilles-1); }
+                        else if(opening!=0f) poweredLayout=false;
+                    }
+                    if (!grille.parent.Position.InBounds(map) || !grille.DuctCell.InBounds(map)) known=false;
+                    if (!grille.Props.floor) nonFloor++;
+                }
+                foreach (var fan in ductFans)
+                    if (fan.parent.Spawned && fan.parent.Map==map)
+                    {
+                        fans++;
+                        if(powered)
+                        {
+                            fanId=fan.parent.thingIDNumber;
+#if AO_B10_RECOVERY
+                            effectiveSpeed=sealedSample?.SpeedFor(fanId) ?? fan.EffectiveSpeed;
+#else
+                            effectiveSpeed=fan.EffectiveSpeed;
+#endif
+                        }
+                    }
+                foreach (var cowl in ductCowls)
+                    if (cowl.parent.Spawned && cowl.parent.Map==map) skies++;
+            }
+            bool temporal=temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling;
+            // Conservatively exclude any registered/pending/prepared air mover
+            // until its actual nozzle/source classification can be certified.
+            bool movers=airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0;
+            // Only the explicitly requested single-owner conditioned-exhaust candidate.
+            // Actual prepared pump footprint/return path are checked on the worker.
+            if(allowJet)
+            {
+                Thing owner=null;
+                foreach(var mover in airMovers)
+                {
+                    if(mover.Owner==null || !mover.Owner.Spawned || mover.Owner.Map!=map
+                        || !mover.Settings.ConditionExhaust || (owner!=null && owner!=mover.Owner))known=false;
+                    owner=mover.Owner;
+                }
+                foreach(var command in pendingAirMovers)if(!command.Settings.ConditionExhaust)known=false;
+                foreach(var command in preparedAirMovers)if(!command.Settings.ConditionExhaust)known=false;
+                if(owner==null)known=false;
+            }
+            var decision=AffineCycleAdmission.AssessTopology(true,known,settings!=null && settings.CompressiblePressure>0f,
+                map.Size.x,map.Size.z,nodes,grilles,nonFloor,fans,skies,movers,temporal,
+                engine!=null && engine.ProductionAffineScheduleEligible(settings),allowSky,allowFan,allowJet,allClosed);
+            // Obstacle state and actual affine rows are verified again after preparation.
+            var layout=powered && openMask!=0
+                ? new AffineCycleAdmission.PoweredLayout(fanId,grilleIds,openMask) : default;
+            if(stagedFan)
+                return AffineCycleAdmission.RestrictStagedFan(decision,grilles,openCommands,effectiveSpeed,
+                    powered && poweredLayout && !rampCycle.HasValue && !closeGrilleId.HasValue,layout);
+            if(closeGrilleId.HasValue)
+                return AffineCycleAdmission.RestrictEndpointFan(decision,grilles,openCommands,effectiveSpeed,
+                    powered && poweredLayout && !rampCycle.HasValue,layout,closeGrilleId.Value);
+            return powered ? AffineCycleAdmission.RestrictPowered(decision,grilles,openCommands,
+                effectiveSpeed,poweredLayout,rampCycle,layout) : decision;
+        }
+
+        // Evidence only for the authenticated independent candidate witness.
+        // The decision and immutable route are separately checked at launch.
+        private AffineRequest IndependentWitnessRequest()
+        {
+#if AO_B10_BOUNDED
+            if(b10InteriorMic && b10R01SeedPa!=0)
+            {
+                if(!BoundedR01Replay) throw new InvalidOperationException("Unpinned R01 seed request.");
+                bool high=b10R01SeedPa==4000;
+                return new AffineRequest(true,false,false,false,false,null,
+                    high ? GuardedPortBlock.SeedPolicy.HighInitialCoarse : GuardedPortBlock.SeedPolicy.InitialCoarse,
+                    high ? 40d : 20d,high ? 40d : b10R01SeedPa==1600 ? 20d : 6d,
+                    LocalAtmosphereEngine.AffineBackend.BoundedInterior,isolatedSeedPa:b10R01SeedPa);
+            }
+            if(b10InteriorMic)return AffineRequest.Bounded(b10FanCandidate,b10PoweredFan,b10CoastOwner);
+#endif
+            return new AffineRequest(b10DirectAffine,b10SkyCandidate,b10FanCandidate,b10JetCandidate,b10PoweredFan,
+                b10FanRamp ? regressionRun.Window.MeasuredCompleted+1 : (int?)null,
+                b10R01SeedPa==4000?GuardedPortBlock.SeedPolicy.HighInitialCoarse:
+                    b10R01SeedPa!=0?GuardedPortBlock.SeedPolicy.InitialCoarse:GuardedPortBlock.SeedPolicy.WorkingOnly,
+                b10FanCandidate || b10R01SeedPa==4000?40d:AffineRegressionSolvePolicy.EntryScratchQ,
+                b10FanCandidate?4d:b10R01SeedPa==4000?40d:b10R01SeedPa==1600?20d:AffineRegressionSolvePolicy.HistoricalRecordQ);
+        }
+
+        private void ObserveProductionAffineCandidate(string stage,AffineCycleAdmission.TopologyDecision decision)
+        {
+            if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (regressionRun.Service != null)
+            {
+                regressionRun.Service.Admitted(stage,decision);
+                return;
+            }
+#endif
+            System.IO.File.AppendAllText(System.IO.Path.Combine(regressionRun.Directory,"b10-production-topology.csv"),
+                Find.TickManager.TicksGame.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "," + stage + "," + decision.SelectedRoute + "," + decision.Reason + "\n");
+        }
+
+        // An unsupported candidate is a selection result, not an exception
+        // from a partially executed cycle. The isolated witness stops here;
+        // gameplay policy is not enabled by this development-only entry.
+        private bool RejectIndependentPreflight(AffineCycleAdmission.TopologyDecision decision,string stage)
+        {
+            if (decision.SelectedRoute == AffineCycleAdmission.Route.AffineCandidate) return false;
+            // Do not finalize an isolated run while an independent worker is live.
+            if (!B07bWorkersSettled) { coarseSimulationPending=true; return true; }
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(regressionRun.Directory,"b10-preflight-rejected.txt"),new[] {
+                "schema=ao.b10.preflight-rejected.v1", "stage="+stage,
+                "route="+decision.SelectedRoute, "reason="+decision.Reason,
+                "failure="+(ordinaryCycleFailure!=null), "completedSteps="+completedSteps,
+                "observedSteps="+regressionRun.ObservedSteps, "collections="+b10OrdinaryNominalCollections,
+                "launchTick="+lastSimulationLaunchTick, "lastSyncTick="+lastSynchronizedSimulationTick,
+                "localConsumed="+(simulationTask==null), "patchConsumed="+(patchSimulationTask==null),
+                "pendingGas="+gasManager.HasPendingDuctGas, "settled="+B07bWorkersSettled
+            });
+            FinishRegression(false,"affine_preflight_rejected",true);
+            return true;
+        }
+
         public override void MapComponentTick()
         {
+#if AO_B10_BOUNDED
+            if (boundedLaunchActive) return;
+#endif
+#if AO_B10_RECOVERY
+            if (recoveryLoadPending && ordinaryCycleFailure == null)
+                LatchOrdinaryCycleFailure(new InvalidOperationException("Unfinished recovery load before tick."));
+#endif
+            if (ordinaryCycleFailure != null) { Find.TickManager?.Pause(); return; }
             if (b03bLiveQuarantined || b07bQuarantined) { Find.TickManager?.Pause(); return; }
             if (b03bLiveOwned && simulationTask != null)
             {
@@ -312,11 +815,38 @@ namespace AtmosphereOverhaul.RimWorld
             EnsureEngine();
             // Either gas drain can throw after a partial storage mutation:
             // CompleteScheduledBatchIfReady and CompleteFinishedSimulation.
-            // Only the paced harness quarantines on collection failure; normal
-            // gameplay keeps its existing exception and collection behavior.
+            // Isolated abort protocols keep their existing ownership and evidence.
+            // Ordinary failures latch without retrying partially applied work.
             if (b07bPaced)
             {
-                if (!PacedRegressionBoundary.TryCollect(CollectFinishedTasks, B07bCollectionFailed)) return;
+                bool ready = false;
+                if (!PacedRegressionBoundary.TryCollect(() => ready = b07bCycleFence.Collect(
+                    simulationTask, patchSimulationTask, gasManager.B07bPendingTask, simulationException,
+                    completedSteps, CollectFinishedTasks,
+                    () => simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null,
+                    () => completedSteps, () => regressionLastCycleSucceeded), B07bCollectionFailed) || !ready) return;
+            }
+            else if (OrdinaryScheduler)
+            {
+                try
+                {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    // The terminal checkpoint owns the next-tick collection,
+                    // even if its worker already completed between ticks.
+                    if (!ReservePartialCollection())
+#endif
+                    CollectFinishedTasks();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                    if (pendingResumeIdentity != null && FinishPendingResume()) return;
+#endif
+                    if (resumeIdentity != null && completedSteps > (resumeSeries?.Count ?? 0) && EndCheckpointResume()) return;
+#endif
+                    // An authenticated failure probe must stop on the first cycle.
+                    if (B10OrdinaryFaultOwned && b10OrdinaryFault != "None" && completedSteps != regressionRun.ObservedSteps)
+                        throw new InvalidOperationException("B10 ordinary fault not reached before completion");
+                }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
             }
             else CollectFinishedTasks();
             if (regressionOwner != null && RegressionAfterSynchronization()) return;
@@ -324,10 +854,11 @@ namespace AtmosphereOverhaul.RimWorld
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
             bool simulationTick = map.IsHashIntervalTick(simulationIntervalTicks);
-            if (simulationTick && patchSimulationTask != null && !patchSimulationTask.IsCompleted)
+            if (simulationTick && (patchSimulationTask != null || (simulationTask != null && simulationTask.IsCompleted)))
                 coarseSimulationPending = true;
             TickAcousticLayer(currentTick);
-            TickTemporalPatch(currentTick, simulationTick);
+            try { TickTemporalPatch(currentTick, simulationTick); }
+            catch (Exception ex) when (OrdinaryScheduler) { LatchOrdinaryCycleFailure(ex); return; }
             if (map.IsHashIntervalTick(250)) RefreshWallLeak();
 
             if (map.IsHashIntervalTick(settings.MistPawnEffectIntervalTicks))
@@ -341,67 +872,313 @@ namespace AtmosphereOverhaul.RimWorld
             windPassables.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             windRoofs.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
             windTransport.Tick(map, engine, temporalPatchManager, windField, settings, currentTick);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (regressionRun?.ObserveStructures == true) ObservePlayDamage();
+#endif
             TickLocalForcings();
+#if AO_B10_RECOVERY
+            if (recovery != null)
+            {
+                try
+                {
+                    // Speed controls how often the game advances. The same
+                    // six-tick intervals remain owed across a speed change.
+                    if (ductTopologyDirty || explosionSimulationRequested ||
+                        simulationIntervalTicks != PartialInterval)
+                        throw new InvalidOperationException(
+                            $"Recovery at {currentTick}: mask={masksDirty}, graph={ductTopologyDirty}, explosion={explosionSimulationRequested}, " +
+                            $"interval={simulationIntervalTicks}, speed={Find.TickManager.CurTimeSpeed}, observed={recovery.Observed}, " +
+                            $"active={recovery.Active}, count={recovery.Inputs.Count}, firstDirty={recoveryDirtyTick}.");
+                    if (!recovery.Active && (masksDirty || recoveryConnectionDirty))
+                    {
+                        if (gasManager.B07bPendingTask != null)
+                        {
+                            if (simulationTick) ObserveRecovery(currentTick);
+                            return;
+                        }
+                        ReconcileRecoveryEdits();
+                    }
+                    if (simulationTick)
+                    {
+                        if (regressionRun?.Service != null) IssueRecoveryFixtureDevices(currentTick);
+                        else if (pendingResumeIdentity != null) IssueResumedDevices(currentTick);
+                        if (recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
+                    }
+                    if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
+                    if (pendingCapture && PausePendingCheckpoint(currentTick)) return;
+                }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+            }
+#endif
 
             // A task may finish after the synchronization at the top of this
-            // tick. During a regression window it must be consumed (and its
-            // completion counted) before another launch can replace its handle.
-            // Keep the normal scheduler unchanged outside the test harness.
-            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested) && !SimulationRunning
-                && (regressionOwner == null || (simulationTask == null && patchSimulationTask == null)))
+            // tick. Every scheduler must consume it before replacing its handle.
+            if ((simulationTick || coarseSimulationPending || explosionSimulationRequested)
+                && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
-                RefreshRuntimeSettings();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                ServiceClock sampleClock = ActiveServiceClock;
+                long seriesStart = sampleClock == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+                RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);
+#if AO_B10_BOUNDED
+                if (regressionOwner==this && regressionRun?.MapDoor==true)
+                {
+                    try { ApplyMapDoorCommand(regressionRun,currentTick); }
+                    catch (Exception failure) { LatchOrdinaryCycleFailure(failure); return; }
+                }
+#endif
                 if (masksDirty)
                 {
-                    RebuildObstacleMask();
+#if AO_B10_RECOVERY
+                    if (recovery != null)
+                    {
+                        try
+                        {
+                            lock (engineLock) RefreshRecoveryMap(false);
+                            SetOverlayDrawersDirty();
+                        }
+                        catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+                    }
+                    else
+#endif
+                        RebuildObstacleMask();
                 }
-                if (regressionOwner != null && !RegressionBeforeLaunch()) return;
-                PrepareTemperatureSources();
-                if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
+#if AO_B10_RECOVERY
+                if (simulationTick && requestedRecovery.HasValue) ConsumeMapRecoveryRequest();
+                if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
                 {
-                    FinishRegression(false, "temporal_global_fallback", true);
+                    try
+                    {
+                        if (gasManager.B07bPendingTask != null)
+                        {
+                            if (simulationTick && recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
+                            coarseSimulationPending = true;
+                            return;
+                        }
+                        lock (engineLock) ServeRecoveryVents();
+                    }
+                    catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+                }
+#endif
+                if (regressionOwner != null && !RegressionBeforeLaunch()) return;
+                try
+                {
+#if AO_B10_INTERIOR
+                    var micTrace = regressionRun?.LegacyTrace;
+                    if (micTrace?.InteriorMic == true)
+                        micTrace.MicLaunch = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+                    if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
+#if AO_B10_RECOVERY
+                    if (recovery != null) StageRecoveryDevices(currentTick, simulationTick);
+#endif
+                    var affineDispatch = engine.CaptureAffineDispatch();
+                    bool inactiveSelection=false;
+                    DuctNetwork inactiveGraph=null;
+#if AO_B10_BOUNDED
+                    if (boundedMapGraph!=null)
+                    {
+                        if (!SelectBoundedMap(ref affineDispatch,out inactiveSelection,out inactiveGraph,
+                            out var admission,out string sourceStage,ObserveProductionAffineCandidate))
+                        {
+                            if (B10OrdinaryFaultOwned && RejectIndependentPreflight(admission,sourceStage)) return;
+                            throw new InvalidOperationException("Unsupported bounded map at "+sourceStage+": "+admission.Reason);
+                        }
+                    }
+                    else
+#endif
+                    if (B10OrdinaryFaultOwned && b10IndependentPassiveWitness)
+                    {
+                        if(!TrySelectAffineLaunch(IndependentWitnessRequest(),ref affineDispatch,
+                            out inactiveSelection,out inactiveGraph,out var decision,out string stage,ObserveProductionAffineCandidate))
+                        {
+                            RejectIndependentPreflight(decision,stage);
+                            return;
+                        }
+                    }
+#if AO_B10_BOUNDED
+                    if (boundedDuctCycle!=null)
+                        throw new InvalidOperationException("Uncollected bounded transport at launch.");
+                    bool boundedWorker=affineDispatch?.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior;
+                    var ownerAtEntry=boundedMapKind;
+                    boundedLaunchActive=boundedWorker || boundedMapGraph!=null;
+                    if (boundedLaunchActive)
+                    {
+                        if (boundedWorker ? !affineDispatch.IndependentPassive || affineDispatch.MapOwner!=ownerAtEntry
+                            : !inactiveSelection)
+                            throw new InvalidOperationException("Missing bounded dispatch owner.");
+                        if (scaledInterval!=simulationIntervalTicks || scaledTick!=currentTick)
+                            throw new InvalidOperationException("Bounded runtime scaling disagrees with the scheduled interval or tick.");
+                        RequireBoundedLaunchOwner(ownerAtEntry,simulationIntervalTicks,currentTick);
+                    }
+#endif
+                    // Subscribers can change the graph or commands. Validate again before draining inputs.
+                    RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
+#if AO_B10_BOUNDED
+                    if (boundedLaunchActive) RequireBoundedLaunchOwner(ownerAtEntry,simulationIntervalTicks,currentTick);
+#endif
+                    if (affineDispatch?.IndependentPassive==true)
+                    {
+                        engine.ValidateAffineDispatch(affineDispatch);
+                        if (!MatchesIndependentGraph(affineDispatch))
+                            throw new InvalidOperationException("Independent commands changed before source consumption.");
+#if AO_B10_BOUNDED
+                        if (boundedWorker)
+                        {
+                            if (ownerAtEntry!=AffineCycleAdmission.MapKind.Off)
+                            {
+                                if (masksDirty) throw new InvalidOperationException("Bounded masks changed before source consumption.");
+                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings);
+                            }
+                            boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
+                        }
+#endif
+                    }
+                    if (inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
+                        || AssessAffineTopology(true,true,false,false,false,false,null).Reason!=AffineCycleAdmission.TopologyReason.NoCoupling))
+                        throw new InvalidOperationException("Inactive selection changed before source consumption.");
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    if (resumeSeries != null)
+                    {
+                        RequireSeriesCommand();
+                        B07bNeed(boundedDuctCycle!=null && affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.OpenFan &&
+                            !affineDispatch.ObserveRegression && affineDispatch.Powered.Target==SeriesTarget &&
+                            completedSteps==resumeSeries.Count, "resume series before sources");
+                    }
+                    if (regressionRun?.Service != null) CheckPoweredService(affineDispatch);
+                    sampleClock?.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
+#endif
+#if AO_B10_RECOVERY
+                    if (recovery != null)
+                    {
+                        if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
+                        BeginRecovery(currentTick);
+                    }
+#endif
+                    PrepareTemperatureSources();
+                    if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
+                    {
+                        FinishRegression(false, "temporal_global_fallback", true);
+                        return;
+                    }
+                    explosionSimulationRequested = false;
+                    coarseSimulationPending = false;
+                    lastSimulationLaunchTick = currentTick;
+                    StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
+                    if (b07bPaced) b07bCycleFence.Launched(simulationTask);
+                    if (b03bLiveOwned && B03bTransportRequested) return;
+                }
+                catch (Exception ex) when (b07bPaced)
+                {
+                    B07bLaunchFailed(ex);
                     return;
                 }
-                explosionSimulationRequested = false;
-                coarseSimulationPending = false;
-                lastSimulationLaunchTick = currentTick;
-                StartSimulationTask();
-                if (b03bLiveOwned && B03bTransportRequested) return;
+                catch (Exception ex) when (OrdinaryScheduler)
+                {
+                    LatchOrdinaryCycleFailure(ex);
+                    return;
+                }
+#if AO_B10_BOUNDED
+                finally { boundedLaunchActive=false; }
+#endif
             }
 
+#if AO_B10_RECOVERY
+            if (recovery != null && lastSimulationLaunchTick == currentTick) simulationTick = true;
+#endif
             if (!simulationTick && currentTick >= gasManager.NextDispatchTick)
             {
-                gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
-
-                if (UseLockFreePath)
+                try
                 {
-                    gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
-                }
-                else
-                {
-                    lock (engineLock)
+                    gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
+                    if (UseLockFreePath)
                     {
                         gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
                     }
+                    else
+                    {
+                        lock (engineLock)
+                        {
+                            gasManager.TickGasScheduler(engine, settings, simulationIntervalTicks, currentTick, simulationTick);
+                        }
+                    }
                 }
+                catch (Exception ex) when (OrdinaryScheduler) { LatchOrdinaryCycleFailure(ex); return; }
             }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (partialCapture) TryBeginPartialPause(currentTick);
+#endif
         }
 
         private void CollectFinishedTasks()
         {
-            gasManager.CompleteScheduledBatchIfReady();
+#if AO_B10_GMRES
+            // Includes all task collection and drain work. This is not a blocking wait timer.
+            var cost = regressionRun?.LegacyTrace;
+            bool measure = cost?.MeasureVentCost == true;
+            long started = measure ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+#endif
+            if (OrdinaryScheduler) RequireOrdinaryWorkersHealthy();
+            // Ordinary duct queues belong to successful local collection, not
+            // independent scheduled-gas/air-mover collection (even if local is busy).
+            gasManager.CompleteScheduledBatchIfReady(OrdinaryScheduler, allowDuctDrain: !OrdinaryScheduler);
             gasManager.TickWorkers(engine);
             CompleteFinishedPatchSimulation();
             CompleteFinishedSimulation();
+#if AO_B10_GMRES
+            if (measure)
+            {
+                long span = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                cost.CollectCalls++;
+                cost.CollectTotalTicks += span;
+                cost.CollectPeakTicks = Math.Max(cost.CollectPeakTicks, span);
+            }
+#endif
         }
 
         public override void MapComponentUpdate()
         {
+            if (ordinaryCycleFailure != null)
+            {
+                Find.TickManager?.Pause();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                if ((pendingCapture || pendingResumeIdentity != null) && !resumeReportedFailure)
+                {
+                    resumeReportedFailure = true;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "bootstrap-error.txt"),
+                        ordinaryCycleFailure.ToString());
+                }
+#endif
+                if (resumeIdentity != null && !resumeReportedFailure && B07bWorkersSettled)
+                {
+                    resumeReportedFailure = true;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "bootstrap-error.txt"),
+                        ordinaryCycleFailure.ToString());
+                    if (resumeSeries != null && resumeSeries.Count > 0)
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "result",
+                            "b10-resume-incomplete.csv"), resumeSeries.Rows.ToString());
+                }
+#endif
+                B10FinishOrdinaryFaultIfSettled();
+                return;
+            }
             if (b07bQuarantined)
             {
                 B07bFinishQuarantineIfSettled();
                 return;
             }
+#if AO_B10_INTERVAL
+#if AO_B10_BOUNDED
+            if (partialPauseOwner == this) { ServicePartialPause(); return; }
+            if (pausedCollector == this) { ServiceCollectorProbe(); return; }
+#endif
+            if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
+#endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (checkpointPending) { SaveDeliveryCheckpoint(); return; }
+#endif
             TryAutoRegression();
         }
 
@@ -413,6 +1190,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapRemoved()
         {
+#if AO_B10_INTERVAL && AO_B10_BOUNDED
+            if (pausedCollector == this) pausedCollector = null;
+            if (partialPauseOwner == this) partialPauseOwner = null;
+#endif
             if (regressionOwner == this) FinishRegression(false, "map_removed", false);
             GasRenderBudgetManager.ClearMap(map);
 
@@ -439,10 +1220,18 @@ namespace AtmosphereOverhaul.RimWorld
             // Finish only after the existing bounded waits. If still live, the
             // isolated process remains quarantined; never force a join/export.
             B07bFinishQuarantineIfSettled();
+            B10FinishOrdinaryFaultIfSettled();
         }
 
         public void RebuildObstacleMask()
         {
+#if AO_B10_RECOVERY
+            if (recovery != null)
+            {
+                MarkCachedMapDataDirty();
+                return;
+            }
+#endif
             lock (engineLock)
             {
                 EnsureEngine();
@@ -461,6 +1250,12 @@ namespace AtmosphereOverhaul.RimWorld
         public void MarkCachedMapDataDirty()
         {
 
+#if AO_B10_RECOVERY
+            if (recovery != null && !masksDirty && !recoveryVentRefresh) recoveryDirtyTick = CurrentGameTick;
+#endif
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            RecordRecoveryInvalidation();
+#endif
             Volatile.Write(ref masksDirty, true);
             gasManager.NotifyMapDataDirty();
         }
@@ -954,12 +1749,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private void RefreshRuntimeSettings()
+        private void RefreshRuntimeSettings() => RefreshRuntimeSettings(out _, out _);
+
+        private void RefreshRuntimeSettings(out int interval, out int currentTick)
         {
             lock (engineLock)
             {
-                int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-                AtmosphereTuningManager.ApplyScaledSettings(settings, AtmosphereOverhaulSettings.SimulationIntervalTicks, currentTick);
+                currentTick = CurrentGameTick;
+                interval = AtmosphereOverhaulSettings.SimulationIntervalTicks;
+                AtmosphereTuningManager.ApplyScaledSettings(settings, interval, currentTick);
                 // An isolated, opted-in replay only; do not edit global tuning or saved settings.
                 if (regressionJacobiSweeps > 0)
                 {
@@ -977,15 +1775,22 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-                private void RefreshGroundSkinExcess()
+        private float? SampleGroundSkinExcess()
         {
-            GlobalAtmosphereSample sample;
-            if (!VacuumEnvironment.IsVacuumMap(map) && TryGetCachedGlobalSample(out sample) && sample.IsGpuAutodrive)
-            {
-                settings.GroundSkinExcessCelsius = Mathf.Clamp(sample.GroundTemperatureCelsius - sample.LowerTemperatureCelsius, -30f, 50f);
-                settings.GroundSkinExcessValid = 1f;
-            }
-            else settings.GroundSkinExcessValid = 0f;
+            if (!VacuumEnvironment.IsVacuumMap(map) && TryGetCachedGlobalSample(out var sample) && sample.IsGpuAutodrive)
+                return Mathf.Clamp(sample.GroundTemperatureCelsius - sample.LowerTemperatureCelsius, -30f, 50f);
+            return null;
+        }
+
+        private void RefreshGroundSkinExcess()
+        {
+            SetGroundSkinExcess(SampleGroundSkinExcess());
+        }
+
+        private void SetGroundSkinExcess(float? excess)
+        {
+            if (excess.HasValue) settings.GroundSkinExcessCelsius = excess.Value;
+            settings.GroundSkinExcessValid = excess.HasValue ? 1f : 0f;
         }
 
         private void InitializeAmbientFieldsIfNeeded()
@@ -1105,8 +1910,6 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void PrepareTemperatureSources()
         {
-
-            RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
             lock (engineLock)
             {
                 EnsureEngine();
@@ -1125,28 +1928,213 @@ namespace AtmosphereOverhaul.RimWorld
                 temporalPatchManager.BeginDetection(settings, coarseInterval);
                 PreparePendingFieldDeltasUnsafe();
 
+#if AO_B10_RECOVERY
+                if (recovery != null)
+                {
+                    ApplyRecoveryEnvironment();
+                    pendingGroundSunPower = LaunchSample.Sun;
+                    temporalPatchManager.CommitDetection(engine, settings, coarseInterval, CurrentGameTick,
+                        lastSimulationLaunchTick, pendingGroundSunPower, pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
+                    ApplyRecovery();
+                    return;
+                }
+#endif
                 RebuildPlantStatsUnsafe();
-
                 pendingGroundSunPower = ComputeCurrentSunPower();
 
-                DrainIncomingTemperatureDeltasUnsafe();
-
-                DrainExternalIncomingDeltasUnsafe();
-
-                int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-                ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
-                SeedRegressionTemporalDetection(coarseInterval);
-                temporalPatchManager.CommitDetection(engine, settings, coarseInterval,
-                    currentTick, lastSimulationLaunchTick, pendingGroundSunPower,
-                    pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
-                temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
-
-                ApplyContinuousSourcesUnsafe();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (ObserveRestoredInput) ObserveIntervalInput(1);
+#endif
+                int currentTick;
+#if AO_B10_BOUNDED
+                if (boundedLaunchActive)
+                    currentTick=DrainBoundedIncoming(coarseInterval);
+                else
+#endif
+                {
+                    DrainIncomingTemperatureDeltasUnsafe();
+                    DrainExternalIncomingDeltasUnsafe();
+                    currentTick=CommitDetectedSourcesUnsafe(coarseInterval);
+                }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (ObserveRestoredInput) ObserveIntervalInput(3);
+#endif
                 temporalPatchManager.AdvanceTo(engine, settings, currentTick, pendingGroundSunPower, ApplyPatchTargetWindAfterSolverUnsafe);
                 PrepareAirMovers(currentTick);
             }
         }
 
+        private int CommitDetectedSourcesUnsafe(int coarseInterval)
+        {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (ObserveRestoredInput) ObserveIntervalInput(2);
+#endif
+            int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+            ConsiderContinuousSourcesForPatchUnsafe(currentTick, coarseInterval);
+            SeedRegressionTemporalDetection(coarseInterval);
+            temporalPatchManager.CommitDetection(engine, settings, coarseInterval,
+                currentTick, lastSimulationLaunchTick, pendingGroundSunPower,
+                pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
+            temporalPatchManager.ObserveRegression("detection_completed", "temporal", currentTick);
+            ApplyContinuousSourcesUnsafe();
+            return currentTick;
+        }
+
+#if AO_B10_BOUNDED
+        // Registration and removal flush several channels in this order.
+        // Keep the registry stable through rate application. Subsequent
+        // one-shots may enter the next batch once both drains finish.
+        private int DrainBoundedIncoming(int coarseInterval)
+        {
+            lock (continuousSourcesLock)
+            {
+                lock (incomingDeltasLock)
+                {
+                    RequireBoundedIncomingTargets();
+                    RequireBoundedRateTargets(CurrentGameTick);
+                    if (boundedWindInputs!=null)
+                        throw new InvalidOperationException("Unclaimed bounded wind inputs.");
+                    boundedWindInputs=CaptureBoundedWind(CurrentGameTick);
+                    DrainIncomingTemperatureDeltasUnsafe();
+                    DrainExternalIncomingDeltasUnsafe();
+                }
+                int tick=CommitDetectedSourcesUnsafe(coarseInterval);
+                foreach (var source in continuousSources.Values)
+                    if (source.RatesPerTick.MaintainTargetWind && source.RatesPerTick.TargetWindBlendPerTick>0f)
+                        source.LastApplicationDeltaTicks=0;
+                return tick;
+            }
+        }
+
+        private BoundedWindInputs boundedWindInputs;
+
+        // Command order matters when several owners target the same cell.
+        // Nothing in the worker references a mutable registration or owner.
+        private sealed class BoundedWindInputs
+        {
+            private readonly int size;
+            private readonly List<(int cell,Vector2 target,float blend)> inputs;
+            private bool applied;
+
+            internal BoundedWindInputs(int size,List<(int cell,Vector2 target,float blend)> inputs)
+            {
+                this.size=size;
+                this.inputs=inputs;
+            }
+
+            internal void Apply(float[] vx,float[] vz)
+            {
+                if (applied || vx?.Length!=size || vz?.Length!=size || ReferenceEquals(vx,vz))
+                    throw new InvalidOperationException("Invalid bounded wind receiver.");
+                applied=true;
+                if (inputs==null) return;
+                foreach (var item in inputs)
+                {
+                    int i=item.cell;
+                    vx[i]+=(item.target.x-vx[i])*item.blend;
+                    vz[i]+=(item.target.y-vz[i])*item.blend;
+                }
+            }
+        }
+
+        private BoundedWindInputs CaptureBoundedWind(int tick)
+        {
+            List<(int cell,Vector2 target,float blend)> inputs=null;
+            foreach (var source in continuousSources.Values)
+            {
+                var rates=source.RatesPerTick;
+                // A registration update may already have flushed the previous
+                // span to queued velocity. Its elapsed stamp is not fresh work.
+                int dt=tick-source.LastAppliedTick;
+                if (!rates.MaintainTargetWind || rates.TargetWindBlendPerTick<=0f || dt<=0) continue;
+                float blend=1f-Mathf.Pow(1f-rates.TargetWindBlendPerTick,dt);
+                Vector2 target=Vector2.ClampMagnitude(rates.TargetWind,Mathf.Max(0f,settings.MaxWindSpeed));
+                if (!IsFinite(blend) || !IsFinite(target.x) || !IsFinite(target.y))
+                    throw new InvalidOperationException("Invalid bounded wind command.");
+                if (inputs==null) inputs=new List<(int,Vector2,float)>();
+                inputs.Add((source.CellIndex,target,blend));
+            }
+            return new BoundedWindInputs(engine.Size,inputs);
+        }
+
+        private void RequireBoundedRateTargets(int tick)
+        {
+            Dictionary<int,(float heat,float water)> totals=null;
+            foreach (var src in continuousSources.Values)
+            {
+                if (src==null || src.LastAppliedTick<0 || src.LastAppliedTick>tick ||
+                    !AreSourceRatesFinite(src.RatesPerTick))
+                    throw new InvalidOperationException("Invalid bounded source cursor or rate.");
+                if (src.LastAppliedTick==tick) continue;
+                var r=src.RatesPerTick;
+                bool air=r.TemperaturePerTick!=0 || r.MoisturePerTick!=0 || r.MistPerTick!=0 ||
+                    r.PressurePerTick!=0 || r.OxygenPercentPerTick!=0 || r.WindPerTick.x!=0 ||
+                    r.WindPerTick.y!=0 || r.MaintainTargetWind;
+                if (!air && r.GroundTemperaturePerTick==0) continue;
+                int c=src.CellIndex;
+                var owner=src.Owner;
+                if (owner==null || owner.Destroyed || !owner.Spawned || owner.Map!=map ||
+                    (uint)c>=(uint)engine.Size || (long)owner.Position.x+src.OwnerOffsetX!=c%engine.Width ||
+                    (long)owner.Position.z+src.OwnerOffsetZ!=c/engine.Width ||
+                    (air && (!(engine.ObstacleMask[c]>0f) || !IsFinite(engine.ObstacleMask[c]))))
+                    throw new InvalidOperationException("Unsettled bounded source target.");
+                int dt=tick-src.LastAppliedTick;
+                if (!IsFinite(r.GroundTemperaturePerTick*dt) || !IsFinite(r.MistPerTick*dt) ||
+                    !IsFinite(r.WindPerTick.x*dt) || !IsFinite(r.WindPerTick.y*dt) ||
+                    !IsFinite(r.PressurePerTick*dt) || !IsFinite(r.OxygenPercentPerTick*dt))
+                    throw new InvalidOperationException("Nonfinite elapsed bounded source.");
+                if (r.TemperaturePerTick==0f && r.MoisturePerTick==0f) continue;
+                // Mirror the one-shot addition and registry order before
+                // consuming either queue. Two finite rates can overflow together.
+                if (totals==null) totals=new Dictionary<int,(float,float)>();
+                if (!totals.TryGetValue(c,out var sum))
+                {
+                    sum.heat=pendingTemperatureDeltas[c]+(incomingTemperatureDeltas?[c] ?? 0f);
+                    sum.water=pendingMoistureDeltas[c]+(incomingMoistureDeltas?[c] ?? 0f);
+                }
+                sum.heat+=r.TemperaturePerTick*dt;
+                sum.water+=r.MoisturePerTick*dt;
+                if (!IsFinite(sum.heat) || !IsFinite(sum.water))
+                    throw new InvalidOperationException("Nonfinite accumulated bounded source.");
+                totals[c]=sum;
+            }
+        }
+
+        private void RequireBoundedTarget(float[] values)
+        {
+            if (values==null) return;
+            if (values.Length!=engine.Size)
+                throw new InvalidOperationException("Bounded input grid size changed.");
+            var mask=engine.ObstacleMask;
+            for (int i=0;i<values.Length;i++)
+                if (values[i]!=0f && (!IsFinite(values[i]) || !(mask[i]>0f) || !IsFinite(mask[i])))
+                    throw new InvalidOperationException("Invalid or blocked bounded air input at "+i);
+        }
+
+        private void RequireBoundedIncomingTargets()
+        {
+            if (engine.ObstacleMask?.Length!=engine.Size)
+                throw new InvalidOperationException("Missing bounded input mask.");
+            RequireBoundedTarget(incomingTemperatureDeltas);
+            RequireBoundedTarget(incomingMoistureDeltas);
+            RequireBoundedTarget(incomingMistDeltas);
+            RequireBoundedTarget(incomingVelocityXDeltas);
+            RequireBoundedTarget(incomingVelocityZDeltas);
+            RequireBoundedTarget(incomingPressureDeltas);
+            RequireBoundedTarget(incomingOxygenDeltas);
+            RequireBoundedTarget(incomingExplosionVelocityX);
+            RequireBoundedTarget(incomingExplosionVelocityZ);
+            RequireBoundedTarget(incomingExplosionPressureResidue);
+            RequireBoundedTarget(incomingMixWeight);
+            RequireBoundedTarget(incomingMixHeat);
+            if ((incomingMixWeight==null)!=(incomingMixHeat==null))
+                throw new InvalidOperationException("Incomplete bounded heat mix.");
+            if (incomingMixWeight!=null)
+                for (int i=0;i<engine.Size;i++)
+                    if (incomingMixWeight[i]<0f || (incomingMixWeight[i]==0f && incomingMixHeat[i]!=0f))
+                        throw new InvalidOperationException("Invalid bounded heat mix at "+i);
+        }
+#endif
         private void DrainIncomingTemperatureDeltasUnsafe()
         {
             float[] incoming;
@@ -1466,7 +2454,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool injected = InjectNativeFineFault(currentTick);
             CompleteFinishedPatchSimulation();
             if (injected) ObserveNativeFineFaultCollection();
-            if (patchSimulationTask != null || (regressionOwner != null && simulationTask != null)
+            if (!AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask)
                 || regressionTemporalFault) return;
             float sunPower = ComputeCurrentSunPower();
             lock (engineLock)
@@ -1496,6 +2484,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void CompleteFinishedPatchSimulation()
         {
             if (patchSimulationTask == null || !patchSimulationTask.IsCompleted) return;
+            if (OrdinaryScheduler) RequireOrdinaryWorkersHealthy();
             if (regressionTemporalProbe && (patchSimulationException != null || patchSimulationTask.IsFaulted || patchSimulationTask.IsCanceled))
             {
                 regressionTemporalFault = true;
@@ -2171,7 +3160,11 @@ namespace AtmosphereOverhaul.RimWorld
 
             Array.Clear(canopy, 0, canopy.Length);
             Array.Clear(transp, 0, transp.Length);
+            FillCanopy(canopy);
+        }
 
+        private void FillCanopy(float[] canopy)
+        {
             List<Thing> plants = map.listerThings.ThingsInGroup(ThingRequestGroup.Plant);
             if (plants == null)
             {
@@ -2383,28 +3376,118 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void StartSimulationTask()
+        private bool MatchesIndependentGraph(LocalAtmosphereEngine.AffineDispatch dispatch)
         {
+            if (ductTopologyDirty || ductNetwork==null || !ReferenceEquals(dispatch.Graph,ductNetwork))return false;
+            if (dispatch.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior && dispatch.FanCandidate &&
+                !dispatch.Powered.Active && (ductFanComps.Length!=1 || ductFanComps[0]==null ||
+                    ductFanComps[0].EffectiveSpeed!=0f || ductNetwork.HasFanMomentum))return false;
+            var current=AssessAffineTopology(true,true,dispatch.SkyCandidate,dispatch.FanCandidate,
+                dispatch.JetCandidate,dispatch.Powered.Active,dispatch.Powered.RampCycle,
+                dispatch.Powered.Policy==AffineCycleAdmission.PoweredPolicy.EndpointFan
+                    ? (int?)dispatch.Powered.CloseGrilleId : null,
+                dispatch.MapOwner==AffineCycleAdmission.MapKind.StagedFan);
+            return current.SelectedRoute==AffineCycleAdmission.Route.AffineCandidate &&
+                dispatch.Powered.Matches(current.Powered) && current.Reason==(dispatch.JetCandidate
+                    ? AffineCycleAdmission.TopologyReason.JetCandidate : dispatch.FanCandidate
+                    ? AffineCycleAdmission.TopologyReason.FanCandidate : dispatch.SkyCandidate
+                    ? AffineCycleAdmission.TopologyReason.SkyCandidate : AffineCycleAdmission.TopologyReason.PassiveCandidate);
+        }
+
+        private void StartSimulationTask(LocalAtmosphereEngine.AffineDispatch affineDispatch,bool inactiveSelection,DuctNetwork inactiveGraph)
+        {
+            engine.ValidateAffineDispatch(affineDispatch);
             simulationException = null;
             float sunPowerForCycle = pendingGroundSunPower;
             int synchronizationTick = lastSimulationLaunchTick;
             int elapsedTicksForCycle = lastSynchronizedSimulationTick >= 0
                 ? Math.Max(1, synchronizationTick - lastSynchronizedSimulationTick)
                 : AtmosphereOverhaulSettings.SimulationIntervalTicks;
+#if AO_B10_RECOVERY
+            var recoverySample = LaunchSample;
+            if (recoverySample != null) elapsedTicksForCycle = recovery.Inputs.Peek().End - recovery.Committed;
+#endif
             pendingSimulationElapsedGameTicks = elapsedTicksForCycle;
 
             EnsureLatitudeCached();
             settings.CoriolisParameter = settings.CoriolisStrength * cachedLatitudeSin;
             PrepareLocalForcings(synchronizationTick);
+            engine.ValidateAffineDispatch(affineDispatch);
+            if (affineDispatch!=null && affineDispatch.IndependentPassive
+                && (ductTopologyDirty || !ReferenceEquals(affineDispatch.Graph,ductNetwork)))
+                throw new InvalidOperationException("Independent affine topology changed after source preparation.");
+            if(inactiveSelection && (ductTopologyDirty || !ReferenceEquals(inactiveGraph,ductNetwork)
+                || AssessAffineTopology(true,true,false,false,false,false,null).Reason!=AffineCycleAdmission.TopologyReason.NoCoupling))
+                throw new InvalidOperationException("Inactive affine selection changed after source preparation.");
             PrepareDuctLaunch();
+            if(inactiveSelection && preparedDucts!=null)
+            {
+                if(!ReferenceEquals(inactiveGraph,preparedDucts) || preparedDucts.Fans.Length!=0 || preparedDucts.Skies.Length!=0)
+                    throw new InvalidOperationException("Inactive affine prepared graph changed.");
+                foreach(float opening in preparedDucts.GrilleOpening)
+                    if(opening!=0f)throw new InvalidOperationException("Inactive affine opening changed.");
+            }
+            if (affineDispatch!=null && affineDispatch.IndependentPassive)
+            {
+                if (!ReferenceEquals(affineDispatch.Graph,preparedDucts) || !MatchesIndependentGraph(affineDispatch))
+                    throw new InvalidOperationException("Independent affine domain changed after source preparation.");
+            }
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (resumeIdentity != null) ObserveResumeLaunch(affineDispatch);
+#endif
             B07bCapturePreparedAmbient();
+            // Immutable launch-local copy; the worker never accesses the fence.
+            string b10FaultForCycle = b07bPaced ? b10CycleFault
+                : B10OrdinaryFaultOwned ? b10OrdinaryFault : null;
+#if AO_B10_INTERIOR
+            var micTrace = regressionRun?.LegacyTrace;
+            if (micTrace?.InteriorMic != true) micTrace = null;
+            if (micTrace != null)
+            {
+                micTrace.MicLaunchTick = synchronizationTick;
+                micTrace.MicTaskQueued = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
+#if AO_B10_BOUNDED
+            var windInputs=boundedWindInputs;
+            if ((windInputs!=null)!=boundedLaunchActive)
+                throw new InvalidOperationException("Bounded wind launch mismatch.");
+            boundedWindInputs=null;
+            var grilleRun = regressionOwner == this && regressionRun?.InflightGrille == true ? regressionRun : null;
+            int grilleCycle = (grilleRun?.Window.MeasuredCompleted ?? -1) + 1;
+            var grilleReady = grilleCycle == 10 || grilleCycle == 30 ? new TaskCompletionSource<bool>() : null;
+            var grilleEdited = grilleReady == null ? null : new TaskCompletionSource<bool>();
+#if AO_B10_INTERVAL
+            var pauseEntry = regressionRun?.PauseProbe == true && regressionRun.Window.MeasuredCompleted == 0
+                ? new TaskCompletionSource<bool>() : null;
+            var pauseReady = pauseEntry == null ? null : new TaskCompletionSource<bool>();
+#endif
+#endif
             simulationTask = Task.Factory.StartNew(() =>
             {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (pauseEntry != null)
+                {
+                    pauseReady.SetResult(true);
+                    if (!pauseEntry.Task.Wait(16000) || !pauseEntry.Task.Result)
+                        throw new InvalidOperationException("Paused collector entry failed.");
+                }
+#endif
+#if AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                ActiveServiceClock?.StartWorker();
+#endif
+                micTrace?.Stage(0);
+#endif
+                if (micTrace != null) micTrace.MicTaskStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 try
                 {
                     using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.LocalSimulationStep))
                     {
                     lock (engineLock)
+                    using (engine.EnterAffineDispatch(affineDispatch))
                     {
 
                         if (b03bLiveOwned && (temporalPatchManager.Active || temporalPatchManager.UseGlobalSubcycling))
@@ -2415,9 +3498,15 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         else
                         {
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(1);
+#endif
                             B07bAuditSources("prepared");
                             B07bAuditUse("ground", elapsedTicksForCycle, sunPowerForCycle);
                             engine.ApplyGroundEnergy(pendingTemperatureDeltas, pendingMoistureDeltas, settings, sunPowerForCycle);
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(2);
+#endif
                             B07bAuditSources("afterGround");
                             LocalForcing.BeforeStep(engine, preparedBeams, preparedBeamCount, pendingTemperatureDeltas, elapsedTicksForCycle);
                             B07bAuditSources("afterForcing");
@@ -2427,9 +3516,26 @@ namespace AtmosphereOverhaul.RimWorld
                             B07bAuditSources("appliedInput");
                             B07bAuditUse("source", elapsedTicksForCycle, sunPowerForCycle);
                             B07bAuditState("beforeSources");
+                            if (b10SelectedAccounting || b10JetStageCycle) engine.B10CaptureSourceInputs(pendingTemperatureDeltas, pendingMoistureDeltas, pendingDivergenceDeltas);
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                            if (ObserveRestoredInput)
+                            {
+                                B07bNeed(inputStage==3, "partial worker order");
+                                CheckPreparedPoints();
+                                heatAtWorker=pendingTemperatureDeltas[trialCell];
+                                waterAtWorker=pendingMoistureDeltas[trialCell];
+                                inputStage=4;
+                            }
+#endif
                             engine.ApplyTemperatureDeltas(pendingTemperatureDeltas);
+                            engine.B10CaptureSourceStage("afterTemperature");
                             engine.ApplyMoistureDeltas(pendingMoistureDeltas);
+                            engine.B10CaptureSourceStage("afterMoisture");
                             engine.ApplyDivergenceDeltas(pendingDivergenceDeltas);
+                            engine.B10CaptureSourceStage("afterOverwrite");
+#if AO_B10_BOUNDED
+                            micTrace?.Stage(3);
+#endif
                             B07bAuditState("afterSources");
                             if (temporalPatchManager.Active)
                             {
@@ -2449,22 +3555,54 @@ namespace AtmosphereOverhaul.RimWorld
                             else
                             {
                                 engine.AdvanceProvisional(settings);
+#if AO_B10_BOUNDED
+                                micTrace?.Stage(8);
+#endif
+                                engine.B10CaptureSourceStage("afterProvisional");
                                 ApplyAirMoversUnsafe(settings, 1f);
+                                engine.B10CaptureSourceStage("afterMovers");
                                 LocalForcing.ShaftVolumeSources(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle, 1f);
+                                engine.B10CaptureSourceStage("afterShafts");
                                 ApplyJetTransportUnsafe(settings, 1f);
                                 ApplyFixtureNozzleUnsafe();
+                                engine.B10CaptureSourceStage("afterJetSetup");
                                 if (b03bLiveOwned) B03bLivePrepare();
                                 PrepareDuctStepUnsafe(settings);
+                                // A pre-source inactive selection is not a fallback from a
+                                // failed solve. Confirm the actual prepared response remains inactive.
+                                if(inactiveSelection && engine.Ducts!=null)
+                                    for(int g=0;g<engine.Ducts.Grilles.Length;g++)
+                                        if(engine.Ducts.GrilleIsOpen(g))
+                                            throw new InvalidOperationException("Inactive affine selection became active during preparation.");
                                 B07bAuditUse("projection", elapsedTicksForCycle, sunPowerForCycle);
+#if AO_B10_BOUNDED
+                                if (grilleReady != null)
+                                {
+                                    grilleReady.SetResult(true);
+                                    if (!grilleEdited.Task.Wait(16000) || !grilleEdited.Task.Result)
+                                        throw new InvalidOperationException("In-flight grille edit failed.");
+                                }
+#endif
                                 engine.ProjectAndFinalize(settings);
+                                B10AuditRecordedFlow();
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
                                 B07bAuditState("beforeWall");
+                                engine.B10CaptureSourceStage("afterProjection");
+#if AO_B10_RECOVERY
+                                if (recoverySample != null) engine.ApplyWallLeakage(elapsedTicksForCycle, recoverySample.Wall);
+                                else
+#endif
                                 engine.ApplyWallLeakage(elapsedTicksForCycle);
                                 B07bAuditState("afterWall");
+                                engine.B10CaptureSourceStage("afterWallTransport");
                                 CompleteJetTransportUnsafe(settings);
+                                engine.B10CaptureSourceStage("afterJetTransport");
                                 B07bAuditState("beforeDuct");
                                 CompleteDuctStepUnsafe(settings);
                                 B07bAuditState("afterDuct");
+                                engine.B10CaptureSourceStage("afterDuctTransport");
+                                if (b10FaultForCycle == "AfterQueue")
+                                    throw new InvalidOperationException("B10 cycle fault: AfterQueue");
                                 if (b03bLiveOwned) B03bTransportWorkerFinished();
                             }
                         }
@@ -2472,14 +3610,28 @@ namespace AtmosphereOverhaul.RimWorld
                             pendingExplosionVelocityX,
                             pendingExplosionVelocityZ,
                             settings.MaxWindSpeed);
-                        ApplyTargetWindSourcesAfterSolverUnsafe();
+#if AO_B10_BOUNDED
+                        if (windInputs!=null) windInputs.Apply(engine.VelocityX.Read,engine.VelocityZ.Read);
+                        else
+#endif
+                            ApplyTargetWindSourcesAfterSolverUnsafe();
                         LocalForcing.AfterSolve(engine, settings, preparedVortices, preparedVortexCount, preparedBeams, preparedBeamCount, elapsedTicksForCycle);
                         LocalForcing.ApplyShafts(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle);
+                        if (b10JetStageCycle) engine.B10CaptureSourceStage("afterForcing");
                         temporalPatchManager.RebaseAfterGlobalProjection(engine, synchronizationTick);
                         engine.PublishSnapshot();
                         temporalPatchManager.AfterGlobalSnapshotPublished();
                     }
                     }
+#if AO_B10_INTERIOR
+#if AO_B10_BOUNDED
+#if AO_B10_INTERVAL
+                    ActiveServiceClock?.EndWorker();
+#endif
+                    micTrace?.Stage(13);
+#endif
+                    if (micTrace != null) micTrace.MicTaskEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 }
                 catch (Exception ex)
                 {
@@ -2487,6 +3639,39 @@ namespace AtmosphereOverhaul.RimWorld
                     throw;
                 }
             }, TaskCreationOptions.DenyChildAttach);
+#if AO_B10_BOUNDED
+            // Only the two isolated replay edits rendezvous with the worker.
+            // The setter touches the live component and never acquires engineLock.
+            if (grilleReady != null)
+            {
+                try
+                {
+                    B07bNeed(Task.WaitAny(new Task[] { grilleReady.Task, simulationTask }, 16000) == 0,
+                        "worker did not reach grille checkpoint");
+                    ApplyInflightGrille(grilleRun, synchronizationTick);
+                    grilleEdited.SetResult(true);
+                }
+                finally { grilleEdited.TrySetResult(false); }
+            }
+#endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (pauseEntry != null)
+            {
+                try
+                {
+                    regressionRun.Gate.Launched(simulationTask);
+                    B07bNeed(Task.WaitAny(new Task[] { pauseReady.Task, simulationTask }, 16000) == 0,
+                        "worker did not reach pause checkpoint");
+                    BeginCollectorProbe(regressionRun);
+                    pauseEntry.SetResult(true);
+                }
+                finally { pauseEntry.TrySetResult(false); }
+                return;
+            }
+#endif
+#if AO_B10_INTERVAL
+            regressionRun?.Gate?.Launched(simulationTask);
+#endif
         }
 
                 private bool vacuumSeedPending;
@@ -2498,6 +3683,9 @@ namespace AtmosphereOverhaul.RimWorld
             LocalAtmosphereEngine e = engine;
             if (e == null || e.ObstacleMask == null || map.edificeGrid == null) return;
             e.WallLeak = WallLeakBuilder.Build(map, e);
+#if AO_B10_RECOVERY
+            projectedVentWall = null;
+#endif
         }
 
         private void RunGlobalSubcyclingUnsafe(float sunPower, int synchronizationTick, int elapsedTicks)
@@ -2558,26 +3746,87 @@ namespace AtmosphereOverhaul.RimWorld
                 else B03bLiveSynchronize();
                 return;
             }
+            if (OrdinaryScheduler)
+            {
+                RequireOrdinaryWorkersHealthy();
+                // A successful local worker may still be waiting for a gas handle
+                // to be collected. Do not count the cycle before its duct drain.
+                if (gasManager.HasPendingDuctGas && gasManager.B07bPendingTask != null) return;
+            }
             if (simulationException != null)
             {
                 Log.Error("[AtmosphereOverhaul] Local atmosphere simulation failed: " + simulationException);
             }
 
+#if AO_B10_BOUNDED
+#if AO_B10_RECOVERY
+            if (recovery != null) RequireRecoveryWorker();
+#endif
+            boundedDuctCycle?.RequireQueued(ductNetwork,gasManager.Ducts,
+                OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null &&
+                (boundedMapGraph==null || BoundedReceiversIntact()));
+#if AO_B10_INTERVAL
+            if (regressionRun?.Service != null)
+                regressionRun.Service.RecordQueue(ductNetwork.PendingGas[0]);
+#if AO_B10_RECOVERY
+            if (pendingResumeIdentity != null)
+            {
+                B07bNeed(pendingResumeBatch == null && boundedDuctCycle != null, "unexpected pending resume batch");
+                pendingResumeBatch = ductNetwork.PendingGas[0];
+            }
+#endif
+#endif
+#endif
             PruneApiRegions();
             lock (engineLock)
             {
                 if (masksDirty)
                 {
-                    RefreshCachedMapDataUnsafe();
+#if AO_B10_RECOVERY
+                    if (recovery != null) RefreshRecoveryMap(true);
+                    else
+#endif
+                        RefreshCachedMapDataUnsafe();
                     engine.PublishSnapshot();
                 }
 
                 if (ApplyApiRegionHoldsUnsafe()) engine.PublishSnapshot();
             }
 
+            bool ordinaryNominal = B10OrdinaryFaultOwned && b10OrdinaryFault == "None";
+            // Inactive R09 is a preselected noncoupled witness. It can have
+            // no external transfer and therefore no pending duct gas queue.
+            // Every active nominal witness retains the mandatory queue check.
+            bool inactiveNominal = ordinaryNominal && b10DirectAffine && FixtureInactive;
+            if (ordinaryNominal && (!OrdinaryScheduler || (!inactiveNominal && !gasManager.HasPendingDuctGas)))
+                throw new InvalidOperationException("B10 ordinary nominal expected owned duct queue.");
+#if AO_B10_BOUNDED
+            if (boundedMapGraph != null && boundedDuctCycle != null &&
+                (completedAirMoverTransfers.Count != 0 || gasManager.PauseHasMoverTransfers ||
+                 masksDirty || !BoundedReceiversIntact()))
+                throw new InvalidOperationException("Conflicting bounded drain owner.");
+#endif
             gasManager.NotifySnapshotPublished();
             CompleteAirMoverGasTransfers();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (resumeIdentity != null && completedSteps == 0) ObserveResumeDrain();
+#endif
             CompleteDuctsMainThread();
+#if AO_B10_BOUNDED
+            boundedDuctCycle?.Complete(ductNetwork,gasManager.Ducts);
+            if (boundedMapGraph!=null && gasManager.B07bPendingTask==null)
+            {
+                if (!OrdinaryScheduler || masksDirty || !BoundedReceiversIntact())
+                    throw new InvalidOperationException("Changed receiver before bounded payment.");
+                if (boundedDuctCycle == null)
+                    gasManager.RepaySettledGives(boundedMapGraph,engine.ObstacleMask);
+            }
+#endif
+            if (OrdinaryScheduler && gasManager.HasPendingDuctGas)
+                throw new InvalidOperationException("Ordinary duct drain did not consume pending queue.");
+            if ((b07bPaced && b10CycleFault == "AfterDrain")
+                || (B10OrdinaryFaultOwned && b10OrdinaryFault == "AfterDrain"))
+                throw new InvalidOperationException("B10 cycle fault: AfterDrain");
             gasManager.SetTemporalPatchSnapshot(temporalPatchManager.PublishedSnapshot);
             gasManager.AdvanceTemporalPatchGases(temporalPatchManager.PublishedSnapshot, settings, engine,
                 temporalPatchManager.LastPublishedCadenceTicks);
@@ -2587,16 +3836,42 @@ namespace AtmosphereOverhaul.RimWorld
                 roomTempCache.Clear();
             }
 
+#if AO_B10_RECOVERY
+            if (recovery != null) SettleRecovery();
+#endif
             completedSteps++;
             regressionLastCycleSucceeded = simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled;
             if (regressionLastCycleSucceeded)
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;
+#if AO_B10_BOUNDED
+            boundedDuctCycle=null;
+#endif
             simulationTask = null;
             simulationException = null;
             SetOverlayDrawersDirty();
             RaiseStepApplied(previousSynchronizedTick);
+#if AO_B10_INTERIOR
+            var micTrace = regressionRun?.LegacyTrace;
+            if (regressionLastCycleSucceeded && micTrace?.InteriorMic == true)
+            {
+                micTrace.MicSyncTick = Find.TickManager.TicksGame;
+                micTrace.MicSync = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
+            if (ordinaryNominal) b10OrdinaryNominalCollections++;
+            if (ordinaryNominal && b10R01SeedPa!=0)
+                b10SeedObservations.Add(b10OrdinaryNominalCollections.ToString(System.Globalization.CultureInfo.InvariantCulture)+","+engine.LastIndependentSeedObservation);
+            if (ordinaryNominal && b10JetCandidate)
+            {
+                b10JetBacktracks.Add(string.Join(",", new[] {
+                    b10OrdinaryNominalCollections.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetBacktracks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetMaxBacktrackEnergy.ToString("R",System.Globalization.CultureInfo.InvariantCulture),
+                    engine.LastIndependentJetMinBacktrackFactor.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                }));
+            }
         }
 
         private void DrawActiveAtmosphereOverlays()
@@ -2854,50 +4129,94 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+#if AO_B10_GMRES
+        // Called on the map thread before the first launch and only after a
+        // successful synchronized cycle, including the ordinary queue drain.
+        private void PublishCompletedMist(RegressionRun run, int tick)
+        {
+            float threshold = settings.MaxMistDensity * settings.DenseMistThoughtThresholdRatio;
+            run.MistView.Publish(engine.MistSnapshot, temporalPatchManager.PublishedSnapshot, tick,
+                threshold, threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio));
+        }
+#endif
+
         private void ApplyWaterMistPawnEffects()
         {
+#if AO_B10_GMRES
+            var view = regressionRun?.MistView;
+            if (view != null)
+            {
+                ApplyMistToPawns(view.Mist, view.Patch, view.Threshold, view.Release);
+                return;
+            }
+            var probe = regressionRun?.LegacyTrace;
+            long start = probe != null && probe.SpeedStart != 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+#endif
             lock (engineLock)
             {
+#if AO_B10_GMRES
+                if (start != 0)
+                    regressionRun.MistWaitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+#endif
                 EnsureEngine();
-                float[] mist = engine.MistSnapshot;
-                if (mist == null || mist.Length == 0)
-                {
-                    return;
-                }
-
                 float threshold = settings.MaxMistDensity * settings.DenseMistThoughtThresholdRatio;
-                if (threshold <= 0f)
-                {
-                    return;
-                }
-
-                EnsureMistGameplayStateBuffers(mist.Length);
-                float releaseThreshold = threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio);
-                IReadOnlyList<Pawn> pawns = map.mapPawns.AllPawnsSpawned;
-                for (int i = 0; i < pawns.Count; i++)
-                {
-                    Pawn pawn = pawns[i];
-                    if (pawn == null || pawn.Dead || !pawn.Spawned || pawn.needs == null || pawn.needs.mood == null || pawn.needs.mood.thoughts == null)
-                    {
-                        continue;
-                    }
-
-                    int index = map.cellIndices.CellToIndex(pawn.Position);
-                    if (index < 0 || index >= mist.Length)
-                    {
-                        continue;
-                    }
-
-                    float cellMist = mist[index];
-                    temporalPatchManager.TryGetMist(index, cellMist, out cellMist);
-                    bool active = UpdateHysteresis(
-                        mistDenseGameplayActive[index], cellMist, threshold, releaseThreshold);
-                    mistDenseGameplayActive[index] = active;
-                    if (!active) continue;
-
-                    pawn.needs.mood.thoughts.memories.TryGainMemory(ThoughtMaker.MakeThought(ThoughtDefOf.SoakingWet, 0));
-                }
+                ApplyMistToPawns(engine.MistSnapshot, temporalPatchManager.PublishedSnapshot, threshold,
+                    threshold * Mathf.Clamp01(settings.MistGameplayReleaseRatio));
             }
+        }
+
+        private void ApplyMistToPawns(float[] mist, TemporalPatchSnapshot patch, float threshold, float releaseThreshold)
+        {
+            if (mist == null || mist.Length == 0 || threshold <= 0f) return;
+            EnsureMistGameplayStateBuffers(mist.Length);
+#if AO_B10_GMRES
+            int eligible = 0, activeCount = 0, overrides = 0;
+            float coarseMax = 0f, effectiveMax = 0f;
+#endif
+            IReadOnlyList<Pawn> pawns = map.mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                Pawn pawn = pawns[i];
+                if (pawn == null || pawn.Dead || !pawn.Spawned || pawn.needs == null || pawn.needs.mood == null || pawn.needs.mood.thoughts == null)
+                {
+                    continue;
+                }
+
+                int index = map.cellIndices.CellToIndex(pawn.Position);
+                if (index < 0 || index >= mist.Length)
+                {
+                    continue;
+                }
+
+                float cellMist = mist[index];
+                // Preserve the existing zero on a temporal lookup miss.
+                bool overridden = TemporalPatchManager.TryGetMist(patch, index, cellMist, out cellMist);
+#if AO_B10_GMRES
+                eligible++;
+                if (overridden) overrides++;
+                coarseMax = Mathf.Max(coarseMax, mist[index]);
+                effectiveMax = Mathf.Max(effectiveMax, cellMist);
+#endif
+                bool active = UpdateHysteresis(
+                    mistDenseGameplayActive[index], cellMist, threshold, releaseThreshold);
+                mistDenseGameplayActive[index] = active;
+                if (!active) continue;
+#if AO_B10_GMRES
+                activeCount++;
+#endif
+
+                pawn.needs.mood.thoughts.memories.TryGainMemory(ThoughtMaker.MakeThought(ThoughtDefOf.SoakingWet, 0));
+            }
+#if AO_B10_GMRES
+            var run = regressionRun;
+            if (run?.LegacyTrace != null && run.LegacyTrace.SpeedStart != 0)
+            {
+                run.MistCalls++;
+                run.MistChecks.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{{\"tick\":{0},\"viewTick\":{1},\"eligible\":{2},\"active\":{3},\"overrides\":{4},\"coarseMax\":{5:R},\"effectiveMax\":{6:R}}}",
+                    Find.TickManager.TicksGame, run.MistView?.Tick ?? -1, eligible, activeCount, overrides, coarseMax, effectiveMax));
+            }
+#endif
         }
 
         private float[] previousObstacleMask;
@@ -2915,6 +4234,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void RefreshCachedMapDataUnsafe()
         {
+#if AO_B10_RECOVERY
+            if (recovery != null && !recoveryVentRefresh) throw new InvalidOperationException("Changed Normal recovery generation.");
+#endif
             RebuildObstacleMaskUnsafe();
             windLoad.Rebuild(map, engine, settings);
             windPassables.RebuildBuildings(map, engine, settings);
@@ -2966,13 +4288,24 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void PreparePendingFieldDeltasUnsafe()
         {
+#if AO_B10_RECOVERY
+            var sample = LaunchSample;
+            float outdoorTemperature = sample?.Temperature ?? GetOutdoorTemperatureSafe();
+            float outdoorHumidity = sample?.Humidity ?? GetAmbientRelativeHumidity();
+#else
             float outdoorTemperature = GetOutdoorTemperatureSafe();
             float outdoorHumidity = GetAmbientRelativeHumidity();
+#endif
             settings.AmbientRelativeHumidity = outdoorHumidity;
             float outdoorVapor = engine.RelativeHumidityToAbsoluteVapor(outdoorTemperature, outdoorHumidity, settings);
             settings.AmbientTemperatureCelsius = outdoorTemperature;
+#if AO_B10_RECOVERY
+            Vector2 currentAmbientWind = sample?.Wind ?? GetAmbientWind();
+            engine.AmbientSurfacePressurePa = sample?.Pressure ?? ComputeAmbientSurfacePressure();
+#else
             Vector2 currentAmbientWind = GetAmbientWind();
             engine.AmbientSurfacePressurePa = ComputeAmbientSurfacePressure();
+#endif
             settings.AmbientWindSpeed = currentAmbientWind.x;
             settings.AmbientWindNorthSpeed = currentAmbientWind.y;
 

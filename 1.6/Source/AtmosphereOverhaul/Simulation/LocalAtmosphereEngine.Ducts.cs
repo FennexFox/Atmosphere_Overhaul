@@ -19,9 +19,13 @@ namespace AtmosphereOverhaul.Simulation
 
                 internal bool PrepareDucts(DuctNetwork net, LocalAtmosphereSettings settings)
         {
-            if (!DynamicGuardedRequested && !B04ActiveRequested && !B05Requested && !B06Requested) return PrepareDuctsCore(net, settings);
+            var dispatch=RequireAffineDispatch();
+            PreparationNeed(dispatch==null || !dispatch.IndependentPassive || ReferenceEquals(dispatch.Graph,net),
+                "independent preparation graph changed");
+            bool affineBudget=dispatch!=null && dispatch.RequiresPreparation;
+            if (!DynamicGuardedRequested && !affineBudget) return PrepareDuctsCore(net, settings);
             // Begin before the first Native preparation write; publish only on success.
-            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings));
+            return PrepareDynamicDucts(net, () => PrepareDuctsCore(net, settings), affineBudget);
         }
 
         private bool PrepareDuctsCore(DuctNetwork net, LocalAtmosphereSettings settings)
@@ -216,6 +220,7 @@ namespace AtmosphereOverhaul.Simulation
             EnsureEnclosures();
             ductMeanCount = 0;
             var b07bAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B07bDuctAuditOwner(this);
+            var jetAudit = AtmosphereOverhaul.RimWorld.AtmosphereMapComponent.B10JetStageOwner(this);
             for (int g = 0; g < m; g++)
             {
                 double q = net.GrilleQ[g];
@@ -237,8 +242,13 @@ namespace AtmosphereOverhaul.Simulation
                     else { target = mean; delta = v * (mean - DuctField(k, c)); }
                     double accepted = 0;
                     bool audit = b07bAudit != null && k < 2;
-                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit, out accepted);
+                    bool auditJetTemperature = jetAudit != null && k == 0;
+                    double before = auditJetTemperature ? t[c] : 0;
+                    if (delta != 0) DuctSpread(c, encl, k, delta, target, audit || auditJetTemperature, out accepted);
                     if (audit) b07bAudit.B07bAuditThermal(g, k, true, ductSource[k][g], ductOut[k][g], delta, accepted);
+                    if (auditJetTemperature)
+                        jetAudit.B10AppendJetDuctTemperature(g, c, q, dt, ductSource[k][g], ductOut[k][g], mean,
+                            target, delta, accepted, before, t[c]);
                 }
                 touched?.Add(c);
             }

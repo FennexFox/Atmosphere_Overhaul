@@ -49,12 +49,21 @@ internal static partial class Cases
         internal void Require()=>Owner.RequireSolve(Lease,Graph,Response);
         internal void Evaluate(float[] p,double[] f)=>Array.Copy(NativeFlows(Response,p),f,f.Length);
         internal AffineDynamicSolve.Result Run(Input a,Action<DynamicGuardedSolve.Update> update=null,
-            Action<float[],double[]> evaluator=null,Fault fault=Fault.None)
-            => AffineDynamicSolve.Run(a,Lease.Generation,()=>Response,Require,NativeFlows(Response,a.Pressure),update,evaluator??new Action<float[],double[]>(Evaluate),fault);
+            Action<float[],double[]> evaluator=null,Fault fault=Fault.None,Action<float[],double[]> portEvaluator=null)
+            => AffineDynamicSolve.Run(a,Lease.Generation,()=>Response,Require,NativeFlows(Response,a.Pressure),update,
+                evaluator??new Action<float[],double[]>(Evaluate),fault,evaluatePortUnits:portEvaluator);
         internal void Consume()
         {
             var receipt=Owner.MarkRecorded(Lease,Graph,Response);Owner.ConsumeFinish(receipt,Graph,Response);
         }
+    }
+    private static Input ImmediateInput(Response response)
+    {
+        var input=Grid(response,AffinePortLayout.Build(response,25),true);
+        input.Sweeps=24;input.JacobiWeight=1f;
+        input.PressureLimitPa=GuardedPortBlock.MaxPa;input.FlowLimitQ=20;
+        input.Ports=null;input.Y=null;input.F0=null;input.InitialFlow=null;
+        return input;
     }
     private static void VerifyWindows(bool sor,bool coarse,bool change,Preparation prep,Input a)
     {
@@ -173,6 +182,38 @@ internal static partial class Cases
         Reject(()=>prep.Run(a,null,(p,f)=>{prep.Evaluate(p,f);if(++calls==54)f[0]+=.125;}),"terminal full flow mismatch");
         Check(calls==54,"terminal evaluation count");prep.Owner.Reject(prep.Lease);
     }
+    private static void DynamicPortUnitEvaluator()
+    {
+        var s=Fixture();
+        s.PortCells[2]=11; // Closed grille on the independent nonzero pressure row.
+        var prep=new Preparation(s);
+        var a=DynamicGrid(s,false,false);
+        a.Pressure[11]=.5f;
+        var before=(float[])a.Pressure.Clone();
+        int fullCalls=0, portCalls=0, terminalCalls=0;
+        var baseline=prep.Run(a,evaluator:(p,f)=>{fullCalls++;prep.Evaluate(p,f);});
+        Action<float[],double[]> portEvaluator=(units,f)=>{
+            portCalls++;
+            Check(units.Length==s.PortCells.Length && units[0]==units[3] && units[2]==.5f && units[5]==0f,
+                "detached all-grille pressure ordering");
+            var grid=new float[before.Length];
+            for(int g=0;g<units.Length;g++)grid[s.PortCells[g]]=units[g];
+            prep.Evaluate(grid,f);
+        };
+        var compact=prep.Run(a,evaluator:(p,f)=>{terminalCalls++;prep.Evaluate(p,f);},portEvaluator:portEvaluator);
+        Check(portCalls==fullCalls-1 && terminalCalls==1,"port evaluation must retain the independent terminal check");
+        Check(baseline.Solve.Final.Pressure.SequenceEqual(compact.Solve.Final.Pressure)
+            && baseline.FullFlow.SequenceEqual(compact.FullFlow) && baseline.PortUnits.SequenceEqual(compact.PortUnits),
+            "port evaluation changed stored results");
+        foreach(int grille in new[]{2,3,5})
+            Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);p[grille]+=1f;}),"evaluator changed port units");
+        Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);f[5]=double.NaN;}),"inactive/full flow");
+        Reject(()=>prep.Run(a,portEvaluator:(p,f)=>{portEvaluator(p,f);s.PortCells[2]=12;}),"response changed");
+        s.PortCells[2]=11;
+        Reject(()=>prep.Run(a,evaluator:(p,f)=>{prep.Evaluate(p,f);f[0]+=.125;},portEvaluator:portEvaluator),"terminal full flow mismatch");
+        Check(before.SequenceEqual(a.Pressure),"port evaluator changed caller pressure");
+        prep.Require();prep.Owner.Reject(prep.Lease);
+    }
     private static void DynamicPolicy()
     {
         var s=Fixture();var prep=new Preparation(s);var a=DynamicGrid(s,false,false);
@@ -184,6 +225,208 @@ internal static partial class Cases
         prep.Owner.Reject(prep.Lease);
         s=Fixture();Array.Clear(s.Open,0,s.Open.Length);Array.Clear(s.Y,0,s.Y.Length);Array.Clear(s.F0,0,s.F0.Length);
         prep.Publish(s);a=DynamicGrid(s,true,false);Reject(()=>prep.Run(a),"inactive preparation");prep.Owner.Reject(prep.Lease);
+    }
+    private static Input DetachedFourPortInput()
+    {
+        var a=new Input {Width=5,Height=5,Sweeps=24,Pressure=new float[25],Mask=new float[25],
+            X=new float[25],Z=new float[25],Alpha=new float[25],Beta=new float[25],Pn=new float[25],Rhs=new float[25],
+            Omega=new float[25],Ports=new[]{6,7,8,11},Y=new double[4,4],F0=new double[4],InitialFlow=new double[4],
+            PaPerUnit=1,FPerQ=1,PressureLimitPa=GuardedPortBlock.MaxPa,FlowLimitQ=20,
+            JacobiWeight=1f,CertifyCombinedDominance=true,CoarseGroups=new[]{new[]{6,7,8,11}}};
+        for(int i=0;i<4;i++) { a.Mask[a.Ports[i]]=1f;a.Alpha[a.Ports[i]]=1f;a.Omega[a.Ports[i]]=1f;a.Y[i,i]=1d; }
+        return a;
+    }
+    private static Topology DetachedFourPortTopology() => new Topology {
+        GrilleComponents=new[]{3,3,3,3},GrilleOpen=new[]{true,true,true,true}
+    };
+    private static void DetachedFourPortSeedPolicy()
+    {
+        var a=DetachedFourPortInput();var t=DetachedFourPortTopology();
+        for(int i=0;i<4;i++) { a.Pressure[a.Ports[i]]=40f;a.InitialFlow[i]=40d; }
+        var pressure=(float[])a.Pressure.Clone();var flow=(double[])a.InitialFlow.Clone();
+        int updates=0,evaluations=0;
+        Action runWorking=()=>DynamicGuardedSolve.RunImmediate(a,t,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.WorkingOnly);
+        RejectSeed(runWorking,GuardedPortBlock.SeedQuantity.FlowQ,0,40,20);
+        Check(updates==0&&evaluations==0&&pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),
+            "working-only high seed rejected before callbacks or mutation");
+
+        var high=DetachedFourPortInput();var highTopology=DetachedFourPortTopology();
+        for(int i=0;i<4;i++) { high.Pressure[high.Ports[i]]=201f;high.InitialFlow[i]=201d; }
+        var highPressure=(float[])high.Pressure.Clone();var highFlow=(double[])high.InitialFlow.Clone();
+        RejectSeed(()=>DynamicGuardedSolve.RunImmediate(high,highTopology,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+            GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        Check(updates==0&&evaluations==0&&highPressure.SequenceEqual(high.Pressure)&&highFlow.SequenceEqual(high.InitialFlow),
+            "detached four-port upper seed rejected before callbacks or mutation");
+
+        var malformed=new[]{
+            new Topology {GrilleComponents=new[]{3,3,3,3},GrilleOpen=new[]{true,true,true,false}},
+            new Topology {GrilleComponents=new[]{3,3,4,3},GrilleOpen=new[]{true,true,true,true}},
+            new Topology {GrilleComponents=new[]{-1,-1,-1,-1},GrilleOpen=new[]{true,true,true,true}}
+        };
+        foreach(var bad in malformed)
+        {
+            Reject(()=>DynamicGuardedSolve.RunImmediate(a,bad,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+                "four-port detached");
+            Check(updates==0&&evaluations==0&&pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),
+                "malformed detached topology rejected before callbacks or mutation");
+        }
+        var duplicate=DetachedFourPortInput();duplicate.Ports[3]=duplicate.Ports[2];
+        Reject(()=>DynamicGuardedSolve.RunImmediate(duplicate,t,u=>updates++, (p,f)=>evaluations++,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),
+            "four-port detached topology");
+        Check(updates==0&&evaluations==0,"duplicate port rejected before callbacks");
+
+        bool sawCorrectedPressure=false;
+        Reject(()=>DynamicGuardedSolve.RunImmediate(a,t,u=>updates++, (p,f)=>{
+            evaluations++;for(int i=0;i<4;i++)if(p[a.Ports[i]]!=pressure[a.Ports[i]])sawCorrectedPressure=true;
+            for(int i=0;i<4;i++)f[i]=p[a.Ports[i]];
+        },Fault.BeforeReturn,entry:GuardedPortBlock.SeedPolicy.DetachedFourPort),"injected before return");
+        Check(updates==6&&evaluations>0&&sawCorrectedPressure,"post-correction injected failure reached detached solve");
+        Check(pressure.SequenceEqual(a.Pressure)&&flow.SequenceEqual(a.InitialFlow),"post-correction failure mutated caller seed");
+#if AO_B10_BOUNDED
+        updates=evaluations=0;
+        DynamicGuardedSolve.Result Replay(Input source,Topology topology,GuardedPortBlock.SeedPolicy policy,Fault fault=Fault.None)
+            => DynamicGuardedSolve.RunAffine(source,topology,u=>updates++, (p,f)=>{
+                evaluations++;
+                for(int i=0;i<4;i++)f[i]=p[source.Ports[i]];
+            },fault,seedPolicy:policy,interiorMic:true);
+        var detached=GuardedPortBlock.SeedPolicy.DetachedFourPort;
+        RejectSeed(()=>Replay(a,t,GuardedPortBlock.SeedPolicy.WorkingOnly),GuardedPortBlock.SeedQuantity.FlowQ,0,40,20);
+        RejectSeed(()=>Replay(high,highTopology,detached),GuardedPortBlock.SeedQuantity.FlowQ,0,201,200);
+        foreach(var bad in malformed) Reject(()=>Replay(a,bad,detached),"four-port detached");
+        Reject(()=>Replay(duplicate,t,detached),"four-port detached topology");
+        Reject(()=>Replay(a,t,GuardedPortBlock.SeedPolicy.HighInitialCoarse),"interior detached entry");
+        Check(updates==0 && evaluations==0,"bounded seed rejection before callbacks");
+        Reject(()=>DynamicGuardedSolve.RunAffine(a,t,u=>updates++, (p,f)=>{
+            evaluations++;
+            for(int i=0;i<4;i++)f[i]=p[a.Ports[i]];
+            f[0]+=1;
+        },seedPolicy:detached,interiorMic:true),"immediate affine flow mismatch");
+        Check(updates==0 && evaluations==1 && pressure.SequenceEqual(a.Pressure) && flow.SequenceEqual(a.InitialFlow),
+            "bounded detached evaluator mismatch reached continuation or mutated caller");
+        var proof=Replay(a,t,detached);
+        Check(proof.SeedFactorBuilds==1 && proof.FactorBuilds==1 && proof.Windows.Count==7 &&
+            proof.Windows[0].Solve.InitialMaxQ<=20 && proof.FullProducts>0 && proof.ProjectionProducts>0 &&
+            proof.GridSolves>0 && proof.Windows.Skip(1).All(w=>w.KrylovSteps==0) &&
+            proof.Windows.Sum(w=>w.Solve.Frames.Count)==24 && updates==6 && evaluations>0,
+            "bounded first store and ordinary continuation");
+        Reject(()=>Replay(a,t,detached,Fault.BeforeReturn),"injected before return");
+        Check(updates==12 && pressure.SequenceEqual(a.Pressure) && flow.SequenceEqual(a.InitialFlow),
+            "bounded detached failure mutated caller seed");
+#endif
+    }
+    private static Response R08Response(bool split,int stamp)
+    {
+        int[] components=split?new[]{0,0,1,1}:new[]{0,0,0,0};
+        int[][] groups=split?new[]{new[]{0,1},new[]{2,3}}:new[]{new[]{0,1,2,3}};
+        int[] order=split?new[]{1,0,3,2}:new[]{2,0,3,1};
+        var y=new double[4,4];
+        for(int edge=0;edge<3;edge++)
+        {
+            if(split&&edge==1)continue;
+            y[edge,edge]+=1;y[edge+1,edge+1]+=1;y[edge,edge+1]-=1;y[edge+1,edge]-=1;
+        }
+        var packed=new double[split?8:16];var starts=new int[groups.Length];var counts=new int[groups.Length];var offsets=new int[groups.Length];
+        int cursor=0;
+        for(int c=0;c<groups.Length;c++)
+        {
+            var members=groups[c];starts[c]=cursor;counts[c]=members.Length;offsets[c]=cursor*members.Length;
+            var sorted=members.Select(g=>Array.IndexOf(order,g)).OrderBy(i=>i).Select(i=>order[i]).ToArray();
+            for(int i=0;i<sorted.Length;i++)for(int j=0;j<sorted.Length;j++)
+                packed[offsets[c]+i*sorted.Length+j]=y[sorted[i],sorted[j]];
+            cursor+=members.Length;
+        }
+        return new Response {AirStamp=stamp,PortIds=new[]{20,21,22,23},PortCells=new[]{6,7,8,11},
+            Components=components,Open=new[]{true,true,true,true},Order=order,Counts=counts,Starts=starts,Offsets=offsets,
+            Y=packed,F0=new double[4],PaPerUnit=1,FPerQ=1};
+    }
+    private static void ImmediateSpecialBoundaryExclusions()
+    {
+        var response=R08Response(false,1);
+        var a=Grid(response,AffinePortLayout.Build(response,25),true);
+        a.Sweeps=24; a.JacobiWeight=1f; a.PressureLimitPa=GuardedPortBlock.MaxPa; a.FlowLimitQ=40;
+        var topology=new Topology {AirStamp=response.AirStamp,DuctPrepareSerial=1,
+            GrilleComponents=(int[])response.Components.Clone(),GrilleOpen=(bool[])response.Open.Clone()};
+        var p=(float[])a.Pressure.Clone();
+        var q=(double[])a.InitialFlow.Clone();
+        int calls=0;
+        void RejectSpecial()
+        {
+            Reject(()=>DynamicGuardedSolve.RunImmediate(a,topology,u=>calls++,(v,f)=>calls++),
+                   "immediate requires ordinary affine SOR seed");
+            Check(calls==0 && p.SequenceEqual(a.Pressure) && q.SequenceEqual(a.InitialFlow),
+                  "special block reached Immediate callbacks or changed caller state");
+        }
+        a.AdditionalBlockCells=new[]{11};
+        RejectSpecial();
+        a.AllowCertifiedExtendedBacktrack=true;
+        RejectSpecial();
+        a.AdditionalBlockCells=null;
+        RejectSpecial();
+        // The same ordinary inputs must advance through the entry guard.
+        a.AllowCertifiedExtendedBacktrack=false;
+        DynamicGuardedSolve.RunImmediate(a,topology,u=>calls++,(v,f)=>
+            Array.Copy(AffinePortLayout.Build(response,25).ProjectFlows(NativeFlows(response,v)),f,f.Length));
+        Check(calls==6,"ordinary control did not complete");
+    }
+
+    private static void ImmediateR08MappingAndStalePreparation()
+    {
+        var prep=new Preparation(R08Response(false,1));
+        var priorLease=prep.Lease;
+        var prior=Grid(prep.Response,AffinePortLayout.Build(prep.Response,25),true);
+        prior.Sweeps=24;prior.JacobiWeight=1f;prior.PressureLimitPa=GuardedPortBlock.MaxPa;prior.FlowLimitQ=20;
+        for(int i=0;i<4;i++)prior.Pressure[prior.Ports[i]]=(i-1)*.25f;
+        prior.InitialFlow=AffinePortLayout.Build(prep.Response,25).ProjectFlows(NativeFlows(prep.Response,prior.Pressure));
+        var priorPressure=(float[])prior.Pressure.Clone();var priorFlow=(double[])prior.InitialFlow.Clone();
+        var staleTopology=new Topology {AirStamp=prep.Response.AirStamp,DuctPrepareSerial=priorLease.Generation,
+            GrilleComponents=(int[])prep.Response.Components.Clone(),GrilleOpen=(bool[])prep.Response.Open.Clone()};
+        int staleCallbacks=0;
+        prep.Consume();
+        var split=R08Response(true,2);prep.Publish(split);
+        var staleImmediate=ImmediateInput(prep.Response);
+        Reject(()=>AffineDynamicSolve.Run(staleImmediate,priorLease.Generation,()=>prep.Response,
+            ()=>prep.Owner.RequireSolve(priorLease,prep.Graph,prep.Response),NativeFlows(prep.Response,staleImmediate.Pressure),
+            _=>staleCallbacks++,(p,f)=>staleCallbacks++,immediate:true,requirePassive:true),"stale lease");
+        Check(staleCallbacks==0,"Immediate adapter accepted a stale preparation lease");
+        Reject(()=>{
+            prep.Owner.RequireSolve(priorLease,prep.Graph,prep.Response);
+            DynamicGuardedSolve.RunImmediate(prior,staleTopology,u=>staleCallbacks++, (p,f)=>staleCallbacks++);
+        },"stale lease");
+        Check(staleCallbacks==0&&priorPressure.SequenceEqual(prior.Pressure)&&priorFlow.SequenceEqual(prior.InitialFlow),
+            "R08 stale preparation blocked Immediate without input mutation");
+
+        prep.Consume();
+        prep.Publish(R08Response(false,3));
+        var currentImmediate=ImmediateInput(prep.Response);int currentCallbacks=0,currentEvaluations=0;
+        var currentResult=AffineDynamicSolve.Run(currentImmediate,prep.Lease.Generation,()=>prep.Response,prep.Require,
+            NativeFlows(prep.Response,currentImmediate.Pressure),_=>currentCallbacks++,
+            (p,f)=>{currentEvaluations++;Array.Copy(NativeFlows(prep.Response,p),f,f.Length);},immediate:true,requirePassive:true);
+        Check(currentCallbacks==6&&currentEvaluations>0&&currentResult.Solve.Windows.Count==7,
+            "Immediate adapter rejected a current preparation lease");
+        prep.Consume();
+
+        void VerifyMapped(Response response)
+        {
+            if(response!=prep.Response)prep.Publish(response);
+            var layout=AffinePortLayout.Build(response,25);
+            var a=Grid(response,layout,true);a.Sweeps=24;a.JacobiWeight=1f;
+            a.PressureLimitPa=GuardedPortBlock.MaxPa;a.FlowLimitQ=20;
+            for(int i=0;i<4;i++)a.Pressure[a.Ports[i]]=(i-1)*.25f;
+            a.InitialFlow=layout.ProjectFlows(NativeFlows(response,a.Pressure));
+            var original=(float[])a.Pressure.Clone();int callbacks=0,evaluations=0;
+            var topology=new Topology {AirStamp=response.AirStamp,DuctPrepareSerial=prep.Lease.Generation,
+                GrilleComponents=layout.Components,GrilleOpen=(bool[])response.Open.Clone()};
+            var result=DynamicGuardedSolve.RunImmediate(a,topology,u=>callbacks++,(p,f)=>{
+                evaluations++;var exact=layout.ProjectFlows(NativeFlows(response,p));Array.Copy(exact,f,exact.Length);
+            });
+            Check(callbacks==6&&evaluations>0&&result.Windows.Count==7,"R08 Immediate mapped solve ran");
+            Check(layout.ExpandFlows(result.Final.InitialFlow).SequenceEqual(NativeFlows(response,result.Final.Pressure)),
+                "R08 Immediate native grille flow mapping");
+            Check(original.SequenceEqual(a.Pressure),"R08 Immediate mapping mutated caller pressure");
+            prep.Require();prep.Consume();
+        }
+        VerifyMapped(split);
+        VerifyMapped(R08Response(false,3));
     }
     private static void AdditionalBlockSupport()
     {
@@ -462,6 +705,29 @@ internal static partial class Cases
             }
             multiplier[index]=m;
         }
+        // Check adjacent failures within a vector, across vectors and at the tail.
+        int lanes=System.Numerics.Vector<float>.Count;
+        var bRow=Enumerable.Repeat(.7f,2*lanes+1).ToArray();
+        var mRow=Enumerable.Repeat(.3f,bRow.Length).ToArray();
+        bRow[0]=float.MaxValue; mRow[0]=1f;
+        bRow[1]=float.Epsilon; mRow[1]=.5f;
+        bRow[2]=0f; mRow[2]=-0f;
+        var rRow=bRow.Zip(mRow,(b,m)=>b*m).ToArray();
+        rRow[1]=-rRow[1]; rRow[2]=-rRow[2]; // Opposite signed zeros are equal.
+        DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,rRow);
+        for(int k=0;k<rRow.Length;k++)
+        {
+            var bad=(float[])rRow.Clone();
+            bad[k]=rRow[k]==0?float.Epsilon:0f;
+            if(k+1<bad.Length) bad[k+1]=float.NaN;
+            Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,bad),
+                "choke representation mismatch at "+k);
+            if(k>0)
+            {
+                bad[k-1]=float.PositiveInfinity;
+                Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(bRow,mRow,bad),"choke coefficient");
+            }
+        }
         // A bad coefficient on the same row wins over a representation mismatch.
         multiplier[0]=float.NaN;represented[0]=1f;
         Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented),"choke coefficient");
@@ -474,6 +740,9 @@ internal static partial class Cases
     }
     private static void DynamicCases()
     {
+        ImmediateSpecialBoundaryExclusions();Console.WriteLine("B10 Immediate special boundary exclusions PASS");
+        ImmediateR08MappingAndStalePreparation();Console.WriteLine("B10 R08 Immediate split/reconnect mapping and stale lease PASS");
+        DetachedFourPortSeedPolicy();Console.WriteLine("B10 detached four-port seed policy PASS");
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
         DynamicWindows(false,true);Console.WriteLine("D02 PASS");
         DynamicWindows(true,false);Console.WriteLine("D03 PASS");
@@ -484,10 +753,12 @@ internal static partial class Cases
         DynamicEvaluatorGuards();Console.WriteLine("D08 PASS");
         DynamicPolicy();Console.WriteLine("D09 PASS");
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
+        DynamicPortUnitEvaluator();Console.WriteLine("B10 detached port evaluator equivalence and guards PASS");
         EpochFiniteScan();Console.WriteLine("B07c epoch read-only capture and allocation PASS");
         ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
         AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
         ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
+        ImmediateStoreWitness();Console.WriteLine("B10 generation 35 four-port store rejection and exact no-op PASS");
         RowLocalStoreFloor();Console.WriteLine("PR4 row-local store-floor mixed-scale cases PASS");
         SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");
         AggregateBasisPartition();Console.WriteLine("B06 aggregate partition PASS");

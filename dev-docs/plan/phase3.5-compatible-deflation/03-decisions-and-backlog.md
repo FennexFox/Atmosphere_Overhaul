@@ -1,8 +1,492 @@
 # Phase 3.5 — decisions and deferred work
 
-## Current B09 disposition
+## Owner decisions
 
-See [116](phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) for current next-agent instructions. The decisions and next actions below describe their dated snapshots. The owner-approved minimal A-first exploration succeeded for the isolated pressure cases (600/1600/4000 Pa); do not extend it to higher pressures or infer production coverage. Historical caps are experiment bounds, not intrinsically physical thresholds. Keep numerical/transaction guards and existing physical restrictions; distinguish comparison to Legacy from truth. Production arbitrary-map admission, fallback and general initialization are the next separate work unit; full accounting, integrated A/B, generalized R01 and D remain unresolved. Powered/dynamic WeightedJacobi23 and source relocation remain deferred. Do not transfer B obligations to D or start Phase 4.
+Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
+
+### B10-0268 fork review scope — 2026-12-14
+
+For PR #5, permit plain pipe construction, removal, connection and
+separation within stopped-fan Recovery. Retain detached nodes and their
+state in the existing graph and checkpoint. Keep the supported active
+layouts and device limits. General multi-network support remains outside
+this approval. Make [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing)
+a mandatory early D fix. Neither change grants production activation.
+
+### B10-0267 delegated technical exit — 2026-12-14
+
+Under 0099, applying 0263 and 0266, accept the bounded RW1.7
+candidate at `b61e996` for D. See the [gate ledger](01-progress-and-handoff.md#gate-snapshot),
+[registered edits and payments](phase-b-dynamic-topology/350-b10-stock-connection.md)
+and [Normal comparison](phase-b-dynamic-topology/351-b10-normal-candidate.md).
+Independent reviews covered numerical applicability, transfer ownership,
+edit and save safety and the post-run door change. No remaining mandatory
+B change was identified within the approved target. This is the root's
+technical decision. Keep the approved support and current Legacy default.
+
+Apply the fan-absent R02 evidence to the passive two- and three-room
+requirement only. The separate fan-installed two-room extension remains
+unqualified. Special boundaries retain 0085 exclusions and pre-source
+regression checks. Retain physical FAIL/HOLD and historical NOT RUN
+records. D handles the model questions identified in the handoff.
+No production activation or authority to run D follows.
+
+### B10-0266 owner decision — 2026-12-14
+
+Amends 0244 for exceptional overload. First consider an economical,
+limited time approximation or omission that preserves meaningful
+accepted inputs and actual payments. Do not add a general overload
+system or a broad verification campaign. If ordinary Normal play does
+not saturate and prior game data are protected, fuller recovery at
+exceptional saturation may wait until before activation or Phase 4.
+A safety stop is a last resort against corruption. No pacing wait,
+speed limit or routine stop.
+
+**Delegated application.** Keep the existing observer and bounded
+queue. [351](phase-b-dynamic-topology/351-b10-normal-candidate.md)
+measured peaks of 10 and 8 out of 24. The cheap omissions examined
+cannot protect all accepted inputs and a consistent save. No new
+omission, batching or wait. Keep pre-mutation refusal and the last
+known good save. Progress since that save remains at risk on terminal
+quarantine. Address this before activation, including a usable recovery
+path for ordinary players.
+
+### B10-0263 owner decision — 2026-12-14
+
+The owner approves simplifying Recovery after [349](phase-b-dynamic-topology/349-b10-play-scope-review.md).
+This amends 0237, the fixed-step requirement of 0242 and the save
+guidance in 0191. It resolves the three policy choices in 0262.
+
+- Normal must recover ordinary update cadence and responsive controls
+  after temporary delays. No sustained accumulation of lag. Full replay
+  of every tick and six-tick cut is no longer an absolute gate. Retain
+  existing recovery where economical. Consider limited time approximation
+  or omission if exact recovery would require significant added complexity.
+  Report actual coverage. No material input loss, duplicated delivery,
+  instability, forced waits or speed cap.
+- Preserve meaningful applied and accepted inputs, actual transfers and
+  original recipients. Reuse the existing balance mechanism. Regenerable
+  environment, caches and every transient event missed by Legacy need
+  no exact replay. Keep 0097/0098. Full physical conservation remains in D.
+- Prefer Vanilla saving and SafeSaver, including stock backup limitations
+  and autosave failure behavior. Keep only the protection required for
+  consistent AO and vanilla grid state and to prevent material user data
+  loss on AO failures.
+- Prioritize ordinary connections, construction, removal, doors and
+  controls. Verify the defect, material regressions and safety in proportion
+  to risk. No exhaustive exception campaign or early D or Phase 4.
+
+**Delegated application.** Retain the working six-tick path. No new time
+omission selected. Reuse paid graph migration and original-cell ownership.
+Move file rotation and caller policy back to stock with AO failure checks.
+Keep earlier evidence and failed trials at their original settings.
+
+### B10-0262 owner review request — 2026-12-14
+
+Review B against ordinary RW1.7 play and the original duct defect.
+Justify requirements above Legacy by their effect on play, regression
+risk or data integrity. Prefer stock SafeSaver and map ExposeData.
+The owner recognizes the pre-grid worker join. Review file verification
+and replacement, manual UI, timer and exit handling individually. Use
+existing evidence and compare lifetime cost including likely D and 4
+rework. Continue independent necessary work. Preserve numerical and
+state safety. No general Vanilla repair, gate change or immediate removal
+is authorized by this request.
+
+[349](phase-b-dynamic-topology/349-b10-play-scope-review.md) records
+the delegated analysis and options. They remain proposals. Keep 0097,
+0098, 0191, 0231, 0237, 0242 and 0244 in force.
+
+### B10-0244 owner decision — 2026-12-14
+
+Keep 0231, 0237 and 0242. Deliver the simplest reliable Normal
+six-tick recovery that meets all applicable B gates. Before substantial
+changes or further trials, name the blocked gate, observation, cheaper
+alternatives, likely replacement in 4-B and whole-project cost. Defer
+work that cannot change B acceptance. Unless B demonstrably depends
+on it, defer sustained overload queues, deep queue storage or compression,
+fixed-cadence tuning, exhaustive rare edit combinations and general
+scheduling infrastructure. Protect data under overload. An experimental
+stop gives no ordinary play safety credit.
+
+Where cheap, separate elapsed history and ordered events from interval
+selection, physics, delivery, synchronization and saving. Use start/end
+ticks, actual completion, residual time, original cells, recipient identity
+and receipts for recovery. Avoid embedding six in storage or adding
+fields or abstractions solely for future reuse.
+
+Before major fixed-step persistence work, quantify minimal options
+against the cost and benefit of bringing forward part of the 4-B
+variable-step feasibility comparison. Recommend any necessary stage
+change to the owner and continue independent B work. No early Phase 4,
+adoption, gate or support change, forced waiting or speed limit.
+
+### B10-0242 owner planning instruction — 2026-12-14
+
+The B replay requirement below is amended by [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14). The 4-B comparison remains planned.
+
+Continue B under 0231 and 0237 with fixed six-tick (.2 s) input
+boundaries and ordered recovery after the preceding worker and delivery
+complete. Preserve the ordinary clock, exactly-once processing, and
+the remaining B obligations. No forced waiting or speed limit.
+
+For accelerated play include [bounded variable TimeStep in 4-B](../phase4-performance-optimization/00-master-plan.md#bounded-variable-timestep-for-accelerated-play).
+Use the fixed path as control. Split at changes and at a validated
+stability bound. Twelve ticks is illustrative. Preserve 220 and 322.
+This plans comparison only. No variable step in B, adoption, relaxation
+of accuracy, time policy or support change.
+
+### B10-0237 owner decision — 2026-12-14
+
+Historical wording below. Apply [0263](03-decisions-and-backlog.md#b10-0263-owner-decision--2026-12-14) to current acceptance.
+
+The owner supplements 0231. Temporary delays at **Normal** are acceptable
+when ordinary cadence returns, outstanding simulation time does not keep
+growing and **all elapsed simulation time and accepted inputs are processed
+exactly once**, including during the delay. A missed deadline alone cannot
+fail B. A return to regular intervals with an earlier omission is not
+recovery. Preserve 0197 for one-time latency only, 0191 for no forced wait
+or speed cap, and all numerical, gas, ownership, safety and save obligations.
+
+Once this is demonstrated, send further delay reduction and performance
+headroom to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
+Concentrate B on the remaining required evidence and closure.
+
+**Delegated application.** Trace due, launched, represented and synchronized
+time from a known boundary through recovery. Separate time still in flight
+from an omitted interval. Join actual input and delivery receipts to their
+owners across the delay. Report peak backlog, the residual through recovery
+and later cadence. Never reset the accounting at warmup, edit or reload.
+No automatic change to scheduling, step size or persistence policy.
+
+### B10-0233 owner planning instruction — 2026-12-14
+
+The owner requests a [Phase 4](../phase4-performance-optimization/00-master-plan.md)
+review of the whole simulation's computational structure. Analyze limits,
+compare justified isolated architectures, then select, integrate and
+verify within approved scope. Keep B at Normal and review D before 4-A.
+This is planning authority only. No architecture, physics or accuracy
+change, compulsory waiting, speed limit, support change or deployment
+is approved by this instruction.
+
+### B10-0231 owner decision — 2026-12-14
+
+The owner sets **Normal** as the playability speed for Phase 3.5-B.
+Verify ordinary unheld play at Normal on the same identified candidate.
+Fast and Superfast throughput deficits and missed updates alone do
+not block B closure. Preserve the measured shortfalls and transfer
+whole-simulation optimization for accelerated play to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
+
+Keep all applicable numerical, safety, compatibility, save, delivery,
+physical-screen and regression obligations, including defects exposed
+at higher speeds. Keep the startup interpretation in 0197 and the
+no-wait and no-speed-cap decision in 0191. No change to official
+speed support, clock policy, or release defaults.
+
+### B10-0197 owner clarification — 2026-12-14
+
+For RW1.7 the owner accepts one-time warmup just after load, including
+compilation. Exclude that latency from playability decisions. Continue
+to measure recurring stalls, including those after edits and changes in
+forcing. This does not waive numerical, thermal, save, delivery, elapsed
+input or safety requirements. Do not hide repeated delays as startup.
+
+**Delegated application.** Keep untrimmed receipts and the actual
+launch clock. For the current B v4 Normal comparisons report workers
+7 onward separately, based on [300](phase-b-dynamic-topology/300-b10-cold-rows.md).
+This is a local analysis convention. It specifies neither a production
+warmup count nor a universal cutoff. Preserve the incoming source gap
+and all later misses. Stop detached startup optimization. No new holds.
+
+### B10-0191 owner clarification — 2026-12-14
+
+The owner considers waiting for the atmosphere worker unsuitable for play
+because it slows game progression. Keep the deadline hold as a comparison
+control. Seek timely updates on the ordinary clock. No approval for a tick
+veto, speed limit, batching or other scheduling change in play.
+
+The owner approves the **minimum necessary save change** if its necessity
+is demonstrated. This narrows the reservation in 0099. Preserve 0097/0098,
+existing saves and recovery rules. Broader compatibility policy, activation
+and defaults remain reserved. The owner asked about mid-game removal.
+Neither safe removal nor downgrade has been demonstrated.
+
+**Delegated application.** For each proposed field show what is lost on
+reload, whether existing state can reconstruct it and why a smaller encoding
+is insufficient. Prefer optional versioned fields on the existing map
+component with tested absent-field loading. [286](phase-b-dynamic-topology/286-b10-restored-owners.md)
+shows pending inputs and original-cell debt that must survive. [294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md)
+shows a timing gap across load. Neither proves a need for the full arrays
+in [272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md). Preserve
+ordinary pressure precision. Test old-save loading, new round trips and
+failed publication separately. [228](phase-b-dynamic-topology/228-b10-delivery-save.md)
+tested missing delivery data on a component with AO present. Removing AO
+also removes the reader. A resave can lose state that reinstalling AO
+cannot reconstruct. No ordinary save path has changed here.
+
+### B10-0099 owner delegation — 2026-12-13
+
+The owner authorizes autonomous completion of B through independent review
+and preparation of the D handoff. This supersedes individual approval waits
+within the following limits. Label subsequent technical choices as delegated
+decisions. Preserve the historical evidence, failures and scope of each credit.
+
+- Start with the [twelve frozen starts](05-playability-review.md#work-order-after-challenge)
+  and zero launches. Then investigate, implement and compare alternatives,
+  including replacing 0052's sole B candidate on evidence. Preserve the model,
+  supported domain, admission, numerical limits, safety and acceptance criteria.
+  Prioritize data integrity and recovery, accuracy, symptom and regional
+  regression, timely updates, maintainability and finally development cost.
+- Choose work order and bounded experiments. Use archived and managed checks
+  first. Authorize isolated opt-in RW1.7 builds, deployment and Native checks.
+  Before each batch record scenarios, clock, launches, cycles, sweeps, expected
+  runtime from comparable work and stop conditions. Repeat a previously closed
+  trial only when B requires new evidence and prior credit cannot transfer.
+- Address measured feasibility blockers. Prototype time control, holds,
+  batching or partial saves only in isolation after demonstrating the need.
+  Keep 0097/0098. Adoption of timing, gameplay or save changes remains reserved.
+- Stop failed experiments, preserve controls and pursue viable alternatives.
+  Update the handoff and commit verified boundaries locally. Independently
+  review consequential choices and all B completion gates on the candidate.
+  Stop at D handoff. No D campaign, general Phase 4 work or production change.
+
+The owner retains decisions on requirements, waivers, supported domain,
+physics, game rules, speed policy, save format and compatibility, destructive
+user operations, activation, push, submission and release. Legacy stays default.
+Continue independent work while any reserved decision is pending.
+
+**Delegated technical decision.** [229](phase-b-dynamic-topology/229-b10-vent-repair.md)
+rejects the first packed repair on stored-row accuracy. Keep 0052 as reference.
+[230](phase-b-dynamic-topology/230-b10-interior.md) rejects unconditional
+nearest rounding on powered starts and retains the local solve for investigation.
+
+[231](phase-b-dynamic-topology/231-b10-rounded-interior.md) retains a pre-store
+choice between a block and a complete scalar sweep in detached tests.
+Direct factor resource limits still prevent integration.
+
+[232](phase-b-dynamic-topology/232-b10-interior-krylov.md) tests linear
+storage using PCG. The owner separately requests a matched comparison of
+full Immediate, direct interior plus exterior SOR and localized Immediate
+plus exterior SOR including large interiors and strong boundary coupling.
+The technical selection remains delegated.
+
+[233](phase-b-dynamic-topology/233-b10-local-comparison.md) records the
+delegated decision to decline both replacements as tested. Preserve the
+full Immediate reference, failed controls and independent runtime gates.
+
+[234](phase-b-dynamic-topology/234-b10-interior-runtime.md) selects a one-layer MIC experiment for the isolated stopped-fan replay only.
+
+[235](phase-b-dynamic-topology/235-b10-interior-cost.md) retains all 24 corrections and compares optimized service with and without terminal exports.
+
+[236](phase-b-dynamic-topology/236-b10-interval-trial.md) uses the measured source mismatch to test a deadline veto in isolation. Adoption remains reserved.
+
+[237](phase-b-dynamic-topology/237-b10-bounded-interior.md) preselects a bounded direct factor on small interior systems. Test live changes only through Record before wider integration.
+
+[238](phase-b-dynamic-topology/238-b10-bounded-cadence.md) compares the changed backend on the ordinary clock first. The conditional deadline trial remains isolated.
+
+[239](phase-b-dynamic-topology/239-b10-dispatch.md) binds bounded solver selection to the graph before source use. Keep the development issuer isolated.
+
+[240](phase-b-dynamic-topology/240-b10-bounded-powered.md) challenges the new selection with strict powered R06 before conditional R05/R07. No port-floor exception.
+
+[241](phase-b-dynamic-topology/241-b10-bounded-service.md) records the delegated choice of capped interior with preselected MIC as B development lead, retaining Immediate as control. No admission or policy change.
+
+[242](phase-b-dynamic-topology/242-b10-independent-layout.md) authorizes no additional domain. The delegated fixture comparison retains the four-port and one-fan envelope.
+
+[243](phase-b-dynamic-topology/243-b10-bounded-stores.md) records the limited worker change and isolated deadline comparison. Retain raw seed rejections and the historical shift witness status.
+
+[244](phase-b-dynamic-topology/244-b10-bounded-transport.md) records two bounded evidence gaps. Four-port gas uptake and R14-C full input capture do not authorize production activation.
+
+[245](phase-b-dynamic-topology/245-b10-bounded-split.md) limits the split trial to retained, settled hardware. Existing reset and original-cell obligations remain.
+
+[246](phase-b-dynamic-topology/246-b10-original-cell-payment.md) tests settled payment under 0098. The independent receiver withdrawal is isolated to a completed replay.
+
+[247](phase-b-dynamic-topology/247-b10-frame-clock.md) isolates due-tick and frame measurements. Keep backpressure experimental.
+
+[248](phase-b-dynamic-topology/248-b10-early-rows.md) checks startup code generation in seven row loops on the isolated host only.
+
+[249](phase-b-dynamic-topology/249-b10-bounded-open.md) checks the selected bounded passive route on the two open C v1 histories.
+
+[250](phase-b-dynamic-topology/250-b10-inactive-branch.md) rechecks the changed inactive branch without requesting an active solver.
+
+[251](phase-b-dynamic-topology/251-b10-elapsed-vent.md) compares equal elapsed vent requests with actual service delays on ordinary clocks.
+
+[252](phase-b-dynamic-topology/252-b10-support-scratch.md) reuses two solve-local support maps without reducing validation.
+
+[253](phase-b-dynamic-topology/253-b10-powered-recovery.md) checks a typed endpoint command and post-shutdown recovery on the independent layout.
+
+[254](phase-b-dynamic-topology/254-b10-current-vent.md) checks the changed worker on the same DLL as the independent layout.
+
+[255](phase-b-dynamic-topology/255-b10-paused-delivery.md) authorizes a delegated two-client disposable checkpoint test of original-cell debt only. No save-format or gameplay adoption.
+
+[256](phase-b-dynamic-topology/256-b10-accelerated-vent.md) measures speed sensitivity on the three isolated frame-clock arms. No timing policy or speed support decision.
+
+[257](phase-b-dynamic-topology/257-b10-paused-collection.md) tests producer-free collection of one already launched step while paused. No clock or save adoption.
+
+[258](phase-b-dynamic-topology/258-b10-bounded-r10.md) checks the bounded solver on matched nominal R10. No floor or new high-pressure admission.
+
+[259](phase-b-dynamic-topology/259-b10-bounded-r02.md) checks the changed worker on pinned passive R02 under 0099. Retain the failed three-room WorkingOnly control and confine first-entry permission to a separately qualified detached regression.
+
+[260](phase-b-dynamic-topology/260-b10-bounded-map.md) separates map selection and transport ownership from regression observers under 0099. Isolated opt-in only, no default or save change.
+
+[261](phase-b-dynamic-topology/261-b10-settled-history.md) tests exact settled duct history in the disposable 255 protocol. No ordinary storage change.
+
+[262](phase-b-dynamic-topology/262-b10-first-restored-step.md) tests one trace-free ordinary step on an unchanged restored graph. No activation or format adoption.
+
+[263](phase-b-dynamic-topology/263-b10-bounded-r01.md) tests the changed bounded continuation under the isolated 187 limits and 0082 disposition.
+
+[264](phase-b-dynamic-topology/264-b10-bounded-fanlong.md) tests the changed ordinary bounded map at sustained intermediate targets under 0099. Prior FanLong dispositions remain.
+
+[265](phase-b-dynamic-topology/265-b10-split-delivery.md) requires exclusive transfer of outstanding gas for the original surviving grilles in the isolated stopped-fan edit. No change to 0097 or 0098.
+
+[266](phase-b-dynamic-topology/266-b10-branch-checkpoint.md) extends the settled isolated checkpoint to an independent stopped branch under 0099. No change to adoption authority.
+
+[267](phase-b-dynamic-topology/267-b10-endpoint-owner.md) tests map-issued endpoint dispatch under 0099. The original all-open checkpoint policy remains separate.
+
+[268](phase-b-dynamic-topology/268-b10-bounded-r14.md) checks the bounded 24-sweep candidate through R14-C transport under 0099, separate from the historical 23-sweep control.
+
+[269](phase-b-dynamic-topology/269-b10-map-containment.md) tests actual first-cycle containment on the bounded FullFan receiver under 0099. No recovery or retry authority.
+
+[270](phase-b-dynamic-topology/270-b10-special-preflight.md) closes a dormant nozzle admission gap under 0085. Keep ordinary inactive dispatch, unsupported boundaries and the historical special controls distinct.
+
+[271](phase-b-dynamic-topology/271-b10-partial-inputs.md) tests pending heat, moisture and continuous cursors in the isolated prototype only. No save policy adoption.
+
+[272](phase-b-dynamic-topology/272-b10-partial-checkpoint.md) combines a live pause, a pending input and the settled R07 ledger in two isolated clients. Timing and save adoption remain reserved.
+
+[273](phase-b-dynamic-topology/273-b10-held-edits.md) tests the existing isolated Normal deadline prototype across two map-owned edit schedules. No policy adoption.
+
+[274](phase-b-dynamic-topology/274-b10-epoch-transport.md) checks the exact 237 changing projection through the existing frozen C receiver. This delegated trial confers no gameplay credit.
+
+[275](phase-b-dynamic-topology/275-b10-support-preflight.md) records the delegated pre-drain support bound. Actual worker eligibility and recovery remain separate.
+
+[276](phase-b-dynamic-topology/276-b10-electrical.md) records supply loss and a spinning restart under the isolated deadline veto. The game controlled the consumer. No power or timing policy change.
+
+[277](phase-b-dynamic-topology/277-b10-save-publication.md) guards publication of an isolated checkpoint. Detached negative and live single-map positive evidence remain distinct. No adoption.
+
+[278](phase-b-dynamic-topology/278-b10-scoped-rows.md) tests a scoped row refresh on the isolated lead under 0099. No change to criteria or policy.
+
+[279](phase-b-dynamic-topology/279-b10-queued-save.md) checks caller ordering with synthetic effects and an isolated queued checkpoint. No ordinary save or exit adoption.
+
+[280](phase-b-dynamic-topology/280-b10-map-door.md) checks ordinary door invalidation on the FullFan owner. No new command or speed support.
+
+[281](phase-b-dynamic-topology/281-b10-shared-entry.md) moves shared entry arithmetic into Simulation, retaining test-only PCG. No changed acceptance.
+
+[282](phase-b-dynamic-topology/282-b10-inflight-delivery.md) pins the active map and gas grid through collection. No physical transfer rule change.
+
+[283](phase-b-dynamic-topology/283-b10-settled-issuer.md) derives fixed map profiles before isolated opt-in. Multi-target and detached replay contracts stay separate.
+
+[284](phase-b-dynamic-topology/284-b10-inflight-grille.md) checks command sampling on an active isolated FullFan task under 0099. Keep the original-cell obligation.
+
+[285](phase-b-dynamic-topology/285-b10-settled-inputs.md) protects queued air inputs and repays graph-owned idle balances on settled isolated maps. Retain 0097/0098 and the separate map ledger.
+
+[286](phase-b-dynamic-topology/286-b10-restored-owners.md) protects elapsed rate ownership and checks a paused graph handoff under 0099. Preserve original save and scheduling restrictions.
+
+[287](phase-b-dynamic-topology/287-b10-wind-owner.md) binds elapsed target wind to the original bounded launch under 0097.
+
+[288](phase-b-dynamic-topology/288-b10-retired-grille.md) bounds one terminal R07Release after a settled removal. Detached map payment is isolated. No successor, save or timing policy is adopted.
+
+[289](phase-b-dynamic-topology/289-b10-inside-command.md) bounds the actual FullFan insideA in-flight edit. Preserve 214's historical strict rejection.
+
+[290](phase-b-dynamic-topology/290-b10-drain-journal.md) protects the isolated map gas drain between writes. Preserve containment on all errors and keep the existing no-retry rule.
+
+[291](phase-b-dynamic-topology/291-b10-map-mic.md) retains preselected MIC on factor-bound geometry under the unchanged support budget.
+
+[292](phase-b-dynamic-topology/292-b10-independent-forcing.md) bounds two isolated held Normal clients to check disjoint forcing and integration of the map drain journal. No scheduling or save change adopted.
+
+[293](phase-b-dynamic-topology/293-b10-branch-delivery.md) checks actual accepted gas on the independent powered branch with the original isolated tracer intervention. No checkpoint or release.
+
+[294](phase-b-dynamic-topology/294-b10-branch-checkpoint-delivery.md) combines the isolated nonempty independent branch with one paused checkpoint and first ordinary drain. No policy adoption.
+
+[295](phase-b-dynamic-topology/295-b10-receiver-preflight.md) moves existing receiver checks ahead of source consumption. Inactive dispatch unchanged.
+
+[296](phase-b-dynamic-topology/296-b10-choke-factor-budget.md) includes the potential Choke boundary in the initial direct work bound. Preserve the failed late direct control, limits and refusal to switch.
+
+[297](phase-b-dynamic-topology/297-b10-replacement-owner.md) isolates a settled replacement beside outstanding map-owned deliveries, with the old removal control retained. No subsequent solve or policy change.
+
+### Prior owner decisions
+
+- **Platform and scope.** Prioritize RW1.7. Keep shared C# relocation, generated-file cleanup and powered/dynamic WeightedJacobi23 expansion separate. The exact historical save is excluded. Generalized R01 remains mandatory. [Full amendments](#scope-amendment-user-decision-2026-12-07).
+- **Research authorization.** Review selected accounting and original R01–R04 coverage. Compare general finite-budget methods on real inputs, then source-linked managed and only justified limited Native checks. Preserve the operator, flow law, tolerances, safety limits and physical model. [164](phase-b-dynamic-topology/164-b10-owner-approved-convergence-and-gate-plan.md)
+- **B10-0098 owner decision, 2026-12-13.** Select 227 A. Keep [undelivered gives at the original map cell by species](phase-b-dynamic-topology/228-b10-delivery-save.md), independent of removal or replacement. Verify transfer, save compatibility, reload and exit safety. No redistribution or write-off. Mid-interval save semantics and live interception remain open.
+- **B10-0097 owner decision, 2026-12-13.** Select 226 A. Retain Legacy initialization for genuinely changed space with [explicit reset accounting and execution checks](phase-b-dynamic-topology/227-b10-reset-accounting.md). Preserve surviving identities, accepted inputs and pending deliveries separately. Keep physical redistribution and wider validity in D. No authorization for orphan write-off, save schema or live scheduling.
+- **B10-0096 owner decision, 2026-12-13.** Extend 225 B to [offline boundary batching](phase-b-dynamic-topology/226-b10-boundary-batching.md) including Legacy topology, sources, conservation and execution safety. This authorizes investigation. Changed-volume accounting, live deferral, activation and speed policy remain open.
+- **B10-0095 owner decision, 2026-12-13.** Select 224 A for [offline deadline and game-time feasibility](phase-b-dynamic-topology/225-b10-deadline-feasibility.md). Keep higher-speed support undecided. No approval for a live hold, deferred commands, new step admission or game-speed policy.
+- **B10-0094 owner decision, 2026-12-13.** Choose 223 A for the [structural and equivalence trial](phase-b-dynamic-topology/224-b10-structural-trial.md). Retain the fixed-work trial under an explicit build flag only. Legacy remains default. No new support policy, startup exception or game-time behavior.
+- **B10-0093 owner decision, 2026-12-13.** Select option B from 222 to [review the Immediate work budget](phase-b-dynamic-topology/223-b10-work-budget.md) offline. The reduced schedules failed unchanged screens. Retain the 36-step reference, seven sweeps and all admission and safety boundaries.
+- **B10-0092 owner decision, 2026-12-13.** Choose 221 option A for one [fixed-work offline kernel comparison](phase-b-dynamic-topology/222-b10-kernel-feasibility.md). The projected Normal budget was missed. No general Phase 4 entry, numerical budget change, live scheduler or rollout.
+- **B10-0091 owner decision, 2026-12-13.** Choose 219 option A for [full-map capacity measurements](phase-b-dynamic-topology/220-b10-full-map-capacity.md) and [overload design](phase-b-dynamic-topology/221-b10-overload-design.md) only. Leave support open. Preserve Legacy default, admission, time and acceptance rules.
+- **B10-0090 owner decision, 2026-12-13.** Select the game-time objective in [218](phase-b-dynamic-topology/218-b10-powered-dispatch-and-time.md#owner-alternatives) for a bounded [offline 60/96-tick evaluation](phase-b-dynamic-topology/219-b10-elapsed-time.md). No live catch-up, overload policy, support restriction or change to acceptance.
+- **B10-0088 owner decision, 2026-12-13.** Approve option B in [216](phase-b-dynamic-topology/216-b10-powered-preflight.md#next-scope-decision) for one isolated [FanRamp](phase-b-dynamic-topology/217-b10-immediate-fan-ramp.md) history including coast-down onset. No simultaneous topology changes, arbitrary slider, grid, long-run, timing or production expansion.
+- **B10-0087 owner decision, 2026-12-13.** Accept option A in [215](phase-b-dynamic-topology/215-b10-powered-store.md#decision-boundary) only for the verified B v4 R05–R07 numerical, transition and flow results. Retain the original 500 Pa bathroom HOLD for D and the strict R06 failure. No variable-speed, shutdown, general admission, timing or production approval.
+- **B10-0086 delegated decision, 2026-12-13.** Choose [B](phase-b-dynamic-topology/215-b10-powered-store.md) on incremental cost. Supersede only the 0085 unchanged-store exclusion for the bounded connected 100% fan cases with three or four active ports. Preserve strict material rejection, the historical R06 failure and physical screens. No production change.
+- **B10-0085 owner decision, 2026-12-13.** Adopt [option B](phase-b-dynamic-topology/213-b10-integrated-scope.md#owner-alternatives) for the initial integration target. Include conventional powered fan, door and grille changes. Verify the three B v4 R05–07 arms within the stated budget and explicitly exclude special boundaries. No new unchanged-store permission, R08 replay, production activation, physics change or weakening of acceptance.
+- **B10-0082 owner decision, 2026-12-13.** Accept option A in [211](phase-b-dynamic-topology/211-b10-open-passive.md) for generalized R01 decay and selected execution only. Retain all post-start physical flags for Phase D. High-pressure gameplay remains excluded. No change to nominal limits, time policy, production or integrated A/B acceptance.
+- **B10-0079 owner decision, 2026-12-13.** Generalize the existing per-row unchanged-store rule to [verified ordinary passive Immediate paths](phase-b-dynamic-topology/209-b10-passive-store.md) and recheck matched 200 Pa. Keep high-pressure, detached and special-boundary exclusions, all working and Record limits, strict material rejection and Legacy default. The stopped-fan exception remains separate.
+- **B10-0078 owner decision, 2026-12-13.** Option B adds matched C-v1 200 and 4000 Pa Immediate comparisons including the high-arm tracer. [208](phase-b-dynamic-topology/208-b10-matched-r10.md) records the high completion and nominal rejection. No extension of the 0072 discard rule or gameplay timing change.
+- **B10-0074 owner direction, 2026-12-13.** Ask upstream about timing intent and [assess existing subcycling and optimization scope](phase-b-dynamic-topology/204-b10-subcycling-scope.md). Scheduling, admission and acceptance remain unchanged.
+- **B10-0072 owner decision, 2026-12-13.** Approve the existing row-local unchanged-store rule for the [Normal C1 B v4 trial](phase-b-dynamic-topology/202-b10-immediate-port-floor.md) only, with material rejection controls and one fresh Native verification. No general Immediate or production authorization.
+- **B10-0071 owner decision, 2026-12-13.** Approved the bounded [C1 trial](phase-b-dynamic-topology/201-b10-completed-mist.md) with last-completed mist reads, existing gameplay semantics and matched speed verification. No rollout, pacing, solver guard or physical model change. Preserve the temporal-miss zero behavior pending separate gameplay review.
+- **B10-0070 owner decision, 2026-12-13.** Approve one integrated B cost trial preserving numerical work, model, scheduler and guards, then repeat the six matched arms and reassess C. [200](phase-b-dynamic-topology/200-b10-integrated-cost.md) exhausts this exception. Scheduling or eligibility changes remain undecided.
+- **B10-0069 owner direction, 2026-12-13.** Use [provisional gameplay goals](phase-b-dynamic-topology/199-b10-speed-goals.md) for TPS, frame time, wall cadence and game-time response. The 100 ms comparison remains a six-tick example at 60 TPS. Authorize saved-fixture measurement and reassessment of sequencing. No acceptance change or early optimization follows from this measurement.
+- **B10-0067 owner decision, 2026-12-13.** Alternative B allows bounded frozen cost attribution and one prototype if a single measured opportunity could change feasibility. [197](phase-b-dynamic-topology/197-b10-frozen-cost-attribution.md) reached the stopping condition before a prototype. No broader Phase 4 authorization.
+- **B10-0063 owner decision, 2026-12-13.** Accept [R08](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) only for B v4 split, rejoin and synchronized port flows. Preserve the 500 Pa FAIL for thermal/source accounting and the earlier energy rejection as an execution HOLD. Retain failure capture for the next independently justified launch. No repeat or change to acceptance limits.
+- **B10-0062 owner authorization, 2026-12-13.** One isolated diagnostic replay of 0061 with failure-only operands and unchanged guards. [193](phase-b-dynamic-topology/193-b10-immediate-r08-energy.md) exhausted this scope. No screen change approved.
+- **B10-0061 owner authorization, 2026-12-13.** One 40-cycle B v4 R08 Immediate run with stopped fan, closed vent, split after 10 and rejoin after 30. Preserve existing guards. [192](phase-b-dynamic-topology/192-b10-immediate-r08.md) records the early stop.
+- **B10-0060 owner authorization, 2026-12-13.** One B v4 Immediate VentCycle, 40 cycles, fan stopped, 200/200 Pa, vent open on solves 11 through 30. Keep the connected duct graph, door closed, grilles open, WorkingOnly 40 Q and Record 4 Q. [191](phase-b-dynamic-topology/191-b10-immediate-vent.md)
+- **B10-0059 owner authorization, 2026-12-13.** Extend detached inspection only to the first solve of the pinned fan-absent B v1 four-port replay. Permit 2000 Pa / 200 Q on the raw seed, preserve 2000 Pa / 20 Q from the first stored correction and 6 Q at Record. Retain the failed WorkingOnly control. [190](phase-b-dynamic-topology/190-b10-immediate-r02-entry.md)
+- **B10-0055 owner authorization, 2026-12-13.** Apply direct detached seed correction only to the first cycle of the three isolated R01 cases in [187](phase-b-dynamic-topology/187-b10-immediate-r01-native.md). Preserve working and Record limits. No preliminary coarse correction, production expansion or physical screen change.
+- **B10-0054 owner authorization, 2026-12-13.** Compare Immediate with and without initial coarse correction offline at 600/1600/4000 Pa. Separate seed inspection, working checks, Record and transport. [186](phase-b-dynamic-topology/186-b10-immediate-r01-entry.md) supersedes the preliminary recommendation in 185. No live change.
+- **B10-0052 owner decision, 2026-12-13.** Immediate grid IC(0)-GMRES36 with eligible balancing is the sole integration candidate. Use seven corrections (6/6/6/6/6/3/3 steps), each followed by one guarded SOR sweep. This supersedes only the Predictor schedule in 0049. Reproducing a Choke branch selected by an unfinished SOR iterate has no established physical priority. [176](phase-b-dynamic-topology/176-b10-feedback-branches.md) and [178](phase-b-dynamic-topology/178-b10-branch-effects.md) motivate the change. Keep the Choke law, model, acceptance limits and Legacy default. Phase D owns physical validity of branch selection and local jet effects. No PCG reopening or production permission. [184](phase-b-dynamic-topology/184-b10-immediate.md)
+- **B10-0049 historical approval.** The SOR4 Predictor schedule was withdrawn in 0052. The one authorized PCG42 comparison is closed. Defer structure-preserving assembly. Production activation remains unapproved. [181](phase-b-dynamic-topology/181-b10-predictor-integration.md)
+- **B10-0048 research authorization.** The owner reopened the cost/benefit of symmetry restoration for a bounded PCG comparison against GMRES. Earlier direct PCG restrictions still apply to the raw nonsymmetric operator. Investigate a symmetric correction only, preserve physical response and conservation, and measure equal-accuracy costs and pressure feedback separately. No authorization for a production solver, dual production paths or changed eligibility.
+- **Admission boundary.** Legacy remains default. Production selection and activation require separate approval. Never retry or switch to Legacy after partial mutation. The [recovery design](phase-b-dynamic-topology/126-production-admission-recovery-contract.md) records proposals and evidence boundaries.
+
+### Physical screen dispositions
+
+**Owner approved all five limited dispositions on 2026-12-12**, following the audit in [175](phase-b-dynamic-topology/175-b10-physical-screen-audit.md). The original B gate still requires explanation of large transients and complete selected source/flow accounting. Historical FAIL/HOLD, numerical reference accuracy, energy guards and hard safety caps retain their original meanings.
+
+| Approved use | Boundary |
+| --- | --- |
+| Actual Jet 17 °C | Diagnostic warning inherited from R12Zero. Keep real-Jet thermal HOLD for unresolved exterior history and local mixing. |
+| Actual Jet 2.5 Q | Diagnostic flag. Release as a standalone blocker only for the passing paced window and B05c-0011a samples 20/40 where the independent reference exceeds it. Retain the 4.96427 Q historical failure and unsampled excursions for attribution. |
+| R10 | Accept the paced nominal comparison only on its documented layout, six-tick clock, window and observations. Preserve other nominal, temporal and open-passive issues. |
+| FanLong | Accept paced B-v4 R03/R04 stage and off-recovery coverage only. Preserve ordinary-clock thermal HOLD, cap and energy failures, bathroom drift and distinct R02 obligations. |
+| R01 | Treat the deliberately imposed, witnessed cycle-zero pressure exceedance as explained input in the recorded trials. 0082 also credits bounded signed decay and selected execution at 600/1600/4000 Pa, including observed reversals. The retrospective 1% diagnostic remains descriptive. Post-start pressure, flow and temperature flags remain open for D. |
+
+### Research proposals and rejected approaches
+
+- **Earlier evidence for the approved integration candidate.** Grid IC(0)-GMRES with balancing on eligible groups and an independently costed schedule. [171](phase-b-dynamic-topology/171-b10-general-convergence.md) [173](phase-b-dynamic-topology/173-b10-managed-convergence.md) [174](phase-b-dynamic-topology/174-b10-changed-epoch-replay.md)
+- **Superseded for general use.** The staged omega trial deteriorated on later solves. The 0044 starter depends on a specific port graph. Diagonal scaling missed flow accuracy, and dropping eligible coarse support missed enclosure modes. Preserve the failed arms and the narrower successes. [162](phase-b-dynamic-topology/162-b10-staged-native-checkpoint.md) [168](phase-b-dynamic-topology/168-b10-fixed-operator-convergence.md) [171](phase-b-dynamic-topology/171-b10-general-convergence.md)
+- **Deferred.** Optimization follows numerical acceptance. See [backlog](#phase-4-optimization-backlog-not-prerequisites-to-c).
+
+The following amendments govern historical save scope and the bounded SOR path. Later Krylov research has separate authorization.
+
+## Scope amendment (user decision, 2026-12-07)
+
+The historical `AO_Test` save and its exact 31-cell reproduction are excluded
+from acceptance across all phases (including B, D and final review). They
+remain historical observations, not PASS. Generalized R01 high-pressure
+decay, B v3 defect reproduction, R14-C and other controlled regressions remain
+in scope. No requirement to obtain or replay the original save. This explicit
+amendment supersedes historical plan language without deleting its evidence.
+
+## Scope amendment (owner decision, 2026-12-08; 0018)
+
+The B04 inter-step SOR24 candidate is the critical path. Powered/dynamic
+WeightedJacobi23 qualification is explicitly deferred, not passed; keep the
+existing managed and passive B03b support and reject unsupported Native
+selection. It is not a prerequisite to B05/B06/D for the bounded SOR path.
+Do not infer actual changing in-solve affine epochs from six no-op updates
+(epoch 1). Carry this mandatory gate into B05, resolve by B06 before B/D
+integrated acceptance. See [59](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md).
+No change to original numerical gates, production default or physical scope.
+
+## Owner platform priority (2026-12-09)
+
+RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
+
+## Bounded decisions and alternatives
+
+The following decisions describe their original validation scope. See [historical checkpoints](checkpoint-history.md) for the associated chronology.
 
 | Decision | Disposition / reason |
 | --- | --- |
@@ -16,12 +500,18 @@ See [116](phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) for curr
 
 ## Phase 4 optimization backlog (not prerequisites to C)
 
+Use these as options under [4-B](../phase4-performance-optimization/00-master-plan.md#phase-4-b--compare-architectures).
+Measure the full pipeline in 4-A before prioritizing a kernel.
+
 1. Recover packed SOR efficiency preserving coefficients and sweep semantics.
 2. Reuse assembly workspace and topology metadata with explicit invalidation.
 3. Separate numerical execution from diagnostic serialization/full-field evidence checks, retaining actual storage and recovery guards.
 4. Consider support classification caching only with validated operator/topology invalidation.
 5. Generalized terminal correction and Jacobi extension only if explicitly promoted and revalidated.
 6. Dense solve optimization only if larger measured workloads justify it.
+7. **Deferred proposal — reuse duct LDLᵀ for symmetric response assembly.** Independent of PCG and outside the GMRES integration path. In [DuctNetwork.cs](../../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs), use the final post-throttle Factorise result (order, lv, diag). The forward loop of Solve already gives V = L⁻¹CG in key storage for open positive-conductance ports. Compute one triangle of Y = G − VᵀD⁻¹V per component and mirror after unit scaling for bitwise symmetry. Preserve inactive zeros, full Ys layout and full solves for F0s, throttle prediction and FinishStep. No new factorization.
+   - Profile response assembly first. For m active ports on n component keys, replacing m global backward traversals and indexed reads with m(m+1)/2 weighted dots of length n costs O(nm²) work and about 8nm scratch bytes for dense V plus a reusable scaled column. Compare against actual sparse fill, zero skips, component slicing overhead and whole-step time. Many ports on sparse networks may lose.
+   - Require independent checks of PSD, expected conservation and null modes, structural zeros, diagonal cancellation and flow agreement with direct solves, including shared keys, closed ports and throttled branches. The existing 1e-300 pivot floor makes positive stored pivots insufficient evidence. Keep asymmetry guards until downstream paths are verified. No change to acceptance.
 
 Inherited physical-model changes remain out of scope unless required by an existing gate or separately approved. See original gate contract and simulation model reference.
 
@@ -36,7 +526,6 @@ Inherited physical-model changes remain out of scope unless required by an exist
 | Transaction | Own coefficient and pressure/Record mutation set after setup; restore on rejection, not full-step rollback. No unsafe Legacy fallback. |
 | Physical checks | Existing one-cycle transport equations unchanged. Legacy 50 m/s regional exceedance retained in reports; 120 m/s frozen experiment cap is not a gameplay quality approval. |
 | Cleanup | Seven reusable B03b partials isolated in Regression/B03b; historical offline readers retained; one-shot Native manufactured entry retired. Generalizing fixture-only adapter belongs to B04. |
-| Next | [B04 handoff](phase-b-dynamic-topology/45-b04-handoff.md); no new C gate, general pressure codec change, wider low-pressure feature, common C#/WebGPU relocation or Phase 4 optimization here. |
 
 The [closure](phase-b-dynamic-topology/43-b03b-closure.md) preserves numerical
 and physical coverage gaps; actual RHS/sky change and arbitrary prepared
@@ -49,75 +538,9 @@ network support must not be inferred from detached controls.
 | SOR24 critical path | Bounded B-v4 fixed165 accepted in 0015; 0016 rollback 2/2; commit `e246a39556c9e65e5a386f563c183d36d6962c79`. Keep fixed trial omega and 2000 Pa envelope fixture-specific, not universal settings. |
 | Joint basis | Reuse A classifier, disjoint constant indicators, raw affine response with bounded symmetric correction preconditioner; no extra solver or duplicate correction. Retain energy/residual checks and documented optional trial discard. |
 | Powered/dynamic WeightedJacobi23 | HOLD/NOT RUN, explicitly deferred by owner. Offline 9/24 does not authorize Native support. Revisit only with separate measured justification and approval; no parity research prerequisite to SOR path. |
-| Actual changing affine epoch | OPEN, mandatory by B06; observe actual operator/RHS/sky changes, rebuild and verify windows and terminal Record. If no live change observed, use a bounded real-source control, not a synthetic claim. |
 | B04 diagnostic organization | Retain isolated v1/v2 adapters and historical readers for B05 reuse/replay; do not enable on normal maps. Consolidate or retire fixture-only probes before final upstream promotion; no common-source relocation. |
-| Next | [B05 entry contract](phase-b-dynamic-topology/59-b04-closure-and-b05-handoff.md); actual open/sky/nozzle support, accepted pressure/transport comparison. B06 original integrated matrix and D physical accounting remain mandatory. |
-
-## B06 pre-closure maintenance (0019 pending)
-
-Separate existing receipt serialization from the fixture-bound transaction without changing method bodies, calls, schemas or guards. Preserve historical reproduction adapters/readers and B03b proof dependencies. General admission and original R01/long fan/source-accounting gates remain open; no implicit sequencing waiver. See [repository audit](phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).
-
-## B06 bounded engineering checkpoint (0020)
-
-0019 layout smoke reviewed PASS. [82](phase-b-dynamic-topology/82-b06-bounded-engineering-checkpoint.md) records the bounded checkpoint and an owner decision proposal on sequencing; no amendment is adopted. R01, long fan/energy, general admission, physical accounting and integrated approval remain open.
-
-## B07 diagnostic-only authorization
-
-Owner approved the second strategy in 82 on 2026-12-09. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Prioritize attribution of runtime/cadence cost; do not rerun unchanged FanLong or relax any screen. Optimization, physical model changes, broad new probes and source relocation remain outside this increment. R01, 0013 energy sign, full R03/R04, matched source/flow accounting, natural admission and integrated A/B remain OPEN.
 
 
-## B07c-0001 scoped implementation decision
+## Evidence and commit boundary
 
-After B07a-0002, continue with allocation-only failure-message construction in epoch finite scan, no removed checks or snapshots. This is a narrowly scoped cadence-enabling trial before matched B07b comparison, not Phase 4. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md) for evidence, one-run budget and stop rules. No algorithm redesign or production promotion.
-
-
-B07c-0001 measured improvement; retain all guards. B07c-0002 read-only check trial PASS, detached Observe ownership retained. B07c-0003 uses RW17 byte-span comparison in exact checkpoint equality; no skipped checks or semantic change. See 83 for results, scope and one-run budget.
-
-## Owner platform priority (2026-12-09)
-
-RW17 (RimWorld 1.7) is the primary supported development, build and validation target for this project. The owner reports 1.7 has officially released and explicitly directs that 1.6 compatibility is desirable only when incidental: it must not constrain architecture, optimization choices or the critical path. Do not add a 1.6 fallback, conditional implementation or separate test/build campaign solely for compatibility. Do not deliberately break compatibility when no tradeoff is needed; do not remove historical 1.6 files, change package metadata or relocate shared sources as part of this decision. The 1.6/Source directory is still the shared input to the RW17 build. Existing fixture/build identity pins (including 1.7.5028 rev893) are reproducibility constraints for this batch, not a claim about the latest game revision. If a later game build differs, rebaseline explicitly instead of silently weakening the pin. All existing A/B/D gates and Legacy default remain unchanged.
-
-
-**B07c-0003 review / 0004 trial (2026-12-09):** B07c-0003 bitwise checkpoint trial: numerical/physical screen PASS, median 296.521 ms (previous 291.244 ms; no demonstrated improvement). B07c-0004 removes eager indexed diagnostic construction from the choke representation guard only; one Detailed R10/40 cycles, no guard or gate change. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). Matched physical comparison remains open; no further speculative micro-optimization after this concrete defect.
-
-
-**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
-
-**B07a-0003 review / B07c-0005 trial (2026-12-09):** evaluator attribution PASS, 186.595 ms median, 649 ticks/40 cycles, reference/regional and bounded physical screen PASS. Require before/after is 52.979 ms/solve (84.26% of evaluator); actual Native evaluation 0.055 ms/solve. Next typed int/bool checkpoint value comparison only, one Detailed R10/40 cycles and informational managed comparison; no skipped guard. See [83](phase-b-dynamic-topology/83-b07a-performance-and-cadence-attribution.md). All earlier HOLDs, matched physical gate and Phase 4 entry remain unchanged.
-
-## B07c-0005 review / B07b-0001 (2026-12-09)
-
-Stop individual B07c optimizations after 0005; remaining safety checks must not be removed without an ownership proof. B07b prioritizes matched input/time and source/transport accounting, not performance parity. Packed SOR, explicit SIMD, Jobs and broader production optimization remain deferred; see [84](phase-b-dynamic-topology/84-b07b-matched-physical-comparison.md).
-
-## B07b-0002 scheduler audit (2026-12-09)
-
-0001 local verification PASS, 769 Python PASS / 2 Skip, unchanged DLL, 0 Native launches. Static audit and proposed R10 pacing contract in [85](phase-b-dynamic-topology/85-b07b-scheduler-and-pacing-contract.md). Explicit review required before harness implementation and Native runs; no scheduler or physics changes in this increment. Matched physical and selected source/flow gates remain OPEN.
-
-B07b-0003 decision: avoid blocking map-tick waits without a transitive dependency proof; use isolated nonblocking pre-tick pilot. Deferred: full applied source and accepted transfer receipts; no production scheduler change. See Phase B 85.
-
-**B07b-0003 review / 0004 offline audit (2026-12-09):** B07b-0003: PreTickV1 clock pilot PASS (3 x 40 cycles, launches 6..240, sync 7..241). Affine versus Legacy uncoupled-region mean gauge differences <= 1.372 Pa and mean temperature differences < 0.000229 C over all 41 recorded samples; ductRoom versus CoupledCoarse mean gauge differences < 0.014 Pa. These are descriptive matched observations, not new tolerances. Full applied source history, same-tick visibility and accepted transport accounting OPEN; retain original physical HOLDs. See [86](phase-b-dynamic-topology/86-b07b-matched-observations-and-source-accounting.md). No Phase 4 entry. Next: bounded selected source/transport instrumentation, not another unchanged Native run.
-
-**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](phase-b-dynamic-topology/87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
-
-
-**B07b-0006:** R10 selected evidence collected, full physical accounting HOLD retained; no repeated R10. Exact paced R12Jet Legacy/v4-jet two-arm pilot (80 cycles, NOT RUN), see `phase-b-dynamic-topology/88-b07b-paced-actual-jet.md` and `87-b07b-selected-accounting.md` in Phase B. No production change, no Phase 4 entry.
-
-**B07b-0006 review / 0007:** paced Jet clock and candidate reference PASS; both temperature screens HOLD, Affine flow screen now within limit. Legacy 20/40 positive rates (all even cycles zero), Affine 40/40; accepted 1.483532 vs 2.550973 cell-volumes. Identical observed command history does not establish complete source/transport equivalence. Next one bounded Legacy loaded-rate witness, 40 cycles, NOT RUN: [89](phase-b-dynamic-topology/89-b07b-legacy-jet-rate-witness.md). No production algorithm edit, no physical HOLD release, no Phase 4 entry.
-
-**B07b-0007 review / B08-0001:** Legacy terminal rate law inconsistent in all 40 paced Jet cycles after final coarse correction (36 pumps); normalized recorded command histories match 40/40. Jet/R10 physical HOLDs retained; no upstream Legacy fix or new Jet experiment. Next exact B v4 FanLong candidate with PreTickV1, 350 cycles max, one Native arm, unchanged limits and original failure witness. See [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-### B08-0002 — bounded FanLong storage-floor recovery
-
-See [90](phase-b-dynamic-topology/90-b08-paced-fanlong-admission.md) for B08-0001a reviewed failure and exact witness, and the scoped opt-in recovery plan. 210/350; exact positive rounded block energy at storage floor; previous pressure/physical HOLDs unchanged. One paced FanLong candidate, no controls, no production/default/cap changes. R01 and integrated gates remain OPEN.
-
-**B08-0003 review / 0004 next:** paced FanLong controls 2 x 350 PASS, historical candidate reused; all screens/fan gates PASS, bathroom Legacy difference 54.008 Pa (not exact equivalence). Full physical accounting and previous HOLDs retained. No further unchanged FanLong. Generalized R01 historical control admission audit (0004a: raw replay conditional on exact original availability, otherwise historical summary only), 0 Native runs, no cap or solver changes: [91-b08-r01-admission-audit.md](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0004a reviewed / 0005 next:** historical FanLong replay PASS; R01 raw original absent, no new R01 evidence. One exact 600 Pa C-v1 R10 pre-sweep witness with unconditional rollback and zero completed cycles; unchanged caps, no Record/transport, no candidate admission. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0005 reviewed / 0006 next:** original R01 0011 recovered and audited (160 historical cycles); actual 600 Pa prepared initial Native/Affine/stored flow 47.00848 Q exceeds 20Q scratch, pressure within 2000 Pa; rollback PASS, zero sweeps/cycles. Extend isolated witness with frozen represented rows and independent sparse reference, no cap or solver changes, no Record/transport. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). Owner approval required before live admission policy changes. A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0006 reviewed / 0007 owner-approved next:** frozen initial 600 Pa reference 4.590013 Q, max 63.5552 Pa, seed 47.00848 Q. Owner approved only explicit first-solve detached v8 diagnostic scratch 64Q, live 20Q/2000Pa/6Q unchanged, 24 sweeps maximum, mandatory rollback before Record/transport, zero completed cycles, no auto widening. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0007 reviewed / 0008 owner-approved next:** detached SOR24 600 Pa terminal 4.589122 Q, reference screens and rollback PASS, no changed epochs or transport. Explicit v9 isolated 40-cycle paced transport only: first Solve 64Q, subsequent 20Q, unchanged 2000Pa/6Q/energy guards, actual cap receipts. See [91](phase-b-dynamic-topology/91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0008a reviewed / bounded checkpoint:** full common CLI replay PASS, 40/40 original cycles, 960 sweep frames, three independent references and regional screens PASS; first 64Q then 39 x 20Q, terminal <=6Q. Original physical screen HOLD (600 Pa seed and first 4.589Q grille flow); no changed epochs or production admission. Generalized R01 remains mandatory and OPEN (1600/4000 Pa unqualified); no gate waiver, no Phase D/4 entry. See [92](phase-b-dynamic-topology/92-b08-bounded-checkpoint.md).
+Preserve working changes. Record the actual source revision and relevant staged, unstaged and untracked inputs, build identity (DLL SHA-256 and MVID), fixture, request, expected and observed disposition, artifacts and limitations in the topic record. Verify provenance and manifests. Keep large archives and logs outside Git. Distinguish proposed, implemented, managed-tested, Native-tested, reviewed and admitted work. Commit only at a logically validated boundary with owner authorization. The [original discipline](checkpoint-history.md#update-discipline) documents the earlier workflow.

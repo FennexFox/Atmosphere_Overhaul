@@ -1,0 +1,35 @@
+# Tool state and generated indexes
+/.git/
+/.serena/
+/graphify-out/
+
+# Build output and language-tool caches
+**/bin/
+**/obj/
+**/Assemblies/
+**/AssetBundles/
+**/TestResults/
+**/__pycache__/
+**/.pytest_cache/
+**/.lscache/
+
+# Shipped binary libraries and presentation assets
+/Native/
+/1.6/Native/
+/Textures/
+*.dll
+*.pdb
+*.so
+*.dylib
+*.bundle
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# Raw run output and packaged evidence. Keep fixture source and evidence notes.
+*.rws
+*.log
+*.zip
+*.7z

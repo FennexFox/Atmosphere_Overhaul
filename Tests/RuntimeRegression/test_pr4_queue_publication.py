@@ -10,9 +10,25 @@ class QueuePublication(unittest.TestCase):
         self.assertIn('if (!b07bAuditCycle && !engine.B04HasPendingTransport)', body)
         branch = body.split('RegressionEvidencePublication.PublishQueuedStep(', 1)[1]
         self.assertLess(branch.index('B07bAuditEnqueue(record)'), branch.index('B04CaptureQueuedTransport(net, substeps)'))
-        self.assertLess(branch.index('B04CaptureQueuedTransport(net, substeps)'), branch.index('net.PendingGas.Add(record)'))
+        self.assertLess(branch.index('B04CaptureQueuedTransport(net, substeps)'), branch.index('() => PublishDuctStep(net,record)'))
+        publish = body.split('private void PublishDuctStep(', 1)[1]
+        self.assertLess(publish.index('boundedDuctCycle.Enqueue(net,record);'), publish.index('net.PendingGas.Add(record)'))
         self.assertIn('() => engine.B04RetireQueuedTransport(net)', branch)
         self.assertNotIn('PendingGas.Clear', body)
+
+    def test_bounded_queue_precedes_sources_and_guards_synchronization(self):
+        s = (ROOT / 'RimWorld/AtmosphereMapComponent.cs').read_text(encoding='utf-8')
+        launch = s.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
+        self.assertLess(launch.index('new BoundedDuctCycle(affineDispatch.Graph)'), launch.index('PrepareTemperatureSources();'))
+        collect = s.split('private void CompleteFinishedSimulation()', 1)[1]
+        ordered = ('RequireOrdinaryWorkersHealthy();', 'boundedDuctCycle?.RequireQueued(',
+                   'CompleteAirMoverGasTransfers();', 'CompleteDuctsMainThread();', 'boundedDuctCycle?.Complete(',
+                   'completedSteps++;', 'boundedDuctCycle=null;', 'simulationTask = null;')
+        offset = 0
+        for token in ordered:
+            offset = collect.index(token, offset) + len(token)
+        drain = (ROOT / 'Gases/AtmosphereGasManager.Ducts.cs').read_text(encoding='utf-8')
+        self.assertLess(drain.index('net.GasAmountRef = step.Amount;'), drain.index('MoveDuctGas(net, gases[i], step, boundedRecovery);'))
 
     def test_marker_retirement_and_audit_identity(self):
         s = (ROOT / 'Regression/PhaseB/LocalAtmosphereEngine.AffineEvidence.cs').read_text(encoding='utf-8')

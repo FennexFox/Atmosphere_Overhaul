@@ -49,6 +49,15 @@ namespace AtmosphereOverhaul.Simulation
             return sorOmegaMap;
         }
 
+        internal bool ProductionAffineScheduleEligible(LocalAtmosphereSettings s)
+        {
+            return s!=null && s.PressureIterations==24 && !float.IsNaN(s.CompressibleSolver)
+                && !float.IsInfinity(s.CompressibleSolver) && s.CompressibleSolver>=.5f
+                && !float.IsNaN(s.CompressibleAdaptive) && !float.IsInfinity(s.CompressibleAdaptive)
+                && s.CompressibleAdaptive<.5f && UseEnclosureDeflation && ChokeEvery==4 && DeflationEvery==8
+                && !ExperimentalMultiAggregateBasis && !FrozenPostSmoothActive;
+        }
+
         private float[] sorRowDelta;
         private const float ChokeSettledChange = 0.02f;
                 internal int LastSolveSweeps;
@@ -183,12 +192,77 @@ namespace AtmosphereOverhaul.Simulation
             internal int Completed;
             internal LocalAtmosphereSolverPath Path;
             internal int Sweeps;
+            internal bool DirectReference, StagedNoCoarse;
+            internal long SpeedStart = 0;
+            internal int R02Rooms;
+            internal bool ImmediateStoppedFan, ImmediatePoweredFan, ImmediateFanRamp, ImmediateNominalR10;
+            internal bool Coast, StagedFan;
+            internal bool SelectFanReference(int cycle) => StagedFan
+                ? cycle==1 || cycle==50 || cycle==51 || cycle==100 || cycle==101 || cycle==150 ||
+                  cycle==151 || cycle==250 || cycle==251 || cycle==350
+                : Coast
+                ? cycle==1 || cycle==8 || cycle==9 || cycle==16 || cycle==17 || cycle==32 || cycle==33 ||
+                  cycle==40 || cycle==41 || cycle==80 || cycle==130 || cycle==140 || cycle==150
+                : ImmediateFanRamp
+                ? cycle>=1 && cycle<=40 && (cycle%8==0 || cycle%8==1)
+                : cycle==1 || cycle==10 || cycle==11 || cycle==30 || cycle==31 || cycle==40;
+            internal bool ImmediateFan => ImmediateStoppedFan || ImmediatePoweredFan;
+            internal bool ImmediatePortFloor = false;
+#if AO_B10_GMRES || AO_B10_INTERIOR
+            internal bool MeasureVentCost;
+            internal long SolveStart, SolveTicks, CollectPeakTicks, CollectTotalTicks;
+            internal int Gen0Start, Gen0DuringSolve, CollectCalls;
+#endif
+            internal bool MeasureImmediate => R02Rooms>0 || ImmediateFan || InteriorMic;
+            internal long ImmediateSolveEnd;
+            internal int StagedCompleted;
+            internal bool Immediate;
+            internal bool InteriorMic;
+            internal bool MicTimingOnly;
+#if AO_B10_INTERIOR
+            internal int MicLaunchTick, MicSyncTick;
+            internal float MicSolverDt;
+            internal long MicLaunch, MicTaskQueued, MicTaskStart, MicTaskEnd, MicSync;
+#if AO_B10_BOUNDED
+            // Worker-only, consumed after synchronization. One stamp per stage.
+            internal readonly long[] StageTicks=new long[14], StageBytes=new long[14], InteriorTicks=new long[6];
+            internal void Stage(int index)
+            {
+                if(!MicTimingOnly && !Coast)return;
+                if(index==0)Array.Clear(InteriorTicks,0,InteriorTicks.Length);
+                StageTicks[index]=System.Diagnostics.Stopwatch.GetTimestamp();
+                StageBytes[index]=GC.GetAllocatedBytesForCurrentThread();
+            }
+#endif
+#endif
+            internal string ImmediateWork;
+#if AO_B10_GMRES
+            internal string ImmediateFault;
+            internal string ImmediateRestoration;
+#endif
+            internal TerminalFields DeferredFields;
+            internal string DirectReferenceRows;
+            internal string DirectReferenceError;
         }
         internal volatile RegressionSolveTrace ActiveRegressionSolveTrace;
 
                 private void SolveCompressible(int iterations, float acceleration, LocalAtmosphereSettings settings)
         {
             var regressionTrace = ActiveRegressionSolveTrace;
+            bool immediate=regressionTrace!=null && regressionTrace.Immediate;
+            bool observeInterior=regressionTrace?.InteriorMic==true;
+            if(immediate || observeInterior) regressionTrace.ImmediateWork=null;
+            bool stagedNoCoarse=regressionTrace!=null && regressionTrace.StagedNoCoarse;
+#if AO_B10_GMRES || AO_B10_INTERIOR
+            if (regressionTrace?.MeasureVentCost == true)
+            {
+                regressionTrace.Gen0Start = GC.CollectionCount(0);
+#if AO_B10_BOUNDED
+                regressionTrace?.Stage(9);
+#endif
+                regressionTrace.SolveStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+#endif
             B07BeginTiming();
             int profileGeneration = LocalAtmosphereProfiler.ActiveGeneration;
             LocalAtmosphereSolverPath solverPath = LocalAtmosphereSolverPath.None;
@@ -196,6 +270,9 @@ namespace AtmosphereOverhaul.Simulation
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.CompressibleSolve))
             {
             float dt = Mathf.Max(1e-4f, settings.TimeStep);
+#if AO_B10_INTERIOR
+            if (observeInterior) regressionTrace.MicSolverDt = dt;
+#endif
             float h = Mathf.Max(1e-3f, acceleration * 0.5f);
             float toSolver = dt / Mathf.Max(1e-4f, acceleration * AirDensity * CellMetres);
             float standard = AtmosphereColorUtility.StandardPressurePascals;
@@ -204,13 +281,20 @@ namespace AtmosphereOverhaul.Simulation
             { compAlpha = new float[Size]; compBeta = new float[Size]; compPn = new float[Size]; compRhs = new float[Size]; }
             float[] alpha = compAlpha, beta = compBeta, pn = compPn, rhs = compRhs, stored = StoredPressurePa;
 
-            float alphaBase = AirDensity * CellMetres / (dt * dt * h) / standard;
+            float alphaBase = CompressibleStorageCoefficient(dt, h);
             nozzleAmbientPa = AmbientSurfacePressurePa;
             nozzlePaPerUnit = 1f / toSolver;
+            var affineDispatch=RequireAffineDispatch();
+#if AO_B10_BOUNDED
+            bool interiorMic=affineDispatch?.Backend==AffineBackend.BoundedInterior;
+            PreparationNeed(!observeInterior || interiorMic,"bounded trace requires selected dispatch");
+#else
+            bool interiorMic=observeInterior;
+#endif
             // The R01 witness must not fall back to an ordinary measured solve.
             if(regressionTrace!=null && B08R01HighPressureTrial) B04Need(B05Requested,"R01 trial requires active affine diagnostics");
             // B04-v2 reuses A's eligibility predicate with the actual pre-vent faces.
-            bool b04JointBasis = B06Requested || B05Requested || (B04ActiveRequested && (B04Field("B04_AFFINE", "v2") || B06VentTrial));
+            bool b04JointBasis = affineDispatch!=null && affineDispatch.JointBasis;
             float[] b04PhysicalX = b04JointBasis ? (float[])FaceOpenX.Clone() : null;
             float[] b04PhysicalZ = b04JointBasis ? (float[])FaceOpenZ.Clone() : null;
             RuntimeAtmosphericBeforeVent();
@@ -219,6 +303,15 @@ namespace AtmosphereOverhaul.Simulation
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
+            var sourceAudit = AtmosphereMapComponent.B10SourceAuditOwner(this);
+            if (sourceAudit != null)
+            {
+                var vx = VelocityX.Read; var vz = VelocityZ.Read;
+                sourceAudit.B10AppendSourceStage("rhs", externalDivergence, thermalExpansion, thermalStep,
+                    i => rhs[i], i => i % Width == 0 || i % Width == Width - 1 || i < Width || i >= Size - Width ? 0f :
+                        0.5f * (vx[i] + vx[i + 1]) * FaceOpenX[i] - 0.5f * (vx[i - 1] + vx[i]) * FaceOpenX[i - 1]
+                        + 0.5f * (vz[i] + vz[i + Width]) * FaceOpenZ[i] - 0.5f * (vz[i - Width] + vz[i]) * FaceOpenZ[i - Width], h);
+            }
             ApplySkyChoke(beta);
             float chokeK = (1f / toSolver) / (alphaBase * standard);
 
@@ -230,12 +323,27 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceBeginSolve();
             FrozenPressureBegin(dt, acceleration, h, toSolver, standard);
 
-            // Sample the development switch once at the solve boundary. Never change
-            // the upstream deflation/packed/adaptive flags to select the coupled path.
-            ExperimentalDuctSolverMode ductMode = ExperimentalDuctMode;
+            // Ordinary selection keeps its existing solve-boundary mode sample.
+            // The selected affine route must agree with its launch and setup.
+            var currentAffine=RequireAffineDispatch();
+            PreparationNeed(affineDispatch==null ? currentAffine==null : affineDispatch.Matches(currentAffine),"affine dispatch changed during setup");
+            ExperimentalDuctSolverMode ductMode = affineDispatch==null ? ExperimentalDuctMode : (ExperimentalDuctSolverMode)affineDispatch.Mode;
             B03bObserveBegin(iterations, settings, ductMode, h, dt, toSolver, chokeK, alpha, beta, pn, rhs);
             B07DispatchStart();
-            if (B04Requested || B05Requested || B06Requested)
+            PreparationNeed(!immediate || (!stagedNoCoarse && iterations==24 && regressionTrace.DirectReference &&
+                affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"immediate dispatch unavailable");
+            PreparationNeed(!interiorMic || (!immediate && !stagedNoCoarse && iterations==24 && (!observeInterior || regressionTrace.DirectReference) &&
+                affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"interior mic dispatch unavailable");
+            PreparationNeed(!stagedNoCoarse || (regressionTrace.DirectReference && affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"staged no-coarse dispatch unavailable");
+            if (affineDispatch!=null && affineDispatch.IndependentPassive)
+                solverPath = affineDispatch.ObserveRegression
+                    ? SolveIndependentPassiveWitness(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,ductMode,b04PhysicalX,b04PhysicalZ)
+                    : SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ,
+                        observeRecord: regressionTrace?.MicTimingOnly == true ? null : DirectReferenceObserver(regressionTrace,affineDispatch,rhs),
+                        // The selected Record observer also gates capture at solves 1, 20 and 40.
+                        captureWindows: !immediate && !interiorMic && !stagedNoCoarse && regressionTrace!=null && regressionTrace.DirectReference,
+                        stagedNoCoarse:stagedNoCoarse,immediateTrace:(immediate || observeInterior)?regressionTrace:null);
+            else if (affineDispatch!=null)
                 solverPath = SolveAffineNative(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs, ductMode, b04PhysicalX, b04PhysicalZ);
             else if (DynamicGuardedRequested)
@@ -263,11 +371,26 @@ namespace AtmosphereOverhaul.Simulation
                 DiagnoseCompressibleSolve ? LastSolveResidual : float.NaN, DiagnoseCompressibleSolve);
             if (regressionTrace != null)
             {
+                if(stagedNoCoarse)
+                {
+                    PreparationNeed(solverPath==LocalAtmosphereSolverPath.CoupledRhsSor && LastIndependentSchedule==DynamicGuardedSolve.NumericalSchedule.DetachedNoCoarse192Then100,"staged solve receipt mismatch");
+                    regressionTrace.StagedCompleted++;
+                }
                 regressionTrace.Path = solverPath;
                 regressionTrace.Sweeps = LastSolveSweeps;
                 regressionTrace.Completed++;
             }
             B07EndTiming(solverPath);
+#if AO_B10_GMRES || AO_B10_INTERIOR
+            if (regressionTrace?.MeasureVentCost == true)
+            {
+#if AO_B10_BOUNDED
+                regressionTrace?.Stage(12);
+#endif
+                regressionTrace.SolveTicks = System.Diagnostics.Stopwatch.GetTimestamp() - regressionTrace.SolveStart;
+                regressionTrace.Gen0DuringSolve = GC.CollectionCount(0) - regressionTrace.Gen0Start;
+            }
+#endif
         }
 
         // Keep the upstream iteration and recording sequence separate from the future
@@ -404,6 +527,9 @@ namespace AtmosphereOverhaul.Simulation
             MatrixTraceAfter(matrixTraceCorrection);
             }
         }
+        private static float CompressibleStorageCoefficient(float dt, float h) =>
+            AirDensity * CellMetres / (dt * dt * h) / AtmosphereColorUtility.StandardPressurePascals;
+
         private double[] deflationResidual, deflationWeight;
 
                 private void StoreCompressiblePressure(float acceleration, LocalAtmosphereSettings settings)
@@ -419,6 +545,9 @@ namespace AtmosphereOverhaul.Simulation
 
             float exponent = 0.4f * Mathf.Max(0f, settings.CompressibleAdiabaticFactor);
             float[] heat = thermalStep;
+            var sourceAudit = AtmosphereMapComponent.B10SourceAuditOwner(this);
+            sourceAudit?.B10AppendSourceStage("beforeStorage", externalDivergence, thermalExpansion, heat,
+                i => SourceRisePa(i, reference), i => standard, exponent);
 
             if (storeBefore == null || storeBefore.Length != Size) storeBefore = new float[Size];
             float[] beforeField = storeBefore;
@@ -454,7 +583,9 @@ namespace AtmosphereOverhaul.Simulation
                     adiabaticDelta[i] = delta;
                 }
             });
+            sourceAudit?.B10AppendSourceStage("afterLocalAdiabatic", externalDivergence, thermalExpansion, heat, aux2: reference);
             if (exponent > 0f) ConserveAdiabaticHeat(beforeField, heat, standard, reference);
+            B10CaptureSourceStage("afterAdiabaticCorrection");
             if (heat != null) Array.Clear(heat, 0, heat.Length);
             if (sourceVolumeAny) { Array.Clear(sourceVolumeByComponent, 0, sourceVolumeByComponent.Length); sourceVolumeAny = false; }
         }

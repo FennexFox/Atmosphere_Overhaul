@@ -97,9 +97,26 @@ namespace AtmosphereOverhaul.RimWorld
         private int[] mixQueue, mixStamp;
         private int mixStampValue;
 
-                internal void MixReleasedGasAt(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
+        internal void SubmitVolumeAtTemperature(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
         {
-            MixReleasedGasCore(index, cellVolumes, oxygenPercent, gasCelsius);
+#if AO_B10_RECOVERY
+            if (recovery != null && simulationTask != null && cellVolumes > 1f)
+            {
+                if (recovery.MainThread != Environment.CurrentManagedThreadId)
+                    throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+                // A large release reads connectivity beyond its origin. Buffer
+                // the whole release together after the worker yields the engine.
+                lock (engineLock) Submit();
+                return;
+            }
+#endif
+            Submit();
+
+            void Submit()
+            {
+                SubmitPointVolume(index, cellVolumes);
+                if (cellVolumes > 0f) MixReleasedGasCore(index, cellVolumes, oxygenPercent, gasCelsius);
+            }
         }
 
                 internal void MixReleasedGas(int index, float cellVolumes, float oxygenPercent, float temperatureOffset)
@@ -112,6 +129,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void MixReleasedGasCore(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
         {
+#if AO_B10_RECOVERY
+            if (recovery != null && recovery.MainThread != System.Threading.Thread.CurrentThread.ManagedThreadId)
+                throw new InvalidOperationException("Concurrent release in isolated recovery trial.");
+#endif
             if (engine == null || cellVolumes <= 0f || (uint)index >= (uint)engine.Size) return;
             int size = engine.Size, width = engine.Width;
             int comp = engine.AirMoverComponentOf(index);
@@ -141,6 +162,9 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingMixWeight[i] += fraction;
                     incomingMixHeat[i] += fraction * gasCelsius;
                 }
+#if AO_B10_RECOVERY
+                if (recovery != null && budget <= 1e-5f) break;
+#endif
                 int x = i % width, z = i / width;
                 if (x > 0) MixVisit(i - 1, engine.FaceOpenX[i - 1], ref tail);
                 if (x < width - 1) MixVisit(i + 1, engine.FaceOpenX[i], ref tail);
@@ -158,6 +182,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         internal void SubmitPointVolume(int index, float cellVolumes)
         {
+#if AO_B10_RECOVERY
+            if (recovery != null && recovery.MainThread != Environment.CurrentManagedThreadId)
+                throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+#endif
             if ((uint)index >= (uint)(map.Size.x * map.Size.z) || float.IsNaN(cellVolumes) || cellVolumes == 0f) return;
             float old;
             pendingPointVolumes.TryGetValue(index, out old);
@@ -182,9 +210,15 @@ namespace AtmosphereOverhaul.RimWorld
             float denominator = stepSettings.TimeStep * stepSettings.PressureAccelerationScale;
             int[] cells = preparedPointCells;
             float[] volumes = preparedPointVolumes;
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            if (recovery != null) PreviewRecoveryPoints(cells, volumes, stepFraction, denominator);
+#endif
             if (cells.Length == 0 || volumes.Length != cells.Length || denominator <= 0f) return;
             for (int n = 0; n < cells.Length; n++)
                 engine.AddPointVolume(cells[n], volumes[n] * stepFraction, denominator);
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            if (recovery != null) VerifyRecoveryPoints();
+#endif
         }
 
         private void PrepareAirMovers(int tick)
@@ -476,6 +510,7 @@ namespace AtmosphereOverhaul.RimWorld
                 sources[n].Speed *= Mathf.Sqrt(fraction);
             }
             jetTransport.Advance(engine, stepSettings, sources, false);
+            B10AppendJetSourceLaw(stepSettings);
             engine.ClearNozzlePumps();
             for (int n = 0; n < sources.Count; n++) NoteJet(sources[n].Inlet, 0, 0, 0, 0, 0f, sources[n].AcceptedVolumes);
             UpdateSealedRooms(sources);

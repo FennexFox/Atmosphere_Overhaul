@@ -17,7 +17,7 @@ SELECTED=(1,10,11,30,31,40)
 # max flow error (Q); fixed before any candidate evidence.
 LIMITS={'R05':(3,85,.02,1.0,1.3),'R06':(1,16,.001,.04,.01),'R07':(1,16,.001,.04,.01),'R08':(1,16,.001,.04,.01)}
 
-def reference(a,b,w,h):
+def reference(a,b,w,h,*,regions=None):
     N=w*h
     def arr(k):
         x=np.array(a[k],dtype=np.float32)
@@ -82,6 +82,20 @@ def reference(a,b,w,h):
     out=dict(active=len(c),min_diag=float(diag.min()),min_rowsum=float(np.asarray(B.sum(axis=1)).min()),ref_res_max_pa=float(np.max(abs(refres/diag))*pa),ref_max_pa=float(np.max(abs(sol))*pa),ref_max_q=float(np.max(abs(fref))/fq),initial_max_pa=float(np.max(abs(p0))*pa),initial_max_q=float(np.max(np.abs(a['exactFlow']))/fq),control_error_rms_pa=float(np.sqrt(np.mean((rec[c]-sol)**2))*pa),control_error_max_pa=float(np.max(abs(rec[c]-sol))*pa),control_res_rms_pa=float(np.sqrt(np.mean((rr/diag)**2))*pa),control_res_max_pa=float(np.max(abs(rr/diag))*pa),initial_res_rms_pa=float(np.sqrt(np.mean((r0/diag)**2))*pa),control_flow_error_q=float(np.max(abs(np.array(b['exactFlow'])-fref))/fq),control_max_q=float(np.max(np.abs(b['exactFlow']))/fq),control_max_pa=float(np.max(abs(rec))*pa))
     if jet: out.update(refRates=qref.tolist(),rateError=float(np.max(abs(qref-np.array([p['rate'] for p in ps])))))
     elif active: out.update(refRate=qref,rateError=abs(pump['rate']-qref))
+    if regions is not None:
+        regional = {}
+        for name, cells in regions.items():
+            if not cells or not all(type(cell) is int and 0 <= cell < N and idx[cell] >= 0 for cell in cells):
+                raise ValueError(f'inactive or missing reference cells: {name}')
+            selected = np.asarray(sorted(cells))
+            errors = (rec[selected] - pfull[selected]) * pa
+            residual = rr[idx[selected]] / diag[idx[selected]] * pa
+            if not np.isfinite(errors).all() or not np.isfinite(residual).all():
+                raise ValueError(f'nonfinite selected reference values: {name}')
+            regional[name] = dict(cells=len(selected), pressureErrorRmsPa=float(np.sqrt(np.mean(errors**2))),
+                                  pressureErrorMaxPa=float(np.max(abs(errors))),
+                                  scaledResidualMaxPa=float(np.max(abs(residual))))
+        out['regions'] = regional
     if out['ref_res_max_pa']>1e-8: raise ValueError('direct reference residual')
     return out
 

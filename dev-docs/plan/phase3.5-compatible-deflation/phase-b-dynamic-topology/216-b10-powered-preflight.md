@@ -1,0 +1,24 @@
+# B10-0087 — Powered preflight and remaining fan scope
+
+The owner accepted [215](215-b10-powered-store.md) for bounded transitions, numerical checks and synchronized flow only. Keep the original physical HOLD. This change moves observable rejection conditions earlier in the isolated dispatch. It grants no additional support.
+
+## Launch boundary
+
+After fixture commands and before PrepareTemperatureSources, refine both registry and rebuilt graph decisions only for the authenticated powered request. Require the existing single fan route, live full command and four floor grilles with three or four open commands. A missing fan or missing grilles cannot silently select inactive execution. Preserve an earlier rejection and its reason.
+
+On the graph check, verify the spawned fan on this map by ID, actual chain/sign, one component, mapped interior ports and separation including the closed cell. Use the same component values as PrepareDuctLaunch. Cached network openings and speed can be one launch old. The actual obstacle state, compact active set, inactive affine zeros, basis, numerical budget and energy remain preparation or solve checks. Early rejection cannot undo prior fixture commands or guarantee recovery after mutation. [126](126-production-admission-recovery-contract.md) remains applicable. No gameplay, Legacy, stopped-fan or physics changes.
+
+## Verification
+
+- RW1.7 Release default and Immediate integration builds on 4a79ba8 plus this changeset, each five warnings and zero errors. RuntimeRegression, AffinePortLayout, GuardedPortBlock, DynamicGuardedSolve and NativeDuctPreparation passed in Release. Python discovery ran 1053 tests, two skipped. Managed checks cover wrong speed, counts, missing/inactive or passive routes, invalid layout, bounds and preservation of unknown topology rejection. No Native fault injection.
+- One fresh R06 using the [215](215-b10-powered-store.md) save, command and inspectors to check actual component timing across closure and reopening. Budget one launch, about a minute, 40 cycles, 280 sweeps, 1440 steps. Run 20261213_185312_574_c6df9551c6ae4c4ab0e6479b12593a50. MVID 0ba52113-6109-4677-bebf-29f3a78b9cdf, SHA-256 0E07AE786032FDD922C30E31E0315DBAC1471349AB0607E117E20D8E423F2A2E.
+- Both decisions agreed on all 40 launches. All six independent references and group checks passed, maximum errors below 0.000119 Pa and 0.0000018 Q. All 160 Record, queue and synchronization joins passed. Discards at 20 (6) and 31 (3, 5, 6). Peak working 530.548 Pa / 1.276 Q, synchronized below 1.275 Q. Median solve 218.07 ms. No new allocation measurement. Bathroom physical HOLD retained over 720 source ticks, mean change −430.533 Pa including −444.005 thermal, +16.659 wall and estimated −3.188 diagonal, under 0.001 Pa unassigned. No repeat of unaffected arms.
+
+## Next scope decision
+
+The fan slider in CompDuctFan accepts 1% increments. Power loss sets effective speed to zero while DuctNetwork continues to evolve spin. Rechecked the [0020r archive](145-b10-open-boundary-candidate.md) SHA-256 and read run 20261210_191919_870_8cc57cce99f0488d803196171022952e/result/fan.csv. After the 100% stage, spin was 0.68551 at 32, 0.62027 on the first zero command at 33 and 0.30802 at 40, with 53.86 Pa head remaining. The short archive has no terminal matrices. The approved [paced long history](90-b08-paced-fanlong-admission.md) establishes historical recovery only. Preserve its ordinary-clock thermal HOLD and earlier failures.
+
+- Keep fixed commands for the first integration. Least work now. Partial commands or stopping an active fan cannot be treated as verified Immediate operation. This still requires a safe policy for a map leaving the supported domain.
+- Recommended extension for verification only. Reuse the existing FanRamp B v4 request with four open grilles, closed vent, no topology changes, 200/200 Pa and 0/10/50/100/0% in eight-cycle stages. Keep the separate stopped and full-speed requests intact. Apply the same connected four-port retention rule throughout this isolated history. First test admission, spin and mapping offline. Then at most one launch, 40 cycles, 280 sweeps, 1440 steps, about one minute. Check command, spin, head, watts, working and Record limits, transition references before and after each change, synchronized flows and original regional screens. Stop on shared failure. This tests coast-down onset only. No 350-cycle repeat, arbitrary slider support, power-grid simulation, simultaneous grille change, time-policy change or activation.
+
+The rest of the integrated A/B gate retains numerical eligibility, resource and recovery ownership, separation from regression tracing and the special-boundary exclusions in [213](213-b10-integrated-scope.md). Preserve the original matrix, bounded R01/R02 and R08 dispositions, and separate Phase D physical accounting.

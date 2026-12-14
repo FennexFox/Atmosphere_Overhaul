@@ -10,6 +10,35 @@ namespace AtmosphereOverhaul.Simulation
         // Conservative initial scope; over-limit regions are explicitly skipped.
         internal const int MaxCells = 4096;
 
+        // A bounded Native solve can reuse these maps across support checks.
+        // Decisions and partition inputs never reference the validation map.
+        internal sealed class Scratch
+        {
+            private readonly int[] basis, seen;
+
+            internal Scratch(int size)
+            {
+                basis = new int[size];
+                seen = new int[size];
+            }
+
+            internal static int[] ResetBasis(int size, Scratch scratch)
+            {
+                var map = scratch == null ? new int[size] : scratch.basis;
+                if (map.Length != size) throw new InvalidOperationException("Invalid basis scratch dimensions.");
+                for (int c = 0; c < size; c++) map[c] = -1;
+                return map;
+            }
+
+            internal Span<int> ClearSeen(int size)
+            {
+                if (seen.Length != size) throw new InvalidOperationException("Invalid partition scratch dimensions.");
+                var map = new Span<int>(seen);
+                map.Clear();
+                return map;
+            }
+        }
+
         internal sealed class Decision
         {
             internal readonly int Enclosure;
@@ -23,12 +52,13 @@ namespace AtmosphereOverhaul.Simulation
 
         private static bool Finite(float x) => !float.IsNaN(x) && !float.IsInfinity(x);
 
-        private static void ValidatePartition(int size, int[] ids, int[] cells, IList<int> starts, IList<int> counts)
+        private static void ValidatePartition(int size, int[] ids, int[] cells, IList<int> starts, IList<int> counts,
+            Scratch scratch)
         {
             if (ids == null || ids.Length != size || cells == null || starts == null || counts == null ||
                 starts.Count != counts.Count || starts.Count == 0 || starts[0] != 0 || counts[0] != 0)
                 throw new InvalidOperationException("Invalid partition dimensions.");
-            var seen = new int[size];
+            var seen = scratch == null ? new Span<int>(new int[size]) : scratch.ClearSeen(size);
             int cursor = 0;
             for (int id = 1; id < counts.Count; id++)
             {
@@ -68,7 +98,7 @@ namespace AtmosphereOverhaul.Simulation
             float[] fx, float[] fz, float[] physicalX, float[] physicalZ, float[] ventX, float[] ventZ,
             int[] enclosure, int[] enclosureCells, IList<int> enclosureStart, IList<int> enclosureCount,
             int[] aggregate, int[] aggregateCells, IList<int> aggregateStart, IList<int> aggregateCount,
-            IEnumerable<int> grilleCells, IEnumerable<int> nozzleCells, int[] coupledGroupOf)
+            IEnumerable<int> grilleCells, IEnumerable<int> nozzleCells, int[] coupledGroupOf, Scratch scratch = null)
         {
             if (width < 3 || height < 3 || (long)width * height > int.MaxValue)
                 throw new InvalidOperationException("Invalid map dimensions.");
@@ -78,8 +108,8 @@ namespace AtmosphereOverhaul.Simulation
                 if (array == null || array.Length != size) throw new InvalidOperationException("Invalid operator dimensions.");
             if (coupledGroupOf == null || coupledGroupOf.Length != size)
                 throw new InvalidOperationException("Missing actual coupled basis membership.");
-            ValidatePartition(size, enclosure, enclosureCells, enclosureStart, enclosureCount);
-            ValidatePartition(size, aggregate, aggregateCells, aggregateStart, aggregateCount);
+            ValidatePartition(size, enclosure, enclosureCells, enclosureStart, enclosureCount, scratch);
+            ValidatePartition(size, aggregate, aggregateCells, aggregateStart, aggregateCount, scratch);
             var ports = Excluded(size, grilleCells);
             var nozzles = Excluded(size, nozzleCells);
             var byEnclosure = new List<int>[enclosureCount.Count];

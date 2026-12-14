@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);AO_B10_GMRES;AO_B10_PCG_COMPARE;AO_B10_LOCAL_COMPARE;AO_B10_INTERIOR</DefineConstants>
+    <DefineConstants Condition="'$(B10BoundedDirect)' == 'true'">$(DefineConstants);AO_B10_BOUNDED</DefineConstants>
+    <DefineConstants Condition="'$(B10StructureTrial)' == 'true'">$(DefineConstants);AO_B10_STRUCTURE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Cases.cs" />
+    <Compile Include="FixedKrylov.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GridOnlyGmres.cs" Link="Native/GridOnlyGmres.cs" />
+    <Compile Include="GridPcg.cs" />
+    <Compile Include="GridReplay.cs" />
+    <Compile Include="VentReplay.cs" />
+    <Compile Include="VentPackedSweep.cs" />
+    <Compile Include="VentRepair.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorFactor.cs" Link="Native/InteriorFactor.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/InteriorKrylov.cs" Link="Native/InteriorKrylov.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.Interior.cs" Link="Native/GuardedPortBlock.Interior.cs" />
+    <Compile Include="InteriorChecks.cs" />
+    <Compile Include="InteriorRoof.cs" />
+    <Compile Include="LocalComparison.cs" />
+    <Compile Include="InteriorReplay.cs" />
+    <Compile Include="SeedReplay.cs" />
+    <Compile Include="ChangedEpochReplay.cs" />
+    <Compile Include="CostReplay.cs" />
+    <Compile Include="ChokeOracle.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicGuardedSolve.cs" Link="Native/DynamicGuardedSolve.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicOperatorEpoch.cs" Link="Native/DynamicOperatorEpoch.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GuardedPortBlock.cs" Link="Native/GuardedPortBlock.cs" />
+  </ItemGroup>
+</Project>

@@ -7,7 +7,43 @@ namespace AtmosphereOverhaul.Simulation
     // dispatch path. Keep the closed C implementation and its guards unchanged.
     internal static class DynamicGuardedSolve
     {
+#if AO_B10_BOUNDED
+        internal const NumericalSchedule InteriorSchedule=NumericalSchedule.BoundedInterior;
+#elif AO_B10_INTERIOR
+        internal const NumericalSchedule InteriorSchedule=NumericalSchedule.InteriorMic;
+#endif
         internal enum Fault { None, AfterUpdate, AfterWindow, BeforeReturn }
+        internal enum NumericalSchedule { ExistingMap, DetachedNoCoarse192Then100
+#if AO_B10_GMRES
+            , ImmediateGmres
+#if AO_B10_BOUNDED
+            , BoundedInterior
+#elif AO_B10_INTERIOR
+            , InteriorMic
+#endif
+#if AO_B10_LOCAL_COMPARE
+            , InteriorDirect, InteriorImmediate
+#endif
+#endif
+        }
+
+        // A bounded Native refresh cannot retain these spans. The four
+        // writable rows belong to Detach(source), never to a lease, captured
+        // window, live engine or caller. The accepted pressure is read-only.
+        internal delegate void ScopedStep(ScopedUpdate rows);
+        internal readonly ref struct ScopedUpdate
+        {
+            internal readonly int CompletedSweeps;
+            internal readonly bool IsFinal;
+            internal readonly ReadOnlySpan<float> Pressure;
+            internal readonly Span<float> X, Z, Beta, Rhs;
+
+            internal ScopedUpdate(int completed, bool final, float[] p, float[] x, float[] z, float[] beta, float[] rhs)
+            {
+                CompletedSweeps = completed; IsFinal = final;
+                Pressure = p; X = x; Z = z; Beta = beta; Rhs = rhs;
+            }
+        }
 
         internal sealed class Update
         {
@@ -21,6 +57,7 @@ namespace AtmosphereOverhaul.Simulation
                 X = Copy(a.X); Z = Copy(a.Z); Beta = Copy(a.Beta); Rhs = Copy(a.Rhs);
                 pressure = Copy(a.Pressure);
             }
+            internal ScopedUpdate Rows => new ScopedUpdate(CompletedSweeps, IsFinal, pressure, X, Z, Beta, Rhs);
             internal float PressureAt(int cell) => pressure[cell];
             internal float[] CopyPressure() => Copy(pressure);
         }
@@ -36,6 +73,22 @@ namespace AtmosphereOverhaul.Simulation
             internal int FirstSweep, LastSweep;
             internal long Epoch;
             internal GuardedPortBlock.Result Solve;
+            // Immediate-only replay evidence: bind the exact entry to the
+            // accepted Krylov projection before the guarded SOR sweep.
+            internal float[] EntryPressure, ProjectedPressure;
+            internal double[] EntryFlow, ProjectedFlow;
+            internal int KrylovSteps, FactorBuilds;
+#if AO_B10_BOUNDED
+            internal long FactorEpoch;
+            internal int BoundedBuilds, BoundedNonzeros, MicSteps, MicCapped, MicReuses;
+            internal long BoundedWork;
+#endif
+#if AO_B10_LOCAL_COMPARE
+            internal int InteriorNonzeros, ExteriorPairs;
+            internal long InteriorWork;
+#endif
+            // Selected regression witness only: detached operands, never reused by the solver.
+            internal GuardedPortBlock.Input CapturedInput;
         }
         internal sealed class Result
         {
@@ -43,6 +96,23 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly List<Transition> Transitions = new List<Transition>();
             internal GuardedPortBlock.Input Final;
             internal long FinalEpoch;
+            internal NumericalSchedule Schedule;
+#if AO_B10_GMRES
+            internal int KrylovSteps, FactorBuilds, FullProducts, GridSolves, ProjectionProducts;
+#if AO_B10_INTERIOR
+            internal int MicSteps, MicCapped, MicRows, MicReuses;
+#if AO_B10_BOUNDED
+            internal int BoundedBuilds, BoundedNonzeros, BoundedRows, SeedFactorBuilds;
+            internal long TriangularVisits, LiftVisits;
+            internal long BoundedWork;
+#endif
+#endif
+#if AO_B10_LOCAL_COMPARE
+            internal int InteriorNonzeros, ExteriorPairs;
+            internal long InteriorWork;
+            internal GuardedPortBlock.Frame InteriorSeed;
+#endif
+#endif
         }
         private static void Need(bool ok, string reason)
         {
@@ -60,6 +130,7 @@ namespace AtmosphereOverhaul.Simulation
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
                 DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                AllowCertifiedExtendedBacktrack=a.AllowCertifiedExtendedBacktrack,
                 CoarseGroups=a.CoarseGroups==null?null:Array.ConvertAll(a.CoarseGroups,g=>Copy(g)),
                 AdditionalBlockCells=Copy(a.AdditionalBlockCells)
             };
@@ -76,6 +147,7 @@ namespace AtmosphereOverhaul.Simulation
                 PressureLimitPa=a.PressureLimitPa, FlowLimitQ=a.FlowLimitQ,
                 CertifyCombinedDominance=a.CertifyCombinedDominance,
                 DiscardPortStoreFloorTrial=a.DiscardPortStoreFloorTrial,
+                AllowCertifiedExtendedBacktrack=a.AllowCertifiedExtendedBacktrack,
                 CoarseGroups=coarse?a.CoarseGroups:null, AdditionalBlockCells=a.AdditionalBlockCells, Evaluate=evaluate
             };
         }
@@ -103,30 +175,350 @@ namespace AtmosphereOverhaul.Simulation
         // Explicit B04c path; the existing B03a/B03b entries remain passive.
         // Affine policy is immutable for the whole schedule, not a mutable Input flag.
         internal static Result RunAffine(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,
+            GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
+            ScopedStep scopedUpdate=null)
         {
+#if AO_B10_BOUNDED
+            Need(scopedUpdate==null || (interiorMic && !captureWindows && update==null),"scoped update conflict");
+#else
+            Need(scopedUpdate==null,"scoped update unavailable");
+#endif
+            if(interiorMic)
+            {
+#if AO_B10_INTERIOR
+                Need(source!=null && source.Sweeps==24 && source.CertifyCombinedDominance && source.Omega!=null &&
+                    source.JacobiWeight==1f && source.AdditionalBlockCells==null && !source.AllowCertifiedExtendedBacktrack &&
+                    !source.DiscardPortStoreFloorTrial && evaluate!=null && (update!=null || scopedUpdate!=null) &&
+                    !immediate && !stagedNoCoarse && !captureImmediateInputs && !poweredFloor &&
+#if !AO_B10_BOUNDED
+                    !captureWindows &&
+#endif
+                    !initializeCoarse && !detachedHighSeed, "interior schedule scope");
+                GuardedPortBlock.RequireAffineResourceBudget(source);
+                if(seedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                {
+#if AO_B10_BOUNDED
+                    // Only a detached projection can see the authorized R01/R02
+                    // envelope. Every exterior sweep requires a working store.
+                    Need(!captureWindows && (seedPolicy==GuardedPortBlock.SeedPolicy.DetachedFourPort ||
+                        (source.Ports.Length==2 && topology?.GrilleOpen?.Length==2 &&
+                         topology.GrilleOpen[0] && topology.GrilleOpen[1] && topology.GrilleComponents?.Length==2 &&
+                         topology.GrilleComponents[0]>=0)) && SelectImmediateSeed(source,topology,seedPolicy),
+                        "interior detached entry");
+#else
+                    throw new InvalidOperationException("interior schedule scope");
+#endif
+                }
+                return RunCore(source,topology,update,evaluate,fault,true,timing,captureWindows:captureWindows,
+                    schedule:InteriorSchedule,entry:seedPolicy,scopedUpdate:scopedUpdate);
+#else
+                throw new InvalidOperationException("interior schedule unavailable");
+#endif
+            }
+            Need(!poweredFloor || immediate, "powered floor requires Immediate");
+            Need(!captureImmediateInputs || immediate,"Immediate input capture requires Immediate schedule");
+            if(immediate)
+            {
+#if AO_B10_GMRES
+                Need(!stagedNoCoarse && !initializeCoarse && !detachedHighSeed && !captureWindows,"immediate schedule conflict");
+                return RunImmediate(source,topology,update,evaluate,fault,timing,seedPolicy,captureImmediateInputs,poweredFloor);
+#else
+                throw new InvalidOperationException("immediate unavailable in this build");
+#endif
+            }
+            if(stagedNoCoarse)
+            {
+                Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly && !initializeCoarse && !detachedHighSeed,"staged no-coarse seed authority");
+                return RunBoundedNoCoarseSchedule(source,topology,update,evaluate,fault,timing,captureWindows);
+            }
             Need(source!=null && source.CertifyCombinedDominance,"affine combined certificate required");
             Need(evaluate!=null,"missing affine evaluator");
             Need(source.Omega==null ? source.Sweeps==23 && source.JacobiWeight==2f/3f
                 : source.Sweeps==24 && source.JacobiWeight==1f,"unsupported affine sweep method");
-            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed);
+            GuardedPortBlock.RequireAffineResourceBudget(source);
+            if(seedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+            {
+                Need(!initializeCoarse && !detachedHighSeed,"ambiguous initial seed authority");
+                initializeCoarse=SelectInitialCoarse(source,topology,seedPolicy,out detachedHighSeed);
+            }
+            return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed,captureWindows);
         }
+        // B10-0034: detached entry for the archived witness test. The isolated
+        // Native route shares the bounded kernel through RunAffine (0035).
+        // This detached entry itself grants no Record or Native authority.
+        internal static Result RunDetachedNoCoarseSchedule(GuardedPortBlock.Input source,
+            DynamicOperatorEpoch.Topology topology, Action<Update> update,
+            Action<float[],double[]> evaluate, Fault fault=Fault.None)
+            => RunBoundedNoCoarseSchedule(source,topology,update,evaluate,fault,null,true);
+
+        // Same detached numerical kernel for the explicitly admitted isolated Native witness.
+        private static Result RunBoundedNoCoarseSchedule(GuardedPortBlock.Input source,
+            DynamicOperatorEpoch.Topology topology, Action<Update> update, Action<float[],double[]> evaluate,
+            Fault fault,Action<int,long> timing,bool captureWindows)
+        {
+            // Report every rejected clause. B10-0037 aligns the two-port
+            // intercept predicate with the existing closed passive layout
+            // balance contract; nonzero inertial memory is not an active fan.
+            const string scope="bounded no-coarse schedule scope: ";
+            Need(source!=null,scope+"source missing");
+            List<string> rejected=null;
+            void Reject(string detail)
+            {
+                if(rejected==null)rejected=new List<string>();
+                rejected.Add(detail);
+            }
+            if(!source.CertifyCombinedDominance)Reject("combined certificate");
+            if(source.Width!=250 || source.Height!=250)
+                Reject("geometry="+source.Width+"x"+source.Height);
+            if(source.Sweeps!=24 || source.Omega==null || source.JacobiWeight!=1f)
+                Reject("method sweeps="+source.Sweeps+" omegaPresent="+(source.Omega!=null)
+                    +" jacobiWeight="+source.JacobiWeight.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+            if(source.Ports==null || source.Ports.Length!=2 || source.Ports[0]!=2578 || source.Ports[1]!=2585)
+                Reject("ports="+ScopeVector(source.Ports));
+            if(!BalancedNoCoarseIntercept(source.F0))
+                Reject("F0="+ScopeVector(source.F0));
+            if(source.CoarseGroups!=null || source.AdditionalBlockCells!=null)
+                Reject("support coarse="+(source.CoarseGroups==null?-1:source.CoarseGroups.Length)
+                    +" additional="+(source.AdditionalBlockCells==null?-1:source.AdditionalBlockCells.Length));
+            if(source.DiscardPortStoreFloorTrial || source.AllowCertifiedExtendedBacktrack)
+                Reject("guard flags discard="+source.DiscardPortStoreFloorTrial
+                    +" backtrack="+source.AllowCertifiedExtendedBacktrack);
+            if(source.PressureLimitPa!=GuardedPortBlock.MaxPa || source.FlowLimitQ!=20d)
+                Reject("envelope Pa="+source.PressureLimitPa.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                    +" Q="+source.FlowLimitQ.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
+            if(topology==null)Reject("topology missing");
+            if(topology!=null && (topology.GrilleOpen==null || topology.GrilleOpen.Length!=2 || !topology.GrilleOpen[0] || !topology.GrilleOpen[1]))
+                Reject("open="+ScopeVector(topology.GrilleOpen));
+            if(topology!=null && (topology.GrilleComponents==null || topology.GrilleComponents.Length!=2
+                || topology.GrilleComponents[0]<0 || topology.GrilleComponents[0]!=topology.GrilleComponents[1]))
+                Reject("components="+ScopeVector(topology.GrilleComponents));
+            if(evaluate==null)Reject("evaluator missing");
+            if(rejected!=null)Need(false,scope+string.Join("; ",rejected));
+            GuardedPortBlock.RequireAffineResourceBudget(source);
+            return RunCore(source,topology,update,evaluate,fault,true,timing:timing,captureWindows:captureWindows,
+                schedule:NumericalSchedule.DetachedNoCoarse192Then100);
+        }
+        // Same balance tolerance as AffineDynamicSolve.RequirePassiveLayout
+        // for this exact two-port, single closed component. Native admission
+        // still checks the prepared layout independently before this kernel.
+        private static bool BalancedNoCoarseIntercept(double[] f0)
+        {
+            if(f0==null || f0.Length!=2)return false;
+            double a=f0[0],b=f0[1];
+            if(double.IsNaN(a) || double.IsInfinity(a) ||
+                double.IsNaN(b) || double.IsInfinity(b))return false;
+            return Math.Abs(a+b)<=1e-10*Math.Max(1d,Math.Max(Math.Abs(a),Math.Abs(b)));
+        }
+        // Only used when the isolated staged entry rejects. Bound diagnostic
+        // size even for a malformed caller, preserve round-trip double values.
+        private static string ScopeVector<T>(T[] values)
+        {
+            if(values==null)return "null";
+            if(values.Length>2)return "length="+values.Length;
+            var text=new string[values.Length];
+            for(int i=0;i<values.Length;i++)
+                text[i]=values[i] is double d ? d.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                    : Convert.ToString(values[i],System.Globalization.CultureInfo.InvariantCulture);
+            return "["+string.Join(",",text)+"]";
+        }
+        // Select initialization from represented state, not cycle ordinal.
+        // The caller has already granted a bounded seed inspection policy.
+        // Resource/shape checks precede this; the unchanged core certifies all
+        // matrix, evaluator, initial correction and accepted-iterate conditions.
+        internal static bool SelectInitialCoarse(GuardedPortBlock.Input source,DynamicOperatorEpoch.Topology topology,
+            GuardedPortBlock.SeedPolicy policy,out bool high)
+        {
+            high=false;
+            Need(policy==GuardedPortBlock.SeedPolicy.InitialCoarse || policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse,
+                "invalid initial seed policy");
+            var disposition=GuardedPortBlock.RequireAffineSeed(source,true,policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse);
+            if(disposition==GuardedPortBlock.SeedDisposition.Working)return false;
+            Need(topology!=null && topology.GrilleComponents!=null && topology.GrilleComponents.Length==2
+                && topology.GrilleComponents[0]==topology.GrilleComponents[1]
+                && source.Ports.Length==2 && source.Ports[0]!=source.Ports[1] && source.F0[0]==0d && source.F0[1]==0d
+                && source.Omega!=null && source.Sweeps==24 && source.CoarseGroups!=null && source.AdditionalBlockCells==null
+                && !source.DiscardPortStoreFloorTrial && !source.AllowCertifiedExtendedBacktrack,"initial coarse passive two-port scope");
+            if(policy==GuardedPortBlock.SeedPolicy.HighInitialCoarse)
+            {
+                // Use the stricter ordinary seed path whenever it suffices.
+                try { GuardedPortBlock.RequireAffineSeed(source,true); }
+                catch(GuardedPortBlock.SeedEnvelopeException) { high=true; }
+                Need(!high || (source.PressureLimitPa==GuardedPortBlock.MaxPa && source.FlowLimitQ==40d),"high seed working envelope");
+            }
+            return true;
+        }
+#if AO_B10_GMRES
+        // Only the Immediate projection may inspect this detached four-port
+        // seed. A bounded continuation must start from a working store.
+        // Never forward the permission to SOR initialization.
+        internal static bool SelectImmediateSeed(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
+            GuardedPortBlock.SeedPolicy policy)
+        {
+            if(policy!=GuardedPortBlock.SeedPolicy.DetachedFourPort)
+                return SelectInitialCoarse(a,t,policy,out _);
+            Need(t!=null && t.GrilleComponents?.Length==4 && t.GrilleOpen?.Length==4 &&
+                t.GrilleComponents[0]>=0 && a.Ports.Length==4 && a.CoarseGroups!=null && a.CoarseGroups.Length>0 &&
+                a.PressureLimitPa==GuardedPortBlock.MaxPa && a.FlowLimitQ==20d &&
+                a.Sweeps==24 && a.Omega!=null && a.AdditionalBlockCells==null &&
+                !a.AllowCertifiedExtendedBacktrack && !a.DiscardPortStoreFloorTrial,"four-port detached scope");
+            for(int g=0;g<4;g++)
+                Need(t.GrilleOpen[g] && t.GrilleComponents[g]==t.GrilleComponents[0] && a.F0[g]==0d &&
+                    Array.IndexOf(a.Ports,a.Ports[g])==g,"four-port detached topology");
+            return GuardedPortBlock.RequireAffineSeed(a,true)==GuardedPortBlock.SeedDisposition.CoarseSeedOnly;
+        }
+
+        // Check the full prepared graph before compaction and the represented
+        // ports again on entry. Keep unsupported layouts on strict rejection.
+        internal static bool PassiveFloorEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry)
+        {
+            return FloorLayoutEligible(a,ports,open,components,entry,20d,2,false);
+        }
+
+        // Only an authenticated powered dispatch can select this policy. Check the
+        // original graph and then the active rows produced by AffinePortLayout.
+        internal static bool PoweredFloorEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry, bool compact)
+        {
+            return FloorLayoutEligible(a,ports,open,components,entry,40d,compact ? 3 : 4,!compact);
+        }
+
+        private static bool FloorLayoutEligible(GuardedPortBlock.Input a, int[] ports,
+            bool[] open, int[] components, GuardedPortBlock.SeedPolicy entry,
+            double flowLimit, int minPorts, bool allowOneClosed)
+        {
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly || a.PressureLimitPa!=GuardedPortBlock.MaxPa ||
+                a.FlowLimitQ!=flowLimit || a.AdditionalBlockCells!=null || a.AllowCertifiedExtendedBacktrack ||
+                a.CoarseGroups==null || a.CoarseGroups.Length==0 || a.Width<=0 || a.Height<=0 ||
+                ports==null || ports.Length<minPorts || ports.Length>4 || open?.Length!=ports.Length ||
+                components?.Length!=ports.Length || components[0]<0) return false;
+            int closed=0;
+            for(int i=0;i<ports.Length;i++)
+            {
+                int cell=ports[i];
+                if(!open[i] && (!allowOneClosed || ++closed>1))return false;
+                if(components[i]!=components[0] || cell<0 || cell>=(long)a.Width*a.Height) return false;
+                for(int j=0;j<i;j++)
+                    if(!GuardedPortBlock.SeparatedPorts(cell,ports[j],a.Width)) return false;
+            }
+            return true;
+        }
+
+        internal static void RequireVentFloorScope(GuardedPortBlock.Input a, DynamicOperatorEpoch.Topology t,
+            GuardedPortBlock.SeedPolicy entry)
+        {
+            Need(entry==GuardedPortBlock.SeedPolicy.WorkingOnly && a.Width==250 && a.Height==250 &&
+                a.PressureLimitPa==GuardedPortBlock.MaxPa && a.FlowLimitQ==40d && a.CoarseGroups?.Length>0 &&
+                a.Ports?.Length==4 && a.Ports[0]==2346 && a.Ports[1]==2355 && a.Ports[2]==4846 && a.Ports[3]==7346 &&
+                t?.GrilleOpen?.Length==4 && t.GrilleComponents?.Length==4 && t.GrilleComponents[0]>=0,
+                "Immediate port floor requires B v4 VentCycle");
+            for(int i=0;i<4;i++)
+                Need(t.GrilleOpen[i] && t.GrilleComponents[i]==t.GrilleComponents[0],"Immediate port floor topology");
+        }
+
+        // Source-linked integration only. No dispatch or Record authority.
+        internal static Result RunImmediate(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault=Fault.None,Action<int,long> timing=null,
+            GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureInputs=false,bool poweredFloor=false)
+        {
+            Need(source!=null && source.CertifyCombinedDominance && source.Omega!=null &&
+                source.Sweeps==24 && source.JacobiWeight==1f && source.AdditionalBlockCells==null &&
+                !source.AllowCertifiedExtendedBacktrack &&
+                update!=null && evaluate!=null,"immediate requires ordinary affine SOR seed");
+            GuardedPortBlock.RequireAffineResourceBudget(source);
+            if(poweredFloor)
+                Need(source.DiscardPortStoreFloorTrial && PoweredFloorEligible(source,source.Ports,
+                    topology?.GrilleOpen,topology?.GrilleComponents,entry,compact:true),"Immediate powered floor scope");
+            else if(source.DiscardPortStoreFloorTrial)
+            {
+                if(source.FlowLimitQ==40d) RequireVentFloorScope(source,topology,entry);
+                else Need(PassiveFloorEligible(source,source.Ports,topology?.GrilleOpen,topology?.GrilleComponents,entry),
+                    "Immediate passive port floor scope");
+            }
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly && !SelectImmediateSeed(source,topology,entry))
+                entry=GuardedPortBlock.SeedPolicy.WorkingOnly;
+            return RunCore(source,topology,update,evaluate,fault,true,timing,schedule:NumericalSchedule.ImmediateGmres,entry:entry,captureImmediateInputs:captureInputs);
+        }
+#endif
+#if AO_B10_LOCAL_COMPARE
+        internal static Result CompareLocal(GuardedPortBlock.Input input, DynamicOperatorEpoch.Topology topology,
+            Action<Update> update, Action<float[],double[]> evaluate, bool direct, GuardedPortBlock.SeedPolicy entry, bool capture)
+        {
+            Need(input.Sweeps==24 && input.CertifyCombinedDominance && input.Omega!=null &&
+                input.JacobiWeight==1f && input.AdditionalBlockCells==null && !input.AllowCertifiedExtendedBacktrack &&
+                !input.DiscardPortStoreFloorTrial && evaluate!=null && update!=null,"local comparison scope");
+            GuardedPortBlock.RequireAffineResourceBudget(input);
+            if(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly)
+                Need(SelectImmediateSeed(input,topology,entry),"local comparison seed");
+            return RunCore(input,topology,update,evaluate,Fault.None,true,
+                schedule:direct?NumericalSchedule.InteriorDirect:NumericalSchedule.InteriorImmediate,
+                entry:entry,captureImmediateInputs:capture && !direct);
+        }
+#endif
         private static Result RunCore(GuardedPortBlock.Input source, DynamicOperatorEpoch.Topology topology,
-            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+            Action<Update> update, Action<float[],double[]> evaluate, Fault fault,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool captureWindows=false,
+            NumericalSchedule schedule=NumericalSchedule.ExistingMap,GuardedPortBlock.SeedPolicy entry=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureImmediateInputs=false,
+            ScopedStep scopedUpdate=null)
         {
             Need(source!=null && topology!=null,"missing input");
             Need(!detachedHighSeed || (affine && initializeCoarse && source.Sweeps==24 && source.FlowLimitQ==40d && source.PressureLimitPa==GuardedPortBlock.MaxPa),"detached high seed schedule scope");
             Need(source.Sweeps==23 || source.Sweeps==24,"bounded sweep budget");
             Need(source.Evaluate==null,"Native evaluator not supported");
             Need(Enum.IsDefined(typeof(Fault),fault),"unknown fault");
+            if(affine && entry==GuardedPortBlock.SeedPolicy.WorkingOnly)GuardedPortBlock.RequireAffineSeed(source,initializeCoarse,detachedHighSeed);
+            Need(!captureWindows || (affine && source.Width==250 && source.Height==250 && source.Sweeps==24
+                && source.Omega!=null && source.Ports.Length==2 && (source.CoarseGroups==null
+#if AO_B10_BOUNDED
+                    || schedule==InteriorSchedule
+#endif
+                ) && source.AdditionalBlockCells==null && !initializeCoarse && !detachedHighSeed),"window witness scope");
+#if AO_B10_GMRES
+            Need(!captureImmediateInputs || ((schedule==NumericalSchedule.ImmediateGmres
+#if AO_B10_LOCAL_COMPARE
+                || schedule==NumericalSchedule.InteriorImmediate
+#endif
+                ) && source.Width==250 && source.Height==250),
+                "Immediate input capture scope");
+#else
+            Need(!captureImmediateInputs,"Immediate input capture unavailable");
+#endif
             var a=Detach(source);
+            bool staged=schedule==NumericalSchedule.DetachedNoCoarse192Then100;
+#if AO_B10_GMRES
+            bool immediate=schedule==NumericalSchedule.ImmediateGmres;
+#if AO_B10_INTERIOR
+            bool mic=schedule==InteriorSchedule;
+            var coupled=mic?new GuardedPortBlock.InteriorCache(boundary:true):null;
+#else
+            const bool mic=false;
+#endif
+#if AO_B10_LOCAL_COMPARE
+            bool local=schedule==NumericalSchedule.InteriorImmediate;
+            bool direct=schedule==NumericalSchedule.InteriorDirect;
+            immediate|=local;
+            var interior=direct?new GuardedPortBlock.InteriorCache():null;
+#endif
+            GridOnlyGmres factor=null;
+            GridOnlyGmres.Scratch scratch=null;
+#if AO_B10_LOCAL_COMPARE
+            Need(immediate || mic || direct || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+#else
+            Need(immediate || mic || staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+#endif
+#else
+            const bool mic=false;
+            Need(staged || schedule==NumericalSchedule.ExistingMap,"unknown numerical schedule");
+#endif
+            if(staged)
+                for(int i=0;i<a.Omega.Length;i++)a.Omega[i]=1.92f;
             var t=new DynamicOperatorEpoch.Topology {
                 AirStamp=topology.AirStamp,DuctPrepareSerial=topology.DuctPrepareSerial,
                 GrilleComponents=Copy(topology.GrilleComponents),GrilleOpen=Copy(topology.GrilleOpen)
             };
             var epoch=new DynamicOperatorEpoch();
             epoch.Observe(a,t);
-            var result=new Result();
+            var result=new Result {Schedule=schedule};
             int total=a.Sweeps,done=0;
             while(done<total)
             {
@@ -134,9 +526,73 @@ namespace AtmosphereOverhaul.Simulation
                 while(end<total && !UpdateAt(end,total) && !CoarseAt(end,total))end++;
                 bool coarse=a.CoarseGroups!=null && CoarseAt(end,total);
                 int length=end-done;
+#if AO_B10_LOCAL_COMPARE
+                int exteriorPairs=0;
+                double exteriorPa=0,exteriorQ=0;
+#endif
                 Need(length>0 && length<=4,"window schedule");
                 var lease=epoch.Current;
+#if AO_B10_STRUCTURE && AO_B10_GMRES
+                // Immediate validates on factor creation and at Correct entry.
+                // No external code can run between acquiring this lease and those checks.
+                // InteriorCache also validates at entry, before any sweep.
+                if(!immediate && !mic)
+#endif
                 epoch.RequireCurrent(lease,a,t);
+                float[] immediateEntryPressure=null,immediateProjectedPressure=null;
+                double[] immediateEntryFlow=null,immediateProjectedFlow=null;
+                int immediateKrylovSteps=0;
+                int immediateFactorBuilds=0;
+#if AO_B10_GMRES
+                if(immediate || (mic && done==0 && entry!=GuardedPortBlock.SeedPolicy.WorkingOnly))
+                {
+                    if(captureImmediateInputs) { immediateEntryPressure=Copy(a.Pressure); immediateEntryFlow=Copy(a.InitialFlow); }
+                    if(factor==null)
+                    {
+                        if(scratch==null) scratch=new GridOnlyGmres.Scratch(a.Mask.Length);
+                        factor=GridOnlyGmres.Create(a,epoch,lease,t,reusableScratch:scratch
+#if AO_B10_LOCAL_COMPARE
+                            ,interiorOnly:local
+#endif
+                            );
+#if AO_B10_BOUNDED
+                        if(mic) result.SeedFactorBuilds++;
+                        else
+#endif
+                            result.FactorBuilds++;
+                    }
+                    var corrected=factor.Correct(a,t,result.Windows.Count<5 ? 6 : 3,entry:done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
+                    immediateKrylovSteps=corrected.Checkpoints.Count==0 ? 0 : corrected.Checkpoints[corrected.Checkpoints.Count-1].KrylovSteps;
+                    result.KrylovSteps+=immediateKrylovSteps;
+                    if(captureImmediateInputs) { immediateProjectedPressure=Copy(corrected.Pressure); immediateProjectedFlow=Copy(corrected.Flow); }
+                    immediateFactorBuilds=result.FactorBuilds;
+                    var independent=new double[a.Ports.Length];
+                    for(int g=0;g<independent.Length;g++) independent[g]=double.NaN;
+                    evaluate(Copy(a.Pressure),independent);
+                    for(int g=0;g<independent.Length;g++)
+                        Need(independent[g]==a.InitialFlow[g],"immediate affine flow mismatch");
+                    result.FullProducts+=corrected.MatrixProducts;
+                    result.GridSolves+=corrected.PreconditionerApplications;
+                    result.ProjectionProducts+=corrected.ProjectionProducts;
+                    epoch.RequireCurrent(lease,a,t);
+#if AO_B10_LOCAL_COMPARE
+                    if(local)
+                    {
+                        GuardedPortBlock.ExteriorPairs(WindowInput(a,length,true,evaluate),length-1,ref exteriorPa,ref exteriorQ);
+                        exteriorPairs=length-1;
+                        result.ExteriorPairs+=exteriorPairs;
+                    }
+#endif
+                    if(immediate) length=1;
+                    else
+                    {
+                        Need(corrected.Checkpoints.Count==1, "detached projection did not store");
+                        GuardedPortBlock.RequireAffineSeed(a,false);
+                        factor=null;
+                        scratch=null;
+                    }
+                }
+#endif
                 // C applies coarse at its own final sweep when groups are supplied.
                 // Windows <=4 cannot hit its internal modulo-8 correction. Thus
                 // exactly global 8/16/final, with no extra correction at updates.
@@ -145,27 +601,146 @@ namespace AtmosphereOverhaul.Simulation
                 bool initialCoarse=initializeCoarse && done==0;
                 Need(!initialCoarse || (affine && a.Omega!=null && total==24 && end==4 && !coarse),"initial coarse scope");
                 var input=WindowInput(a,length,coarse || initialCoarse,evaluate);
-                var solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
-                    affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
+                var captured=captureWindows && !mic?Detach(input):null;
+                GuardedPortBlock.Result solved;
+                try
+                {
+#if AO_B10_INTERIOR
+                    if(mic)
+                    {
+                        var current=WindowInput(a,total,true,evaluate);
+                        if(captureWindows)captured=Detach(current);
+                        solved=coupled.Run(current,epoch,lease,t,length,capture:captureWindows,timing:timing);
+                        result.FactorBuilds=immediateFactorBuilds=coupled.Builds;
+                        result.MicSteps+=coupled.LastSteps;
+                        result.MicCapped+=coupled.LastCapped;
+                        result.MicReuses+=coupled.LastReuses;
+#if AO_B10_BOUNDED
+                        if(coupled.Nonzeros==0)
+#endif
+                            result.MicRows=Math.Max(result.MicRows,coupled.Rows);
+#if AO_B10_BOUNDED
+                        if(coupled.Nonzeros>0)
+                        {
+                            result.BoundedRows=Math.Max(result.BoundedRows,coupled.Rows);
+                            result.BoundedBuilds=coupled.Builds;
+                            result.BoundedNonzeros=Math.Max(result.BoundedNonzeros,coupled.Nonzeros);
+                            result.BoundedWork+=coupled.BuildWork;
+                            result.TriangularVisits+=coupled.TriangularVisits;
+                            result.LiftVisits+=coupled.LiftVisits;
+                        }
+#endif
+#if AO_B10_LOCAL_COMPARE
+                        result.InteriorWork+=coupled.BuildWork;
+                        result.InteriorNonzeros=Math.Max(result.InteriorNonzeros,coupled.Nonzeros);
+#endif
+                        coarse=false;
+                    }
+                    else
+#endif
+#if AO_B10_LOCAL_COMPARE
+                    if(direct)
+                    {
+                        var current=WindowInput(a,total,true,evaluate);
+                        solved=interior.Run(current,epoch,lease,t,length,true,done==0 ? entry : GuardedPortBlock.SeedPolicy.WorkingOnly);
+                        if(solved.Frames.Count>length)
+                        {
+                            Need(done==0 && entry!=GuardedPortBlock.SeedPolicy.WorkingOnly,"unexpected direct entry");
+                            result.InteriorSeed=solved.Frames[0];
+                            solved.Frames.RemoveAt(0);
+                        }
+                        result.FactorBuilds=immediateFactorBuilds=interior.Builds;
+                        result.InteriorWork+=interior.BuildWork;
+                        result.InteriorNonzeros=Math.Max(result.InteriorNonzeros,interior.Nonzeros);
+                        coarse=false;
+                    }
+                    else
+#endif
+                    solved=initialCoarse?GuardedPortBlock.SolveAffineWithInitialCoarse(input,timing,detachedHighSeed):
+                        affine?GuardedPortBlock.SolveAffine(input,timing:timing):GuardedPortBlock.Solve(input);
+                }
+                catch(InvalidOperationException ex) when(ex.Data[GuardedPortBlock.BlockEnergyWitnessKey] is GuardedPortBlock.BlockEnergyWitness)
+                {
+                    var witness=(GuardedPortBlock.BlockEnergyWitness)ex.Data[GuardedPortBlock.BlockEnergyWitnessKey];
+                    witness.Window=result.Windows.Count+1;
+                    witness.Generation=t.DuctPrepareSerial;
+                    witness.Epoch=lease.Version;
+                    witness.Components=t.GrilleComponents;
+                    throw;
+                }
                 epoch.RequireCurrent(lease,a,t);
                 Need(solved.Frames.Count==length,"window sweep count");
+#if AO_B10_LOCAL_COMPARE
+                if(local)
+                {
+                    solved.InitialMaxPa=Math.Max(solved.InitialMaxPa,exteriorPa);
+                    solved.InitialMaxQ=Math.Max(solved.InitialMaxQ,exteriorQ);
+                }
+#endif
                 for(int i=0;i<length;i++)
                     Need((solved.Frames[i].CoarseRows!=null)==(coarse && i==length-1),"coarse cadence mismatch");
-                result.Windows.Add(new Window {FirstSweep=done+1,LastSweep=end,Epoch=lease.Version,Solve=solved});
+                // done/end remain reference boundaries. Window sweep numbers count actual work.
+                int first=result.Windows.Count==0 ? 1 : result.Windows[result.Windows.Count-1].LastSweep+1;
+                result.Windows.Add(new Window {FirstSweep=first,LastSweep=first+length-1,Epoch=lease.Version,Solve=solved,CapturedInput=captured,
+                    EntryPressure=immediateEntryPressure,EntryFlow=immediateEntryFlow,
+                    ProjectedPressure=immediateProjectedPressure,ProjectedFlow=immediateProjectedFlow,
+#if AO_B10_LOCAL_COMPARE
+                    ExteriorPairs=exteriorPairs,InteriorWork=interior?.BuildWork??0,InteriorNonzeros=interior?.Nonzeros??0,
+#endif
+#if AO_B10_BOUNDED
+                    FactorEpoch=coupled?.FactorEpoch??0,BoundedBuilds=result.BoundedBuilds,BoundedNonzeros=coupled?.Nonzeros??0,BoundedWork=coupled?.BuildWork??0,
+                    MicSteps=coupled?.LastSteps??0,MicCapped=coupled?.LastCapped??0,MicReuses=coupled?.LastReuses??0,
+#endif
+                    KrylovSteps=immediateKrylovSteps,FactorBuilds=immediateFactorBuilds});
                 a.Pressure=solved.Pressure; a.InitialFlow=solved.Flow;
                 done=end;
                 if(fault==Fault.AfterWindow && done>=8)throw new InvalidOperationException("DynamicGuardedSolve: injected after window");
                 if(done<total && UpdateAt(done,total))
                 {
-                    var u=new Update(a,done,done==total-1);
-                    update?.Invoke(u);
-                    // Detach again so retained callback arrays cannot mutate the
-                    // operator used by subsequent sweeps or the final result.
-                    a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+                    int completed=first+length-1;
+                    bool final=done==total-1;
+#if AO_B10_BOUNDED
+                    if (scopedUpdate!=null)
+                        scopedUpdate(new ScopedUpdate(completed,final,a.Pressure,a.X,a.Z,a.Beta,a.Rhs));
+                    else
+#endif
+                    {
+                        // A callback receiving arrays may retain them. Never
+                        // install those arrays into the next operator.
+                        var u=new Update(a,completed,final);
+                        update?.Invoke(u);
+#if AO_B10_BOUNDED
+                        if (mic)
+                        {
+                            Array.Copy(u.X,a.X,a.X.Length);
+                            Array.Copy(u.Z,a.Z,a.Z.Length);
+                            Array.Copy(u.Beta,a.Beta,a.Beta.Length);
+                            Array.Copy(u.Rhs,a.Rhs,a.Rhs.Length);
+                        }
+                        else
+#endif
+                        {
+                            a.X=Copy(u.X); a.Z=Copy(u.Z); a.Beta=Copy(u.Beta); a.Rhs=Copy(u.Rhs);
+                        }
+                    }
                     if(fault==Fault.AfterUpdate)throw new InvalidOperationException("DynamicGuardedSolve: injected after update");
+                    // Install a NEW owned map before observing a relaxation change.
+                    // Never mutate an array belonging to an accepted epoch/lease.
+                    bool finalRelaxation=staged && final;
+                    if(finalRelaxation)
+                    {
+                        a.Omega=new float[a.Omega.Length];
+                        for(int i=0;i<a.Omega.Length;i++)a.Omega[i]=1f;
+                    }
                     var change=epoch.Observe(a,t);
-                    Need((change & ~(DynamicOperatorEpoch.Change.Atmosphere|DynamicOperatorEpoch.Change.Rhs))==0,"unsupported update domain");
-                    result.Transitions.Add(new Transition {CompletedSweeps=done,IsFinal=u.IsFinal,
+#if AO_B10_GMRES
+                    if(change!=DynamicOperatorEpoch.Change.None) factor=null;
+#endif
+                    var allowed=DynamicOperatorEpoch.Change.Atmosphere|DynamicOperatorEpoch.Change.Rhs;
+                    if(finalRelaxation)allowed|=DynamicOperatorEpoch.Change.Relaxation;
+                    Need((change & ~allowed)==0 &&
+                        ((change & DynamicOperatorEpoch.Change.Relaxation)!=0)==finalRelaxation,"unsupported update domain");
+                    result.Transitions.Add(new Transition {CompletedSweeps=completed,IsFinal=final,
                         BeforeEpoch=lease.Version,AfterEpoch=epoch.Current.Version,Change=change});
                     // Pressure and Y/F0/ports are unchanged here, so exact affine
                     // flow from the preceding solve remains valid. The next
@@ -175,10 +750,29 @@ namespace AtmosphereOverhaul.Simulation
             var finalLease=epoch.Current;
             epoch.RequireCurrent(finalLease,a,t);
             var last=result.Windows[result.Windows.Count-1];
-            Need(last.LastSweep==total && last.Epoch==finalLease.Version && result.Transitions.Count==6
+            int expectedSweeps=total;
+#if AO_B10_GMRES
+            if(immediate) expectedSweeps=7;
+#endif
+            Need(last.LastSweep==expectedSweeps && last.Epoch==finalLease.Version && result.Transitions.Count==6
                 && result.Transitions[result.Transitions.Count-1].IsFinal,"final epoch/cadence mismatch");
             if(fault==Fault.BeforeReturn)throw new InvalidOperationException("DynamicGuardedSolve: injected before return");
-            result.Final=Detach(a);result.FinalEpoch=finalLease.Version;
+#if AO_B10_BOUNDED
+            // Scoped refreshes cannot retain the solver's private rows. Only
+            // pressure and flow still alias a window retained in the result.
+            if (mic && scopedUpdate!=null && !captureWindows)
+            {
+                a.Pressure=Copy(a.Pressure);
+                a.InitialFlow=Copy(a.InitialFlow);
+                result.Final=a;
+            }
+            else
+#endif
+                result.Final=Detach(a);
+            result.FinalEpoch=finalLease.Version;
+#if AO_B10_GMRES
+            if(immediate)result.Final.Sweeps=expectedSweeps;
+#endif
             return result;
         }
     }

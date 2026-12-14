@@ -1,4 +1,7 @@
 using System;
+#if AO_B10_STRUCTURE
+using System.Numerics;
+#endif
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -52,6 +55,30 @@ namespace AtmosphereOverhaul.Simulation
             if (!ok) throw new InvalidOperationException("DynamicOperatorEpoch: " + reason);
         }
         private static bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
+#if AO_B10_STRUCTURE
+        // Each baseline row belongs to the detached, fully validated snapshot.
+        // A numerical match proves finiteness too, including for opposite zeros.
+        // Never reuse live storage when installing a new snapshot.
+        private static float[] LiveRow(float[] a, int n, string name, float[] baseline, bool detach)
+        {
+            if (a != null && a.Length == n && Same(a, baseline)) return baseline;
+            // A changed row must still report shape or finiteness errors in
+            // capture order before Difference can report an unobserved change.
+            return Floats(a, n, name, detach);
+        }
+
+        private static bool Same(float[] a, float[] b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int i = 0;
+            if (Vector.IsHardwareAccelerated)
+                for (; i <= a.Length - Vector<float>.Count; i += Vector<float>.Count)
+                    if (!Vector.EqualsAll(new Vector<float>(a, i), new Vector<float>(b, i))) return false;
+            for (; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+#endif
         private static float[] Floats(float[] a, int n, string name, bool detach)
         {
             Need(a != null && a.Length == n, name + " shape");
@@ -59,8 +86,20 @@ namespace AtmosphereOverhaul.Simulation
             // Construct the diagnostic only on failure. The successful scan
             // still checks every value, in order. The non-detached view
             // is only used synchronously by RequireCurrent under single ownership.
+#if AO_B10_STRUCTURE
+            int i = 0;
+            if (Vector.IsHardwareAccelerated)
+            {
+                var limit = new Vector<float>(float.MaxValue);
+                for (; i <= n - Vector<float>.Count; i += Vector<float>.Count)
+                    if (!Vector.LessThanOrEqualAll(Vector.Abs(new Vector<float>(copy, i)), limit))
+                        Need(false, name + " nonfinite");
+            }
+            for (; i < n; i++) if (!Finite(copy[i])) Need(false, name + " nonfinite");
+#else
             foreach (float v in copy)
                 if (!Finite(v)) Need(false, name + " nonfinite");
+#endif
             return copy;
         }
         private static T[] Copy<T>(T[] a, int n, string name)
@@ -68,7 +107,11 @@ namespace AtmosphereOverhaul.Simulation
             Need(a != null && a.Length == n, name + " shape");
             return (T[])a.Clone();
         }
+#if AO_B10_STRUCTURE
+        private Snapshot Capture(GuardedPortBlock.Input a, Topology t, bool detachFloats = true)
+#else
         private static Snapshot Capture(GuardedPortBlock.Input a, Topology t, bool detachFloats = true)
+#endif
         {
             Need(a != null && t != null && a.Width >= 3 && a.Height >= 3 &&
                  (long)a.Width * a.Height <= GuardedPortBlock.MaxCells, "grid shape");
@@ -76,12 +119,26 @@ namespace AtmosphereOverhaul.Simulation
             Need(m > 0 && m <= GuardedPortBlock.MaxPorts, "port count");
             Need(a.Y != null && a.Y.GetLength(0) == m && a.Y.GetLength(1) == m, "Y shape");
             Need(GuardedPortBlock.ValidJacobiWeight(a), "invalid Jacobi weight");
+#if AO_B10_STRUCTURE
+            // Reuse only rows of the private immutable snapshot. A changed
+            // row must pass validation and be detached before installation.
+            Snapshot prior = current;
+            float[] Row(float[] data, string name, float[] baseline) =>
+                LiveRow(data, n, name, baseline, detachFloats);
+#endif
             var s = new Snapshot {
                 Width = a.Width, Height = a.Height,
+#if AO_B10_STRUCTURE
+                Mask = Row(a.Mask, "mask", prior?.Mask), X = Row(a.X, "X", prior?.X), Z = Row(a.Z, "Z", prior?.Z),
+                Alpha = Row(a.Alpha, "alpha", prior?.Alpha), Beta = Row(a.Beta, "beta", prior?.Beta),
+                Pn = Row(a.Pn, "pn", prior?.Pn), Rhs = Row(a.Rhs, "rhs", prior?.Rhs),
+                Omega = a.Omega == null ? null : Row(a.Omega, "omega", prior?.Omega), JacobiWeight = a.JacobiWeight,
+#else
                 Mask = Floats(a.Mask, n, "mask", detachFloats), X = Floats(a.X, n, "X", detachFloats), Z = Floats(a.Z, n, "Z", detachFloats),
                 Alpha = Floats(a.Alpha, n, "alpha", detachFloats), Beta = Floats(a.Beta, n, "beta", detachFloats),
                 Pn = Floats(a.Pn, n, "pn", detachFloats), Rhs = Floats(a.Rhs, n, "rhs", detachFloats),
                 Omega = a.Omega == null ? null : Floats(a.Omega, n, "omega", detachFloats), JacobiWeight = a.JacobiWeight,
+#endif
                 Ports = Copy(a.Ports, m, "ports"), Y = (double[,])a.Y.Clone(), F0 = Copy(a.F0, m, "F0"),
                 GrilleComponents = Copy(t.GrilleComponents, m, "grille components"),
                 GrilleOpen = Copy(t.GrilleOpen, m, "grille open"),
@@ -177,8 +234,8 @@ namespace AtmosphereOverhaul.Simulation
         internal void RequireCurrent(Lease lease, GuardedPortBlock.Input a, Topology t)
         {
             Need(lease != null && ReferenceEquals(lease,Current), "stale lease");
-            // Never publish this temporary view. Observe still captures detached
-            // arrays before installing a lease. No mutation is permitted during
+            // Never publish this temporary view. Observe installs only private
+            // arrays in a lease. No mutation is permitted during
             // validation/comparison (existing single-owner transaction contract).
             Need(Difference(current,Capture(a,t,detachFloats:false)) == Change.None, "unobserved operator change");
         }
@@ -190,7 +247,28 @@ namespace AtmosphereOverhaul.Simulation
         {
             Need(basis != null && multiplier != null && represented != null &&
                 basis.Length == multiplier.Length && basis.Length == represented.Length, "choke shape");
-            for (int i = 0; i < basis.Length; i++)
+            int i = 0;
+#if AO_B10_STRUCTURE
+            // Accept only complete valid groups. Replay the first suspect group
+            // in scalar order to preserve the first failing row and reason.
+            if (Vector.IsHardwareAccelerated)
+            {
+                var max = new Vector<float>(float.MaxValue);
+                for (; i <= basis.Length - Vector<float>.Count; i += Vector<float>.Count)
+                {
+                    var bases = new Vector<float>(basis, i);
+                    var factors = new Vector<float>(multiplier, i);
+                    var actual = new Vector<float>(represented, i);
+                    // A finite nonnegative basis times a factor in [0,1] is finite.
+                    if (!Vector.GreaterThanOrEqualAll(bases, Vector<float>.Zero) ||
+                        !Vector.LessThanOrEqualAll(bases, max) ||
+                        !Vector.GreaterThanOrEqualAll(factors, Vector<float>.Zero) ||
+                        !Vector.LessThanOrEqualAll(factors, Vector<float>.One) ||
+                        !Vector.EqualsAll(actual, bases * factors)) break;
+                }
+            }
+#endif
+            for (; i < basis.Length; i++)
             {
                 float b = basis[i], m = multiplier[i], r = represented[i];
                 Need(Finite(b) && b >= 0 && Finite(m) && m >= 0 && m <= 1 && Finite(r), "choke coefficient");

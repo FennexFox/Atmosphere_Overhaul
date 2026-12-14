@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+#if AO_B10_STRUCTURE
+using System.Numerics;
+#endif
 using System.Globalization;
 
 namespace AtmosphereOverhaul.Simulation
@@ -7,8 +10,14 @@ namespace AtmosphereOverhaul.Simulation
     // Phase 3.5-C: managed reference candidate. No Unity/native state writes.
     // A is the native float-rounded diagonal and shared face coefficients.
     // A block is grouped by cell, not grille. No lagged RHS or coarse basis.
-    internal static class GuardedPortBlock
+    internal static partial class GuardedPortBlock
     {
+        internal static bool SeparatedPorts(int a,int b,int width)
+        {
+            long distance=Math.Abs((long)a-b);
+            return distance>1 && distance!=width;
+        }
+
         internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
         internal const int MaxCoarseGroups = 16, MaxCoarseCells = 4096;
         internal const double MaxPa = 2000d, MaxQ = 200d;
@@ -30,6 +39,8 @@ namespace AtmosphereOverhaul.Simulation
             internal bool CertifyCombinedDominance;
             // Opt-in only for the paced FanLong numerical recovery.
             internal bool DiscardPortStoreFloorTrial;
+            // Independent Jet only: a bounded alternate rounded scratch proposal.
+            internal bool AllowCertifiedExtendedBacktrack;
             // Optional existing native closed-component basis; only bounded R14 replay uses it.
             internal int[][] CoarseGroups;
             // Native EvaluateFlows is observational (writes only the supplied output).
@@ -39,9 +50,13 @@ namespace AtmosphereOverhaul.Simulation
         {
             internal double[] Before, After, Neighbours, Flow;
             internal double MaxPressurePa, MaxFlowQ, EnergyUpper;
+#if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
+            internal bool InteriorCoordinate;
+#endif
             // Extended affine block only: a discarded near-store-floor trial
             // contributes exactly zero update, not an accepted uphill step.
             internal bool BlockSkippedEnergy;
+            internal double BlockDampingFactor; // zero unless a strictly descending alternative was accepted
             internal double BlockSkippedEnergyUpper, BlockSkipResidualBefore, BlockSkipResidualTrial, BlockSkipResidualFloor;
             internal double[][] CoarseRows;
             internal double[] CoarseShift, CoarseFlow, CoarsePorts;
@@ -60,7 +75,10 @@ namespace AtmosphereOverhaul.Simulation
         // no diagnostic trial may publish or change the stored-energy rule.
         internal sealed class BlockEnergyWitness
         {
-            internal int Sweep;
+            internal int Sweep, Width, Window;
+            internal long Generation, Epoch;
+            internal int[] Components;
+            internal double[] RowResidualBefore, RowResidualTrial, RowScaleBefore, RowScaleTrial;
             internal int[] Ports;
             internal double[][] Rows;
             internal double[] Before, After, Neighbours, F0;
@@ -86,6 +104,75 @@ namespace AtmosphereOverhaul.Simulation
         private static bool Finite(double x) => !double.IsNaN(x) && !double.IsInfinity(x);
         private static void Need(bool condition, string message)
         { if (!condition) throw new InvalidOperationException("GuardedPortBlock: " + message); }
+
+        // Resource admission is a necessary, not sufficient, condition. These
+        // existing caps describe the current algorithm, not a physical domain.
+        internal enum ResourceKind { GridCells, FullGrilles, CompactPorts, BlockCells, CoarseGroups, CoarseCells }
+        internal sealed class ResourceLimitException : InvalidOperationException
+        {
+            internal readonly ResourceKind Kind;
+            internal readonly long Actual, Limit;
+            internal ResourceLimitException(ResourceKind kind,long actual,long limit)
+                : base("Affine resource cap: " + kind + " " + actual + " > " + limit)
+            { Kind=kind; Actual=actual; Limit=limit; }
+        }
+        private static void Resource(ResourceKind kind,long actual,long limit)
+        { if(actual>limit)throw new ResourceLimitException(kind,actual,limit); }
+        internal static void RequireAffineGridBudget(int width,int height)
+        {
+            Need(width>=3 && height>=3,"grid bounds");
+            Resource(ResourceKind.GridCells,(long)width*height,MaxCells);
+        }
+        internal static void RequireFullPortBudget(int count)
+        { Resource(ResourceKind.FullGrilles,count,MaxPorts); }
+        internal static void RequirePackedResponseBudget(int count,int order,int packed)
+        {
+            RequireFullPortBudget(count);
+            // A valid component partition contains each grille at most once;
+            // sum(count_c^2) <= count^2 (or one empty-response sentinel).
+            Need(count>0 && order<=count && packed<=Math.Max(1,count*count),"response packing bounds");
+        }
+        internal static void RequireCoarseBudget(int groups,long cells)
+        {
+            Resource(ResourceKind.CoarseGroups,groups,MaxCoarseGroups);
+            Resource(ResourceKind.CoarseCells,cells,MaxCoarseCells);
+        }
+        // Before Detach/epoch copies. Check exact storage shape and actual
+        // support sizes. Never omit a group or substitute a different operator.
+        internal static void RequireAffineResourceBudget(Input a)
+        {
+            Need(a!=null,"missing input");
+            RequireAffineGridBudget(a.Width,a.Height);
+            int size=a.Width*a.Height, n=a.Ports==null?0:a.Ports.Length;
+            Resource(ResourceKind.CompactPorts,n,MaxPorts);
+            Need(n>0,"port bounds");
+            foreach(var arr in new[]{a.Pressure,a.Mask,a.Alpha,a.Beta,a.Pn,a.Rhs,a.X,a.Z})
+                Need(arr!=null && arr.Length==size,"grid shape");
+            Need(a.Omega==null || a.Omega.Length==size,"omega shape");
+            Need(a.Y!=null && a.Y.GetLength(0)==n && a.Y.GetLength(1)==n &&
+                a.F0!=null && a.F0.Length==n && a.InitialFlow!=null && a.InitialFlow.Length==n,"response shape");
+            if(a.AdditionalBlockCells!=null)
+            {
+                Resource(ResourceKind.BlockCells,a.AdditionalBlockCells.Length,MaxBlockCells);
+                Need(a.AdditionalBlockCells.Length>0,"additional block support policy");
+                var cells=new HashSet<int>(a.Ports);
+                foreach(int c in a.AdditionalBlockCells)
+                    Need(cells.Add(c),"invalid additional block cell");
+                Resource(ResourceKind.BlockCells,cells.Count,MaxBlockCells);
+            }
+            if(a.CoarseGroups!=null)
+            {
+                RequireCoarseBudget(a.CoarseGroups.Length,0);
+                Need(a.CoarseGroups.Length>0,"coarse group count");
+                long total=0;
+                foreach(var cells in a.CoarseGroups)
+                {
+                    Need(cells!=null && cells.Length>0,"empty coarse group");
+                    total+=cells.Length;
+                    RequireCoarseBudget(a.CoarseGroups.Length,total);
+                }
+            }
+        }
         // Outward binary64 interval operations. Inputs are exact represented
         // float/double values. No tolerance may turn an uncertain ascent into PASS.
         private struct I
@@ -120,8 +207,31 @@ namespace AtmosphereOverhaul.Simulation
                 return new I(Down(Math.Min(Math.Min(x,y),Math.Min(z,w))), Up(Math.Max(Math.Max(x,y),Math.Max(z,w))));
             }
         }
+#if AO_B10_STRUCTURE
+        // The same error-free transform as I.Add. Nonnegative finite single
+        // precision faces cannot overflow a double. On any rounding, replay
+        // the interval additions, including their outward rounding.
+        private static bool ExactFaceAdd(double x,double y,out double sum)
+        {
+            sum=x+y;
+            double z=sum-x;
+            return (x-(sum-z))+(y-z)==0d;
+        }
+        private static I FaceSum(float left,float right,float down,float up)
+        {
+            Need(float.IsFinite(left)&&left>=0 && float.IsFinite(right)&&right>=0 &&
+                 float.IsFinite(down)&&down>=0 && float.IsFinite(up)&&up>=0,"invalid face");
+            if(ExactFaceAdd(left,right,out double lr) && ExactFaceAdd(lr,down,out double lrd) &&
+               ExactFaceAdd(lrd,up,out double total) && total!=0d) return new I(total);
+            I sum=I.Add(new I(0),new I(left));
+            sum=I.Add(sum,new I(right));
+            sum=I.Add(sum,new I(down));
+            return I.Add(sum,new I(up));
+        }
+#endif
         private static float Diag(Input a,int c)
             => a.X[c-1]+a.X[c]+a.Z[c-a.Width]+a.Z[c]+a.Alpha[c]+a.Beta[c];
+        internal static bool InteriorBoundaryCovered(double cross, float diagonal) => 2d * cross > diagonal;
         private static int Neighbour(int c,int w,int k) => k==0?c-1:k==1?c+1:k==2?c-w:c+w;
         private static float Face(Input a,int c,int k) => k==0?a.X[c-1]:k==1?a.X[c]:k==2?a.Z[c-a.Width]:a.Z[c];
         private static double[] Affine(Input a,float[] p)
@@ -130,13 +240,105 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<n;g++) { double v=a.F0[g]; for(int h=0;h<n;h++) v+=a.Y[g,h]*p[a.Ports[h]]; f[g]=v; }
             return f;
         }
-        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
+        private static void ObservationLimits(Input a,bool inspectSeed,bool detachedHighSeed,out double paLimit,out double qLimit)
         {
-            // The explicit detached witness can inspect a larger unaccepted seed only.
+            // The explicitly authorized witness can inspect a larger unaccepted seed only.
             // Every adopted iterate uses the ordinary configured envelope.
             Need(!detachedHighSeed || inspectSeed,"detached high seed observation scope");
-            double qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
-            double paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
+            qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
+            paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
+        }
+        internal enum SeedPolicy { WorkingOnly, InitialCoarse, HighInitialCoarse, DetachedFourPort }
+        internal enum SeedDisposition { Working, CoarseSeedOnly }
+        internal enum SeedQuantity { PressurePa, FlowQ }
+        internal sealed class SeedEnvelopeException : InvalidOperationException
+        {
+            internal readonly SeedQuantity Quantity;
+            internal readonly int Index;
+            internal readonly double Actual, Limit;
+            internal SeedEnvelopeException(SeedQuantity quantity,int index,double actual,double limit)
+                : base("Affine initial " + (quantity==SeedQuantity.PressurePa?"pressure envelope cell=":"working flow envelope port=")
+                    + index + " actual=" + actual.ToString("R",CultureInfo.InvariantCulture)
+                    + " limit=" + limit.ToString("R",CultureInfo.InvariantCulture))
+            { Quantity=quantity; Index=index; Actual=actual; Limit=limit; }
+        }
+        // Called after the full resource/shape preflight, under the existing
+        // owner, before Detach. Classify actual represented pressure and both
+        // supplied and affine seed flows, not fixture name or solve ordinal.
+        // initializeCoarse is caller authority, NOT inferred from magnitude.
+        // The native evaluator, exact equality, row/factor and energy guards
+        // remain mandatory in SolveCore. No scratch mutation or callback here.
+        internal static SeedDisposition RequireAffineSeed(Input a,bool initializeCoarse,bool detachedHighSeed=false)
+#if AO_B10_STRUCTURE
+            => RequireAffineSeed(a,initializeCoarse,detachedHighSeed,out _);
+
+        internal static SeedDisposition RequireAffineSeed(Input a,bool initializeCoarse,bool detachedHighSeed,out double peak)
+#endif
+        {
+            Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
+            Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
+                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
+            ObservationLimits(a,initializeCoarse,detachedHighSeed,out double paLimit,out double qLimit);
+            bool working=true;
+#if AO_B10_STRUCTURE
+            peak=0;
+            if(TryObserveMaximum(a.Pressure,a.PaPerUnit,paLimit,ref peak))
+                working=peak<=a.PressureLimitPa;
+            else
+#endif
+            for(int i=0;i<a.Pressure.Length;i++)
+            {
+                double pa=Math.Abs((double)a.Pressure[i])*a.PaPerUnit;
+                Need(Finite(pa),"nonfinite initial pressure");
+                if(pa>paLimit)throw new SeedEnvelopeException(SeedQuantity.PressurePa,i,pa,paLimit);
+#if AO_B10_STRUCTURE
+                peak=Math.Max(peak,pa);
+#endif
+                if(pa>a.PressureLimitPa)working=false;
+            }
+            foreach(int c in a.Ports)Need(c>=0 && c<a.Pressure.Length,"invalid port cell");
+            var f=Affine(a,a.Pressure);
+            for(int g=0;g<f.Length;g++)
+            {
+                double nativeQ=Math.Abs(a.InitialFlow[g])/a.FPerQ, affineQ=Math.Abs(f[g])/a.FPerQ;
+                Need(Finite(nativeQ)&&Finite(affineQ),"nonfinite initial flow");
+                double q=Math.Max(nativeQ,affineQ);
+                if(q>qLimit)throw new SeedEnvelopeException(SeedQuantity.FlowQ,g,q,qLimit);
+                if(q>a.FlowLimitQ)working=false;
+            }
+            return working?SeedDisposition.Working:SeedDisposition.CoarseSeedOnly;
+        }
+#if AO_B10_STRUCTURE
+        // With positive finite scaling the largest magnitude has the largest
+        // converted pressure. Check finiteness before Max can hide a NaN.
+        // Fall back to the ordered scan on any violation for the exact witness.
+        private static bool TryObserveMaximum(float[] p,double scale,double limit,ref double maxPa)
+        {
+            if(!Vector.IsHardwareAccelerated || !Finite(scale) || scale<=0) return false;
+            var largest=Vector<float>.Zero;
+            var finite=new Vector<float>(float.MaxValue);
+            int i=0;
+            for(;i<=p.Length-Vector<float>.Count;i+=Vector<float>.Count)
+            {
+                var magnitude=Vector.Abs(new Vector<float>(p,i));
+                if(!Vector.LessThanOrEqualAll(magnitude,finite)) return false;
+                largest=Vector.Max(largest,magnitude);
+            }
+            double peak=0;
+            for(int j=0;j<Vector<float>.Count;j++) peak=Math.Max(peak,largest[j]);
+            for(;i<p.Length;i++) peak=Math.Max(peak,Math.Abs((double)p[i]));
+            double pa=peak*scale;
+            if(!Finite(pa)||pa>limit) return false;
+            maxPa=Math.Max(maxPa,pa);
+            return true;
+        }
+#endif
+        private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
+        {
+            ObservationLimits(a,inspectSeed,detachedHighSeed,out double paLimit,out double qLimit);
+#if AO_B10_STRUCTURE
+            if(!TryObserveMaximum(p,a.PaPerUnit,paLimit,ref maxPa))
+#endif
             for(int i=0;i<p.Length;i++)
             {
                 double pa=Math.Abs((double)p[i])*a.PaPerUnit;
@@ -157,16 +359,34 @@ namespace AtmosphereOverhaul.Simulation
         }
         // Full interior active-row residual in diagonal-scaled Pa units. This
         // is a native diagnostic, not the pressure error or a mass ledger.
+#if AO_B10_STRUCTURE
+        private static double[] Residual(Input a,float[] p,double[] flow,int[] slot)
+        {
+            // The block slot map already covers all port cells. Sum duplicate
+            // ports in grille order only on those rows, without a dense buffer.
+#else
         private static double[] Residual(Input a,float[] p,double[] flow)
         {
             var portFlow=new double[p.Length];
             for(int g=0;g<a.Ports.Length;g++)portFlow[a.Ports[g]]+=flow[g];
+#endif
             double sum=0,max=0;int count=0;
             for(int z=1;z<a.Height-1;z++)for(int x=1;x<a.Width-1;x++)
             {
                 int c=z*a.Width+x;if(a.Mask[c]<=0)continue;
+#if AO_B10_STRUCTURE
+                double portFlow=0;
+                if(slot[c]>=0)
+                    for(int g=0;g<a.Ports.Length;g++) if(a.Ports[g]==c) portFlow+=flow[g];
+                double d=Diag(a,c), r=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]-d*p[c]-portFlow;
+                r+=(double)a.X[c-1]*p[c-1];
+                r+=(double)a.X[c]*p[c+1];
+                r+=(double)a.Z[c-a.Width]*p[c-a.Width];
+                r+=(double)a.Z[c]*p[c+a.Width];
+#else
                 double d=Diag(a,c), r=(double)a.Rhs[c]+(double)a.Alpha[c]*a.Pn[c]-d*p[c]-portFlow[c];
                 for(int k=0;k<4;k++)r+=(double)Face(a,c,k)*p[Neighbour(c,a.Width,k)];
+#endif
                 double v=Math.Abs(r/d)*a.PaPerUnit;
                 Need(Finite(v),"nonfinite full-row residual");sum+=v*v;max=Math.Max(max,v);count++;
             }
@@ -256,6 +476,17 @@ namespace AtmosphereOverhaul.Simulation
             }
             return l;
         }
+        private static double[,] CheckedPortFactor(double[,] b)
+        {
+            int m=b.GetLength(0);
+            var l=Factor(b);
+            // Small, bounded block: estimate infinity condition via inverse columns.
+            double bn=0,invn=0; var sums=new double[m];
+            for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
+            foreach(double s in sums)invn=Math.Max(invn,s);
+            Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            return l;
+        }
         private static double[] SolveFactor(double[,] l,double[] r)
         {
             int n=r.Length; var x=(double[])r.Clone();
@@ -308,10 +539,18 @@ namespace AtmosphereOverhaul.Simulation
         private static void Smooth(Input a,float[] read,float[] write,int[] slot,int color)
         {
             int w=a.Width;
+#if AO_B10_STRUCTURE
+            int stride=color<0?1:2;
+            for(int z=1;z<a.Height-1;z++) for(int x=color<0?1:1+((1+z+color)&1);x<w-1;x+=stride)
+            {
+                int c=z*w+x;
+                if(slot[c]>=0) continue;
+#else
             for(int z=1;z<a.Height-1;z++) for(int x=1;x<w-1;x++)
             {
                 int c=z*w+x;
                 if(color>=0 && ((x+z)&1)!=color || slot[c]>=0) continue;
+#endif
                 if(a.Mask[c]<=0f) { write[c]=0; continue; }
                 float d=Diag(a,c);
                 float gs=(a.Rhs[c]+a.Alpha[c]*a.Pn[c]+read[c-1]*a.X[c-1]+read[c+1]*a.X[c]
@@ -462,13 +701,14 @@ namespace AtmosphereOverhaul.Simulation
         }
         internal static Result SolveAffineWithInitialCoarse(Input a,Action<int,long> timing=null,bool detachedHighSeed=false)
             => SolveCore(a,0,true,timing,initializeCoarse:true,detachedHighSeed:detachedHighSeed);
-        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        private static Result ValidateRows(Input a,bool affine,bool initializeCoarse,bool detachedHighSeed,out int[] slot,out bool rawSkew)
         {
-            long stamp=TimingStamp(timing);
             Need(a!=null&&a.Width>=3&&a.Height>=3&&(long)a.Width*a.Height<=MaxCells,"grid bounds");
             Need(!detachedHighSeed || (affine && initializeCoarse && a.Sweeps==4 && a.PressureLimitPa==MaxPa && a.FlowLimitQ==40d && !a.DiscardPortStoreFloorTrial),"detached high seed core scope");
             Need(!affine || a.CertifyCombinedDominance,"combined dominance required for affine source");
             Need(!a.DiscardPortStoreFloorTrial || (affine && a.AdditionalBlockCells==null),"port store-floor policy");
+            Need(!a.AllowCertifiedExtendedBacktrack || (affine && a.AdditionalBlockCells!=null && a.Omega!=null
+                && !initializeCoarse && !detachedHighSeed && !a.DiscardPortStoreFloorTrial),"extended backtrack policy");
             int size=a.Width*a.Height,n=a.Ports==null?0:a.Ports.Length;
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
@@ -489,12 +729,12 @@ namespace AtmosphereOverhaul.Simulation
                 Need(cells.Count<=MaxBlockCells,"block cell cap");
             }
             var result=new Result {Cells=new int[cells.Count]}; cells.CopyTo(result.Cells);
-            var slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
+            slot=new int[size]; for(int c=0;c<size;c++) slot[c]=-1;
             int m=result.Cells.Length;
             for(int i=0;i<m;i++) slot[result.Cells[i]]=i;
             // Passive entry is unchanged. Explicit affine entry permits only
             // near-roundoff pair differences, not changed signs or zero edges.
-            bool rawSkew=false;
+            rawSkew=false;
             for(int g=0;g<n;g++)
             {
                 if(affine) Need(Finite(a.F0[g]),"nonfinite affine source");
@@ -514,16 +754,31 @@ namespace AtmosphereOverhaul.Simulation
                     Need(offCount==0||(offCount==1?diag>=-only:diag>=sum.Hi),"response not certified PSD");
             }
             // Check all active native rows, not just the measured 79-cell patch.
+#if AO_B10_STRUCTURE
+            for(int z=0;z<a.Height;z++) for(int x=0;x<a.Width;x++)
+            {
+                int c=z*a.Width+x;
+                Need(float.IsFinite(a.Mask[c])&&float.IsFinite(a.Pressure[c]),"invalid initial field");
+#else
             for(int c=0;c<size;c++)
             {
                 Need(Finite(a.Mask[c])&&Finite(a.Pressure[c]),"invalid initial field");
                 int x=c%a.Width,z=c/a.Width;
+#endif
                 if(x==0||x==a.Width-1||z==0||z==a.Height-1||a.Mask[c]<=0)
                 { Need(a.Pressure[c]==0f,"nonzero fixed cell"); continue; }
+#if AO_B10_STRUCTURE
+                Need(float.IsFinite(a.Alpha[c])&&a.Alpha[c]>0&&float.IsFinite(a.Beta[c])&&a.Beta[c]>=0&&
+                     float.IsFinite(a.Pn[c])&&float.IsFinite(a.Rhs[c]),"invalid atmospheric coefficients");
+                I sum=FaceSum(a.X[c-1],a.X[c],a.Z[c-a.Width],a.Z[c]);
+                float diagonal=Diag(a,c);
+                Need(float.IsFinite(diagonal)&&diagonal>sum.Hi,"nonpositive native row storage");
+#else
                 Need(Finite(a.Alpha[c])&&a.Alpha[c]>0&&Finite(a.Beta[c])&&a.Beta[c]>=0&&Finite(a.Pn[c])&&Finite(a.Rhs[c]),"invalid atmospheric coefficients");
                 I sum=new I(0);
                 for(int k=0;k<4;k++) { float f=Face(a,c,k); Need(Finite(f)&&f>=0,"invalid face"); sum=I.Add(sum,new I(f)); }
                 Need(Finite(Diag(a,c))&&Diag(a,c)>sum.Hi,"nonpositive native row storage");
+#endif
                 if(a.CertifyCombinedDominance&&slot[c]>=0)
                 {
                     // All cross-cell coefficients are nonpositive. With exact
@@ -546,6 +801,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 Need(a.Omega==null||Finite(a.Omega[c])&&a.Omega[c]>0&&a.Omega[c]<2,"invalid omega");
             }
+            return result;
+        }
+        private static Result SolveCore(Input a,int rejectAfter,bool affine,Action<int,long> timing=null,bool initializeCoarse=false,bool detachedHighSeed=false)
+        {
+            long stamp=TimingStamp(timing);
+            var result=ValidateRows(a,affine,initializeCoarse,detachedHighSeed,out var slot,out bool rawSkew);
+            int size=a.Width*a.Height,n=a.Ports.Length,m=result.Cells.Length;
             stamp=TimingMark(timing,stamp,0);
             var b=new double[m,m]; result.Rows=new double[m][];
             for(int i=0;i<m;i++)
@@ -562,12 +824,7 @@ namespace AtmosphereOverhaul.Simulation
                 if(b[i,j]!=b[j,i])approximate=true;
             }
             if(approximate)SymmetricPreconditioner(b);
-            var l=Factor(b);
-            // Small, bounded block: estimate infinity condition via inverse columns.
-            double bn=0,invn=0; var sums=new double[m];
-            for(int i=0;i<m;i++) { double s=0;for(int j=0;j<m;j++)s+=Math.Abs(b[i,j]);bn=Math.Max(bn,s); var unit=new double[m];unit[i]=1;var inv=SolveFactor(l,unit);for(int j=0;j<m;j++)sums[j]+=Math.Abs(inv[j]); }
-            foreach(double s in sums)invn=Math.Max(invn,s);
-            Need(Finite(bn*invn)&&bn*invn<=1e10,"ill-conditioned port block");
+            var l=CheckedPortFactor(b);
             stamp=TimingMark(timing,stamp,1);
             var coarse=BuildCoarse(a,approximate);
             int[][] blockGroups=approximate?Array.ConvertAll(result.Cells,c=>new[]{c}):null;
@@ -597,7 +854,11 @@ namespace AtmosphereOverhaul.Simulation
                 coarse=null; // initialization-only basis in first window
             }
             stamp=TimingMark(timing,stamp,3);
+#if AO_B10_STRUCTURE
+            result.InitialResidual=Residual(a,p,flow,slot);
+#else
             result.InitialResidual=Residual(a,p,flow);
+#endif
             stamp=TimingMark(timing,stamp,4);
             for(int sweep=1;sweep<=a.Sweeps;sweep++)
             {
@@ -635,14 +896,19 @@ namespace AtmosphereOverhaul.Simulation
                     float q=(float)(frame.Before[i]+delta[i]);Need(Finite(q),"nonfinite port store"); frame.After[i]=q;
                     d[i]=q==frame.Before[i]?new I(0):I.Add(new I(q),new I(-frame.Before[i]));
                 }
-                I e=new I(0);
-                if(!approximate)for(int i=0;i<m;i++)
+                I StoredEnergy(I[] change)
                 {
-                    int c=result.Cells[i];I v=I.Mul(new I(Diag(a,c)),d[i]);
-                    for(int k=0;k<4;k++) {int j=slot[Neighbour(c,a.Width,k)];if(j>=0)v=I.Add(v,I.Mul(new I(-Face(a,c,k)),d[j]));}
-                    for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),d[slot[a.Ports[h]]]));
-                    e=I.Add(e,I.Mul(d[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
+                    I energy=new I(0);
+                    for(int i=0;i<m;i++)
+                    {
+                        int c=result.Cells[i];I v=I.Mul(new I(Diag(a,c)),change[i]);
+                        for(int k=0;k<4;k++) {int j=slot[Neighbour(c,a.Width,k)];if(j>=0)v=I.Add(v,I.Mul(new I(-Face(a,c,k)),change[j]));}
+                        for(int g=0;g<n;g++)if(slot[a.Ports[g]]==i)for(int h=0;h<n;h++)v=I.Add(v,I.Mul(new I(a.Y[g,h]),change[slot[a.Ports[h]]]));
+                        energy=I.Add(energy,I.Mul(change[i],I.Add(I.Neg(exactR[i]),I.Mul(new I(.5),v))));
+                    }
+                    return energy;
                 }
+                I e=approximate?new I(0):StoredEnergy(d);
                 if(!approximate)
                 {
                     Need(Finite(e.Hi),"nonfinite stored block energy");
@@ -677,13 +943,55 @@ namespace AtmosphereOverhaul.Simulation
                             double rowFloor=(8d/16777216d)*Math.Max(scale0[i],scale1[i]);
                             if(!Finite(rowFloor)||r0[i]>rowFloor||r1[i]>rowFloor)atFloor=false;
                         }
-                        if(a.AdditionalBlockCells!=null)
-                            Need(atFloor,
-                                "uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
+                        // The whole-block no-op remains subject to the original row floor.
+                        // A smaller *nonzero* stored step is a different proposal, not a waiver:
+                        // certify the actual rounded delta and protect every unresolved row.
+                        if(!atFloor && a.AllowCertifiedExtendedBacktrack)
+                        {
+                            var proposed=new double[m]; var change=new I[m];
+                            var rTry=new double[m]; var scaleTry=new double[m];
+                            for(int attempt=1;attempt<=8;attempt++)
+                            {
+                                double factor=1d/(1<<attempt);
+                                for(int i=0;i<m;i++)
+                                {
+                                    float q=(float)(frame.Before[i]+factor*delta[i]);
+                                    Need(Finite(q),"nonfinite extended backtrack store"); proposed[i]=q;
+                                    change[i]=q==frame.Before[i]?new I(0):I.Add(new I(q),new I(-frame.Before[i]));
+                                }
+                                I energy=StoredEnergy(change);
+                                if(!Finite(energy.Hi) || energy.Hi>=0d)continue;
+                                bool rowsOk=true; double unused;
+                                try
+                                {
+                                    for(int i=0;i<m;i++)p[result.Cells[i]]=(float)proposed[i];
+                                    LocalResidual(a,p,groups,out unused,rTry,scaleTry);
+                                    for(int i=0;i<m;i++)
+                                    {
+                                        double rowFloor=(8d/16777216d)*Math.Max(scale0[i],scaleTry[i]);
+                                        if(!Finite(rowFloor) || (rTry[i]>rowFloor && !(rTry[i]<r0[i])))rowsOk=false;
+                                    }
+                                    if(rowsOk)Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                                }
+                                finally { for(int i=0;i<m;i++)p[result.Cells[i]]=(float)frame.Before[i]; }
+                                if(!rowsOk)continue;
+                                Array.Copy(proposed,frame.After,m); e=energy; frame.BlockDampingFactor=factor; break;
+                            }
+                        }
+                        if(a.AdditionalBlockCells!=null && !atFloor && frame.BlockDampingFactor==0d)
+                        {
+                            var rejection=new InvalidOperationException("GuardedPortBlock: uncertified stored extended block energy: windowSweep="+sweep+" cells="+m
                                 +" energyUpper="+e.Hi.ToString("R",CultureInfo.InvariantCulture)
                                 +" residualBefore="+before.ToString("R",CultureInfo.InvariantCulture)
                                 +" residualTrial="+trial.ToString("R",CultureInfo.InvariantCulture)
                                 +" storeFloor="+floor.ToString("R",CultureInfo.InvariantCulture));
+                            rejection.Data[BlockEnergyWitnessKey]=new BlockEnergyWitness {
+                                Sweep=sweep, Width=a.Width, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
+                                After=frame.After, Neighbours=frame.Neighbours, F0=a.F0, Y=a.Y, Lower=e.Lo, Upper=e.Hi,
+                                RowResidualBefore=r0, RowResidualTrial=r1, RowScaleBefore=scale0, RowScaleTrial=scale1
+                            };
+                            throw rejection;
+                        }
                         if(atFloor)
                         {
                             for(int i=0;i<m;i++)frame.After[i]=frame.Before[i];
@@ -703,7 +1011,7 @@ namespace AtmosphereOverhaul.Simulation
                             // These detached solver operands are never changed after
                             // throwing. Capture only on rejection, not each sweep.
                             rejection.Data[BlockEnergyWitnessKey]=new BlockEnergyWitness {
-                                Sweep=sweep, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
+                                Sweep=sweep, Width=a.Width, Ports=a.Ports, Rows=result.Rows, Before=frame.Before,
                                 After=frame.After, Neighbours=frame.Neighbours, F0=a.F0, Y=a.Y,
                                 Lower=e.Lo, Upper=e.Hi
                             };
@@ -721,6 +1029,9 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 stamp=TimingMark(timing,stamp,7);
                 frame.Flow=Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                if(frame.BlockSkippedEnergy && a.DiscardPortStoreFloorTrial)
+                    for(int g=0;g<flow.Length;g++)
+                        Need(frame.Flow[g]==flow[g],"discard changed retained flow");
                 stamp=TimingMark(timing,stamp,8);
                 flow=frame.Flow;
                 if(coarse!=null&&(sweep%8==0||sweep==a.Sweeps))
@@ -735,7 +1046,11 @@ namespace AtmosphereOverhaul.Simulation
             }
             result.Pressure=p;result.Flow=flow;
             stamp=TimingStamp(timing);
+#if AO_B10_STRUCTURE
+            result.FinalResidual=Residual(a,p,flow,slot);
+#else
             result.FinalResidual=Residual(a,p,flow);
+#endif
             TimingMark(timing,stamp,10);return result;
         }
     }

@@ -186,11 +186,75 @@ internal static class Cases
         Check(a.Pressure.SequenceEqual(oldPressure)&&a.InitialFlow.SequenceEqual(oldFlow),"scratch rejection changed inputs");
         e.RequireCurrent(first,a,t);
     }
+    // The 25-element grid exercises full vectors and a partial tail. Check
+    // every index, including fixed cells, independently of hardware width.
+    private static void ValidateLiveRows()
+    {
+        var a=Grid(true);var t=Metadata();var e=new DynamicOperatorEpoch();
+        e.Observe(a,t);var lease=e.Current;
+        var other=new DynamicOperatorEpoch();other.Observe(a,t);
+        Check(other.Current.Version==lease.Version,"foreign version control");
+        Reject(()=>e.RequireCurrent(other.Current,a,t),"stale lease");
+        foreach(var row in new[]{a.Mask,a.X,a.Z,a.Alpha,a.Beta,a.Pn,a.Rhs,a.Omega})
+        {
+            for(int i=0;i<row.Length;i++)
+            {
+                float original=row[i];
+                if(original==0)
+                {
+                    row[i]=-0.0f;
+                    e.RequireCurrent(lease,a,t);
+                    Check(e.Observe(a,t)==Change.None,"signed zero advanced lease");
+                }
+                row[i]=MathF.BitIncrement(original);
+                Reject(()=>e.RequireCurrent(lease,a,t),"unobserved operator change");
+                foreach(float invalid in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity})
+                {
+                    row[i]=invalid;
+                    Reject(()=>e.RequireCurrent(lease,a,t),"nonfinite");
+                    Reject(()=>e.Observe(a,t),"nonfinite");
+                }
+                row[i]=original;
+                e.RequireCurrent(lease,a,t);
+            }
+        }
+        // A changed field must not short-circuit validation of later fields.
+        a.Mask[0]=1;a.Omega[24]=float.NaN;
+        Reject(()=>e.RequireCurrent(lease,a,t),"omega nonfinite");
+        a.Omega[24]=0;
+        Check(e.Observe(a,t)==Change.Atmosphere,"observed mask mutation");
+        a.Mask[0]=0;
+        Check(e.Observe(a,t)==Change.Atmosphere,"restored mask mutation");
+        Reject(()=>e.RequireCurrent(lease,a,t),"stale lease");
+        e.RequireCurrent(e.Current,a,t);
+        // An accepted transition must own both the changed rows and the
+        // unchanged rows carried through from the previous snapshot.
+        a.X[5]=.75f;
+        a.Rhs[6]+=.125f;
+        Check(e.Observe(a,t)==(Change.Atmosphere|Change.Rhs),"mixed transition");
+        var mixed=e.Current;
+        foreach(var row in new[]{a.Mask,a.X,a.Z,a.Alpha,a.Beta,a.Pn,a.Rhs,a.Omega})
+        {
+            var saved=row[6];
+            row[6]=MathF.BitIncrement(saved);
+            Reject(()=>e.RequireCurrent(mixed,a,t),"unobserved operator change");
+            row[6]=saved;
+        }
+        a.X[5]=1;
+        a.Omega[24]=float.NaN;
+        Reject(()=>e.Observe(a,t),"omega nonfinite");
+        a.Omega[24]=0;
+        Reject(()=>e.RequireCurrent(mixed,a,t),"unobserved operator change");
+        a.X[5]=.75f;
+        e.RequireCurrent(mixed,a,t);
+        Console.WriteLine("Live epoch validation passed for all eight fields");
+    }
     public static void Main()
     {
         int count=0;
         foreach(bool sor in new[]{false,true})foreach(bool sky in new[]{false,true}){Transition(sor,sky);count++;}
         StampAndResponse();count++;ResetAndRejectedCapture();count++;
+        ValidateLiveRows();
         Console.WriteLine(count+"/6 B02 managed epoch cases passed");
     }
 }

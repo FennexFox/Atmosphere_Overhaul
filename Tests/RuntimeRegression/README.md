@@ -1,4 +1,14 @@
-# Runtime regression harness — Phase 3 entry increment
+# Runtime regression harness — historical protocols
+
+> **Before choosing a run**, read the [live decision](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md#current-decision)
+> and [playability review](../../dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md).
+> The [vent control check](../../dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md#archived-comparison-inputs)
+> reads existing files without launching RimWorld. All “Current” and
+> “NOT RUN” labels below belong to their original checkpoints. For example,
+> [B10-0042 already has archived results](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/170-b10-r10-content.md).
+> No command here authorizes a new run or changes acceptance.
+
+## Phase 3 entry increment
 
 **Development-only, not a game release.** Does not change default solver or
 scribe new fields. The initial generated R01/R10 fixture candidates were not
@@ -13,9 +23,15 @@ The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
 For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
 
-## Current bounded integration checkpoint
+## Archived bounded integration checkpoint
 
-See [B09 PR readiness](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/116-b09-pr-readiness-and-handoff.md) and the canonical handoff for the current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport have separate rights and must retain their original receipts. Ordinary Legacy and inactive R09 plus active Legacy R10 were rechecked on the same DLL in 0026. This is not general no-duct or arbitrary-map admission.
+The terminal R07Release and R07Replace launch modes retired after
+[removal](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/288-b10-retired-grille.md)
+and [replacement](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/297-b10-replacement-owner.md).
+Use the offline delivery auditor for those receipts. The R07Bridge checkpoint
+and linked receiver tests still exercise payment and ownership.
+
+See [B10 execution boundary](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) and the canonical handoff for current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport retain separate rights and original receipts. B10 cycle fault selectors are isolated authenticated replay only: AfterQueue/AfterDrain use PreTickV1; OrdinaryAfterQueue/OrdinaryAfterDrain/OrdinaryNominal use the actual ordinary collection branch without pacing. These are containment/ownership checks, not whole-step recovery, full save cancellation or arbitrary-map admission. On expected abort, retain original evidence; do not retry or save partial state.
 
 ## Local verification / first run (Windows, RimWorld 1.7)
 
@@ -296,10 +312,10 @@ interfaces. Native AO source remains authoritative for engine behavior.
 
 ### Aborted windows and asynchronous task completion
 
-During a regression window, a completed but not yet synchronized local task
-(or patch task) prevents another launch. The ordinary scheduler is unchanged
-outside the harness. This prevents the launch state machine from receiving
-a new launch before it observes the previous completion.
+A completed but not yet consumed local or patch task prevents another
+launch, now also outside the harness (B10). Ordinary collection rejects
+settled worker failures, latches quarantine, and owns successful duct drain
+before completion. Historical regression paths retain their scoped abort contracts.
 
 First isolated Fixture A smoke run: 2 recorded cycles of 100, 3 completed
 coupled solves, 9 accepted coarse corrections, zero reported solve failures.
@@ -600,7 +616,7 @@ flags to an arbitrary map or reuse them for R11/R12. R09 Legacy is historical
 Powered weighted qualification is owner-deferred; B05/B06 use separate
 explicit protocols. Keep old B03b collector pins unchanged.
 
-## Current Phase 3.5-B06 maintenance
+## Historical Phase 3.5-B06 maintenance
 
 Use the [current handoff](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
 and [gate/layout review](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).

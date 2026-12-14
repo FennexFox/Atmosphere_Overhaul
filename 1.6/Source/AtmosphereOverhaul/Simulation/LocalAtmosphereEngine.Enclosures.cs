@@ -48,11 +48,17 @@ namespace AtmosphereOverhaul.Simulation
                 }
         }
 
-                private void EnsureEnclosures()
+        private void EnsureEnclosures()
         {
             EnsureAirMoverConnectivity();
             if (enclosureOf != null && enclosureStamp == airMoverConnectivityStamp) return;
+            BuildEnclosureGeometry();
             enclosureStamp = airMoverConnectivityStamp;
+        }
+
+        private void BuildEnclosureGeometry()
+        {
+            enclosureStamp = -1;
             if (enclosureOf == null || enclosureOf.Length != Size) { enclosureOf = new int[Size]; enclosureCells = new int[Size]; }
             Array.Clear(enclosureOf, 0, Size);
             MarkHoleCells();
@@ -103,20 +109,172 @@ namespace AtmosphereOverhaul.Simulation
             BuildAggregates();
         }
 
+#if AO_B10_BOUNDED
+        private void RequireBoundedReceiverCells(DuctNetwork net)
+        {
+            if (ObstacleMask?.Length != Size || net.GrilleKey?.Length != net.Grilles.Length)
+                throw new InvalidOperationException("Missing bounded receiver geometry.");
+            for (int g = 0; g < net.Grilles.Length; g++)
+            {
+                int c = net.Grilles[g].Port;
+                if (!AffineCycleAdmission.PoweredPortInBounds(c, Width, Height))
+                    throw new InvalidOperationException("Invalid bounded grille cell.");
+                // A shut grille can still own a prior delivery at its original cell.
+                if (!(ObstacleMask[c] > 0f) || !float.IsFinite(ObstacleMask[c]))
+                    throw new InvalidOperationException("Missing or blocked bounded gas receiver cell.");
+                if ((uint)net.GrilleKey[g] >= (uint)net.KeyCount)
+                    throw new InvalidOperationException("Invalid bounded grille key.");
+            }
+        }
+
+        // Before the map consumes sources. Settling
+        // dirty air-mover connectivity would redistribute stored pressure.
+        internal void RequireBoundedSupportBudget(DuctNetwork net, AffineCycleAdmission.MapKind kind,
+            LocalAtmosphereSettings settings)
+        {
+            if (net == null || net.Width != Width || net.Height != Height || net.Grilles == null)
+                throw new InvalidOperationException("Missing bounded support geometry.");
+            GuardedPortBlock.RequireAffineGridBudget(Width, Height);
+            GuardedPortBlock.RequireFullPortBudget(net.Grilles.Length);
+            RequireBoundedReceiverCells(net);
+            if (airMoverConnectivityDirty || enclosureOf == null || enclosureStamp != airMoverConnectivityStamp)
+            {
+                BuildEnclosureGeometry();
+                if (!airMoverConnectivityDirty) enclosureStamp = airMoverConnectivityStamp;
+            }
+
+            // All grilles participate in native coarse selection, including shut
+            // ones. An edge-connected component contributes no duct enclosure.
+            int ducts = 0, groups = 0, cells = 0;
+            float dt = Math.Max(1e-4f, settings.TimeStep);
+            float h = Math.Max(1e-3f, Math.Max(0f, settings.PressureAccelerationScale) * 0.5f);
+            float alpha = CompressibleStorageCoefficient(dt, h);
+            float sky = Math.Max(0f, settings.CompressibleSkyCoupling);
+            bool choked = ChokeOn && chokeAny && chokeX?.Length == Size;
+            foreach (var grille in net.Grilles)
+            {
+                int c = grille.Port;
+                if (enclosureOf[c] == 0 && !BoundedReachesEdge(c))
+                    throw new InvalidOperationException("Missing complete bounded duct enclosure.");
+            }
+            for (int e = 1; e < enclosureCount.Count; e++)
+            {
+                int port = -1;
+                foreach (var grille in net.Grilles)
+                    if (enclosureOf[grille.Port] == e) { port = grille.Port; break; }
+                int count = enclosureCount[e], start = enclosureStart[e];
+                if (port >= 0)
+                {
+                    if (enclosureBoundaryCount[e] != 0)
+                    {
+                        if (BoundedReachesEdge(port)) continue;
+                        for (int k = 0; k < enclosureBoundaryCount[e]; k++)
+                            if (ObstacleMask[boundaryNeighbour[enclosureBoundaryStart[e] + k]] > 0f)
+                                throw new InvalidOperationException("Partial bounded duct enclosure.");
+                    }
+                    ducts++;
+                }
+                else
+                {
+                    // Bound the atmospheric selector from above. An effective
+                    // face or storage test can still exclude a sealed room.
+                    if (enclosureBoundaryCount[e] != 0 || count > RestrictedAtmosphericSupport.MaxCells) continue;
+                    bool roofed = true;
+                    for (int k = 0; k < count; k++)
+                        if (enclosureHole[enclosureCells[start + k]]) { roofed = false; break; }
+                    if (!roofed) continue;
+                }
+                cells += count;
+                for (int k = 0; k < count; k++)
+                {
+                    int c = enclosureCells[start + k];
+                    if (aggregateCells[aggregateStart[aggregateOf[c]]] == c) groups++;
+                }
+                GuardedPortBlock.RequireCoarseBudget(groups, cells);
+                if (port >= 0 && sky > 0f)
+                    for (int k = 0; k < count; k++)
+                    {
+                        int c = enclosureCells[start + k];
+                        if (enclosureHole[c] && !BoundedInteriorRowCovered(net, c, alpha, sky, choked))
+                            throw new InvalidOperationException("Bounded interior group coverage: uncovered cell " + c);
+                    }
+            }
+            if (!AffineCycleAdmission.MapSupportShape(kind, net.Grilles.Length, ducts))
+                throw new InvalidOperationException("Bounded duct support count changed.");
+        }
+
+        private bool BoundedInteriorRowCovered(DuctNetwork net, int cell, float alpha, float sky, bool choked)
+        {
+            bool IsPort(int c)
+            {
+                foreach (var grille in net.Grilles)
+                    if (grille.Port == c) return true;
+                return false;
+            }
+
+            float Beta(int c) => RoofMask[c] > 0.5f ? 0f : sky * (choked ? chokeSky[c] : 1f);
+
+            float beta = Beta(cell);
+            if (beta == 0f || IsPort(cell)) return true;
+            float diagonal = 0f;
+            double cross = 0d;
+            for (int d = 0; d < 4; d++)
+            {
+                FaceOf(cell, d, out int neighbour, out int face, out bool axisX);
+                float f = (axisX ? FaceOpenX : FaceOpenZ)[face];
+                if (Vents != null && f > 0f)
+                    for (int k = 0; k < Vents.Count; k++)
+                    {
+                        if (Vents.AxisX[k] != axisX) continue;
+                        for (int side = 2 * k; side < 2 * k + 2; side++)
+                            if (Vents.Face[side] == face && f > 0f) f = Vents.Conductance[side];
+                    }
+                if (choked) f *= (axisX ? chokeX : chokeZ)[face];
+                diagonal += f;
+                if (IsPort(neighbour) || (CoupledCoarseInterior(neighbour) && ObstacleMask[neighbour] > 0f && Beta(neighbour) == 0f))
+                    cross += f;
+            }
+            return GuardedPortBlock.InteriorBoundaryCovered(cross, diagonal + alpha + beta);
+        }
+
+        private bool BoundedReachesEdge(int seed)
+        {
+            if (!airMoverConnectivityDirty) return airMoverOpenComponents[airMoverComponents[seed]];
+            var visited = new bool[Size];
+            var queue = new Queue<int>();
+            visited[seed] = true;
+            queue.Enqueue(seed);
+            while (queue.Count != 0)
+            {
+                int c = queue.Dequeue(), x = c % Width, z = c / Width;
+                if (x == 0 || z == 0 || x == Width - 1 || z == Height - 1) return true;
+                for (int d = 0; d < 4; d++)
+                {
+                    FaceOf(c, d, out int nb, out int face, out bool axisX);
+                    if (visited[nb] || ObstacleMask[nb] <= 0f || (axisX ? FaceOpenX[face] : FaceOpenZ[face]) <= 0f)
+                        continue;
+                    visited[nb] = true;
+                    queue.Enqueue(nb);
+                }
+            }
+            return false;
+        }
+#endif
+
         // Harness-only assertion using the actual solver partition, rather than
         // inferring aggregate membership from the building geometry.
         internal bool RegressionPartitionMatches(int port, int bath, int vent, bool open,
-            IEnumerable<int> portCells, IEnumerable<int> bathCells)
+            IEnumerable<int> portCells, IEnumerable<int> bathCells, int portCount, int bathCount)
         {
             EnsureEnclosures();
             int a = aggregateOf[port], b = aggregateOf[bath], ea = enclosureOf[port], eb = enclosureOf[bath];
-            if (a <= 0 || b <= 0 || a == b || ea <= 0 || eb <= 0 || aggregateCount[a] != 15 || aggregateCount[b] != 15)
+            if (a <= 0 || b <= 0 || a == b || ea <= 0 || eb <= 0 || aggregateCount[a] != portCount || aggregateCount[b] != bathCount)
                 return false;
             foreach (int i in portCells) if (aggregateOf[i] != a || enclosureOf[i] != ea) return false;
             foreach (int i in bathCells) if (aggregateOf[i] != b || enclosureOf[i] != eb) return false;
-            if (!open) return ea != eb && enclosureCount[ea] == 15 && enclosureCount[eb] == 15 && ObstacleMask[vent] <= 0f;
+            if (!open) return ea != eb && enclosureCount[ea] == portCount && enclosureCount[eb] == bathCount && ObstacleMask[vent] <= 0f;
             int v = aggregateOf[vent];
-            return ea == eb && enclosureOf[vent] == ea && enclosureCount[ea] == 31
+            return ea == eb && enclosureOf[vent] == ea && enclosureCount[ea] == portCount + bathCount + 1
                 && v > 0 && v != a && v != b && aggregateCount[v] == 1 && IsPassageCell(vent);
         }
 

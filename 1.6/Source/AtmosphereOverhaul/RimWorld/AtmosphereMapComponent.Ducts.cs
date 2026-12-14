@@ -144,8 +144,35 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        internal void RegisterDuctNode(CompDuctNode node) { if (!ductNodes.Contains(node)) ductNodes.Add(node); ductTopologyDirty = true; ductIndexDirty = true; }
-        internal void DeregisterDuctNode(CompDuctNode node) { ductNodes.Remove(node); ductTopologyDirty = true; ductIndexDirty = true; }
+        internal void RegisterDuctNode(CompDuctNode node)
+        {
+            if (ductNodes.Contains(node)) return;
+            ductNodes.Add(node);
+            DuctNodeChanged(node);
+        }
+
+        internal void DeregisterDuctNode(CompDuctNode node)
+        {
+            if (ductNodes.Remove(node)) DuctNodeChanged(node);
+        }
+
+        private void DuctNodeChanged(CompDuctNode node)
+        {
+            ductIndexDirty = true;
+#if AO_B10_RECOVERY
+            // An in-flight worker still owns its graph and original grilles.
+            // A plain pipe edit cannot redirect that payment.
+            if (recovery != null && !boundedLaunchActive && node.Layer == DuctNetwork.LayerCommon &&
+                node.parent.Position.InBounds(map) &&
+                boundedMapKind == AffineCycleAdmission.MapKind.StoppedFan)
+            {
+                int cell = node.parent.Position.z * map.Size.x + node.parent.Position.x;
+                recoveryPipeCells.Add(cell);
+                return;
+            }
+#endif
+            ductTopologyDirty = true;
+        }
         internal void RegisterDuctGrille(CompVentGrille grille) { if (!ductGrilles.Contains(grille)) ductGrilles.Add(grille); ductTopologyDirty = true; }
         internal void DeregisterDuctGrille(CompVentGrille grille) { ductGrilles.Remove(grille); ductTopologyDirty = true; }
         internal void RegisterDuctFan(CompDuctFan fan) { if (!ductFans.Contains(fan)) ductFans.Add(fan); ductTopologyDirty = true; }
@@ -162,6 +189,18 @@ namespace AtmosphereOverhaul.RimWorld
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
             DuctNetwork net = ductNetwork;
             if (net == null || !net.HasGrilles || settings == null || settings.CompressiblePressure <= 0f) return;
+#if AO_B10_RECOVERY
+            var sample = LaunchSample;
+            if (sample != null)
+            {
+                if (!BoundedReceiversIntact()) throw new InvalidOperationException("Changed recovery hardware.");
+                for (int g = 0; g < net.Grilles.Length; g++)
+                    net.GrilleOpening[g] = sample.Layout.OpeningFor(net.Grilles[g].Id);
+                net.FanSpeed[0] = sample.SpeedFor(net.Fans[0].Id);
+                preparedDucts = net;
+                return;
+            }
+#endif
             for (int g = 0; g < ductGrilleComps.Length && g < net.GrilleOpening.Length; g++)
             {
                 CompVentGrille comp = ductGrilleComps[g];
@@ -418,12 +457,26 @@ namespace AtmosphereOverhaul.RimWorld
                 int c = net.Grilles[g].Port;
                 record.PortAbs[g] = (uint)c < (uint)engine.Size ? Math.Max(1000f, ambient + engine.StoredPressureAt(c)) : DuctNetwork.Pstd;
             }
+            // The isolated powered and split witnesses join the actual Finish payload.
+            if (B10BathroomWitness)
+            {
+                var trace = engine.ActiveRegressionSolveTrace;
+                B07bNeed(trace != null && (b10BoundedSplit ? trace.InteriorMic && trace.ImmediateStoppedFan : trace.ImmediatePoweredFan)
+                    && trace.ImmediateWork != null &&
+                    record.GrilleQ.Length == 4, "four-port queue without matching solve");
+#if AO_B10_BOUNDED
+                if (b10DeliveryRequested) B10DeliveryEnqueue(record);
+#endif
+                trace.ImmediateWork += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    ",\"queueDt\":{0:R},\"queueSubsteps\":{1},\"queuedQ\":[{2:R},{3:R},{4:R},{5:R}]",
+                    record.Dt, record.Substeps, record.GrilleQ[0], record.GrilleQ[1], record.GrilleQ[2], record.GrilleQ[3]);
+            }
             // Normal gameplay retains its original queue path. In the isolated
             // evidence path, make the batch visible only after both receipts
             // succeed. Do not hold GasLock during filesystem I/O.
             if (!b07bAuditCycle && !engine.B04HasPendingTransport)
             {
-                lock (net.GasLock) net.PendingGas.Add(record);
+                PublishDuctStep(net,record);
                 return;
             }
             RegressionEvidencePublication.PublishQueuedStep(
@@ -432,15 +485,32 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bAuditEnqueue(record);
                     engine.B04CaptureQueuedTransport(net, substeps);
                 },
-                () => { lock (net.GasLock) net.PendingGas.Add(record); },
+                () => PublishDuctStep(net,record),
                 () => engine.B04RetireQueuedTransport(net));
+        }
+
+        private void PublishDuctStep(DuctNetwork net,DuctGasStep record)
+        {
+#if AO_B10_BOUNDED
+            if (boundedDuctCycle!=null)
+            {
+                boundedDuctCycle.Enqueue(net,record);
+                return;
+            }
+#endif
+            lock (net.GasLock) net.PendingGas.Add(record);
         }
 
         private void CompleteDuctsMainThread()
         {
             DuctNetwork net = ductNetwork;
             if (net == null) return;
-            gasManager.ApplyPendingDuctGasIfIdle();
+#if AO_B10_BOUNDED
+            if (boundedMapGraph != null && boundedDuctCycle != null)
+                gasManager.ApplyBoundedDuctGas(net, engine.ObstacleMask);
+            else
+#endif
+                gasManager.ApplyPendingDuctGasIfIdle();
             DuctReadout r = net.Readout;
             if (r == null) return;
             for (int f = 0; f < ductFanComps.Length && f < r.FanWatts.Length; f++)

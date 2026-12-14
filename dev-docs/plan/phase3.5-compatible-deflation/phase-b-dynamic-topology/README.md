@@ -1,337 +1,193 @@
 # Phase 3.5-B — dynamic topology
 
-**PR #4 review closure:** [125 — consolidated review dispositions and verification](125-pr4-consolidated-review-closure.md). 0027 checkpoint committed; Review-0001..0008 verified locally. Review-0009 consolidates the remaining findings and commits only after successful verification. Check actual Git/evidence before merge. Original gates remain OPEN/HOLD; Phase D NOT RUN, Phase 4 BLOCKED, Legacy default.
-
-**B09-0027 — bounded integration checkpoint (historical):** [116 — PR readiness and next-agent handoff](116-b09-pr-readiness-and-handoff.md). 0026 same-DLL ordinary Legacy/inactive controls PASS (120 cycles); 0023–0025 typed request, per-Solve policy and evidence ownership regression PASS. All older current/next/pending statements below are historical. Intermediate development PR only; integrated A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, physical HOLD, Legacy default. Production admission/fallback is the next separate work unit; no new high-pressure exploration.
-
-**B09-0025 verified (historical):** [Policy/evidence ownership cleanup](114-b09-policy-evidence-ownership.md). 0024 immutable per-Solve policy and bounded detached/repeat regression PASS; maintain all historical receipt schemas, admission and safety checks. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, physical HOLD, Legacy default.
-
-**B09-0024 verified (historical):** [Immutable B05 per-Solve policy](113-b09-per-solve-policy.md). 0023 classification and bounded detached/transport PASS; preserve stop stages, caps, evidence and authorization; A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, physical HOLD, Legacy default.
-
-**B09-0023 verified (historical):** [Typed B05 protocol classification](112-b09-typed-protocol-classification.md); no change to authorization, caps or gates.
-
-**B09-0022 historical:** [111 — regression admission contract audit](111-b09-admission-contract-audit.md). 0021a commit and identical RW17 DLL verified; freeze existing protocol semantics before typed-policy refactor. No solver/cap/publication change; A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier entries historical.
-
-**B09-0021 checkpoint:** [110 — bounded high-pressure feasibility closure](110-b09-high-pressure-checkpoint.md). 0020 actual 4000 Pa 40-cycle numerical/decay/selected bridge-law PASS; physical HOLD and generalized R01 OPEN remain. A-first feasibility exploration ends; next consolidate experimental admission and design arbitrary-map safety/fallback, not higher-pressure experiments. A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier current/next entries are historical.
-
-**B09-0020 historical:** [109 — owner-approved 4000 Pa 40-cycle decay trial](109-b09-4000-repeat-decay.md). 0019 single-cycle actual bridge transport PASS. Explicit repeat-only scope; one initial coarse and tracer seed, all 40 cycles Scratch/Record 40Q, accepted pressure 2000 Pa; no physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Previous status entries historical.
-
-**B09-0019 historical:** [108 — owner-approved 4000 Pa single-cycle tracer transport](108-b09-4000-tracer-trial.md). 0018a 1600 Pa bridge control PASS; one 4000 Pa actual Record/transport trial only, 40Q Record/Scratch, 2000 Pa accepted pressure, 4500 Pa/400Q unaccepted seed. No physical approval or coverage amendment; A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Earlier status entries historical.
-
-**B09-0018 historical:** [107 — owner-approved 1600 Pa single-cycle tracer control](107-b09-1600-tracer-control.md). Existing 20Q Record/Scratch, no model change; 4000 Pa actual transport not authorized. All open gates and physical HOLDs retained. Prior status entries historical.
-
-**B09-0017 historical:** 0016 actual 4000 Pa detached numerical witness PASS, 24 sweeps, zero Record/transport; see [106 — high-flow transport audit](106-b09-high-flow-transport-audit.md). Transport model audit / nonzero tracer evidence design only; no cap change, physical approval or coverage amendment. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older entries are historical.
-
-**B09-0016 historical:** [105 — 4000 Pa Native roundoff retry](105-b09-4000-native-roundoff-retry.md). 0015 Managed PASS; bounded high-seed raw-residual receipts, one detached retry only. No transport, cap or gate change. Earlier entries are historical.
-
-**B09-0015 historical:** [104 — actual 4000 Pa response / bounded roundoff probe](104-b09-4000-roundoff-recovery.md). 0014 Native failed before first sweep; rollback succeeded, actual fixed replay positive. Temporary Managed residual-path probe only; no transport or gate changes. Older status entries are historical.
-
-**B09-0014 historical:** [103 — owner-approved 4000 Pa detached numerical witness](103-b09-4000-detached-trial.md). No Record or transport; no change to general envelopes or gate status. Prior status entries are historical.
-
-**B09-0013 historical:** [102-b09-4000-fixed-operator-feasibility.md](102-b09-4000-fixed-operator-feasibility.md). 1600 Pa numerical/selected receipt trial PASS, physical HOLD retained; 4000 Pa fixed-operator hypothesis only, no cap or coverage change.
-
-**B09-0012 historical:** [101-b09-r01-1600-record-trial.md](101-b09-r01-1600-record-trial.md). Owner approved isolated 1600 Pa / Record 20Q / SelectedV1 only; no production or physical approval. 0011 checkpoint committed.
-
-**B09-0011 historical:** [100 — Record envelope audit](100-b09-record-envelope-audit.md); [99 — 600 Pa Native initialization result](99-b09-native-initial-coarse-trial.md). 0010 bounded Native PASS (40 cycles, one initial coarse, 20Q accepted scratch); checkpoint exact cumulative changes. Next: owner decision on isolated 1600 Pa Record experiment, not a physical/production approval. A/B and generalized R01 OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default. Older status entries are historical.
-
-**Historical status (B09-0009):** owner approved A-first bounded high-pressure feasibility, conditional B if major redesign is necessary. Read [95](95-b09-high-pressure-feasibility.md), [94](94-b09-r01-decay-contract.md), [93](93-b09-integration-audit.md), [92](92-b08-bounded-checkpoint.md). 0006 static audit PASS; [96](96-b09-frozen-initialization-screen.md) 0007 offline screen reviewed; coarse-only selected for [97](97-b09-managed-initialization-probe.md) detached managed probe PASS; next [98](98-b09-dynamic-initialization-probe.md) dynamic adapter probe. No cap/coverage changes or physical approval. Generalized R01 and integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED, Legacy default.
-
-**Historical status (B07b-0002):** 0001 historical audit and local tests/build PASS, same DLL, zero Native runs. Read [85](85-b07b-scheduler-and-pacing-contract.md) for static scheduler audit and proposed R10 pacing contract requiring explicit review. [84](84-b07b-matched-physical-comparison.md) retains historical comparisons. Matched physical and full B gates OPEN, Phase 4 blocked; no production change.
-
-**Historical status (B06-0020, bounded engineering checkpoint):** 0019 layout smoke independently reviewed PASS; full B gate OPEN. See [82 — checkpoint and next decision](82-b06-bounded-engineering-checkpoint.md), [81 — repository audit](81-b06-repository-audit-and-evidence-layout.md) and [80 — original gate reconciliation](80-b06-preclosure-audit.md). No production admission, no gate waiver, no formal Phase 4 entry. Local checkpoint commit pending runner; follow current handoff.
-
-Historical 0017: [Bounded SOR24 acceptance and handoff](58-b04d-sor-acceptance-and-handoff.md). 0015 active SOR24 reference 24/24 and trajectory screens PASS; 0016 AfterUpdate/AfterRecord rollback 2/2 PASS. Commit scoped SOR implementation/evidence readers; powered WeightedJacobi23 HOLD/NOT RUN pending owner disposition. B04 remains open; no B05 entry or production promotion.
-
-Historical action (0016): [0015 acceptance / Native rollback](57-b04d-native-sor-review-and-joint-basis.md#0015-actual-result--0016-native-rejection-and-rollback). Fixed165 SOR24 4/4 active arms, 160 cycles, reference 24/24 and trajectory screens PASS. Verify isolated AfterUpdate and AfterRecord rejection/receipt retirement; powered WeightedJacobi23 HOLD, no full B04 closure or promotion.
-
-Historical action (0015): [Fixed SOR relaxation trial](57-b04d-native-sor-review-and-joint-basis.md#0014-actual-result--0015-fixed-sor-relaxation-trial). 0014 four SOR arms complete; 23/24 reference PASS, R05 cycle 11 HOLD. Offline baseline bitwise 24/24; existing fixed omega 1.65 trial 24/24, weighted screen 9/24. Explicit bounded SOR trial only, no limit changes or promotion; weighted Native and rollback pending.
-
-Historical action (0014): [Source-consistent pressure envelope](57-b04d-native-sor-review-and-joint-basis.md#0013-actual-result--0014-source-consistent-pressure-envelope). 0013 R06 direct reference confirms a >500 Pa represented solution in a cooling isolated enclosure. Explicit joint B-v4 trial uses existing 2000 Pa hard ceiling; original 500 Pa exceedances retained, other screens unchanged. Four SOR arms pending; no physical acceptance or scope expansion.
-
-Historical action (0013): [Targeted pressure-envelope observation](57-b04d-native-sor-review-and-joint-basis.md#0012-actual-result--0013-targeted-pressure-envelope-observation). 0012 R06 completed 26/40 then rejected at 508.90 Pa. Three available references PASS; declining closed-room pressure needs source attribution. One unchanged R06 replay, failure-only snapshot; no threshold changes or candidate approval.
-
-Historical action (0012): [Bounded coarse-trial rejection](57-b04d-native-sor-review-and-joint-basis.md#0011-actual-result--0012-bounded-recovery). 0011 R06 aborted at solve 17, earlier 16 completed and three available reference snapshots PASS. Retain joint A basis; discard only finite uncertified affine coarse trials, preserve strict guards and frozen reference limits. Native re-test pending.
-
-Historical action (0011): [SOR review and joint restricted atmospheric basis](57-b04d-native-sor-review-and-joint-basis.md). 0010a Native execution PASS, reference quality HOLD (17/24); R06/R08 peak errors outside duct basis. Existing restricted A selector reused for bounded joint v2 SOR trial; no limit changes.
-
-Historical action (0010): [Native affine first SOR trial](56-b04d-native-affine-first-trial.md). 0009 full-row controls PASS; 24 fixed references computed and first-trial screens frozen. Explicit isolated B04 Native candidate prepared, runtime NOT RUN; no production change.
-
-Historical 0009: [Native control rows](55-b04d-native-control-rows.md). 0008a managed/build PASS; Native candidate remains NOT RUN. Collect only four existing SOR24 controls with selected full-row snapshots before candidate limits are frozen.
-
-Historical action (0008): [Bounded response roundoff compatibility](54-b04d-bounded-response-roundoff.md) is the previous implementation contract. 0007 control review retained; its proposed skew interval certification is superseded by a narrowly scoped affine-only raw-residual screen and symmetric correction preconditioner. Managed/build accepted in 0008a; Native B04d NOT RUN; numerical/physical limits OPEN. Existing C/B03b policy and Legacy default unchanged.
-
-Historical B03b status (2026-12-08): **B01–B03b COMPLETE within bounded scope.**
-Post-cleanup six-arm Native regression accepted. Unit Jacobi23 quality HOLD;
-SOR24 and WeightedJacobi23 bounded B03b PASS. B04 v2 fixed165 SOR24 bounded numerical/trajectory and injected rollback PASS; weighted powered qualification HOLD; B05/B06 NOT RUN, C closed and Legacy
-default unchanged. Read [closure](43-b03b-closure.md), [technical summary](44-b03b-technical-summary.md),
-[B04 handoff](45-b04-handoff.md) and [documentation/cleanup audit](46-b03b-document-audit.md).
-For historical audit context use [81](81-b06-repository-audit-and-evidence-layout.md), [80](80-b06-preclosure-audit.md) and [79](79-b06-aggregate-overflow.md); historical bounded temporal trial [78](78-b06-r10-temporal.md), [77](77-b06-joint-aggregate-assembly.md), [76](76-b06-long-fan-affine.md), [75](75-b06-remaining-controls.md) and [74](74-b06-b-vent-aggregate.md); [63](63-b05b-open-implicit-block.md#0005-reviewed-result-and-b05c-entry) and [61](61-b05-implementation-review.md) are historical B05 contracts; [59](59-b04-closure-and-b05-handoff.md) retains the B04 scope contract; [58](58-b04d-sor-acceptance-and-handoff.md) retains the 0017 evidence. The following numbered entries are historical experiments, not next-action commands. No production authorization.
-See the [original B gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions).
-
-**B04a static audit accepted:** [topology lifecycle and preparation identity](47-b04a-topology-lifecycle-audit.md).
-**B04b detached implementation prepared:** [identity contract and managed gate](48-b04b-preparation-identity.md).
-0002 managed/build accepted (65/65 managed, 144/144 Python, RW17).
-**B04b Native wiring prepared:** [0003 bridge and evidence](49-b04b-native-lifecycle-wiring.md).
-0003 bridge tests/build accepted in 0004; subsequent actual Native lifecycle/rollback evidence is in [58](58-b04d-sor-acceptance-and-handoff.md).
-
-The following numbered entries are chronological historical evidence. Statements
-such as NOT RUN, next action, paths and old commands describe those snapshots;
-use the current handoff and latest cleanup record for runnable instructions.
-
-Original `AO_Test` / exact 31-cell replay is OUT OF SCOPE. Preserve generalized
-R01 and the controlled regression matrix; see the master plan scope amendment.
-
-B01 static audit: [dynamic operator and topology audit](01-dynamic-operator-audit.md).
-Next increment: source-linked coefficient epoch evidence and manufactured
-transition/rollback tests; no Native candidate trial or production change yet.
-
-B02 implementation prepared: [coefficient epoch contract and reference](02-coefficient-epoch-contract.md).
-Independent Python fixture preview 4/4 PASS; source-linked managed 6-case
-suite 6/6 PASS (developer-run, reviewed evidence). See
-[B02 managed verification](03-b02-managed-verification.md). B03 may begin
-with bounded dynamic coefficient integration; Native B remains NOT RUN.
-No solver path or production gate change in this documentation increment.
-
-B03a implemented: [detached windowed epoch schedule](04-b03a-windowed-epoch-schedule.md).
-Independent exact-rational preview 4/4 PASS; source-linked managed 12-case
-suite 12/12 PASS (developer-run, reviewed evidence). See
-[B03a managed verification](05-b03a-managed-verification.md). B03b may begin;
-Native adapter, choke rollback and Record integration remain NOT RUN.
-No C/Legacy dispatch or B Native disposition change.
-
-B03b Native transaction implementation prepared: [integration and compile gate](06-b03b-native-transaction.md).
-Managed 19/19 and actual RW17 game compile PASS; see
-[B03b compile verification](07-b03b-rw17-compile-verification.md). Native
-launcher and matched-control/inspector protocol pending; do not arm candidate.
-C and Legacy remain unchanged; B Native remains NOT RUN.
-
-B03b baseline collection: [matched native baseline protocol](08-b03b-native-baseline-protocol.md).
-Existing solver controls only, synthetic archive checks 7/7 PASS; Native
-NOT RUN. Candidate remains unarmed pending complete baseline/limits.
-
-B03b matched controls collected: [reviewed observations](09-b03b-baseline-observations.md).
-Four existing-solver runs completed; no candidate activation. Next add
-observational sweep/choke evidence and freeze independent candidate gates.
-B Native candidate remains NOT RUN.
-
-B03b observation tooling: [native sweep/choke protocol](10-b03b-native-sweep-choke-observation.md).
-Synthetic 11/11 and existing baseline 7/7 PASS in review; RW17 compile and
-instrumented Native runs pending. Terminal probe is restored; physical
-limits and candidate authorization are still outstanding.
-
-B03b observed controls accepted: [verification](11-b03b-native-observation-verification.md).
-RW17 build and four instrumented controls PASS, independent binary replay
-PASS; no nonunit choke transition. Nominal C is a no-op control. Next design
-bounded native face/RHS transition conditions and candidate gates.
-Candidate Native remains NOT RUN; C remains closed.
-
-B03b [detached nonunit protocol](12-b03b-detached-nonunit-protocol.md):
-synthetic low-ambient inputs to shared native choke update, recovery, forced
-cache-reset negative control and exact restoration. Python 28/28 PASS;
-archive-based reference preview predicts nonunit/RHS changes and four stale
-faces on reset. New RW17 build and Native manufactured execution NOT RUN.
-Live low-ambient fixture and candidate gates remain outstanding.
-
-B03b detached manufactured accepted: [verification](13-b03b-detached-nonunit-verification.md).
-Four Native arms and independent replay PASS; forced stale multiplier reset
-confirmed, all checkpoints restored. Not a live topology reproduction or
-candidate PASS. Next review bounded reset reconciliation before live
-low-ambient candidate trials. Preserve fail-closed guard, C closure and
-Legacy default; B Native candidate remains NOT RUN.
-
-B03b [reset reconciliation](14-b03b-reset-reconciliation.md) implemented:
-reconcile stored face/sky coefficients and signed RHS before cache reset;
-positive repack signal. Historical v1 evidence retained, v2 fixed-path
-control requires independent replay and restoration. Python 34/34 PASS;
-new RW17 compile/Native execution NOT RUN. Candidate reset guard preserved.
-
-B03b reset v2 accepted: [verification](15-b03b-reset-reconciliation-verification.md).
-Four detached Native arms and independent replay PASS; stale face mismatch
-zero, positive repack signal, nominal observations unchanged. Actual live
-nonunit/packed/topology and candidate gates still outstanding. User deferred
-common C# source relocation to a separate future refactor, not a Phase 3.5
-or B04 prerequisite. Keep C closed and Legacy default.
-
-B03b [live input screen](16-b03b-live-input-screen.md): validated v2 archive,
-20 counterfactual conditions, 7 synthetic tests PASS. One coefficient-only
-shortlist (2000 Pa, scale 8), no joint RHS signal. Lobe/corridor targets
-allow a separate low-duct-seed design. Actual low-pressure fixture/guards
-remain unimplemented; live baseline and dynamic candidate NOT RUN.
-
-B03b [low-pressure projection pilot](17-b03b-live-projection-pilot.md):
-implements isolated 2000 Pa, 1/1600 Pa seeds, real solver observation and
-deliberate pre-gradient/pretransport stop plus quarantine. Python 54/54
-PASS, prior detached v2 evidence preserved. Native compile/run NOT RUN;
-no full-cycle/transport or candidate approval. Review four matched pilot
-arms before implementing transport gates. Common source relocation deferred.
-
-B03b [first live rejection and prefix diagnostics](18-b03b-live-first-rejection.md):
-0017 RW17 compile PASS; Legacy24 reached sweep 1 and rejected standard flow
-0.353622232 > 0.1 m3/s. Zero completed cycles; quarantine recorded no pending
-duct gas and skipped normal synchronization. Remaining arms NOT RUN. 0018
-preserves the offending sample for independent diagnostic replay without
-changing guards, input or success criteria. Python 59/59 PASS; rerun NOT RUN.
-
-B03b [background pressure diagnosis and normalized input](19-b03b-live-background-pressure.md):
-0018 rejected prefix independently verified; dominant -4.625 Pa background
-matches the save codec zero round-trip. 0019 normalizes isolated stored
-pressure and checks initial full-grid pn/pressure, no guard change. Python
-63/63 PASS, new Native NOT RUN; no transport or candidate acceptance.
-
-B03b [normalized Native projection verification](20-b03b-live-projection-verification.md):
-four matched projection-only arms accepted, 63/63 Python PASS and independent
-raw replay. Actual Legacy X coefficient transitions, no RHS transition,
-no representation mismatch; terminal drift remains. No guard relaxation.
-Zero completed cycles, transport/candidate NOT RUN. Next pretransport
-safety design before full-cycle baseline; C closed, relocation deferred.
-
-- [21 — B03b pretransport screen and staged gate](21-b03b-pretransport-screen.md):
-  offline raw projection-derived gradient, jet and cell exchange diagnostics;
-  independent passive mixing reference and proposed preview checks. No actual
-  transport, candidate or production acceptance; next native preview stops
-  before Advect. Source relocation remains separate.
-
-- [22 — B03b candidate-first verification boundary](22-b03b-candidate-projection-gate.md):
-  owner scope correction; freeze projection guards and method-specific empirical
-  screens, activate the existing Native candidate next, then independent epoch/
-  terminal and fault verification. Supersedes 20/21 next-step ordering: standalone
-  pretransport preview is not a prerequisite. Limited actual transport remains
-  a closure gate. Candidate/rollback/full-cycle NOT RUN, C closed, Legacy default.
-
-- [23 — B03b Native candidate projection protocol](23-b03b-native-candidate-projection.md):
-  explicit four-arm activation of the existing dynamic adapter, separate raw
-  proof and exact block/coarse audit, zero-cycle stop before transport.
-  Python 86/86 PASS; candidate Native, rollback and transport NOT RUN.
-
-- [24 — B03b Native candidate projection verification](24-b03b-native-candidate-verification.md):
-  4/4 structural proofs independently accepted, all epoch 7 with actual X
-  transitions and exact final Record. SOR24 both quality PASS; Jacobi23 both
-  HOLD (corridor max residual 68.1273 Pa and terminal drift 21.9184%).
-  0022 thresholds unchanged. Native rollback and limited transport NOT RUN;
-  B03b open, C closed, Legacy default, relocation separate.
-
-- [25 — B03b Native rollback protocol](25-b03b-native-rollback-protocol.md):
-  SOR24/coarse ON Update4/Scratch8/Record24 isolated expected faults; independent
-  raw slot snapshots, prefix and affine verification, no transport. Python
-  99/99 PASS; Native fault trials NOT RUN. Jacobi HOLD and 0022 limits unchanged.
-
-- [26 — B03b Native rollback verification](26-b03b-native-rollback-verification.md):
-  actual SOR24/coarse ON Update4/Scratch8/Record24 independently accepted
-  3/3; 37 arrays/11 scalar observations restored, matched success prefixes,
-  actual post-Record rollback, zero cycles. Python 99/99 PASS. Limited SOR
-  transport next; Jacobi quality HOLD; no B04 entry, C closed, Legacy default.
-
-- [27 — B03b limited Native transport protocol](27-b03b-limited-native-transport.md):
-  actual one-cycle matched Legacy/CoupledCoarse/Dynamic SOR24/coarse ON,
-  exact accepted projection digests, existing FinishStep/Advect/gas sync,
-  single mixing key/zero chains, bounded field and ledger audit. Python
-  115/115 PASS; C# compile and actual cycles NOT RUN. Jacobi HOLD unchanged.
-
-- [28 — B03b transport region guard reconciliation](28-b03b-transport-region-guard.md):
-  original 0027 Legacy completed worker/sync but historical region guard
-  rejected 81.17 m/s; retain aborted disposition. Select already declared
-  bounded transport envelope only in authenticated one-cycle observation.
-
-- [29 — B03b Native transport verification](29-b03b-native-transport-verification.md):
-  actual three SOR24 arms 3/3 independently accepted; Python 117/117 PASS,
-  exact canonical projection, one-key raw Advect, final field and gas
-  consumption. Historical wind guard exceedances remain explicit; no physical
-  accuracy or production claim. Bounded SOR24/coarse ON transport gate PASS;
-  Jacobi23 quality HOLD is the next focus, B03b remains open, C closed.
-- [30 — B03b Jacobi23 smoothing/timing screen](30-b03b-jacobi-smoothing-screen.md):
-  actual 0024 arrays reproduced 14/14 window boundaries, detached 18-arm
-  comparison. Timing alone fails max residual; weighted 2/3 with original
-  schedule meets unchanged quality limits in both coarse variants. Select
-  separate opt-in candidate, Native NOT RUN; original Jacobi HOLD persists.
-  No C reopening, no production default switch, no new transport infrastructure.
-- [31 — WeightedJacobi23 Native projection protocol](31-b03b-weighted-jacobi-projection.md):
-  opt-in 2/3 Jacobi configuration, immutable relaxation identity and v3
-  weighted boundary proof. Four original canonical controls followed by
-  weighted coarse OFF/ON; independent full-field smoother replay plus existing
-  exact port/coarse/epoch/Record checks. Native build/run pending. No weighted
-  fault/transport authorization or default switch.
-
-- [32 — WeightedJacobi23 Native projection verification](32-b03b-weighted-jacobi-verification.md):
-  six structural passes, four exact historical controls, 14/14 weighted
-  full-field boundaries and 2/2 weighted quality PASS; original unit Jacobi
-  HOLD retained. 128/128 Python PASS. Frozen v3 canonical reference digests;
-  bounded weighted rollback/transport next, no production approval.
-
-- [33 — WeightedJacobi23 Native rollback protocol](33-b03b-weighted-jacobi-rollback.md):
-  reuse the existing fault harness with frozen weighted success prefixes,
-  explicit v3 weight and null omega identity; Update4/Scratch8/Record23.
-  Python 133/133 PASS, historical SOR export unchanged, synthetic weighted
-  verifier replay 3/3. New Native compile/run pending; no transport approval.
-
-- [34 — WeightedJacobi23 Native rollback verification](34-b03b-weighted-jacobi-rollback-verification.md):
-  3/3 actual faults PASS; exact success prefixes, bitwise restoration of
-  all observed slots, 133/133 Python PASS, zero completed cycles. Next
-  weighted coarse-ON one-cycle transport and nominal no-op control.
-
-- [35 — WeightedJacobi23 bounded Native transport protocol](35-b03b-weighted-jacobi-transport.md):
-  single coarse-ON weighted arm with frozen 0032 v3 projection digest,
-  same 0027/0028 gates and existing gas synchronization. Python 136/136
-  PASS; historical SOR report reproduced exactly. Actual Native cycle pending.
-
-- [36 — WeightedJacobi23 Native transport verification](36-b03b-weighted-jacobi-transport-verification.md):
-  one actual coarse-ON cycle PASS; exact 0032 projection and transport
-  replay, 136/136 Python PASS, historical high-wind diagnostic retained.
-  Nominal no-op control and closure review remain; no production approval.
-
-- [37 — Nominal no-op control protocol](37-b03b-nominal-no-op-control.md):
-  two coarse-ON projection controls; require unchanged represented operator,
-  epoch 1 and bitwise fixed-reference equivalence. Native execution pending.
-
-- [39 — Nominal no-op control verification](39-b03b-nominal-no-op-verification.md):
-  0038 ambient refresh correction; two actual coarse-ON controls PASS,
-  epoch 1, zero coefficient changes, exact fixed reference and 141/141
-  Python PASS. All bounded B03b experiment gates satisfied; closure
-  review, repository-wide documentation and temporary-structure cleanup
-  remain. No production authorization or B04 entry.
-
-- [42 — Regression isolation and retired probe](42-b03b-regression-isolation.md):
-  0041 six-arm Native independent replay, identical historical reports except
-  run IDs. 0042 removes obsolete manufactured Native inputs, groups seven
-  retained partials, preserves historical readers. 144/144 Python PASS;
-  0042 Native compile/run NOT RUN. No production approval.
-
-- [43 — B03b closure](43-b03b-closure.md): 0042 six-arm regression independently replayed, unchanged metrics; bounded B03b accepted.
-- [44 — Technical summary](44-b03b-technical-summary.md): implemented equations, transaction ownership, call graph, restrictions and residual gaps.
-- [45 — B04 handoff](45-b04-handoff.md): standalone next-agent start guide, commands, acceptance and non-goals.
-- [46 — Documentation and cleanup audit](46-b03b-document-audit.md): repository-wide inventory and dispositions.
-
-**0011a review / 0012 next:** 0011a real Jet candidate completed 40/40; independent references 3/3 PASS, terminal law PASS; local grille cooling and flow screens FAIL, no owner rejection; numerical coupling retained, physical HOLD. 0012 bounded first-solve real-pump rollback (AfterUpdate/AfterRecord) NOT RUN. Changing actual affine face/beta epoch and matched physical comparison remain OPEN. [Trial contract](65-b05c-real-jet-affine-trial.md). Cadence debt remains open.
-
-**0012a review / 0013 next:** both real-pump first-solve rollback arms PASS. Numerical and thermal/flow dispositions of 0011a unchanged. Selected coefficient/RHS evidence and one nominal R12Inlet control are next, NOT RUN. Actual nontrivial atmospheric epoch still OPEN by B06; no closure or production approval. See [65](65-b05c-real-jet-affine-trial.md).
-
-
-**B07c-0004 review / B07a-0003 plan (2026-12-09):** 0004 measured 181.016 ms median, zero allocation in four-check choke test, reference/regional and bounded physical screen PASS. Next one Detailed R10/40 cycles for nested full evaluator attribution only; see 83. Existing HOLDs and matched physical gate remain open, no Phase 4 entry or guard change.
-
-B07b-0003: [85](85-b07b-scheduler-and-pacing-contract.md) records accepted 0002 evidence and bounded PreTickV1 pilot.
-
-**B07b-0003 review / 0004:** B07b-0003: PreTickV1 clock pilot PASS (3 x 40 cycles, launches 6..240, sync 7..241). Affine versus Legacy uncoupled-region mean gauge differences <= 1.372 Pa and mean temperature differences < 0.000229 C over all 41 recorded samples; ductRoom versus CoupledCoarse mean gauge differences < 0.014 Pa. These are descriptive matched observations, not new tolerances. Full applied source history, same-tick visibility and accepted transport accounting OPEN; retain original physical HOLDs. See [86](86-b07b-matched-observations-and-source-accounting.md). No Phase 4 entry.
-
-**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
-
-
-**B07b-0006:** R10 selected evidence collected, full physical accounting HOLD retained; no repeated R10. Exact paced R12Jet Legacy/v4-jet two-arm pilot (80 cycles, NOT RUN), see `88-b07b-paced-actual-jet.md` and `87-b07b-selected-accounting.md` in Phase B. No production change, no Phase 4 entry.
-
-**B07b-0006 review / 0007:** paced Jet clock and candidate reference PASS; both temperature screens HOLD, Affine flow screen now within limit. Legacy 20/40 positive rates (all even cycles zero), Affine 40/40; accepted 1.483532 vs 2.550973 cell-volumes. Identical observed command history does not establish complete source/transport equivalence. Next one bounded Legacy loaded-rate witness, 40 cycles, NOT RUN: [89](89-b07b-legacy-jet-rate-witness.md). No production algorithm edit, no physical HOLD release, no Phase 4 entry.
-
-**B07b-0007 review / B08-0001:** Legacy terminal rate law inconsistent in all 40 paced Jet cycles after final coarse correction (36 pumps); normalized recorded command histories match 40/40. Jet/R10 physical HOLDs retained; no upstream Legacy fix or new Jet experiment. Next exact B v4 FanLong candidate with PreTickV1, 350 cycles max, one Native arm, unchanged limits and original failure witness. See [90](90-b08-paced-fanlong-admission.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-### B08-0002 — bounded FanLong storage-floor recovery
-
-See [90](90-b08-paced-fanlong-admission.md) for B08-0001a reviewed failure and exact witness, and the scoped opt-in recovery plan. 210/350; exact positive rounded block energy at storage floor; previous pressure/physical HOLDs unchanged. One paced FanLong candidate, no controls, no production/default/cap changes. R01 and integrated gates remain OPEN.
-
-**B08-0003 review / 0004 next:** paced FanLong controls 2 x 350 PASS, historical candidate reused; all screens/fan gates PASS, bathroom Legacy difference 54.008 Pa (not exact equivalence). Full physical accounting and previous HOLDs retained. No further unchanged FanLong. Generalized R01 historical control admission audit (0004a: raw replay conditional on exact original availability, otherwise historical summary only), 0 Native runs, no cap or solver changes: [91-b08-r01-admission-audit.md](91-b08-r01-admission-audit.md). Integrated A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0004a reviewed / 0005 next:** historical FanLong replay PASS; R01 raw original absent, no new R01 evidence. One exact 600 Pa C-v1 R10 pre-sweep witness with unconditional rollback and zero completed cycles; unchanged caps, no Record/transport, no candidate admission. See [91](91-b08-r01-admission-audit.md). A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0005 reviewed / 0006 next:** original R01 0011 recovered and audited (160 historical cycles); actual 600 Pa prepared initial Native/Affine/stored flow 47.00848 Q exceeds 20Q scratch, pressure within 2000 Pa; rollback PASS, zero sweeps/cycles. Extend isolated witness with frozen represented rows and independent sparse reference, no cap or solver changes, no Record/transport. See [91](91-b08-r01-admission-audit.md). Owner approval required before live admission policy changes. A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0006 reviewed / 0007 owner-approved next:** frozen initial 600 Pa reference 4.590013 Q, max 63.5552 Pa, seed 47.00848 Q. Owner approved only explicit first-solve detached v8 diagnostic scratch 64Q, live 20Q/2000Pa/6Q unchanged, 24 sweeps maximum, mandatory rollback before Record/transport, zero completed cycles, no auto widening. See [91](91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0007 reviewed / 0008 owner-approved next:** detached SOR24 600 Pa terminal 4.589122 Q, reference screens and rollback PASS, no changed epochs or transport. Explicit v9 isolated 40-cycle paced transport only: first Solve 64Q, subsequent 20Q, unchanged 2000Pa/6Q/energy guards, actual cap receipts. See [91](91-b08-r01-admission-audit.md). R01 admission OPEN; 1600/4000 excluded; A/B OPEN, D NOT RUN, Phase 4 BLOCKED.
-
-**B08-0008a reviewed / bounded checkpoint:** full common CLI replay PASS, 40/40 original cycles, 960 sweep frames, three independent references and regional screens PASS; first 64Q then 39 x 20Q, terminal <=6Q. Original physical screen HOLD (600 Pa seed and first 4.589Q grille flow); no changed epochs or production admission. Generalized R01 remains mandatory and OPEN (1600/4000 Pa unqualified); no gate waiver, no Phase D/4 entry. See [92](92-b08-bounded-checkpoint.md).
+Start with the [live handoff](../01-progress-and-handoff.md). Use the [owner decisions](../03-decisions-and-backlog.md#owner-decisions) and [original gate](../02-regression-matrix.md#b--dynamic-and-excluded-conditions) to interpret evidence. Each numbered record describes its own revision. “Current”, “Next”, proposed runs and approval requests inside a record are historical.
+
+For the [playability review](../05-playability-review.md), follow the evidence by question.
+
+- [72](72-b06-b-vent-controls.md#0008-result-review) isolates the Legacy enclosure shift with the fan stopped. [196](196-b10-matched-vent-cost.md) compares the synchronized vent histories and worker cost on different elapsed clocks.
+- [74](74-b06-b-vent-aggregate.md#0010-reviewed-result) shows why the refined room and vent partition matters. The [two archived controls](../05-playability-review.md#archived-comparison-inputs) supply the twelve full-field inputs for the proposed comparison.
+- [155](155-b10-independent-dispatch-checkpoint.md) and [162](162-b10-staged-native-checkpoint.md) limit generalization. [224](224-b10-structural-trial.md) explains the timing risk. Records 225–228 investigate conditional scheduling and persistence work.
+
+## Find evidence by question
+
+| Question | Read first | Drill down only as needed |
+| --- | --- | --- |
+| Does the revised Normal build retain both layout results? | [351](351-b10-normal-candidate.md) | Same-build reversals 6→0. Both Normal queues clear. Door delta and overload limits. |
+| Can ordinary pipe edits survive stock saving? | [350](350-b10-stock-connection.md) | Stock split and cold rejoin. Tracer through 140 original-cell receipts. |
+| Which guarantees above Legacy protect play? | [349](349-b10-play-scope-review.md) | Timing, edit history, saves, gas, guards and whole-project cost. Review only. |
+| Do live doors affect the right cut? | [348](348-b10-live-door-order.md) | Real callback, identity, paid mask and mixed history. |
+| Does a Legacy map enter without a test owner? | [347](347-b10-ordinary-map.md) | Stock entry at 66. Live vent served, unknown invalidation at 218. Speed change NOT RUN. |
+| Can a clean map request recovery? | [346](346-b10-independent-entry.md) | Explicit isolated entry, first offer and save preflight, linked speed transitions. |
+| Can live and served vent states differ across save? | [345](345-b10-live-vent-reload.md) | Stock mixed-backlog capture and cold order. |
+| When does a live vent command enter the operator? | [344](344-b10-vent-input-clock.md) | Input-clock capture, paid boundary, cold mask and conductance. |
+| Does the cold map clear the later backlog? | [343](343-b10-cold-clearance.md) | Outstanding worker at save, 146 cold receipts to 900, 85 on-time final intervals. |
+| Can a fresh managed payment disappear on save? | [342](342-b10-save-callers.md) | Bounded payments use the settled-credit floor. Also covers the caller receipt. |
+| Does the stock writer publish a verified recovery map? | [341](341-b10-stock-publication.md) | Verified v5 publication and seven ordered steps. Caller effects and clearance open. |
+| Can a settled map save outstanding delivery and partial time? | [340](340-b10-stock-recovery.md) | Same R2 preview for empty and pending queues. Stock caller open. |
+| Who selects Normal recovery and owns represented time? | [339](339-b10-map-recovery-clock.md) | Explicit map opt-in, nonzero origin and delivery-gated completion without observers. |
+| Does B v4 clear the vent backlog? | [338](338-b10-stopped-recovery.md) | Vent and v5 recovered through 900 on one DLL. Published reversals 4 → 0. |
+| Can Normal resume a real pending queue? | [337](337-b10-pending-resume.md) | Six archived cuts and one new cut settled, twelve newer cuts outstanding. |
+| What must the next projection receive? | [336](336-b10-projection-inputs.md) | Separate wall and heat inputs, new-offer mean sensitivity. |
+| What must survive a save with pending inputs? | [335](335-b10-pending-inputs.md) | Detached SafeSaver round trip and costs of a paused drain. |
+| Can idle or computed map changes refresh safely? | [334](334-b10-live-map-refresh.md) | Both Normal clocks recovered. No live refresh event. |
+| Are delayed device commands chronological? | [333](333-b10-device-clock.md) | Capture and apply by identity. |
+| What blocked independent recovery? | [332](332-b10-recovery-receipts.md) | Untimed input and invalidation checks. |
+| Does recovery survive controlled edits? | [331](331-b10-recovery-edits.md) | v5 aborted at 304. Two v4 resets, 160 matches, 36 ticks still owed. |
+| Can unheld StagedFan retire six-tick intervals? | [330](330-b10-normal-service.md) | 2,100/2,100 represented, no vetoes. Retain pressure HOLD. |
+| Can delayed plant and release inputs survive? | [329](329-b10-interval-offers.md) | Linked two-cut transfer including archived oxygen residuals and ordered points. |
+| Does Normal recover earlier time after cadence returns? | [328](328-b10-normal-recovery.md) | Five histories still owed 54–120 ticks. Detached two-cut catch-up matched five results. |
+| Does powered delivery continue after an unheld save? | [327](327-b10-powered-resume.md) | Live edits, paused payment once, 40 powered steps. After six 204/204 ticks. |
+| Can saving split a gas payment across vanilla and AO? | [326](326-b10-save-order.md) | Late drain persists 250 instead of 251. Linked settlement and staged grid checks. |
+| Does the stopped map reproduce the elapsed vent result without solver probes? | [325](325-b10-stopped-service.md) | 12 → 0 open reversals, 160 port joins. Normal 204/252 ticks after six. |
+| Can Normal keep up through powered edits without solver probes? | [324](324-b10-powered-service.md) | 2,000 queue joins, zero observed damage, late Normal slots on both layouts. |
+| Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Four credits retained across 40 ordinary stopped steps. From worker seven, 204/204 ticks. |
+| Can one longer step replace two ordinary ones? | [322](322-b10-sealed-gap.md) | Accurate frozen long-step results still allow different signed delivery and accepted content. |
+| What does warm prepared timing include? | [321](321-b10-prepared-timing.md) | Reproducible trace-free kernel and measured deadlines with post-solve work subtracted. |
+| Which repeated checks or pressure copies can go? | [320](320-b10-window-cost.md) | Keep lease checks. Read-only Choke saved 1.50 MB per 250² solve. No consistent time gain. |
+| Would two producer clocks preserve later offers? | [319](319-b10-producer-boundary.md) | Clocks alone lost plant input. Rates alone lost an interval. Also splits historical recurring affine cost. |
+| Can the first resumed drain retain committed oxygen? | [318](318-b10-oxygen-residual.md) | 2,054 live and 14 scratch edge entries restored. Verified active temperature through rebuild. Later producer clocks open. |
+| Can a live v5 worker pause with inputs and debt? | [317](317-b10-branch-partial-pause.md) | Launch 900, pause 901, resumed 906 with six ticks. Ambient queues and survivors retained. Oxygen residual count fell 2,107 to zero. |
+| Can paused v5 inputs coexist with original-cell debt? | [316](316-b10-stopped-partial.md) | Detached stopped branch, five source ticks, reordered receivers. Full interval refused. |
+| Can the exterior pass use packed arithmetic? | [315](315-b10-packed-exterior.md) | Bitwise red-black checks and 47 matched inputs. Small paired solver saving. |
+| Can a launch use a different interval than runtime scaling? | [314](314-b10-preparation-clock.md) | Guard the schedule and both sides of preparation before draining inputs. |
+| Can heat and moisture wait behind one busy worker? | [313](313-b10-ordered-inputs.md) | Two detached cuts preserve order. Refused intervals cannot be backdated. |
+| Can delayed service absorb missed periods? | [312](312-b10-unheld-recovery.md) | Normal has modeled headroom. Accelerated overload and wind publication order preclude a simple queue. |
+| Can unchanged rows stay private without copying again? | [311](311-b10-private-rows.md) | 47 raw comparisons match. Frozen allocation down 2 MB in scoped test. |
+| How much elapsed time does the unheld worker cover at speed? | [310](310-b10-unheld-speeds.md) | 204 of 576 and 864 source ticks after startup. Both open histories have zero reversals. |
+| Does one ordinary binary suppress the symptom and keep all powered references? | [309](309-b10-deferred-reference.md) | 13 to zero reversals. 23 references pass. Missed slots remain. |
+| What drives the ordinary disjoint pressure drift? | [308](308-b10-ordinary-disjoint.md) | Verify forcing separately from the held history. |
+| What is left after stripping observer writes on FanLong? | [307](307-b10-sustained-observers.md) | Three post-start misses. Full thermal history retained. |
+| Are staged fields verified under the right map? | [306](306-b10-staged-map-fields.md) | Three detached map owners. No stock user-save policy. |
+| Does independent service fit without observer I/O? | [305](305-b10-ordinary-observers.md) | Four early misses persist. No later miss on this trajectory. |
+| Does the guard improvement clear sustained service? | [304](304-b10-ordinary-choke.md) | B v4 short vent fits after startup. Independent misses remain. |
+| Can the Choke guard cost less without changing failures? | [303](303-b10-choke-checks.md) | Compare complete vectors and preserve scalar failure order. |
+| How do both ordinary layouts perform on one packed build? | [302](302-b10-ordinary-pair.md) | Independent post-start misses remain outside selected exports. |
+| Does sustained powered work fit after load? | [301](301-b10-recurring-fanlong.md) | Keep [264](264-b10-bounded-fanlong.md) and distinguish selected exports. |
+| Why do early workers miss ordinary service? | [300](300-b10-cold-rows.md) | [299](299-b10-packed-scratch.md) separates external timing from diagnostic stages. Many threads already participate. |
+| Can a private packed evaluator remove repeated live checks from scratch work? | [299](299-b10-packed-scratch.md) | Six guarded live updates and a full Native terminal evaluation remain. |
+| Can a pending pair retain exact mask identity without dense delta arrays? | [298](298-b10-compact-interval.md) | Both formats, five offsets, detached receipts. |
+| Can an active replacement coexist with an original-cell payment? | [297](297-b10-replacement-owner.md) | 42 nodes and one chain retained. Three paid once beside a fresh grille. Terminal only. |
+| Can a late Choke update outgrow a direct factor? | [296](296-b10-choke-factor-budget.md) | After 23 sweeps on the old code. Preselected MIC passed all seven epochs. |
+| Can a blocked exterior still reach transport? | [295](295-b10-receiver-preflight.md) | Linked pre-token rejection with intact sealed support. |
+| Can the stopped branch retain all four balances across reload? | [294](294-b10-branch-checkpoint-delivery.md) | All four retained. First drain reconciled. Six unrepresented ticks across load. Same-build held vent passed. |
+| Can the powered branch account for nonzero gas across edits? | [293](293-b10-branch-delivery.md) | 600 joins, 171 taken, 169 accepted. Verified later payment from saturated carry. |
+| What drives the unrelated v5 pressure excursion? | [292](292-b10-independent-forcing.md) | Held 900 + 240 ticks. Thermal forcing explains disjoint drift. No open reversals in B v4. |
+| Can an admitted passive support require MIC? | [291](291-b10-map-mic.md) | 2,800-cell linked room, six row changes, no cap, exact manufactured pressure. |
+| Can a failed gas write retain the exact queued step? | [290](290-b10-drain-journal.md) | Linked debit, credit and settled-payment restoration. Conflicts remain quarantined. |
+| Can the inside grille change in flight under the map issuer? | [289](289-b10-inside-command.md) | 40/40, closed zero and reopened .37603 Q. Missed 26/66 slots. |
+| Can a detached map pay after actual removal? | [288](288-b10-retired-grille.md) | At sync 40 after de-spawn, 5 paid once, 0.50534335 due. No successor. |
+| Can a source edit redirect accepted target wind? | [287](287-b10-wind-owner.md) | Consume an ordered worker snapshot once. Preserve already-flushed velocity. |
+| Can the restored owner pay before the next step? | [286](286-b10-restored-owners.md) | Test graph payment without advection and the restored rate cursor. |
+| Can a new mask or idle donor discard earlier input? | [285](285-b10-settled-inputs.md) | Refuse blocked one-shots intact. Settled graph service pays representable balances once in linked tests. |
+| Can a new grille command precede collection? | [284](284-b10-inflight-grille.md) | Join the old queue and the following command by cell, identity and actual launch tick. |
+| Can fixed profiles be issued without fixture state? | [283](283-b10-settled-issuer.md) | Detached registry and graph checks. See 284 and 289 for unheld launches. |
+| Can a later grille command redirect an outstanding delivery? | [282](282-b10-inflight-delivery.md) | Grid replacement rejected and original packed payment verified. |
+| Can detached high starts be retained without compiling a test source into RW1.7? | [281](281-b10-shared-entry.md) | Three build profiles and four frozen replays matched. |
+| Can the map issuer handle a powered door without fixture refresh? | [280](280-b10-map-door.md) | R05 with actual invalidation and hardware checks. |
+| Can the queued checkpoint withhold success until final publication? | [279](279-b10-queued-save.md) | Four synthetic routes and one queue protocol. |
+| Can six synchronous refreshes avoid detached grid copies? | [278](278-b10-scoped-rows.md) | Both held layouts saved 7.50 MB per worker. No TPS gain. |
+| Can a missing AO map receipt stop checkpoint publication? | [277](277-b10-save-publication.md) | Linked SafeSaver controls reject incomplete or stale receipts. One live staged capture passes. Real exit remains open. |
+| Can the fan coast and restart under actual supply loss? | [276](276-b10-electrical.md) | One live battery network, 150 updates, 600 joins and 13 selected references. Keep pressure and timing caveats. |
+| Can a bounded owner detect geometry overflow before draining sources? | [275](275-b10-support-preflight.md) | Linked shape, cap, stale-mask and token checks pass. Keep exact worker checks. |
+| Can a changing operator reach transport on the exact accepted C projection? | [274](274-b10-epoch-transport.md) | One controlled continuation of 237 with 29 checks. |
+| Can elapsed edits and coast-down keep every slot on one build? | [273](273-b10-held-edits.md) | Held Normal, map-owned stopped and endpoint fans only. |
+| Can a real paused interval retain accepted heat and moisture? | [272](272-b10-partial-checkpoint.md) | One terminal collection and a conditional resumed step. |
+| Can pending inputs survive a partial window? | [271](271-b10-partial-inputs.md) | All five managed offsets and a rate change matched two uninterrupted drains. |
+| Can an installed nozzle bypass preflight at zero power? | [270](270-b10-special-preflight.md) | Map-local registration and post-callback owner checks. Detached controls. |
+| Can a failed map cycle retain the exact queue or accepted writes? | [269](269-b10-map-containment.md) | Queue retained and accepted writes preserved through one quarantined reentry. No recovery credit. |
+| Does bounded R14-C reach transport within the amended limits? | [268](268-b10-bounded-r14.md) | Both isolated steps passed through queue, wind and synchronization. Override retired. |
+| Can the map own endpoint and grille edits? | [267](267-b10-endpoint-owner.md) | Pinned live grille, four ordered ports, bounded command envelope. |
+| Can a settled independent branch resume without payment? | [266](266-b10-branch-checkpoint.md) | Bounded v5 capture and one-step restore, same-build B v4 check. |
+| Can a settled edit keep the original receiver's outstanding gas? | [265](265-b10-split-delivery.md) | Both handoffs preserved all four original balances. 66 debits and 64 credits. No new receiver. |
+| Can the map sustain staged fan commands? | [264](264-b10-bounded-fanlong.md) | 350 ordinary solves and recovery, thermal FAIL and 53 misses. Isolated deadline clock passed screens at 55.13 TPS. |
+| Can bounded entry retain R01 decay and selected transport? | [263](263-b10-bounded-r01.md) | 120 synchronized and nine references passed. Decay with physical HOLD. High-pressure gameplay stays excluded. |
+| Can the restored map advance without a solver observer? | [262](262-b10-first-restored-step.md) | One trace-free step passed. Clock gap and pre-drain smoke change remain. |
+| Can a settled reload retain spin and take requests? | [261](261-b10-settled-history.md) | Paused game load, exact history and single payment passed. Continued service open. |
+| Can the isolated map own dispatch and completed transport? | [260](260-b10-bounded-map.md) | Active queue receipt and ordinary map selection. |
+| Can bounded R02 retain passive membership and Record? | [259](259-b10-bounded-r02.md) | Frozen preflight and ordinary B2 replay. |
+| Can strict bounded R10 pass the prior nominal rejection? | [258](258-b10-bounded-r10.md) | Matched 200 Pa C v1, closed support and unrelated rooms. |
+| Can a live map worker publish while paused? | [257](257-b10-paused-collection.md) | Single-map collection, drain, recheck and resumption. |
+| Can the bounded worker follow Fast or Superfast? | [256](256-b10-accelerated-vent.md) | Legacy, ordinary and conditional veto on B v4. |
+| Can a real paused save retain an unpaid receiver? | [255](255-b10-paused-delivery.md) | R07Bridge and fresh explicit reload, no subsequent simulation. |
+| Can the current worker meet ordinary deadlines? | [254](254-b10-current-vent.md) | Same-build B v4 memory and service gaps after 252. |
+| Can an edited fan coast to rest? | [253](253-b10-powered-recovery.md) | One bounded ideal-power v5 history. |
+| Can repeated support checks allocate less? | [252](252-b10-support-scratch.md) | Detached equivalence and allocation control. |
+| Can the reversal be reproduced at matched request ticks? | [251](251-b10-elapsed-vent.md) | Ordinary B v4 command and response clocks. |
+| Can the changed selector stay inactive? | [250](250-b10-inactive-branch.md) | R09, ordinary Finish and stale requests. |
+| Can the bounded route sustain the open trajectory? | [249](249-b10-bounded-open.md) | Selected accounting and no-coarse controls. |
+| Can cold service recover without changing the clock? | [248](248-b10-early-rows.md) | Matched held trajectory then conditional ordinary deadlines. |
+| Can the worker meet the actual six-tick deadlines? | [247](247-b10-frame-clock.md) | Pre-tick state and Waylith frame spans on the same build. |
+| Can the original receiver be paid after the last drain? | [246](246-b10-original-cell-payment.md) | Idle counterexample and map ledger readback. |
+| Can a stopped-fan split retain surviving state? | [245](245-b10-bounded-split.md) | Staged single-node migration, R08 and unported source check. |
+| Can a queued transfer prove grid acceptance? | [244](244-b10-bounded-transport.md) | R07 bridge witness and separate full R14-C capture budgets. |
+| Can full guards cost less? | [243](243-b10-bounded-stores.md) | Detached entries, actual projected stores and bounded scratch reuse. |
+| Can a different branch geometry pass? | [242](242-b10-independent-layout.md) | Independent v5 preparation, vent and powered replay budget. |
+| Can pressure work alone recover cadence? | [241](241-b10-bounded-service.md) | Delegated B lead and one instrumented ordinary replay. |
+| Can strict bounded stores survive powered edits? | [240](240-b10-bounded-powered.md) | R05–07 strict stores and queues passed, launch gaps remain |
+| Can the worker select without a trace? | [239](239-b10-dispatch.md) | Immutable dispatch and source-linked passive and powered checks |
+| Can bounded direct sustain B v4 cadence? | [238](238-b10-bounded-cadence.md) | 240/390 ticks without a hold, 240/240 at 47.90 TPS with a hold |
+| Can bounded direct handle live coefficient changes? | [237](237-b10-bounded-interior.md) | 47 detached passes and six live changes through Record |
+| Can a due-tick veto close the gap? | [236](236-b10-interval-trial.md) | 40 aligned intervals, 46.56 TPS timing arm, no adoption |
+| Can fixed-work savings close launch gaps? | [235](235-b10-interior-cost.md) | 420 source ticks for 240 nominal pressure ticks without exports |
+| Can the enlarged interior meet cadence? | [234](234-b10-interior-runtime.md) | Six references passed, 28/39 starts late |
+| How does localized Immediate compare? | [233](233-b10-local-comparison.md) | Matched costs, dynamic controls and strong boundary |
+| Can the interior avoid sparse fill? | [232](232-b10-interior-krylov.md) | Modified IC and PCG, roof and accuracy limits |
+| Can rounding preserve strict descent? | [231](231-b10-rounded-interior.md) | Powered and weak-mode checks, partial R14-C |
+| Can a coupled interior solve localize the work? | [230](230-b10-interior.md) | Frozen results, changed Choke and powered store failures |
+| Can the small enclosure repair replace Immediate? | [229](229-b10-vent-repair.md) | Frozen SOR24 reproduction and exterior-neighbor failures |
+| Can an outstanding give survive demolition and save? | [228](228-b10-delivery-save.md) | Map ownership, Scribe, save failure and partial-interval timing |
+| What survives a topology reset? | [227](227-b10-reset-accounting.md) | Change receipts, source and gas ownership, save and removal limits |
+| Can changes be batched at a boundary? | [226](226-b10-boundary-batching.md) | Settings, source cuts, gas ordering and topology resets |
+| Can waiting preserve game time? | [225](225-b10-deadline-feasibility.md) | Deadline costs, event splits and required game hooks |
+| Does the structural trial sustain game time? | [224](224-b10-structural-trial.md) | Parity, Normal cost and missed launches |
+| Can fewer GMRES steps qualify? | [223](223-b10-work-budget.md) | Full-map timing, changing Choke and R01 seed failures |
+| Can fixed-work kernel changes close the gap? | [222](222-b10-kernel-feasibility.md) | Paired cost, parity and service projection |
+| Can the full map sustain 12 ticks per update? | [220](220-b10-full-map-capacity.md), [221](221-b10-overload-design.md) | Cold rejection, warm service deficit and proposed overload handling |
+| Can bounded substeps cover 60 and 96 ticks? | [219](219-b10-elapsed-time.md) | Sealed input, accepted transport, workload and pending time |
+| Which clock should drive the simulation? | [218](218-b10-powered-dispatch-and-time.md) | Powered dispatch, analytical spin comparison and trade-offs |
+| How does the fan coast down? | [217](217-b10-immediate-fan-ramp.md) | Short staged commands, reversal and timing |
+| Which powered requests are rejected before source preparation? | [216](216-b10-powered-preflight.md) | Registry and graph checks, FanRamp decision |
+| What happened after the grilles reopened? | [215](215-b10-powered-store.md) | Three powered runs, retained stores and bathroom source split |
+| What blocked powered grille verification? | [214](214-b10-powered-transitions.md) | R05 door, R06 strict rejection, thermal attribution and R07 stop |
+| What can the first integrated domain cover? | [213](213-b10-integrated-scope.md) | Direct nominal controls, powered transitions and mixed-map trade-offs |
+| Where did the Jet supply cool? | [212](212-b10-jet-exterior.md) | Exterior stage history, pump transfer and unsampled flow flags |
+| Did strict open Immediate pass both seeds? | [211](211-b10-open-passive.md) | Native 200/200, 20/20 recheck and R01 scope (accepted in 0082) |
+| Why did the high-pressure minimum change with pacing? | [210](210-b10-wall-history.md) | Stored temperatures, delayed wall air and thermal sources |
+| Did passive port retention resolve the rejection? | [209](209-b10-passive-store.md) | Matched nominal R10, R02 and retained strict controls |
+| What happened at the same six-tick cadence? | [208](208-b10-matched-r10.md) | High-pressure trajectory and smoke transfer, nominal stored-energy rejection |
+| Does Immediate preserve nominal A/B accuracy? | [207](207-b10-nominal-regional.md) | Frozen SOR control, independent reference and regional residuals |
+| Did R01 retain state and apply the computed transport? | [206](206-b10-r01-continuity.md) | [205](205-b10-r01-transport.md) scalar writes, historical tracer limits and pressure continuity |
+| Can existing subcycling cover elapsed time? | [204](204-b10-subcycling-scope.md) | Schedule replay, throughput requirements, integration boundaries and upstream question |
+| Why does faster play change the response? | [203](203-b10-vent-clocks.md) | Launch gaps, source time and early sealed trajectory differences |
+| What happened on the rejected port store? | [202](202-b10-immediate-port-floor.md) | Exact managed rejection and unchanged store, fresh Native Normal run |
+| Can pawn mist checks avoid worker stalls? | [201](201-b10-completed-mist.md) | C1 throughput, clock drift and Normal energy quarantine |
+| Did the integrated cost trial resolve speed sensitivity? | [200](200-b10-integrated-cost.md) | Matched repeats, main-thread mist wait and scheduling trade-off |
+| How does game speed affect cost and response? | [199](199-b10-speed-goals.md) | Provisional gameplay targets, six matched Native replays and sequencing options |
+| Where does the high-seed thermal gap appear? | [198](198-b10-temperature-gap.md) | First exterior cell capacity and accepted write |
+| Could one measured stage restore cadence? | [197](197-b10-frozen-cost-attribution.md) | No single-stage saving suffices on frozen starts |
+| Can Immediate sustain ordinary update cadence? | [196](196-b10-matched-vent-cost.md) | Matched VentCycle shows a worker throughput problem |
+| Does Immediate follow actual changes within a solve? | [195](195-b10-immediate-live-epoch.md) | Controlled live projection through Record, six atmospheric changes |
+| Does Immediate survive a duct split and rejoin? | [192](192-b10-immediate-r08.md) | [193](193-b10-immediate-r08-energy.md) bounded topology and synchronized flow accepted, bathroom FAIL and energy HOLD retained |
+| Does Immediate track the vent opening and reclosure? | [191](191-b10-immediate-vent.md) | Changed faces, partition, flow, independent references and screen |
+| Can Immediate run both passive v1 layouts? | [190](190-b10-immediate-r02-entry.md) | Both completed. [189](189-b10-immediate-r02-native.md) preserves B2 and original B rejection |
+| What does Immediate cost per guarded solve? | [188](188-b10-immediate-cost.md) | Paired R01 cost and integration dependencies |
+| How does Immediate respond to three live R01 starts? | [187](187-b10-immediate-r01-native.md) | [194](194-b10-r01-accounting.md) signed flow, history term and physical HOLD |
+| Does Immediate need preliminary coarse correction? | [186](186-b10-immediate-r01-entry.md) | Paired frozen R01 seed and working limits |
+| What reached the grilles and what blocks high seeds? | [185](185-b10-immediate-transport.md) | Selected content and R01 seed evidence |
+| Which schedule enters integration? | [184](184-b10-immediate.md) | [Historical Predictor](181-b10-predictor-integration.md) and [Native comparison](183-b10-native-predictor.md) |
+| Is restoring symmetry for PCG worth it? | [180](180-b10-pcg-decision.md) | [Original roundoff decision](54-b04d-bounded-response-roundoff.md), [feedback and accepted effects](178-b10-branch-effects.md) |
+| Does the pressure branch affect the game? | [178](178-b10-branch-effects.md) and [179](179-b10-scratch-cost.md) | [Historical transport control](29-b03b-native-transport-verification.md) |
+| How do pressure feedback and cost affect solver selection? | [176](176-b10-feedback-branches.md) and [177](177-b10-managed-cost.md) | Original comparison [171](171-b10-general-convergence.md), managed validation [173](173-b10-managed-convergence.md), pinned dynamic archive [174](174-b10-changed-epoch-replay.md) |
+| Which obligations remain after historical controls? | [172](172-b10-duct-mixing-and-remaining-gates.md) | Original scope [163](163-b10-gate-reconciliation.md), owner direction [164](164-b10-owner-approved-convergence-and-gate-plan.md), passive geometry and raw evidence [169](169-b10-original-gate-evidence-reconciliation.md) |
+| Which physical screens apply? | [175](175-b10-physical-screen-audit.md) and [approved dispositions](../03-decisions-and-backlog.md#physical-screen-dispositions) | Threshold origins [64](64-b05c-nozzle-integration-plan.md) [65](65-b05c-real-jet-affine-trial.md) [68](68-b06-r10-affine-candidate.md) [73](73-b06-b-vent-affine.md) [76](76-b06-long-fan-affine.md) [94](94-b09-r01-decay-contract.md) |
+| Did the operator change and were guards preserved? | [174](174-b10-changed-epoch-replay.md) | Epoch identity [2](02-coefficient-epoch-contract.md), window order [4](04-b03a-windowed-epoch-schedule.md), transaction [6](06-b03b-native-transaction.md), Native closure [43](43-b03b-closure.md), changing projection [66](66-b06-affine-coefficient-projection.md) [134](134-b10-common-live-affine-operator.md) |
+| Which solver work is reusable? | [171](171-b10-general-convergence.md) [173](173-b10-managed-convergence.md) | SOR baseline [58](58-b04d-sor-acceptance-and-handoff.md), no-coarse failure [155](155-b10-independent-dispatch-checkpoint.md), staged regression [162](162-b10-staged-native-checkpoint.md), specialized starter [168](168-b10-fixed-operator-convergence.md) |
+| What reaches the room and the pressure RHS? | [170](170-b10-r10-content.md) [172](172-b10-duct-mixing-and-remaining-gates.md) | Source use sites [165](165-b10-selected-source-use-sites.md), stage contract [166](166-b10-selected-source-stage-ledger.md), wall delay [152](152-b10-selected-wall-ledger.md), Jet attribution [167](167-b10-jet-stage-attribution.md) |
+| R01 pressure decay and R02 passive layouts | [169](169-b10-original-gate-evidence-reconciliation.md) | Signed endpoints [94](94-b09-r01-decay-contract.md), seed-specific envelope [101](101-b09-r01-1600-record-trial.md), high-seed records [110](110-b09-high-pressure-checkpoint.md), initial-state policy [148](148-b10-state-selected-r01-initialization.md) |
+| Fan, vent and recovery | [90](90-b08-paced-fanlong-admission.md) | Vent controls [72](72-b06-b-vent-controls.md), affine comparison [73](73-b06-b-vent-affine.md), long-run failures [76](76-b06-long-fan-affine.md), independent dispatch [144](144-b10-independent-fan-and-vent-candidate.md) |
+| R10, R09 and temporal behavior | [87](87-b07b-selected-accounting.md) [170](170-b10-r10-content.md) | Regional failure [68](68-b06-r10-affine-candidate.md), aggregate correction [69](69-b06-r10-aggregate-refinement.md), inactive sentinel [70](70-b06-r10-review-and-r09-sentinel.md), temporal [78](78-b06-r10-temporal.md), overflow [79](79-b06-aggregate-overflow.md), matched clocks [86](86-b07b-matched-observations-and-source-accounting.md) |
+| Sky, open, nozzle and Jet | [63](63-b05b-open-implicit-block.md) [167](167-b10-jet-stage-attribution.md) | Real nozzle [65](65-b05c-real-jet-affine-trial.md), pace [88](88-b07b-paced-actual-jet.md), Legacy rate mismatch [89](89-b07b-legacy-jet-rate-witness.md), independent block [147](147-b10-certified-extended-jet-backtrack.md), direct references [149](149-b10-direct-reference-and-gate-audit.md) |
+| Production support, failure and ownership | [126](126-production-admission-recovery-contract.md) [137](137-b10-execution-boundary-checkpoint.md) | Shared Record [133](133-b10-common-affine-record.md), pre-source rejection [141](141-b10-pre-source-topology-rejection.md), guarded direct route [142](142-b10-direct-affine-no-b05.md), selected accounting [151](151-b10-ordinary-selected-accounting.md) |
+| What did previous reviews close? | [82](82-b06-bounded-engineering-checkpoint.md) [116](116-b09-pr-readiness-and-handoff.md) [125](125-pr4-consolidated-review-closure.md) | B03b [44](44-b03b-technical-summary.md), B04 [59](59-b04-closure-and-b05-handoff.md), [historical checkpoint text](../checkpoint-history.md) |
+
+Each cited record links its trial-specific inputs and evidence. Use archive hashes, exact member identity and the original inspector before interpreting raw measurements. Retain the original failure and the scope of any subsequent recovery in the same investigation trail.

@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  auto_review:
+    base_branches:
+      - "^develop$"
+  path_filters:
+    # Generated build, test and analysis output.
+    - "!**/bin/**"
+    - "!**/obj/**"
+    - "!**/obj/**/.NET*.AssemblyAttributes.cs"
+    - "!**/TestResults/**"
+    - "!**/__pycache__/**"
+    - "!graphify-out/**"
+    - "!.graphifyignore"
+
+    # Packaged game assets and compiled libraries. Keep manifests and shaders.
+    - "!**/AssetBundles/**"
+    - "!**/*.png"
+    - "!**/*.aofc"
+    - "!**/*.dll"
+    - "!**/*.pdb"
+    - "!**/*.so"
+    - "!**/*.dylib"
+    - "!**/*.bundle"
+
+    # Keep focused test sources, excluding project metadata and large suites.
+    - "!Tests/**/.gitignore"
+    - "!Tests/**/*.Tests.csproj"
+    - "!Tests/RuntimeRegression/**"
+    - "!Tests/B10NoCoarseSchedule/**"
+    - "!Tests/ElapsedTime/**"
+
+    # Keep gameplay XML and executable model checks in scope.
+    - "!**/Languages/**/*.xml"
+    - "!dev-docs/**/*.md"
+    - "!dev-docs/**/verification/*.csv"

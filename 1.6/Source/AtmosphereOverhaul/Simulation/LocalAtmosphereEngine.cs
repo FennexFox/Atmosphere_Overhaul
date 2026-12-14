@@ -222,22 +222,48 @@ namespace AtmosphereOverhaul.Simulation
                     settings.ExplosionUnroofedResidueDecay);
             }
 
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(4);
+#endif
             BeginScalarConservation();
             LimitScalarTraceToWalls(settings.TimeStep);
             AdvectScalar(Temperature, settings.TimeStep);
             AdvectScalar(Moisture, settings.TimeStep);
             AdvectScalar(Mist, settings.TimeStep);
             AdvectOxygen(settings.TimeStep, settings.OxygenPercent, settings.OutdoorOxygenRelaxation);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(5);
+#endif
             RestoreWindAfterScalarTransport();
             EndScalarConservation(settings);
             DiffuseScalar(Temperature, settings.TemperatureDiffusion, settings.ScalarDiffusionIterations);
             DiffuseScalar(Moisture, settings.MoistureDiffusion, settings.ScalarDiffusionIterations);
             DiffuseOxygen(settings.GasDiffusion, settings.GasDiffusionIterations, settings.OxygenPercent);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(6);
+#endif
             BeginPhaseChangeCapture();
             UpdateHumidityAndThermodynamics(settings);
             ClampThermodynamicFields(settings);
+#if AO_B10_BOUNDED
+            ActiveRegressionSolveTrace?.Stage(7);
+#endif
             EndPhaseChangeCapture();
             }
+        }
+
+        // Observation only; the source-stage owner authenticates the exact isolated arm.
+        internal void B10CaptureSourceStage(string stage)
+        {
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage(stage,
+                externalDivergence, thermalExpansion, thermalStep);
+        }
+        internal void B10CaptureSourceInputs(float[] temperature, float[] moisture, float[] input)
+        {
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage("input",
+                externalDivergence, thermalExpansion, thermalStep, i => temperature[i], i => moisture[i]);
+            AtmosphereMapComponent.B10SourceAuditOwner(this)?.B10AppendSourceStage("divInput",
+                externalDivergence, thermalExpansion, thermalStep, i => input[i]);
         }
 
         public void ProjectAndFinalize(LocalAtmosphereSettings settings)
@@ -249,9 +275,13 @@ namespace AtmosphereOverhaul.Simulation
             {
                 long projectionStart = Stopwatch.GetTimestamp();
                 RefreshSealedRoomsIfNeeded();
+                B10CaptureSourceStage("beforeOddity");
                 AddPressureOdditySources(settings);
+                B10CaptureSourceStage("afterOddity");
                 if (compressibleActive) AddThermalExpansionSources(settings);
+                B10CaptureSourceStage("afterThermal");
                 if (compressibleActive) AddWallLeakSources(settings);
+                B10CaptureSourceStage("afterWallSource");
                 Project(settings.PressureIterations, settings.PressureAccelerationScale, settings);
                 Interlocked.Add(ref projectionStopwatchTicks, Stopwatch.GetTimestamp() - projectionStart);
             }

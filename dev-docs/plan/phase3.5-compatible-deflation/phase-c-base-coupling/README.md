@@ -1,9 +1,7 @@
 # Phase 3.5-C — base coupling
 
-Current status: COMPLETE within the agreed frozen passive scope.
-Read [consolidated closure](28-c-consolidated-disposition.md),
-[technical summary](29-c-technical-summary.md) and [maintenance handoff](30-c-handoff.md).
-[Current handoff](../01-progress-and-handoff.md), [gates](../02-regression-matrix.md).
+For the frozen passive scope see the [consolidated closure](28-c-consolidated-disposition.md), [technical summary](29-c-technical-summary.md) and [maintenance record](30-c-handoff.md). Use the [live handoff](../01-progress-and-handoff.md) and [acceptance contract](../02-regression-matrix.md) for integrated review.
+
 The following are historical design and evidence records.
 
 - [23-base-coupling-stationary-study.md](design/23-base-coupling-stationary-study.md)

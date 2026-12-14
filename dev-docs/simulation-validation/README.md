@@ -22,7 +22,11 @@ instrumentation introduced in R13 has native runtime evidence for the
 controlled probe; see [R13 runtime results](../plan/phase3-runtime-regression/05-temporal-validation.md).
 A successful evidence validator does not prove the physics.
 
-## Current bounded affine validation (PR #4 review)
+## Phase B evidence
+
+Use the [acceptance contract](../plan/phase3.5-compatible-deflation/02-regression-matrix.md) and [topic index](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/README.md) to select checks. For the R10 source-to-RHS observation see the [protocol](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/166-b10-selected-source-stage-ledger.md) and [measured readback](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/170-b10-r10-content.md).
+
+## Historical bounded affine validation (PR #4 review)
 
 See [125](../plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/125-pr4-consolidated-review-closure.md) for review dispositions and verification status. B07 timing v2 binds the three captures to the run; historical v1 remains explicitly unbound.
 

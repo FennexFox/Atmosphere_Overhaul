@@ -44,7 +44,7 @@ namespace AtmosphereOverhaul.Simulation
             foreach(float value in rhs)DynamicNeed(!float.IsNaN(value)&&!float.IsInfinity(value),"nonfinite updated RHS");
             DynamicNeed(!float.IsNaN(reported)&&!float.IsInfinity(reported)&&reported>=0,"invalid choke change");
         }
-        private float DynamicApplyChoke(float[] p,float[] beta,float[] rhs,float h,float dt,float toSolver,float k,
+        private float DynamicApplyChoke(ReadOnlySpan<float> p,float[] beta,float[] rhs,float h,float dt,float toSolver,float k,
             Action<float> observe)
         {
             float reported=UpdateChoke(p,rhs,beta,h,dt,1f/toSolver,k);

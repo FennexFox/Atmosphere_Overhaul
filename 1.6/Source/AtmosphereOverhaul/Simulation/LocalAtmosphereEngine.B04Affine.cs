@@ -40,39 +40,6 @@ namespace AtmosphereOverhaul.Simulation
                 ((arm=="Cycle" || arm=="CycleAggregate") && ordinal>10 && ordinal<=30);
         }
 
-        // Read the existing complete-enclosure duct membership from the
-        // native aggregate cache. No new eligibility or geometry predicate.
-        private int[][] B06NativeDuctPartition(int[] cells)
-        {
-            B04Need(cells!=null && cells.Length>0 && cells.Length<=GuardedPortBlock.MaxCoarseCells &&
-                enclosureOf!=null && enclosureOf.Length==Size && aggregateOf!=null && aggregateOf.Length==Size &&
-                aggregateCells!=null && aggregateStart.Count==aggregateCount.Count,
-                "native aggregate cache");
-            B04Need(cells[0]>=0 && cells[0]<Size,"native duct support cell");
-            int enclosure=enclosureOf[cells[0]];
-            B04Need(enclosure>0 && enclosure<enclosureCount.Count && enclosureCount[enclosure]==cells.Length,
-                "native complete duct enclosure");
-            var ids=new SortedSet<int>();
-            foreach(int cell in cells)
-            {
-                B04Need(cell>=0 && cell<Size && enclosureOf[cell]==enclosure &&
-                    aggregateOf[cell]>0 && aggregateOf[cell]<aggregateCount.Count,"native aggregate owner");
-                ids.Add(aggregateOf[cell]);
-            }
-            var parts=new List<int[]>();
-            foreach(int id in ids)
-            {
-                int start=aggregateStart[id],count=aggregateCount[id];
-                B04Need(start>=0 && count>0 && count<=cells.Length && start<=aggregateCells.Length-count,
-                    "native aggregate range");
-                var members=new int[count]; Array.Copy(aggregateCells,start,members,0,count); Array.Sort(members);
-                foreach(int cell in members)
-                    B04Need(cell>=0 && cell<Size && aggregateOf[cell]==id && enclosureOf[cell]==enclosure,
-                        "native reverse aggregate owner");
-                parts.Add(members);
-            }
-            return parts.ToArray();
-        }
         // Both accepted refinement protocols now use the same native partition
         // reader and detached mixed assembly. Keep fixture-specific admission
         // and the exact historical support sizes; no new activation here.
@@ -81,7 +48,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             B04Need(basis!=null && atmospheric!=null,"native joint aggregate input");
             var duct=Array.ConvertAll(basis.Groups,g=>g.Cells);
-            var parts=Array.ConvertAll(duct,B06NativeDuctPartition);
+            var parts=Array.ConvertAll(duct,ReadPreparedDuctPartition);
             bool ventTrial=B06VentAggregateTrial,open=ventTrial && B06VentOpen(ordinal);
             int targets=0;
             for(int groupIndex=0;groupIndex<duct.Length;groupIndex++)
@@ -122,20 +89,11 @@ namespace AtmosphereOverhaul.Simulation
                 B04Need(DynamicStateCheckpoint.Equal(current[groupIndex],expected[groupIndex]),"joint aggregate changed inside solve");
         }
 
-        // A's existing strict support selector owns eligibility; no new region
-        // predicate and no second independent correction on the same cells.
-        private RestrictedAtmosphericSupport.Decision[] B04AtmosphericBasis(float[] physicalX,float[] physicalZ,CoupledCoarseSystem basis)
-        {
-            var groups = new List<RestrictedAtmosphericSupport.Decision>();
-            foreach(var d in ClassifyAtmosphericSupports(physicalX,physicalZ,basis))
-                if(d.Eligible) groups.Add(d);
-            return groups.ToArray();
-        }
         private void B04RequireAtmosphericBasis(float[] physicalX,float[] physicalZ,CoupledCoarseSystem basis,
             RestrictedAtmosphericSupport.Decision[] expected)
         {
             if(expected==null)return;
-            var current=B04AtmosphericBasis(physicalX,physicalZ,basis);
+            var current=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
             B04Need(current.Length==expected.Length,"atmospheric support count changed inside solve");
             for(int i=0;i<current.Length;i++)
             {
@@ -205,21 +163,26 @@ namespace AtmosphereOverhaul.Simulation
             bool detachedWitness=solvePolicy.DetachedWitness;
             bool highSeedTracer=solvePolicy.HighSeedTracer;
             double recordLimit=projection?.1d:boundary?solvePolicy.RecordLimitQ:B04TransportLimitQ;
+            var recordPolicy=new AffineDynamicSolve.RecordPolicy(recordLimit,!admissionWitness && (!boundary || solvePolicy.CanRecord));
+            // Exercise the independent passive candidate kernel under the
+            // existing authenticated nominal regression only. Special protocols
+            // retain their explicit historical route. No production dispatch.
+            bool passiveCandidate=boundary && request.Kind==AffineRegressionProtocol.R10
+                && !inject && !overflowRequested && B04Field("TEMPORAL_PROBE","0")
+                && ProductionAffineScheduleEligible(settings);
             bool initialCoarse=solvePolicy.InitialCoarse;
             bool firstTransport=solvePolicy.FirstTransport;
             int updatesCompleted=0;
-            var pressureBefore=new DynamicStateCheckpoint();
-            pressureBefore.ArraySlot(()=>Pressure.Read); pressureBefore.ArraySlot(()=>Pressure.Write);
-            pressureBefore.ArraySlot(()=>net.Fs); pressureBefore.ArraySlot(()=>net.FRecorded); pressureBefore.ArraySlot(()=>net.PortEvalUnits);
-            pressureBefore.ArraySlot(()=>ductPort,v=>ductPort=v); pressureBefore.ArraySlot(()=>ductEval,v=>ductEval=v); pressureBefore.ArraySlot(()=>ductShift,v=>ductShift=v);
-            pressureBefore.Scalar(()=>net.Recorded,v=>net.Recorded=v); pressureBefore.Scalar(()=>ductLastWasCoarse,v=>ductLastWasCoarse=v);
-            pressureBefore.Scalar(()=>LastSolveSweeps,v=>LastSolveSweeps=v);
+            var pressureBefore=CaptureAffinePressureCheckpoint(net);
             var coefficientsBefore=DynamicChokeCheckpoint(beta,rhs);
             var immutable=new DynamicStateCheckpoint();
             bool recordStarted=false, published=false; long serial=0; string pathEvidence=B04Path("record",run.Ordinal);
+            int passiveWindows=0, passiveTransitions=0, passiveGroups=0;
             MemoryStream b06Buffer=null; BinaryWriter b06Proof=null;
             var b06Updates=projection?new List<string>():null;
             string b06Terminal=null;
+            string b06Initialization=null;
+            long b06LayoutStart=-1,b06LayoutEnd=-1;
             var b06Publication=projection?new RegressionEvidencePublication():null;
             B07Mark(0);
             try
@@ -230,10 +193,7 @@ namespace AtmosphereOverhaul.Simulation
                     Math.Max(0f,settings.CompressibleSorOmegaScale),iterations);
                 if(B04FixedOmegaTrial)
                     B04Need(Array.TrueForAll(omega,value=>value==B04TrialOmega),"fixed omega map mismatch");
-                immutable.ArraySlot(()=>ObstacleMask); immutable.ArraySlot(()=>alpha); immutable.ArraySlot(()=>pn); immutable.ArraySlot(()=>omega);
-                immutable.ArraySlot(()=>RoofMask); immutable.ArraySlot(()=>enclosureOf); immutable.ArraySlot(()=>enclosureHole);
-                immutable.ArraySlot(()=>chokeBaseX); immutable.ArraySlot(()=>chokeBaseZ); immutable.ArraySlot(()=>chokeBaseSky);
-                immutable.ArraySlot(()=>VelocityX.Read); immutable.ArraySlot(()=>VelocityZ.Read); immutable.ArraySlot(()=>Temperature.Read);
+                CaptureAffineFixedInputs(immutable,alpha,pn,omega);
                 if(boundary)
                 {
                     // Sky-specific preparation data is immutable until Finish.
@@ -284,11 +244,16 @@ namespace AtmosphereOverhaul.Simulation
                     // R10 and B-v4 vent trials exposed slow differential modes.
                     // Only those bounded protocols use the shared native aggregate partition.
                     // No overlapping basis, new geometry classifier or relaxed cap.
-                    atmospheric=B04AtmosphericBasis(physicalX,physicalZ,basis);
+                    atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis);
                     int ductGroupCount=groups.Length;
                     if(B06R10Trial || B06VentAggregateTrial)
                     {
-                        groups=B06JointAggregateGroups(basis,atmospheric,run.Ordinal);
+                        if(passiveCandidate)
+                        {
+                            groups=BuildPreparedPassiveGroups(basis,atmospheric);
+                            B06RequireJointAggregateGroups(basis,atmospheric,run.Ordinal,groups);
+                        }
+                        else groups=B06JointAggregateGroups(basis,atmospheric,run.Ordinal);
                         if(overflowRequested)
                         {
                             // Regression-only manufactured partition. Preserve the exact
@@ -315,7 +280,7 @@ namespace AtmosphereOverhaul.Simulation
                             var overflowDuct=Array.ConvertAll(basis.Groups,g=>g.Cells);
                             // No mutation of native aggregate cache or any physical field.
                             AffineDynamicSolve.BuildJointAggregateBasis(Size,overflowDuct,
-                                Array.ConvertAll(overflowDuct,B06NativeDuctPartition),
+                                Array.ConvertAll(overflowDuct,ReadPreparedDuctPartition),
                                 Array.ConvertAll(atmospheric,d=>d.Cells),overflowParts);
                             throw new InvalidOperationException("B06 aggregate overflow unexpectedly accepted");
                         }
@@ -353,11 +318,9 @@ namespace AtmosphereOverhaul.Simulation
                         B04Need(nozzlePumps.Count==0,"unexpected nozzle");
                         if(boundary) B05RequirePreparedBoundary(net);
                     } };
-                require(); DynamicCheckChoke(beta);
-                var input=new GuardedPortBlock.Input {Width=Width,Height=Height,Sweeps=iterations,Pressure=Pressure.Read,
-                    Mask=ObstacleMask,Alpha=alpha,Beta=beta,Pn=pn,Rhs=effectiveRhs,X=FaceOpenX,Z=FaceOpenZ,Omega=omega,
-                    CoarseGroups=groups,AdditionalBlockCells=extraBlock,PressureLimitPa=pressureLimit,FlowLimitQ=flowLimit,
-                    DiscardPortStoreFloorTrial=B06FanLongTrial && B04Field("B07B_PACING","PreTickV1")};
+                require();
+                var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,effectiveRhs,omega,groups,extraBlock,
+                    pressureLimit,flowLimit,B06FanLongTrial && B04Field("B07B_PACING","PreTickV1"));
                 if(realJet)
                 {
                     jetRate=B05JetRates(input,response,jetPumps,Pressure.Read,rhs);jetRates.Add(jetRate);
@@ -371,11 +334,12 @@ namespace AtmosphereOverhaul.Simulation
                     B06RequirePassive(net);
                     b06Buffer=new MemoryStream(); b06Proof=new BinaryWriter(b06Buffer);
                     // Distinct outer magic; reuse the retained passive field encoding only.
-                    b06Proof.Write(0x42303631);
+                    b06Proof.Write(B06WitnessMagic);
                     var witness=new GuardedPortBlock.Input { Width=Width,Height=Height,Sweeps=iterations,
                         Pressure=Pressure.Read,Mask=ObstacleMask,Alpha=alpha,Pn=pn,Ports=Array.ConvertAll(net.Grilles,g=>g.Port),
                         Y=MatrixTracePortMatrix(net),F0=(double[])net.F0s.Clone(),InitialFlow=initialFlow,CoarseGroups=groups };
-                    B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net);
+                    B03bCandidateWriteInitial(b06Proof,B04Root(),witness,h,dt,toSolver,k,beta,rhs,net,
+                        (start,end)=>{ b06LayoutStart=start; b06LayoutEnd=end; });
                 }
                 if(admissionWitness)
                 {
@@ -410,37 +374,100 @@ namespace AtmosphereOverhaul.Simulation
                     input.FlowLimitQ=solvePolicy.ScratchLimitQ;
                 }
                 B07Mark(2);
-                var result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
+                AffineDynamicSolve.Result result;
+                if(projection && (B06ImmediateRequested || B06BoundedRequested))
+                {
+#if AO_B10_GMRES
+                    B04Need(input.Omega!=null && input.Sweeps==24 && input.CoarseGroups!=null
+                        && input.Ports==null && input.Y==null && input.F0==null,
+                        "B06 pinned reference input");
+                    var seedResponse=CaptureDynamicResponse(net).Capture();
+                    var seedLayout=AffinePortLayout.Build(seedResponse,Size);
+                    var seedPressure=(float[])Pressure.Read.Clone();
+                    var seedFlow=(double[])net.Fs.Clone();
+                    var seedInput=new GuardedPortBlock.Input {
+                        Width=input.Width,Height=input.Height,Sweeps=4,Pressure=seedPressure,Mask=input.Mask,
+                        Alpha=input.Alpha,Beta=input.Beta,Pn=input.Pn,Rhs=input.Rhs,X=input.X,Z=input.Z,Omega=input.Omega,
+                        // The historical first four SOR sweeps precede the first
+                        // coarse opportunity; retain the shared support on the candidate input.
+                        CoarseGroups=null,Ports=seedLayout.Ports,Y=seedLayout.Y,F0=seedLayout.F0,
+                        InitialFlow=seedLayout.ProjectFlows(seedFlow),PaPerUnit=seedLayout.PaPerUnit,FPerQ=seedLayout.FPerQ,
+                        PressureLimitPa=input.PressureLimitPa,FlowLimitQ=input.FlowLimitQ,CertifyCombinedDominance=true
+                    };
+                    var seed=GuardedPortBlock.SolveAffine(seedInput);
+                    B04Need(seed.Frames.Count==4 && seed.Frames.TrueForAll(f=>f.CoarseRows==null),"B06 four-sweep seed");
+                    var seedFlowOut=new double[net.Grilles.Length];
+                    net.EvaluateFlows(seed.Pressure,seedFlowOut,null);
+                    float[] seedXBefore=(float[])FaceOpenX.Clone(),seedZBefore=(float[])FaceOpenZ.Clone();
+                    float[] seedBetaBefore=(float[])beta.Clone(),seedRhsBefore=(float[])rhs.Clone();
+                    var seedUpdate=DynamicUpdateActual(seed.Pressure,beta,rhs,h,dt,toSolver,k,4,false,b06Proof);
+                    B06RequirePinnedImmediateSeed(b06Buffer,b06LayoutStart,b06LayoutEnd,omega,seed.Pressure,seedFlowOut,beta,rhs);
+                    int seedChangeMask=!DynamicStateCheckpoint.Equal(seedXBefore,FaceOpenX)
+                        || !DynamicStateCheckpoint.Equal(seedZBefore,FaceOpenZ)
+                        || !DynamicStateCheckpoint.Equal(seedBetaBefore,beta) ? 1 : 0;
+                    if(!DynamicStateCheckpoint.Equal(seedRhsBefore,rhs)) seedChangeMask|=2;
+                    b06Initialization=B06ImmediateSeedReceipt(seed,seedPressure,seedFlow,seedUpdate,
+                        B06HashCurrentSeed(seed.Pressure,seedFlowOut,beta,rhs),seedChangeMask);
+                    input.Pressure=seed.Pressure;
+                    initialFlow=seedFlowOut;
+#else
+                    throw new InvalidOperationException("B06 pinned projection schedule unavailable in this build");
+#endif
+                }
+                if(passiveCandidate)
+                {
+                    long epochStart=0; float[] baseBefore=null;
+                    result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
+                        beta,rhs,h,dt,toSolver,k,require,initialFlow,
+                        ()=>{ epochStart=B07DetailStamp(); },
+                        ()=>{ if(epochAudit!=null) baseBefore=(float[])rhs.Clone(); },
+                        (update,nextRhs)=>{
+                            long auditStart=B07DetailStamp();
+                            if(epochAudit!=null)
+                                epochAudit.Add(B05EpochAudit(update,FaceOpenX,FaceOpenZ,beta,nextRhs,baseBefore,rhs));
+                            B07DetailElapsed(auditStart,true);
+                        },()=>{ updatesCompleted++; B07DetailElapsed(epochStart,false); },
+                        B07CoreObserver(),B07EvaluationObserver());
+                }
+                else
+                    result=AffineDynamicSolve.Run(input,serial,()=>CaptureDynamicResponse(net),require,initialFlow,u=>{
                     long b07EpochStart=B07DetailStamp();
-                    B04Need(GuardedSame(u.X,FaceOpenX)&&GuardedSame(u.Z,FaceOpenZ)&&GuardedSame(u.Beta,beta)&&GuardedSame(u.Rhs,effectiveRhs),"live/scratch epoch mismatch");
-                    DynamicRequireUpdateState(beta,chokeCandidateStamp);
-                    var baseBefore=epochAudit==null?null:(float[])rhs.Clone();
-                    var updatePressure=u.CopyPressure();
-                    if(projection)
-                        b06Updates.Add(DynamicUpdateActual(updatePressure,beta,rhs,h,dt,toSolver,k,u.CompletedSweeps,false,b06Proof));
-                    else DynamicApplyChoke(updatePressure,beta,rhs,h,dt,toSolver,k,_=>{});
-                    B04RequireAtmosphericBasis(physicalX,physicalZ,basis,atmospheric);
-                    if(B06R10Trial || B06VentAggregateTrial) B06RequireJointAggregateGroups(basis,atmospheric,run.Ordinal,groups);
-                    if(realJet)
-                    {
-                        jetRate=B05JetRates(input,response,jetPumps,updatePressure,rhs);jetRates.Add(jetRate);
-                        effectiveRhs=B05JetSourceRhs(rhs,jetPumps,jetRate);
-                    }
-                    else if(positive)
-                    {
-                        nozzleRate=NozzleLoadedRate(nozzle,updatePressure);
-                        nozzleRates.Add(nozzleRate);
-                        effectiveRhs=NozzleSourceRhs(rhs,nozzle,nozzleRate);
-                    }
-                    long b07AuditStart=B07DetailStamp();
-                    if(epochAudit!=null)
-                        epochAudit.Add(B05EpochAudit(u,FaceOpenX,FaceOpenZ,beta,effectiveRhs,baseBefore,rhs));
-                    B07DetailElapsed(b07AuditStart,true);
-                    Array.Copy(FaceOpenX,u.X,Size); Array.Copy(FaceOpenZ,u.Z,Size); Array.Copy(beta,u.Beta,Size); Array.Copy(effectiveRhs,u.Rhs,Size);
+                    float[] baseBefore=null;
+                    effectiveRhs=AdvancePreparedAffineEpoch(u,beta,rhs,effectiveRhs,h,dt,toSolver,k,
+                        ()=>{ if(epochAudit!=null) baseBefore=(float[])rhs.Clone(); },
+                        projection?(Action<float[],int>)((p,sweep)=>b06Updates.Add(DynamicUpdateActual(p,beta,rhs,h,dt,toSolver,k,sweep,false,b06Proof))):null,
+                        updatePressure=>{
+                            B04RequireAtmosphericBasis(physicalX,physicalZ,basis,atmospheric);
+                            if(B06R10Trial || B06VentAggregateTrial) B06RequireJointAggregateGroups(basis,atmospheric,run.Ordinal,groups);
+                            if(realJet)
+                            {
+                                jetRate=B05JetRates(input,response,jetPumps,updatePressure,rhs);jetRates.Add(jetRate);
+                                return B05JetSourceRhs(rhs,jetPumps,jetRate);
+                            }
+                            if(positive)
+                            {
+                                nozzleRate=NozzleLoadedRate(nozzle,updatePressure);
+                                nozzleRates.Add(nozzleRate);
+                                return NozzleSourceRhs(rhs,nozzle,nozzleRate);
+                            }
+                            return effectiveRhs;
+                        },(update,nextRhs)=>{
+                            long b07AuditStart=B07DetailStamp();
+                            if(epochAudit!=null)
+                                epochAudit.Add(B05EpochAudit(update,FaceOpenX,FaceOpenZ,beta,nextRhs,baseBefore,rhs));
+                            B07DetailElapsed(b07AuditStart,true);
+                        });
                     updatesCompleted++;
                     B07DetailElapsed(b07EpochStart,false);
                 },(p,f)=>{ net.EvaluateFlows(p,f,null); if(projection) B03bLiveCheckPressure(p,net.PaPerUnit,"B06 affine evaluation"); },
-                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:solvePolicy.HighSeedEnvelope);
+                    fault=="AfterUpdate"?DynamicGuardedSolve.Fault.AfterUpdate:DynamicGuardedSolve.Fault.None,B07CoreObserver(),B07EvaluationObserver(),initializeCoarse:initialCoarse,detachedHighSeed:solvePolicy.HighSeedEnvelope,
+                    requirePassive:b06Initialization!=null,captureWindows:B06BoundedRequested,
+                    immediate:B06ImmediateRequested,captureImmediateInputs:B06ImmediateRequested,interiorMic:B06BoundedRequested);
+                if(B06BoundedRequested)
+                    B06RequireBoundedSchedule(result);
+                else if(b06Initialization!=null)
+                    B04Need(result.Solve.Windows.Count==7 && result.Solve.Transitions.Count==6
+                        && result.Solve.Windows[6].LastSweep==7,"B06 Immediate schedule contract");
                 B07Mark(3);
                 var final=result.Solve.Final;
                 require(); DynamicCheckChoke(beta);
@@ -460,17 +487,14 @@ namespace AtmosphereOverhaul.Simulation
                         }
                         B04Need(row==frame.CoarseRows.Length,"joint correction coverage"); corrections++;
                     }
-                    B04Need(corrections==(groups==null?0:3),"joint correction cadence");
+                    B04Need(corrections==(groups==null || B06BoundedRequested?0:3),"joint correction cadence");
                 }
-                B04Need(result.Generation==serial && pressureBefore.Matches() && GuardedSame(final.X,FaceOpenX)
-                    && GuardedSame(final.Z,FaceOpenZ)&&GuardedSame(final.Beta,beta)&&GuardedSame(final.Rhs,effectiveRhs),"terminal represented state");
-                var exact=new double[net.Grilles.Length]; net.EvaluateFlows(final.Pressure,exact,null);
-                B04Need(GuardedSame(exact,result.FullFlow),"terminal exact flow");
+                var exact=RequirePreparedAffineTerminal(net,result,serial,pressureBefore,beta,effectiveRhs);
                 if(projection)
                 {
-                    B03bLiveCheckSample(net,final.Pressure,exact,3,iterations);
+                    B03bLiveCheckSample(net,final.Pressure,exact,3,B06ImmediateRequested?7:iterations);
                     var probe=DynamicChokeCheckpoint(beta,rhs);
-                    try { b06Terminal=DynamicUpdateActual(final.Pressure,beta,rhs,h,dt,toSolver,k,iterations,true,b06Proof); }
+                    try { b06Terminal=DynamicUpdateActual(final.Pressure,beta,rhs,h,dt,toSolver,k,B06ImmediateRequested?7:iterations,true,b06Proof); }
                     finally { probe.Restore(); }
                     B04Need(probe.Matches() && pressureBefore.Matches() && immutable.Matches(),"B06 terminal probe restoration");
                 }
@@ -502,7 +526,7 @@ namespace AtmosphereOverhaul.Simulation
                         && recordLimit==B05RecordLimitQ && !recordStarted && !published && !net.Recorded,"high seed detached terminal scope");
                     throw new InvalidOperationException("B09 R01 high seed detached witness stop before Record");
                 }
-                foreach(double f in exact) B04Need(Math.Abs(f)/net.FPerQ<=recordLimit,"terminal flow exceeds transport screen");
+                recordPolicy.RequireLimit(exact,net.FPerQ);
                 if(solvePolicy.StopStage==AffineRegressionStopStage.DetachedAfterRecordScreen)
                     throw new InvalidOperationException("B08 R01 detached witness stop before Record");
                 float terminalLaw=positive?NozzleLoadedRate(nozzle,final.Pressure):0f;
@@ -528,14 +552,13 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 B07Mark(4);
                 B04Need(!admissionWitness && (!boundary || solvePolicy.CanRecord),"B08 admission witness cannot publish");
-                recordStarted=true;
-                if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
-                if(positive)nozzle.Rate=nozzleRate;
-                Array.Copy(final.Pressure,Pressure.Read,Size); Array.Copy(exact,net.Fs,exact.Length);
-                LastSolveSweeps=iterations; ductLastWasCoarse=false; DuctsEndSolve(Pressure.Read);
-                B04Need(net.Recorded && GuardedSame(net.FRecorded,exact) && GuardedSame(net.PortEvalUnits,result.PortUnits)
-                    && GuardedSame(Pressure.Read,final.Pressure),"Record mismatch");
-                MarkDynamicRecorded(net);
+                B04Need(RequireAffineDispatch()!=null,"affine Record without selected route");
+                Action publishRates=null;
+                if(realJet || positive) publishRates=()=>{
+                    if(realJet)for(int j=0;j<jetPumps.Length;j++)jetPumps[j].Rate=jetRate[j];
+                    if(positive)nozzle.Rate=nozzleRate;
+                };
+                PublishAffineRecord(net,result,exact,recordPolicy,B06ImmediateRequested?7:iterations,publishRates,ref recordStarted);
                 B04Need(fault!="AfterRecord","injected after Record receipt");
                 if(run.Sampled)
                 {
@@ -545,17 +568,22 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 B07Mark(5);
                 B04WriteRecord(pathEvidence,run.Ordinal,serial,response,basis,result,net,atmospheric,physicalX,physicalZ,nozzleRates,terminalLaw,rhs,jetRates,epochAudit,solvePolicy); published=true;
+                if(passiveCandidate)
+                {
+                    passiveWindows=result.Solve.Windows.Count;
+                    passiveTransitions=result.Solve.Transitions.Count;
+                    passiveGroups=groups.Length;
+                }
                 if(projection)
                 {
                     B03bCandidateWriteFinal(b06Proof,b06Buffer,beta,rhs,Pressure.Read,exact,net);
-                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal,b06Publication);
+                    B06WriteWitness(run.Ordinal,result,net,b06Buffer,b06Updates,b06Terminal,b06Publication,b06Initialization);
                 }
                 B07Mark(6);
                 session.Complete(run);
                 if(projection) b06RecordComplete=true;
                 else { b04PendingNetwork=net; b04PendingOrdinal=run.Ordinal; b04PendingGeneration=serial; }
                 B07Mark(7);
-                return LocalAtmosphereSolverPath.CoupledRhsSor;
             }
             catch(Exception ex)
             {
@@ -674,6 +702,20 @@ namespace AtmosphereOverhaul.Simulation
                 throw;
             }
             finally { if(b06Proof!=null)b06Proof.Dispose(); else if(b06Buffer!=null)b06Buffer.Dispose(); }
+
+            if (passiveCandidate)
+            {
+                try
+                {
+                    File.AppendAllText(Path.Combine(B04Root(), "result", "b10-passive-kernel.csv"),
+                        FormattableString.Invariant($"{run.Ordinal},{serial},{passiveWindows},{passiveTransitions},{passiveGroups}\n"));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Verse.Log.Warning($"[AtmosphereOverhaul] Passive-kernel evidence could not be appended for Record {run.Ordinal}: {ex.Message}");
+                }
+            }
+            return LocalAtmosphereSolverPath.CoupledRhsSor;
         }
 
     }

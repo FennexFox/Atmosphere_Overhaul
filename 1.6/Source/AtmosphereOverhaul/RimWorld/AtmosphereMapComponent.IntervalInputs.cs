@@ -1,0 +1,515 @@
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Verse;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        // The isolated owner supplies the verified map and last represented tick.
+        private int partialMapId => map.uniqueID;
+        private int partialAnchor = -1;
+        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) && SettledPartialInputs();
+        private bool SettledPartialInputs() => ordinaryCycleFailure == null &&
+            !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
+            !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
+            simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
+            !gasManager.HasPendingDuctGas && !gasManager.PauseHasMoverTransfers && completedAirMoverTransfers.Count == 0 &&
+            CurrentBoundedDomain() == Simulation.AffineCycleAdmission.MapKind.FullFan;
+
+        const int PartialInterval = 6, PartialMagic = 0x31534F41, CompactPartialMagic = 0x32534F41;
+        const int OxygenPartialMagic = 0x33534F41, ReleasePartialMagic = 0x34534F41, OxygenCellBytes = 4 * sizeof(int);
+        const int DigestBytes = 32, MaxKeyBytes = 128, PartialCellBytes = 3 * sizeof(int);
+        static readonly Encoding PartialEncoding = new UTF8Encoding(false, true);
+        bool partialRestored;
+        bool installingRecovery;
+
+        static int Bits(float value) => BitConverter.SingleToInt32Bits(value);
+
+        static bool ValidSourceKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            try { return PartialEncoding.GetByteCount(key) <= MaxKeyBytes; }
+            catch (EncoderFallbackException) { return false; }
+        }
+
+        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false, bool restoring = false)
+        {
+            if ((!Find.TickManager.Paused && !(restoring && installingRecovery)) || tick != CurrentGameTick || partialAnchor < 0 ||
+                tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
+            if (!PartialOwnerReady()) return "owner";
+            return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring);
+        }
+
+        // Both producer locks and a stable mask are required. No worker
+        // fields, pending deltas, or save authorization are acquired here.
+        bool AdditiveInputsReady(int anchor, int tick) => AdditiveRefusal(anchor,tick) == null;
+
+        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool allowMissingBuffers = false)
+        {
+            // Restore and first reservation can supply absent channels after
+            // validation. An existing buffer must always have the right size.
+            if ((incomingTemperatureDeltas == null ? !allowMissingBuffers : incomingTemperatureDeltas.Length != engine.Size) ||
+                (incomingMoistureDeltas == null ? !allowMissingBuffers : incomingMoistureDeltas.Length != engine.Size) ||
+                engine.ObstacleMask?.Length != engine.Size || continuousSources.Count > 1024) return "input shape or count";
+            var pending = new List<string>();
+            void CheckChannel(string name, float[] values)
+            {
+                if (values == null) return;
+                if (values.Length != engine.Size) { pending.Add(name + " shape"); return; }
+                int first = Array.FindIndex(values, v => Bits(v) != 0);
+                if (first >= 0)
+                    pending.Add($"{name} count={values.Count(v => Bits(v) != 0)} first={first} value={values[first]:R} mask={engine.ObstacleMask[first]:R}");
+            }
+            if (!allowAmbient)
+            {
+                CheckChannel("mist",incomingMistDeltas);
+                CheckChannel("mixWeight",incomingMixWeight);
+                CheckChannel("mixHeat",incomingMixHeat);
+                if (pendingPointVolumes.Count!=0) pending.Add("point volumes");
+            }
+            else
+            {
+                if ((incomingMixWeight==null)!=(incomingMixHeat==null) ||
+                    (incomingMixWeight!=null && (incomingMixWeight.Length!=engine.Size || incomingMixHeat.Length!=engine.Size)) ||
+                    (incomingMistDeltas!=null && incomingMistDeltas.Length!=engine.Size)) return "release shape";
+                foreach (var point in pendingPointVolumes)
+                    if (!ValidPoint(point.Key,point.Value)) return "invalid point volume " + point.Key;
+            }
+            CheckChannel("ground",incomingGroundTemperatureDeltas);
+            CheckChannel("windX",incomingVelocityXDeltas);
+            CheckChannel("windZ",incomingVelocityZDeltas);
+            CheckChannel("pressure",incomingPressureDeltas);
+            if (!allowAmbient) CheckChannel("oxygen",incomingOxygenDeltas);
+            else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
+            CheckChannel("explosionX",incomingExplosionVelocityX);
+            CheckChannel("explosionZ",incomingExplosionVelocityZ);
+            CheckChannel("explosionPressure",incomingExplosionPressureResidue);
+            if (pending.Count != 0) return string.Join(", ",pending);
+            for (int i = 0; i < engine.Size; i++)
+            {
+                if (allowAmbient && ReleaseCell(i) &&
+                    !ValidRelease(i,incomingMistDeltas?[i] ?? 0f,incomingMixWeight?[i] ?? 0f,incomingMixHeat?[i] ?? 0f))
+                    return "invalid release " + i;
+                float t = incomingTemperatureDeltas?[i] ?? 0f, m = incomingMoistureDeltas?[i] ?? 0f;
+                float o = incomingOxygenDeltas?[i] ?? 0f;
+                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(engine.ObstacleMask[i]) ||
+                    ((t != 0 || m != 0 || o != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
+            }
+
+            var owners = new Dictionary<int, Thing>();
+            var keys = new HashSet<(int, string)>();
+            foreach (var entry in continuousSources)
+            {
+                var source = entry.Value;
+                if (source == null) return "missing source";
+                var owner = source.Owner;
+                int cell = source.CellIndex;
+                if (owner == null || owner.Destroyed || !owner.Spawned || owner.Map != map ||
+                    !AreSourceRatesFinite(source.RatesPerTick) || source.LastAppliedTick < anchor ||
+                    source.LastAppliedTick > tick || (uint)cell >= engine.Size || engine.ObstacleMask[cell] <= 0 ||
+                    (long)owner.Position.x + source.OwnerOffsetX != cell % engine.Width ||
+                    (long)owner.Position.z + source.OwnerOffsetZ != cell / engine.Width ||
+                    (source.LastAppliedTick > anchor &&
+                        source.LastApplicationDeltaTicks > source.LastAppliedTick - anchor)) return "source owner or cursor " + entry.Key;
+                var rates = source.RatesPerTick;
+                if (entry.Key <= 0 || source.Id != entry.Key || owner.thingIDNumber <= 0 ||
+                    !ValidSourceKey(source.SourceKey) ||
+                    !keys.Add((owner.thingIDNumber, source.SourceKey)) ||
+                    (owners.TryGetValue(owner.thingIDNumber, out var prior) && prior != owner) ||
+                    source.PatchLastAppliedTick != source.LastAppliedTick || source.LastApplicationDeltaTicks < 0 ||
+                    source.LastApplicationDeltaTicks > PartialInterval || rates.GroundTemperaturePerTick != 0f ||
+                    rates.MistPerTick != 0f || rates.WindPerTick.x != 0f || rates.WindPerTick.y != 0f ||
+                    rates.PressurePerTick != 0f || rates.OxygenPercentPerTick != 0f || rates.MaintainTargetWind ||
+                    rates.TargetWind.x != 0f || rates.TargetWind.y != 0f || rates.TargetWindBlendPerTick != 0f) return "source identity or channels " + entry.Key;
+                owners[owner.thingIDNumber] = owner;
+            }
+            return null;
+        }
+
+        bool IntervalCellOpen(int cell) => (uint)cell < engine.Size &&
+            IsFinite(engine.ObstacleMask[cell]) && engine.ObstacleMask[cell] > 0f;
+
+        bool ValidPoint(int cell,float volume) => IntervalCellOpen(cell) && IsFinite(volume);
+
+        bool ValidRelease(int cell,float mist,float weight,float heat) =>
+            ValidPoint(cell,mist) && IsFinite(weight) && weight>=0f && IsFinite(heat) &&
+            (weight==0f ? heat==0f : IsFinite(heat/weight)) && (Bits(mist)|Bits(weight)|Bits(heat))!=0;
+
+        bool ReleaseCell(int i) => (Bits(incomingMistDeltas?[i] ?? 0f) | Bits(incomingMixWeight?[i] ?? 0f) |
+            Bits(incomingMixHeat?[i] ?? 0f))!=0;
+
+        // Point volumes travel with their thermal mix and mist. They retain producer
+        // iteration order because the normal preparation enumerates the dictionary.
+        sealed class ReleaseInputs
+        {
+            public float[] Mist, Weight, Heat;
+            public readonly Dictionary<int,float> Points = new Dictionary<int,float>();
+        }
+
+        ReleaseInputs ReadReleases(BinaryReader reader)
+        {
+            int count=reader.ReadInt32();
+            if ((uint)count>engine.Size) return null;
+            var result=new ReleaseInputs();
+            if (count>0)
+            {
+                result.Mist=new float[engine.Size];
+                result.Weight=new float[engine.Size];
+                result.Heat=new float[engine.Size];
+            }
+            int previous=-1;
+            for (int k=0;k<count;k++)
+            {
+                int cell=reader.ReadInt32();
+                float mist=reader.ReadSingle(), weight=reader.ReadSingle(), heat=reader.ReadSingle();
+                if (cell<=previous || !ValidRelease(cell,mist,weight,heat)) return null;
+                result.Mist[cell]=mist;
+                result.Weight[cell]=weight;
+                result.Heat[cell]=heat;
+                previous=cell;
+            }
+            int points=reader.ReadInt32();
+            if ((uint)points>engine.Size || (count==0 && points==0)) return null;
+            for (int k=0;k<points;k++)
+            {
+                int cell=reader.ReadInt32();
+                float volume=reader.ReadSingle();
+                if (!ValidPoint(cell,volume) || !result.Points.TryAdd(cell,volume)) return null;
+            }
+            return result;
+        }
+
+        static bool ReadSourceKey(BinaryReader reader, string expected)
+        {
+            int length = reader.ReadUInt16();
+            return length > 0 && length <= MaxKeyBytes && length <= reader.BaseStream.Length - reader.BaseStream.Position &&
+                PartialEncoding.GetString(reader.ReadBytes(length)) == expected;
+        }
+
+        static byte[] SealPayload(byte[] body) => body.Concat(SHA256.HashData(body)).ToArray();
+
+        int PartialMaskByteCount => (int)((engine.Size + 7L) / 8);
+
+        // Only exact +0/+1 masks have a bitset representation. Padding bits are zero.
+        int PartialMaskBits(int firstCell)
+        {
+            int bits = 0, count = Math.Min(8, engine.Size - firstCell);
+            for (int bit = 0; bit < count; bit++)
+            {
+                int mask = Bits(engine.ObstacleMask[firstCell + bit]);
+                if (mask == Bits(1f)) bits |= 1 << bit;
+                else if (mask != 0) return -1;
+            }
+            return bits;
+        }
+
+        byte[] PackPartialMask(bool oxygen, out int changedCells)
+        {
+            changedCells = 0;
+            for (int i = 0; i < engine.Size; i++)
+                if ((Bits(incomingTemperatureDeltas[i]) | Bits(incomingMoistureDeltas[i]) |
+                    (oxygen ? Bits(incomingOxygenDeltas?[i] ?? 0f) : 0)) != 0) changedCells++;
+            if (PartialMaskByteCount + sizeof(int) + changedCells * (long)(oxygen ? OxygenCellBytes : PartialCellBytes) >= engine.Size * (long)PartialCellBytes)
+                return null;
+
+            var mask = new byte[PartialMaskByteCount];
+            for (int i = 0; i < mask.Length; i++)
+            {
+                int bits = PartialMaskBits(i * 8);
+                if (bits < 0) return null;
+                mask[i] = (byte)bits;
+            }
+            return mask;
+        }
+
+        // Bind the sparse rounding state to both the exact Scribe byte grid and
+        // the sealed interval. Diffusion overwrites the scratch interior before
+        // swapping buffers, but the scratch border can reappear after a swap.
+        const int ResidualMagic = 0x35534F41;
+        bool OxygenBorder(int i) => i<engine.Width || i>=engine.Size-engine.Width ||
+            i%engine.Width==0 || i%engine.Width==engine.Width-1;
+
+        byte[] WrapOxygen(byte[] interval)
+        {
+            if (interval==null || !engine.PausedOxygenShape() || engine.Oxygen.Read.Any(x=>x>100)) return null;
+            using (var stream=new MemoryStream())
+            using (var writer=new BinaryWriter(stream))
+            {
+                writer.Write(ResidualMagic);
+                writer.Write(interval.Length);
+                writer.Write(interval);
+                writer.Write(SHA256.HashData(engine.Oxygen.Read));
+                for (int plane=0;plane<2;plane++)
+                {
+                    long start=stream.Position;
+                    writer.Write(0);
+                    int count=0;
+                    for (int i=0;i<engine.Size;i++)
+                    {
+                        if (plane==1 && !OxygenBorder(i)) continue;
+                        float value=engine.PausedOxygenResidual(i,plane==1);
+                        if (Bits(value)==0) continue;
+                        if (!IsFinite(value) || Math.Abs(value)>.5f) return null;
+                        writer.Write(i);
+                        writer.Write(value);
+                        count++;
+                    }
+                    stream.Position=start;
+                    writer.Write(count);
+                    stream.Position=stream.Length;
+                }
+                return stream.Length+DigestBytes<=750113 ? SealPayload(stream.ToArray()) : null;
+            }
+        }
+
+        bool RestoreOxygen(byte[] bytes,int tick, bool includeBoundary)
+        {
+            if (bytes.Length>750113 || bytes.Length<80 || !engine.PausedOxygenShape() ||
+                engine.Oxygen.Read.Any(x=>x>100) ||
+                !SHA256.HashData(bytes.AsSpan(0,bytes.Length-DigestBytes)).AsSpan()
+                    .SequenceEqual(bytes.AsSpan(bytes.Length-DigestBytes))) return false;
+            for (int i=0;i<engine.Size;i++)
+                if (Bits(engine.PausedOxygenResidual(i))!=0 ||
+                    (OxygenBorder(i) && Bits(engine.PausedOxygenResidual(i,true))!=0)) return false;
+
+            using (var stream=new MemoryStream(bytes,0,bytes.Length-DigestBytes,false))
+            using (var reader=new BinaryReader(stream))
+            {
+                if (reader.ReadInt32()!=ResidualMagic) return false;
+                int length=reader.ReadInt32();
+                if (length<4 || length>stream.Length-stream.Position-DigestBytes-8) return false;
+                byte[] interval=reader.ReadBytes(length);
+                int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(interval);
+                if ((magic!=CompactPartialMagic && magic!=OxygenPartialMagic && magic!=ReleasePartialMagic) ||
+                    !reader.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(engine.Oxygen.Read))) return false;
+                var live=new float[engine.Size];
+                var scratch=new float[engine.Size];
+                for (int plane=0;plane<2;plane++)
+                {
+                    if (stream.Length-stream.Position<4) return false;
+                    int count=reader.ReadInt32(), previous=-1;
+                    if ((uint)count>engine.Size || count*8L>stream.Length-stream.Position) return false;
+                    for (int k=0;k<count;k++)
+                    {
+                        int i=reader.ReadInt32();
+                        float value=reader.ReadSingle();
+                        if (i<=previous || i>=engine.Size || (plane==1 && !OxygenBorder(i)) ||
+                            Bits(value)==0 || !IsFinite(value) || Math.Abs(value)>.5f) return false;
+                        (plane==0 ? live : scratch)[i]=value;
+                        previous=i;
+                    }
+                }
+                if (stream.Position!=stream.Length || !RestorePartialWindow(interval,tick,true,includeBoundary)) return false;
+                engine.InstallPausedOxygen(live,scratch);
+                return true;
+            }
+        }
+
+        // Both locks stay held while the paused map's accepted inputs are copied.
+        // The map's committed fields, graph and other producers belong to its outer save owner.
+        byte[] CapturePartialWindow(int tick, bool compact = false, bool allowAmbient = false, bool withResiduals = false, bool includeBoundary = false)
+        {
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                if (PartialRefusal(tick, allowAmbient, includeBoundary) != null || (withResiduals && (!allowAmbient || !compact))) return null;
+                return EncodePartialWindow(tick, partialAnchor, compact, allowAmbient, withResiduals);
+            }
+        }
+
+        // The caller holds both producer locks and verified ownership and time.
+        private byte[] EncodePartialWindow(int tick, int anchor, bool compact, bool allowAmbient, bool withResiduals)
+        {
+            int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
+            bool release=releases>0 || pendingPointVolumes.Count>0;
+            bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, PartialEncoding))
+            {
+                int changedCells = 0;
+                byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
+                // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
+                if ((oxygen || withResiduals) && mask == null) return null;
+                foreach (int value in new[] { release ? ReleasePartialMagic : oxygen ? OxygenPartialMagic :
+                    mask == null ? PartialMagic : CompactPartialMagic,
+                    partialMapId, engine.Width, engine.Height,
+                    tick, anchor, continuousSources.Count }) writer.Write(value);
+                if (mask != null)
+                {
+                    // Compact cell data stores the mask, then ordered (cell, heat, moisture[, oxygen]) records.
+                    writer.Write(mask);
+                    writer.Write(changedCells);
+                }
+                for (int i = 0; i < engine.Size; i++)
+                {
+                    int t = Bits(incomingTemperatureDeltas[i]), m = Bits(incomingMoistureDeltas[i]);
+                    int o = oxygen ? Bits(incomingOxygenDeltas?[i] ?? 0f) : 0;
+                    if (mask != null && (t | m | o) == 0) continue;
+                    writer.Write(mask == null ? Bits(engine.ObstacleMask[i]) : i);
+                    writer.Write(t);
+                    writer.Write(m);
+                    if (oxygen) writer.Write(o);
+                }
+                if (release)
+                {
+                    if (stream.Position-7*sizeof(int)+8L+16L*releases+8L*pendingPointVolumes.Count >=
+                        engine.Size*(long)PartialCellBytes) return null;
+                    writer.Write(releases);
+                    for (int i=0;i<engine.Size;i++)
+                    {
+                        if (!ReleaseCell(i)) continue;
+                        writer.Write(i);
+                        writer.Write(incomingMistDeltas?[i] ?? 0f);
+                        writer.Write(incomingMixWeight?[i] ?? 0f);
+                        writer.Write(incomingMixHeat?[i] ?? 0f);
+                    }
+                    writer.Write(pendingPointVolumes.Count);
+                    foreach (var point in pendingPointVolumes) { writer.Write(point.Key); writer.Write(point.Value); }
+                }
+                // Preserve registry order since float additions to a shared cell are ordered.
+                foreach (var source in continuousSources.Values)
+                {
+                    foreach (int value in new[] { source.Id, source.Owner.thingIDNumber, source.CellIndex,
+                        source.OwnerOffsetX, source.OwnerOffsetZ, Bits(source.RatesPerTick.TemperaturePerTick),
+                        Bits(source.RatesPerTick.MoisturePerTick), source.LastAppliedTick,
+                        source.PatchLastAppliedTick, source.LastApplicationDeltaTicks }) writer.Write(value);
+                    byte[] key = PartialEncoding.GetBytes(source.SourceKey);
+                    writer.Write((ushort)key.Length);
+                    writer.Write(key);
+                }
+                var interval=SealPayload(stream.ToArray());
+                return withResiduals ? WrapOxygen(interval) : interval;
+            }
+        }
+
+        bool ReadPartialCells(BinaryReader reader, bool compact, float[] temperature, float[] moisture, float[] oxygen)
+        {
+            int count = engine.Size;
+            if (compact)
+            {
+                for (int i = 0; i < PartialMaskByteCount; i++)
+                    if (reader.ReadByte() != PartialMaskBits(i * 8)) return false;
+                count = reader.ReadInt32();
+                if ((uint)count > (uint)engine.Size ||
+                    PartialMaskByteCount + sizeof(int) + count * (long)(oxygen == null ? PartialCellBytes : OxygenCellBytes) >= engine.Size * (long)PartialCellBytes)
+                    return false;
+            }
+
+            int previous = -1;
+            for (int i = 0; i < count; i++)
+            {
+                int maskOrCell = reader.ReadInt32();
+                int cell = compact ? maskOrCell : i;
+                if (compact && ((uint)cell >= (uint)engine.Size || cell <= previous)) return false;
+                if (!compact && maskOrCell != Bits(engine.ObstacleMask[cell])) return false;
+                int tBits = reader.ReadInt32(), mBits = reader.ReadInt32();
+                int oBits = oxygen == null ? 0 : reader.ReadInt32();
+                if (compact && (tBits | mBits | oBits) == 0) return false;
+                float o = BitConverter.Int32BitsToSingle(oBits);
+                float t = BitConverter.Int32BitsToSingle(tBits), m = BitConverter.Int32BitsToSingle(mBits);
+                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) ||
+                    ((t != 0f || m != 0f || o != 0f) && engine.ObstacleMask[cell] <= 0f))
+                    return false;
+                temperature[cell] = t;
+                moisture[cell] = m;
+                if (oxygen != null) oxygen[cell] = o;
+                previous = cell;
+            }
+            return true;
+        }
+
+        bool RestorePartialWindow(byte[] payload, int tick, bool allowAmbient = false, bool includeBoundary = false)
+        {
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true) != null || payload == null || payload.Length < DigestBytes) return false;
+                if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
+                    return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
+                if (payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
+                        continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
+                    (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||
+                    incomingTemperatureDeltas?.Any(v => Bits(v) != 0) == true || incomingMoistureDeltas?.Any(v => Bits(v) != 0) == true)
+                    return false;
+
+                byte[] snapshot = (byte[])payload.Clone();
+                int bodySize = snapshot.Length - DigestBytes;
+                if (!SHA256.HashData(snapshot.AsSpan(0, bodySize)).AsSpan().SequenceEqual(snapshot.AsSpan(bodySize)))
+                    return false;
+                var temperature = new float[engine.Size];
+                var moisture = new float[engine.Size];
+                float[] oxygen = null;
+                ReleaseInputs releases = null;
+                var cursors = new List<(ContinuousSource Source, int Tick, int Delta)>();
+                try
+                {
+                    using (var stream = new MemoryStream(snapshot, 0, bodySize, false))
+                    using (var reader = new BinaryReader(stream, PartialEncoding))
+                    {
+                        int magic = reader.ReadInt32();
+                        if (allowAmbient && (magic == OxygenPartialMagic || magic == ReleasePartialMagic))
+                            oxygen = new float[engine.Size];
+                        if ((magic != PartialMagic && magic != CompactPartialMagic && oxygen == null) ||
+                            reader.ReadInt32() != partialMapId ||
+                            reader.ReadInt32() != engine.Width || reader.ReadInt32() != engine.Height ||
+                            reader.ReadInt32() != tick || reader.ReadInt32() != partialAnchor ||
+                            reader.ReadInt32() != continuousSources.Count) return false;
+                        if (!ReadPartialCells(reader, magic != PartialMagic, temperature, moisture, oxygen) ||
+                            (magic == OxygenPartialMagic && !oxygen.Any(v => Bits(v) != 0))) return false;
+                        if (magic == ReleasePartialMagic)
+                        {
+                            releases=ReadReleases(reader);
+                            if (releases==null || stream.Position-7*sizeof(int)>=engine.Size*(long)PartialCellBytes)
+                                return false;
+                        }
+                        foreach (var source in continuousSources.Values)
+                        {
+                            if (reader.ReadInt32() != source.Id || reader.ReadInt32() != source.Owner.thingIDNumber ||
+                                reader.ReadInt32() != source.CellIndex || reader.ReadInt32() != source.OwnerOffsetX ||
+                                reader.ReadInt32() != source.OwnerOffsetZ ||
+                                reader.ReadInt32() != Bits(source.RatesPerTick.TemperaturePerTick) ||
+                                reader.ReadInt32() != Bits(source.RatesPerTick.MoisturePerTick)) return false;
+                            int last = reader.ReadInt32(), patch = reader.ReadInt32(), delta = reader.ReadInt32();
+                            if (last < partialAnchor || last > tick || patch != last || delta < 0 || delta > PartialInterval ||
+                                (last > partialAnchor && delta > last - partialAnchor) ||
+                                (source.LastAppliedTick != partialAnchor && source.LastAppliedTick != last) ||
+                                !ReadSourceKey(reader, source.SourceKey)) return false;
+                            cursors.Add((source, last, delta));
+                        }
+                        if (stream.Position != bodySize) return false;
+                    }
+                }
+                catch (Exception error) when (error is IOException || error is FormatException || error is DecoderFallbackException)
+                {
+                    return false;
+                }
+
+                if (releases!=null)
+                {
+                    pendingPointVolumes.EnsureCapacity(releases.Points.Count);
+                    foreach (var point in releases.Points) pendingPointVolumes.Add(point.Key,point.Value);
+                    incomingMistDeltas=releases.Mist;
+                    incomingMixWeight=releases.Weight;
+                    incomingMixHeat=releases.Heat;
+                }
+                incomingTemperatureDeltas = temperature;
+                incomingMoistureDeltas = moisture;
+                if (oxygen != null) incomingOxygenDeltas = oxygen;
+                foreach (var cursor in cursors)
+                {
+                    cursor.Source.LastAppliedTick = cursor.Source.PatchLastAppliedTick = cursor.Tick;
+                    cursor.Source.LastApplicationDeltaTicks = cursor.Delta;
+                }
+                partialRestored = true;
+                return true;
+            }
+        }
+    }
+}
+#endif

@@ -45,7 +45,7 @@ def check_skip_ports(frame, post, header_ports):
 def check_units(record, header):
     need(record["paPerUnit"]==header["pa"] and record["fPerQ"]==header["fq"], "binary/Record unit scales")
 
-def replay(data, record, evidence, launch, run_id):
+def replay(data, record, evidence, launch, run_id, *, capture=None, choke_inputs=None):
     from inspect_b03b_observation import Reader, read_header, read_state, state_equal, mismatch, residual, f32
     from inspect_b03b_candidate import read_event, verify_update_json, guard_field, scaled_residual, row, check_port_frame, check_coarse, affine, same
     from inspect_b03b_live import check_normalized_initial
@@ -84,10 +84,19 @@ def replay(data, record, evidence, launch, run_id):
                 else:
                     # Use the existing exact-rational passive correction checker.
                     post,last_values=check_coarse(h,s,dict(rows=cr,shift=frame['coarseShift'],ports=frame['coarsePorts'],flow=frame['coarseFlow'],energyUpper=frame['coarseEnergyUpper']),groups,post)
+        if choke_inputs is not None:
+            position = r.f.tell()
+            r.take(6 + 4*n)  # event kind, index, terminal flag and pressure
+            choke_inputs.append((h, s, r.vec('f',n), r.vec('f',n), r.vec('f',n)))
+            r.f.seek(position)
         q,t,m=read_event(r,h,s,end,end==24); f=affine(h,q); guard_field(h,q,f)
         need([q[c] for c in ports]==post,'boundary port continuity')
         need(all(q[c]==pair[1] for c,pair in last_values.items()),'coarse pressure store')
         same(w['finalResidual'],scaled_residual(h,s,q,f),'final residual')
+        if capture is not None:
+            capture.append(dict(first=done+1, last=end, epoch=epoch, pressureIn=p,
+                                pressureOut=q, flowIn=flow, flowOut=f,
+                                x=s['X'], z=s['Z'], beta=s['beta'], rhs=s['rhs']))
         if end!=24:
             verify_update_json(updates[i],s,t,m)
             a=record['epochAudit'][i]
@@ -108,17 +117,19 @@ def replay(data, record, evidence, launch, run_id):
             rr=residual(h,s,final,exact); probe=m
         done=end
     need(any(m&1 for m in changes),'actual atmospheric change absent')
+    if capture is not None:
+        need(all(list(h[k])==record[k] for k in ('mask','alpha','pn')), 'fixed binary/Record fields')
     return dict(changes=changes,epoch=epoch,corrections=corrections,coarseSkips=skips,unscaledResidual=rr,terminalProbe=probe,comparisonPass=rr['rmsPa']<=.30 and rr['maxPa']<=5.5 and probe['reportedChange']<=.02 and not skips)
 
 
-def inspect(root):
+def inspect(root, *, capture=None, choke_inputs=None):
     result=root/'result'; launch=read(root/'launcher.json'); run=read(result/'run.json')
     record=read(result/'b06-record-0001.json'); windows=read(result/'b06-windows-0001.json'); stop=read(result/'b06-stop-0001.json'); quarantine=read(result/'b03b-live-quarantine.json')
     identity(root,launch,run,record,windows,stop,quarantine)
     need(not list(result.glob('b06-queued-*')) and not list(result.glob('b06-rejection-*')) and not (result/'b03b-live-rejection.txt').exists(),'unexpected transport or rejection')
     need(len(list(result.glob('b06-record-*')))==1,'one Record only')
     row_review=audit_projection(record)
-    binary=replay(read_witness(result/'b06-choke-0001.bin'),record,windows,launch,root.name)
+    binary=replay(read_witness(result/'b06-choke-0001.bin'),record,windows,launch,root.name,capture=capture,choke_inputs=choke_inputs)
     return dict(disposition='B06_PROJECTION_REPLAYED_PENDING_REVIEW',rowWitness=row_review,binary=binary,completedCycles=0,transportAuthorized=False)
 
 
