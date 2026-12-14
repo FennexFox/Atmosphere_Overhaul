@@ -8,6 +8,28 @@ internal static class InteriorChecks
 {
     internal static int Run()
     {
+#if AO_B10_BOUNDED && AO_B10_STRUCTURE
+        Console.WriteLine($"Bounded exterior, hardware {System.Numerics.Vector.IsHardwareAccelerated}, float lanes {System.Numerics.Vector<float>.Count}");
+#else
+        Console.WriteLine("Scalar exterior build");
+#endif
+        foreach(int w in new[]{7,8,9,10,11,16,17,18,19,31,32,33,249,250,251})
+        foreach(int density in new[]{0,1,50,95,100})
+        {
+            var a=Fixture(width:w,height:31);
+            var random=new Random(708+w+density);
+            for(int c=0;c<a.Mask.Length;c++)
+            {
+                a.Pressure[c]=c%7==0 ? -0f : random.NextSingle()*16-8;
+                a.Mask[c]=random.Next(100)<density ? .25f : 0f;
+                a.Beta[c]=c%13==0 ? 0f : .5f;
+                a.Omega[c]=1+random.NextSingle()*.5f;
+                a.Rhs[c]=random.NextSingle()-.5f;
+                a.Pn[c]=random.NextSingle()*10-5;
+                if(a.Mask[c]==0f) a.Alpha[c]=0f;
+            }
+            GuardedPortBlock.CheckExteriorColors(a);
+        }
         Check(Fixture(), "connected beta-zero", checkFactor: true);
         Check(Fixture(disconnected: true, mixedBeta: true), "disconnected mixed beta");
         Check(Fixture(portOnly: true), "port-only correction");

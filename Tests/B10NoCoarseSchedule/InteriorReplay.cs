@@ -9,6 +9,23 @@ namespace AtmosphereOverhaul.Simulation;
 
 internal static partial class GuardedPortBlock
 {
+    internal static void CheckExteriorColors(Input a)
+    {
+        var scalar=(float[])a.Pressure.Clone();
+        var actual=(float[])scalar.Clone();
+        var slots=new int[scalar.Length];
+        for(int i=0;i<slots.Length;i++) slots[i]=a.Beta[i]==0 ? 0 : -1;
+        foreach(int port in a.Ports) slots[port]=1;
+        for(int step=0;step<48;step++)
+        {
+            Smooth(a,scalar,scalar,slots,step&1);
+            SmoothExterior(a,actual,slots,step&1);
+            var expectedBits=System.Runtime.InteropServices.MemoryMarshal.Cast<float,int>(scalar.AsSpan());
+            var actualBits=System.Runtime.InteropServices.MemoryMarshal.Cast<float,int>(actual.AsSpan());
+            Need(expectedBits.SequenceEqual(actualBits),"exterior red-black store changed");
+        }
+    }
+
     internal static void ExteriorPairs(Input a, int pairs, ref double peakPa, ref double peakQ)
     {
         if (pairs == 0) return;

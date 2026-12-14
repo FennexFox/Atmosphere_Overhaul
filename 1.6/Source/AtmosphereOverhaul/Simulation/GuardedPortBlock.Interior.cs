@@ -2,6 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+#if AO_B10_BOUNDED && AO_B10_STRUCTURE
+using System.Numerics;
+#endif
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -304,6 +307,67 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+#if AO_B10_BOUNDED && AO_B10_STRUCTURE
+        private static readonly Vector<int> Alternating = AlternatingLanes();
+        private static Vector<int> AlternatingLanes()
+        {
+            var lanes=new int[Vector<int>.Count];
+            for(int i=0;i<lanes.Length;i+=2) lanes[i]=-1;
+            return new Vector<int>(lanes);
+        }
+#endif
+
+        // Both colors are in-place. Start each chunk on this color, preserving
+        // the opposite lanes and excluded rows exactly, including signed zero.
+        private static void SmoothExterior(Input a,float[] p,int[] slot,int color)
+        {
+#if AO_B10_BOUNDED && AO_B10_STRUCTURE
+            if(!Vector.IsHardwareAccelerated)
+            {
+                Smooth(a,p,p,slot,color);
+                return;
+            }
+            int w=a.Width;
+            for(int z=1;z<a.Height-1;z++)
+            {
+                int c=z*w+1+((1+z+color)&1),end=z*w+w-1;
+                for(;c<=end-Vector<float>.Count;c+=Vector<float>.Count)
+                {
+                    var selected=Alternating & Vector.LessThan(new Vector<int>(slot,c),Vector<int>.Zero);
+                    var active=selected & Vector.GreaterThan(new Vector<float>(a.Mask,c),Vector<float>.Zero);
+                    var old=new Vector<float>(p,c);
+                    var next=Vector<float>.Zero;
+                    if(!Vector.EqualsAll(active,Vector<int>.Zero))
+                    {
+                        var left=new Vector<float>(a.X,c-1);
+                        var right=new Vector<float>(a.X,c);
+                        var up=new Vector<float>(a.Z,c-w);
+                        var down=new Vector<float>(a.Z,c);
+                        var alpha=new Vector<float>(a.Alpha,c);
+                        var d=left+right+up+down+alpha+new Vector<float>(a.Beta,c);
+                        var rhs=new Vector<float>(a.Rhs,c)+alpha*new Vector<float>(a.Pn,c)
+                            +new Vector<float>(p,c-1)*left+new Vector<float>(p,c+1)*right
+                            +new Vector<float>(p,c-w)*up+new Vector<float>(p,c+w)*down;
+                        // Only active exterior rows have a guaranteed positive diagonal.
+                        var gs=rhs/Vector.ConditionalSelect(active,d,Vector<float>.One);
+                        next=Vector.ConditionalSelect(active,old+new Vector<float>(a.Omega,c)*(gs-old),Vector<float>.Zero);
+                    }
+                    Vector.ConditionalSelect(selected,next,old).CopyTo(p,c);
+                }
+                for(;c<end;c+=2)
+                {
+                    if(slot[c]>=0)continue;
+                    if(a.Mask[c]<=0f){p[c]=0;continue;}
+                    float gs=(a.Rhs[c]+a.Alpha[c]*a.Pn[c]+p[c-1]*a.X[c-1]+p[c+1]*a.X[c]
+                        +p[c-w]*a.Z[c-w]+p[c+w]*a.Z[c])/Diag(a,c);
+                    p[c]+=a.Omega[c]*(gs-p[c]);
+                }
+            }
+#else
+            Smooth(a,p,p,slot,color);
+#endif
+        }
+
         private static Result InteriorSweeps(Input a, InteriorSystem system, int sweeps, bool diagnostics, int seed = 0, double[] sharedResidual = null, bool capture = false, Action<int,long> timing = null,
             float[] scratch = null)
         {
@@ -323,11 +387,11 @@ namespace AtmosphereOverhaul.Simulation
                 // Each exterior row changes once. Ports remain fixed over both colors.
                 if (sweep > 0)
                 {
-                    Smooth(a,p,p,system.Exclude,0);
+                    SmoothExterior(a,p,system.Exclude,0);
                     stamp = TimingMark(timing,stamp,2);
                     Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                     stamp = TimingMark(timing,stamp,3);
-                    Smooth(a,p,p,system.Exclude,1);
+                    SmoothExterior(a,p,system.Exclude,1);
                     stamp = TimingMark(timing,stamp,2);
                     Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                     stamp = TimingMark(timing,stamp,3);

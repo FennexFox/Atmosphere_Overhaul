@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0215 preparation clock**
+**2026-12-14 · Phase B open · B10-0216 packed exterior**
 
 ## Current decision
 
-**Can exterior sweeps cost less without changing a stored bit?**
+**Can a stopped independent branch preserve a partial source interval?**
+[315](phase-b-dynamic-topology/315-b10-packed-exterior.md) retains a
+small warm solver saving. No timing policy or admission change.
 [314](phase-b-dynamic-topology/314-b10-preparation-clock.md) rejects
 inconsistent scaling, tick or interval before bounded source consumption.
 [313](phase-b-dynamic-topology/313-b10-ordered-inputs.md) preserved
@@ -50,11 +52,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Screen a packed red-black exterior row against the scalar path on
-   identical dense and sparse inputs. Keep the exact arithmetic order,
-   masked cells, ports, guards and diagnostics. Warm both paths and time
-   outside test assertions. Stop on any bit difference or lack of a
-   credible update saving. No new game budget or time policy.
+3. Check the independent v5 stopped branch after settled gas receipt.
+   Establish whether its survivors, debt and additive sources can use
+   the existing compact paused window before the next due tick. Prove
+   the input cut and delivery joins offline before any game run. Refuse
+   an elapsed full interval or missing owner. Do not move the clock,
+   discard debt or claim the historical 906–912 gap has been solved.
 
 ## Gate snapshot
 
