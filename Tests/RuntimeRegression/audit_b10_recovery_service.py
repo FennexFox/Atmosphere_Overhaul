@@ -1,0 +1,188 @@
+"""Audit a complete B v4 StagedFan Normal input-queue recovery run."""
+
+import argparse
+from bisect import bisect_right
+import json
+from pathlib import Path
+
+from audit_b10_bounded_delivery import read_rows
+from audit_b10_frame_clock import DUE_HEADER, INTERVAL, Due, csv_rows, nearest_ranks, parse_cycles, unsigned_fields
+from audit_b10_jet_mixing import f32
+from audit_b10_normal_recovery import full_ticks
+import audit_b10_powered_service as powered
+from inspect_b10_cycle_fault import need, obj, rows
+from inspect_b10_fanlong import CYCLES, fan_command
+
+
+CHANNELS = ("oxygen", "mist", "mix", "heat", "water")
+HEADER = "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes"
+HEADER += "," + ",".join((*CHANNELS, "fanAtCut"))
+INTEGERS = " ".join(field for field in HEADER.split(",") if field not in ("fan", "fanAtCut"))
+END_HEADER = "tick,observed,committed,queued,active,completed"
+QUEUE_LIMIT = 24
+MAP_CELLS = 250 * 250
+STARTUP_STEPS = 6
+
+
+def due_clock(stream, cycles):
+    attempts = [Due(*unsigned_fields(row, len(DUE_HEADER), "recovery due"))
+                for row in csv_rows(stream, DUE_HEADER)]
+    ticks = [row.tick for row in attempts]
+    stamps = [row.timestamp for row in attempts]
+    need(ticks == list(range(2 * INTERVAL, cycles[-1].sync_tick + 1, INTERVAL)) and
+         all(row.local in (0, 1, 2) and row.gas in (0, 1, 2) and row.patch == row.veto == 0
+             for row in attempts), "recovery nominal due coverage or worker state")
+    bounds = [cycles[0].launch, *stamps, cycles[-1].sync]
+    need(bounds == sorted(bounds), "recovery due timestamp order")
+    # Nominal due is witnessed by a tick prefix, before any launch or sync at that tick.
+    for cycle in cycles:
+        for tick, stamp in ((cycle.launch_tick, cycle.launch), (cycle.sync_tick, cycle.sync)):
+            index = bisect_right(ticks, tick)
+            need(bounds[index] <= stamp <= bounds[index + 1],
+                 f"recovery due timestamp at step {cycle.ordinal}, tick {tick}")
+    return len(attempts)
+
+
+def verify_end(markers, last):
+    expected = dict(tick=last["sync"], observed=last["observed"], committed=last["end"],
+                    queued=last["waiting"], active=0, completed=1)
+    need(markers == [expected], "recovery final settled receipt")
+    return expected
+
+
+def settlements(recovery, service, cycles, fans):
+    need(bool(service) and len(recovery) == len(service) == len(cycles) == len(fans),
+         "recovery settlement coverage")
+    points = []
+    previous_observed = previous_launch = previous_sync = 0
+    for step, (cut, work, clock, fan) in enumerate(zip(recovery, service, cycles, fans, strict=True), 1):
+        end, launch, sync, observed = (cut[key] for key in ("end", "launch", "sync", "observed"))
+        due_launch, due_sync = full_ticks(launch), full_ticks(sync)
+        need((step, launch, sync, launch - previous_launch, INTERVAL, 0) ==
+             (clock.ordinal, clock.launch_tick, clock.sync_tick, clock.source_ticks, clock.represented_ticks,
+              clock.pending) and (step, launch, sync, clock.source_ticks, clock.represented_ticks) ==
+             tuple(work[key] for key in ("step", "launch", "sync", "elapsed", "represented")),
+             f"recovery service clock join at step {step}")
+        need(end == step * INTERVAL <= launch <= sync and
+             (end == launch or work["pending"] == 1) and
+             work["start"] <= clock.launch <= work["workerStart"] < work["workerEnd"] <= work["finish"] <= clock.sync,
+             f"recovery dispatched a future cut or inconsistent work at step {step}")
+        need(launch == max(previous_sync, end), f"recovery skipped its first free launch at step {step}")
+        # Settlement can run before capture of a full interval due on this same tick.
+        need(observed % INTERVAL == 0 and
+             max(end, previous_observed, due_launch, full_ticks(sync - 1)) <= observed <= due_sync,
+             f"recovery missing, rewound or future observation at step {step}")
+        waiting = cut["waiting"]
+        need(waiting == (observed - end) // INTERVAL and 0 <= waiting < QUEUE_LIMIT,
+             f"recovery queue depth at step {step}")
+        cells, rates, points_count = (cut[key] for key in ("cells", "rates", "points"))
+        need(0 <= cells <= MAP_CELLS and 0 <= rates <= 1024 and 0 <= points_count <= MAP_CELLS and
+             all(0 <= cut[channel] <= cells for channel in CHANNELS),
+             f"recovery captured input counts at step {step}")
+        frequency, cost, size = (cut[key] for key in ("frequency", "captureCost", "captureBytes"))
+        need(frequency == work["frequency"] > 0 and cost >= 0 and size >= 0,
+             f"recovery capture cost at step {step}")
+        command = fan_command(step)
+        need((int(fan["cycle"]), int(fan["gameTick"]), int(fan["commandPercent"])) == (step, sync, command) and
+             0 <= cut["fan"] <= 1 and 0 <= cut["fanAtCut"] <= 1 and
+             f32(cut["fan"]) == f32(float(fan["sampledSpeed"])) == f32(command / 100),
+             f"recovery applied ordinal fan command at step {step}")
+        points.append(dict(step=step, inputEndTick=end, launchTick=launch, syncTick=sync,
+                           launchElapsedTicks=work["elapsed"], representedTicks=work["represented"],
+                           observedThroughTick=observed, queuedAfterSync=waiting, queueBeforeSettlement=waiting + 1,
+                           wholeDueThroughLaunchTicks=due_launch, outstandingThroughLaunchTicks=due_launch - end,
+                           wholeDueThroughSyncTicks=due_sync, outstandingAtSyncTicks=due_sync - end,
+                           unsealedDueAtSyncTicks=due_sync - observed, partialAtSyncTicks=sync % INTERVAL,
+                           fanCommandPercent=command, fanAtLaunch=cut["fan"], fanAtCut=cut["fanAtCut"],
+                           fanChangedSinceCut=f32(cut["fanAtCut"]) != f32(cut["fan"]),
+                           captureMs=cost * 1000 / frequency, captureBytes=size,
+                           cells=cells, rates=rates, points=points_count, **{key: cut[key] for key in CHANNELS}))
+        previous_observed, previous_launch, previous_sync = observed, launch, sync
+    return points
+
+
+def summarize(points, prior=None):
+    first, last = points[0], points[-1]
+    clearances = {"queue": [], "wholeDue": []}
+    prior_queue = prior["queuedAfterSync"] if prior else 0
+    prior_due = prior["outstandingAtSyncTicks"] if prior else 0
+    cadence_start = None
+    for point in points:
+        queued, due = point["queuedAfterSync"], point["outstandingAtSyncTicks"]
+        boundary = dict(step=point["step"], syncTick=point["syncTick"])
+        if prior_queue and not queued:
+            clearances["queue"].append(boundary)
+        if prior_due and not due:
+            clearances["wholeDue"].append(boundary)
+        if (point["launchElapsedTicks"] == INTERVAL and point["launchTick"] == point["inputEndTick"] and
+                point["syncTick"] - point["launchTick"] <= INTERVAL):
+            cadence_start = cadence_start or point
+        else:
+            cadence_start = None
+        prior_queue, prior_due = queued, due
+    return dict(steps=len(points), firstStep=first["step"], finalStep=last["step"],
+                firstLaunchTick=first["launchTick"], finalSyncTick=last["syncTick"],
+                incomingLaunchElapsedTicks=first["launchElapsedTicks"],
+                incomingQueuedAfterSync=prior["queuedAfterSync"] if prior else 0,
+                incomingOutstandingAtSyncTicks=prior["outstandingAtSyncTicks"] if prior else 0,
+                actualLaunchElapsedTicks=sum(p["launchElapsedTicks"] for p in points),
+                representedTicks=sum(p["representedTicks"] for p in points),
+                lateLaunches=sum(p["launchTick"] > p["inputEndTick"] for p in points),
+                peakInputLatenessTicks=max(p["launchTick"] - p["inputEndTick"] for p in points),
+                peakQueueDepth=max(p["queueBeforeSettlement"] for p in points),
+                peakQueuedAfterSync=max(p["queuedAfterSync"] for p in points),
+                peakOutstandingBeforeSettlementTicks=max(p["outstandingAtSyncTicks"] + INTERVAL for p in points),
+                peakOutstandingAtSyncTicks=max(p["outstandingAtSyncTicks"] for p in points),
+                finalQueued=last["queuedAfterSync"], finalOutstandingAtSyncTicks=last["outstandingAtSyncTicks"],
+                finalUnsealedDueAtSyncTicks=last["unsealedDueAtSyncTicks"], finalPartialTicks=last["partialAtSyncTicks"],
+                clearances=clearances,
+                normalCadenceTail=dict(firstStep=cadence_start["step"], firstLaunchTick=cadence_start["launchTick"],
+                                       steps=last["step"] - cadence_start["step"] + 1) if cadence_start else None,
+                captureMs=dict(nearest_ranks(p["captureMs"] for p in points), total=sum(p["captureMs"] for p in points)),
+                captureBytes=dict(nearest_ranks(p["captureBytes"] for p in points),
+                                  total=sum(p["captureBytes"] for p in points)),
+                fanAtCutDifferences=[dict(step=p["step"], inputEndTick=p["inputEndTick"], launchTick=p["launchTick"],
+                                          applied=p["fanAtLaunch"], atCut=p["fanAtCut"])
+                                     for p in points if p["fanChangedSinceCut"]],
+                capturedInputCounts={key: dict(cutsWithNonzero=sum(p[key] > 0 for p in points),
+                                               total=sum(p[key] for p in points), peak=max(p[key] for p in points))
+                                     for key in ("cells", "rates", "points", *CHANNELS)})
+
+
+def audit(root):
+    result = root / "result"
+    baseline = powered.audit(root)
+    need(baseline["mapOwner"] == "StagedFan" and baseline["fixture"] == "B" and
+         not (result / "b10-vent-service.csv").exists(), "recovery requires the B v4 StagedFan ordinal-command arm")
+    play = powered.play_observations(root)
+    service = read_rows(result / "b10-powered-service.csv", powered.HEADER, powered.INTEGERS)
+    cuts = read_rows(result / "b10-recovery.csv", HEADER, INTEGERS)
+    fans = rows(result / "fan.csv")
+    end_tick = obj(result / "run.json")["endTick"]
+    with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
+        cycles = parse_cycles(stream, end_tick=end_tick, bounded=True, expected_count=CYCLES,
+                              pending_launches={row["launch"] for row in service if row["pending"]})
+    with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
+        due_attempts = due_clock(stream, cycles)
+    timeline = settlements(cuts, service, cycles, fans[1:])
+    final = verify_end(read_rows(result / "b10-recovery-end.csv", END_HEADER, END_HEADER.replace(",", " ")),
+                       cuts[-1])
+    return dict(schema="ao.b10.recovery-service.audit.v1", service=baseline, play=play, dueAttempts=due_attempts,
+                terminalReceipt=final, all=summarize(timeline),
+                sevenOnward=summarize(timeline[STARTUP_STEPS:], timeline[STARTUP_STEPS - 1]), timeline=timeline,
+                semantics=("Actual launch elapsed and six represented ticks measure service. Whole due ticks include a "
+                           "full boundary incurred at synchronization, even if capture on that tick has yet to run. "
+                           "Fan commands apply by solver ordinal. Fan at cut is an earlier observation. Captured channel "
+                           "counts record nonzero incidences and do not establish input equivalence or amounts. "
+                           "Capture cost accounts for the settled cuts only. Costs of cuts still queued were not exported."))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--summary", action="store_true", help="omit the per-settlement timeline")
+    args = parser.parse_args()
+    report = audit(args.root)
+    if args.summary:
+        del report["timeline"]
+    print(json.dumps(report, indent=2, allow_nan=False))

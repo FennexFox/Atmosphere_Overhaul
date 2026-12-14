@@ -22,6 +22,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             internal float Temperature, Humidity, Pressure, Sun, Fan, FanAtCut;
             internal Vector2 Wind;
+            internal float? Skin;
+            internal float[] Canopy;
             internal LocalAtmosphereEngine.WallLeakPairs Wall;
             internal long Cost, Bytes;
         }
@@ -32,7 +34,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
             internal readonly Queue<IntervalOffers> Inputs = new Queue<IntervalOffers>(Limit);
             internal readonly Queue<RecoverySample> Environment = new Queue<RecoverySample>(Limit);
-            internal int Committed, Observed, Launch;
+            internal int Committed, Observed, Launch, SkinSamples, CanopySamples;
+            internal int LastCanopy = int.MinValue;
             internal bool Active;
             internal readonly System.Text.StringBuilder Rows = new System.Text.StringBuilder(
                 "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes,oxygen,mist,mix,heat,water,fanAtCut\n");
@@ -56,9 +59,15 @@ namespace AtmosphereOverhaul.RimWorld
                 AtmosphereOverhaulSettings.SimulationIntervalTicks != PartialInterval ||
                 beamSources.Count != 0 || shaftSources.Count != 0 || vortexSources.Count != 0 ||
                 installedJets.Count != 0 || airMovers.Count != 0 || pendingAirMovers.Count != 0 ||
-                completedAirMoverTransfers.Count != 0 || settings.GroundSkinExcessValid != 0 ||
+                completedAirMoverTransfers.Count != 0 ||
                 Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f))
-                throw new InvalidOperationException("Unstable Normal recovery input domain.");
+                throw new InvalidOperationException(
+                    $"Unstable recovery domain {boundedMapKind}, ordinary={OrdinaryScheduler}, listeners={AtmosphereInterface.RecoveryListeners}, " +
+                    $"explosion={explosionSimulationRequested}, masks={masksDirty}, receivers={BoundedReceiversIntact()}, " +
+                    $"fixed={FixedBoundedInterval()}, patch={patchSimulationTask != null}, interval={AtmosphereOverhaulSettings.SimulationIntervalTicks}, " +
+                    $"beam/shaft/vortex={beamSources.Count}/{shaftSources.Count}/{vortexSources.Count}, " +
+                    $"jet/movers/pending/transfers={installedJets.Count}/{airMovers.Count}/{pendingAirMovers.Count}/{completedAirMoverTransfers.Count}, " +
+                    $"open={string.Join(",", ductGrilleComps.Select(g => g.EffectiveOpening))}");
         }
 
         // Main thread, before the next producer tick. No engine lock, no use
@@ -73,10 +82,15 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Missed or full Normal recovery boundary at " + tick);
             var sample = new RecoverySample {
                 Temperature = GetOutdoorTemperatureSafe(), Humidity = GetAmbientRelativeHumidity(),
-                Pressure = ComputeAmbientSurfacePressure(), Sun = ComputeCurrentSunPower(),
+                Pressure = ComputeAmbientSurfacePressure(), Sun = ComputeCurrentSunPower(), Skin = SampleGroundSkinExcess(),
                 Wind = GetAmbientWind(), FanAtCut = ductFanComps[0].EffectiveSpeed, Wall = engine.WallLeak
             };
-            if (!IsFinite(sample.Temperature) || !IsFinite(sample.Humidity) || !IsFinite(sample.Pressure) ||
+            if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
+            {
+                sample.Canopy = new float[engine.Size];
+                FillCanopy(sample.Canopy);
+            }
+            if ((sample.Skin.HasValue && !IsFinite(sample.Skin.Value)) || !IsFinite(sample.Temperature) || !IsFinite(sample.Humidity) || !IsFinite(sample.Pressure) ||
                 !IsFinite(sample.Sun) || !IsFinite(sample.Wind.x) || !IsFinite(sample.Wind.y) ||
                 !IsFinite(sample.FanAtCut))
                 throw new InvalidOperationException("Nonfinite Normal recovery sample.");
@@ -87,6 +101,7 @@ namespace AtmosphereOverhaul.RimWorld
                         AdditiveRefusal(r.Observed, tick, true));
             r.Environment.Enqueue(sample);
             r.Observed = tick;
+            if (sample.Canopy != null) r.LastCanopy = tick;
             sample.Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
             sample.Cost = Stopwatch.GetTimestamp() - start;
         }
@@ -106,6 +121,20 @@ namespace AtmosphereOverhaul.RimWorld
             LaunchSample.Fan = ductFanComps[0].EffectiveSpeed;
             r.Launch = tick;
             r.Active = true;
+        }
+
+        private void ApplyRecoveryEnvironment()
+        {
+            var sample = LaunchSample;
+            SetGroundSkinExcess(sample.Skin);
+            if (sample.Skin.HasValue) recovery.SkinSamples++;
+            if (sample.Canopy == null) return;
+            if (engine.CanopyShade?.Length != sample.Canopy.Length || engine.TranspirationRate?.Length != engine.Size)
+                throw new InvalidOperationException("Missing recovery plant receiver.");
+            sample.Canopy.CopyTo(engine.CanopyShade, 0);
+            Array.Clear(engine.TranspirationRate, 0, engine.Size);
+            lastPlantStatsRebuildTick = recovery.Inputs.Peek().End;
+            recovery.CanopySamples++;
         }
 
         private void ApplyRecovery()

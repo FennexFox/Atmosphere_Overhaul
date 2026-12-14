@@ -1626,15 +1626,22 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-                private void RefreshGroundSkinExcess()
+        private float? SampleGroundSkinExcess()
         {
-            GlobalAtmosphereSample sample;
-            if (!VacuumEnvironment.IsVacuumMap(map) && TryGetCachedGlobalSample(out sample) && sample.IsGpuAutodrive)
-            {
-                settings.GroundSkinExcessCelsius = Mathf.Clamp(sample.GroundTemperatureCelsius - sample.LowerTemperatureCelsius, -30f, 50f);
-                settings.GroundSkinExcessValid = 1f;
-            }
-            else settings.GroundSkinExcessValid = 0f;
+            if (!VacuumEnvironment.IsVacuumMap(map) && TryGetCachedGlobalSample(out var sample) && sample.IsGpuAutodrive)
+                return Mathf.Clamp(sample.GroundTemperatureCelsius - sample.LowerTemperatureCelsius, -30f, 50f);
+            return null;
+        }
+
+        private void RefreshGroundSkinExcess()
+        {
+            SetGroundSkinExcess(SampleGroundSkinExcess());
+        }
+
+        private void SetGroundSkinExcess(float? excess)
+        {
+            if (excess.HasValue) settings.GroundSkinExcessCelsius = excess.Value;
+            settings.GroundSkinExcessValid = excess.HasValue ? 1f : 0f;
         }
 
         private void InitializeAmbientFieldsIfNeeded()
@@ -1772,11 +1779,10 @@ namespace AtmosphereOverhaul.RimWorld
                 temporalPatchManager.BeginDetection(settings, coarseInterval);
                 PreparePendingFieldDeltasUnsafe();
 
-                RebuildPlantStatsUnsafe();
-
 #if AO_B10_RECOVERY
                 if (recovery != null)
                 {
+                    ApplyRecoveryEnvironment();
                     pendingGroundSunPower = LaunchSample.Sun;
                     temporalPatchManager.CommitDetection(engine, settings, coarseInterval, CurrentGameTick,
                         lastSimulationLaunchTick, pendingGroundSunPower, pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
@@ -1784,6 +1790,7 @@ namespace AtmosphereOverhaul.RimWorld
                     return;
                 }
 #endif
+                RebuildPlantStatsUnsafe();
                 pendingGroundSunPower = ComputeCurrentSunPower();
 
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
@@ -3004,7 +3011,11 @@ namespace AtmosphereOverhaul.RimWorld
 
             Array.Clear(canopy, 0, canopy.Length);
             Array.Clear(transp, 0, transp.Length);
+            FillCanopy(canopy);
+        }
 
+        private void FillCanopy(float[] canopy)
+        {
             List<Thing> plants = map.listerThings.ThingsInGroup(ThingRequestGroup.Plant);
             if (plants == null)
             {

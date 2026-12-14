@@ -1,13 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0240 Normal service**
+**2026-12-14 · Phase B open · B10-0241 Normal environment**
 
 ## Current decision
 
 **Does the isolated serial service clear all due StagedFan time?**
 [330](phase-b-dynamic-topology/330-b10-normal-service.md) bounds
-one Normal service launch. Time and receipt test only. Preserve
-ordinary command timing and distinguish actual plant sampling.
+one changed Normal service trial after the 0240 domain refusal.
+Include the ground skin and plant canopy at each applicable cut.
 [329](phase-b-dynamic-topology/329-b10-interval-offers.md) preserved
 two plant and release cuts including archived v5 oxygen and point inputs.
 No Native scheduling or persistence credit.
@@ -112,7 +112,7 @@ alone risks publishing a much larger reversal.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
 3. Check [330](phase-b-dynamic-topology/330-b10-normal-service.md)
-   and the actual launch root before spending its one trial. Inspect
+   and the actual launch root before spending 0241. Inspect
    terminal and per-step time, inputs and transport receipts. Stop
    on an unowned input, missed boundary or bad clock.
 

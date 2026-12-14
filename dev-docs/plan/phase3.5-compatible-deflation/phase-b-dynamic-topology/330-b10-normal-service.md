@@ -44,3 +44,36 @@ any failed reports before considering new work. Require all 1,400
 port joins, 350 receipt joins and due/frame coverage. Distinguish
 temporary lag from remaining whole time at final sync. Preserve
 264 FAIL and physical HOLD. No general execution or B closure credit.
+
+## 0240 closed — refuse before any worker
+
+5b9f020, b0c9a4d1-9f58-4af9-aa12-689a23f3d14a, SHA256
+84D627E91DF60195BCF0EE363E0EDC929FCD09CBA4B7C7BEE118B039A71A2F74,
+20261214_121630_149_6733b4c08b864e1da335af25dacf27e5.
+The domain check refused at tick 6. Zero observed, queued or committed
+intervals. Paused and settled, save refused, reentry blocked. Launcher
+failed its completion check. Closed only the matching isolated process
+after verifying its path, start, root and MVID. Unresolved composite
+guard, no claim of a particular failing term from this archive.
+
+## 0241 preflight and budget
+
+A valid GPU climate skin offset was previously excluded. Preserve it
+with the same ground calculation at the actual due tick. Also preserve
+the periodic plant canopy at observation rather than reading growth
+later. Keep other domain guards and diagnose them individually. Review
+caught possible double consumption of points and rates, off-slot mask
+changes, gated activation and ordinal command ambiguity. Reserve once,
+apply under exclusive ownership, refuse changes and record both speeds.
+Exclude concurrent releases, relative and multi-cell releases during
+worker ownership. No broad command equivalence or compatibility claim.
+
+RW1.7 default and isolated Release builds, 32/32 groups, admission,
+linked 323 input drains and 1,271 Python tests with two skips passed.
+The new audit checks each launch against max(previous sync, end),
+joining work, due timestamps, commands, final queue and whole due time.
+One new 0099 launch to obtain the still missing Normal evidence with
+these changed inputs. Same 0104 isolated StagedFan protocol and stops
+as 0240. Maximum 350 × 24 pairs, six refreshes each. Normal, no hold.
+Expect approximately two minutes from 324, 300 s timeout. Stop on
+any refusal and inspect its fields before further work.

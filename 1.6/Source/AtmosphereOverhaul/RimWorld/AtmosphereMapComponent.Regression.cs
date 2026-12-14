@@ -1776,6 +1776,8 @@ namespace AtmosphereOverhaul.RimWorld
                     if (recovery != null)
                     {
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery.csv"), recovery.Rows.ToString());
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-environment.csv"),
+                            $"skin,canopy\n{recovery.SkinSamples},{recovery.CanopySamples}\n");
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-end.csv"),
                             "tick,observed,committed,queued,active,completed\n" +
                             string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4},{5}\n",
