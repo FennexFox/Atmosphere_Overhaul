@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0258 cold vent order**
+**2026-12-14 · Phase B open · B10-0259 independent map entry**
 
 ## Current decision
 
-**How can the isolated map opt in independently of a regression run?**
+**Does an actual Legacy map enter and recover without the regression owner?**
+[346](phase-b-dynamic-topology/346-b10-independent-entry.md) added
+one-shot isolated map actions. The linked transition, source and
+checkpoint checks pass. Native entry remains unproven.
 [345](phase-b-dynamic-topology/345-b10-live-vent-reload.md) joined
 five saved closed inputs and the first newly open one, then through
 900 with 584 joined ports. Both automatic closes failed after receipts.
@@ -178,10 +181,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Preflight an explicit isolated map request on a settled due tick.
-   Verify refusal before owner installation or source consumption.
-   Keep Normal entry, ordinary controls and stock save ownership.
-   Check speed changes and finite saturation separately.
+3. Verify ordinary Legacy handoff, ordered recovery and a short
+   speed change under an independent isolated observer. No throughput
+   claim or deliberate overload. Keep saturation safety open.
 
 ## Gate snapshot
 

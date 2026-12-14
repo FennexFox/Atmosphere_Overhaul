@@ -50,12 +50,12 @@ namespace AtmosphereOverhaul.RimWorld
         // fields, pending deltas, or save authorization are acquired here.
         bool AdditiveInputsReady(int anchor, int tick) => AdditiveRefusal(anchor,tick) == null;
 
-        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool restoring = false)
+        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool allowMissingBuffers = false)
         {
-            // On load no producer may have requested its buffer yet. Only a
-            // restore supplies replacement arrays after all checks have passed.
-            if ((incomingTemperatureDeltas == null ? !restoring : incomingTemperatureDeltas.Length != engine.Size) ||
-                (incomingMoistureDeltas == null ? !restoring : incomingMoistureDeltas.Length != engine.Size) ||
+            // Restore and first reservation can supply absent channels after
+            // validation. An existing buffer must always have the right size.
+            if ((incomingTemperatureDeltas == null ? !allowMissingBuffers : incomingTemperatureDeltas.Length != engine.Size) ||
+                (incomingMoistureDeltas == null ? !allowMissingBuffers : incomingMoistureDeltas.Length != engine.Size) ||
                 engine.ObstacleMask?.Length != engine.Size || continuousSources.Count > 1024) return "input shape or count";
             var pending = new List<string>();
             void CheckChannel(string name, float[] values)

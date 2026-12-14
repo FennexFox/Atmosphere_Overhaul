@@ -55,6 +55,41 @@ namespace AtmosphereOverhaul.RimWorld
         private RecoverySample LaunchSample => recovery != null && recovery.Environment.Count != 0
             ? recovery.Environment.Peek() : admittingSample;
 
+        private (AffineCycleAdmission.MapKind Kind, int? CloseId)? requestedRecovery;
+
+        internal void RequestMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId = null)
+        {
+            if (recovery != null || boundedMapGraph != null || requestedRecovery.HasValue || recoveryLoadPending)
+            {
+                Log.Warning("[AtmosphereOverhaul] Map already has a recovery request or owner.");
+                return;
+            }
+            requestedRecovery = (kind, closeId);
+            Log.Message("[AtmosphereOverhaul] Isolated recovery requested. Use Normal and a disposable save. " +
+                "New recovery saves require this build.");
+        }
+
+        private void ConsumeMapRecoveryRequest()
+        {
+            var request = requestedRecovery.Value;
+            requestedRecovery = null;
+            if (regressionOwner != null || regressionRun != null)
+            {
+                Log.Warning("[AtmosphereOverhaul] This map is reserved for regression.");
+                return;
+            }
+            try
+            {
+                lock (engineLock) StartMapRecovery(request.Kind, request.CloseId);
+            }
+            catch (InvalidOperationException reason)
+            {
+                Log.Warning("[AtmosphereOverhaul] Recovery request declined before activation. " + reason.Message);
+                return;
+            }
+            Log.Message($"[AtmosphereOverhaul] Isolated {request.Kind} recovery enabled on map {map.uniqueID} at {CurrentGameTick}.");
+        }
+
         // Seal idle commands before both admission reads. Producer buffers
         // remain untouched until the dispatch has passed preflight.
         private RecoverySample ReadRecoveryDevices()
@@ -67,9 +102,8 @@ namespace AtmosphereOverhaul.RimWorld
         // Explicit isolated opt-in on a due tick, before the first input claim.
         // An existing map must have paid the preceding interval. A new map may
         // start at zero only when this is the first full boundary.
-        internal void OptInNormalRecovery()
+        private int RecoveryOrigin(int tick)
         {
-            int tick = CurrentGameTick;
             int origin = lastSynchronizedSimulationTick;
             if (origin == -1 && completedSteps == 0 && lastSimulationLaunchTick == -1)
                 origin = 0;
@@ -79,11 +113,47 @@ namespace AtmosphereOverhaul.RimWorld
             if (origin < 0 || tick - (long)origin != PartialInterval ||
                 !map.IsHashIntervalTick(PartialInterval) || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal ||
                 recovery != null || admittingSample != null || boundedLaunchActive ||
-                boundedMapGraph == null || gasManager.B07bPendingTask != null)
+                gasManager.B07bPendingTask != null)
                 throw new InvalidOperationException("Missing Normal recovery boundary.");
+            return origin;
+        }
+
+        internal void OptInNormalRecovery()
+        {
+            int tick = CurrentGameTick;
+            int origin = RecoveryOrigin(tick);
+            if (boundedMapGraph == null) throw new InvalidOperationException("Missing recovery owner.");
             RequireBoundedLaunchOwner(boundedMapKind, PartialInterval, tick);
             CheckRecoveryDomain();
             recovery = new NormalRecovery { Committed = origin, Observed = origin };
+        }
+
+        // Isolated fresh entry. Do not infer the permitted commands from one
+        // fan sample. Validate both owners before publishing either of them.
+        private void StartMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId)
+        {
+            int tick = CurrentGameTick;
+            int origin = RecoveryOrigin(tick);
+            bool stopped = kind == AffineCycleAdmission.MapKind.StoppedFan;
+            bool endpoint = kind == AffineCycleAdmission.MapKind.EndpointFan;
+            if ((!stopped && !endpoint && kind != AffineCycleAdmission.MapKind.StagedFan) ||
+                endpoint != closeId.HasValue || boundedMapGraph != null || boundedDuctCycle != null ||
+                engine == null || !SettledPartialInputs() || !RecoveryInputsReady() ||
+                !BoundedHardwareMatches(ductNetwork) || stopped && !StoppedFanCommandsIntact())
+                throw new InvalidOperationException("Unsupported fresh recovery owner.");
+
+            var dispatch = engine.CaptureAffineDispatch();
+            var request = AffineRequest.Bounded(true, !stopped, closeId);
+            if (!TrySelectAffineLaunch(request, ref dispatch, out bool inactive, out _, out var decision,
+                out string stage, mapOwner: kind) || inactive || dispatch == null ||
+                dispatch.MapOwner != kind || !MatchesIndependentGraph(dispatch))
+                throw new InvalidOperationException("Recovery preflight at " + stage + ": " + decision.Reason);
+            RequireFreshRecoverySave(tick);
+            engine.RequireBoundedSupportBudget(ductNetwork, kind);
+            RequireFirstRecoveryInputs(origin, tick);
+            var next = new NormalRecovery { Committed = origin, Observed = origin };
+            OptInBoundedMap(kind, closeId);
+            recovery = next;
         }
 
         private void StageRecoveryDevices(int tick, bool due)

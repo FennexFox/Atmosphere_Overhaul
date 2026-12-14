@@ -12,6 +12,16 @@ namespace AtmosphereOverhaul.RimWorld
     {
         [ThreadStatic] private static RecoverySave stockSave;
 
+        // Reject a graph the writer could never preserve, including hidden
+        // ports on a stopped fan. Preview keeps every carry with its owner.
+        private void RequireFreshRecoverySave(int tick)
+        {
+            if (boundedDeliveryLedger != null || !engine.ProductionAffineScheduleEligible(settings))
+                throw new InvalidOperationException("Unexpected recovery save domain.");
+            ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, tick, true,
+                new DuctDeliveries(map.uniqueID, engine.Width, engine.Height));
+        }
+
         // SaveGame catches failures from SafeSaver. Its caller must still see
         // the failure before any queued scene change or shutdown can run.
         [HarmonyPatch(typeof(GameDataSaveLoader), "SaveGame", new[] { typeof(string) })]

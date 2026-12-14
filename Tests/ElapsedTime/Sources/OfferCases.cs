@@ -51,6 +51,11 @@ partial class Cases
             var cold = new Cases();
             if (heatOnly) cold.EnqueueTemperatureExternalDelta(1, .5f);
             Find.TickManager.TicksGame = 6;
+            var heatBefore = cold.incomingTemperatureDeltas;
+            var waterBefore = cold.incomingMoistureDeltas;
+            Check(cold.ReserveOffers(cold.reserved, Capacity, 0, 0, previewOnly: true));
+            Check(cold.reserved.Count == 0 && heatBefore == cold.incomingTemperatureDeltas &&
+                waterBefore == cold.incomingMoistureDeltas);
             Check(cold.ReserveInputs());
             cold.ApplyOffers(cold.reserved.Peek(), 0, 0);
             Check(cold.pendingTemperatureDeltas[1] == (heatOnly ? .5f : 0f) && cold.pendingMoistureDeltas[1] == 0);
@@ -72,6 +77,10 @@ partial class Cases
               timely.engine.PausedOxygenResidual(26) == -.375f);
         var late = OfferStart();
         late.Offer(906);
+        var cursors = late.RateCursors().ToArray();
+        Check(late.ReserveOffers(late.reserved, Capacity, 900, 0, previewOnly: true));
+        Check(late.reserved.Count == 0 && late.RateCursors().SequenceEqual(cursors) &&
+            late.pendingPointVolumes.Count == 2 && late.incomingTemperatureDeltas[28] == -.5859375f);
         Check(late.ReserveInputs());
         late.Offer(912);
         Check(late.ReserveInputs() && late.engine.heat[28] == 18 && late.engine.Oxygen.Read[26] == 21 &&

@@ -845,8 +845,10 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 try
                 {
+                    // Speed controls how often the game advances. The same
+                    // six-tick intervals remain owed across a speed change.
                     if (ductTopologyDirty || explosionSimulationRequested ||
-                        simulationIntervalTicks != PartialInterval || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal ||
+                        simulationIntervalTicks != PartialInterval ||
                         (masksDirty && (recovery.Inputs.Count > (recovery.Active ? 1 : 0) ||
                             simulationTick && recovery.Active)))
                         throw new InvalidOperationException(
@@ -900,6 +902,7 @@ namespace AtmosphereOverhaul.RimWorld
                         RebuildObstacleMask();
                 }
 #if AO_B10_RECOVERY
+                if (simulationTick && requestedRecovery.HasValue) ConsumeMapRecoveryRequest();
                 if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
                 {
                     try

@@ -54,11 +54,15 @@ partial class Cases
         public virtual void PostDeSpawn(Map map, DestroyMode mode) {}
     }
     static class AtmosphereInterface { internal static bool RecoveryListeners; internal static void UnregisterAirMovers(Map map,Thing t) {} }
-    enum TimeSpeed { Normal, Fast }
+    enum TimeSpeed { Normal, Fast, Superfast }
+    object regressionOwner, regressionRun;
+    int recoveryDirtyTick = -1;
     static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; internal TimeSpeed CurTimeSpeed; } }
+    static class Log { internal static void Message(string message) {} internal static void Warning(string message) {} internal static void Error(string message) {} }
     const int PartialInterval = 6;
     int lastSimulationLaunchTick = -1, lastSynchronizedSimulationTick = -1, completedSteps;
     int pendingSimulationElapsedGameTicks, lastCompletedSimulationElapsedGameTicks;
+    bool pauseHasMoverTransfers;
     object boundedWindInputs;
     bool explosionSimulationRequested;
     readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[];
@@ -172,11 +176,36 @@ partial class Cases
     readonly TemporalPatchManager temporalPatchManager=new();
     readonly LocalAtmosphereEngine engine=new();
     readonly GasManager gasManager=new();
-    bool OrdinaryScheduler=true, ductTopologyDirty=false, masksDirty;
+    bool OrdinaryScheduler=true, ductTopologyDirty=false, masksDirty, recoveryLoadPending;
     Exception ordinaryCycleFailure;
     Task simulationTask, patchSimulationTask;
     Action callback;
     int drains;
+    int firstRecoveryInputChecks;
+    Action<int,int> beforeFirstRecoveryInputs;
+
+    bool SettledPartialInputs() => ordinaryCycleFailure == null &&
+        !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
+        !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
+        simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
+        !gasManager.HasPendingDuctGas && !pauseHasMoverTransfers && completedAirMoverTransfers.Count == 0 &&
+        CurrentBoundedDomain() == MapKind.FullFan;
+
+    void RequireFirstRecoveryInputs(int origin, int tick)
+    {
+        firstRecoveryInputChecks++;
+        if (boundedMapGraph != null || recovery != null || boundedDuctCycle != null || drains != 0 ||
+            origin < 0 || tick - origin != PartialInterval)
+            throw new InvalidOperationException("First recovery inputs were requested after ownership changed.");
+        beforeFirstRecoveryInputs?.Invoke(origin, tick);
+    }
+
+    void RequireFreshRecoverySave(int tick)
+    {
+        if (tick != Find.TickManager.TicksGame || !SettledPartialInputs() ||
+            ductNetwork.Fans.Any(f => f.Hidden) || ductNetwork.Grilles.Any(g => g.Hidden))
+            throw new InvalidOperationException("Fresh recovery cannot be represented by the pinned map checkpoint.");
+    }
     void RaiseStepPreparing(int tick) => callback?.Invoke();
     void RebuildDuctNetwork() => throw new Exception("Unexpected graph rebuild");
     Cases(bool fan,bool stopped=false,bool installOwner=true,int passiveGrilles=2)
@@ -612,10 +641,18 @@ partial class Cases
         state.Inputs.Peek().Claimed=true;
         live.lastSimulationLaunchTick=103;
         if(live.WorkerDuration()!=6) throw new Exception("Initial duration");
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
+        live.CheckTick(104,6,false);
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Superfast;
+        live.CheckTick(109,6,true);
+        try { live.CheckTick(109,12,true); throw new Exception("Changed fixed interval accepted"); }
+        catch(InvalidOperationException) {}
         state.Inputs.Enqueue(new IntervalOffers { End=109, PointCells=[] });
         state.Environment.Enqueue(live.ReadRecoveryDevices());
         state.Observed=109;
         Find.TickManager.TicksGame=113;
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        live.CheckTick(113,6,false);
         live.gasManager.HasPendingDuctGas=true;
         try { live.SettleRecovery(); throw new Exception("Skipped gas"); }
         catch(InvalidOperationException) when(state.Active && state.Inputs.Count==2 && state.Committed==97) {}
@@ -632,6 +669,120 @@ partial class Cases
         if(state.CompletedAt!=114 || state.Committed!=109 || state.Launch!=113 || state.Inputs.Count!=0 ||
             state.Environment.Count!=0 || state.Rows!=null || state.Active) throw new Exception("Unobserved retirement");
         Find.TickManager.TicksGame=6;
+    }
+
+    static void CheckFreshMapRecovery()
+    {
+        static Cases Fresh(MapKind kind)
+        {
+            var c = new Cases(true, stopped: kind == MapKind.StoppedFan, installOwner: false);
+            if (kind == MapKind.StagedFan) c.ductFanComps[0].EffectiveSpeed = .5f;
+            c.engine.SupportBudget = (graph, owner) =>
+            {
+                if (graph != c.ductNetwork || owner != kind || c.boundedMapGraph != null ||
+                    c.recovery != null || c.boundedDuctCycle != null || c.drains != 0 || c.firstRecoveryInputChecks != 0)
+                    throw new Exception("Fresh-map support preflight ran after owner installation.");
+            };
+            return c;
+        }
+
+        static void Rejected(Cases c, MapKind kind, int? closeId = null, int expectedInputs = 0)
+        {
+            try { c.StartMapRecovery(kind, closeId); }
+            catch (InvalidOperationException)
+            {
+                if (c.boundedMapGraph != null || c.recovery != null || c.boundedDuctCycle != null || c.drains != 0 ||
+                    c.boundedMapKind != MapKind.Off || c.firstRecoveryInputChecks != expectedInputs)
+                    throw new Exception("Rejected fresh map changed owner or consumed sources.");
+                return;
+            }
+            throw new Exception("Unsupported fresh map entered recovery.");
+        }
+
+        foreach (var kind in new[] { MapKind.StoppedFan, MapKind.StagedFan, MapKind.EndpointFan })
+        {
+            Find.TickManager.TicksGame = 6;
+            var c = Fresh(kind);
+            int? closeId = kind == MapKind.EndpointFan ? c.ductNetwork.Grilles[0].Id : null;
+            c.beforeFirstRecoveryInputs = (origin, tick) =>
+            {
+                if (origin != 0 || tick != 6 || c.boundedMapGraph != null || c.recovery != null || c.drains != 0)
+                    throw new Exception("First input validation followed fresh owner installation.");
+            };
+            c.StartMapRecovery(kind, closeId);
+            if (c.recovery == null || c.recovery.Committed != 0 || c.recovery.Observed != 0 ||
+                c.boundedMapKind != kind || c.boundedMapGraph != c.ductNetwork || c.boundedDuctCycle != null ||
+                c.drains != 0 || c.firstRecoveryInputChecks != 1 || c.boundedCloseGrilleId != closeId)
+                throw new Exception("Fresh map did not establish the requested recovery origin and pinned owner.");
+        }
+
+        Find.TickManager.TicksGame = 6;
+        Rejected(Fresh(MapKind.FullFan), MapKind.FullFan);
+        Rejected(Fresh(MapKind.StagedFan), MapKind.StagedFan, closeId: 1);
+        Rejected(Fresh(MapKind.EndpointFan), MapKind.EndpointFan);
+
+        var clock = Fresh(MapKind.StoppedFan);
+        Find.TickManager.TicksGame = 7;
+        Rejected(clock, MapKind.StoppedFan);
+        Find.TickManager.TicksGame = 6;
+
+        foreach (var invalidate in new Action<Cases>[] {
+            c => c.ordinaryCycleFailure = new Exception("failed cycle"),
+            c => c.simulationTask = Task.CompletedTask,
+            c => c.gasManager.HasPendingDuctGas = true,
+            c => c.masksDirty = true,
+            c => c.ductTopologyDirty = true,
+            c => c.pauseHasMoverTransfers = true
+        })
+        {
+            var c = Fresh(MapKind.StoppedFan);
+            invalidate(c);
+            Rejected(c, MapKind.StoppedFan);
+        }
+
+        var support = Fresh(MapKind.StoppedFan);
+        support.engine.SupportBudget = (_, _) => throw new InvalidOperationException("No support budget.");
+        Rejected(support, MapKind.StoppedFan);
+
+        var firstInputs = Fresh(MapKind.StoppedFan);
+        firstInputs.beforeFirstRecoveryInputs = (_, _) => throw new InvalidOperationException("Input reservation refused.");
+        Rejected(firstInputs, MapKind.StoppedFan, expectedInputs: 1);
+
+        var hidden = Fresh(MapKind.StoppedFan);
+        hidden.ductNetwork.Fans = [(7, 257, 1, 0, true)];
+        hidden.ductFanComps[0].UsesHiddenGrid = true;
+        Rejected(hidden, MapKind.StoppedFan);
+
+        foreach (bool active in new[]{true, false})
+        {
+            var busy = Fresh(MapKind.StoppedFan);
+            busy.RequestMapRecovery(MapKind.StoppedFan);
+            if (active) busy.regressionOwner = busy;
+            else busy.regressionRun = new object();
+            busy.ConsumeMapRecoveryRequest();
+            if (busy.requestedRecovery.HasValue || busy.boundedMapGraph != null || busy.recovery != null ||
+                busy.firstRecoveryInputChecks != 0) throw new Exception("Conflicting test owner ignored.");
+        }
+        var refusedRequest = Fresh(MapKind.StoppedFan);
+        refusedRequest.RequestMapRecovery(MapKind.FullFan);
+        refusedRequest.ConsumeMapRecoveryRequest();
+        if (refusedRequest.requestedRecovery.HasValue || refusedRequest.boundedMapGraph != null ||
+            refusedRequest.recovery != null || refusedRequest.boundedDuctCycle != null || refusedRequest.drains != 0)
+            throw new Exception("Refused issued request remained armed or changed map state.");
+
+        var issued = Fresh(MapKind.StoppedFan);
+        Find.TickManager.TicksGame = 103;
+        issued.map.phase = 1;
+        issued.completedSteps = 1;
+        issued.lastSimulationLaunchTick = issued.lastSynchronizedSimulationTick = 97;
+        issued.lastCompletedSimulationElapsedGameTicks = PartialInterval;
+        issued.RequestMapRecovery(MapKind.StoppedFan);
+        issued.ConsumeMapRecoveryRequest();
+        if (issued.requestedRecovery.HasValue || issued.recovery == null || issued.recovery.Committed != 97 ||
+            issued.recovery.Observed != 97 || issued.boundedMapGraph != issued.ductNetwork ||
+            issued.boundedMapKind != MapKind.StoppedFan || issued.drains != 0)
+            throw new Exception("Accepted issued request did not preserve its paid 97-to-103 recovery origin.");
+        Find.TickManager.TicksGame = 6;
     }
 
     static void Main()
@@ -662,6 +813,7 @@ partial class Cases
         CheckInactiveReceiver();
         CheckIssuer();
         CheckRecoveryOrigin();
+        CheckFreshMapRecovery();
         Console.WriteLine("PASS bounded registry, graph, opt-in, callback and support budget checks");
     }
 }

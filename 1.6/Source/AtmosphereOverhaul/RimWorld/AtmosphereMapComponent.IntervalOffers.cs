@@ -26,7 +26,17 @@ namespace AtmosphereOverhaul.RimWorld
         // overflow even a finite base before transferring ownership.
         private static bool CanReserveTerm(float value) => IsFinite(float.MaxValue + Math.Abs(value));
 
-        private bool ReserveOffers(Queue<IntervalOffers> queue, int limit, int anchor, int generation)
+#if AO_B10_RECOVERY
+        private void RequireFirstRecoveryInputs(int origin, int tick)
+        {
+            if (tick != CurrentGameTick ||
+                !ReserveOffers(new Queue<IntervalOffers>(), 1, origin, 0, previewOnly: true))
+                throw new InvalidOperationException("Unsupported first recovery inputs.");
+        }
+#endif
+
+        private bool ReserveOffers(Queue<IntervalOffers> queue, int limit, int anchor, int generation,
+            bool previewOnly = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
@@ -37,13 +47,13 @@ namespace AtmosphereOverhaul.RimWorld
                     return false;
                 // A stock channel can be absent until the first producer uses it.
                 // Never resize or discard an existing buffer on refusal.
-                if (incomingTemperatureDeltas == null) incomingTemperatureDeltas = new float[engine.Size];
-                if (incomingMoistureDeltas == null) incomingMoistureDeltas = new float[engine.Size];
-                if (AdditiveRefusal(anchor, end, true) != null) return false;
+                if (AdditiveRefusal(anchor, end, true, allowMissingBuffers: true) != null) return false;
+                var heat = incomingTemperatureDeltas ?? new float[engine.Size];
+                var moisture = incomingMoistureDeltas ?? new float[engine.Size];
                 var cut = new IntervalOffers { End = end, Generation = generation };
                 for (int i = 0; i < engine.Size; ++i)
                 {
-                    float h = incomingTemperatureDeltas[i], w = incomingMoistureDeltas[i];
+                    float h = heat[i], w = moisture[i];
                     float o = incomingOxygenDeltas?[i] ?? 0f, m = incomingMistDeltas?[i] ?? 0f;
                     float weight = incomingMixWeight?[i] ?? 0f, mix = incomingMixHeat?[i] ?? 0f;
                     if ((Bits(h) | Bits(w) | Bits(o) | Bits(m) | Bits(weight) | Bits(mix)) == 0) continue;
@@ -68,8 +78,13 @@ namespace AtmosphereOverhaul.RimWorld
                     cut.PointVolumes[n++] = pair.Value;
                 }
 
+                // Fresh opt-in verifies the same complete cut without consuming
+                // it. The normal launch still owns the only producer transfer.
+                if (previewOnly) return true;
                 // Allocate everything before advancing cursors or clearing any channel.
                 queue.Enqueue(cut);
+                incomingTemperatureDeltas = heat;
+                incomingMoistureDeltas = moisture;
                 foreach (var item in cut.Cells)
                 {
                     int i = item.cell;
