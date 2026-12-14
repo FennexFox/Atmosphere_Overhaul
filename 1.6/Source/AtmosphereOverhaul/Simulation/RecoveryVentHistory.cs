@@ -8,41 +8,59 @@ using System.Text;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // A closed vent has effective limit zero. Its actual user setting is
-    // already saved by CompAirVent. After is the last sealed end at issue.
+    // Closed vents have effective limit zero. Door commands share the ordered
+    // edit timeline; DoorBefore records the served open state before the group.
     internal sealed class RecoveryVentHistory
     {
         internal readonly List<(int Id, int Cell, bool X, float Limit, float Left, float Right)> Open =
             new List<(int, int, bool, float, float, float)>();
-        internal readonly List<(int Tick, int After, int Id, int Cell, bool X, float Limit)> Changes =
-            new List<(int, int, int, int, bool, float)>();
+        internal readonly List<(int Tick, int After, int Id, int Cell, bool X, float Limit, bool? DoorBefore)> Changes =
+            new List<(int, int, int, int, bool, float, bool?)>();
 
         static void Need(bool ok)
         {
             if (!ok) throw new InvalidDataException("Invalid recovery vent history.");
         }
 
-        internal void Record(int tick, int after, int id, int cell, bool x, float limit)
+        internal void Record(int tick, int after, int id, int cell, bool x, float limit, bool? doorBefore = null)
         {
             Need(tick >= after && after >= 0 && id > 0 && cell >= 0 && float.IsFinite(limit) && limit >= 0);
+            if (doorBefore.HasValue) Need(!x && (limit == 0f || limit == 1f));
             foreach (var prev in Changes)
             {
                 Need(prev.Tick <= tick && prev.After <= after);
                 if (prev.Id == id || prev.Cell == cell)
-                    Need(prev.Id == id && prev.Cell == cell && prev.X == x);
+                    Need(prev.Id == id && prev.Cell == cell && prev.X == x &&
+                        prev.DoorBefore.HasValue == doorBefore.HasValue);
             }
-            // Only the effective setting at the next observation is sampled.
-            Changes.RemoveAll(prev => prev.Id == id && prev.After == after);
-            Changes.Add((tick, after, id, cell, x, limit));
+            var sameBoundary = Changes.FindIndex(prev => prev.Id == id && prev.After == after);
+            if (sameBoundary >= 0)
+            {
+                var previous = Changes[sameBoundary];
+                if (doorBefore.HasValue)
+                {
+                    Need(previous.DoorBefore.HasValue && doorBefore.Value == (previous.Limit == 1f));
+                    doorBefore = previous.DoorBefore;
+                }
+                Changes.RemoveAt(sameBoundary);
+            }
+            else if (doorBefore.HasValue)
+            {
+                for (int i = Changes.Count - 1; i >= 0; i--)
+                    if (Changes[i].Id == id)
+                    {
+                        Need(Changes[i].DoorBefore.HasValue && doorBefore.Value == (Changes[i].Limit == 1f));
+                        break;
+                    }
+            }
+            Changes.Add((tick, after, id, cell, x, limit, doorBefore));
         }
 
         private int savedStart = -1, savedEnd;
 
-        // Join to the actual ordered observations, including a possible
-        // command after the final seal. No step length in the wire format.
         internal void CheckTimeline(int committed, int observed, IEnumerable<int> ends)
         {
-            if (savedStart < 0) return; // bare R2
+            if (savedStart < 0) return;
             Need(committed == savedStart && observed == savedEnd);
             int index = 0, start = committed;
             foreach (int end in ends)
@@ -55,38 +73,49 @@ namespace AtmosphereOverhaul.Simulation
             Need(start == observed && (index == Changes.Count || Changes[index].After == observed));
         }
 
-        private void Validate(int size, int tick, int committed, int observed)
+        private void Validate(int size, int tick, int committed, int observed, bool allowDoors)
         {
             Need(size > 0 && committed >= 0 && committed <= observed && observed <= tick);
-            var ids = new Dictionary<int, (int cell, bool x)>();
+            var ids = new Dictionary<int, (int cell, bool x, bool door)>();
             var cells = new HashSet<int>();
-            void Owner(int id, int cell, bool x, bool baseline)
+            bool hasDoor = false;
+            void Owner(int id, int cell, bool x, bool door, bool baseline)
             {
                 Need(id > 0 && (uint)cell < size);
-                if (ids.TryGetValue(id, out var prior)) Need(!baseline && prior == (cell, x));
-                else { Need(cells.Add(cell)); ids.Add(id, (cell, x)); }
+                if (ids.TryGetValue(id, out var prior)) Need(!baseline && prior == (cell, x, door));
+                else { Need(cells.Add(cell)); ids.Add(id, (cell, x, door)); }
             }
             foreach (var s in Open)
             {
-                Owner(s.Id, s.Cell, s.X, true);
+                Owner(s.Id, s.Cell, s.X, false, true);
                 Need(s.Limit > 0 && float.IsFinite(s.Limit) && s.Left >= 1e-4f && s.Left <= 1f &&
                     s.Right >= 1e-4f && s.Right <= 1f);
             }
             int last = -1, boundary = committed;
             var batch = new HashSet<int>();
+            var doorValues = new Dictionary<int, bool>();
             foreach (var e in Changes)
             {
-                Owner(e.Id, e.Cell, e.X, false);
+                bool door = e.DoorBefore.HasValue;
+                hasDoor |= door;
+                Need(allowDoors || !door);
+                Owner(e.Id, e.Cell, e.X, door, false);
                 if (e.After != boundary) batch.Clear();
                 Need(e.Tick >= last && e.Tick <= tick && e.After <= e.Tick && e.After >= boundary &&
                     e.After <= observed && batch.Add(e.Id) && e.Limit >= 0 && float.IsFinite(e.Limit));
+                if (door)
+                {
+                    Need(!e.X && (e.Limit == 0f || e.Limit == 1f));
+                    if (doorValues.TryGetValue(e.Id, out bool previousOpen))
+                        Need(previousOpen == e.DoorBefore.Value);
+                    doorValues[e.Id] = e.Limit == 1f;
+                }
                 boundary = e.After;
                 last = e.Tick;
             }
+            if (allowDoors) Need(hasDoor);
         }
 
-        // Hash the existing interval directly in chunks. Do not duplicate
-        // the potentially large R2 payload inside the vent section.
         private static byte[] Binding(string interval)
         {
             Need(interval != null && interval.StartsWith("R2|", StringComparison.Ordinal));
@@ -111,7 +140,8 @@ namespace AtmosphereOverhaul.Simulation
 
         internal string Wrap(string interval, int size, int tick, int committed, int observed)
         {
-            Validate(size, tick, committed, observed);
+            bool hasDoors = Changes.Exists(e => e.DoorBefore.HasValue);
+            Validate(size, tick, committed, observed, hasDoors);
             if (Open.Count == 0 && Changes.Count == 0) return interval;
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream))
@@ -127,11 +157,12 @@ namespace AtmosphereOverhaul.Simulation
                 w.Write(Changes.Count);
                 foreach (var e in Changes)
                 {
-                    w.Write(e.Tick); w.Write(e.After); w.Write(e.Id);
-                    w.Write(e.Cell); w.Write(e.X); w.Write(e.Limit);
+                    w.Write(e.Tick); w.Write(e.After); w.Write(e.Id); w.Write(e.Cell);
+                    w.Write(e.DoorBefore.HasValue ? (byte)(2 + (e.DoorBefore.Value ? 1 : 0)) : (byte)(e.X ? 1 : 0));
+                    w.Write(e.Limit);
                 }
                 w.Write(SHA256.HashData(stream.GetBuffer().AsSpan(0, checked((int)stream.Length))));
-                return "R3|" + Convert.ToBase64String(stream.GetBuffer(), 0, checked((int)stream.Length)) + "|" + interval;
+                return (hasDoors ? "R4|" : "R3|") + Convert.ToBase64String(stream.GetBuffer(), 0, checked((int)stream.Length)) + "|" + interval;
             }
         }
 
@@ -140,9 +171,9 @@ namespace AtmosphereOverhaul.Simulation
             var result = new RecoveryVentHistory();
             Need(size > 0 && tick >= 0 && interval != null);
             if (interval.StartsWith("R2|", StringComparison.Ordinal)) return result;
-            Need(interval.StartsWith("R3|", StringComparison.Ordinal));
+            bool allowDoors = interval.StartsWith("R4|", StringComparison.Ordinal);
+            Need(allowDoors || interval.StartsWith("R3|", StringComparison.Ordinal));
             int split = interval.IndexOf('|', 3);
-            // 88 fixed bytes. Each active baseline and command uses 21.
             long maxItems = Math.Min(int.MaxValue, size * (tick + 2L));
             Need(split > 3 && split - 3 <= 4 * ((90 + 21 * maxItems) / 3) &&
                 Base64.IsValid(interval.AsSpan(3, split - 3)));
@@ -153,7 +184,7 @@ namespace AtmosphereOverhaul.Simulation
             using (var stream = new MemoryStream(bytes, 0, length, false))
             using (var r = new BinaryReader(stream))
             {
-                bool Axis() { byte b = r.ReadByte(); Need(b <= 1); return b != 0; }
+                bool Axis() { byte b = r.ReadByte(); Need(b <= 1); return b == 1; }
                 Need(r.ReadBytes(32).AsSpan().SequenceEqual(Binding(inner)) && r.ReadInt32() == size && r.ReadInt32() == tick);
                 int committed = r.ReadInt32(), observed = r.ReadInt32(), count = r.ReadInt32();
                 Need((uint)count <= size && 21L * count + 4 <= length - stream.Position);
@@ -163,8 +194,14 @@ namespace AtmosphereOverhaul.Simulation
                 Need(commands >= 0 && (commands > 0 || count > 0) && commands <= size * (observed - (long)committed + 1) &&
                     21L * commands == length - stream.Position);
                 for (int i = 0; i < commands; i++)
-                    result.Changes.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), Axis(), r.ReadSingle()));
-                result.Validate(size, tick, committed, observed);
+                {
+                    int commandTick = r.ReadInt32(), after = r.ReadInt32(), id = r.ReadInt32(), cell = r.ReadInt32();
+                    byte axis = r.ReadByte();
+                    Need(axis <= (allowDoors ? 3 : 1));
+                    bool? doorBefore = axis >= 2 ? axis == 3 : (bool?)null;
+                    result.Changes.Add((commandTick, after, id, cell, axis == 1, r.ReadSingle(), doorBefore));
+                }
+                result.Validate(size, tick, committed, observed, allowDoors);
                 result.savedStart = committed;
                 result.savedEnd = observed;
                 interval = inner;

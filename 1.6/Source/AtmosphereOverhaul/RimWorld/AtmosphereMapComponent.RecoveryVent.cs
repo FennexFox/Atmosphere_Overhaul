@@ -20,7 +20,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool recoveryVentRefresh;
         private const string ResetHeader =
             "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion\n";
-        private StringBuilder recoveryVentRows;
+        private StringBuilder recoveryVentRows, recoveryDoorRows;
         private StringBuilder recoveryResetRows;
 
         private int recoveryDirtyTick = -1;
@@ -32,6 +32,7 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Unexpected recovery receipt owner.");
             recovery.Rows = new StringBuilder(NormalRecovery.RowHeader);
             recoveryVentRows = new StringBuilder(ResetHeader);
+            recoveryDoorRows = new StringBuilder(ResetHeader);
             recoveryResetRows = new StringBuilder(ResetHeader);
             recoveryMapRows = new StringBuilder("notified,refresh,observed,collecting,changed,survivors\n");
         }
@@ -165,7 +166,7 @@ namespace AtmosphereOverhaul.RimWorld
                     gasManager.B07bPendingTask != null || recoveryVentRefresh || apiRegions.Count != 0 ||
                     pendingShipAir.Count != 0 || ventHistory.Changes[0].After != r.Committed)
                     throw new InvalidOperationException("Unsafe recovery vent boundary.");
-                LiveVents(ventHistory);
+                ValidateLiveOpenings(ventHistory);
                 var limits = new System.Collections.Generic.Dictionary<int, float>();
                 var edited = new System.Collections.Generic.HashSet<int>();
                 foreach (var command in ventHistory.Changes)
@@ -177,7 +178,8 @@ namespace AtmosphereOverhaul.RimWorld
                         limits.Add(command.Id, command.Limit);
                     }
                     else if (!limits.ContainsKey(command.Id))
-                        limits.Add(command.Id, ServedLimit(command.Cell, command.X));
+                        limits.Add(command.Id, command.DoorBefore.HasValue
+                            ? engine.ObstacleMask[command.Cell] : ServedLimit(command.Cell, command.X));
                 }
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 for (int i = 0; i < mask.Length; i++)
@@ -213,10 +215,12 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (command.After != r.Committed) break;
                     int cell = command.Cell;
-                    if (ServedLimit(cell, command.X) != command.Limit)
-                        throw new InvalidOperationException("Vent command was not installed.");
+                    float served = command.DoorBefore.HasValue ? mask[cell] : ServedLimit(cell, command.X);
+                    if (served != command.Limit)
+                        throw new InvalidOperationException("Opening command was not installed.");
                     if (before[cell].mask != mask[cell])
-                        RecordReset(recoveryVentRows, cell, mask[cell] > 0, survivors, before[cell]);
+                        RecordReset(command.DoorBefore.HasValue ? recoveryDoorRows : recoveryVentRows,
+                            cell, mask[cell] > 0, survivors, before[cell]);
                 }
                 // Only raw inputs on proven survivors remain. Each wall table
                 // already belongs to its own observation and is never retimed.

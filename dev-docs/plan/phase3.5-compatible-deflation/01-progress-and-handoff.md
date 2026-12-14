@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0260 live edit refusal**
+**2026-12-14 · Phase B open · B10-0261 ordinary door order**
 
 ## Current decision
 
-**Can ordinary door edits preserve already observed work?**
+**Does each live door command affect only the right cuts?**
+[348](phase-b-dynamic-topology/348-b10-live-door-order.md) shares
+the edit history with ordinary doors. Keep generic guards.
 [347](phase-b-dynamic-topology/347-b10-ordinary-map.md) established
 fresh entry at 66 and stopped on an unidentified notification at
 218, two outstanding cuts. Speed transition NOT RUN.
@@ -184,9 +186,8 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reuse the proven vent boundary for single-cell vanilla door
-   commands under 0085. Reject unknown changes. Check ordering,
-   persistence, survivor fields and pinned port delivery.
+3. Check the single 348 arm. Retain any stopped trace and diagnose
+   with actual notification evidence. Do not retime older inputs.
 
 ## Gate snapshot
 

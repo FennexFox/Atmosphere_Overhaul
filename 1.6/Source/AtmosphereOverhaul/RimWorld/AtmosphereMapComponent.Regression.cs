@@ -1803,6 +1803,7 @@ namespace AtmosphereOverhaul.RimWorld
                             File.WriteAllLines(Path.Combine(r.Directory, "b10-served-vent.csv"),
                                 new[] { "cycle,tick,observed,committed,limit" }.Concat(servedVentRows ?? Enumerable.Empty<string>()));
                         }
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-door.csv"), recoveryDoorRows.ToString());
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-map.csv"), recoveryMapRows.ToString());
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-resets.csv"), recoveryResetRows.ToString());
 #if AO_B10_RECOVERY_AMOUNTS

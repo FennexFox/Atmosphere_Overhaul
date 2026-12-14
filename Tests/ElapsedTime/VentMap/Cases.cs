@@ -5,6 +5,7 @@ using AtmosphereOverhaul.Buildings;
 using AtmosphereOverhaul.Simulation;
 using AtmosphereOverhaul.RimWorld;
 using UnityEngine;
+using RimWorld;
 
 namespace UnityEngine { public static class Mathf { public static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v)); } }
 
@@ -18,11 +19,12 @@ namespace Verse
     public sealed class CellIndices { public int CellToIndex(IntVec3 p)=>p.x; }
     public class Thing { public bool Spawned=true; public Map Map; public int thingIDNumber; public IntVec3 Position; public Rot Rotation=new Rot(); }
     public class Building:Thing { public Def def=new Def(); public CompAirVent vent; public T GetComp<T>() where T:class => vent as T; }
-    public class Building_Door:Building {}
-    public sealed class Def { public FillCategory Fillage=FillCategory.Full; public bool HasComp(Type t)=>t==typeof(CompAirVent); public BDef building=new BDef(); }
+    public sealed class Size { public int x=1,z=1; }
+    public sealed class Def { public FillCategory Fillage=FillCategory.Full; public Size size=new Size(); public bool HasComp(Type t)=>vent && t==typeof(CompAirVent); public bool vent=true; public BDef building=new BDef(); }
     public sealed class BDef { public bool isEdifice=true; }
     public enum FillCategory { Full, Partial }
 }
+namespace RimWorld { public class Building_Door:Verse.Building { public bool Open; } }
 namespace AtmosphereOverhaul.Buildings
 {
     using Verse;
@@ -42,9 +44,15 @@ namespace AtmosphereOverhaul.Buildings
 }
 namespace AtmosphereOverhaul.Simulation
 {
+    public sealed class BuildingAtmosphereExtension
+    {
+        public bool airPassable;
+        public static BuildingAtmosphereExtension For(Verse.Def def)=>new BuildingAtmosphereExtension();
+    }
     public sealed class LocalAtmosphereEngine
     {
         public int Size=8, Width=4, Height=2;
+        public float[] ObstacleMask=new float[8];
         public VentCells Vents;
         public sealed class VentCells { public int Count; public int[] Cell, Face; public bool[] AxisX; public float[] Limit, Conductance; }
         public sealed class WallLeakPairs {}
@@ -75,7 +83,7 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed class MapObstacleMaskBuilder
     {
         internal Dictionary<int,float> ServedVents;
-        public static bool AirCanMoveThrough(Building b)=>b==null || b.def.Fillage!=FillCategory.Full || (b.vent?.IsOpen ?? false);
+        public static bool AirCanMoveThrough(Building b)=>b==null || b.def.Fillage!=FillCategory.Full || (b.vent?.IsOpen ?? false) || b is global::RimWorld.Building_Door d && d.Open;
         // MAP_METHODS
         public void Apply(Map map, LocalAtmosphereEngine e)
         {
@@ -112,6 +120,15 @@ static class Program
         Need(c.PendingVents,"ApplySpeedLimit did not record the command");
         Need(c.History.Changes.Count==1 && c.History.Changes[0].Limit==0 && c.History.Changes[0].Tick==10,
             "same-tick close did not supersede the earlier positive limit");
+        var door=new global::RimWorld.Building_Door{Map=map,thingIDNumber=77,Position=new Verse.IntVec3(6)};
+        door.def.vent=false;
+        map.Edifices[6]=door;
+        Need(c.RecordRecoveryDoor(door,false) && c.History.Changes.Count==1,"unchanged door disturbed timeline");
+        door.def.size.x=2;
+        Need(!c.RecordRecoveryDoor(door,false),"unsupported door override");
+        door.def.size.x=1;
+        door.Open=true;
+        Need(c.RecordRecoveryDoor(door,false) && c.History.Changes.Count==2,"missing pending door");
         var wrapped=c.WithVentHistory("R2|AQ==|AQ==|AQ==",10);
         c.intervalSaved=wrapped;
         // Live state now reflects a newer close; the served projection must retain the saved open vent.
@@ -120,6 +137,8 @@ static class Program
         Need(c.maskBuilder.ServedVents[served.thingIDNumber]==10,"cold pre-rebuild lost older open baseline");
         Need(c.maskBuilder.ServedVents.ContainsKey(served.thingIDNumber),"pending close missing from served projection");
         var preview=AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder.PreviewRecoveryMask(map,c.maskBuilder.ServedVents);
+        Need(preview[6]==0 && door.Open && AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder.PreviewRecoveryMask(map)[6]==1,
+            "newer live door changed served state");
         Need(preview[2]==1 && preview[5]==0,"served/open vs live/closed mask incorrect");
         var builder=new AtmosphereOverhaul.RimWorld.MapObstacleMaskBuilder{ServedVents=c.maskBuilder.ServedVents};
         builder.Apply(map,c.engine);
@@ -127,6 +146,11 @@ static class Program
         c.engine.Vents.Conductance[0]=c.engine.Vents.Conductance[1]=.01f;
         c.RestoreSavedVents();
         Need(c.engine.Vents.Conductance[0]==.5f && c.engine.Vents.Conductance[1]==1f,"restore lost asymmetric face coefficients");
+        door.thingIDNumber=78;
+        bool doorRefused=false; c.intervalSaved=wrapped;
+        try { c.ReadVents(); c.PrepareSavedVents(); } catch(InvalidOperationException) { doorRefused=true; }
+        Need(doorRefused,"door replacement accepted");
+        door.thingIDNumber=77;
         bool refused=false; c.intervalSaved=wrapped; served.thingIDNumber=33; try{c.ReadVents(); c.PrepareSavedVents();}catch{refused=true;}
         Need(refused,"replacement identity accepted");
         Console.WriteLine("PASS linked vent command, cold served-mask preflight, preview/rebuild parity, conductance restore, replacement refusal");

@@ -60,11 +60,15 @@ namespace AtmosphereOverhaul.Patches
     [HarmonyPatch(typeof(Building_Door), "DoorOpen")]
     public static class BuildingDoorOpenInvalidationPatch
     {
-#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+#if AO_B10_RECOVERY
         public static void Prefix(Building_Door __instance, out bool __state) => __state = __instance.Open;
         public static void Postfix(Building_Door __instance, bool __state)
         {
-            __instance?.Map?.GetComponent<AtmosphereMapComponent>()?.RecoveryDoorNotification(__instance, __state);
+            var owner = __instance?.Map?.GetComponent<AtmosphereMapComponent>();
+#if AO_B10_RECOVERY_AMOUNTS
+            owner?.RecoveryDoorNotification(__instance, __state);
+#endif
+            if (owner?.RecordRecoveryDoor(__instance, __state) == true) return;
 #else
         public static void Postfix(Building_Door __instance)
         {
@@ -76,11 +80,15 @@ namespace AtmosphereOverhaul.Patches
     [HarmonyPatch(typeof(Building_Door), "DoorTryClose")]
     public static class BuildingDoorTryCloseInvalidationPatch
     {
-#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+#if AO_B10_RECOVERY
         public static void Prefix(Building_Door __instance, out bool __state) => __state = __instance.Open;
         public static void Postfix(Building_Door __instance, bool __result, bool __state)
         {
-            __instance?.Map?.GetComponent<AtmosphereMapComponent>()?.RecoveryDoorNotification(__instance, __state);
+            var owner = __instance?.Map?.GetComponent<AtmosphereMapComponent>();
+#if AO_B10_RECOVERY_AMOUNTS
+            owner?.RecoveryDoorNotification(__instance, __state);
+#endif
+            if (owner?.RecordRecoveryDoor(__instance, __state) == true) return;
 #else
         public static void Postfix(Building_Door __instance, bool __result)
         {

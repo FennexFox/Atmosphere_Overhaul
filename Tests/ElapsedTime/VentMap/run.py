@@ -25,7 +25,9 @@ def main():
     vent = (AO / "Buildings/AirVent.cs").read_text(encoding="utf-8-sig")
     builder = (AO / "RimWorld/MapObstacleMaskBuilder.cs").read_text(encoding="utf-8-sig")
     comp_methods = [symbol(component, "internal bool RecordRecoveryVent("),
-              symbol(component, "private Dictionary<int, CompAirVent> LiveVents("),
+              symbol(component, "private bool OrdinaryDoor("),
+              symbol(component, "internal bool RecordRecoveryDoor("),
+              symbol(component, "private void ValidateLiveOpenings("),
               symbol(component, "private string WithVentHistory("),
               symbol(component, "private void PrepareSavedVents("),
               symbol(component, "private void RestoreSavedVents(")]
@@ -36,8 +38,7 @@ def main():
               symbol(builder, "private static bool IsWallMount("),
               symbol(builder, "internal static IEnumerable<Building> AllVentCandidates("),
               symbol(builder, "internal static float[] PreviewRecoveryMask(")]
-    comp_methods = [m.replace("private Dictionary<int, CompAirVent> LiveVents(", "internal Dictionary<int, CompAirVent> LiveVents(")
-                    .replace("private string WithVentHistory(", "internal string WithVentHistory(")
+    comp_methods = [m.replace("private string WithVentHistory(", "internal string WithVentHistory(")
                     .replace("private void PrepareSavedVents(", "internal void PrepareSavedVents(")
                     .replace("private void RestoreSavedVents(", "internal void RestoreSavedVents(") for m in comp_methods]
     with TemporaryDirectory() as temp:

@@ -36,7 +36,39 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private Dictionary<int, CompAirVent> LiveVents(RecoveryVentHistory history)
+        // A vanilla single-cell door has binary air passability. Do not
+        // project custom barriers or ignore arbitrary invalidations.
+        private bool OrdinaryDoor(global::RimWorld.Building_Door door, int cell)
+        {
+            return (uint)cell < map.edificeGrid.InnerArray.Length && door != null &&
+                door.GetType() == typeof(global::RimWorld.Building_Door) &&
+                door.Spawned && door.Map == map && door.def.size.x == 1 && door.def.size.z == 1 &&
+                door.def.Fillage == FillCategory.Full && !door.def.HasComp(typeof(CompAirVent)) &&
+                !BuildingAtmosphereExtension.For(door.def).airPassable && map.edificeGrid.InnerArray[cell] == door &&
+                map.cellIndices.CellToIndex(door.Position) == cell &&
+                MapObstacleMaskBuilder.AirCanMoveThrough(door) == door.Open;
+        }
+
+        internal bool RecordRecoveryDoor(global::RimWorld.Building_Door door, bool before)
+        {
+            if (recovery == null || recoveryVentRefresh) return false;
+            try
+            {
+                if (recovery.MainThread != Environment.CurrentManagedThreadId || masksDirty || ordinaryCycleFailure != null)
+                    return false;
+                int cell = map.cellIndices.CellToIndex(door.Position);
+                if (!OrdinaryDoor(door, cell)) return false;
+                if (door.Open == before) return true;
+                if (ventHistory == null) ventHistory = new RecoveryVentHistory();
+                ventHistory.Record(CurrentGameTick, recovery.Observed, door.thingIDNumber, cell,
+                    false, door.Open ? 1f : 0f, before);
+                projectedVentWall = null;
+            }
+            catch (Exception failure) { LatchOrdinaryCycleFailure(failure); }
+            return true;
+        }
+
+        private void ValidateLiveOpenings(RecoveryVentHistory history, bool loading = false)
         {
             var owners = MapObstacleMaskBuilder.AllVentCandidates(map)
                 .ToDictionary(b => b.thingIDNumber, b => b.GetComp<CompAirVent>());
@@ -54,8 +86,19 @@ namespace AtmosphereOverhaul.RimWorld
                 Validate(s.Id, s.Cell, s.X, s.Limit);
                 last.Add(s.Id, s.Limit);
             }
+            var doors = new Dictionary<int, (global::RimWorld.Building_Door door, bool open)>();
             foreach (var e in history.Changes)
             {
+                if (e.DoorBefore.HasValue)
+                {
+                    var door = map.edificeGrid.InnerArray[e.Cell] as global::RimWorld.Building_Door;
+                    if (!OrdinaryDoor(door, e.Cell) || door.thingIDNumber != e.Id ||
+                        (!loading && !doors.ContainsKey(e.Id) &&
+                            engine.ObstacleMask[e.Cell] != (e.DoorBefore.Value ? 1f : 0f)))
+                        throw new InvalidOperationException("Changed recovery door owner or baseline.");
+                    doors[e.Id] = (door, e.Limit > 0f);
+                    continue;
+                }
                 Validate(e.Id, e.Cell, e.X, e.Limit);
                 last[e.Id] = e.Limit;
             }
@@ -65,7 +108,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if ((vent.IsOpen ? vent.SpeedLimit : 0f) != pair.Value)
                     throw new InvalidOperationException("Changed live vent command.");
             }
-            return owners;
+            foreach (var pair in doors.Values)
+                if (pair.door.Open != pair.open)
+                    throw new InvalidOperationException("Changed live door command.");
         }
 
         private float ServedLimit(int cell, bool x)
@@ -107,7 +152,7 @@ namespace AtmosphereOverhaul.RimWorld
                         v.Conductance[2*i], v.Conductance[2*i+1]));
                 }
             }
-            LiveVents(snapshot);
+            ValidateLiveOpenings(snapshot);
             return snapshot.Wrap(interval, engine.Size, tick, recovery.Committed, recovery.Observed);
         }
 
@@ -116,9 +161,10 @@ namespace AtmosphereOverhaul.RimWorld
         private void PrepareSavedVents()
         {
             if (!PendingVents && ventHistory.Open.Count == 0) return;
-            LiveVents(ventHistory);
+            ValidateLiveOpenings(ventHistory, loading: true);
             var limits = new Dictionary<int, float>();
-            foreach (var command in ventHistory.Changes) limits[command.Id] = 0f;
+            foreach (var command in ventHistory.Changes)
+                limits.TryAdd(command.Id, command.DoorBefore == true ? 1f : 0f);
             foreach (var open in ventHistory.Open) limits[open.Id] = open.Limit;
             maskBuilder.ServedVents = limits;
         }

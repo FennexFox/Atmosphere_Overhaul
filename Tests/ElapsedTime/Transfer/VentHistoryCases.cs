@@ -73,5 +73,74 @@ partial class Mask
         try { history.Record(18, 17, 13, 7, true, 1f); }
         catch (System.IO.InvalidDataException) { duplicateCellRejected = true; }
         if (!duplicateCellRejected) throw new Exception("multiple vent IDs claimed one cell");
+
+        var mixed = new RecoveryVentHistory();
+        mixed.Open.Add((20, 8, true, 1.5f, .5f, .75f));
+        mixed.Record(12, 10, 20, 8, true, .5f);
+        mixed.Record(13, 10, 30, 9, false, 0f, true);
+        mixed.Record(14, 10, 30, 9, false, 1f, false);
+        mixed.Record(15, 14, 30, 9, false, 0f, true);
+        if (mixed.Changes.Count != 3 || mixed.Changes[1].DoorBefore != true ||
+            mixed.Changes[1].Limit != 1f || mixed.Changes[2].DoorBefore != true)
+            throw new Exception("door history coalescing and original served value");
+        string r4 = mixed.Wrap(original, 20, 20, 10, 16);
+        if (!r4.StartsWith("R4|", StringComparison.Ordinal)) throw new Exception("pending door must use R4");
+        string r4Inner = r4;
+        var mixedRestored = RecoveryVentHistory.Unwrap(ref r4Inner, 20, 20);
+        if (r4Inner != original || mixedRestored.Changes.Count != 3 ||
+            mixedRestored.Changes[1].DoorBefore != true || mixedRestored.Changes[1].X ||
+            mixedRestored.Changes[1].Limit != 1f || mixedRestored.Open.Count != 1)
+            throw new Exception("mixed vent and door R4 roundtrip");
+        mixedRestored.CheckTimeline(10, 16, new[] { 14, 16 });
+
+        void RefuseDoor(float limit, bool before, bool x = false)
+        {
+            var bad = new RecoveryVentHistory();
+            try { bad.Record(12, 10, 30, 9, x, limit, before); }
+            catch (System.IO.InvalidDataException) { return; }
+            throw new Exception("invalid door event accepted");
+        }
+        RefuseDoor(.5f, true);
+        RefuseDoor(1f, true, true);
+        var badContinuity = new RecoveryVentHistory();
+        badContinuity.Record(12, 10, 30, 9, false, 0f, true);
+        bool continuityRejected = false;
+        try { badContinuity.Record(15, 13, 30, 9, false, 1f, true); }
+        catch (System.IO.InvalidDataException) { continuityRejected = true; }
+        if (!continuityRejected) throw new Exception("discontinuous door timeline accepted");
+        var badCoalesce = new RecoveryVentHistory();
+        badCoalesce.Record(12, 10, 30, 9, false, 0f, true);
+        bool coalesceRejected = false;
+        try { badCoalesce.Record(13, 10, 30, 9, false, 1f, true); }
+        catch (System.IO.InvalidDataException) { coalesceRejected = true; }
+        if (!coalesceRejected) throw new Exception("door coalescing ignored served continuity");
+        string wrongLayer = r4.Replace("R4|", "R3|");
+        bool layerRejected = false;
+        try { RecoveryVentHistory.Unwrap(ref wrongLayer, 20, 20); }
+        catch (System.IO.InvalidDataException) { layerRejected = true; }
+        if (!layerRejected || wrongLayer != r4.Replace("R4|", "R3|"))
+            throw new Exception("R3 must reject pending door flags without stripping wrapper");
+        int r4Split = r4.IndexOf('|', 3);
+        byte[] badDoorValue = Convert.FromBase64String(r4.Substring(3, r4Split - 3));
+        int doorFlag = 32 + 20 + 21 + 4 + 16;
+        badDoorValue[doorFlag] = 4;
+        byte[] checksum = System.Security.Cryptography.SHA256.HashData(badDoorValue.AsSpan(0, badDoorValue.Length - 32));
+        Buffer.BlockCopy(checksum, 0, badDoorValue, badDoorValue.Length - 32, 32);
+        string malformed = "R4|" + Convert.ToBase64String(badDoorValue) + r4.Substring(r4Split);
+        string malformedBefore = malformed;
+        bool malformedRejected = false;
+        try { RecoveryVentHistory.Unwrap(ref malformed, 20, 20); }
+        catch (System.IO.InvalidDataException) { malformedRejected = true; }
+        if (!malformedRejected || malformed != malformedBefore)
+            throw new Exception("invalid R4 door state code must fail closed");
+        string ventOnly = history.Wrap(original, 20, 20, 10, 17);
+        if (!ventOnly.StartsWith("R3|", StringComparison.Ordinal)) throw new Exception("vent-only wrapper must remain R3");
+
+        var mixedType = new RecoveryVentHistory();
+        mixedType.Record(12, 10, 30, 9, false, 0f, true);
+        bool mixedTypeRejected = false;
+        try { mixedType.Record(13, 12, 30, 9, false, 1f); }
+        catch (System.IO.InvalidDataException) { mixedTypeRejected = true; }
+        if (!mixedTypeRejected) throw new Exception("device changed history type");
     }
 }

@@ -56,7 +56,7 @@ namespace AtmosphereOverhaul.RimWorld
             vent.ApplySpeedLimit(10f);
             fixtureRequestedOpen = true;
             B07bNeed(vent.IsOpen && PendingVents && ventHistory.Changes.Single() ==
-                (tick, r.Observed, vent.parent.thingIDNumber, PendingVentCell, true, 10f),
+                (tick, r.Observed, vent.parent.thingIDNumber, PendingVentCell, true, 10f, (bool?)null),
                 "missing live vent command at save");
             EnterTerminalCheckpoint();
             Find.TickManager.Pause();
@@ -167,7 +167,7 @@ namespace AtmosphereOverhaul.RimWorld
             pendingVentAfter = recovery.Observed;
             B07bNeed(vent.IsOpen && vent.SpeedLimit == 10f && engine.ObstacleMask[PendingVentCell] == 0f &&
                 ServedLimit(PendingVentCell, true) == 0f && PendingVents && ventHistory.Changes.Single() ==
-                (checkpointTick, pendingVentAfter, vent.parent.thingIDNumber, PendingVentCell, true, 10f),
+                (checkpointTick, pendingVentAfter, vent.parent.thingIDNumber, PendingVentCell, true, 10f, (bool?)null),
                 "lost pending vent on cold map");
             pendingVentReceipts = new StringBuilder("end,sync,mask,limit,pending\n");
             pendingRead = default;
@@ -231,6 +231,7 @@ namespace AtmosphereOverhaul.RimWorld
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-ports.csv"), pendingPorts.ToString());
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-vent.csv"), pendingVentReceipts.ToString());
             File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-reset.csv"), recoveryVentRows.ToString());
+            File.WriteAllText(Path.Combine(autoRegressionRoot, "b10-pending-door.csv"), recoveryDoorRows.ToString());
             PublishDeliveryReceipt(Path.Combine(autoRegressionRoot, "b10-pending-resumed.txt"), pendingResumeIdentity);
             pendingResumeIdentity = null;
             return true;
