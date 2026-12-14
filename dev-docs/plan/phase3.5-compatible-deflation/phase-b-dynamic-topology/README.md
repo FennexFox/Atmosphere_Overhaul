@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can a launch use a different interval than runtime scaling? | [314](314-b10-preparation-clock.md) | Guard the schedule and both sides of preparation before draining inputs. |
 | Can heat and moisture wait behind one busy worker? | [313](313-b10-ordered-inputs.md) | Two detached cuts preserve order. Refused intervals cannot be backdated. |
 | Can delayed service absorb missed periods? | [312](312-b10-unheld-recovery.md) | Normal has modeled headroom. Accelerated overload and wind publication order preclude a simple queue. |
 | Can unchanged rows stay private without copying again? | [311](311-b10-private-rows.md) | 47 raw comparisons match. Frozen allocation down 2 MB in scoped test. |

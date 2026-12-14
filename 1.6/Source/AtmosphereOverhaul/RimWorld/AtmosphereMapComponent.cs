@@ -762,7 +762,7 @@ namespace AtmosphereOverhaul.RimWorld
             if ((simulationTick || coarseSimulationPending || explosionSimulationRequested)
                 && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
-                RefreshRuntimeSettings();
+                RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);
 #if AO_B10_BOUNDED
                 if (regressionOwner==this && regressionRun?.MapDoor==true)
                 {
@@ -818,13 +818,15 @@ namespace AtmosphereOverhaul.RimWorld
                         if (boundedWorker ? !affineDispatch.IndependentPassive || affineDispatch.MapOwner!=ownerAtEntry
                             : !inactiveSelection)
                             throw new InvalidOperationException("Missing bounded dispatch owner.");
-                        RequireBoundedLaunchOwner(ownerAtEntry);
+                        if (scaledInterval!=simulationIntervalTicks || scaledTick!=currentTick)
+                            throw new InvalidOperationException("Bounded runtime scaling disagrees with the scheduled interval or tick.");
+                        RequireBoundedLaunchOwner(ownerAtEntry,simulationIntervalTicks,currentTick);
                     }
 #endif
                     // Subscribers can change the graph or commands. Validate again before draining inputs.
                     RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
 #if AO_B10_BOUNDED
-                    if (boundedLaunchActive) RequireBoundedLaunchOwner(ownerAtEntry);
+                    if (boundedLaunchActive) RequireBoundedLaunchOwner(ownerAtEntry,simulationIntervalTicks,currentTick);
 #endif
                     if (affineDispatch?.IndependentPassive==true)
                     {
@@ -1519,12 +1521,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private void RefreshRuntimeSettings()
+        private void RefreshRuntimeSettings() => RefreshRuntimeSettings(out _, out _);
+
+        private void RefreshRuntimeSettings(out int interval, out int currentTick)
         {
             lock (engineLock)
             {
-                int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
-                AtmosphereTuningManager.ApplyScaledSettings(settings, AtmosphereOverhaulSettings.SimulationIntervalTicks, currentTick);
+                currentTick = CurrentGameTick;
+                interval = AtmosphereOverhaulSettings.SimulationIntervalTicks;
+                AtmosphereTuningManager.ApplyScaledSettings(settings, interval, currentTick);
                 // An isolated, opted-in replay only; do not edit global tuning or saved settings.
                 if (regressionJacobiSweeps > 0)
                 {

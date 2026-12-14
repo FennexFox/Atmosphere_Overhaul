@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0214 ordered inputs**
+**2026-12-14 · Phase B open · B10-0215 preparation clock**
 
 ## Current decision
 
-**Can StepPreparing invalidate an already scaled update?**
+**Can exterior sweeps cost less without changing a stored bit?**
+[314](phase-b-dynamic-topology/314-b10-preparation-clock.md) rejects
+inconsistent scaling, tick or interval before bounded source consumption.
 [313](phase-b-dynamic-topology/313-b10-ordered-inputs.md) preserved
 additive order in isolation. A refused boundary is irrecoverable after
 later impulses merge. Stop expansion into live queued scheduling.
@@ -48,11 +50,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the source-linked map admission harness to change the interval
-   in a preparation callback while both intervals permit a bounded
-   solve. Check scaled settings and the actual source interval before
-   any drain or transport reservation. Preserve ordinary inactive and
-   stable paths. Do not adopt a new cadence or scheduling policy.
+3. Screen a packed red-black exterior row against the scalar path on
+   identical dense and sparse inputs. Keep the exact arithmetic order,
+   masked cells, ports, guards and diagnostics. Warm both paths and time
+   outside test assertions. Stop on any bit difference or lack of a
+   credible update saving. No new game budget or time policy.
 
 ## Gate snapshot
 

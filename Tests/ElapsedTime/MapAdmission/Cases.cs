@@ -76,7 +76,17 @@ partial class Cases
         internal IntVec3 InletOffset,OutletOffset;
         internal AtmosphereAirMoverSettings Settings;
     }
-    int nextAirMoverId=1, CurrentGameTick=6;
+    int nextAirMoverId=1;
+    Action beforeScaling, beforeAdmission;
+    readonly object engineLock=new();
+    static class AtmosphereTuningManager
+    {
+        public static void ApplyScaledSettings(Settings settings,int interval,int tick)
+        {
+            settings.ScaledInterval=interval;
+            settings.ScaledTick=tick;
+        }
+    }
     void UpdateAirMover(Thing owner,int id,IntVec3 a,IntVec3 b,AtmosphereAirMoverSettings c) =>
         throw new Exception("Unexpected mover update");
     readonly List<RegisteredAirMover> airMovers = [];
@@ -88,7 +98,7 @@ partial class Cases
     internal sealed class Settings
     {
         internal float CompressiblePressure=1f, EnableTemporalPatches=1f;
-        internal int PatchActivationIntervalTicks=20;
+        internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
     internal partial class LocalAtmosphereEngine
@@ -188,7 +198,7 @@ partial class Cases
         {
             try { act(); }
             catch (InvalidOperationException) { return; }
-            throw new Exception("Missing rejection");
+            throw new Exception($"Missing rejection at interval {AtmosphereOverhaulSettings.SimulationIntervalTicks}, tick {Find.TickManager.TicksGame}, drains {drains}, reserved {boundedDuctCycle!=null}");
         }
         void Late(Action change,Action reset)
         {
@@ -215,6 +225,25 @@ partial class Cases
         var kind=boundedMapKind;
         Late(()=>boundedMapKind=MapKind.Off,()=>boundedMapKind=kind);
         Late(()=>OrdinaryScheduler=false,()=>OrdinaryScheduler=true);
+        callback=()=>throw new Exception("Stale launch reached callback");
+        // A transient change at scaling can be gone by the first launch check.
+        beforeScaling=()=>AtmosphereOverhaulSettings.SimulationIntervalTicks=12;
+        beforeAdmission=()=>AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
+        beforeScaling=()=>Find.TickManager.TicksGame=7;
+        beforeAdmission=()=>Find.TickManager.TicksGame=6;
+        Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
+        beforeScaling=null;
+        beforeAdmission=()=>AtmosphereOverhaulSettings.SimulationIntervalTicks=12;
+        Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        beforeAdmission=()=>Find.TickManager.TicksGame=7;
+        Rejected(()=>Prepare(dispatch,inactive,inactiveGraph));
+        Find.TickManager.TicksGame=6;
+        beforeAdmission=null;
+        foreach (int changed in new[]{3,12})
+            Late(()=>AtmosphereOverhaulSettings.SimulationIntervalTicks=changed,()=>AtmosphereOverhaulSettings.SimulationIntervalTicks=6);
+        Late(()=>Find.TickManager.TicksGame=7,()=>Find.TickManager.TicksGame=6);
         Late(()=>settings.PatchActivationIntervalTicks=6,()=>settings.PatchActivationIntervalTicks=20);
         Late(()=>temporalPatchManager.Active=true,()=>temporalPatchManager.Active=false);
         Late(()=>temporalPatchManager.UseGlobalSubcycling=true,()=>temporalPatchManager.UseGlobalSubcycling=false);
@@ -344,6 +373,8 @@ partial class Cases
 
         reject=false;
         Prepare(dispatch,inactive,inactiveGraph);
+        if (settings.ScaledInterval!=AtmosphereOverhaulSettings.SimulationIntervalTicks || settings.ScaledTick!=Find.TickManager.TicksGame)
+            throw new Exception("Accepted launch differs from settings call");
         if (budgetCalls!=(expectsBudget?2:0) || drains!=1 ||
             (inactive ? boundedDuctCycle!=null : boundedDuctCycle?.Graph!=ductNetwork))
             throw new Exception("Clean launch did not preserve its source and support ownership");
@@ -504,6 +535,20 @@ partial class Cases
 
     static void Main()
     {
+        foreach (int interval in new[]{3,12})
+        {
+            AtmosphereOverhaulSettings.SimulationIntervalTicks=interval;
+            Find.TickManager.TicksGame=24;
+            foreach (bool inactive in new[]{false,true})
+            {
+                var c=new Cases(false);
+                if (inactive) foreach (var grille in c.ductGrilles) grille.EffectiveOpening=0f;
+                c.CheckSupportBudget(c.Select(out var graph,inactive),inactive,graph);
+            }
+            new Cases(true).CheckInFlightEdit();
+        }
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        Find.TickManager.TicksGame=6;
         new Cases(false).Check(false);
         new Cases(false).Check(true);
         new Cases(true).Check(false);

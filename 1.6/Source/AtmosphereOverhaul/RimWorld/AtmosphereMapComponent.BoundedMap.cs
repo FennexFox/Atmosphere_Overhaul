@@ -98,8 +98,11 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        private void RequireBoundedLaunchOwner(MapKind owner)
+        private void RequireBoundedLaunchOwner(MapKind owner, int interval, int tick)
         {
+            // Two individually eligible intervals can scale pressure and incoming sources differently.
+            if (AtmosphereOverhaulSettings.SimulationIntervalTicks!=interval || CurrentGameTick!=tick)
+                throw new InvalidOperationException("Bounded launch interval or tick changed before source consumption.");
             if (!OrdinaryScheduler || !FixedBoundedInterval() || ordinaryCycleFailure!=null || boundedDuctCycle!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 owner!=boundedMapKind || ductNetwork!=gasManager.Ducts || gasManager.HasPendingDuctGas ||
