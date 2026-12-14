@@ -10,7 +10,6 @@ reviews:
     - "!**/obj/**/.NET*.AssemblyAttributes.cs"
     - "!**/TestResults/**"
     - "!**/__pycache__/**"
-    - "!Tests/**/.gitignore"
     - "!graphify-out/**"
     - "!.graphifyignore"
 
@@ -24,7 +23,9 @@ reviews:
     - "!**/*.dylib"
     - "!**/*.bundle"
 
-    # Exclude large regression and experiment suites. Keep focused solver tests.
+    # Keep focused test sources, excluding project metadata and large suites.
+    - "!Tests/**/.gitignore"
+    - "!Tests/**/*.Tests.csproj"
     - "!Tests/RuntimeRegression/**"
     - "!Tests/B10NoCoarseSchedule/**"
     - "!Tests/ElapsedTime/**"

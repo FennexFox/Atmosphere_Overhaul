@@ -13,7 +13,7 @@ and the exceptional overload disposition in
 The technical exit is delegated. **Legacy stays default. No activation,
 release, submission or expanded support.** All B launch budgets are closed.
 
-Use source `b61e996` on `feat/phase35-production-admission`.
+The accepted B reference is `b61e996` on `feat/phase35-production-admission`.
 [351](phase-b-dynamic-topology/351-b10-normal-candidate.md) identifies
 the measured Release DLL at `63b1829`, the post-run door guard delta
 and tests. Both Normal layouts and Legacy used one DLL. Room B had
@@ -41,6 +41,11 @@ default, bounded, interval, Recovery and amounts Release builds, linked
 transfer and stock save tests, launcher syntax and Python discovery
 (1,290 tests, two skipped). No new Native run. Phase 5 still owns the
 final packaging and production dependency audit.
+
+**PR #5 review delta.** See [build recipes and review limits](#fork-review-builds).
+The review changes runtime code after `c31eeea`. Keep the earlier Native
+results pinned to their measured DLL. At D entry identify the actual DLL
+and revisit affected checks before transferring credit.
 
 ## Resume
 
@@ -101,6 +106,66 @@ final packaging and production dependency audit.
   rollback. Never rely on the regression issuer, driver or receipts in play.
   No production packaging credit. Keep accelerated optimization and the
   bounded variable step comparison in [Phase 4](../phase4-performance-optimization/00-master-plan.md).
+
+## Fork review builds
+
+From the repository root use PowerShell with `$game` pointing to the
+RW1.7.5028 rev893 directory containing Assembly-CSharp.dll and `$refs`
+to the .NET 10 reference pack's ref/net10.0 directory. Use forward slashes
+and a trailing slash for each. These commands build without deploying.
+
+```powershell
+$base = @('build', '1.7/Source/AtmosphereOverhaul.csproj', '-c', 'Release',
+    "-p:RimWorld17Dir=$game", "-p:Net10RefDir=$refs")
+$candidate = @('-p:B10ImmediateIntegration=true', '-p:B10StructureTrial=true',
+    '-p:B10InteriorIntegration=true', '-p:B10BoundedDirect=true',
+    '-p:B10IntervalTrial=true', '-p:B10NormalRecovery=true')
+foreach ($arm in 'Legacy','Recovery','Amounts') {
+    $out = Join-Path $env:TEMP "AO-review/$arm"
+    $flags = @()
+    if ($arm -ne 'Legacy') { $flags += $candidate }
+    if ($arm -eq 'Amounts') { $flags += '-p:B10RecoveryAmounts=true' }
+    dotnet @base @flags --artifacts-path "$out/artifacts" "-p:OutputPath=$out/out/"
+    if ($LASTEXITCODE) { throw "Build failed for $arm" }
+    Get-FileHash "$out/out/AtmosphereOverhaul.dll"
+}
+```
+
+Legacy uses no B10 properties. Recovery compiles the opt-in candidate for
+eligible maps. Amounts adds receipt checks for diagnosis only. Keep it off for timing.
+At review source `75dbb36`, all three builds and the intermediate bounded
+and interval builds passed with .NET 10.0.15 references. The Recovery
+build SHA256 was `5CF3464B87BCF173EDECABA82AA6619349808E63650AF2B48B3861D5757E7711`.
+This is a local build identity. No Native run used this DLL.
+
+Linked checks covered receiver and row preflight, opening removal and
+replacement, source refusal, gas limits and the ordinary pre-grid drain.
+The installed Scribe/Harmony suite intercepted the vanilla menu and OS exit
+events and the faction rename delegate without executing destructive actions.
+The runtime harness passed 32 groups. Python discovery ran 1,293 tests
+with two skipped. These checks do not establish live replay timing.
+
+The shared source changes also affect RW1.6. Ordinary worker collection now
+precedes vanilla grid serialization, completed gas handles retain ownership
+until collection, and rejected pump releases retain their stores. The
+Recovery vent and door hooks remain conditional. No RW1.6 gameplay claim.
+
+The paused collector, partial pause, interval gate, resume series, frame
+recorder and `BoundedSaveAttempt.Queue` serve isolated replay and checkpoint
+controls. Keep B03b proof helpers used by B06. Preserve the separate stock
+save path and shared settlement, ledger and snapshot code during cleanup.
+Exit and rename guards depend on the installed vanilla synchronous event
+delegates. Rewrapped delegates and third-party suppression of save errors
+remain unverified.
+
+Keep two open review risks visible before activation. A detached plain pipe
+can still quarantine stopped-fan Recovery after registration. Only one
+connected graph or the validated two-component split with two original
+floor ports per side is supported. Also, successive gas releases buffered
+against one published oxygen snapshot can mix incorrectly across cuts.
+Changing the queued composition representation requires a compatible
+save/load design and physical review. Large absolute-temperature releases
+can wait for the worker's engine lock. Their frame cost is unmeasured.
 
 ## Maintaining this snapshot
 
