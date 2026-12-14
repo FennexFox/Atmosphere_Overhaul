@@ -52,3 +52,46 @@ collection, ownership or publication failure. No noise repeats.
 Retain original refusals. The existing six-tick partial controls
 stay strict. R2 alone allows late arrivals at the exact observed tick.
 No general save, new command policy, automatic exit or model claim.
+
+## 0250 closed — capture passed, reload refused
+
+e86b2a9, MVID 0c5d343d-44d0-46ae-a608-f226d928c35d,
+SHA256 04EAE847004685BF8482E7748F5F7942E4DDA8DCDAD861D407A1555C4D3DD689.
+Capture 20261214_133029_427_f10a74f419124b62a16a7b3334b5e43e,
+restore 20261214_133135_655_d4edfc84c606437f8da01f35e65fd61a.
+The first client published successfully and failed automatic close.
+The second stopped before any resumed solve at the joint input,
+projection and delivery check. Both isolated processes needed
+identity-checked cleanup. No stock exit credit.
+
+The 74,130,097 byte file hashed to
+D13B27083D95ACFADF6C72ED055A08A7EB795E92523AB253A504163D04342F83.
+An independent binary read verified all three digests and the
+delivery/history binding, grid dimensions and observed anchor.
+Tick 55, committed 18, last launch 47, observed 54, tail one tick,
+six pending ends 24–54 with 5/0/15/15/10/10 heat cells. Fan 0 until
+the last queued 1. No registered rate or original-cell give debt.
+9,537 input, 8,245 tail, 266,232 sample bytes including 736 cells
+with pending projection terms. Generation zero and insideA ID 42717.
+
+## 0251 — cold producer receiver
+
+The earlier source test supplied allocated zero arrays. The actual
+map allocates them on demand. The previous partial harness creates
+both manually. With those absent, the archived 0250 file reproduced
+the refusal in the linked code after graph and environment validation.
+The restore now treats an absent buffer as empty. It still rejects
+wrong shape and any existing value before installing decoded arrays.
+No capture, scheduling, field precision or format change.
+Sources/run.py --pending-v5 with this file and --paused-branch with
+323, installed Scribe, matched the full 0250 R2 interval byte for byte.
+The first Native failure did not individually report the null fields.
+Do not infer a successful live fix until the paired test passes.
+
+Under 0099 and 0244 use one new capture and one conditional restore
+on the changed DLL. The launcher binds both MVID and save hash,
+so reusing the 0250 file for same-build Native evidence is invalid.
+Exactly the 0250 hypothesis, v5 commands, Normal clock, original
+settings, 12/25-step and 180/360-tick bounds, 24 pairs, seven windows,
+six refreshes and stop rules above. Expect 40–90 s each from 0250,
+240 s timeout per client. No other launch.

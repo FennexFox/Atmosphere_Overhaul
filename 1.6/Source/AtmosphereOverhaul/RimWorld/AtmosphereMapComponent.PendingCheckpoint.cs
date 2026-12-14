@@ -140,8 +140,11 @@ namespace AtmosphereOverhaul.RimWorld
                     "saved command does not match elapsed schedule");
             }
             partialAnchor = record.State.Observed;
-            B07bNeed(RestorePendingInputs(record, checkpointTick, next, ledger, checkpointLoaded, checkpointHistory),
-                "pending producer, projection or delivery mismatch");
+            if (!RestorePendingInputs(record, checkpointTick, next, ledger, checkpointLoaded, checkpointHistory))
+                throw new InvalidOperationException($"Pending restore refused, projectionReady={engine.CanReceiveProjection()}, " +
+                    $"heat={incomingTemperatureDeltas?.Length}, water={incomingMoistureDeltas?.Length}, " +
+                    $"sources={continuousSources.Count}, ledger={ledger.Capture() == checkpointLoaded}, " +
+                    DescribeIntervalRefusal(record.Tail));
 
             ductGrilleComps = grilles;
             for (int i = 0; i < grilles.Length; i++) ductGrilles[i] = grilles[i];

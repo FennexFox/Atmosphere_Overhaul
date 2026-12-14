@@ -36,21 +36,24 @@ namespace AtmosphereOverhaul.RimWorld
             catch (EncoderFallbackException) { return false; }
         }
 
-        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false)
+        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false, bool restoring = false)
         {
             if (!Find.TickManager.Paused || tick != CurrentGameTick || partialAnchor < 0 ||
                 tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
             if (!PartialOwnerReady()) return "owner";
-            return AdditiveRefusal(partialAnchor, tick, allowAmbient);
+            return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring);
         }
 
         // Both producer locks and a stable mask are required. No worker
         // fields, pending deltas, or save authorization are acquired here.
         bool AdditiveInputsReady(int anchor, int tick) => AdditiveRefusal(anchor,tick) == null;
 
-        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false)
+        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool restoring = false)
         {
-            if (incomingTemperatureDeltas?.Length != engine.Size || incomingMoistureDeltas?.Length != engine.Size ||
+            // On load no producer may have requested its buffer yet. Only a
+            // restore supplies replacement arrays after all checks have passed.
+            if ((incomingTemperatureDeltas == null ? !restoring : incomingTemperatureDeltas.Length != engine.Size) ||
+                (incomingMoistureDeltas == null ? !restoring : incomingMoistureDeltas.Length != engine.Size) ||
                 engine.ObstacleMask?.Length != engine.Size || continuousSources.Count > 1024) return "input shape or count";
             var pending = new List<string>();
             void CheckChannel(string name, float[] values)
@@ -91,7 +94,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (allowAmbient && ReleaseCell(i) &&
                     !ValidRelease(i,incomingMistDeltas?[i] ?? 0f,incomingMixWeight?[i] ?? 0f,incomingMixHeat?[i] ?? 0f))
                     return "invalid release " + i;
-                float t = incomingTemperatureDeltas[i], m = incomingMoistureDeltas[i];
+                float t = incomingTemperatureDeltas?[i] ?? 0f, m = incomingMoistureDeltas?[i] ?? 0f;
                 float o = incomingOxygenDeltas?[i] ?? 0f;
                 if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(engine.ObstacleMask[i]) ||
                     ((t != 0 || m != 0 || o != 0) && engine.ObstacleMask[i] <= 0)) return "invalid input cell " + i;
@@ -416,13 +419,13 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary) != null || payload == null || payload.Length < DigestBytes) return false;
+                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true) != null || payload == null || payload.Length < DigestBytes) return false;
                 if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
                     return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
                 if (payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||
-                    incomingTemperatureDeltas.Any(v => Bits(v) != 0) || incomingMoistureDeltas.Any(v => Bits(v) != 0))
+                    incomingTemperatureDeltas?.Any(v => Bits(v) != 0) == true || incomingMoistureDeltas?.Any(v => Bits(v) != 0) == true)
                     return false;
 
                 byte[] snapshot = (byte[])payload.Clone();

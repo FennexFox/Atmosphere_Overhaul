@@ -1,13 +1,54 @@
 using System;
 using System.Linq;
+using System.IO;
 using System.Text;
 using AtmosphereOverhaul.Simulation;
 using Kind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;
 
 partial class Cases
 {
+    static void CheckArchivedPending(string path)
+    {
+        string Read(string key) => File.ReadAllText(Path.Combine(path, key));
+        string interval = Read("aoDuctInterval"), history = Read("aoDuctHistory"), delivery = Read("aoDuctDelivery");
+        var parts = interval.Split('|');
+        var offers = Convert.FromBase64String(parts[1]);
+        var tail = Convert.FromBase64String(parts[2]);
+        int tick = BitConverter.ToInt32(tail, 24), anchor = BitConverter.ToInt32(tail, 28);
+        Find.TickManager.TicksGame = tick;
+        Find.TickManager.Paused = true;
+        var template = StoppedBranch(false);
+        for (int i = 0; i < 4; i++) template.Grilles[i].Id = 42715 + i;
+        template.Fans[0].Id = 42719;
+        var graph = template.RestoreBoundedHistory(0, tick, true, history);
+        var ledger = DuctDeliveries.Restore(0, 250, 250, delivery);
+        var live = new Cases(0, 250, 250) { committedTick = anchor };
+        File.ReadAllBytes(Path.Combine(path, "pending-oxygen.bin")).CopyTo(live.engine.Oxygen.Read, 0);
+        for (int i = 0; i < live.engine.Size; i++)
+            live.engine.ObstacleMask[i] = (offers[32 + i / 8] >> (i % 8)) & 1;
+        var record = live.PreviewRestoredInterval(interval, tick, graph, Kind.EndpointFan, 42717, delivery, history);
+        Check(record != null && record.State.Inputs.Count > 0 && live.engine.CanReceiveProjection());
+        Check(live.PartialRefusal(tick, true, true) == "input shape or count");
+        Check(delivery == "1:0:250:250:0" && live.incomingTemperatureDeltas == null && live.incomingMoistureDeltas == null);
+        live.incomingTemperatureDeltas = new float[1];
+        Check(!live.RestorePendingInputs(record, tick, graph, ledger, delivery, history));
+        live.incomingTemperatureDeltas = new float[live.engine.Size];
+        live.incomingTemperatureDeltas[2323] = .125f;
+        Check(!live.RestorePendingInputs(record, tick, graph, ledger, delivery, history) &&
+            live.incomingTemperatureDeltas[2323] == .125f && live.incomingMoistureDeltas == null &&
+            live.engine.CanReceiveProjection() && !live.partialRestored);
+        live.incomingTemperatureDeltas = null;
+        Check(live.RestorePendingInputs(record, tick, graph, ledger, delivery, history));
+        Check(live.CapturePartialWindow(tick, true, true, true, true).SequenceEqual(tail));
+        Check(live.PreviewRecoveryInterval(record.State, tick, record.CanopyTick, record.Canopy, record.Wall,
+            graph, Kind.EndpointFan, 42717, tail, delivery, history) == interval);
+        Console.WriteLine($"PASS original v5 pending at {tick}, {record.State.Inputs.Count} cuts, cold receiver, complete bytes");
+    }
+
     static void CheckPendingEnvironment()
     {
+        string archived = Environment.GetEnvironmentVariable("AO_SOURCES_PENDING_V5");
+        if (!string.IsNullOrEmpty(archived)) CheckArchivedPending(archived);
         const int size = 250 * 250, tick = 613, target = 4829;
         const string species = "AO_BlindSmoke";
         var graph = StoppedBranch(false);

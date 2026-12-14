@@ -27,6 +27,7 @@ def block(text, signature):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pending-v5", type=Path, help="Replay the isolated R2 queue and exact paused air fields")
     parser.add_argument("--paused-branch", type=Path, help="Replay a pinned v5 AOS5 checkpoint .rws")
     parser.add_argument("--scribe", type=Path, metavar="RW17_DIRECTORY",
                         help="Exercise pending sections through the installed RW1.7 Scribe")
@@ -175,6 +176,17 @@ def main():
         (folder / "EnvironmentCases.cs").write_bytes((HERE / "EnvironmentCases.cs").read_bytes())
         env = os.environ.copy()
         env.pop("AO_SOURCES_PAUSED_BRANCH", None)
+        env.pop("AO_SOURCES_PENDING_V5", None)
+        if args.pending_v5:
+            owner, = ET.parse(args.pending_v5).findall(".//aoDuctInterval/..")
+            for key in ("aoDuctInterval", "aoDuctHistory", "aoDuctDelivery"):
+                (folder / key).write_text(owner.findtext(key), encoding="ascii")
+            decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+            oxygen = decoder.decompress(base64.b64decode(owner.findtext("engineOxygenPercentDeflate")), 62501)
+            if len(oxygen) != 62500 or not decoder.eof or decoder.unused_data:
+                raise ValueError("Invalid pending oxygen grid")
+            (folder / "pending-oxygen.bin").write_bytes(oxygen)
+            env["AO_SOURCES_PENDING_V5"] = str(folder)
         if args.paused_branch:
             owner, = ET.parse(args.paused_branch).findall(".//aoDuctInterval/..")
             interval = base64.b64decode(owner.findtext("aoDuctInterval"), validate=True)

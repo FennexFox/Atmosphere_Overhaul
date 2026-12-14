@@ -1,15 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0250 pending resume**
+**2026-12-14 · Phase B open · B10-0251 cold receiver**
 
 ## Current decision
 
-**Will a paused v5 save resume both queued commands and one fresh cut?**
-[337](phase-b-dynamic-topology/337-b10-pending-resume.md) binds
-an explicit early checkpoint to the verified graph, oxygen, workers
-and staged publisher. The source tests reject a changed oxygen grid,
-stale anchor and ledger. Empty and nonempty ledgers, exact boundary
-and post-cut arrivals pass. Native evidence pending.
+**Does a fresh map accept the exact paused inputs before first dispatch?**
+[337](phase-b-dynamic-topology/337-b10-pending-resume.md) published
+six queued intervals and a one-tick tail at 55. First restore refused.
+With unallocated producer arrays the archive reproduced refusal and
+now round-trips exactly in linked code. No Native resume credit yet.
 [336](phase-b-dynamic-topology/336-b10-projection-inputs.md) proved
 that separate next-projection wall and heat inputs matter. R2 preserved
 both. New heat remains sensitive to the inherited cached mean.
@@ -146,9 +145,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Follow [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
-   One bounded capture, then a conditional same-build restore. Stop
-   on the first affected failure and inspect the existing evidence.
+3. Run the 0251 paired test in [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
+   Check all saved cuts against the actual first resumed batches.
+   Stop on an affected failure. Do not retry on the loaded map.
 
 ## Gate snapshot
 
