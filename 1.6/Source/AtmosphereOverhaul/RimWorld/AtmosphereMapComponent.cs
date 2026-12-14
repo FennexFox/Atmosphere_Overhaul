@@ -799,6 +799,11 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 try
                 {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    // The terminal checkpoint owns the next-tick collection,
+                    // even if its worker already completed between ticks.
+                    if (!ReservePartialCollection())
+#endif
                     CollectFinishedTasks();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
 #if AO_B10_RECOVERY
@@ -1030,17 +1035,6 @@ namespace AtmosphereOverhaul.RimWorld
                     coarseSimulationPending = false;
                     lastSimulationLaunchTick = currentTick;
                     StartSimulationTask(affineDispatch,inactiveSelection,inactiveGraph);
-#if AO_B10_BOUNDED
-                    if (regressionOwner==this && regressionRun?.InflightGrille==true)
-                        ApplyInflightGrille(regressionRun,currentTick);
-#endif
-#if AO_B10_INTERVAL
-                    regressionRun?.Gate?.Launched(simulationTask);
-#if AO_B10_BOUNDED
-                    if (regressionRun?.PauseProbe == true && regressionRun.Window.MeasuredCompleted == 0)
-                        BeginCollectorProbe(regressionRun);
-#endif
-#endif
                     if (b07bPaced) b07bCycleFence.Launched(simulationTask);
                     if (b03bLiveOwned && B03bTransportRequested) return;
                 }
@@ -1165,6 +1159,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         public override void MapRemoved()
         {
+#if AO_B10_INTERVAL && AO_B10_BOUNDED
+            if (pausedCollector == this) pausedCollector = null;
+            if (partialPauseOwner == this) partialPauseOwner = null;
+#endif
             if (regressionOwner == this) FinishRegression(false, "map_removed", false);
             GasRenderBudgetManager.ClearMap(map);
 
@@ -3424,9 +3422,26 @@ namespace AtmosphereOverhaul.RimWorld
             if ((windInputs!=null)!=boundedLaunchActive)
                 throw new InvalidOperationException("Bounded wind launch mismatch.");
             boundedWindInputs=null;
+            var grilleRun = regressionOwner == this && regressionRun?.InflightGrille == true ? regressionRun : null;
+            int grilleCycle = (grilleRun?.Window.MeasuredCompleted ?? -1) + 1;
+            var grilleReady = grilleCycle == 10 || grilleCycle == 30 ? new TaskCompletionSource<bool>() : null;
+            var grilleEdited = grilleReady == null ? null : new TaskCompletionSource<bool>();
+#if AO_B10_INTERVAL
+            var pauseEntry = regressionRun?.PauseProbe == true && regressionRun.Window.MeasuredCompleted == 0
+                ? new TaskCompletionSource<bool>() : null;
+            var pauseReady = pauseEntry == null ? null : new TaskCompletionSource<bool>();
+#endif
 #endif
             simulationTask = Task.Factory.StartNew(() =>
             {
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (pauseEntry != null)
+                {
+                    pauseReady.SetResult(true);
+                    if (!pauseEntry.Task.Wait(16000) || !pauseEntry.Task.Result)
+                        throw new InvalidOperationException("Paused collector entry failed.");
+                }
+#endif
 #if AO_B10_INTERIOR
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
@@ -3529,6 +3544,14 @@ namespace AtmosphereOverhaul.RimWorld
                                         if(engine.Ducts.GrilleIsOpen(g))
                                             throw new InvalidOperationException("Inactive affine selection became active during preparation.");
                                 B07bAuditUse("projection", elapsedTicksForCycle, sunPowerForCycle);
+#if AO_B10_BOUNDED
+                                if (grilleReady != null)
+                                {
+                                    grilleReady.SetResult(true);
+                                    if (!grilleEdited.Task.Wait(16000) || !grilleEdited.Task.Result)
+                                        throw new InvalidOperationException("In-flight grille edit failed.");
+                                }
+#endif
                                 engine.ProjectAndFinalize(settings);
                                 B10AuditRecordedFlow();
                                 if (b03bLiveOwned && !engine.B03bTransportAuthorized) throw new InvalidOperationException("B03b live pilot: projection stop not reached");
@@ -3585,6 +3608,39 @@ namespace AtmosphereOverhaul.RimWorld
                     throw;
                 }
             }, TaskCreationOptions.DenyChildAttach);
+#if AO_B10_BOUNDED
+            // Only the two isolated replay edits rendezvous with the worker.
+            // The setter touches the live component and never acquires engineLock.
+            if (grilleReady != null)
+            {
+                try
+                {
+                    B07bNeed(Task.WaitAny(new Task[] { grilleReady.Task, simulationTask }, 16000) == 0,
+                        "worker did not reach grille checkpoint");
+                    ApplyInflightGrille(grilleRun, synchronizationTick);
+                    grilleEdited.SetResult(true);
+                }
+                finally { grilleEdited.TrySetResult(false); }
+            }
+#endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (pauseEntry != null)
+            {
+                try
+                {
+                    regressionRun.Gate.Launched(simulationTask);
+                    B07bNeed(Task.WaitAny(new Task[] { pauseReady.Task, simulationTask }, 16000) == 0,
+                        "worker did not reach pause checkpoint");
+                    BeginCollectorProbe(regressionRun);
+                    pauseEntry.SetResult(true);
+                }
+                finally { pauseEntry.TrySetResult(false); }
+                return;
+            }
+#endif
+#if AO_B10_INTERVAL
+            regressionRun?.Gate?.Launched(simulationTask);
+#endif
         }
 
                 private bool vacuumSeedPending;

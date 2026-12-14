@@ -38,17 +38,18 @@ namespace AtmosphereOverhaul.RimWorld
         private RecoveryAmountPreview recoveryAmountPreview;
         private (int cell, float volume)[] recoveryPointReceipt;
         private bool recoveryPointsApplied;
-        private readonly StringBuilder recoveryNotifications = new StringBuilder();
+        private StringBuilder recoveryNotifications = new StringBuilder();
+        private bool CollectAmountEvidence => regressionOwner == this && regressionRun?.Service != null;
 
         internal void RecoveryDoorNotification(global::RimWorld.Building_Door door, bool before)
         {
-            if (recovery == null) return;
+            if (recovery == null || !CollectAmountEvidence) return;
             recoveryNotifications.AppendLine($"{CurrentGameTick} door {door.thingIDNumber} {door.Position} {before}->{door.Open}");
         }
 
         private void RecordRecoveryInvalidation()
         {
-            if (recovery == null || recoveryVentRefresh) return;
+            if (recovery == null || recoveryVentRefresh || !CollectAmountEvidence) return;
             recoveryNotifications.AppendLine($"{CurrentGameTick} observed {recovery.Observed} committed {recovery.Committed} active {recovery.Active}");
             recoveryNotifications.AppendLine(Environment.StackTrace);
         }
@@ -88,8 +89,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
             recoveryPointsApplied = true;
         }
-        private readonly StringBuilder recoveryAmountRows = new StringBuilder(
+        private StringBuilder recoveryAmountRows = NewAmountRows();
+        private static StringBuilder NewAmountRows() => new StringBuilder(
             "end,launch,cells,heat,water,oxygen,mist,mix,rates,rateHeat,rateWater,points,expected,received\n");
+
+        private void ResetAmountEvidence()
+        {
+            recoveryNotifications = new StringBuilder();
+            recoveryAmountRows = NewAmountRows();
+        }
 
         private string RecoveryAmountRows() => recoveryAmountRows.ToString();
 
@@ -227,7 +235,7 @@ namespace AtmosphereOverhaul.RimWorld
                 CheckRecoveryAmountBits("point cell", i, expected.cell, preparedPointCells[i], ref expectedBits, ref receivedBits);
                 CheckRecoveryAmountBits("point volume", i, Bits(expected.volume), Bits(preparedPointVolumes[i]), ref expectedBits, ref receivedBits);
             }
-            recoveryAmountRows.AppendFormat(CultureInfo.InvariantCulture,
+            if (CollectAmountEvidence) recoveryAmountRows.AppendFormat(CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12:X16},{13:X16}\n",
                 preview.End, preview.Launch, preview.Cells.Count, preview.Heat, preview.Water, preview.Oxygen,
                 preview.Mist, preview.Mix, preview.Rates, preview.RateHeat, preview.RateWater, preview.Points.Length,

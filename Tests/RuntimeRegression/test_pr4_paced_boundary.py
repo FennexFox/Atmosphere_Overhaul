@@ -11,6 +11,23 @@ class PacedBoundaryTests(unittest.TestCase):
         self.main = (BASE / 'AtmosphereMapComponent.cs').read_text(encoding='utf-8-sig')
         self.reg = (BASE / 'AtmosphereMapComponent.Regression.cs').read_text(encoding='utf-8-sig')
 
+    def test_isolated_probe_handshakes_and_terminal_ownership(self):
+        start = self.main.split('private void StartSimulationTask(', 1)[1].split('private bool vacuumSeedPending', 1)[0]
+        for ready, release, operation in (
+            ('grilleReady', 'grilleEdited', 'ApplyInflightGrille('),
+            ('pauseReady', 'pauseEntry', 'BeginCollectorProbe('),
+        ):
+            worker, caller = start.split('}, TaskCreationOptions.DenyChildAttach);', 1)
+            self.assertLess(worker.index(ready + '.SetResult(true)'), worker.index(release + '.Task.Wait('))
+            self.assertLess(caller.index(ready + '.Task'), caller.index(operation))
+            self.assertLess(caller.index(operation), caller.index(release + '.SetResult(true)'))
+            self.assertIn('finally { ' + release + '.TrySetResult(false); }', caller)
+        partial = (BASE / 'AtmosphereMapComponent.PartialPause.cs').read_text(encoding='utf-8-sig')
+        entry = partial.split('private void TryBeginPartialPause(', 1)[1].split('private void RequirePartialPauseBoundary(', 1)[0]
+        self.assertIn('if (!ReservePartialCollection())', self.main)
+        self.assertNotIn('.IsCompleted', entry)
+        self.assertIn('simulationTask == local', entry)
+
     def test_both_drain_paths_before_classification_and_launch(self):
         tick = self.main.split('public override void MapComponentTick()', 1)[1].split('private void CollectFinishedTasks()', 1)[0]
         gate = tick.index('if (b07bPaced)')

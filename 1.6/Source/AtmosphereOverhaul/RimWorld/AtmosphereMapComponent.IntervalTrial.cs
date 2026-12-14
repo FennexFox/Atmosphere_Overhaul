@@ -86,7 +86,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (r.Gate.LaunchTick < 0) return;
             try
             {
-                CheckIntervalOwner(Find.TickManager,r);
+                CheckIntervalOwner(Find.TickManager,r,
+                    Global.GlobalAtmosphereWorldComponent.Current?.WaitingForForecast == true);
                 long now = Stopwatch.GetTimestamp();
                 if (r.LastFrame != 0) r.FrameTimes.Add(now - r.LastFrame);
                 r.LastFrame = now;

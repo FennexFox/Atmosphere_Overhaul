@@ -1341,7 +1341,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED
                 if (!r.MapDoor && !r.InflightGrille)
 #endif
-                    ApplyFixtureVentCommand(ventSlot);
+                    ApplyFixtureVentCommand(ventSlot, ref splitCommandIssued);
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (r.ElapsedVent) r.Cadence.VentServiced(fixtureVentOpen, ventSlot);
 #endif
@@ -1824,6 +1824,9 @@ namespace AtmosphereOverhaul.RimWorld
             }
 #endif
             // Clear ownership before logging/export, even if output fails.
+#if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
+            ResetAmountEvidence();
+#endif
             regressionRun = null;
             regressionOwner = null;
             if (b07bPaced && !completed) b07bQuarantined = true;

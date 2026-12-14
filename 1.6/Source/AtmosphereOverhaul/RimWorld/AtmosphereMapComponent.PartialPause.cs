@@ -40,12 +40,16 @@ namespace AtmosphereOverhaul.RimWorld
             lastSynchronizedSimulationTick == partialPauseLaunchTick && partialPauseLaunchTick == 900 &&
             simulationTask == null && gasManager.B07bPendingTask == null && boundedDuctCycle == null;
 
+        private bool ReservePartialCollection() =>
+            partialCapture && simulationTask != null && CurrentGameTick - lastSimulationLaunchTick == 1 &&
+            PartialPauseRequest(regressionRun);
+
         private void TryBeginPartialPause(int currentTick)
         {
             var run = regressionRun;
             var local = simulationTask;
             if (!PartialPauseRequest(run) || lastSimulationLaunchTick < 0 ||
-                currentTick - lastSimulationLaunchTick != 1 || local == null || local.IsCompleted) return;
+                currentTick - lastSimulationLaunchTick != 1 || local == null) return;
 
             try
             {
@@ -71,8 +75,8 @@ namespace AtmosphereOverhaul.RimWorld
                 partialPauseStarted = Stopwatch.GetTimestamp();
                 partialPauseOwner = this;
                 clock.Pause();
-                B07bNeed(clock.Paused && clock.TicksGame == partialPauseTick && !local.IsCompleted,
-                    "partial pause clock or local task no longer live");
+                B07bNeed(clock.Paused && clock.TicksGame == partialPauseTick && simulationTask == local,
+                    "partial pause clock or worker ownership changed");
             }
             catch (Exception failure) { LatchOrdinaryCycleFailure(failure); }
         }

@@ -315,6 +315,10 @@ namespace AtmosphereOverhaul.RimWorld
                     || (B07bRequest("B10_CYCLE_FAULT") == "OrdinaryDirectSky" && FixtureSky) || directJet) && solver == ExperimentalDuctSolverMode.RhsOnly
                     && b05.Kind == AffineRegressionProtocol.None && !b05.Tracer && !b05.Repeat;
                 string b10Schedule = B07bRequest("B10_SCHEDULE");
+#if !AO_B10_GMRES
+                if (b10Schedule == "ImmediateGmres")
+                    throw new InvalidOperationException("ImmediateGmres is unavailable in this build.");
+#endif
 #if AO_B10_BOUNDED
                 if (b10Schedule == "BoundedInterior" && B07bRequest("B06_PROJECTION") != "" && (!replay || !preparedReplay || autoFixture.Name != "C"
                     || B07bRequest("B06_PROJECTION") != "v1" || B07bRequest("MATRIX_TRACE") != "0"
@@ -1040,7 +1044,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 #if AO_B10_BOUNDED
         // Change only the live component after the worker has received its
-        // sampled opening. Never wait on or write the worker's graph.
+        // sampled opening. The worker holds the graph at pre-projection.
         private void ApplyInflightGrille(RegressionRun run,int tick)
         {
             int cycle=run.Window.MeasuredCompleted+1;
@@ -1174,7 +1178,7 @@ namespace AtmosphereOverhaul.RimWorld
             RefreshWallLeak();
             engine.EnsureAirMoverConnectivity();
         }
-        private void ApplyFixtureVentCommand(int completed)
+        private void ApplyFixtureVentCommand(int completed, ref bool editIssued)
         {
             if (autoFixture == null || !autoFixture.Partitioned) return;
             if (fixtureVentSchedule == null) throw new InvalidOperationException("Missing vent schedule.");
@@ -1195,7 +1199,10 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     else
 #endif
+                    {
+                        editIssued = true;
                         SetAndRefreshVent(open);
+                    }
                     ObserveNativeWallLeak("vent", completed);
                 }
                 ValidateFixtureTopology();
