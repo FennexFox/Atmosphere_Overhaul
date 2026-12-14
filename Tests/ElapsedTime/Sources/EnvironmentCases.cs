@@ -20,6 +20,12 @@ partial class Cases
         var owner = new Cases(0, 250, 250) { committedTick = 612, incomingTemperatureDeltas = new float[size],
             incomingMoistureDeltas = new float[size] };
         owner.engine.ObstacleMask[512] = 0;
+        var wallDebt = new float[size];
+        var heatDebt = new float[size];
+        wallDebt[511] = -9.6e-6f;
+        wallDebt[513] = 9.6e-6f;
+        heatDebt[512] = -.00003257076f; // An intervening edit closed the original cell.
+        owner.engine.InstallPendingProjection((wallDebt, heatDebt));
         var state = new NormalRecovery { Committed = 600, Observed = 612, Launch = 603, CompletedAt = 608,
             Generation = 1, LastCanopy = 606 };
         var active = new float[size];
@@ -83,9 +89,10 @@ partial class Cases
             incomingMoistureDeltas = new float[size] };
         receiver.engine.ObstacleMask[512] = 0;
         var receipt = receiver.PreviewRestoredInterval(interval, tick, restored, Kind.EndpointFan, target, delivery, history);
-        Check(receipt != null && receipt.Tail.SequenceEqual(tail));
+        Check(receipt != null && receipt.Tail.SequenceEqual(tail) && receiver.engine.CanReceiveProjection() &&
+            receipt.Projection.wall.SequenceEqual(wallDebt) && receipt.Projection.heat.SequenceEqual(heatDebt));
         var ledger = DuctDeliveries.Restore(0, 250, 250, delivery);
-        foreach (var bad in new[] { "", interval.Substring(0, interval.Length - 1), "R1|x", "R1|||", "R2|" + interval })
+        foreach (var bad in new[] { "", interval.Substring(0, interval.Length - 1), "R2|x", "R2|||", "R1|" + interval.Substring(3) })
             Check(receiver.PreviewRestoredInterval(bad, tick, restored, Kind.EndpointFan, target, delivery, history) == null);
         Check(receiver.PreviewRestoredInterval(interval, tick, restored, Kind.EndpointFan, target,
             "1:0:250:250:0", history) == null);
@@ -94,7 +101,9 @@ partial class Cases
         Check(!receiver.partialRestored && receiver.reserved.Count == 0 && restored.GasGiveCarry.Count == 0);
         Check(ledger.ReturnToSurvivors(0, restored, true, history, tick) &&
             !ledger.ReturnToSurvivors(0, restored, true, history, tick));
-        Check(receiver.RestorePartialWindow(receipt.Tail, tick, true));
+        Check(receiver.engine.CanReceiveProjection() && receiver.RestorePartialWindow(receipt.Tail, tick, true));
+        receiver.engine.InstallPendingProjection(receipt.Projection);
+        Check(!receiver.engine.CanReceiveProjection());
         Check(restored.GasGiveCarry[species][0] == 1.5 && ledger.Capture() == "1:0:250:250:0");
         receiver.committedTick = receipt.State.Committed;
         foreach (var input in receipt.State.Inputs) receiver.reserved.Enqueue(input);

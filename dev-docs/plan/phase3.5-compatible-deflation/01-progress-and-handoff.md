@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0248 detached pending inputs**
+**2026-12-14 · Phase B open · B10-0249 next projection through pause**
 
 ## Current decision
 
-**What must the first resumed projection receive after a pause?**
+**Can one settled paused map restore all pending owners together?**
+[336](phase-b-dynamic-topology/336-b10-projection-inputs.md) proved
+that separate next-projection wall and heat inputs matter. R2 preserved
+both. New heat remains sensitive to the inherited cached mean.
 [335](phase-b-dynamic-topology/335-b10-pending-inputs.md) preserved
 two reserved cuts, open inputs, sampled environment and original
 balances through installed Scribe. Detached ownership only.
@@ -138,11 +141,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Compare the first projection with and without pending wall
-   volume and expansion using identical visible fields. Preserve
-   only proven necessary state. Join the open tail to the last
-   observed cut and preflight the graph before restoring producers.
-   No launches before source-linked checks and a bounded plan.
+3. Join the paused record to a validated graph and original
+   delivery owner before installing the tail and next projection.
+   Keep refused loads inert. Verify exact capture boundaries and
+   early oxygen binding. No launch without a bounded plan.
 
 ## Gate snapshot
 

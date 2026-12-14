@@ -44,7 +44,7 @@ def main():
                  drain.index("float[] pr = incomingPressureDeltas;")]
     o2 = drain[drain.index("float[] oxygen = incomingOxygenDeltas;"):
                drain.index("DrainIntoPending(incomingExplosionVelocityX,")]
-    parts = ["using System; using System.Collections.Generic;",
+    parts = ["using System; using System.IO; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
              "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + wind + o2 + "} }"]
     for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
@@ -64,7 +64,11 @@ def main():
         start = plants.index("public const int " + name)
         parts.append(plants[start:plants.index(";", start) + 1])
     parts += [block(plants, "private void ApplyFluxes("), "}"]
+    projection = (AO / "Simulation/LocalAtmosphereEngine.PendingProjection.cs").read_text(encoding="utf-8-sig")
+    projection = block(projection, "public sealed partial class LocalAtmosphereEngine")
     parts.append("} partial class Engine {")
+    parts.append("float[] wallLeakVolume, thermalExpansion; bool wallLeakAny, thermalExpansionAny;")
+    parts.append(projection[projection.index("{")+1:-1])
     partial = (AO / "RimWorld/AtmosphereMapComponent.PartialCheckpoint.cs").read_text(encoding="utf-8-sig")
     parts.append(partial[partial.index("        internal float PausedOxygenResidual"):partial.index("\n    }\n}", partial.index("internal float PausedOxygenResidual"))])
     for signature in ("public void AddOxygenPercent(", "private static byte QuantizeOxygen(", "private static byte ClampOxygenPercent("):
@@ -140,7 +144,24 @@ def main():
         clock = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
         section = (AO / "RimWorld/AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")
         walls = (AO / "Simulation/LocalAtmosphereEngine.WallLeak.cs").read_text(encoding="utf-8-sig")
-        component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+        compressible = (AO / "Simulation/LocalAtmosphereEngine.Compressible.cs").read_text(encoding="utf-8-sig")
+        color = (AO / "RimWorld/AtmosphereColorUtility.cs").read_text(encoding="utf-8-sig")
+        standard = next(line for line in color.splitlines() if "const float StandardPressurePascals =" in line)
+        pressure = [
+            "using System; using System.IO; using System.Text; using System.Threading.Tasks;",
+            "partial class Cases { sealed partial class ProjectionDebtEngine {",
+            "static class AtmosphereColorUtility {" + standard + "}",
+            walls[walls.index("public sealed class WallLeakPairs"):walls.rindex("\n    }")],
+            compressible[compressible.index("private float[] thermalExpansion, thermalStep;"):
+                         compressible.index("private void RefreshComponentMeanKelvin(")],
+            block(compressible, "private void RefreshComponentMeanKelvin("),
+            block(compressible, "private void NoteThermalExpansion("),
+            block(compressible, "private void AddThermalExpansionSources("),
+            block(engine, "private void CompressibleSetupPass("),
+            block(engine, "public void ApplyTemperatureDeltas(float[] deltas, float scale)"),
+            projection[projection.index("{")+1:-1], "} }"]
+        (folder / "ProjectionSources.cs").write_text("\n".join(pressure), encoding="utf-8")
+        (folder / "ProjectionDebt.cs").write_bytes((HERE / "ProjectionDebt.cs").read_bytes())
         builder = (AO / "RimWorld/WallLeakBuilder.cs").read_text(encoding="utf-8-sig")
         wall_limit = next(line for line in builder.splitlines() if "const int MaxWallCells =" in line)
         plant_clock = next(line for line in component.splitlines() if "const int PlantStatsRebuildIntervalTicks =" in line)

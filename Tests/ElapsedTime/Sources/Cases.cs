@@ -128,6 +128,7 @@ partial class Cases
         CheckRecovery();
         CheckOffers();
         CheckPendingEnvironment();
+        CheckProjectionDebt();
         CheckPlantClock();
     }
 
