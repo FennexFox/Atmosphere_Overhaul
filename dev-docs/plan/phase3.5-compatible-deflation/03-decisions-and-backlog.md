@@ -4,6 +4,22 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### B10-0262 owner review request — 2026-12-14
+
+Review B against ordinary RW1.7 play and the original duct defect.
+Justify requirements above Legacy by their effect on play, regression
+risk or data integrity. Prefer stock SafeSaver and map ExposeData.
+The owner recognizes the pre-grid worker join. Review file verification
+and replacement, manual UI, timer and exit handling individually. Use
+existing evidence and compare lifetime cost including likely D and 4
+rework. Continue independent necessary work. Preserve numerical and
+state safety. No general Vanilla repair, gate change or immediate removal
+is authorized by this request.
+
+[349](phase-b-dynamic-topology/349-b10-play-scope-review.md) records
+the delegated analysis and options. They remain proposals. Keep 0097,
+0098, 0191, 0231, 0237, 0242 and 0244 in force.
+
 ### B10-0244 owner decision — 2026-12-14
 
 Keep 0231, 0237 and 0242. Deliver the simplest reliable Normal

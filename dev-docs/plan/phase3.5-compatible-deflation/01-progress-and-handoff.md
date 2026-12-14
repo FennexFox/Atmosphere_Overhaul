@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0262 Recovery save scope**
+**2026-12-14 · Phase B open · B10-0262 play and scope review**
 
 ## Current decision
 
-**Which AO save protections require intervention in RW1.7?**
+**Which guarantees above Legacy should B require in ordinary play?**
+[349](phase-b-dynamic-topology/349-b10-play-scope-review.md) reviews
+the current path, stock saving and three owner choices. No implementation
+or acceptance change. Keep the existing six-tick and save protections.
+No new launch budget. Avoid expanding replay or save infrastructure.
 [348](phase-b-dynamic-topology/348-b10-live-door-order.md) observed
 correct live door order and 140 ordered receipts through 900.
 Terminal five-consecutive observer FAIL. Debt cleared after the speed
@@ -188,9 +192,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Review 341/342 against installed SafeSaver and the owner's
-   minimum-change request. Keep worker settlement, exact payload
-   and gas consistency and stop failed destructive continuations.
+3. Apply 0262 as review only. Before changing the time guarantee,
+   background history or stock caller behavior, resolve the corresponding
+   owner choice in 349. Even a settled connection change hits the dirty
+   graph guard. Check migration and exclusive delivery ownership outside
+   fixture dispatch before changing that guard. No broad replay work.
 
 ## Gate snapshot
 
@@ -229,7 +235,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0260 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0261 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 
