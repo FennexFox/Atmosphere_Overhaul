@@ -42,3 +42,29 @@ Use audit_b10_recovery_service.py --summary for both. Stop affected
 work on ownership, admission, clock, delivery, accuracy or command
 failure. No repeat for timing, startup or missing random events.
 Check the recurring window separately and retain all elapsed time.
+
+## 0246 closed — partial command evidence
+
+7e742b5, MVID 12ed73e3-8251-42b6-883f-dfd580677552, SHA256
+2163EF4E6314CF5CDF7E9BB18C94A2295442733604E6876097D6210EAB661C06.
+Default, opt-in and separate amount Release builds, map admission,
+32 regression groups and 1,284 Python tests (two skips) passed.
+Verified that the deployed assembly excluded the amount observer.
+
+20261214_124831_051_75229955fe30428393ab7c37d31ec184, launcher 1.
+Joined 109 ordered completions by end, launch, sync, published fan,
+topology and original-cell batch Q (436 matches). 27 late launches,
+peak six waiting after sync. Fan end 54 launched 83 and synchronized
+87. The grille closing end 102 launched 115 and synchronized 120.
+Reopening end 198 launched 198. Stop end 246 launched 246.
+All completed fan values matched at cut and application.
+
+At tick 659 the ordinary scheduler refused a new request. Through
+654 all work had settled at 656. No local or gas handle, no pending
+batch or queued input. Preserve five partial ticks. The old composite
+message cannot distinguish a map notification from a changed graph,
+explosion, interval or speed. Unlike 331 there was no active worker.
+No lossless recovery or full run credit. Verified containment, root,
+process start, executable and MVID before closing. Hold the second
+launch because the same scheduling guard applies to both arms.
+Do not spend a separate run to identify a random hook.

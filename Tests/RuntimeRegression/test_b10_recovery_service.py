@@ -5,7 +5,7 @@ import unittest
 
 from audit_b10_elapsed_vent import parse_service
 from audit_b10_frame_clock import Cycle, parse_due
-from audit_b10_recovery_service import FAN_COMMAND, due_clock, settlements, summarize, verify_end, verify_environment, verify_edits
+from audit_b10_recovery_service import FAN_COMMAND, due_clock, settlements, summarize, verify_end, verify_environment, verify_edits, verify_map_changes
 
 
 def receipts(timing, *, map_owner="StagedFan"):
@@ -32,6 +32,21 @@ DUE = "tick,timestamp,local,patch,gas,veto\n12,130,1,0,0,0\n18,180,2,0,2,0\n24,2
 
 
 class RecoveryServiceTests(unittest.TestCase):
+    def test_live_map_change_keeps_the_original_receiver_and_cut(self):
+        cuts = [dict(end=300, launch=300, sync=304, waiting=0), dict(end=306, launch=306, sync=308)]
+        event = dict(notified=304, refresh=304, observed=300, collecting=1, changed=1, survivors=100)
+        row = dict(tick=304, observed=300, committed=294, queued=1, cell=44, opening=1, mask=1,
+                   activeSurvivors=100, inactiveMask=0, ambient=90000, oxygen=21)
+        verify_map_changes([event], [row], cuts, {12})
+        verify_map_changes([dict(event, notified=305, refresh=306, collecting=0, changed=0)], [], cuts, {12})
+        for bad in (dict(cell=12), dict(queued=0), dict(committed=300), dict(mask=0)):
+            with self.assertRaisesRegex(ValueError, "map receiver"):
+                verify_map_changes([event], [dict(row, **bad)], cuts, {12})
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            verify_map_changes([event], [], cuts, {12})
+        with self.assertRaisesRegex(ValueError, "collection boundary"):
+            verify_map_changes([event], [row], [dict(cuts[0], waiting=1)], {12})
+
     def test_vent_reset_identity_on_late_and_timely_dispatch(self):
         cuts, *_ = receipts(RECOVERY)
         edges = dict(open=dict(cycle=2, launchTick=19), close=dict(cycle=4, launchTick=24))

@@ -118,6 +118,14 @@ internal static class AffineCycleAdmissionTests
         Reject(A.RestrictPowered(Assess(),4,4,1f,true));
         Reject(A.RestrictPowered(Assess(grilles:4,allClosed:true),4,0,1f,true));
         Verify(A.RestrictPowered(Assess(known:false),4,4,1f,true),A.Route.Reject,A.TopologyReason.UnknownTopology);
+        Check(AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(654,654,0,false,false,0,659,660) &&
+            AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(294,300,1,true,true,300,304,304),
+            "idle and already computed edit boundaries");
+        foreach (var state in new[] { (294,300,1,false,false,300,304), (294,306,2,true,true,300,306),
+            (294,300,1,true,false,300,304), (294,300,1,true,true,300,299), (294,300,1,true,true,294,301),
+            (294,300,0,false,false,0,301), (300,300,0,false,false,0,309) })
+            Check(!AtmosphereOverhaul.Simulation.AffineCycleFence.CanRefreshInputs(state.Item1,state.Item2,
+                state.Item3,state.Item4,state.Item5,state.Item6,state.Item7,306), "unsafe edit chronology");
         var endpointIds=new[]{11,12,13,14};
         A.TopologyDecision Endpoint(float target,int count,int mask,int closeId=13,int fanId=15)
             => A.RestrictEndpointFan(fan,4,count,target,true,new A.PoweredLayout(fanId,endpointIds,mask),closeId);

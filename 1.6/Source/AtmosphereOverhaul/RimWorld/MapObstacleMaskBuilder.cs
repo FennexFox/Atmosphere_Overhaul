@@ -168,6 +168,25 @@ namespace AtmosphereOverhaul.RimWorld
             for (int i = 0; i < other.Count; i++) if (other[i].def.HasComp(typeof(CompAirVent))) yield return other[i];
         }
 
+#if AO_B10_RECOVERY
+        // Project only the receiver mask, without changing the engine. API
+        // overrides must be ruled out by the caller. Assert the full rebuild
+        // agrees before paying the queued original cells.
+        internal static float[] PreviewRecoveryMask(Map map)
+        {
+            Building[] edifices = map.edificeGrid.InnerArray;
+            var result = new float[edifices.Length];
+            for (int i = 0; i < edifices.Length; i++)
+                result[i] = AirCanMoveThrough(edifices[i]) ? 1f : 0f;
+            foreach (Building vent in AllVentCandidates(map))
+            {
+                if (vent.GetComp<CompAirVent>()?.IsOpen != true) continue;
+                int cell = map.cellIndices.CellToIndex(vent.Position);
+                if (edifices[cell] != vent && IsWallMount(vent, edifices[cell])) result[cell] = 1f;
+            }
+            return result;
+        }
+#endif
         internal static bool AirCanMoveThrough(Building edifice)
         {
             if (edifice == null || edifice.def.Fillage != FillCategory.Full)

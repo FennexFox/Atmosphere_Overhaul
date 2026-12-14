@@ -1,12 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0246 device clock**
+**2026-12-14 · Phase B open · B10-0247 live map refresh**
 
 ## Current decision
 
-**Do elapsed fan and grille edits reach the correct solve on both layouts?**
-[333](phase-b-dynamic-topology/333-b10-device-clock.md) binds live
-device observations to input end and checks hardware before payment.
+**Can a live map refresh preserve receiver and interval ownership?**
+[334](phase-b-dynamic-topology/334-b10-live-map-refresh.md) adds
+preflight for idle and already computed boundaries.
+[333](phase-b-dynamic-topology/333-b10-device-clock.md) matched
+109 cut targets and 436 flows before an idle refusal at 659.
+No full recovery verdict.
 [332](phase-b-dynamic-topology/332-b10-recovery-receipts.md) joined
 150/150 amount receipts and 600 ports. At eight cuts the command at
 capture differed from the ordinal fan driver. No repeat of the
@@ -129,9 +132,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect 0246 endpoints and staged receipts on the same build.
-   Preserve the unexplained 0243 invalidation and command limits.
-   Keep chronological accounting separate from startup and cadence.
+3. Inspect 0247 completed or partial receipts and refresh events.
+   Preserve unsampled edits as unverified. Keep the pending-input
+   save dependency separate from play timing.
 
 ## Gate snapshot
 
@@ -170,7 +173,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0245 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0246 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

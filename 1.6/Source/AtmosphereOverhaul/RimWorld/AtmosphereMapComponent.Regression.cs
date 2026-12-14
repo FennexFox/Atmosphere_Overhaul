@@ -1782,6 +1782,8 @@ namespace AtmosphereOverhaul.RimWorld
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery.csv"), recovery.Rows.ToString());
                         if (r.ElapsedVent)
                             File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-vent.csv"), recoveryVentRows.ToString());
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-map.csv"), recoveryMapRows.ToString());
+                        File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-resets.csv"), recoveryResetRows.ToString());
 #if AO_B10_RECOVERY_AMOUNTS
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-amounts.csv"), RecoveryAmountRows());
                         File.WriteAllText(Path.Combine(r.Directory, "b10-recovery-notifications.txt"), recoveryNotifications.ToString());
@@ -2000,7 +2002,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                 if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
 #if AO_B10_RECOVERY
-                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true");
+                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true,\"b10RecoveryMapClock\":true");
 #endif
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");

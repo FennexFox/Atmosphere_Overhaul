@@ -64,6 +64,45 @@ def verify_environment(markers, count):
     return receipt
 
 
+def read_resets(path):
+    return read_rows(path,
+                     "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,"
+                     "temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,"
+                     "inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion",
+                     "tick committed observed queued cell opening activeSurvivors oxygen inactiveOxygen")
+
+
+def verify_map_changes(events, resets, cuts, ports):
+    by_end = {cut["end"]: cut for cut in cuts}
+    last = used = 0
+    for event in events:
+        at, tick, observed, collecting, changed, survivors = (
+            event[key] for key in ("notified", "refresh", "observed", "collecting", "changed", "survivors"))
+        need(last <= at <= tick and observed in by_end and observed <= at <= observed + INTERVAL and
+             collecting in (0, 1) and 0 <= changed <= MAP_CELLS - survivors and survivors >= len(ports),
+             "map refresh chronology")
+        cut = by_end[observed]
+        if collecting:
+            need(tick == cut["sync"] and cut["waiting"] == 0 and at >= cut["launch"], "map collection boundary")
+        else:
+            following = by_end.get(observed + INTERVAL)
+            need(following and cut["sync"] <= tick == following["launch"] == following["end"],
+                 "idle map boundary")
+        seen = set()
+        for row in resets[used:used + changed]:
+            cell = row["cell"]
+            need(row["tick"] == tick and row["observed"] == observed and row["queued"] == collecting and
+                 row["committed"] == observed - collecting * INTERVAL and row["activeSurvivors"] == survivors and
+                 0 <= cell < MAP_CELLS and cell not in ports and cell not in seen and row["opening"] in (0, 1) and
+                 row["mask"] == 1 and row["inactiveMask"] == 0 and row["ambient"] > 0 and
+                 0 <= row["oxygen"] <= 100, "map receiver or reset")
+            seen.add(cell)
+        used += changed
+        last = tick
+    need(used == len(resets), "map reset coverage")
+    return dict(events=events, resets=resets)
+
+
 def verify_edits(records, edges, cuts):
     need(len(records) == 2, "both recovery vent resets")
     for row, name in zip(records, ("open", "close"), strict=True):
@@ -221,12 +260,13 @@ def audit(root):
             name: dict(edge, inputEndTick=timeline[edge["cycle"] - 1]["inputEndTick"])
             for name, edge in elapsed["ventService"].items()
         }
-        edits = read_rows(result / "b10-recovery-vent.csv",
-                          "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,"
-                          "temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,"
-                          "inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion",
-                          "tick committed observed queued cell opening activeSurvivors oxygen inactiveOxygen")
+        edits = read_resets(result / "b10-recovery-vent.csv")
         play["resets"] = verify_edits(edits, play["ventService"], cuts)
+    if run.get("b10RecoveryMapClock") is True:
+        header = "notified,refresh,observed,collecting,changed,survivors"
+        events = read_rows(result / "b10-recovery-map.csv", header, header.replace(",", " "))
+        play["mapChanges"] = verify_map_changes(events, read_resets(result / "b10-recovery-resets.csv"),
+                                                cuts, {service[0][f"c{i}"] for i in range(4)})
     final = verify_end(read_rows(result / "b10-recovery-end.csv", END_HEADER, END_HEADER.replace(",", " ")),
                        cuts[-1])
     environment = verify_environment(read_rows(result / "b10-recovery-environment.csv", ENVIRONMENT_HEADER,

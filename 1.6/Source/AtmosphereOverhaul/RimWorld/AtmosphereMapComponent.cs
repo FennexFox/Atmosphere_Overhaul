@@ -818,9 +818,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 try
                 {
-                    if (masksDirty || ductTopologyDirty || explosionSimulationRequested ||
-                        simulationIntervalTicks != PartialInterval || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
-                        throw new InvalidOperationException("Unexpected Normal recovery scheduling request.");
+                    if (ductTopologyDirty || explosionSimulationRequested ||
+                        simulationIntervalTicks != PartialInterval || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal ||
+                        (masksDirty && (recovery.Inputs.Count > (recovery.Active ? 1 : 0) ||
+                            simulationTick && recovery.Active)))
+                        throw new InvalidOperationException(
+                            $"Recovery at {currentTick}: mask={masksDirty}, graph={ductTopologyDirty}, explosion={explosionSimulationRequested}, " +
+                            $"interval={simulationIntervalTicks}, speed={Find.TickManager.CurTimeSpeed}, observed={recovery.Observed}, " +
+                            $"active={recovery.Active}, count={recovery.Inputs.Count}, firstDirty={recoveryDirtyTick}.");
                     if (simulationTick)
                     {
                         if (regressionRun?.Service != null) IssueRecoveryFixtureDevices(currentTick);
@@ -851,7 +856,19 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                 if (masksDirty)
                 {
-                    RebuildObstacleMask();
+#if AO_B10_RECOVERY
+                    if (recovery != null)
+                    {
+                        try
+                        {
+                            lock (engineLock) RefreshRecoveryMap(false);
+                            SetOverlayDrawersDirty();
+                        }
+                        catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+                    }
+                    else
+#endif
+                        RebuildObstacleMask();
                 }
                 if (regressionOwner != null && !RegressionBeforeLaunch()) return;
                 try
@@ -1116,6 +1133,13 @@ namespace AtmosphereOverhaul.RimWorld
 
         public void RebuildObstacleMask()
         {
+#if AO_B10_RECOVERY
+            if (recovery != null)
+            {
+                MarkCachedMapDataDirty();
+                return;
+            }
+#endif
             lock (engineLock)
             {
                 EnsureEngine();
@@ -1134,6 +1158,9 @@ namespace AtmosphereOverhaul.RimWorld
         public void MarkCachedMapDataDirty()
         {
 
+#if AO_B10_RECOVERY
+            if (recovery != null && !masksDirty && !recoveryVentRefresh) recoveryDirtyTick = CurrentGameTick;
+#endif
 #if AO_B10_RECOVERY && AO_B10_RECOVERY_AMOUNTS
             RecordRecoveryInvalidation();
 #endif
@@ -3595,7 +3622,11 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 if (masksDirty)
                 {
-                    RefreshCachedMapDataUnsafe();
+#if AO_B10_RECOVERY
+                    if (recovery != null) RefreshRecoveryMap(true);
+                    else
+#endif
+                        RefreshCachedMapDataUnsafe();
                     engine.PublishSnapshot();
                 }
 
