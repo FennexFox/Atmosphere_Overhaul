@@ -11,6 +11,7 @@ reviews:
     - "!**/TestResults/**"
     - "!**/__pycache__/**"
     - "!graphify-out/**"
+    - "!.graphifyignore"
 
     # Packaged game assets and compiled libraries. Keep manifests and shaders.
     - "!**/AssetBundles/**"
@@ -22,7 +23,13 @@ reviews:
     - "!**/*.dylib"
     - "!**/*.bundle"
 
-    # Keep gameplay XML, test code and executable model checks in scope.
+    # Exclude large regression and experiment suites. Keep focused solver tests.
+    - "!Tests/RuntimeRegression/**"
+    - "!Tests/B10NoCoarseSchedule/**"
+    - "!Tests/ElapsedTime/**"
+    - "!Tests/ElapsedTime/.gitignore"
+
+    # Keep gameplay XML and executable model checks in scope.
     - "!**/Languages/**/*.xml"
     - "!dev-docs/**/*.md"
     - "!dev-docs/**/verification/*.csv"
