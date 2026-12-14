@@ -66,7 +66,7 @@ def main():
                 "#define AO_B10_BOUNDED\nusing System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
                 "partial class BoundaryTransfer { sealed partial class Receiver {\n"
                 + "\n".join(bodies) + "}}", encoding="utf-8")
-            for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs"):
+            for name in ("DeliveryScribe.cs", "ExitCases.cs", "Receiver.cs", "StockOrderCases.cs"):
                 (folder / name).write_bytes((HERE / name).read_bytes())
             save_attempt = (AO / "Simulation/BoundedSaveAttempt.cs").read_text(encoding="utf-8-sig")
             (folder / "BoundedSaveAttempt.cs").write_text(
@@ -98,6 +98,9 @@ def main():
         component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
         guards = extract(component, "private void RequireOrdinaryWorkersHealthy(",
                          "private void RequireOrdinarySaveBoundary(")
+        if game:
+            checkpoint = (AO / "RimWorld/AtmosphereMapComponent.DeliveryCheckpoint.cs").read_text(encoding="utf-8-sig")
+            guards += extract(checkpoint, "private void SettleBoundedSaveWorkers()", "private void CaptureCheckpointDebt()")
         (folder / "OrdinaryQueueGuards.cs").write_text(
             "using System; using AtmosphereOverhaul.Simulation;\n"
             "partial class BoundaryTransfer { sealed partial class OrdinaryQueueOwner {\n"

@@ -68,16 +68,32 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        private void CheckQueued(DuctNetwork graph,DuctNetwork receiver,bool ready)
+        {
+            Need(phase==Phase.Queued && graph==owner && receiver==owner && ready &&
+                owner.PendingGas.Count==1 && owner.PendingGas[0]==queued &&
+                queued.Amount==amount && owner.GasAmountRef!=amount, "wrong receiver or missing step");
+            CheckPayload(queued);
+            Need(queued.Substeps==substeps, "changed transport subdivision");
+            CheckCopy(queued.PortAbs,portAbs,true);
+        }
+
+        // Validate the queue before applying a scheduled gas result. Leave
+        // drain authority with the subsequent local collection.
+        internal DuctGasStep InspectQueued(DuctNetwork graph,DuctNetwork receiver)
+        {
+            lock(owner.GasLock)
+            {
+                CheckQueued(graph,receiver,true);
+                return queued;
+            }
+        }
+
         internal void RequireQueued(DuctNetwork graph,DuctNetwork receiver,bool ready)
         {
             lock(owner.GasLock)
             {
-                Need(phase==Phase.Queued && graph==owner && receiver==owner && ready &&
-                    owner.PendingGas.Count==1 && owner.PendingGas[0]==queued &&
-                    queued.Amount==amount && owner.GasAmountRef!=amount, "wrong receiver or missing step");
-                CheckPayload(queued);
-                Need(queued.Substeps==substeps, "changed transport subdivision");
-                CheckCopy(queued.PortAbs,portAbs,true);
+                CheckQueued(graph,receiver,ready);
                 phase=Phase.Collecting;
             }
         }

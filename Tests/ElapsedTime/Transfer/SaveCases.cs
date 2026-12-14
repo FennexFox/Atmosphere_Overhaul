@@ -117,6 +117,7 @@ partial class BoundaryTransfer
 #if RW17_SCRIBE
         OldMap();
         new Receiver().Test();
+        CheckStockSaveOrder();
         ExitCases();
 #endif
     }

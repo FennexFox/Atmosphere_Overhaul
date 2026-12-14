@@ -407,16 +407,47 @@ partial class BoundaryTransfer
             return ledger.Capture();
         }
         string a = Payload(13), b = Payload(27);
-        foreach (var fault in new[] { "none", "subset", "substitution", "misplaced", "swapped", "unexpected" })
+        foreach (var fault in new[] { "none", "subset", "substitution", "misplaced", "swapped", "unexpected",
+            "stale-grid", "sibling", "missing-grid", "duplicate-grid", "long-grid", "swapped-grid" })
         {
             var attempt = new BoundedSaveAttempt(path, (13, first, a, "history-a", "interval-13"),
                 (27, second, b, "history-b", null), (42, inactive, null, null, null));
+            var packed = new[] { 0xa0b0c0fbu, 0x01020304u };
+            attempt.BindGrid(13, first, packed);
+            attempt.BindGrid(27, second, new[] { 27u });
+            packed[0] = 0; // The caller cannot replace the frozen expectation.
             Action queued = null;
             int published = 0, effects = 0;
             void Map(int id, string payload, string history, string interval)
             {
                 Scribe.EnterNode("li");
                 Scribe.saver.WriteElement("uniqueID", id.ToString());
+                if (id == 13 && fault != "missing-grid")
+                {
+                    uint word = fault == "stale-grid" ? 0xa0b0c0fau : fault == "sibling" ? 0xa0b0c1fbu : 0xa0b0c0fbu;
+                    using (var bytes = new MemoryStream())
+                    {
+                        using (var zip = new System.IO.Compression.DeflateStream(bytes,
+                            System.IO.Compression.CompressionMode.Compress, true))
+                        using (var writer = new BinaryWriter(zip))
+                        {
+                            writer.Write(word);
+                            writer.Write(0x01020304u);
+                            if (fault == "long-grid") writer.Write((byte)0);
+                        }
+                        Scribe.EnterNode("gasGrid");
+                        Scribe.saver.WriteElement("gasDensityDeflate", Convert.ToBase64String(bytes.ToArray()));
+                        if (fault == "duplicate-grid") Scribe.saver.WriteElement("gasDensity", "AAAAAA==");
+                        Scribe.ExitNode();
+                    }
+                }
+                if (id == 27)
+                {
+                    Scribe.EnterNode("gasGrid");
+                    Scribe.saver.WriteElement("gasDensity", Convert.ToBase64String(
+                        BitConverter.GetBytes(fault == "swapped-grid" ? 13u : 27u)));
+                    Scribe.ExitNode();
+                }
                 Scribe.EnterNode("components");
                 Scribe.EnterNode("li");
                 Scribe.saver.WriteAttribute("Class", StagedComponent);

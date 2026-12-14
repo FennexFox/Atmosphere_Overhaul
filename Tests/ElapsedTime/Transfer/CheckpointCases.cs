@@ -180,6 +180,7 @@ partial class BoundaryTransfer
     void CheckBoundedHistory()
     {
         CheckStoppedBranchHistory();
+        CheckContinuingCheckpoint();
         var source = CheckpointSource();
         string payload = source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true);
         string saved = Persist(payload);
@@ -214,6 +215,85 @@ partial class BoundaryTransfer
 
         CheckCheckpointRejections(payload);
         Console.WriteLine("PASS settled duct checkpoint ordering, bitwise next response, and detached rejection");
+    }
+
+    static void CheckContinuingCheckpoint()
+    {
+        var source = CheckpointSource();
+        string standalone = source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true);
+        int port = source.Grilles[1].Port;
+        var tracer = new[] { .125, .25, 0, .75 };
+        var vapor = new[] { 0, .0625, .5, 0 };
+        source.GasGiveCarry.Add("tracer", tracer);
+        source.GasGiveCarry.Add("vapor", vapor);
+        source.GasGiveCarry.Add("unused", new double[4]);
+        string before = FormattableString.Invariant($"1:{CheckpointMap}:{source.Width}:{source.Height}:1|{port}:tracer:0.5");
+        var owner = DuctDeliveries.Restore(CheckpointMap, source.Width, source.Height, before);
+        var sameGraph = UnchangedCheckpointReceiver(source, "continuing preview");
+        var saved = source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, owner);
+        Need(saved.History == standalone &&
+             source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, owner) == saved &&
+             owner.Capture() == before, "continuing preview is repeatable without taking ownership");
+        sameGraph();
+        RejectCheckpoint(source, () => source.CaptureBoundedHistory(CheckpointMap, CheckpointTick, true),
+                         "standalone capture with graph-owned gives");
+
+        var receiver = Line(reverse: true);
+        var sameReceiver = UnchangedCheckpointReceiver(receiver, "continuing checkpoint receiver");
+        var restored = receiver.RestoreBoundedHistory(CheckpointMap, CheckpointTick, true, Persist(saved.History));
+        sameReceiver();
+        var ledger = DuctDeliveries.Restore(CheckpointMap, source.Width, source.Height, Persist(saved.Delivery));
+        Need(SameLayout(source, restored) && ledger.Capture() == saved.Delivery &&
+             ledger.Due(port, "tracer") == .75 && restored.GasGiveCarry.Count == 0,
+             "continuing checkpoint rebuilt saved order and detached original-cell balances");
+        Need(ledger.ReturnToSurvivors(CheckpointMap, restored, true, saved.History, CheckpointTick) &&
+             restored.GasGiveCarry.Count == 2 && SameCheckpointBits(restored.GasGiveCarry["tracer"], new[] { .125, .75, 0, .75 }) &&
+             SameCheckpointBits(restored.GasGiveCarry["vapor"], vapor), "preview returns graph and map credits exactly once");
+        RejectCheckpointReturn(ledger, restored,
+            () => ledger.ReturnToSurvivors(CheckpointMap, restored, true, saved.History, CheckpointTick), "duplicate preview return");
+        Need(ledger.PendingCells(CheckpointMap, source.Width, source.Height).Length == 0 &&
+             restored.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, ledger) == saved,
+             "restored live ownership previews the same payload");
+        sameGraph();
+
+        RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, false, owner), "unsettled preview");
+        RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap, -1, true, owner), "bad preview tick");
+        RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, null), "missing preview owner");
+        RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap + 1, CheckpointTick, true, owner), "foreign preview owner");
+        RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true,
+                         new DuctDeliveries(CheckpointMap, source.Width + 1, source.Height)), "wrong preview size");
+        int orphan = Enumerable.Range(0, source.Width * source.Height).First(i => source.Grilles.All(g => g.Port != i));
+        foreach (var (cell, species) in new[] { (orphan, "tracer"), (port, "unbound") })
+        {
+            var invalid = DuctDeliveries.Restore(CheckpointMap, source.Width, source.Height, FormattableString.Invariant(
+                $"1:{CheckpointMap}:{source.Width}:{source.Height}:1|{cell}:{species}:0.5"));
+            string prior = invalid.Capture();
+            RejectCheckpoint(source, () => source.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, invalid),
+                             "unmatched preview owner cell or species");
+            Need(invalid.Capture() == prior, "rejected preview changed pending map credit");
+        }
+        foreach (var (label, edit) in new (string, Action<DuctNetwork>)[] {
+            ("pending preview", graph => graph.PendingGas.Add(new DuctGasStep())),
+            ("prepared preview", graph => graph.Prepared = true),
+            ("wrong-sized preview give", graph => graph.GasGiveCarry["tracer"] = new double[3]),
+            ("null preview give", graph => graph.GasGiveCarry["tracer"] = null),
+            ("nonfinite preview give", graph => graph.GasGiveCarry["tracer"][1] = double.NaN),
+            ("negative preview give", graph => graph.GasGiveCarry["tracer"][1] = -.125),
+            ("bad preview give key", graph => graph.GasGiveCarry.Add("invalid:key", new double[4])),
+            ("invalid Unicode preview give key", graph => graph.GasGiveCarry.Add("\ud800", new double[4])),
+            ("unknown positive preview give", graph => graph.GasGiveCarry["unused"][1] = .125),
+            ("invalid preview history", graph => graph.NodeT[0] = double.NaN),
+            ("unrepresentable merged preview amount", graph => graph.GasGiveCarry["tracer"][1] = double.MaxValue),
+        })
+        {
+            var invalid = CheckpointSource();
+            invalid.GasGiveCarry.Add("tracer", (double[])tracer.Clone());
+            invalid.GasGiveCarry.Add("unused", new double[4]);
+            edit(invalid);
+            RejectCheckpoint(invalid, () => invalid.PreviewBoundedCheckpoint(CheckpointMap, CheckpointTick, true, owner), label);
+            Need(owner.Capture() == before, "rejected preview changed live ledger");
+        }
+        Console.WriteLine("PASS continuing graph checkpoint preview, exact survivor return, and rejection without mutation");
     }
 
     static void RejectCheckpointReturn(DuctDeliveries ledger, DuctNetwork graph, Func<bool> attempt, string label)

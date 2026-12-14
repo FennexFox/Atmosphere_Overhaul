@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0234 ordinary stopped results**
+**2026-12-14 · Phase B open · B10-0235 settled save order**
 
 ## Current decision
 
-**Can a bounded save preserve a single settled gas state before vanilla serialization?**
+**Can the unheld R07 map pause with an active worker, publish one state and continue after reload?**
+[326](phase-b-dynamic-topology/326-b10-save-order.md) reproduced
+a lost bridge unit in stock order. The isolated writer now preserves
+live graph credits and verifies every staged grid word.
 [325](phase-b-dynamic-topology/325-b10-stopped-service.md) reproduced
 12 → 0 common-open reversals and 13.71 → 20.61 °C minima with real
 map selection. No damage. Normal 204/252 ticks after six. Retain the
@@ -90,10 +93,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reproduce vanilla gas-grid ordering with installed Scribe and
-   the linked drain. Check settlement before serialization, retaining
-   graph ownership on save, failure containment and unique reload.
-   Use detached tests first. No real saves or exit actions.
+3. Join FullFan R07 grille edits and the partial save boundary.
+   Verify the saved owner and the restored 100% command through
+   multiple ordinary steps. Bound launches first. No user save,
+   automatic, exit, release or new timing policy.
 
 ## Gate snapshot
 

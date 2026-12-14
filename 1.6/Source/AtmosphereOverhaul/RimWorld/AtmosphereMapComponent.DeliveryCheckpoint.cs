@@ -14,7 +14,7 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         // Disposable settled R07 or independent coast replay only.
-        // Once the ledger owns a live obligation there is no supported step or
+        // Keep live ownership on the graph. There is no supported step or
         // user save in this client. Only the one synchronous writer may enter.
         private static AtmosphereMapComponent terminalCheckpoint;
         private const string CheckpointName = "ao-b10-checkpoint";
@@ -113,17 +113,22 @@ namespace AtmosphereOverhaul.RimWorld
         private BoundedSaveAttempt checkpointAttempt;
         private string checkpointStage;
         private uint checkpointPacked;
-        private DuctNetwork branchCheckpointGraph;
-        private uint[] branchCheckpointWords;
+        private DuctNetwork checkpointGraph;
+        private object checkpointGrid;
+        private uint[] checkpointWords;
 
         // Fixture and dispatch ownership are cleared before the queued
         // writer runs. Preserve only the exact terminal capture identity.
-        private bool BranchCaptureIntact() =>
-            CoastDeliveryCapture && BranchGasCheckpoint && branchCheckpointGraph != null &&
-            ductNetwork == branchCheckpointGraph && gasManager.Ducts == branchCheckpointGraph &&
-            !ductTopologyDirty && BoundedHardwareMatches(branchCheckpointGraph) &&
-            map.uniqueID == boundedMapId && ReferenceEquals(map.gasGrid, boundedGasGrid) &&
-            branchCheckpointWords.SequenceEqual(ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)));
+        private bool CaptureIntact()
+        {
+            if (checkpointGraph == null || ductNetwork != checkpointGraph || gasManager.Ducts != checkpointGraph ||
+                !ReferenceEquals(map.gasGrid, checkpointGrid) || checkpointWords.Length != map.cellIndices.NumGridCells ||
+                (BranchGasCheckpoint && (!CoastDeliveryCapture || !BoundedHardwareMatches(checkpointGraph) ||
+                    map.uniqueID != boundedMapId || !ReferenceEquals(map.gasGrid, boundedGasGrid)))) return false;
+            for (int i = 0; i < checkpointWords.Length; i++)
+                if (checkpointWords[i] != map.gasGrid.GetDirect(i)) return false;
+            return true;
+        }
 
         private void ExposeDeliveryCheckpoint()
         {
@@ -161,7 +166,55 @@ namespace AtmosphereOverhaul.RimWorld
                     : (map.gasGrid.GetDirect(CheckpointCell) & 255u) == 255u), "checkpoint owner or receiver");
         }
 
-        private void CollectCheckpointDebt()
+        // Called on the paused map before binding a writer. No task waits
+        // or additional tick. Never let Scribe perform a receiver payment
+        // after vanilla has already written the packed gas grid.
+        private void SettleBoundedSaveWorkers()
+        {
+            RequireOrdinarySaveEntry();
+            var local = simulationTask;
+            var gas = gasManager.B07bPendingTask;
+            var graph = ductNetwork;
+            var cycle = boundedDuctCycle;
+            if (!OrdinaryScheduler || !Find.TickManager.Paused || patchSimulationTask != null ||
+                local == null || !local.IsCompleted || (gas != null && !gas.IsCompleted) ||
+                graph == null || cycle == null || graph != gasManager.Ducts || ductTopologyDirty ||
+                masksDirty || !PartialPauseMoversAbsent() || (boundedMapGraph != null && !BoundedReceiversIntact()))
+                throw new InvalidOperationException("Unready bounded save owner.");
+
+            try
+            {
+                RequireOrdinaryWorkersHealthy();
+                var batch = cycle.InspectQueued(graph, gasManager.Ducts);
+                if (gas != null) gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false);
+                RequireOrdinaryWorkersHealthy();
+                if (gasManager.B07bPendingTask != null || simulationTask != local || boundedDuctCycle != cycle ||
+                    ductNetwork != graph || gasManager.Ducts != graph || graph.PendingGas.Count != 1 ||
+                    graph.PendingGas[0] != batch || !PartialPauseMoversAbsent() || masksDirty || ductTopologyDirty ||
+                    !OrdinaryScheduler || !Find.TickManager.Paused || patchSimulationTask != null ||
+                    (boundedMapGraph != null && !BoundedReceiversIntact()))
+                    throw new InvalidOperationException("Bounded save batch changed.");
+                CompleteFinishedSimulation();
+                RequireBoundedSaveSettled();
+                if (ductNetwork != graph || graph.GasAmountRef != batch.Amount)
+                    throw new InvalidOperationException("Bounded save lost its drain receipt.");
+            }
+            catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
+        }
+
+        private void RequireBoundedSaveSettled()
+        {
+            RequireOrdinarySaveEntry();
+            RequireOrdinaryWorkersHealthy();
+            if (!OrdinaryScheduler || !Find.TickManager.Paused || simulationTask != null ||
+                patchSimulationTask != null || gasManager.B07bPendingTask != null || boundedDuctCycle != null ||
+                ductNetwork == null || ductNetwork != gasManager.Ducts || ductTopologyDirty ||
+                ductNetwork.Prepared || ductNetwork.PendingGas.Count != 0 || gasManager.HasPendingDuctGas ||
+                !PartialPauseMoversAbsent())
+                throw new InvalidOperationException("Unsettled bounded save.");
+        }
+
+        private void CaptureCheckpointDebt()
         {
             lock (engineLock)
             {
@@ -186,8 +239,6 @@ namespace AtmosphereOverhaul.RimWorld
                         var gives = ductNetwork.GasGiveCarry[BoundedDelivery.Species];
                         B07bNeed(gives.Any(v => v > 0), "missing coast debt");
                         due = gives[1];
-                        branchCheckpointGraph = ductNetwork;
-                        branchCheckpointWords = ductNetwork.Grilles.Select(g => map.gasGrid.GetDirect(g.Port)).ToArray();
                     }
                 }
                 else
@@ -199,27 +250,31 @@ namespace AtmosphereOverhaul.RimWorld
                 B07bNeed(intervalSaved==null, "unexpected saved partial state");
                 if (partialCapture) PrepareIntervalTrial(false);
                 boundedDeliveryLedger = new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
-                B07bNeed(boundedDeliveryLedger.Collect(map.uniqueID, ductNetwork, true)
-                    && boundedDeliveryLedger.Due(CheckpointCell, BoundedDelivery.Species) == due
-                    && ductNetwork.GasGiveCarry.Count == 0, "conflicting checkpoint debt");
-                checkpointPayload = boundedDeliveryLedger.Capture();
-                B07bNeed(DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointPayload).Capture()
-                    == checkpointPayload, "checkpoint encoding");
-                checkpointPacked = map.gasGrid.GetDirect(CheckpointCell);
-                checkpointHistory = ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true);
+                var snapshot = ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, checkpointTick, true, boundedDeliveryLedger);
+                var decoded = DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, snapshot.Delivery);
+                B07bNeed(decoded.Due(CheckpointCell, BoundedDelivery.Species) == due &&
+                    decoded.Capture() == snapshot.Delivery, "checkpoint encoding or conflicting debt");
+                checkpointPayload = snapshot.Delivery;
+                checkpointHistory = snapshot.History;
+                checkpointGraph = ductNetwork;
+                checkpointGrid = map.gasGrid;
+                checkpointWords = new uint[map.cellIndices.NumGridCells];
+                for (int i = 0; i < checkpointWords.Length; i++) checkpointWords[i] = map.gasGrid.GetDirect(i);
+                checkpointPacked = checkpointWords[CheckpointCell];
                 checkpointPending = true;
             }
         }
 
         private void CheckDeliverySnapshot()
         {
+            RequireBoundedSaveSettled();
             CheckDeliveryOwner();
             B07bNeed(Find.TickManager.Paused && Find.TickManager.TicksGame == checkpointTick && regressionRun == null
                 && map.gasGrid.GetDirect(CheckpointCell) == checkpointPacked && !ductNetwork.Prepared
                 && !ductTopologyDirty && ductNetwork == gasManager.Ducts
-                && ductNetwork.CaptureBoundedHistory(map.uniqueID, checkpointTick, true) == checkpointHistory
-                && (!BranchGasCheckpoint || BranchCaptureIntact())
-                && boundedDeliveryLedger.Capture() == checkpointPayload,
+                && CaptureIntact()
+                && ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, checkpointTick, true, boundedDeliveryLedger)
+                    == (checkpointPayload, checkpointHistory),
                 "checkpoint moved");
             if (partialCapture) CheckIntervalSnapshot();
         }
@@ -254,6 +309,7 @@ namespace AtmosphereOverhaul.RimWorld
                 bool moved = false;
                 var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
                     checkpointHistory, partialCapture ? intervalSaved : null));
+                attempt.BindGrid(map.uniqueID, this, checkpointWords);
                 void Validate()
                 {
                     string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

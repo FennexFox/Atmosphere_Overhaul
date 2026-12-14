@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Xml;
 
@@ -19,6 +20,7 @@ namespace AtmosphereOverhaul.Simulation
         }
         private readonly Dictionary<int, object> pending = new Dictionary<int, object>();
         private readonly (int Id, string Delivery, string History, string Interval)[] snapshots;
+        private readonly Dictionary<string, uint[]> grids = new Dictionary<string, uint[]>();
         private readonly string path;
         private readonly int thread = Environment.CurrentManagedThreadId;
         private Stage stage;
@@ -41,6 +43,16 @@ namespace AtmosphereOverhaul.Simulation
             : this(path, Array.ConvertAll(maps, map => (map.Id, map.Owner)))
         {
             snapshots = Array.ConvertAll(maps, map => (map.Id, map.Delivery, map.History, map.Interval));
+        }
+
+        // Freeze vanilla's receiver bytes with the AO payload, before queueing.
+        // These are verification data only. The save already has a gas grid.
+        internal void BindGrid(int id, object owner, uint[] words)
+        {
+            string key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Require(stage == Stage.Ready && snapshots != null && pending.TryGetValue(id, out var expected)
+                && ReferenceEquals(owner, expected) && words != null && words.Length > 0 && !grids.ContainsKey(key));
+            grids.Add(key, (uint[])words.Clone());
         }
 
         private void Require(bool valid)
@@ -155,7 +167,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 using (var stream = File.OpenRead(target))
                 {
-                    VerifyStaged(stream, snapshots);
+                    VerifyStaged(stream, grids, snapshots);
                     stream.Position = 0;
                     string digest = Convert.ToHexString(SHA256.HashData(stream));
                     stage = Stage.Consumed;
@@ -172,6 +184,10 @@ namespace AtmosphereOverhaul.Simulation
         // Deep serialization can succeed yet put a value on the wrong map.
         // Check the actual RW1.7 envelope in one pass before publishing the stage.
         internal static void VerifyStaged(Stream input,
+            params (int Id, string Delivery, string History, string Interval)[] maps) =>
+            VerifyStaged(input, new Dictionary<string, uint[]>(), maps);
+
+        internal static void VerifyStaged(Stream input, Dictionary<string, uint[]> grids,
             params (int Id, string Delivery, string History, string Interval)[] maps)
         {
             const string owner = "AtmosphereOverhaul.RimWorld.AtmosphereMapComponent";
@@ -192,6 +208,7 @@ namespace AtmosphereOverhaul.Simulation
             }
 
             bool game = false, list = false, components = false, component = false;
+            bool grid = false, sawGrid = false, sawDensity = false;
             bool sawGame = false, sawList = false, sawComponents = false, sawOwner = false;
             string id = null, delivery = null, history = null, interval = null;
             using (var xml = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
@@ -210,6 +227,7 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         Check(id != null && sawOwner && remaining.TryGetValue(id, out var expected)
                             && delivery == expected.Delivery && history == expected.History && interval == expected.Interval);
+                        Check(!grids.ContainsKey(id) || sawDensity);
                         remaining.Remove(id);
                     }
                     if (xml.NodeType != XmlNodeType.Element) continue;
@@ -229,16 +247,37 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         Check(name == "li" && !xml.IsEmptyElement && !xml.HasAttributes);
                         id = delivery = history = interval = null;
-                        sawComponents = sawOwner = false;
+                        sawComponents = sawOwner = sawGrid = sawDensity = grid = false;
                     }
                     if (depth == 4)
                     {
+                        grid = list && name == "gasGrid" && grids.Count != 0;
+                        if (grid)
+                        {
+                            Check(!sawGrid && !sawComponents && id != null && !xml.HasAttributes);
+                            sawGrid = true;
+                        }
                         components = list && name == "components";
                         if (components) { Check(!sawComponents && !xml.HasAttributes); sawComponents = true; }
                         if (list && name == "uniqueID") { Check(id == null); id = Value(); }
                     }
                     if (depth == 5)
                     {
+                        if (grid && (name == "gasDensity" || name == "gasDensityDeflate") &&
+                            grids.TryGetValue(id, out var words))
+                        {
+                            Check(!sawDensity);
+                            sawDensity = true;
+                            var data = Convert.FromBase64String(Value());
+                            using (var bytes = new MemoryStream(data))
+                            using (Stream source = name == "gasDensity" ? (Stream)bytes :
+                                new DeflateStream(bytes, CompressionMode.Decompress))
+                            using (var reader = new BinaryReader(source))
+                            {
+                                foreach (uint word in words) Check(reader.ReadUInt32() == word);
+                                Check(source.ReadByte() == -1);
+                            }
+                        }
                         component = components && name == "li" && xml.GetAttribute("Class") == owner;
                         if (component) { Check(!sawOwner && xml.AttributeCount == 1); sawOwner = true; }
                     }

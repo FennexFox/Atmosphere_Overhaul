@@ -1243,7 +1243,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                     if ((r.Delivery == "R07Bridge" || r.Coast) && B07bRequest("B10_SAVE") == "Capture")
                     {
-                        try { CollectCheckpointDebt(); }
+                        try { CaptureCheckpointDebt(); }
                         catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
                     }
 #endif

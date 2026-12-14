@@ -87,7 +87,7 @@ partial class BoundaryTransfer
         Exception simulationException = null, patchSimulationException = null, ordinaryCycleFailure;
         readonly GasWorker gasManager = new GasWorker();
 
-        sealed class GasWorker { public Task B07bPendingTask => null; }
+        sealed partial class GasWorker { public Task B07bPendingTask { get; set; } }
         sealed class Clock
         {
             internal bool Paused;

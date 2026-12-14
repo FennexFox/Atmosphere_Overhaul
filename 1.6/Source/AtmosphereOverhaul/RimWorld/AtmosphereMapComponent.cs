@@ -210,18 +210,28 @@ namespace AtmosphereOverhaul.RimWorld
             if (Scribe.mode == LoadSaveMode.Saving && (b07bPaced || b07bQuarantined))
                 throw new InvalidOperationException("Cannot save an armed or quarantined isolated paced regression.");
             bool ordinarySave = Scribe.mode == LoadSaveMode.Saving && OrdinaryScheduler;
+            bool collectWorkers = Scribe.mode == LoadSaveMode.Saving;
             if (Scribe.mode == LoadSaveMode.Saving) RequireOrdinarySaveEntry();
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            // The vanilla grid precedes map components. A staged save must
+            // never reach the ordinary late worker collection below.
+            if (collectWorkers && checkpointWriting)
+            {
+                CheckDeliverySnapshot();
+                collectWorkers = false;
+            }
+#endif
             if (ordinarySave) RequireOrdinarySaveBoundary();
             base.ExposeData();
             if (Scribe.mode == LoadSaveMode.LoadingVars) loadedFromSave = true;
-            if (Scribe.mode == LoadSaveMode.Saving && patchSimulationTask != null && (ordinarySave || !patchSimulationTask.IsCompleted))
+            if (collectWorkers && patchSimulationTask != null && (ordinarySave || !patchSimulationTask.IsCompleted))
             {
                 try { patchSimulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Patch task ended while preparing save: " + ex); }
                 try { CompleteFinishedPatchSimulation(); }
                 catch (Exception ex) when (ordinarySave) { LatchOrdinaryCycleFailure(ex); throw; }
             }
-            if (Scribe.mode == LoadSaveMode.Saving && simulationTask != null && (ordinarySave || !simulationTask.IsCompleted))
+            if (collectWorkers && simulationTask != null && (ordinarySave || !simulationTask.IsCompleted))
             {
                 try { simulationTask.Wait(); }
                 catch (Exception ex) { Log.Warning("[AtmosphereOverhaul] Solver task ended while preparing save: " + ex); }

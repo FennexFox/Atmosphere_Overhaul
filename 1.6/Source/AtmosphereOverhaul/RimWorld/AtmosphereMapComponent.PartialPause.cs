@@ -129,11 +129,7 @@ namespace AtmosphereOverhaul.RimWorld
                     (!run.Coast || (BoundedReceiversIntact() && StoppedFanCommandsIntact())) && PartialPauseMoversAbsent(),
                     "partial pause graph, edit or drain changed");
                 ValidateFixtureTopology();
-                if (partialPauseGas != null)
-                    gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false);
-                B07bNeed(gasManager.B07bPendingTask == null && partialPauseGraph.PendingGas.Count == 1,
-                    "partial pause scheduled gas collection changed duct queue");
-                CompleteFinishedSimulation();
+                SettleBoundedSaveWorkers();
                 RequirePartialPauseBoundary(run, true);
                 B07bNeed(regressionLastCycleSucceeded && completedSteps == run.ObservedSteps + 1 &&
                     b10OrdinaryNominalCollections == run.Window.MeasureTarget && lastSynchronizedSimulationTick == partialPauseLaunchTick &&

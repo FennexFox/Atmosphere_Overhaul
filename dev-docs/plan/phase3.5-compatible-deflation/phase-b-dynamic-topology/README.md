@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Can saving split a gas payment across vanilla and AO? | [326](326-b10-save-order.md) | Late drain persists 250 instead of 251. Linked settlement and staged grid checks. |
 | Does the stopped map reproduce the elapsed vent result without solver probes? | [325](325-b10-stopped-service.md) | 12 → 0 open reversals, 160 port joins. Normal 204/252 ticks after six. |
 | Can Normal keep up through powered edits without solver probes? | [324](324-b10-powered-service.md) | 2,000 queue joins, zero observed damage, late Normal slots on both layouts. |
 | Can ordinary work continue after the first resumed drain? | [323](323-b10-resume-series.md) | Four credits retained across 40 ordinary stopped steps. From worker seven, 204/204 ticks. |

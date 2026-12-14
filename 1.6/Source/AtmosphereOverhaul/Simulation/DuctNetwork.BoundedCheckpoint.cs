@@ -21,7 +21,7 @@ namespace AtmosphereOverhaul.Simulation
             if(!ok) throw new InvalidOperationException("Duct checkpoint: "+reason);
         }
 
-        private void HistoryDomain(int mapId,int tick,bool settled)
+        private void HistoryDomain(int mapId,int tick,bool settled,bool previewGives=false)
         {
             HistoryNeed(settled && BoundedOwnsTransport && mapId>=0 && tick>=0 && !Prepared && ComponentCount==1 &&
                 RegressionImpedanceDivisor==1 && Fans.Length==1 && Grilles.Length==4 && Skies.Length==0 &&
@@ -29,7 +29,7 @@ namespace AtmosphereOverhaul.Simulation
                 Grilles.All(g=>g.Id>0 && g.Id!=Fans[0].Id && g.Floor && !g.Hidden) &&
                 Grilles.Select(g=>g.Id).Distinct().Count()==4 && Grilles.Select(g=>g.Port).Distinct().Count()==4 &&
                 NodeCount>0 && NodeCount<=1024 && NodeCell.Distinct().Count()==NodeCount &&
-                NodeLayer.All(l=>l==LayerCommon || l==LayerDevice) && GasGiveCarry.Count==0,
+                NodeLayer.All(l=>l==LayerCommon || l==LayerDevice) && (previewGives || GasGiveCarry.Count==0),
                 "unsupported owner, unsettled graph or uncollected gives");
             lock(GasLock) HistoryNeed(PendingGas.Count==0,"pending gas");
         }
@@ -44,13 +44,20 @@ namespace AtmosphereOverhaul.Simulation
             if(GasAmountRef!=null) yield return GasAmountRef;
         }
 
+        private static bool ValidHistorySpeciesKey(string key)
+        {
+            if(string.IsNullOrWhiteSpace(key)) return false;
+            try { return HistoryText.GetByteCount(key)<=256; }
+            catch(EncoderFallbackException) { return false; }
+        }
+
         private static void WriteHistorySpecies(BinaryWriter writer,Dictionary<string,double[]> fields)
         {
             HistoryNeed(fields.Count<=64,"species count");
             writer.Write(fields.Count);
             foreach(var pair in fields.OrderBy(p=>p.Key,StringComparer.Ordinal))
             {
-                HistoryNeed(!string.IsNullOrWhiteSpace(pair.Key) && HistoryText.GetByteCount(pair.Key)<=256,"species key");
+                HistoryNeed(ValidHistorySpeciesKey(pair.Key),"species key");
                 writer.Write(pair.Key);
                 foreach(double value in pair.Value) writer.Write(value);
             }
@@ -58,7 +65,41 @@ namespace AtmosphereOverhaul.Simulation
 
         internal string CaptureBoundedHistory(int mapId,int tick,bool settled)
         {
-            HistoryDomain(mapId,tick,settled);
+            lock(GasLock)
+            {
+                HistoryDomain(mapId,tick,settled);
+                return EncodeBoundedHistory(mapId,tick);
+            }
+        }
+
+        // The caller holds exclusive ownership of the live map and ledger. The
+        // graph lock binds both payloads to the same settled transport state.
+        internal (string Delivery,string History) PreviewBoundedCheckpoint(int mapId,int tick,bool settled,
+            DuctDeliveries ledger)
+        {
+            lock(GasLock)
+            {
+                HistoryDomain(mapId,tick,settled,previewGives:true);
+                HistoryNeed(ledger!=null && !BoundedReceiverReplaced,"unsupported delivery owner");
+                var ports=new HashSet<int>(Grilles.Select(g=>g.Port));
+                HistoryNeed(ports.All(cell=>(uint)cell<(long)Width*Height) &&
+                    ledger.PendingCells(mapId,Width,Height).All(row=>ports.Contains(row.cell) && GasConc.ContainsKey(row.species)),
+                    "unmatched original delivery cell or species");
+                foreach(var row in GasGiveCarry)
+                {
+                    HistoryNeed(ValidHistorySpeciesKey(row.Key) && row.Key.IndexOfAny(new[]{'|',':','\r','\n'})<0 &&
+                        row.Value!=null && row.Value.Length==Grilles.Length &&
+                        row.Value.All(v=>double.IsFinite(v) && v>=0) && (GasConc.ContainsKey(row.Key) || row.Value.All(v=>v==0)),
+                        "invalid or unmatched graph give");
+                }
+                string delivery=ledger.PreviewCollection(mapId,this,settled);
+                HistoryNeed(delivery!=null,"unsettled or invalid delivery preview");
+                return (delivery,EncodeBoundedHistory(mapId,tick));
+            }
+        }
+
+        private string EncodeBoundedHistory(int mapId,int tick)
+        {
             ValidateBoundedMigrationState();
             var requests=CopyBoundedCarries(GasTakeCarry,1);
             using(var bytes=new MemoryStream())
@@ -97,8 +138,7 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=0;i<count;i++)
             {
                 string key=reader.ReadString();
-                HistoryNeed(!string.IsNullOrWhiteSpace(key) && HistoryText.GetByteCount(key)<=256 &&
-                    !fields.ContainsKey(key),"bad species identity");
+                HistoryNeed(ValidHistorySpeciesKey(key) && !fields.ContainsKey(key),"bad species identity");
                 var values=new double[length];
                 for(int j=0;j<length;j++) values[j]=reader.ReadDouble();
                 fields.Add(key,values);

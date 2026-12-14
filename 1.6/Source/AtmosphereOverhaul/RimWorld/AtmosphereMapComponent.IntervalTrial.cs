@@ -119,7 +119,8 @@ namespace AtmosphereOverhaul.RimWorld
             var terminal = terminalCheckpoint;
             if (owner == null && terminal?.checkpointAttempt != null &&
                 terminal.checkpointStage != null && terminal.regressionRun == null &&
-                terminal.ordinaryCycleFailure == null && name == CheckpointName && terminal.BranchCaptureIntact() &&
+                terminal.ordinaryCycleFailure == null && name == CheckpointName && BranchGasCheckpoint &&
+                terminal.CaptureIntact() &&
                 Find.TickManager.Paused && Find.TickManager.TicksGame == terminal.checkpointTick)
                 return false;
 #endif
