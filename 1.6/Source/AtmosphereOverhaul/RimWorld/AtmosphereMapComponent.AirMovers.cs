@@ -97,9 +97,26 @@ namespace AtmosphereOverhaul.RimWorld
         private int[] mixQueue, mixStamp;
         private int mixStampValue;
 
-                internal void MixReleasedGasAt(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
+        internal void SubmitVolumeAtTemperature(int index, float cellVolumes, float oxygenPercent, float gasCelsius)
         {
-            MixReleasedGasCore(index, cellVolumes, oxygenPercent, gasCelsius);
+#if AO_B10_RECOVERY
+            if (recovery != null && simulationTask != null && cellVolumes > 1f)
+            {
+                if (recovery.MainThread != Environment.CurrentManagedThreadId)
+                    throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+                // A large release reads connectivity beyond its origin. Buffer
+                // the whole release together after the worker yields the engine.
+                lock (engineLock) Submit();
+                return;
+            }
+#endif
+            Submit();
+
+            void Submit()
+            {
+                SubmitPointVolume(index, cellVolumes);
+                if (cellVolumes > 0f) MixReleasedGasCore(index, cellVolumes, oxygenPercent, gasCelsius);
+            }
         }
 
                 internal void MixReleasedGas(int index, float cellVolumes, float oxygenPercent, float temperatureOffset)
@@ -166,8 +183,7 @@ namespace AtmosphereOverhaul.RimWorld
         internal void SubmitPointVolume(int index, float cellVolumes)
         {
 #if AO_B10_RECOVERY
-            if (recovery != null && (recovery.MainThread != System.Threading.Thread.CurrentThread.ManagedThreadId ||
-                simulationTask != null && cellVolumes > 1f))
+            if (recovery != null && recovery.MainThread != Environment.CurrentManagedThreadId)
                 throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
 #endif
             if ((uint)index >= (uint)(map.Size.x * map.Size.z) || float.IsNaN(cellVolumes) || cellVolumes == 0f) return;

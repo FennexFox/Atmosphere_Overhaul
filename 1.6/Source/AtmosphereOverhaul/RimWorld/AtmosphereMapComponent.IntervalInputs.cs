@@ -99,7 +99,7 @@ namespace AtmosphereOverhaul.RimWorld
                 float t = incomingTemperatureDeltas?[i] ?? 0f, m = incomingMoistureDeltas?[i] ?? 0f;
                 float o = incomingOxygenDeltas?[i] ?? 0f;
                 if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(engine.ObstacleMask[i]) ||
-                    ((t != 0 || m != 0 || o != 0) && engine.ObstacleMask[i] <= 0)) return "invalid input cell " + i;
+                    ((t != 0 || m != 0 || o != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
             }
 
             var owners = new Dictionary<int, Thing>();
@@ -132,8 +132,10 @@ namespace AtmosphereOverhaul.RimWorld
             return null;
         }
 
-        bool ValidPoint(int cell,float volume) => (uint)cell<engine.Size &&
-            engine.ObstacleMask[cell]>0f && IsFinite(volume);
+        bool IntervalCellOpen(int cell) => (uint)cell < engine.Size &&
+            IsFinite(engine.ObstacleMask[cell]) && engine.ObstacleMask[cell] > 0f;
+
+        bool ValidPoint(int cell,float volume) => IntervalCellOpen(cell) && IsFinite(volume);
 
         bool ValidRelease(int cell,float mist,float weight,float heat) =>
             ValidPoint(cell,mist) && IsFinite(weight) && weight>=0f && IsFinite(heat) &&

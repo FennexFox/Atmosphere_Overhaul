@@ -27,6 +27,15 @@ namespace AtmosphereOverhaul.RimWorld
         private static bool CanReserveTerm(float value) => IsFinite(float.MaxValue + Math.Abs(value));
 
 #if AO_B10_RECOVERY
+        internal bool CanAcceptRecoveryOffer(int cell)
+        {
+            if (recovery == null) return true;
+            if (recovery.MainThread != Environment.CurrentManagedThreadId || ordinaryCycleFailure != null ||
+                !IntervalCellOpen(cell)) return false;
+            // A cut cannot carry a source on a cell awaiting a mask reset.
+            return ventHistory == null || !ventHistory.Changes.Any(e => e.Cell == cell && e.DoorBefore.HasValue);
+        }
+
         private void RequireFirstRecoveryInputs(int origin, int tick)
         {
             if (tick != CurrentGameTick ||

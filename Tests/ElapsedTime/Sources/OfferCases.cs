@@ -1,9 +1,75 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AtmosphereOverhaul.Simulation;
 
 partial class Cases
 {
+    NormalRecovery recovery;
+    RecoveryVentHistory ventHistory;
+    Exception ordinaryCycleFailure;
+    readonly object engineLock = new object();
+    Task simulationTask;
+    bool lockExpectedForRelease;
+    (int cell, float volumes, float oxygen, float temperature) mixedRelease;
+
+    void SubmitPointVolume(int cell, float volumes)
+    {
+        Check(Monitor.IsEntered(engineLock) == lockExpectedForRelease);
+        pendingPointVolumes.Add(cell, volumes);
+    }
+
+    void MixReleasedGasCore(int cell, float volumes, float oxygen, float temperature)
+    {
+        Check(Monitor.IsEntered(engineLock) == lockExpectedForRelease);
+        mixedRelease = (cell, volumes, oxygen, temperature);
+    }
+
+    static void CheckReleaseOwnership()
+    {
+        var c = new Cases { recovery = new NormalRecovery(), simulationTask = Task.CompletedTask };
+        c.SubmitVolumeAtTemperature(0, .5f, 20f, 15f);
+        Check(c.pendingPointVolumes[0] == .5f && c.mixedRelease == (0, .5f, 20f, 15f));
+
+        // A completed task still owns its handle until collection.
+        c.lockExpectedForRelease = true;
+        c.SubmitVolumeAtTemperature(1, 3f, 80f, 12f);
+        Check(c.pendingPointVolumes[1] == 3f && c.mixedRelease == (1, 3f, 80f, 12f));
+
+        c.lockExpectedForRelease = false;
+        c.simulationTask = null;
+        c.pendingPointVolumes.Clear();
+        c.SubmitVolumeAtTemperature(1, 3f, 80f, 12f);
+        Check(c.pendingPointVolumes[1] == 3f && c.mixedRelease == (1, 3f, 80f, 12f));
+        Console.WriteLine("PASS large recovery release buffers volume and mix together under worker lock");
+    }
+
+    static void CheckDoorOfferAdmission()
+    {
+        var c = new Cases { recovery = new NormalRecovery(), ventHistory = new RecoveryVentHistory() };
+        c.engine.ObstacleMask[0] = 0;
+        c.ventHistory.Record(2, 0, 1, 0, false, 1f, doorBefore: false);
+        Check(!c.CanAcceptRecoveryOffer(0) && c.CanAcceptRecoveryOffer(1));
+        c.EnqueueTemperatureExternalDelta(1, 1f);
+        Find.TickManager.TicksGame = 6;
+        Check(c.ReserveInputs());
+        c.ApplyOffers(c.reserved.Peek(), 0, 0);
+        Check(c.pendingTemperatureDeltas[0] == 0f && c.pendingTemperatureDeltas[1] == 1f);
+
+        c.ventHistory.Changes.Clear();
+        c.engine.ObstacleMask[0] = 1;
+        Check(c.CanAcceptRecoveryOffer(0));
+        c.ventHistory.Record(7, 6, 1, 0, false, 0f, doorBefore: true);
+        Check(!c.CanAcceptRecoveryOffer(0) && c.CanAcceptRecoveryOffer(1));
+        c.ordinaryCycleFailure = new InvalidOperationException();
+        Check(!c.CanAcceptRecoveryOffer(1));
+        c.recovery = null;
+        Check(c.CanAcceptRecoveryOffer(0));
+        Console.WriteLine("PASS recovery offers refuse unserved door targets and accept unaffected cells");
+    }
+
     // Exercise the real producer and drain code. The detached field receiver
     // accumulates temperature without the game engine's final clamp.
     static Cases OfferStart()
@@ -46,6 +112,8 @@ partial class Cases
 
     static void CheckOffers()
     {
+        CheckDoorOfferAdmission();
+        CheckReleaseOwnership();
         foreach (bool heatOnly in new[] { false, true })
         {
             var cold = new Cases();

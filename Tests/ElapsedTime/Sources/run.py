@@ -131,10 +131,13 @@ def main():
             "partial class Cases {\n" + pending[pending.index("        private const int PendingMagic"):pending.rindex("\n    }")] +
             "\n}", encoding="utf-8")
         movers = (AO / "RimWorld/AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
+        vent_history = (AO / "Simulation/RecoveryVentHistory.cs").read_text(encoding="utf-8-sig")
+        (folder / "RecoveryVentHistory.cs").write_text("#define AO_B10_RECOVERY\n" + vent_history, encoding="utf-8")
         (folder / "Offers.cs").write_text(
-            "using System; using System.Linq; using System.Collections.Generic; partial class Cases {\n" +
+            "#define AO_B10_RECOVERY\nusing System; using System.Linq; using System.Collections.Generic; partial class Cases {\n" +
             offers[offers.index("        private sealed class IntervalOffers"):offers.rindex("\n    }")] +
-            block(movers, "private void PreparePointVolumes()") + "\n}", encoding="utf-8")
+            block(movers, "private void PreparePointVolumes()") +
+            block(movers, "internal void SubmitVolumeAtTemperature(") + "\n}", encoding="utf-8")
         (folder / "Codec.cs").write_text(
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
