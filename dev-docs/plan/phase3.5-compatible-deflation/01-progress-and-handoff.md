@@ -1,12 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0260 Legacy handoff**
+**2026-12-14 · Phase B open · B10-0260 live edit refusal**
 
 ## Current decision
 
-**Does ordinary entry preserve every cut through a speed change?**
-[347](phase-b-dynamic-topology/347-b10-ordinary-map.md) budgets one
-isolated Legacy handoff with a temporary external observer.
+**Can ordinary door edits preserve already observed work?**
+[347](phase-b-dynamic-topology/347-b10-ordinary-map.md) established
+fresh entry at 66 and stopped on an unidentified notification at
+218, two outstanding cuts. Speed transition NOT RUN.
 [346](phase-b-dynamic-topology/346-b10-independent-entry.md) added
 one-shot isolated map actions. The linked transition, source and
 checkpoint checks pass. Native entry remains unproven.
@@ -183,9 +184,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use the 347 budget and stop at the first broken precondition.
-   Inspect the actual receipts before further work. No saturation
-   or general support claim.
+3. Reuse the proven vent boundary for single-cell vanilla door
+   commands under 0085. Reject unknown changes. Check ordering,
+   persistence, survivor fields and pinned port delivery.
 
 ## Gate snapshot
 
@@ -224,7 +225,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0258 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0260 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

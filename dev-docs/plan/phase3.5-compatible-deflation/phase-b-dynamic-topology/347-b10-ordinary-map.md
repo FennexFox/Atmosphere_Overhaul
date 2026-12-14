@@ -27,3 +27,25 @@ claim. Stop on first request refusal, safety, ownership, clock,
 command, depth, recovery or identity failure. Remove only the
 hash-verified temporary observer after the isolated client exits.
 Keep saturation safety and all physical gates separate.
+
+## 0260 — stopped at 218, budget closed
+
+f1a69ad, MVID cf5c8c87-6bd8-4c6a-8b03-85bc7ed2c5fe, SHA256
+4B9453131187003A109B0A53F4B6385F618077DE2041D3AE810A5BF080B5CA2A.
+External observer SHA256
+27889FF76A40D19877DB9CB8B600ECF1FF186B7F263A254595989EC6B6E2C348.
+Root fresh-196e0970d00b490fa11aa5f8c475fb8a. No regression owner,
+run or receipt builder. Five Legacy completions ending with launch
+60, StoppedFan entered at 66. The opening after seal 108 first
+served end 114 at 133, paid at 140. Peak depth five. Paid through
+204, observed through 216, then a generic map notification at 218
+with active work and two outstanding cuts. The guard quarantined
+before any speed transition. Keep the unserved 12 ticks and two
+partial ticks. No full recovery or accelerated evidence. Verified
+client cleanup and observer removal.
+
+The notification did not identify its source. A vanilla door
+transition is independently required under 0085 and currently takes
+this same unsafe path. Use the existing live-edit boundary and a
+targeted door witness, preserving rejection of unidentified changes.
+Do not assume this failure came from a door.
