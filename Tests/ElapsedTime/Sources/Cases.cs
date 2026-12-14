@@ -125,6 +125,7 @@ partial class Cases
         CheckBoundedIncomingTargets();
         CheckBoundedWind();
         CheckOrderedInputs();
+        CheckRecovery();
         CheckPlantClock();
     }
 

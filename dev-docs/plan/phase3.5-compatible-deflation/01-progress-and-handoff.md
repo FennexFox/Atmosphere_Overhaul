@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0237 Normal recovery**
+**2026-12-14 · Phase B open · B10-0238 delayed intervals**
 
 ## Current decision
 
-**Does ordinary Normal service actually process late intervals and their accepted inputs?**
+**Can ordinary producer inputs survive a late six-tick boundary?**
+[328](phase-b-dynamic-topology/328-b10-normal-recovery.md) joined
+the original clocks through reload. All five runs still owed 54–120
+ticks. Two delayed additive cuts matched the timely four-cell solve.
+No live recovery yet.
 [0237](03-decisions-and-backlog.md#b10-0237-owner-decision--2026-12-14) permits temporary lateness
 with complete recovery. A regular tail alone is insufficient. Keep
 the original time balance and check the input and gas owners through
@@ -101,10 +105,11 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Reconstruct outstanding time on 323–325 and 327 from first
-   launch through final sync. Locate any omitted interval or duplicate
-   input. Check a bounded ordinary-clock recovery path against 312,
-   313 and 322 before live trials. No new forced waits or speed caps.
+3. Test a bounded ownership transfer for the actual plant, oxygen,
+   mix, point and rate inputs under a stable mask. Compare timely
+   and delayed drains, late offers, refusals and capacity. Keep
+   worker-owned fields untouched and actual publication separate.
+   No live scheduling until prerequisites hold.
 
 ## Gate snapshot
 

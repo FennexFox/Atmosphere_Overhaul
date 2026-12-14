@@ -8,8 +8,9 @@ using AtmosphereOverhaul.Simulation;
 partial class Cases
 {
     const int Capacity = 2;
-    readonly Queue<(int end, float[] mask, List<(int cell, float heat, float water)> terms)> reserved =
-        new Queue<(int, float[], List<(int, float, float)>)>(Capacity);
+    int generation;
+    readonly Queue<(int end, int generation, float[] mask, List<(int cell, float heat, float water)> terms)> reserved =
+        new Queue<(int, int, float[], List<(int, float, float)>)>(Capacity);
     BoundedDuctCycle gas;
 
     // The previous worker still owns the eventual ambient input. Float
@@ -45,7 +46,7 @@ partial class Cases
             }
             // Only producer-owned fields advance. Keep all rate terms in
             // registry order, after the accumulated one-shots at each cell.
-            reserved.Enqueue((tick, (float[])engine.ObstacleMask.Clone(), terms));
+            reserved.Enqueue((tick, generation, (float[])engine.ObstacleMask.Clone(), terms));
             Array.Clear(incomingTemperatureDeltas);
             Array.Clear(incomingMoistureDeltas);
             foreach (var src in continuousSources.Values)
@@ -62,7 +63,7 @@ partial class Cases
     {
         if (reserved.Count == 0 || sealedTick.HasValue || gas != null) return false;
         var cut = reserved.Peek();
-        if (cut.end - committedTick != PartialInterval ||
+        if (cut.end - committedTick != PartialInterval || cut.generation != generation ||
             !engine.ObstacleMask.Select(Bits).SequenceEqual(cut.mask.Select(Bits))) return false;
         var heat = new float[engine.Size];
         var water = new float[engine.Size];
@@ -99,6 +100,13 @@ partial class Cases
     void ProduceInputs(int end)
     {
         Find.TickManager.TicksGame = end - 4;
+        EditInputs(end);
+        Find.TickManager.TicksGame = end;
+    }
+
+    void EditInputs(int end)
+    {
+        Check(CurrentGameTick == end - 4);
         var owner = continuousSources[1].Owner;
         if (end == 12)
         {
@@ -110,7 +118,6 @@ partial class Cases
         }
         else Check(UnregisterContinuousSource(owner, 1));
         Check(TryPair(26, -.19f, .017f) && TryPair(28, .231f, -.37f));
-        Find.TickManager.TicksGame = end;
     }
 
     void TimelyStep(int end)

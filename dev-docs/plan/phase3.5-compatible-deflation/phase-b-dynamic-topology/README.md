@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does Normal recover earlier time after cadence returns? | [328](328-b10-normal-recovery.md) | Five histories still owed 54–120 ticks. Detached two-cut catch-up matched five results. |
 | Does powered delivery continue after an unheld save? | [327](327-b10-powered-resume.md) | Live edits, paused payment once, 40 powered steps. After six 204/204 ticks. |
 | Can saving split a gas payment across vanilla and AO? | [326](326-b10-save-order.md) | Late drain persists 250 instead of 251. Linked settlement and staged grid checks. |
 | Does the stopped map reproduce the elapsed vent result without solver probes? | [325](325-b10-stopped-service.md) | 12 → 0 open reversals, 160 port joins. Normal 204/252 ticks after six. |

@@ -76,6 +76,8 @@ def main():
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>7.3</LangVersion>
+    <StartupObject>Cases</StartupObject>
+    <DefineConstants>AO_B10_GMRES;AO_B10_STRUCTURE;AO_B10_INTERIOR;AO_B10_BOUNDED</DefineConstants>
   </PropertyGroup>
 </Project>""")
         (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
@@ -83,12 +85,16 @@ def main():
         transfer = HERE.parent / "Transfer"
         queue = (transfer / "QueueCases.cs").read_text(encoding="utf-8")
         line = (transfer / "Cases.cs").read_text(encoding="utf-8")
-        trial = (HERE.parent / "Trial.cs").read_text(encoding="utf-8")
+        # Use the same bounded solver and thermal fixture as --bounded-gap.
+        for item in ET.parse(HERE.parent / "ElapsedTime.csproj").iter("Compile"):
+            path = HERE.parent / item.attrib["Include"]
+            if path.name not in {"Deadline.cs", "Boundary.cs", "BoundaryGas.cs", "DuctNetwork.cs"}:
+                (folder / path.name).write_bytes(path.read_bytes())
         history = (transfer / "CheckpointCases.cs").read_text(encoding="utf-8")
         (folder / "RegressionFixture.cs").write_bytes((AO / "Debugging/RegressionFixture.cs").read_bytes())
         gas = ["using System; using System.Linq; using System.Collections.Generic;",
                "using AtmosphereOverhaul.Simulation; using AtmosphereOverhaul.Debugging;",
-               block(trial, "namespace AtmosphereOverhaul.Simulation"), "partial class Cases {",
+               "partial class Cases {",
                block(history, "static DuctNetwork StoppedBranch("),
                block(line, "static DuctNetwork Line("), block(queue, "static DuctGasStep SnapshotGasStep("),
                block(queue, "static (DuctNetwork graph, BoundedDuctCycle cycle, DuctGasStep step) QueueTrial("),
@@ -103,7 +109,8 @@ def main():
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
-        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs", "PlantClock.cs"):
+        for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs",
+                     "Recovery.cs", "PlantClock.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         env = os.environ.copy()
         env.pop("AO_SOURCES_PAUSED_BRANCH", None)
