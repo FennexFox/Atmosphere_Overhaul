@@ -295,7 +295,11 @@ namespace AtmosphereOverhaul.Simulation
                 && GuardedSame(exact,result.FullFlow),"invalid affine Record operands");
             policy.RequirePublish(exact,net.FPerQ);
             for(int g=0;g<exact.Length;g++)
+            {
                 PreparationNeed(result.PortUnits[g]==final.Pressure[net.Grilles[g].Port],"affine Record port pressure mismatch");
+                PreparationNeed(AmbientSurfacePressurePa!=0f || result.PortUnits[g]>=0f,
+                    "affine Record vacuum port pressure below storage floor");
+            }
             recordStarted=true;
             publishBoundaryRates?.Invoke();
             Array.Copy(final.Pressure,Pressure.Read,Size); Array.Copy(exact,net.Fs,exact.Length);

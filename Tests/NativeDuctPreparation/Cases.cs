@@ -37,6 +37,7 @@ namespace AtmosphereOverhaul.Simulation
         private bool compressibleActive=true;
         private int Width=5, Height=5;
         private float[] StoredPressurePa=new float[25];
+        private float AmbientSurfacePressurePa;
         private int Size => Width*Height;
         private sealed class TestPressure { internal float[] Read=new float[25]; }
         private readonly TestPressure Pressure=new TestPressure();
@@ -73,7 +74,7 @@ namespace AtmosphereOverhaul.Simulation
         private readonly System.Collections.Generic.Dictionary<string,string> requests = new System.Collections.Generic.Dictionary<string,string>();
         private string GuardedPortRequest(string key) => requests.TryGetValue(key,out var value)?value:"";
         private bool PrepareForTest(DuctNetwork n,Func<bool> prepare)
-            => PrepareDynamicDucts(n,prepare,B04ActiveRequested || B05Requested || B06Requested);
+            => PrepareDynamicDucts(n,prepare,RequireAffineDispatch()?.RequiresPreparation ?? false);
         private int enclosureStamp=1, airMoverConnectivityStamp=1;
         private static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
         private static void Reject(Action a, string label)
@@ -519,6 +520,25 @@ namespace AtmosphereOverhaul.Simulation
             n=new DuctNetwork();Check(Prepare(n),"valid prepare after detached rejection");
             Check(AcquireDynamicPreparation(n)==1,"resource rejection consumed generation");
             Record(n);Finish(n);
+
+            // An independently admitted candidate requires the same preflight
+            // even when every regression request flag is off.
+            B04ActiveRequested=B05Requested=B06Requested=false;
+            var decision=AffineCycleAdmission.AssessTopology(true,true,true,5,5,2,2,0,0,0,false,false,true);
+            n=new DuctNetwork();called=false;
+            var independent=CaptureIndependentPassiveDispatch(decision,2,2000,20,6,false);
+            var bound=BindIndependentPassiveGraph(independent,decision,n);
+            using(EnterAffineDispatch(bound))
+            {
+                Width=513;Height=512;
+                Reject(()=>PrepareForTest(n,()=>{called=true;Ducts=n;n.Prepared=true;return true;}),"GridCells");
+                Check(!called && Ducts==null && dynamicPreparationLease==null,"independent oversized preflight");
+                Width=Height=5;
+                Check(PrepareForTest(n,()=>{called=true;Ducts=n;n.Prepared=true;return true;}) && called,
+                    "independent in-bounds prepare reached callback");
+                Check(AcquireDynamicPreparation(n)==2,"independent preflight generation");
+                Record(n);Finish(n);
+            }
         }
         private void AffineRecordBridge()
         {
@@ -527,9 +547,9 @@ namespace AtmosphereOverhaul.Simulation
             // Manufactured terminal operands, not an independent numerical solve.
             // The existing AffinePortLayout suite exercises the actual kernel.
             var final=new GuardedPortBlock.Input { Sweeps=24, Pressure=new float[25] };
-            final.Pressure[6]=1; final.Pressure[7]=-1;
+            final.Pressure[6]=1; final.Pressure[7]=1;
             var result=new AffineDynamicSolve.Result { Generation=generation,
-                Solve=new DynamicGuardedSolve.Result { Final=final }, FullFlow=new[]{2d,-2d}, PortUnits=new[]{1d,-1d} };
+                Solve=new DynamicGuardedSolve.Result { Final=final }, FullFlow=new[]{2d,-2d}, PortUnits=new[]{1d,1d} };
             var exact=new[]{2d,-2d}; var policy=new AffineDynamicSolve.RecordPolicy(2,true);
             bool started=false, rates=false;
             Action publish=()=>PublishAffineRecord(n,result,exact,policy,24,()=>{rates=true;},ref started);
@@ -538,6 +558,9 @@ namespace AtmosphereOverhaul.Simulation
             result.Generation++; Reject(publish,"stale or repeated"); untouched(); result.Generation=generation;
             Reject(()=>PublishAffineRecord(n,result,exact,default(AffineDynamicSolve.RecordPolicy),24,()=>{rates=true;},ref started),"not authorized"); untouched();
             Reject(()=>PublishAffineRecord(n,result,exact,new AffineDynamicSolve.RecordPolicy(1,true),24,()=>{rates=true;},ref started),"transport screen"); untouched();
+            final.Pressure[7]=-1;result.PortUnits[1]=-1;
+            Reject(publish,"affine Record vacuum port pressure below storage floor"); untouched();
+            final.Pressure[7]=1;result.PortUnits[1]=1;
             exact[0]=1; Reject(publish,"Record operands"); untouched(); exact[0]=2;
             result.PortUnits[0]=0; Reject(publish,"port pressure mismatch"); untouched(); result.PortUnits[0]=1;
             n.Ys[0]=2; Reject(publish,"response changed"); untouched(); n.Ys[0]=1;
@@ -606,12 +629,15 @@ namespace AtmosphereOverhaul.Simulation
             Check(exact[0]==2 && exact[1]==-2 && n.Evaluations==2 && !n.Recorded && dynamicPreparationReceipt==null,
                 "terminal comparison must not Record");
             var savedX=FaceOpenX;
+            var savedZ=FaceOpenZ;
             u=new DynamicGuardedSolve.Update(a,16,false);
             try {
                 Reject(()=>AdvancePreparedAffineEpoch(u,beta,rhs,rhs,1,1,1,1,null,(p,sweep)=>{},null,
-                    (update,next)=>FaceOpenX=new float[Size-1]),"updated affine row shape");
+                    (update,next)=>{FaceOpenX=new float[Size];FaceOpenX[6]=99;FaceOpenZ=new float[Size-1];}),"updated affine row shape");
                 Check(u.X[6]==savedX[6],"short row copied a prefix");
-            } finally { FaceOpenX=savedX; }
+                Check(FaceOpenX[6]==99 && savedX[6]==2,"later invalid row rejected after earlier row was copied");
+                Check(u.X[6]==savedX[6],"detached X changed before all epoch rows validated");
+            } finally { FaceOpenX=savedX;FaceOpenZ=savedZ; }
             AbandonDynamicPreparation();
         }
         private void LegacyNoop()
