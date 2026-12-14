@@ -12,6 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
+| Does B v4 clear the vent backlog? | [338](338-b10-stopped-recovery.md) | Extended observation budget and original Legacy overlap. |
 | Can Normal resume a real pending queue? | [337](337-b10-pending-resume.md) | Six archived cuts and one new cut settled, twelve newer cuts outstanding. |
 | What must the next projection receive? | [336](336-b10-projection-inputs.md) | Separate wall and heat inputs, new-offer mean sensitivity. |
 | What must survive a save with pending inputs? | [335](335-b10-pending-inputs.md) | Detached SafeSaver round trip and costs of a paused drain. |

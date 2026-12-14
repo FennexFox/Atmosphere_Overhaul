@@ -550,7 +550,7 @@ namespace AtmosphereOverhaul.RimWorld
                 !ordinaryAccounting && immediateFault=="" && !b05.IsAffine && !tracer &&
                 solver==ExperimentalDuctSolverMode.RhsOnly && autoFixture.DuctPressurePa==200 &&
                 autoFixture.LobePressureDifferencePa==200 && profile==LocalAtmosphereProfileMode.Off &&
-                warmup==0 && measure==40 && (B07bRequest("B10_SPEED")=="" ||
+                warmup==0 && measure==(ExtendedStoppedReplay ? 150 : 40) && (B07bRequest("B10_SPEED")=="" ||
                 (FasterVentClock && micTimingRequest=="1" && !independent)) &&
                 B07bRequest("B10_PORT_FLOOR")=="" && B07bRequest("B10_COMPLETED_MIST")=="" &&
                 B07bRequest("FAN_SCHEDULE")=="0:0" && B07bRequest("VENT_SCHEDULE")=="0:0,10:1,30:0" &&
@@ -629,7 +629,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && autoFixture.CorridorLength == 9 && autoFixture.CorridorWidth == 1
                 && (directNoCoarseLow || ((directR01 || autoFixture.DuctPressurePa == (highSeedTracer ? 4000 : r01Record ? 1600 : r01Transport ? 600 : 200)) && autoFixture.LobePressureDifferencePa == 200))
                 && string.Equals(B07bRequest("BASE_SHA256"), directR02 ? r02Hash : independent ? preparedHash : (fanLong || fanDirect) ? "989309E065A88DE36D89A9541A23462A1734E7A93EC55BCCB15A4DA510A037DD" : "66B7E4F32D1CCBB551B5EE71F099701C84C7A99950FEA5E7654B037592AF0B5D", StringComparison.OrdinalIgnoreCase)
-                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (coast ? 150 : directR02 ? 100 : fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
+                && profile == LocalAtmosphereProfileMode.Off && warmup == 0 && measure == (coast || (interiorMicVent && ExtendedStoppedReplay) ? 150 : directR02 ? 100 : fanLong || fanDirectLong ? 350 : tracer && !tracerRepeat ? 1 : 40)
                 && b05.Kind == (affine && !fanLong && !direct ? (unsupported ? AffineRegressionProtocol.Boundary : jet ? AffineRegressionProtocol.Jet : highSeedTracer ? AffineRegressionProtocol.HighSeedTracer : r01Record ? AffineRegressionProtocol.RecordEnvelope : r01Initialization ? AffineRegressionProtocol.InitialCoarse : r01Transport ? AffineRegressionProtocol.FirstTransport : AffineRegressionProtocol.R10) : AffineRegressionProtocol.None)
                 && B07bRequest("MATRIX_TRACE") == (affine || jet || fanLong ? "0" : "1")
                 && B07bRequest("B05_CONTROL_ROWS") == (solver == ExperimentalDuctSolverMode.CoupledCoarse && !fanLong ? "v2-r10" : "")
@@ -663,7 +663,7 @@ namespace AtmosphereOverhaul.RimWorld
                         && b05.Kind == AffineRegressionProtocol.None) && (skyDirect ? FixtureSky : fixtureScenario == (jetDirect ? "R12Jet" : directR02 || fanDirect ? "Default" : directInactive ? "R09" : directNoCoarse ? "R10OpenPassive" : "R10"))) && (directR02 || independent || autoFixture.Name == (fanDirect ? "B" : "C"))
                     && (directNoCoarseLow || directR01 || autoFixture.DuctPressurePa == 200) && !r01Transport && !r01Record && !r01Initialization
                     && !tracer && (accounting == "" || accounting == "Off" || ordinaryAccounting)
-                    && measure == (coast ? 150 : directR02 ? 100 : fanDirectLong ? 350 : 40) && warmup == 0,
+                    && measure == (coast || (interiorMicVent && ExtendedStoppedReplay) ? 150 : directR02 ? 100 : fanDirectLong ? 350 : 40) && warmup == 0,
                     "B10 fault requires exact admitted ordinary replay");
             if (ordinaryFault)
             {

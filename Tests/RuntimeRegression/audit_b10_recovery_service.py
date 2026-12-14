@@ -7,8 +7,7 @@ from pathlib import Path
 
 from audit_b10_bounded_delivery import read_rows
 from audit_b10_elapsed_vent import inspect_stopped
-from audit_b10_frame_clock import CYCLES as STOPPED_STEPS
-from audit_b10_frame_clock import DUE_HEADER, INTERVAL, Due, csv_rows, nearest_ranks, parse_cycles, unsigned_fields
+from audit_b10_frame_clock import DUE_HEADER, INTERVAL, Due, csv_rows, expected_measurement_count, nearest_ranks, parse_cycles, unsigned_fields
 from audit_b10_jet_mixing import f32
 from audit_b10_normal_recovery import full_ticks
 import audit_b10_powered_service as powered
@@ -62,6 +61,11 @@ def verify_environment(markers, count):
     need(0 <= receipt["skin"] <= count and receipt["canopy"] == (count + CUTS_PER_CANOPY - 1) // CUTS_PER_CANOPY,
          "recovery environment application counts")
     return receipt
+
+
+def terminal_balance_clear(timeline):
+    final = timeline[-1]
+    return final["queuedAfterSync"] == final["outstandingAtSyncTicks"] == final["unsealedDueAtSyncTicks"] == 0
 
 
 def read_resets(path):
@@ -231,10 +235,13 @@ def audit(root):
     owner = obj(root / "launcher.json").get("b10MapOwner")
     need(owner in FAN_COMMAND, "recovery map owner")
     if owner == "StoppedFan":
+        launch = obj(root / "launcher.json")
+        run = obj(result / "run.json")
+        count = expected_measurement_count(launch, run, stopped_service=True)
         baseline = inspect_stopped(root)
         elapsed = baseline["bounded"]
         play = dict(frames=elapsed["frames"], damage=elapsed["damage"])
-        count = STOPPED_STEPS
+        need(elapsed["fullRunClock"]["cycles"] == count, "StoppedFan full recovery completion count")
     else:
         baseline = powered.audit(root)
         need(not (result / "b10-vent-service.csv").exists(), "powered recovery arm excludes elapsed vent commands")
@@ -269,11 +276,12 @@ def audit(root):
                                                 cuts, {service[0][f"c{i}"] for i in range(4)})
     final = verify_end(read_rows(result / "b10-recovery-end.csv", END_HEADER, END_HEADER.replace(",", " ")),
                        cuts[-1])
+    recovered = terminal_balance_clear(timeline)
     environment = verify_environment(read_rows(result / "b10-recovery-environment.csv", ENVIRONMENT_HEADER,
                                                ENVIRONMENT_HEADER.replace(",", " ")), count)
     return dict(schema="ao.b10.recovery-service.audit.v1", mapOwner=owner, service=baseline, play=play,
                 dueAttempts=due_attempts, environmentApplications=environment, deviceClock=device_clock,
-                terminalReceipt=final, all=summarize(timeline),
+                terminalReceipt=final, terminalBalanceClear=recovered, all=summarize(timeline),
                 sevenOnward=summarize(timeline[STARTUP_STEPS:], timeline[STARTUP_STEPS - 1]), timeline=timeline,
                 semantics=("Actual launch elapsed and six represented ticks measure service. Whole due ticks include a "
                            "full boundary incurred at synchronization, even if capture on that tick has yet to run. "

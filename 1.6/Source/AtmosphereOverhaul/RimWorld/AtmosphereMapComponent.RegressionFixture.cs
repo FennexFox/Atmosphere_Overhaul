@@ -25,6 +25,11 @@ namespace AtmosphereOverhaul.RimWorld
         private bool FixtureInactive { get { return fixtureScenario == "R09"; } }
         private bool FixtureSky { get { return fixtureScenario == "R11Sky" || fixtureScenario == "R11Open"; } }
         private bool FixtureOpen { get { return fixtureScenario == "R11Open"; } }
+        private bool ExtendedStoppedReplay => autoFixture?.Name=="B" && autoFixture.GeometryVersion==4 &&
+            !autoFixture.IndependentLayout && B07bRequest("MEASURE")=="150" &&
+            B07bRequest("B10_POWERED_SERVICE")=="StoppedFan" && B07bRequest("B10_MAP_OWNER")=="StoppedFan" &&
+            B07bRequest("B10_FRAME_CLOCK")=="ElapsedVent" && B07bRequest("B10_SPEED")=="" &&
+            B07bRequest("B10_MIC_TIMING")=="" && B07bRequest("B10_MIC_INTERVAL")=="";
         private bool StagedFanReplay => autoFixture?.Name=="B" && !autoFixture.IndependentLayout &&
             B07bRequest("B10_MAP_OWNER")=="StagedFan" && B07bRequest("FAN_SCHEDULE")=="0:0,50:10,100:50,150:100,250:0" &&
             (B07bRequest("B10_MIC_INTERVAL")=="" || B07bRequest("B10_MIC_INTERVAL")=="1") &&
@@ -347,7 +352,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!BoundedR01Replay && !BoundedR02Replay && !BoundedMatchedReplay && !BoundedOpenReplay && b10Schedule == InteriorReplaySchedule && B07bRequest("B06_PROJECTION") == "" && (!preparedReplay || !replay
                     || (autoFixture.Name != "B" && !autoFixture.IndependentLayout) || !autoFixture.Partitioned
                     || fixtureScenario != "Default" || solver != ExperimentalDuctSolverMode.RhsOnly || profile != LocalAtmosphereProfileMode.Off
-                    || warmup != 0 || measure != (StagedFanReplay ? 350 : CoastReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
+                    || warmup != 0 || measure != (StagedFanReplay ? 350 : CoastReplay || ExtendedStoppedReplay ? 150 : 40) || autoFixture.DuctPressurePa != 200 || autoFixture.LobePressureDifferencePa != 200
                     || B07bRequest("B10_CYCLE_FAULT") != "OrdinaryDirectFan" || B07bRequest("B10_IMMEDIATE_FAULT") != ""
                     || (B07bRequest("B10_SPEED") != "" && !FasterVentClock) || B07bRequest("B10_PORT_FLOOR") != "" || B07bRequest("B10_COMPLETED_MIST") != ""
                     || B07bRequest("B10_MATCHED_R10") != "" || B07bRequest("B07B_PACING") != "Off"

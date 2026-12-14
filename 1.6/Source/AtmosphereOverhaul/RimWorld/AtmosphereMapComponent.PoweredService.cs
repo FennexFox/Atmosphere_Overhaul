@@ -40,7 +40,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             string mode=B07bRequest("B10_POWERED_SERVICE");
             bool stopped=mode=="StoppedFan" && run.ElapsedVent && run.FrameClock &&
-                run.MapOwner=="StoppedFan" && run.Window.MeasureTarget==40 && !b10PoweredFan;
+                run.MapOwner=="StoppedFan" && run.Window.MeasureTarget==(ExtendedStoppedReplay ? 150 : 40) && !b10PoweredFan;
             bool powered=mode=="1" && b10PoweredFan && !run.ElapsedVent &&
                 (run.Coast && run.FrameClock && run.MapOwner=="EndpointFan" && run.Window.MeasureTarget==150 ||
                  run.StagedFan && !run.FrameClock && run.MapOwner=="StagedFan" && run.Window.MeasureTarget==350);

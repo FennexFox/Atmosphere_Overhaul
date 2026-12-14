@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-from audit_b10_frame_clock import audit as audit_clock
+from audit_b10_frame_clock import CYCLES, audit as audit_clock
 from audit_b10_frame_clock import csv_rows, nearest_ranks, parse_cycles, stopped_service_rows, unsigned_fields
 from inspect_b10_cycle_fault import obj, read, rows
 from inspect_b10_interior_vent import (
@@ -147,14 +147,15 @@ def observations(result, ticks, services):
 
 
 def bounded_work(result, run, cycles, ticks, states, frequency, *, interval_gate=False):
+    count = len(cycles)
     drain = key_values(result / "b10-ordinary-nominal.txt")
-    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections="40", pendingGas="False",
+    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(count), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
          and not (result / "failure.txt").exists() and not (result.parent / "bootstrap-error.txt").exists()
          and not any(result.glob("b10-direct-terminal-*.json"))
          and not any(result.glob("b10-port-block-rejected-*.csv")), "bounded timing-only completion receipt")
     trace = obj(result / "evidence.json")
-    expect(trace, {"schema": "ao.b10.independent-dispatch.v1", "completedSolves": 40, "mapId": run["mapId"],
+    expect(trace, {"schema": "ao.b10.independent-dispatch.v1", "completedSolves": count, "mapId": run["mapId"],
                    "startGameTick": run["startTick"], "exportGameTick": run["endTick"]}, "bounded dispatch")
     measured = trace["samples"]
     need(len(measured) == len(cycles), "bounded synchronized pressure work coverage")
@@ -187,8 +188,9 @@ def bounded_work(result, run, cycles, ticks, states, frequency, *, interval_gate
 def stopped_work(result, run, data, states):
     from audit_b10_powered_service import timing
 
+    count = len(data)
     drain = key_values(result / "b10-ordinary-nominal.txt")
-    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections="40", pendingGas="False",
+    need(drain == dict(schema="ao.b10.ordinary-nominal.v1", collections=str(count), pendingGas="False",
                        localConsumed="True", gasConsumed="True", failure="False")
          and not any(path.exists() for path in (result / "failure.txt", result.parent / "bootstrap-error.txt",
                                                 result / "b10-preflight-rejected.txt"))
@@ -405,13 +407,15 @@ def load(root, *, bounded, interval_gate=False):
            "elapsed arm")
     need(not clock["cycles"]["pendingCycles"], "elapsed comparison requires no pending duct gas at synchronization")
     stopped = clock["identity"].get("stoppedService", False)
-    service = stopped_service_rows(result, run) if stopped else None
+    count = clock["identity"].get("measurementCount", CYCLES)
+    service = stopped_service_rows(result, run, count) if stopped else None
     pending_launches = {row["launch"] for row in service if row["pending"]} if stopped else None
     fixture = obj(result / "fixture.json")
     expect(fixture, {"fixture": "B", "geometryVersion": 4, "roomGaugePa": 200, "lobePressureDifferencePa": 200,
                      "originX": 89, "originZ": 4, "ventX": 95, "ventZ": 29, "ventOpenSpeedMps": 10}, "fixture")
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
-        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded, pending_launches=pending_launches)
+        cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=bounded, expected_count=count,
+                              pending_launches=pending_launches)
     input_ends = None
     if stopped and run.get("b10NormalRecovery") is True:
         receipts = rows(result / "b10-recovery.csv")

@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0251 pending inputs resumed**
+**2026-12-14 · Phase B open · B10-0252 extended vent observation**
 
 ## Current decision
 
 **Does Normal recover after the actual B v4 vent closes?**
+[338](phase-b-dynamic-topology/338-b10-stopped-recovery.md) extends
+only the isolated StoppedFan service observation. Keep the 235-tick
+Legacy comparison and inspect the full recovery tail.
 [337](phase-b-dynamic-topology/337-b10-pending-resume.md) recovered
 all six saved v5 intervals and a new one in order with 28 port joins.
 Twelve newer cuts remained at the deliberate stop. No stock exit
@@ -145,10 +148,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Use [331](phase-b-dynamic-topology/331-b10-recovery-edits.md)
-   to price the shortest discriminating post-edit recovery window.
-   Preserve the two requests and compare the original interval on
-   matched ticks. Do not change the solver to improve timing noise.
+3. Execute the bounded [338](phase-b-dynamic-topology/338-b10-stopped-recovery.md)
+   sequence. Stop on the first affected gate failure. Keep all debt,
+   input and gas checks across startup and through the final receipt.
 
 ## Gate snapshot
 

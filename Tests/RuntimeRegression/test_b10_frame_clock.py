@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_b10_frame_clock import (
-    CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, after_startup, audit, parse_cycles, parse_due, parse_frames,
+    CYCLE_HEADER, DUE_HEADER, FRAME_HEADER, SAVE, after_startup, audit, expected_measurement_count, parse_cycles, parse_due, parse_frames,
     summarize_cycles, summarize_due, summarize_frames,
 )
 from audit_b10_powered_service import HEADER as SERVICE_HEADER
@@ -140,6 +140,23 @@ def write_elapsed_gate(root):
 
 
 class FrameClockTests(unittest.TestCase):
+    def test_only_explicit_stopped_fan_completion_can_extend_to_150(self):
+        launch = {"measure": 40}
+        run = {"measurementTarget": 40, "measurementCompleted": 40,
+               "status": "completed", "reason": "target_reached"}
+        self.assertEqual(expected_measurement_count(launch, run, stopped_service=True), 40)
+        self.assertEqual(expected_measurement_count(launch, run, stopped_service=False), 40)
+
+        launch["measure"] = 150
+        run.update(measurementTarget=150, measurementCompleted=150)
+        self.assertEqual(expected_measurement_count(launch, run, stopped_service=True), 150)
+        with self.assertRaisesRegex(ValueError, "40-step completion identity"):
+            expected_measurement_count(launch, run, stopped_service=False)
+        for bad in ((150, 150, 40), (150, 40, 150), (40, 150, 150)):
+            launch["measure"], run["measurementTarget"], run["measurementCompleted"] = bad
+            with self.subTest(receipts=bad), self.assertRaisesRegex(ValueError, "completion identity"):
+                expected_measurement_count(launch, run, stopped_service=True)
+
     def test_stopped_service_pending_launch_and_due_slots(self):
         source = cycle_rows()
         source[9] = (10, 60, 67, 6, 6, 6000, 6695, 0)

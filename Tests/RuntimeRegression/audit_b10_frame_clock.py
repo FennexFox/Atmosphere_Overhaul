@@ -30,6 +30,7 @@ DUE_HEADER = ("tick", "timestamp", "local", "patch", "gas", "veto")
 WORKER_STATE = ("absent", "busy", "completed")
 INTERVAL = 6
 CYCLES = 40
+STOPPED_SERVICE_EXTENDED_CYCLES = 150
 FRAME_SPEEDS = ("Normal", "Fast", "Superfast")
 
 
@@ -370,6 +371,19 @@ def validate_speed_request(launch, run, speed):
              "requested and runtime frame clock speed disagree")
 
 
+def expected_measurement_count(launch, run, *, stopped_service):
+    """Keep the historical 40-step contract; admit only explicit 150-step StoppedFan completion."""
+    receipts = (launch.get("measure"), run.get("measurementTarget"), run.get("measurementCompleted"))
+    if stopped_service and STOPPED_SERVICE_EXTENDED_CYCLES in receipts:
+        need(receipts == (STOPPED_SERVICE_EXTENDED_CYCLES,) * 3
+             and run.get("status") == "completed" and run.get("reason") == "target_reached",
+             "StoppedFan 150-step completion identity")
+        return STOPPED_SERVICE_EXTENDED_CYCLES
+    need(receipts == (CYCLES,) * 3 and run.get("status") == "completed"
+         and run.get("reason") == "target_reached", "40-step completion identity")
+    return CYCLES
+
+
 def speed_observations(samples, launch, run, speed, *, bounded):
     need(isinstance(samples, list) and bool(samples), "missing actual speed observations")
     previous = 0
@@ -399,11 +413,12 @@ def validate_identity(root, launch, run, *, speed="Normal"):
          (not stopped or (bounded and not held and speed == "Normal" and
                           all(r.get("b10MapOwner") == "StoppedFan" for r in (launch, run)))),
          "unheld StoppedFan service identity")
+    measurement_count = expected_measurement_count(launch, run, stopped_service=stopped)
     for label, receipt, expected in (
         ("launcher", launch, {
             "schema": "ao.regression-launch.v1", "operation": "run", "fixture": "B", "geometryVersion": 4,
             "gameVersion": "1.7.5028 rev893", "loadMethod": "ExplicitGameDataSaveLoader", "warmup": 0,
-            "measure": CYCLES, "repeatIndex": 1, "roomWidth": 12, "roomHeight": 12, "corridorLength": 9,
+            "measure": measurement_count, "repeatIndex": 1, "roomWidth": 12, "roomHeight": 12, "corridorLength": 9,
             "corridorWidth": 1, "matrixTrace": False, "runInBackground": True, "ductPressurePa": 200,
             "lobePressureDifferencePa": 200, "fanSchedule": "0:0", "ventSchedule": "0:0,10:1,30:0",
             "doorSchedule": "0:0", "grillePort": "insideA", "grilleSchedule": "0:1", "ductSchedule": "0:1",
@@ -411,7 +426,8 @@ def validate_identity(root, launch, run, *, speed="Normal"):
         }),
         ("run", run, {
             "schema": "ao.regression-window.v1", "solver": solver, "status": "completed", "reason": "target_reached",
-            "warmupTarget": 0, "warmupCompleted": 0, "measurementTarget": CYCLES, "measurementCompleted": CYCLES,
+            "warmupTarget": 0, "warmupCompleted": 0, "measurementTarget": measurement_count,
+            "measurementCompleted": measurement_count,
             "pressureIterations": 24, "jacobiConfigured": False, "temporalProbe": False, "armTick": 1,
             "startTick": INTERVAL, "intervalTicks": INTERVAL,
         }),
@@ -445,18 +461,18 @@ def validate_identity(root, launch, run, *, speed="Normal"):
                 solver=solver, numericalSchedule="BoundedInterior" if bounded else "Legacy",
                 clockMode="held" if held else "ordinary", timeSpeed=speed)
     if stopped:
-        identity.update(mapOwner="StoppedFan", stoppedService=True)
+        identity.update(mapOwner="StoppedFan", stoppedService=True, measurementCount=measurement_count)
     return identity
 
 
-def stopped_service_rows(result, run):
+def stopped_service_rows(result, run, expected_count=CYCLES):
     from audit_b10_bounded_delivery import read_rows
     from audit_b10_powered_service import HEADER, INTEGERS, verify_clocks
 
     need(not (result / "evidence.json").exists() and not any(result.glob("b10-direct-terminal-*.json")),
          "StoppedFan service excludes solver traces")
     data = read_rows(result / "b10-powered-service.csv", HEADER, INTEGERS)
-    verify_clocks(data, run, CYCLES)
+    verify_clocks(data, run, expected_count)
     return data
 
 
@@ -518,7 +534,8 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
         need(elapsed and not interval_gate and not any(row.get(key) for row in (launch, run) for key in (
             "b10Coast", "b10PauseCollector", "b10Save", "b10Resume", "b10PartialDelivery", "b10PoweredService",
         )), "unheld elapsed StoppedFan conflicting option")
-    service = stopped_service_rows(result, run) if stopped else None
+    measurement_count = identity.get("measurementCount", CYCLES)
+    service = stopped_service_rows(result, run, measurement_count) if stopped else None
     pending_launches = {row["launch"] for row in service if row["pending"]} if stopped else None
     if interval_gate:
         need(all(row.get("b10MapOwner") == "StoppedFan" for row in (launch, run)), "held elapsed StoppedFan map owner")
@@ -531,6 +548,7 @@ def audit(root, *, elapsed=False, speed="Normal", interval_gate=False):
         frames = parse_frames(stream)
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=run["endTick"], bounded=identity["solver"] == "RhsOnly",
+                              expected_count=measurement_count,
                               pending_launches=pending_launches)
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
         due = parse_due(stream, cycles, held=identity["clockMode"] == "held", allow_rechecks=interval_gate,

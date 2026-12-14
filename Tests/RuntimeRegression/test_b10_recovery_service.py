@@ -5,7 +5,7 @@ import unittest
 
 from audit_b10_elapsed_vent import parse_service
 from audit_b10_frame_clock import Cycle, parse_due
-from audit_b10_recovery_service import FAN_COMMAND, due_clock, settlements, summarize, verify_end, verify_environment, verify_edits, verify_map_changes
+from audit_b10_recovery_service import FAN_COMMAND, due_clock, terminal_balance_clear, settlements, summarize, verify_end, verify_environment, verify_edits, verify_map_changes
 
 
 def receipts(timing, *, map_owner="StagedFan"):
@@ -32,6 +32,11 @@ DUE = "tick,timestamp,local,patch,gas,veto\n12,130,1,0,0,0\n18,180,2,0,2,0\n24,2
 
 
 class RecoveryServiceTests(unittest.TestCase):
+    def test_reports_terminal_clearance_without_rejecting_older_runs(self):
+        pending = [dict(queuedAfterSync=6, outstandingAtSyncTicks=36, unsealedDueAtSyncTicks=0)]
+        self.assertFalse(terminal_balance_clear(pending))
+        self.assertTrue(terminal_balance_clear([dict(queuedAfterSync=0, outstandingAtSyncTicks=0, unsealedDueAtSyncTicks=0)]))
+
     def test_live_map_change_keeps_the_original_receiver_and_cut(self):
         cuts = [dict(end=300, launch=300, sync=304, waiting=0), dict(end=306, launch=306, sync=308)]
         event = dict(notified=304, refresh=304, observed=300, collecting=1, changed=1, survivors=100)

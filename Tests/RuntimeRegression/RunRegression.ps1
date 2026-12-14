@@ -178,6 +178,7 @@ if ($PSBoundParameters.ContainsKey('B10StoppedService') -and
      (Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1)) {
     throw 'Stopped service requires the isolated unheld Normal B v4 elapsed vent map.'
 }
+$extendedStopped = $B10StoppedService -and $Measure -eq 150
 if ($PSBoundParameters.ContainsKey('B10PoweredService') -and
     (-not $B10PoweredService -or $B10MicIntervalGate -or $B10Delivery -or
      ($saveCheckpoint -and -not $b10PendingCapture) -or $restoreCheckpoint -or -not (($B10BoundedCoast -and $B10MapOwner) -xor $B10BoundedFanLong) -or
@@ -311,7 +312,7 @@ if ($B10FrameClock) {
         if ($B10ElapsedVent) { throw 'Faster frame probes require the ordinary VentCycle command schedule.' }
         $clockKeys += 'SpeedProbe'
     }
-    if ($Fixture -cne 'B' -or -not $FixtureBase -or $Measure -ne 40 -or $FanSchedule -cne '0:0' -or
+    if ($Fixture -cne 'B' -or -not $FixtureBase -or ($Measure -ne 40 -and -not $extendedStopped) -or $FanSchedule -cne '0:0' -or
         $VentSchedule -cne '0:0,10:1,30:0' -or
         (-not ($B10BoundedVent -and ($B10MicTimingOnly -or $B10StoppedService)) -and ($Solver -cne 'Legacy' -or
           @($PSBoundParameters.Keys | Where-Object { $_ -notin $clockKeys }).Count))) {
@@ -331,7 +332,7 @@ if ($interiorVent) {
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $interiorMicKeys }).Count -or
         -not $FixtureBase -or ($Fixture -cne 'B' -and -not ($independentFixture -and $B10BoundedVent)) -or
         $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
-        $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 40 -or $Repeat -ne 1 -or
+        $Profile -cne 'Off' -or $Warmup -ne 0 -or ($Measure -ne 40 -and -not $extendedStopped) -or $Repeat -ne 1 -or
         $RoomWidth -ne 12 -or $RoomHeight -ne 12 -or $CorridorLength -ne 9 -or $CorridorWidth -ne 1 -or
         $DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200 -or $B10CycleFault -cne 'OrdinaryDirectFan' -or
         $FanSchedule -cne '0:0' -or $VentSchedule -cne '0:0,10:1,30:0' -or $DoorSchedule -cne '0:0' -or
@@ -1107,7 +1108,7 @@ if (-not $immediateProjection -and ($B10StagedNoCoarse -or $B10ImmediateGmres) -
 if ($Scenario -eq 'R10OpenPassive' -and ($B10CycleFault -ne 'OrdinaryDirect' -or ($B10SelectedAccounting -and -not ($immediateAccounting -or $B10BoundedOpen)) -or $B07bAccounting -or $B07bPacing -or $Fixture -ne 'C' -or (-not $b10NoCoarseLow -and ($DuctPressurePa -ne 200 -or $LobePressureDifferencePa -ne 200)) -or $Solver -ne 'RhsOnly')) { throw 'Open passive fixture requires exact isolated ordinary C v1 replay.' }
 $b10FanDirect = $B10CycleFault -eq 'OrdinaryDirectFan'
 $b10FanDirectLong = $b10FanDirect -and $FanSchedule -eq '0:0,50:10,100:50,150:100,250:0'
-$b10ExpectedMeasure = $(if ($b10FanDirectLong) { 350 } elseif ($B10BoundedCoast) { 150 } elseif ($b10R02V1Direct) { 100 } else { 40 })
+$b10ExpectedMeasure = $(if ($b10FanDirectLong) { 350 } elseif ($B10BoundedCoast -or $extendedStopped) { 150 } elseif ($b10R02V1Direct) { 100 } else { 40 })
 if ($b10FanDirect -and (-not (($FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0') -or ($FanSchedule -eq '0:0' -and $VentSchedule -eq '0:0,10:1,30:0') -or ($b10FanDirectLong -and $VentSchedule -eq '0:0') -or $b10ImmediateBv4FanDuctRequest -or $b10ImmediateBv4PoweredCycleRequest -or $B10BoundedCoast) -or $B06VentAffine -ne 'None')) { throw 'Direct fan requires a supported historical schedule, exact Immediate B-v4 R05-R08 request, and no B06 protocol.' }
 if ($b10Direct) {
     $directHash = if ($b10FanDirect) { $pinnedBv4Descriptor.Split(',')[-1] }

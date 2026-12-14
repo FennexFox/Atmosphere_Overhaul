@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.RimWorld
             B07bNeed((flag == "1" || (r.ElapsedVent && (r.Gate == null ||
                 (r.MapOwner == "StoppedFan" && requested == "")))) && autoFixture?.Name == "B" && autoFixture.GeometryVersion == 4 &&
                 autoFixture.Partitioned && fixtureScenario == "Default" && r.Profile == LocalAtmosphereProfileMode.Off &&
-                r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == 40 && !b07bPaced && !b10PoweredFan &&
+                r.Window.WarmupTarget == 0 && r.Window.MeasureTarget == (r.InteriorMic && ExtendedStoppedReplay ? 150 : 40) && !b07bPaced && !b10PoweredFan &&
                 !b10BoundedSplit && !b10DeliveryRequested && !regressionTemporalProbe &&
                 (r.InteriorMic && r.DirectAffine && b10FanCandidate &&
                     (r.MicTimingOnly || (r.ElapsedVent && r.MapOwner=="StoppedFan" &&
