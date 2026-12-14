@@ -63,13 +63,18 @@ def main():
         queue = (transfer / "QueueCases.cs").read_text(encoding="utf-8")
         line = (transfer / "Cases.cs").read_text(encoding="utf-8")
         trial = (HERE.parent / "Trial.cs").read_text(encoding="utf-8")
-        gas = ["using System; using System.Linq; using AtmosphereOverhaul.Simulation;",
+        history = (transfer / "CheckpointCases.cs").read_text(encoding="utf-8")
+        (folder / "RegressionFixture.cs").write_bytes((AO / "Debugging/RegressionFixture.cs").read_bytes())
+        gas = ["using System; using System.Linq; using System.Collections.Generic;",
+               "using AtmosphereOverhaul.Simulation; using AtmosphereOverhaul.Debugging;",
                block(trial, "namespace AtmosphereOverhaul.Simulation"), "partial class Cases {",
+               block(history, "static DuctNetwork StoppedBranch("),
                block(line, "static DuctNetwork Line("), block(queue, "static DuctGasStep SnapshotGasStep("),
                block(queue, "static (DuctNetwork graph, BoundedDuctCycle cycle, DuctGasStep step) QueueTrial("),
                block(queue, "static void DrainQueue("), "}"]
         (folder / "Gas.cs").write_text("\n".join(gas), encoding="utf-8")
-        for name in ("DuctNetwork.cs", "DuctNetwork.BoundedMigration.cs", "BoundedDuctCycle.cs"):
+        for name in ("DuctNetwork.cs", "DuctNetwork.BoundedMigration.cs", "DuctNetwork.BoundedCheckpoint.cs",
+                     "DuctDeliveries.cs", "BoundedDuctCycle.cs"):
             source = (AO / "Simulation" / name).read_text(encoding="utf-8-sig")
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")

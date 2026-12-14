@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0216 packed exterior**
+**2026-12-14 · Phase B open · B10-0217 stopped branch partial window**
 
 ## Current decision
 
-**Can a stopped independent branch preserve a partial source interval?**
+**Can the final v5 worker be collected safely during a partial pause?**
+[316](phase-b-dynamic-topology/316-b10-stopped-partial.md) verifies
+detached conservation through an early cut. It leaves actual Native
+pause, gas acceptance and the old full-interval gap open.
 [315](phase-b-dynamic-topology/315-b10-packed-exterior.md) retains a
 small warm solver saving. No timing policy or admission change.
 [314](phase-b-dynamic-topology/314-b10-preparation-clock.md) rejects
@@ -52,12 +55,12 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Check the independent v5 stopped branch after settled gas receipt.
-   Establish whether its survivors, debt and additive sources can use
-   the existing compact paused window before the next due tick. Prove
-   the input cut and delivery joins offline before any game run. Refuse
-   an elapsed full interval or missing owner. Do not move the clock,
-   discard debt or claim the historical 906–912 gap has been solved.
+3. Trace paused collection through the existing v5 EndpointFan
+   delivery observer, interval gate, history, Scribe and resume.
+   Test the exact combined ownership sequence before allocating a
+   Native budget. Prefer an unheld arm where timing is measured.
+   Never reuse an elapsed full interval as a partial cut, alter
+   real saves, adopt a hold or count outstanding debt as delivered.
 
 ## Gate snapshot
 

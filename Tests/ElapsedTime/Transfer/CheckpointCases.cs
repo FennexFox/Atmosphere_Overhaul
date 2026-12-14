@@ -123,26 +123,29 @@ partial class BoundaryTransfer
         return graph;
     }
 
-    void CheckStoppedBranchHistory()
+    static DuctNetwork StoppedBranch(bool reverse)
     {
         var fixture = new RegressionFixture(RegressionFixture.IndependentName);
         int Cell(RegressionFixture.Cell c) => c.X + 66 + 250 * (c.Z + 4);
         var ports = fixture.Ports().Select(p => Cell(p.Value)).ToArray();
         int fan = Cell(fixture.Fan);
-        Need(ports.SequenceEqual(new[] {2323,2341,4829,7323}) && fan == 2340, "independent pinned devices");
+        if (!ports.SequenceEqual(new[] {2323,2341,4829,7323}) || fan != 2340)
+            throw new Exception("Independent pinned devices changed");
         var devices = new HashSet<int>(ports) {fan};
         var cells = fixture.Ducts.Select(Cell).Concat(ports).Append(fan).ToArray();
-        DuctNetwork Branch(bool reverse)
-        {
-            var nodes = reverse ? cells.Reverse().ToArray() : cells;
-            var order = reverse ? ports.Reverse().ToArray() : ports;
-            return new DuctNetwork(250,250,nodes,
-                order.Select(p => new DuctNetwork.GrilleSpec {Id=p, Port=p, Duct=p, Floor=true}).ToArray(),
-                new[] {new DuctNetwork.FanSpec {Id=fan,Cell=fan,DirX=1}},
-                nodes.Select(p => devices.Contains(p) ? DuctNetwork.LayerDevice : DuctNetwork.LayerCommon).ToArray());
-        }
-        var source = Branch(false);
-        Need(source.ComponentCount == 1 && source.NodeCount == cells.Length, "branched component");
+        var nodes = reverse ? cells.Reverse().ToArray() : cells;
+        var order = reverse ? ports.Reverse().ToArray() : ports;
+        return new DuctNetwork(250,250,nodes,
+            order.Select(p => new DuctNetwork.GrilleSpec {Id=p, Port=p, Duct=p, Floor=true}).ToArray(),
+            new[] {new DuctNetwork.FanSpec {Id=fan,Cell=fan,DirX=1}},
+            nodes.Select(p => devices.Contains(p) ? DuctNetwork.LayerDevice : DuctNetwork.LayerCommon).ToArray());
+    }
+
+    void CheckStoppedBranchHistory()
+    {
+        var source = StoppedBranch(false);
+        var ports = source.Grilles.Select(g => g.Port).ToArray();
+        Need(source.ComponentCount == 1 && source.NodeCount == 65, "branched component");
         var pressure = new float[250*250];
         var temp = Enumerable.Repeat(21f,pressure.Length).ToArray();
         var mask = Enumerable.Repeat(1f,pressure.Length).ToArray();
@@ -166,7 +169,7 @@ partial class BoundaryTransfer
         var ledger = new DuctDeliveries(0,250,250);
         Need(ledger.Collect(0,source,true) && ledger.Capture()=="1:0:250:250:0", "unseeded coast ledger");
         string history = source.CaptureBoundedHistory(0,CheckpointTick,true);
-        var branch = Branch(true);
+        var branch = StoppedBranch(true);
         var restored = branch.RestoreBoundedHistory(0,CheckpointTick,true,Persist(history));
         Need(restored.CaptureBoundedHistory(0,CheckpointTick,true)==history &&
             SameCheckpointBits(Response(source),Response(restored)) && SameCheckpointBits(source.Ys,restored.Ys) &&

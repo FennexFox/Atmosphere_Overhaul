@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using AtmosphereOverhaul.Simulation;
 
 partial class Cases
 {
@@ -71,6 +72,7 @@ partial class Cases
         CheckPartialWindows(compact: false);
         CheckPartialWindows(compact: true);
         CheckCompactPartialMap();
+        CheckStoppedBranchWindow();
     }
 
     static void CheckPartialWindows(bool compact)
@@ -117,6 +119,71 @@ partial class Cases
         var zero = empty.CapturePartialWindow(7, compact);
         Check(zero != null && empty.RestorePartialWindow(zero, 7) && !empty.RestorePartialWindow(zero, 7));
         Console.WriteLine($"PASS five paused partial windows ({(compact ? "compact" : "dense")}), exact accepted temperature/moisture, rate-change cursors and no replay");
+    }
+
+    // Manufactured stopped branch. Exercise distinct fractional delivery
+    // balances with a source registered after the last represented launch.
+    static void CheckStoppedBranchWindow()
+    {
+        const int anchor=900, tick=901, due=906, cell=2323;
+        const string species="AO_BlindSmoke";
+        var graph=StoppedBranch(false);
+        int id=graph.Grilles[0].Id;
+        Cases Start(int owner)
+        {
+            Find.TickManager.TicksGame=tick;
+            Find.TickManager.Paused=true;
+            var state=new Cases(0,250,250) { committedTick=anchor };
+            state.incomingTemperatureDeltas=new float[state.engine.Size];
+            state.incomingMoistureDeltas=new float[state.engine.Size];
+            var grille=new Thing { Map=state.map, thingIDNumber=owner, Position=(cell%250,cell/250) };
+            Check(state.RegisterContinuousSource(grille,"b10-partial",cell,WindowRates(.03125f,.015625f))==1);
+            return state;
+        }
+
+        var reference=Start(id);
+        Check(reference.TryPair(cell,.125f,.03125f));
+        var input=reference.CapturePartialWindow(tick,compact:true);
+        Check(input!=null && BitConverter.ToInt32(input,0)==CompactPartialMagic);
+        var debt=new[] {.125,.25,.375,.5};
+        graph.GasAmountRef=(double[])graph.NodeAmount.Clone();
+        graph.GasConc.Add(species,new double[graph.NodeCount]);
+        graph.GasTakeCarry.Add(species,new double[4]);
+        graph.GasGiveCarry.Add(species,(double[])debt.Clone());
+        var ledger=new DuctDeliveries(0,250,250);
+        Check(ledger.Collect(0,graph,true) && graph.GasGiveCarry.Count==0);
+        string payload=ledger.Capture(), history=graph.CaptureBoundedHistory(0,tick,true);
+        for (int i=0;i<debt.Length;i++) Check(ledger.Due(graph.Grilles[i].Port,species)==debt[i]);
+        Find.TickManager.TicksGame=due;
+        Check(reference.CapturePartialWindow(due,compact:true)==null);
+        Find.TickManager.Paused=false;
+        Check(reference.Seal(due,interval:PartialInterval));
+        reference.Deliver();
+
+        Find.TickManager.TicksGame=tick;
+        Find.TickManager.Paused=true;
+        var receiver=StoppedBranch(true);
+        Check(receiver.Grilles[0].Port!=cell);
+        var next=receiver.RestoreBoundedHistory(0,tick,true,history);
+        var loaded=DuctDeliveries.Restore(0,250,250,payload);
+        Check(next.Grilles[0].Port==cell && next.Grilles[0].Id==id &&
+            next.Grilles.Select(g=>g.Port).SequenceEqual(graph.Grilles.Select(g=>g.Port)));
+        var wrong=Start(id+1);
+        Check(!wrong.RestorePartialWindow(input,tick) && !wrong.partialRestored);
+        Check(!loaded.ReturnToSurvivors(0,next,true,history,due) &&
+            loaded.Capture()==payload && next.GasGiveCarry.Count==0);
+        var resume=Start(next.Grilles[0].Id);
+        Check(resume.RestorePartialWindow(input,tick) && !resume.RestorePartialWindow(input,tick));
+        Check(loaded.ReturnToSurvivors(0,next,true,history,tick) &&
+            !loaded.ReturnToSurvivors(0,next,true,history,tick));
+        Check(loaded.Capture()=="1:0:250:250:0" && next.GasGiveCarry[species].SequenceEqual(debt));
+        Find.TickManager.Paused=false;
+        Check(resume.Seal(due,interval:PartialInterval));
+        resume.Deliver();
+        SameCommittedFields(reference,resume);
+        Check(resume.engine.heat[cell]==.28125f && resume.engine.water[cell]==.109375f &&
+            !resume.Seal(due,interval:PartialInterval) && next.GasGiveCarry[species].SequenceEqual(debt));
+        Console.WriteLine("PASS stopped branch partial window, five rate ticks, four survivor balances, reordered receivers and due refusal");
     }
 
     static void CheckCompactPartialMap()
