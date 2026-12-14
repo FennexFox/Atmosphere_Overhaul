@@ -537,8 +537,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             B07bNeed(delivery == "" || (delivery == "R08Bridge" && boundedSplit) ||
                 ((delivery == "CoastBridge" || CoastDeliveryCapture) && coast && HeldCoastReplay && poweredFan && !tracer) ||
-                ((delivery == "R07Bridge" || delivery == "R07Release" ||
-                  (delivery == "R07Replace" && B07bRequest("B10_MAP_OWNER") == "FullFan")) && boundedPower && poweredFan &&
+                (delivery == "R07Bridge" && boundedPower && poweredFan &&
                 poweredGrille && autoFixture.Name == "B" && B07bRequest("GRILLE_PORT") == "outside"),
                 "unsupported delivery replay");
             bool immediateSplit=stoppedFan && B07bRequest("VENT_SCHEDULE")=="0:0" &&
@@ -576,9 +575,6 @@ namespace AtmosphereOverhaul.RimWorld
                      (delivery=="R07Bridge" && B07bRequest("B10_SAVE")=="Capture" &&
                       B07bRequest("B10_PARTIAL")=="1" && B07bRequest("B10_MIC_INTERVAL")=="")) &&
                     (delivery=="R07Bridge" ||
-#if AO_B10_INTERVAL
-                    delivery=="R07Release" || delivery=="R07Replace" ||
-#endif
                     (delivery=="" && (poweredDoor || (poweredGrille && B07bRequest("GRILLE_PORT")=="insideA")) &&
                      poweredFan && boundedPower &&
                      autoFixture.Name=="B" && !independent && !tracer && B07bRequest("B10_FRAME_CLOCK")=="" &&
@@ -1253,11 +1249,6 @@ namespace AtmosphereOverhaul.RimWorld
                         catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
                     }
 #endif
-                    if (r.Delivery == "R07Release" || r.Delivery == "R07Replace")
-                    {
-                        try { B10ReleaseDelivery(r.Directory); }
-                        catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
-                    }
 #endif
                     FinishRegression(true, "target_reached", true); return true;
                 }

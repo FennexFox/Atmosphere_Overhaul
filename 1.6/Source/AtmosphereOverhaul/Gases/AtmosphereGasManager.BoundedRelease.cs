@@ -10,13 +10,14 @@ namespace AtmosphereOverhaul.Gases
     public sealed partial class AtmosphereGasManager
     {
         internal bool PauseHasMoverTransfers => pendingAirMoverGas.Count != 0;
-        // Isolated final-sample withdrawal. This intervention is accounted
+#if AO_B10_INTERVAL
+        // Isolated checkpoint withdrawal. This intervention is accounted
         // separately from the two real payment attempts at the original cell.
-        internal string ReleaseBoundedBridge(DuctDeliveries ledger, int cell, string species, bool restored = false,
-            float[] settledMask = null, string history = null, int tick = -1)
+        internal string ReleaseBoundedBridge(DuctDeliveries ledger, int cell, string species,
+            float[] settledMask, string history, int tick)
         {
             var gas = gases.Single(g => g.Def != null && g.Def.defName == species);
-            if (scheduledGasTask != null || HasPendingDuctGas || (!restored && Ducts == null) || map.gasGrid == null
+            if (scheduledGasTask != null || HasPendingDuctGas || map.gasGrid == null
                 || gas.Def.storageMode != AtmosphereGasStorageMode.VanillaGasGridBridge
                 || gas.Def.backingVanillaGasType != GasType.BlindSmoke || gas.Def.maxDensity != 255f)
                 throw new InvalidOperationException("Unsettled receiver or wrong bridge.");
@@ -27,7 +28,7 @@ namespace AtmosphereOverhaul.Gases
             Func<double> pay = () => ledger.Pay(owner, cell, species, true, true, gas.Def.maxDensity, read, write);
             if (settledMask != null && (Ducts == null || ledger.CanServiceAlongside(Ducts)))
             {
-                if (!restored || history != null || tick != -1)
+                if (history != null || tick != -1)
                     throw new InvalidOperationException("Invalid map-owned release.");
                 pay = () =>
                 {
@@ -42,7 +43,7 @@ namespace AtmosphereOverhaul.Gases
                 // worker. Exercise the map collector's actual payment path
                 // between two exclusive handoffs, without another gas step.
                 var graph = Ducts;
-                if (!restored || graph == null || graph.Grilles.Length != 4 || graph.Grilles[1].Port != cell ||
+                if (graph == null || graph.Grilles.Length != 4 || graph.Grilles[1].Port != cell ||
                     tick < 0 || string.IsNullOrEmpty(history))
                     throw new InvalidOperationException("Missing restored payment identity.");
                 pay = () =>
@@ -59,11 +60,11 @@ namespace AtmosphereOverhaul.Gases
                 };
             }
             int graphGives = Ducts?.GasGiveCarry.Count ?? 0;
-            if (restored && (graphGives != 0 || Ducts?.Prepared == true))
+            if (graphGives != 0 || Ducts?.Prepared == true)
                 throw new InvalidOperationException("Conflicting restored graph.");
-            double due = restored ? ledger.Due(cell, species) : Ducts.GasGiveCarry[species][1];
-            if (read() != 255 || due < 1 || !double.IsFinite(due) || (!restored && !ledger.Collect(owner, Ducts, true))
-                || ledger.Due(cell, species) != due || pay() != 0 || map.gasGrid.GetDirect(cell) != before)
+            double due = ledger.Due(cell, species);
+            if (read() != 255 || due < 1 || !double.IsFinite(due)
+                || pay() != 0 || map.gasGrid.GetDirect(cell) != before)
                 throw new InvalidOperationException("Missing saturated receiver or unsettled ownership.");
             write(250);
             uint freed = map.gasGrid.GetDirect(cell);
@@ -82,6 +83,7 @@ namespace AtmosphereOverhaul.Gases
                 before, freed, after, repeated, due, paid, remaining, second, Ducts?.GasGiveCarry.Count ?? 0,
                 HasPendingDuctGas ? 1 : 0);
         }
+#endif
     }
 }
 #endif

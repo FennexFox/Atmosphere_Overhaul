@@ -60,8 +60,6 @@ param(
     [switch]$B10BoundedCoast,
     [switch]$B10Delivery,
     [switch]$B10SplitDelivery,
-    [switch]$B10DeliveryRelease,
-    [switch]$B10ReplaceGrille,
     [switch]$B10SaveDelivery,
     [switch]$B10RestoreDelivery,
     [switch]$B10ResumeDelivery,
@@ -447,22 +445,13 @@ $b10ImmediateBv4PoweredR05Request = $b10ImmediateBv4FanMode -and $FanSchedule -e
 $b10ImmediateBv4PoweredR06Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4PoweredR07Request = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:100' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'outside' -and $GrilleSchedule -eq '0:1,10:0,30:1' -and $DuctSchedule -eq '0:1'
 $b10ImmediateBv4FanRampRequest = $b10ImmediateBv4FanMode -and $FanSchedule -eq '0:0,8:10,16:50,24:100,32:0' -and $VentSchedule -eq '0:0' -and $DoorSchedule -eq '0:0' -and $GrillePort -eq 'insideA' -and $GrilleSchedule -eq '0:1' -and $DuctSchedule -eq '0:1'
-if ($B10ReplaceGrille) {
-    if (-not ($B10BoundedPowered -and $B10MapOwner -and $B10Delivery -and $B10DeliveryRelease -and
-        $b10ImmediateBv4PoweredR07Request) -or $Fixture -cne 'B') {
-        throw 'B10ReplaceGrille requires the isolated B v4 FullFan R07Release replay.'
-    }
-    if ((Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1) {
-        throw 'B10ReplaceGrille rejects inherited regression settings.'
-    }
-}
 $boundedMapEdit = $B10BoundedPowered -and $Fixture -ceq 'B' -and ($b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request)
 if ($env:AO_REGRESSION_B10_MAP_OWNER -or ($B10MapOwner -and -not ($boundedMapEdit -or $B10BoundedR10 -or $stoppedFanMapInterval -or $B10StoppedService -or
     ($B10BoundedCoast -and (-not $B10SaveCoast -or $b10PendingCapture)) -or
     ($B10Delivery -and -not $B10SaveDelivery) -or $poweredSave))) {
-    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, R07Release, elapsed VentCycle or partial R07 checkpoint replay.'
+    throw 'B10MapOwner requires an allowed bounded nominal, Coast, R05, R06, R07Bridge, elapsed VentCycle or partial R07 checkpoint replay.'
 }
-if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10DeliveryRelease -and -not $B10Delivery) -or ($B10Delivery -and -not ($coastMapInterval -or $coastDeliveryRestore) -and
+if ($env:AO_REGRESSION_B10_DELIVERY -or ($B10Delivery -and -not ($coastMapInterval -or $coastDeliveryRestore) -and
     (-not $B10BoundedPowered -or -not $b10ImmediateBv4PoweredR07Request -or $Fixture -cne 'B'))) {
     throw 'B10Delivery requires bounded R07 on B v4 or held mapped Coast on BIndependent, without inherited tracer state.'
 }
@@ -473,7 +462,7 @@ if ($B10SplitDelivery -and (-not $B10BoundedPowered -or -not $b10ImmediateBv4Fan
     $env:AO_REGRESSION_B09_TRACER -or $env:AO_REGRESSION_B09_TRACER_REPEAT)) {
     throw 'B10SplitDelivery requires the exact stopped-fan B v4 R08 split and rejoin replay without inherited tracer state.'
 }
-if ($B10SaveDelivery -and (-not $B10Delivery -or $B10DeliveryRelease)) {
+if ($B10SaveDelivery -and -not $B10Delivery) {
     throw 'Delivery capture requires the exact bounded R07Bridge replay.'
 }
 $b10ImmediateBv4PoweredCycleRequest = $b10ImmediateBv4PoweredR05Request -or $b10ImmediateBv4PoweredR06Request -or $b10ImmediateBv4PoweredR07Request -or $b10ImmediateBv4FanRampRequest
@@ -487,8 +476,7 @@ if ($b10ImmediateBv4FanMode) {
     $allowedBv4ImmediateFanParameters = @('B10PortFloor','CompletedMist','SpeedProbe','FixtureBase','Fixture','Solver','Scenario','Profile','Warmup','Measure','Repeat','RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa','FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault','B10ImmediateGmres','GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
     if ($B10BoundedPowered) { $allowedBv4ImmediateFanParameters += 'B10BoundedPowered' }
     if ($boundedMapEdit) { $allowedBv4ImmediateFanParameters += 'B10MapOwner' }
-    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10DeliveryRelease','B10SaveDelivery','B10MapOwner') }
-    if ($B10ReplaceGrille) { $allowedBv4ImmediateFanParameters += 'B10ReplaceGrille' }
+    if ($B10Delivery) { $allowedBv4ImmediateFanParameters += @('B10Delivery','B10SaveDelivery','B10MapOwner') }
     if ($B10PartialDelivery) { $allowedBv4ImmediateFanParameters += 'B10PartialDelivery' }
     if ($B10SplitDelivery) { $allowedBv4ImmediateFanParameters += 'B10SplitDelivery' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $allowedBv4ImmediateFanParameters }).Count -gt 0 -or
@@ -1277,8 +1265,8 @@ try {
         if ($B10BoundedProjection) { $launch['b10Schedule'] = 'BoundedInterior' }
         if ($interiorReplay) { $launch['b10Schedule'] = $interiorSchedule }
         if ($B10Delivery) {
-            $launch['b10Delivery'] = if ($B10ReplaceGrille) { 'R07Replace' } elseif ($coastDeliveryCheckpoint) { 'CoastCheckpoint' }
-                elseif ($coastMapInterval) { 'CoastBridge' } elseif ($B10DeliveryRelease) { 'R07Release' } else { 'R07Bridge' }
+            $launch['b10Delivery'] = if ($coastDeliveryCheckpoint) { 'CoastCheckpoint' }
+                elseif ($coastMapInterval) { 'CoastBridge' } else { 'R07Bridge' }
         }
         if ($B10SplitDelivery) { $launch['b10Delivery'] = 'R08Bridge' }
         if ($deliverySave) { $launch['b10Save'] = $deliverySave }

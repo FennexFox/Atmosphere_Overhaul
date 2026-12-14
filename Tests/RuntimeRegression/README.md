@@ -23,7 +23,13 @@ The shared `1.6/Source` tree is still compiled by the 1.7 project.
 
 For compact, byte-preserving submission ZIPs, see [Evidence export](EXPORT.md).
 
-## Current bounded integration checkpoint
+## Archived bounded integration checkpoint
+
+The terminal R07Release and R07Replace launch modes retired after
+[removal](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/288-b10-retired-grille.md)
+and [replacement](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/297-b10-replacement-owner.md).
+Use the offline delivery auditor for those receipts. The R07Bridge checkpoint
+and linked receiver tests still exercise payment and ownership.
 
 See [B10 execution boundary](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/137-b10-execution-boundary-checkpoint.md) and the canonical handoff for current test scope. Dated command sequences below are historical reproduction contracts, not new authorization. B05 request/policy source-linked tests are in `Tests/AffineRegressionRequest`; v12 detached and v13 transport retain separate rights and original receipts. B10 cycle fault selectors are isolated authenticated replay only: AfterQueue/AfterDrain use PreTickV1; OrdinaryAfterQueue/OrdinaryAfterDrain/OrdinaryNominal use the actual ordinary collection branch without pacing. These are containment/ownership checks, not whole-step recovery, full save cancellation or arbitrary-map admission. On expected abort, retain original evidence; do not retry or save partial state.
 
@@ -610,7 +616,7 @@ flags to an arbitrary map or reuse them for R11/R12. R09 Legacy is historical
 Powered weighted qualification is owner-deferred; B05/B06 use separate
 explicit protocols. Keep old B03b collector pins unchanged.
 
-## Current Phase 3.5-B06 maintenance
+## Historical Phase 3.5-B06 maintenance
 
 Use the [current handoff](../../dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
 and [gate/layout review](../../dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/81-b06-repository-audit-and-evidence-layout.md).

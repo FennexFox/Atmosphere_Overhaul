@@ -30,6 +30,18 @@ Linked tests cover those branches. No new Native run on that delta.
 [350](phase-b-dynamic-topology/350-b10-stock-connection.md) separately
 identifies the earlier pipe save and actual tracer runs.
 
+**Fork PR cleanup after the tested revision.** Retired terminal R07Release
+and R07Replace interventions and launcher switches. Keep the offline
+readers for 288 and 297. The restored payment check now only builds
+with interval support. Keep the separate checkpoint and receiver controls
+for D, including the shared ledger. The RW1.7 project still links shared
+sources. Its opt-in switches distinguish historical controls, the candidate
+and optional amount tracing. The latter stays off for timing. Rechecked
+default, bounded, interval, Recovery and amounts Release builds, linked
+transfer and stock save tests, launcher syntax and Python discovery
+(1,290 tests, two skipped). No new Native run. Phase 5 still owns the
+final packaging and production dependency audit.
+
 ## Resume
 
 1. Check branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)

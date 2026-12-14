@@ -13,6 +13,8 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
+        private DuctDeliveries boundedDeliveryLedger;
+
         // Disposable settled R07 or independent coast replay only.
         // Keep live ownership on the graph. There is no supported step or
         // user save in this client. Only the one synchronous writer may enter.
@@ -23,9 +25,7 @@ namespace AtmosphereOverhaul.RimWorld
         private static class CheckpointSaveGuard
         {
             private static bool Prepare() => B07bRequest("SAVE_BASE") == "0" && B07bRequest("ROOT") != ""
-                && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore" ||
-                    (B07bRequest("B10_MAP_OWNER")=="FullFan" &&
-                     (B07bRequest("B10_DELIVERY")=="R07Release" || B07bRequest("B10_DELIVERY")=="R07Replace")));
+                && (B07bRequest("B10_SAVE") == "Capture" || B07bRequest("B10_SAVE") == "Restore");
 
             [HarmonyPriority(Priority.First)]
             private static bool Prefix(string __0)
@@ -528,7 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (intervalSaved!=null) PrepareIntervalTrial(true);
                 if (!IndependentCheckpoint)
                 {
-                    string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species, true,
+                    string result = gasManager.ReleaseBoundedBridge(restored, CheckpointCell, BoundedDelivery.Species,
                         partialRestored ? engine.ObstacleMask : null, checkpointHistory, checkpointTick);
                     if (partialRestored)
                     {
