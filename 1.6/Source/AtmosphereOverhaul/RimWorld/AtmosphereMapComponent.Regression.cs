@@ -42,7 +42,11 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
         private bool b10BoundedSplit;
         private int? b10CoastOwner;
-        private bool B10BathroomWitness => b10PoweredFan || b10BoundedSplit;
+        private bool B10BathroomWitness =>
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            regressionRun?.Service == null &&
+#endif
+            (b10PoweredFan || b10BoundedSplit);
         private bool b10PoweredFan, b10FanRamp, b10DirectAffine, b10SkyCandidate, b10FanCandidate, b10JetCandidate, b10StagedNoCoarse, b10Immediate, b10InteriorMic;
         private bool b10MicTimingOnly;
 #if AO_B10_BOUNDED
@@ -416,6 +420,9 @@ namespace AtmosphereOverhaul.RimWorld
         private void B07bPreparePacing(string directory, bool replay, ExperimentalDuctSolverMode solver,
             LocalAtmosphereProfileMode profile, int warmup, int measure, string preparedHash)
         {
+#if !AO_B10_BOUNDED || !AO_B10_INTERVAL
+            B07bNeed(B07bRequest("B10_POWERED_SERVICE")=="", "powered service not compiled");
+#endif
             string request = B07bRequest("B07B_PACING");
             string accounting = B07bRequest("B07B_ACCOUNTING");
             var b05 = B05RegressionRequest;
@@ -1086,9 +1093,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal bool? NextGrilleOpen;
             internal bool MapDoor => MapOwner=="FullFan" && !InsideGrille && string.IsNullOrEmpty(Delivery);
 #if AO_B10_INTERVAL
+            internal PoweredService Service;
             internal PlaybackClock Cadence;
             internal bool FrameClock, ElapsedVent, PauseProbe;
-            internal bool ObserveStructures => ElapsedVent || Coast;
+            internal bool ObserveStructures => ElapsedVent || Coast || Service!=null;
 #endif
 #endif
 #if AO_B10_INTERVAL
@@ -1165,6 +1173,9 @@ namespace AtmosphereOverhaul.RimWorld
                 }
 #endif
 #endif
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (B07bRequest("B10_POWERED_SERVICE")!="") ArmPoweredService(run);
+#endif
                 WriteRegressionProgress(run, "armed", required: true);
                 regressionRun = run;
                 regressionOwner = this;
@@ -1204,6 +1215,7 @@ namespace AtmosphereOverhaul.RimWorld
                 r.ObservedSteps = completedSteps;
                 if (delta != 1) { FinishRegression(false, "completion_count_changed", true); return true; }
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+                if (regressionLastCycleSucceeded && r.Service!=null) FinishPoweredService(r);
                 if (regressionLastCycleSucceeded) r.Cadence?.Sync(this);
 #endif
                 if (regressionLastCycleSucceeded) B07bAfterSynchronization();
@@ -1244,6 +1256,9 @@ namespace AtmosphereOverhaul.RimWorld
                 else if (r.Window.Started)
                 {
                     int count = r.Window.Measuring ? r.Window.MeasuredCompleted : r.Window.WarmupCompleted;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    if (r.Service!=null) return false;
+#endif
                     if (count > 0 && count % 10 == 0)
                         WriteRegressionProgress(r, r.Window.Measuring ? "measurement" : "warmup");
                 }
@@ -1392,6 +1407,9 @@ namespace AtmosphereOverhaul.RimWorld
                 || r.StartContext.CompressibleSolver >= 0.5f || r.StartContext.CompressibleAdaptive >= 0.5f))
                 throw new InvalidOperationException("Jacobi replay settings differ from request.");
             r.StartTick = r.StartContext.GameTick;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (r.Service!=null) return;
+#endif
             StartRegressionTemporalObservation();
             if (Environment.GetEnvironmentVariable("AO_REGRESSION_E4_TIMING") == "1")
             {
@@ -1743,6 +1761,14 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
             try
             {
+                if (r.Service!=null)
+                {
+                    bool full=completed && r.Service.Count==r.Window.MeasureTarget && r.Service.Start==0;
+                    string name=full ? "b10-powered-service.csv" : "b10-powered-incomplete.csv";
+                    try { File.WriteAllText(Path.Combine(r.Directory,name),r.Service.Rows.ToString()); }
+                    catch (Exception io) when (!completed) { Log.Warning("[AtmosphereOverhaul] Incomplete service export failed: "+io); }
+                    B07bNeed(!completed || full,"powered service count");
+                }
                 try { r.Cadence?.Finish(r.Directory, completed); }
                 finally { if (r.ObserveStructures) PublishPlayDamage(r.Directory, completed); }
             }
@@ -1888,7 +1914,11 @@ namespace AtmosphereOverhaul.RimWorld
                             r.Engine.ExportVentTransition(runId, map.uniqueID), Encoding.UTF8);
                     }
                 }
-                if (r.StartTick >= 0)
+                if (r.StartTick >= 0
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                    && r.Service==null
+#endif
+                    )
                 {
                     string data = r.LegacyTrace != null ? ExportLegacyTrace(r, tick)
                         : r.Profile == LocalAtmosphereProfileMode.Off
@@ -1940,6 +1970,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (r.InteriorMic) b.Append(",\"b10Schedule\":\"").Append(InteriorReplaySchedule).Append('"');
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
+                if (r.Service!=null) b.Append(",\"b10PoweredService\":true");
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");
                 if (r.FrameClock && r.FrameSpeed != TimeSpeed.Normal)

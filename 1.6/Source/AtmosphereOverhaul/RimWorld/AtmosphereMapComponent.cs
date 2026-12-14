@@ -670,6 +670,13 @@ namespace AtmosphereOverhaul.RimWorld
         private void ObserveProductionAffineCandidate(string stage,AffineCycleAdmission.TopologyDecision decision)
         {
             if (!B10OrdinaryFaultOwned || !b10IndependentPassiveWitness) return;
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+            if (regressionRun.Service != null)
+            {
+                regressionRun.Service.Admitted(stage,decision);
+                return;
+            }
+#endif
             System.IO.File.AppendAllText(System.IO.Path.Combine(regressionRun.Directory,"b10-production-topology.csv"),
                 Find.TickManager.TicksGame.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + "," + stage + "," + decision.SelectedRoute + "," + decision.Reason + "\n");
@@ -772,7 +779,8 @@ namespace AtmosphereOverhaul.RimWorld
                 && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
             {
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
-                long seriesStart = resumeSeries == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+                ServiceClock sampleClock = ActiveServiceClock;
+                long seriesStart = sampleClock == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
                 RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);
 #if AO_B10_BOUNDED
@@ -867,8 +875,9 @@ namespace AtmosphereOverhaul.RimWorld
                         B07bNeed(boundedDuctCycle!=null && affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.OpenFan &&
                             !affineDispatch.ObserveRegression && affineDispatch.Powered.Target==0 &&
                             completedSteps==resumeSeries.Count, "resume series before sources");
-                        resumeSeries.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
                     }
+                    if (regressionRun?.Service != null) CheckPoweredService(affineDispatch);
+                    sampleClock?.Begin(currentTick, coarseSimulationPending, explosionSimulationRequested, seriesStart);
 #endif
                     PrepareTemperatureSources();
                     if (regressionTemporalProbe && temporalPatchManager.UseGlobalSubcycling)
@@ -3231,7 +3240,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERIOR
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
-                resumeSeries?.StartWorker();
+                ActiveServiceClock?.StartWorker();
 #endif
                 micTrace?.Stage(0);
 #endif
@@ -3369,7 +3378,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERIOR
 #if AO_B10_BOUNDED
 #if AO_B10_INTERVAL
-                    resumeSeries?.EndWorker();
+                    ActiveServiceClock?.EndWorker();
 #endif
                     micTrace?.Stage(13);
 #endif
@@ -3469,6 +3478,10 @@ namespace AtmosphereOverhaul.RimWorld
             boundedDuctCycle?.RequireQueued(ductNetwork,gasManager.Ducts,
                 OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null &&
                 (boundedMapGraph==null || BoundedReceiversIntact()));
+#if AO_B10_INTERVAL
+            if (regressionRun?.Service != null)
+                regressionRun.Service.RecordQueue(ductNetwork.PendingGas[0]);
+#endif
 #endif
             PruneApiRegions();
             lock (engineLock)

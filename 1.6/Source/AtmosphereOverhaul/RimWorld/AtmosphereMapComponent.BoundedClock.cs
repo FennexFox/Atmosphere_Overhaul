@@ -130,8 +130,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal void Launch(AtmosphereMapComponent owner)
             {
                 int tick = Find.TickManager.TicksGame;
-                B07bNeed(started == synced && started < cycles.Length && (started == 0 ? tick == 6 : tick % 6 == 0) &&
-                    owner.map.IsHashIntervalTick(6) && AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 &&
+                bool pendingService = started > 0 && owner.regressionRun?.Service != null && owner.coarseSimulationPending;
+                B07bNeed(started == synced && started < cycles.Length &&
+                    (pendingService || ((started == 0 ? tick == 6 : tick % 6 == 0) && owner.map.IsHashIntervalTick(6))) &&
+                    AtmosphereOverhaulSettings.SimulationIntervalTicks == 6 &&
                     owner.settings.TimeStep == .2f && owner.settings.PressureIterations == 24 &&
                     Find.TickManager.CurTimeSpeed == speed, "frame clock launch identity");
                 cycles[started++] = new Cycle { Launch = tick, Begin = Stopwatch.GetTimestamp() };

@@ -68,7 +68,7 @@ namespace AtmosphereOverhaul.RimWorld
                 return;
 
             // Include delayed updates up to the isolated run's wall timeout at Normal.
-            playDamageTicks = new PlayDamageTick[run.Coast ? 16384 : 2048];
+            playDamageTicks = new PlayDamageTick[run.Service!=null ? 20480 : run.Coast ? 16384 : 2048];
             playDamageChanges = new PlayDamageChange[4096];
             playDamageFixture = fixture.Name;
             playDamageGeometry = fixture.GeometryVersion;

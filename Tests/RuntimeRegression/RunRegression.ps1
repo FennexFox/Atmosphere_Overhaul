@@ -67,6 +67,7 @@ param(
     [switch]$B10ResumeDelivery,
     [switch]$B10PartialDelivery,
     [switch]$B10ResumeSeries,
+    [switch]$B10PoweredService,
     [switch]$B10SaveCoast,
     [switch]$B10RestoreCoast,
     [string]$CheckpointRun,
@@ -120,7 +121,7 @@ $boundedPassive = $B10BoundedOpen -or $B10BoundedR10 -or $B10BoundedR01
 $boundedInterior = $B10BoundedVent -or $B10BoundedPowered -or $B10BoundedFanLong -or $boundedPassive -or $B10BoundedR02 -or $B10BoundedCoast
 $interiorReplay = $interiorVent -or $boundedInterior
 $interiorSchedule = if ($boundedInterior) { 'BoundedInterior' } else { 'InteriorMic' }
-$frameClockRequested = $B10FrameClock -or $B10BoundedCoast
+$frameClockRequested = $B10FrameClock -or $B10BoundedCoast -or $B10PoweredService
 $saveCheckpoint = $B10SaveDelivery -or $B10SaveCoast
 $restoreCheckpoint = $B10RestoreDelivery -or $B10RestoreCoast
 $resumeCheckpoint = $B10ResumeDelivery -or $B10RestoreCoast
@@ -137,6 +138,13 @@ $deliverySave = if ($saveCheckpoint) { 'Capture' } elseif ($restoreCheckpoint) {
 if ($env:AO_REGRESSION_B10_SAVE) { throw 'Inherited delivery save marker.' }
 if ($env:AO_REGRESSION_B10_RESUME) { throw 'Inherited delivery resume marker.' }
 if (Test-Path Env:AO_REGRESSION_B10_PARTIAL) { throw 'Inherited partial delivery marker.' }
+if (Test-Path Env:AO_REGRESSION_B10_POWERED_SERVICE) { throw 'Inherited powered service marker.' }
+if ($PSBoundParameters.ContainsKey('B10PoweredService') -and
+    (-not $B10PoweredService -or $B10MicIntervalGate -or $B10Delivery -or $saveCheckpoint -or
+     $restoreCheckpoint -or -not (($B10BoundedCoast -and $B10MapOwner) -xor $B10BoundedFanLong) -or
+     (Get-ChildItem Env:AO_REGRESSION_* | Where-Object { $_.Value -ne '' }) -or $env:AO_R02_V1)) {
+    throw 'Powered service requires the unheld isolated EndpointFan or StagedFan replay.'
+}
 if (Test-Path Env:AO_REGRESSION_B10_RESUME_SERIES) { throw 'Inherited resume series marker.' }
 if ($PSBoundParameters.ContainsKey('B10ResumeSeries') -and
     -not ($B10ResumeSeries -and $B10RestoreCoast -and $B10Delivery -and $B10PartialDelivery)) {
@@ -189,6 +197,7 @@ if ($B10BoundedCoast) {
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10PoweredService) { $coastKeys += 'B10PoweredService' }
     if ($coastMapInterval) { $coastKeys += @('B10MicIntervalGate','B10Delivery') }
     if ($partialCoastCapture) { $coastKeys += 'B10PartialDelivery' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $coastKeys }).Count -or
@@ -208,6 +217,7 @@ if ($B10BoundedFanLong) {
         'RoomWidth','RoomHeight','CorridorLength','CorridorWidth','DuctPressurePa','LobePressureDifferencePa',
         'FanSchedule','VentSchedule','DoorSchedule','GrillePort','GrilleSchedule','DuctSchedule','B10CycleFault',
         'GameDir','GameExe','BuildManifest','TimeoutSeconds','CloseOnCompletion')
+    if ($B10PoweredService) { $fanLongKeys += 'B10PoweredService' }
     if (@($PSBoundParameters.Keys | Where-Object { $_ -notin $fanLongKeys }).Count -or
         -not $FixtureBase -or $Fixture -cne 'B' -or $Solver -cne 'RhsOnly' -or $Scenario -cne 'Default' -or
         $Profile -cne 'Off' -or $Warmup -ne 0 -or $Measure -ne 350 -or $Repeat -ne 1 -or
@@ -989,6 +999,7 @@ $keys += @('JACOBI_SWEEPS','STIFFNESS_DIVISOR','TEMPORAL_PROBE','NATIVE_PROBE','
 $keys += @('B10_MATCHED_R10','B10_MAP_OWNER','B10_DELIVERY','B10_SAVE','B10_PAUSE','B10_FRAME_CLOCK','B10_MIC_TIMING','B10_MIC_INTERVAL','B10_PORT_FLOOR','B10_COMPLETED_MIST','B10_SPEED','B05_AFFINE','B05_JET_FAULT','B06_PROJECTION','B06_AGGREGATE_OVERFLOW','B07_TIMING','B07B_PACING','B07B_ACCOUNTING','B09_TRACER','B09_TRACER_REPEAT','B10_CYCLE_FAULT','B10_SCHEDULE','B10_IMMEDIATE_FAULT')
 if ($resumeCheckpoint) { $keys += 'B10_RESUME' }
 if ($B10ResumeSeries) { $keys += 'B10_RESUME_SERIES' }
+if ($B10PoweredService) { $keys += 'B10_POWERED_SERVICE' }
 if ($B10PartialDelivery) { $keys += 'B10_PARTIAL' }
 if ($B06R10ControlRows) { $keys += 'B05_CONTROL_ROWS' }
 if ($B06VentAffine -ne 'None') { $keys += @('B04_AFFINE','B04_ARM') }
@@ -1081,6 +1092,7 @@ try {
         if ($restoreCheckpoint) { $launch['checkpointSource'] = $capture.Root }
         if ($resumeCheckpoint) { $launch['b10Resume'] = 1 }
         if ($B10ResumeSeries) { $launch['b10ResumeSeries'] = 40 }
+        if ($B10PoweredService) { $launch['b10PoweredService'] = $true }
         if ($frameClockRequested) { $launch['b10FrameClock'] = $true }
         if ($B10BoundedCoast -or $B10RestoreCoast) { $launch['b10Coast'] = $true }
         if ($B10ElapsedVent) { $launch['b10ElapsedVent'] = $true }
@@ -1146,6 +1158,7 @@ try {
         $vals['B10_SAVE'] = $deliverySave
         if ($resumeCheckpoint) { $vals['B10_RESUME'] = '1' }
         if ($B10ResumeSeries) { $vals['B10_RESUME_SERIES'] = '40' }
+        if ($B10PoweredService) { $vals['B10_POWERED_SERVICE'] = '1' }
         if ($B10PartialDelivery) { $vals['B10_PARTIAL'] = '1' }
         $vals['B10_FRAME_CLOCK'] = $(if ($B10BoundedCoast) { 'Coast' } elseif ($B10ElapsedVent) { 'ElapsedVent' } elseif ($B10FrameClock) { '1' } else { '' })
         $vals['B10_MIC_TIMING'] = $(if ($B10MicTimingOnly) { '1' } else { '' })
@@ -1322,7 +1335,13 @@ try {
             $confirmation = Join-Path $root 'fixture-replay-confirmed.txt'
             if (-not (Test-Path -LiteralPath $confirmation) -or (Get-Content -LiteralPath $confirmation -Raw).Trim() -cne $descriptor) { throw 'Prepared fixture replay verification missing; client left open.' }
             try {
-                if ($b10Direct) {
+                if ($B10PoweredService) {
+                    if (-not $b10Direct -or $run.b10PoweredService -ne $true -or $run.measurementCompleted -ne $Measure -or
+                        $run.status -cne 'completed' -or $run.reason -cne 'target_reached' -or
+                        (Test-Path -LiteralPath (Join-Path $root 'result/evidence.json'))) { throw 'Invalid powered service completion.' }
+                    & python -B (Join-Path $PSScriptRoot 'audit_b10_powered_service.py') $root
+                    if ($LASTEXITCODE -ne 0) { throw 'Powered service audit failed.' }
+                } elseif ($b10Direct) {
                     # Direct trace is not coupled diagnostics or a Legacy residual record.
                     $dispatch = Get-Content -LiteralPath (Join-Path $root 'result\evidence.json') -Raw | ConvertFrom-Json
                     if ($run.status -ne 'completed' -or $run.reason -ne 'target_reached' -or $run.measurementCompleted -ne $Measure -or $run.measurementTarget -ne $Measure -or -not $run.b10DirectAffine -or $run.b05Affine -or $dispatch.schema -ne 'ao.b10.independent-dispatch.v1' -or $dispatch.completedSolves -ne $Measure -or $dispatch.samples.Count -ne $Measure) { throw 'Direct affine completion/trace mismatch.' }
@@ -1525,7 +1544,7 @@ try {
 }
 finally {
     foreach ($k in $keys) {
-        if ($k -cin @('B10_PARTIAL','B10_RESUME_SERIES')) {
+        if ($k -cin @('B10_PARTIAL','B10_RESUME_SERIES','B10_POWERED_SERVICE')) {
             [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,[NullString]::Value,'Process')
         } else {
             [Environment]::SetEnvironmentVariable('AO_REGRESSION_' + $k,$old[$k],'Process')

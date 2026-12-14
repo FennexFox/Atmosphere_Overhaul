@@ -12,18 +12,17 @@ namespace AtmosphereOverhaul.RimWorld
     {
         // Isolated restored-map measurement. No solver trace, timing gate or worker I/O.
         private ResumeSeries resumeSeries;
-        private sealed class ResumeSeries
+        private class ServiceClock
         {
-            internal const int Limit=40;
-            internal int Count, Launch, Prior=900;
+            internal readonly int Limit;
+            internal ServiceClock(int limit) { Limit=limit; }
+            internal int Count, Launch, Prior;
             internal bool Pending;
             internal long Start, WorkerStart, WorkerEnd, Bytes;
-            internal readonly StringBuilder Rows=new StringBuilder(
-                "step,launch,sync,elapsed,represented,pending,frequency,start,workerStart,workerEnd,finish,bytes,sweeps,dt,sourceLast,sourceTicks,q0,q1,q2,q3,g0,g1,g2,g3\n");
 
             internal void Begin(int tick,bool pending,bool explosion,long start)
             {
-                B07bNeed(!explosion && Start==0 && tick>Prior && Count<Limit,"resume series launch");
+                B07bNeed(!explosion && Start==0 && tick>Prior && Count<Limit,"service clock launch");
                 Launch=tick;
                 Pending=pending;
                 WorkerStart=WorkerEnd=0;
@@ -41,6 +40,13 @@ namespace AtmosphereOverhaul.RimWorld
                 WorkerEnd=Stopwatch.GetTimestamp();
                 Bytes=GC.GetAllocatedBytesForCurrentThread()-Bytes;
             }
+        }
+
+        private sealed class ResumeSeries : ServiceClock
+        {
+            internal ResumeSeries() : base(40) { Prior=900; }
+            internal readonly StringBuilder Rows=new StringBuilder(
+                "step,launch,sync,elapsed,represented,pending,frequency,start,workerStart,workerEnd,finish,bytes,sweeps,dt,sourceLast,sourceTicks,q0,q1,q2,q3,g0,g1,g2,g3\n");
         }
 
         private void RequireSeriesCommand()
@@ -93,7 +99,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool FinishResumeSeries()
         {
-            if (resumeSeries.Count<ResumeSeries.Limit) return false;
+            if (resumeSeries.Count<resumeSeries.Limit) return false;
             Find.TickManager.Pause();
             string balances=boundedDeliveryLedger.PreviewCollection(map.uniqueID,ductNetwork,true);
             B07bNeed(balances!=null && boundedDeliveryLedger.Collect(map.uniqueID,ductNetwork,true) &&

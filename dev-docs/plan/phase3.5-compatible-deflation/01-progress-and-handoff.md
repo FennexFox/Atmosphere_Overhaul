@@ -1,10 +1,13 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0230 restored series result**
+**2026-12-14 · Phase B open · B10-0232 Normal powered service protocol**
 
 ## Current decision
 
 **Does Normal service without solver traces hold through powered edits on both layouts?**
+[324](phase-b-dynamic-topology/324-b10-powered-service.md) separates
+the worker from reference and source observations. Two Normal arms
+budgeted, no new numerical or per-species credit.
 [0231](03-decisions-and-backlog.md#b10-0231-owner-decision--2026-12-14) makes Normal the B playability speed.
 Fast and Superfast performance passes to [Phase 4](../phase4-performance-optimization/00-master-plan.md#accelerated-play-handoff).
 Keep all correctness, save, delivery and safety gates.
@@ -80,13 +83,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace how to run [309](phase-b-dynamic-topology/309-b10-deferred-reference.md)'s
-   powered commands on the actual map path with no solver observer
-   or tick veto. Preserve required guards, accepted transport and
-   explicit clock and work receipts. Check the transition and observer
-   isolation offline. Stop if command ownership, evidence or safety
-   requires a policy change. Budget fresh Native work only on a
-   demonstrated gap.
+3. Execute [324](phase-b-dynamic-topology/324-b10-powered-service.md)
+   on one isolated build. EndpointFan then StagedFan after verification.
+   Stop on any identity, admission, safety, clock or coverage failure.
+   Preserve recurring deficits. No repeats for timing noise.
 
 ## Gate snapshot
 

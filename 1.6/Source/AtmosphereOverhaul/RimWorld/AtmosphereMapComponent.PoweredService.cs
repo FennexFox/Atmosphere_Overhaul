@@ -1,0 +1,106 @@
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+using System;
+using System.Diagnostics;
+using System.Text;
+using AtmosphereOverhaul.Simulation;
+using Verse;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        private ServiceClock ActiveServiceClock => (ServiceClock)resumeSeries ?? regressionRun?.Service;
+
+        // Scripted main-thread commands and samples. Keep the solver and source
+        // observers off. Read the real queue only after the ordinary fence.
+        private sealed class PoweredService : ServiceClock
+        {
+            internal PoweredService(int count) : base(count) { }
+            internal readonly StringBuilder Rows = new StringBuilder(
+                "step,launch,sync,elapsed,represented,pending,frequency,start,workerStart,workerEnd,finish,bytes,sweeps,dt,substeps,q0,q1,q2,q3,c0,c1,c2,c3\n");
+            internal DuctGasStep Batch;
+            internal int Admissions;
+
+            internal void Admitted(string stage, AffineCycleAdmission.TopologyDecision decision)
+            {
+                if (decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return;
+                B07bNeed(Admissions<2 && stage==(Admissions==0 ? "registry" : "graph") &&
+                    decision.Reason==AffineCycleAdmission.TopologyReason.FanCandidate, "powered map admission");
+                Admissions++;
+            }
+
+            internal void RecordQueue(DuctGasStep batch)
+            {
+                B07bNeed(Batch==null && batch!=null && Start>0, "powered service queue");
+                Batch=batch;
+            }
+        }
+
+        private void ArmPoweredService(RegressionRun run)
+        {
+            B07bNeed(B07bRequest("B10_POWERED_SERVICE")=="1" && b10OrdinaryFault=="None" &&
+                run.DirectAffine && run.InteriorMic && b10PoweredFan && !run.MicTimingOnly &&
+                run.Gate==null && !RequireSixTickClock && !regressionTemporalProbe && !run.PauseProbe &&
+                !b10DeliveryRequested && !b07bAuditEnabled && !b10SelectedAccounting && !b10JetCandidate &&
+                run.Window.WarmupTarget==0 && B07bRequest("B10_SAVE")=="" && B07bRequest("B10_SPEED")=="" &&
+                run.Profile==LocalAtmosphereProfileMode.Off && resumeSeries==null &&
+                (run.Coast && run.FrameClock && run.MapOwner=="EndpointFan" && run.Window.MeasureTarget==150 ||
+                 run.StagedFan && !run.FrameClock && run.MapOwner=="StagedFan" && run.Window.MeasureTarget==350),
+                "unexpected powered service request");
+            // The authenticated StagedFan fixture has no separate clock request.
+            // Collect the same main-thread frames and damage on both service arms.
+            run.FrameClock=true;
+            run.Service=new PoweredService(run.Window.MeasureTarget);
+        }
+
+        private void CheckPoweredService(LocalAtmosphereEngine.AffineDispatch dispatch)
+        {
+            B07bCheckPacingSettings();
+            var run=regressionRun;
+            var sample=run.Service;
+            B07bNeed(B10OrdinaryFaultOwned && OrdinaryScheduler && !RequireSixTickClock &&
+                Find.TickManager.CurTimeSpeed==TimeSpeed.Normal && run.Gate==null &&
+                run.Window.MeasuredCompleted==sample.Count && sample.Admissions==2 && sample.Batch==null &&
+                !B10BathroomWitness && engine.ActiveRegressionSolveTrace==null && run.LegacyTrace==null &&
+                engine.ActiveCoupledDiagnosticsIdentity==null && dispatch!=null && !dispatch.ObserveRegression &&
+                dispatch.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior &&
+                dispatch.MapOwner==boundedMapKind && dispatch.Powered.Active && boundedDuctCycle!=null &&
+                boundedMapGraph==ductNetwork && ductNetwork.Grilles.Length==4 &&
+                ductFanComps[0].EffectiveSpeed==fixtureFanCommand/100f, "powered service before drain");
+        }
+
+        private void FinishPoweredService(RegressionRun run)
+        {
+            long finish=Stopwatch.GetTimestamp();
+            int sync=Find.TickManager.TicksGame;
+            var t=run.Service;
+            var batch=t.Batch;
+            B07bNeed(OrdinaryScheduler && Find.TickManager.CurTimeSpeed==TimeSpeed.Normal &&
+                t.Count==run.Window.MeasuredCompleted && t.Launch==lastSynchronizedSimulationTick &&
+                t.Launch==lastSimulationLaunchTick && sync>=t.Launch &&
+                lastCompletedSimulationElapsedGameTicks==t.Launch-t.Prior &&
+                0<t.Start && t.Start<=t.WorkerStart && t.WorkerStart<t.WorkerEnd && t.WorkerEnd<=finish &&
+                t.Bytes>=0 && engine.LastSolveSweeps==24 && engine.ActiveRegressionSolveTrace==null &&
+                engine.LastIndependentSchedule==DynamicGuardedSolve.NumericalSchedule.BoundedInterior &&
+                boundedDuctCycle==null && boundedMapGraph==ductNetwork && BoundedReceiversIntact() &&
+                batch!=null && ductNetwork.GasAmountRef==batch.Amount && batch.Substeps>0 &&
+                Math.Abs(batch.Dt-.2)<1e-7 && simulationTask==null && patchSimulationTask==null &&
+                gasManager.B07bPendingTask==null && !gasManager.HasPendingDuctGas &&
+                ductNetwork.PendingGas.Count==0, "powered service collection");
+            var q=batch.GrilleQ;
+            var g=ductNetwork.Grilles;
+            t.Rows.AppendFormat(Inv,
+                "{0},{1},{2},{3},6,{4},{5},{6},{7},{8},{9},{10},{11},{12:R},{13},{14:R},{15:R},{16:R},{17:R},{18},{19},{20},{21}\n",
+                t.Count+1,t.Launch,sync,lastCompletedSimulationElapsedGameTicks,t.Pending?1:0,
+                Stopwatch.Frequency,t.Start,t.WorkerStart,t.WorkerEnd,finish,t.Bytes,
+                engine.LastSolveSweeps,batch.Dt,batch.Substeps,q[0],q[1],q[2],q[3],
+                g[0].Port,g[1].Port,g[2].Port,g[3].Port);
+            t.Batch=null;
+            t.Prior=t.Launch;
+            t.Start=0;
+            t.Admissions=0;
+            t.Count++;
+        }
+    }
+}
+#endif
