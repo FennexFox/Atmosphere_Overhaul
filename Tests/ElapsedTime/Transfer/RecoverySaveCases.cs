@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Verse;
 
@@ -204,6 +205,36 @@ namespace AtmosphereOverhaul.RimWorld
             Console.WriteLine("PASS fresh permadeath write receipt, stale exit rejection, alias protection and name rollback.");
         }
 
+        // Installed RW1.7 rev893 closure identities. Invoke the menu event
+        // producers and queue the rename's actual delegate without running it.
+        static void CheckVanillaCallerBindings()
+        {
+            var queue = AccessTools.Field(typeof(LongEventHandler), "eventQueue").GetValue(null);
+            var dequeue = AccessTools.Method(queue.GetType(), "Dequeue");
+            var menu = AccessTools.Inner(typeof(global::RimWorld.MainMenuDrawer), "<>c");
+            var menuTarget = RuntimeHelpers.GetUninitializedObject(menu);
+            var rename = AccessTools.Inner(typeof(global::RimWorld.NamePlayerFactionDialogUtility), "<>c__DisplayClass2_0");
+            var renameAction = (Action)AccessTools.Method(rename, "<Named>b__0").CreateDelegate(typeof(Action),
+                RuntimeHelpers.GetUninitializedObject(rename));
+
+            void Check(Action enqueue)
+            {
+                enqueue();
+                var queued = dequeue.Invoke(queue, null);
+                var action = (Action)AccessTools.Field(queued.GetType(), "eventAction").GetValue(queued);
+                Need(action.Method.Module == typeof(RecoveryRequest).Module, "actual vanilla caller received the recovery guard");
+            }
+
+            try
+            {
+                Check(() => AccessTools.Method(menu, "<DoMainMenuControls>b__24_6").Invoke(menuTarget, null));
+                Check(() => AccessTools.Method(menu, "<DoMainMenuControls>b__24_7").Invoke(menuTarget, null));
+                Check(() => LongEventHandler.QueueLongEvent(renameAction, "Autosaving", doAsynchronously: false, null));
+                Console.WriteLine("PASS installed RW1.7 menu, OS exit and rename delegate bindings.");
+            }
+            finally { LongEventHandler.ClearQueuedEvents(); }
+        }
+
         internal static void RunRecoverySaveCases()
         {
             var harmony = new Harmony("ao.transfer.recovery-stock");
@@ -220,6 +251,7 @@ namespace AtmosphereOverhaul.RimWorld
                 var legacy = Owner(27, active: false, seed: 0xa0b0c0d0);
                 RecoverySaveContext.Maps = new List<TestMap> { first.map, legacy.map };
                 CurrentGameTick = 600;
+                CheckVanillaCallerBindings();
 
                 Failure("wrong grid on absent target", () => Write("active", Fault.WrongGas), path, null, writerFailed: true);
                 terminalCheckpoint = new TestCheckpoint { pendingStockWrite = true };

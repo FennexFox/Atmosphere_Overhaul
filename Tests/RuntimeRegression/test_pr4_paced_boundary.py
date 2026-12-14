@@ -194,7 +194,11 @@ class PacedBoundaryTests(unittest.TestCase):
         self.assertIn('if (ordinaryCycleFailure != null)', entry)
         self.assertIn('throw new InvalidOperationException("Cannot serialize quarantined atmosphere state.", ordinaryCycleFailure);', entry)
         self.assertIn('if (ordinarySave) RequireOrdinarySaveBoundary();', save)
-        self.assertIn('catch (Exception ex) when (ordinarySave) { LatchOrdinaryCycleFailure(ex); throw; }', save)
+        prefix = self.main.split('[HarmonyPatch(typeof(Map), nameof(Map.ExposeData))]', 1)[1].split('public override void ExposeData()', 1)[0]
+        self.assertIn('if (Scribe.mode != LoadSaveMode.Saving) return;', prefix)
+        self.assertIn('owner.SettleOrdinaryWorkersForSave();', prefix)
+        self.assertIn('catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }', prefix)
+        self.assertIn('bool collectWorkers = Scribe.mode == LoadSaveMode.Saving && !ordinarySave;', save)
         latch = self.main.split('private void LatchOrdinaryCycleFailure(', 1)[1].split('private void RequireOrdinarySaveBoundary()', 1)[0]
         self.assertIn('if (ordinaryCycleFailure == null)', latch)
         self.assertLess(latch.index('ordinaryCycleFailure = failure;'), latch.index('Find.TickManager?.Pause();'))
@@ -224,10 +228,11 @@ class PacedBoundaryTests(unittest.TestCase):
         pos = -1
         for token in ordered:
             pos = complete.index(token, pos + 1)
-        save = self.main.split('public override void ExposeData()', 1)[1].split('private void RequireOrdinaryWorkersHealthy()', 1)[0]
-        ordered = ['simulationTask.Wait();', 'RequireOrdinaryWorkersHealthy();', 'gasTask.Wait();', 'RequireOrdinaryWorkersHealthy();',
+        save = self.main.split('private void SettleOrdinaryWorkersForSave()', 1)[1].split('public override void ExposeData()', 1)[0]
+        ordered = ['RequireOrdinarySaveEntry();', 'simulationTask.GetAwaiter().GetResult();', 'RequireOrdinaryWorkersHealthy();',
+                   'gasTask.GetAwaiter().GetResult();', 'RequireOrdinaryWorkersHealthy();',
                    'CompleteScheduledBatchIfReady(true, allowDuctDrain: false);', 'CompleteFinishedSimulation();',
-                   'if (ordinarySave && simulationTask != null)', 'gasManager.ExposeData();']
+                   'if (simulationTask != null)', 'RequireOrdinaryWorkersHealthy();']
         pos = -1
         for token in ordered:
             pos = save.index(token, pos + 1)

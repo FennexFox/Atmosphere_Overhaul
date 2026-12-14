@@ -73,9 +73,12 @@ def main():
                 (AO / "RimWorld/AtmosphereScribeUtility.cs").read_bytes())
             gas = (AO / "Gases/AtmosphereGasManager.cs").read_text(encoding="utf-8-sig")
             ducts = (AO / "Gases/AtmosphereGasManager.Ducts.cs").read_text(encoding="utf-8-sig")
+            release = (AO / "Gases/AtmosphereGasManager.BoundedRelease.cs").read_text(encoding="utf-8-sig")
             stubs = stubs.replace("{ DuctNetworkAdvection }", "{ DuctNetworkAdvection, DuctGasTransfer, DuctGasTransport }")
             bodies = [
+                extract(ducts, "internal bool HasPendingDuctGas", "internal void ApplyPendingDuctGasIfIdle()"),
                 ducts[ducts.index("private void ApplyPendingDuctGas("):ducts.rindex("    }")],
+                release[release.index("internal string ReleaseBoundedBridge("):release.index("\n#endif")],
                 extract(gas, "private float ReadGasDensity(", "private float SamplePatchGas("),
                 extract(gas, "private void SetPackedDirect(", "private void DirtyGasCell("),
                 extract(gas, "private static byte ClampGasDensity(", "private static byte ApplyGasDelta("),
@@ -83,7 +86,8 @@ def main():
                 extract(gas, "public void ExposeData()", "public bool TryGetDensity(AtmosphereGasDef"),
             ]
             (folder / "Gas.cs").write_text(
-                "#define AO_B10_BOUNDED\nusing System; using System.Collections.Generic; using Verse; using AtmosphereOverhaul.Simulation; "
+                "#define AO_B10_BOUNDED\nusing System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
+                "using Verse; using AtmosphereOverhaul.Simulation; "
                 "partial class BoundaryTransfer { sealed partial class Receiver {\n"
                 + "\n".join(bodies) + "}}", encoding="utf-8")
             for name in ("DeliveryScribe.cs", "StockOrderCases.cs"):
@@ -157,6 +161,7 @@ def main():
         guards = extract(component, "private void RequireOrdinaryWorkersHealthy(",
                          "private void RequireOrdinarySaveBoundary(")
         if game:
+            guards += extract_class(component, "private void SettleOrdinaryWorkersForSave()")
             checkpoint = (AO / "RimWorld/AtmosphereMapComponent.DeliveryCheckpoint.cs").read_text(encoding="utf-8-sig")
             guards += extract(checkpoint, "private void SettleBoundedSaveWorkers(", "private void CaptureCheckpointDebt()")
         (folder / "OrdinaryQueueGuards.cs").write_text(

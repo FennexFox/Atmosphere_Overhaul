@@ -20,6 +20,8 @@ partial class BoundaryTransfer
             (before.Word & 0xffffff00u) == (inside.Word & 0xffffff00u),
             "collection before serialization persists the accepted unit, residual debt and sibling channels");
         Console.WriteLine("PASS stock save ordering preserves the packed bridge payment and original-cell residue");
+
+        new Receiver().CheckLegacySaveOrder();
     }
 
     // Link the map's settlement methods. Only the task handles, scheduled
@@ -49,11 +51,15 @@ partial class BoundaryTransfer
         void CompleteFinishedSimulation()
         {
             Need(gasManager.B07bPendingTask == null, "gas worker still owns the receiver");
-            boundedDuctCycle.RequireQueued(ductNetwork, gasManager.Ducts, true);
+            boundedDuctCycle?.RequireQueued(ductNetwork, gasManager.Ducts, true);
             drain();
-            boundedDuctCycle.Complete(ductNetwork, gasManager.Ducts);
+            boundedDuctCycle?.Complete(ductNetwork, gasManager.Ducts);
             simulationTask = null;
             boundedDuctCycle = null;
+        }
+        void CompleteFinishedPatchSimulation()
+        {
+            Need(patchSimulationTask == null, "no patch worker in Legacy bridge fixture");
         }
         static OrdinaryQueueOwner Prepare(DuctNetwork graph, BoundedDuctCycle cycle, Action drain)
         {
@@ -71,6 +77,13 @@ partial class BoundaryTransfer
             owner.RequireBoundedSaveSettled();
             write();
             owner.RequireBoundedSaveSettled();
+        }
+
+        internal static void SettleLegacyForSave(DuctNetwork graph, Action drain)
+        {
+            var owner = Prepare(graph, null, drain);
+            owner.SettleOrdinaryWorkersForSave();
+            owner.SettleOrdinaryWorkersForSave();
         }
 
         internal static void CheckSaveRefusals()
@@ -111,6 +124,53 @@ partial class BoundaryTransfer
 
     sealed partial class Receiver
     {
+        internal void CheckLegacySaveOrder()
+        {
+            var net = Ducts = SmokeGraph();
+            gases.RemoveRange(0, Smoke);
+            net.PendingGas.Add(SmokeStep(net, -.625d, 0d));
+            const int donor = 24;
+            packed[donor] = 0xa0b0c064u;
+            int drains = 0;
+            uint word = 0;
+            double concentration = 0;
+            string file = Path.GetFullPath(Guid.NewGuid().ToString("N") + ".xml");
+            void Fields()
+            {
+                if (Scribe.mode == LoadSaveMode.Saving)
+                {
+                    OrdinaryQueueOwner.SettleLegacyForSave(net, () => { drains++; ApplyPendingDuctGas(); });
+                    word = packed[donor];
+                    concentration = net.GasConc[SmokeSpecies][net.KeyNode[net.GrilleKey[0]]];
+                }
+                Scribe.EnterNode("gasGrid");
+                Scribe_Values.Look(ref word, "packedWord");
+                Scribe.ExitNode();
+                Scribe.EnterNode("components");
+                Scribe_Values.Look(ref concentration, "ductConcentration");
+                Scribe.ExitNode();
+            }
+
+            try
+            {
+                Scribe.saver.InitSaving(file, "savegame");
+                Fields();
+                Scribe.saver.FinalizeSaving();
+                word = 0;
+                concentration = 0;
+                Scribe.loader.InitLoading(file);
+                Fields();
+                Need(drains == 1 && net.PendingGas.Count == 0 && word == 0xa0b0c062u && concentration > 0d,
+                    $"Legacy save wrote {word:x8}, concentration {concentration}, drains {drains} and {net.PendingGas.Count} queued steps");
+                Console.WriteLine("PASS ordinary Legacy save settles the bridge donor and duct before writing either store.");
+            }
+            finally
+            {
+                Scribe.ForceStop();
+                File.Delete(file);
+            }
+        }
+
         internal (uint Word, double Due) SaveStockOrder(bool collectInComponent)
         {
             var net = Ducts = SmokeGraph();
