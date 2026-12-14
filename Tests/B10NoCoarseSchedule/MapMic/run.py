@@ -1,5 +1,6 @@
 """Link the bounded map geometry and solver into an isolated managed test."""
 import argparse
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
@@ -25,7 +26,9 @@ def section(file, start, end):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--historical", action="store_true", help="Reproduce the late direct-budget rejection from 3edd70a")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--warm", action="store_true", help="Measure the prepared packed kernel after six warmup solves")
+    mode.add_argument("--historical", action="store_true", help="Reproduce the late direct-budget rejection from 3edd70a")
     args = parser.parse_args()
     with TemporaryDirectory() as temporary:
         folder = Path(temporary)
@@ -50,7 +53,7 @@ def main():
         preparation = "LocalAtmosphereEngine.DuctPreparation.cs"
         dispatch = section(preparation, "        internal enum AffineBackend", "        internal AffineDispatch CaptureAffineDispatch()")
         binding = section(preparation, "        internal AffineDispatch CaptureIndependentPassiveDispatch(",
-                          "        internal void ValidateAffineDispatch(")
+                          "        private bool PrepareDynamicDucts(")
         recorder = section(preparation, "        private void RequireDynamicPreparation(", "\n    }\n}")
         end_solve = section("LocalAtmosphereEngine.Ducts.cs", "private void DuctsEndSolve(", "        // B05c-0011:")
         scratch = section("LocalAtmosphereEngine.Ducts.cs", "        private void EnsureDuctScratch(", "        private float DuctPortDiagonal(")
@@ -63,11 +66,20 @@ def main():
         pressure_checkpoint = section("LocalAtmosphereEngine.PassiveAffine.cs",
                                       "        private DynamicStateCheckpoint CaptureAffinePressureCheckpoint(",
                                       "        private void CaptureAffineFixedInputs(")
+        passive = "LocalAtmosphereEngine.PassiveAffine.cs"
+        kernel = section(passive, "        private int[] PreparedPassiveSkyComponents(",
+                         "        private int[] PreparedOpenBoundaryBlock(")
+        kernel += section(passive, "        private void RequirePreparedCandidateFan(",
+                          "        private DynamicStateCheckpoint CaptureAffinePressureCheckpoint(")
+        kernel += section(passive, "        private void CaptureAffineFixedInputs(", "        // Independent live transaction.")
+        kernel += section("LocalAtmosphereEngine.Compressible.cs", "        internal bool ProductionAffineScheduleEligible(",
+                          "        private float[] sorRowDelta;")
+        (folder / "Warm.cs").write_bytes((HERE / "Warm.cs").read_bytes())
         (folder / "Supports.cs").write_text(
             "using System; using System.Collections.Generic;\n"
             "namespace AtmosphereOverhaul.Simulation {\n" + mode + "public sealed partial class LocalAtmosphereEngine {\n"
             + supports + classifier + dispatch + binding + recorder + end_solve + scratch
-            + choke + choke_guards + pressure_checkpoint + "}}\n", encoding="utf-8")
+            + choke + choke_guards + pressure_checkpoint + kernel + "}}\n", encoding="utf-8")
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
         (folder / "MapMic.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
           <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
@@ -77,7 +89,12 @@ def main():
         command = ["dotnet", "run", "-c", "Release", "--project", str(folder)]
         if args.historical:
             command.extend(("--", "--expect-late-rejection"))
-        subprocess.run(command, check=True)
+        env = None
+        if args.warm:
+            # Use fully optimized code from first JIT. Warm the same path before sampling.
+            env = dict(os.environ, DOTNET_TieredCompilation="0")
+            command.extend(("--", "--warm"))
+        subprocess.run(command, check=True, env=env)
 
 
 if __name__ == "__main__":

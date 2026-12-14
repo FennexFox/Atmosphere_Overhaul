@@ -40,12 +40,13 @@ namespace AtmosphereOverhaul.Simulation
         private bool ductLastWasCoarse;
         private int LastSolveSweeps;
         private double[] ductEval = Array.Empty<double>(), ductShift, ductPort;
-        private sealed class Nozzle { internal int Inlet, Outlet; internal int[] InletCells; }
-        private readonly List<Nozzle> nozzlePumps = new List<Nozzle>();
+        private sealed class NozzlePump { internal int Inlet, Outlet; internal int[] InletCells; }
+        private readonly List<NozzlePump> nozzlePumps = new List<NozzlePump>();
 
-        private LocalAtmosphereEngine(int roomWidth, bool chokeRoom = false)
+        private LocalAtmosphereEngine(int roomWidth, bool chokeRoom = false, bool benchmark = false)
         {
-            Width = roomWidth + (chokeRoom ? 8 : 6);
+            Width = benchmark ? 250 : roomWidth + (chokeRoom ? 8 : 6);
+            if (benchmark) Height = 250;
             ObstacleMask = new float[Size]; RoofMask = new float[Size];
             FaceOpenX = new float[Size]; FaceOpenZ = new float[Size];
             compAlpha = new float[Size]; compBeta = new float[Size];
@@ -104,8 +105,7 @@ namespace AtmosphereOverhaul.Simulation
         private int Cell(int x, int z) => z * Width + x;
         private int AirMoverComponentOf(int cell) => airMoverComponents[cell];
         private void EnsureAirMoverConnectivity() => Check(!airMoverConnectivityDirty, "fixture connectivity not settled");
-        private static void PreparationNeed(bool condition, string label) => Check(condition, label);
-        private AffineDispatch RequireAffineDispatch() => dispatch;
+        private AffineDispatch CaptureAffineDispatch() => dispatch;
         private bool DynamicGuardedRequested => false;
         private static bool GuardedSame(float[] a, float[] b) => a.SequenceEqual(b);
         private static bool GuardedSame(double[] a, double[] b) => a.SequenceEqual(b);
@@ -131,18 +131,6 @@ namespace AtmosphereOverhaul.Simulation
             throw new Exception("Missing rejection for " + message);
         }
 
-        private DuctPreparationIdentity.Response CaptureDynamicResponse(DuctNetwork net)
-        {
-            Check(net == Ducts && net.Prepared, "response requires original prepared owner");
-            return new DuctPreparationIdentity.Response {
-                AirStamp = airMoverConnectivityStamp, PortIds = net.Grilles.Select(g => g.Id).ToArray(),
-                PortCells = net.Grilles.Select(g => g.Port).ToArray(), Open = new[] { net.GrilleIsOpen(0), net.GrilleIsOpen(1) },
-                Components = net.GrilleComponent, Order = net.ComponentGrilles, Counts = net.ComponentGrilleCount,
-                Starts = net.ComponentGrilleStart, Offsets = net.ComponentYOffset, Y = net.Ys, F0 = net.F0s,
-                PaPerUnit = net.PaPerUnit, FPerQ = net.FPerQ
-            };
-        }
-
         private double Row(float[] p, ReadOnlySpan<float> x, int c, double portFlow)
         {
             float diagonal = x[c - 1] + x[c] + FaceOpenZ[c - Width] + FaceOpenZ[c] + compAlpha[c] + compBeta[c];
@@ -150,7 +138,7 @@ namespace AtmosphereOverhaul.Simulation
                 - (double)FaceOpenZ[c - Width] * p[c - Width] - (double)FaceOpenZ[c] * p[c + Width] + portFlow;
         }
 
-        private void Run(bool mic, bool changeEpochs, bool haloOverBudget = false, bool rejectHaloBudget = false)
+        private void Run(bool mic, bool changeEpochs, bool haloOverBudget = false, bool rejectHaloBudget = false, WarmSample sample = null)
         {
             var net = Ducts;
             bool nativeChoke = halo >= 0;
@@ -166,6 +154,7 @@ namespace AtmosphereOverhaul.Simulation
                 dispatch.SeedPolicy == Block.SeedPolicy.WorkingOnly, "trace-free typed dispatch");
             Reject(() => CaptureIndependentPassiveDispatch(decision, (int)ExperimentalDuctSolverMode.RhsOnly,
                 Block.MaxPa, 20d, 6d, true, backend: AffineBackend.BoundedInterior, mapOwner: kind), "unobserved WorkingOnly");
+            EnsureEnclosures();
             RequireBoundedSupportBudget(dispatch.Graph, dispatch.MapOwner);
             var cycle = new BoundedDuctCycle(net);
             var attempt = dynamicPreparation.Begin(net);
@@ -180,7 +169,8 @@ namespace AtmosphereOverhaul.Simulation
 
             var basis = BuildCoupledCoarseSystem(net, Pressure.Read, out string skip);
             Check(skip == null && basis.Groups.Length == 1 && basis.PortGroup.SequenceEqual(new[] { 0, -1 }), "sealed and exterior support");
-            var groups = BuildPreparedPassiveGroups(basis, PreparedAtmosphericBasis(chokeBaseX, chokeBaseZ, basis));
+            var atmosphericInput = PreparedAtmosphericBasis(chokeBaseX, chokeBaseZ, basis);
+            var groups = BuildPreparedPassiveGroups(basis, atmosphericInput);
             Check(AffineCycleAdmission.MapSupports(kind, net.ComponentCount, net.Grilles.Length, basis.Groups.Length, groups.Length > 0, default)
                 && groups.Length == 1 && groups[0].SequenceEqual(room), "native admission support partition");
             var grid = room.Where(c => c != inside);
@@ -269,9 +259,16 @@ namespace AtmosphereOverhaul.Simulation
             AffineDynamicSolve.Result result;
             try
             {
-                result = AffineDynamicSolve.RunPassiveCandidate(input, lease.Generation, Capture, Require, initialFlow, null,
-                    (p, f) => { fullCalls++; net.EvaluateFlows(p, f, null); }, interiorMic: dispatch.Backend == AffineBackend.BoundedInterior,
-                    evaluatePortUnits: (p, f) => { portCalls++; net.EvaluateFlowsAtPortUnits(p, f); }, scopedUpdate: update);
+                if (sample != null && sample.Measure)
+                {
+                    using (EnterAffineDispatch(dispatch))
+                        result = MeasurePrepared(sample, input, lease.Generation, basis, atmosphericInput,
+                            h, dt, toSolver, chokeScale, initialFlow);
+                }
+                else
+                    result = AffineDynamicSolve.RunPassiveCandidate(input, lease.Generation, Capture, Require, initialFlow, null,
+                        (p, f) => { fullCalls++; net.EvaluateFlows(p, f, null); }, interiorMic: dispatch.Backend == AffineBackend.BoundedInterior,
+                        evaluatePortUnits: (p, f) => { portCalls++; net.EvaluateFlowsAtPortUnits(p, f); }, scopedUpdate: update);
             }
             catch (InvalidOperationException error) when (rejectHaloBudget && error.Message.Contains(
                 "direct support changed beyond preflight", StringComparison.Ordinal))
@@ -296,9 +293,10 @@ namespace AtmosphereOverhaul.Simulation
             Check(!rejectHaloBudget, "late direct budget failure was bypassed");
             var solve = result.Solve;
             int factors = changeEpochs || nativeChoke ? 7 : 1;
-            Check(solve.Schedule == DynamicGuardedSolve.InteriorSchedule && solve.Final.Sweeps == 24 && updates == 6 &&
+            Check(solve.Schedule == DynamicGuardedSolve.InteriorSchedule && solve.Final.Sweeps == 24 &&
+                (sample?.Measure != true ? updates == 6 && fullCalls == 1 && portCalls > 24 : updates == 0 && fullCalls == 0 && portCalls == 0) &&
                 solve.Windows.Count == 7 && solve.FinalEpoch == factors && solve.FactorBuilds == factors &&
-                solve.Transitions.Count == 6 && fullCalls == 1 && portCalls > 24, "trace-free schedule and independent full evaluator");
+                solve.Transitions.Count == 6, "trace-free schedule and independent full evaluator");
             var change = factors == 7 ? DynamicOperatorEpoch.Change.Atmosphere | DynamicOperatorEpoch.Change.Rhs : DynamicOperatorEpoch.Change.None;
             Check(solve.Transitions.All(t => t.Change == change && t.AfterEpoch - t.BeforeEpoch == (factors == 7 ? 1 : 0)), "operator transitions");
             int maxRows = gridCells.Length + 2 + (nativeChoke ? 1 : 0);
@@ -353,6 +351,13 @@ namespace AtmosphereOverhaul.Simulation
                 PortAbs = result.PortUnits.Select(p => AmbientSurfacePressurePa + p * PaPerUnit).ToArray(),
                 Dt = net.LastDt, Substeps = net.Substeps(net.ChainQ, net.GrilleQ, net.NodeAmount, net.LastDt) });
             cycle.RequireQueued(net, net, true);
+            if (sample != null)
+            {
+                sample.Pressure = final.Pressure;
+                sample.Flow = exact;
+                sample.Steps = solve.MicSteps;
+                return;
+            }
             Console.WriteLine($"{(mic ? "MIC" : "direct")}: support={room.Length}, direct work bound={budgetWork}, epochs={factors}, " +
                 $"steps={solve.MicSteps}, maxError={maxError:R} Pa, raw residual={maxResidual:R} Pa, Record/Finish/queue pass" +
                 (nativeChoke ? $"; native Choke halo work bound={haloBudget}" : ""));
@@ -360,6 +365,7 @@ namespace AtmosphereOverhaul.Simulation
 
         private static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--warm") { RunWarm(); return; }
             bool historical = args.Length == 1 && args[0] == "--expect-late-rejection";
             Check(args.Length == 0 || historical, "unsupported test arguments");
             Check(NextChoke(1f, 1f, 0f) == 1e-4f, "recheck InteriorFactor Choke envelope floor");

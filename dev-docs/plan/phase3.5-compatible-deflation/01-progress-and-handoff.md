@@ -1,10 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0227 warm cost and observer boundary**
+**2026-12-14 · Phase B open · B10-0228 prepared timing and service**
 
 ## Current decision
 
-**Can we measure recurring service without the regression observer?**
+**Can the bounded solver represent one longer interval accurately?**
+[321](phase-b-dynamic-topology/321-b10-prepared-timing.md) added
+warm prepared timing without a regression trace. Removing the
+post-kernel interval cannot recover any of the examined first
+misses. Keep all real guards.
 [320](phase-b-dynamic-topology/320-b10-window-cost.md) kept lease
 checks and removed duplicate history and six Choke pressure copies.
 Allocation fell by 1.50 MB on 250². No consistent time gain.
@@ -66,13 +70,13 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Trace the settled map path through worker publication and the
-   existing timing observer. Identify any regression-only work left
-   inside measured intervals. Reuse existing unobserved paths first.
-   Separate comparison work from actual safety checks. Require the
-   same solver, clock, commands and accepted transport. Stop if the
-   paths differ materially or an existing measurement suffices.
-   No launch for 320 alone.
+3. Revisit [219](phase-b-dynamic-topology/219-b10-elapsed-time.md)
+   and [220](phase-b-dynamic-topology/220-b10-full-map-capacity.md)
+   offline with the bounded backend. Check a sealed six versus twelve
+   tick interval and available longer-step fields, preserving entry,
+   stored pressure, flow and delivery limits. Stop on control or guard
+   mismatch. Do not infer live catch-up, merge across changes or
+   change gameplay policy. No new launch budget.
 
 ## Gate snapshot
 
