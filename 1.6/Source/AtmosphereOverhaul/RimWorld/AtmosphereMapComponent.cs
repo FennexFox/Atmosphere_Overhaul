@@ -202,7 +202,8 @@ namespace AtmosphereOverhaul.RimWorld
         public override void ExposeData()
         {
 #if AO_B10_RECOVERY
-            if (Scribe.mode == LoadSaveMode.Saving && recovery != null)
+            if (Scribe.mode == LoadSaveMode.Saving && recovery != null &&
+                !(pendingCapture && terminalCheckpoint == this && checkpointWriting && checkpointAttempt != null))
                 throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
 #endif
             // Isolated paced runs must not use the save path to wait, collect,
@@ -777,6 +778,9 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     CollectFinishedTasks();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                    if (pendingResumeIdentity != null && FinishPendingResume()) return;
+#endif
                     if (resumeIdentity != null && completedSteps > (resumeSeries?.Count ?? 0) && EndCheckpointResume()) return;
 #endif
                     // An authenticated failure probe must stop on the first cycle.
@@ -829,9 +833,11 @@ namespace AtmosphereOverhaul.RimWorld
                     if (simulationTick)
                     {
                         if (regressionRun?.Service != null) IssueRecoveryFixtureDevices(currentTick);
+                        else if (pendingResumeIdentity != null) IssueResumedDevices(currentTick);
                         if (recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
                     }
                     if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
+                    if (pendingCapture && PausePendingCheckpoint(currentTick)) return;
                 }
                 catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
             }
@@ -1063,6 +1069,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 Find.TickManager?.Pause();
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+                if ((pendingCapture || pendingResumeIdentity != null) && !resumeReportedFailure)
+                {
+                    resumeReportedFailure = true;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "bootstrap-error.txt"),
+                        ordinaryCycleFailure.ToString());
+                }
+#endif
                 if (resumeIdentity != null && !resumeReportedFailure && B07bWorkersSettled)
                 {
                     resumeReportedFailure = true;
@@ -1089,6 +1103,14 @@ namespace AtmosphereOverhaul.RimWorld
             if (regressionRun?.Gate != null) ObserveIntervalFrame(regressionRun);
 #endif
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
+#if AO_B10_RECOVERY
+            if (pendingPaused)
+            {
+                pendingPaused = false;
+                try { lock (engineLock) PreparePendingSave(); }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+            }
+#endif
             if (checkpointPending) { SaveDeliveryCheckpoint(); return; }
 #endif
             TryAutoRegression();
@@ -3615,6 +3637,13 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
             if (regressionRun?.Service != null)
                 regressionRun.Service.RecordQueue(ductNetwork.PendingGas[0]);
+#if AO_B10_RECOVERY
+            if (pendingResumeIdentity != null)
+            {
+                B07bNeed(pendingResumeBatch == null && boundedDuctCycle != null, "unexpected pending resume batch");
+                pendingResumeBatch = ductNetwork.PendingGas[0];
+            }
+#endif
 #endif
 #endif
             PruneApiRegions();

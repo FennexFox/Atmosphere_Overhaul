@@ -48,7 +48,8 @@ namespace AtmosphereOverhaul.RimWorld
                 run.DirectAffine && run.InteriorMic && !run.MicTimingOnly &&
                 run.Gate==null && !RequireSixTickClock && !regressionTemporalProbe && !run.PauseProbe &&
                 !b10DeliveryRequested && !b07bAuditEnabled && !b10SelectedAccounting && !b10JetCandidate &&
-                run.Window.WarmupTarget==0 && B07bRequest("B10_SAVE")=="" && B07bRequest("B10_SPEED")=="" &&
+                run.Window.WarmupTarget==0 && (B07bRequest("B10_SAVE")=="" ||
+                    PendingTrial && powered && run.Coast && B07bRequest("B10_SAVE")=="Capture") && B07bRequest("B10_SPEED")=="" &&
                 run.Profile==LocalAtmosphereProfileMode.Off && resumeSeries==null,
                 "unexpected powered service request");
             // The authenticated StagedFan fixture has no separate clock request.
@@ -57,6 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             run.Service=new PoweredService(run.Window.MeasureTarget);
 #if AO_B10_RECOVERY
             normalRecoveryRequested = powered || stopped;
+            pendingCapture = PendingTrial && B07bRequest("B10_SAVE")=="Capture";
 #endif
         }
 

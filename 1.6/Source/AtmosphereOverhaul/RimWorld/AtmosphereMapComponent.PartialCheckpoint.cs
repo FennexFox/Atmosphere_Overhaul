@@ -46,9 +46,20 @@ namespace AtmosphereOverhaul.RimWorld
         // the saved map. Only a complete isolated checkpoint owns both fields.
         private bool BindSavedAirFields()
         {
-            if (intervalSaved==null || !loadedFromSave || checkpointRead!=1 || !BranchGasCheckpoint) return false;
-            B07bNeed(intervalSaved.Length<1100000,"interval length");
-            byte[] bytes=Convert.FromBase64String(intervalSaved);
+            if (intervalSaved==null || !loadedFromSave || checkpointRead!=1 || (!BranchGasCheckpoint && !PendingTrial)) return false;
+            string saved = intervalSaved;
+#if AO_B10_RECOVERY
+            if (PendingTrial)
+            {
+                int start = saved.IndexOf('|', 3) + 1;
+                int end = saved.IndexOf('|', start);
+                B07bNeed(B07bRequest("B10_SAVE") == "Restore" && saved.StartsWith("R2|", StringComparison.Ordinal) &&
+                    start > 4 && end > start && end - start < 1100000, "pending air window");
+                saved = saved.Substring(start, end - start);
+            }
+#endif
+            B07bNeed(saved.Length<1100000,"interval length");
+            byte[] bytes=Convert.FromBase64String(saved);
             if (bytes.Length<4 || BitConverter.ToInt32(bytes,0)!=ResidualMagic) return false;
             B07bNeed(bytes.Length>=80 && bytes.Length<=750113 && !vacuumSeedPending &&
                 savedTemperatureBytes?.Length==engine.Size*2 && savedOxygenBytes?.Length==engine.Size &&

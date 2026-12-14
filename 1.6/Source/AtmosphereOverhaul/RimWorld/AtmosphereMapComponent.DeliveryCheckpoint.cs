@@ -88,6 +88,23 @@ namespace AtmosphereOverhaul.RimWorld
         private static int CheckpointCell => IndependentCheckpoint ? 2341 : 2355;
         private const string EmptyIndependentLedger = "1:0:250:250:0";
 
+        private static bool PendingTrial
+        {
+            get
+            {
+#if AO_B10_RECOVERY
+                return IndependentCheckpoint && B07bRequest("B10_PENDING") == "1" &&
+                    B07bRequest("B10_DELIVERY") == "" && B07bRequest("B10_PARTIAL") == "" &&
+                    B07bRequest("B10_MIC_INTERVAL") == "" && B07bRequest("B10_RESUME_SERIES") == "";
+#else
+                return false;
+#endif
+            }
+        }
+
+        private bool CaptureInterval => partialCapture || pendingCapture;
+        private bool pendingCapture;
+
         private static bool BranchGasCheckpoint => IndependentCheckpoint &&
             B07bRequest("B10_DELIVERY") == "CoastCheckpoint";
 
@@ -148,7 +165,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Scribe_Values.Look(ref data, CheckpointTag);
                 string history = checkpointHistory;
                 Scribe_Values.Look(ref history, HistoryTag);
-                if (partialCapture) Scribe_Values.Look(ref intervalSaved, IntervalTag);
+                if (CaptureInterval) Scribe_Values.Look(ref intervalSaved, IntervalTag);
                 B07bNeed(terminalCheckpoint == this && checkpointAttempt == attempt && checkpointWriting,
                     "checkpoint map writer changed");
                 attempt.Complete(map.uniqueID, this);
@@ -162,7 +179,7 @@ namespace AtmosphereOverhaul.RimWorld
                 && map.uniqueID == 0 && map.Size.x == 250 && map.Size.z == 250 && checkpointRead == 1
                 && simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null
                 && !gasManager.HasPendingDuctGas && engine.ObstacleMask[CheckpointCell] > 0
-                && (IndependentCheckpoint ? (BranchGasCheckpoint ? map.gasGrid.GetDirect(CheckpointCell) <= 255u : map.gasGrid.GetDirect(CheckpointCell) == 0)
+                && (IndependentCheckpoint ? (PendingTrial || (BranchGasCheckpoint ? map.gasGrid.GetDirect(CheckpointCell) <= 255u : map.gasGrid.GetDirect(CheckpointCell) == 0))
                     : (map.gasGrid.GetDirect(CheckpointCell) & 255u) == 255u), "checkpoint owner or receiver");
         }
 
@@ -269,7 +286,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             RequireBoundedSaveSettled();
             CheckDeliveryOwner();
-            B07bNeed(Find.TickManager.Paused && Find.TickManager.TicksGame == checkpointTick && regressionRun == null
+            B07bNeed(Find.TickManager.Paused && Find.TickManager.TicksGame == checkpointTick && (pendingCapture ? regressionRun?.Service != null : regressionRun == null)
                 && map.gasGrid.GetDirect(CheckpointCell) == checkpointPacked && !ductNetwork.Prepared
                 && !ductTopologyDirty && ductNetwork == gasManager.Ducts
                 && CaptureIntact()
@@ -277,6 +294,9 @@ namespace AtmosphereOverhaul.RimWorld
                     == (checkpointPayload, checkpointHistory),
                 "checkpoint moved");
             if (partialCapture) CheckIntervalSnapshot();
+#if AO_B10_RECOVERY
+            if (pendingCapture) B07bNeed(CapturePendingWindow() == intervalSaved, "pending ownership moved");
+#endif
         }
 
         private string[] DeliveryIdentity(string hash) => new[] {
@@ -308,7 +328,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string hash = null;
                 bool moved = false;
                 var attempt = new BoundedSaveAttempt(stage, (map.uniqueID, this, checkpointPayload,
-                    checkpointHistory, partialCapture ? intervalSaved : null));
+                    checkpointHistory, CaptureInterval ? intervalSaved : null));
                 attempt.BindGrid(map.uniqueID, this, checkpointWords);
                 void Validate()
                 {
@@ -321,7 +341,7 @@ namespace AtmosphereOverhaul.RimWorld
                         && string.Equals(path, Path.Combine(root, "Saves", CheckpointName + ".rws"), StringComparison.OrdinalIgnoreCase)
                         && path == Path.GetFullPath(GenFilePaths.FilePathForSavedGame(CheckpointName))
                         && File.ReadAllText(Path.Combine(root, "ao-regression.marker")).Trim() == "ao-regression-v1"
-                        && File.Exists(Path.Combine(root, "result", "run.json"))
+                        && (pendingCapture || File.Exists(Path.Combine(root, "result", "run.json")))
                         && File.Exists(path) == moved && File.Exists(stage) == (hash != null && !moved),
                         "checkpoint path or owner");
                     CheckDeliverySnapshot();
@@ -344,6 +364,9 @@ namespace AtmosphereOverhaul.RimWorld
                             "published checkpoint changed");
                     PublishDeliveryReceipt(Path.Combine(root, "b10-history.txt"), new[] { checkpointHistory });
                     if (partialCapture) PublishIntervalReceipt(root);
+#if AO_B10_RECOVERY
+                    if (pendingCapture) PublishPendingCapture(root);
+#endif
                 }
                 // The only caller effect in this disposable client is the
                 // success receipt. Never schedule a level change or shutdown.
@@ -382,8 +405,8 @@ namespace AtmosphereOverhaul.RimWorld
             CheckDeliveryOwner();
             B07bNeed(B07bRequest("OPERATION") == "reload" &&
                 (IndependentCheckpoint ? B07bRequest("B10_RESUME") == "1" &&
-                    (BranchGasCheckpoint ? checkpointLoaded != EmptyIndependentLedger :
-                        B07bRequest("B10_DELIVERY") == "" && checkpointLoaded == EmptyIndependentLedger)
+                    (PendingTrial || (BranchGasCheckpoint ? checkpointLoaded != EmptyIndependentLedger :
+                        B07bRequest("B10_DELIVERY") == "" && checkpointLoaded == EmptyIndependentLedger))
                     : B07bRequest("FIXTURE") == "B")
                 && B07bRequest("MEASURE") == "0" && B07bRequest("SAVE_BASE") == "0" && Find.TickManager.Paused
                 && regressionRun == null && boundedDeliveryLedger == null && !string.IsNullOrEmpty(checkpointLoaded)
@@ -397,7 +420,8 @@ namespace AtmosphereOverhaul.RimWorld
                 "expected=" + expected + "\nactual=" + actual, Encoding.UTF8);
             B07bNeed(expected == actual, "checkpoint map or tick");
             File.WriteAllText(Path.Combine(root, "autoload-identity-confirmed.txt"), actual, Encoding.UTF8);
-            B07bNeed(B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
+            B07bNeed(PendingTrial ? intervalSaved != null :
+                B07bRequest("B10_PARTIAL") == (intervalSaved==null ? "" : "1") &&
                 (intervalSaved==null || ((!IndependentCheckpoint || BranchGasCheckpoint) && B07bRequest("B10_RESUME")=="1")),
                 "partial selection mismatch");
             var restored = DuctDeliveries.Restore(map.uniqueID, map.Size.x, map.Size.z, checkpointLoaded);
@@ -413,13 +437,20 @@ namespace AtmosphereOverhaul.RimWorld
                     && preparedDucts == null && ductGrilleComps.Length == 4 && ductFanComps.Length == 1
                     && ductCowlComps.Length == 0, "checkpoint live topology");
                 var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, checkpointTick, true, checkpointHistory);
-                if (IndependentCheckpoint) CheckStoppedBranch(next);
+                if (IndependentCheckpoint && !PendingTrial) CheckStoppedBranch(next);
                 var grilles = next.Grilles.Select(g => ductGrilleComps.Single(c => c.parent.Spawned
                     && c.parent.Map == map && c.parent.thingIDNumber == g.Id)).ToArray();
                 var fan = ductFanComps[0].parent;
                 B07bNeed(fan.Spawned && fan.Map == map && fan.thingIDNumber == next.Fans[0].Id
                     && next.Grilles[1].Port == CheckpointCell, "checkpoint receiver join");
 
+#if AO_B10_RECOVERY
+                if (PendingTrial)
+                {
+                    ResumePendingCheckpoint(next, grilles, restored, identity);
+                    return;
+                }
+#endif
                 ductGrilleComps = grilles;
                 gasManager.Ducts = ductNetwork = next;
                 boundedDeliveryLedger = restored;

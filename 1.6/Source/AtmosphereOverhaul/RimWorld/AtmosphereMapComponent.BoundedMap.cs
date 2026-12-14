@@ -54,10 +54,11 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Match the actual registry bindings used to build the settled graph.
         // Commands may change while a worker is running, hardware may not.
-        private bool BoundedHardwareMatches(DuctNetwork net)
+        private bool BoundedHardwareMatches(DuctNetwork net, CompVentGrille[] ordered = null)
         {
+            var receivers = ordered ?? ductGrilleComps;
             if(net==null || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
-                ductGrilleComps.Length!=net.Grilles.Length) return false;
+                receivers.Length!=net.Grilles.Length) return false;
             for(int i=0;i<ductFanComps.Length;i++)
             {
                 var fan=ductFanComps[i];
@@ -69,9 +70,9 @@ namespace AtmosphereOverhaul.RimWorld
                 var direction=parent.Rotation.FacingCell;
                 if(direction.x!=spec.DirX || direction.z!=spec.DirZ) return false;
             }
-            for(int i=0;i<ductGrilleComps.Length;i++)
+            for(int i=0;i<receivers.Length;i++)
             {
-                var grille=ductGrilleComps[i];
+                var grille=receivers[i];
                 var parent=grille?.parent;
                 var port=net.Grilles[i];
                 if(parent==null || !parent.Spawned || parent.Map!=map || parent.thingIDNumber!=port.Id ||

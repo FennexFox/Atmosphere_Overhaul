@@ -101,17 +101,19 @@ namespace AtmosphereOverhaul.RimWorld
             return layout;
         }
 
+        private bool RecoveryInputsReady() => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
+            !explosionSimulationRequested && !masksDirty && FixedBoundedInterval() && patchSimulationTask == null &&
+            AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
+            beamSources.Count == 0 && shaftSources.Count == 0 && vortexSources.Count == 0 &&
+            installedJets.Count == 0 && airMovers.Count == 0 && pendingAirMovers.Count == 0 &&
+            completedAirMoverTransfers.Count == 0;
+
         private void CheckRecoveryDomain()
         {
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
             if ((!endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
-                boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !OrdinaryScheduler ||
-                AtmosphereInterface.RecoveryListeners || explosionSimulationRequested || masksDirty ||
-                !BoundedReceiversIntact() || !FixedBoundedInterval() || patchSimulationTask != null ||
-                AtmosphereOverhaulSettings.SimulationIntervalTicks != PartialInterval ||
-                beamSources.Count != 0 || shaftSources.Count != 0 || vortexSources.Count != 0 ||
-                installedJets.Count != 0 || airMovers.Count != 0 || pendingAirMovers.Count != 0 ||
-                completedAirMoverTransfers.Count != 0 ||
+                boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady() ||
+                !BoundedReceiversIntact() ||
                 Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
                     !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f)))
                 throw new InvalidOperationException(

@@ -52,6 +52,16 @@ partial class Cases
         Find.TickManager.TicksGame = tick;
         Find.TickManager.Paused = true;
         Check(owner.TryPair(2323, .03125f, .5f));
+        Find.TickManager.TicksGame = 612;
+        Check(owner.CapturePartialWindow(612, true, true, true) == null);
+        var exact = owner.CapturePartialWindow(612, true, true, true, includeBoundary: true);
+        var clone = new Cases(0, 250, 250) { committedTick = 612, incomingTemperatureDeltas = new float[size],
+            incomingMoistureDeltas = new float[size] };
+        clone.engine.ObstacleMask[512] = 0;
+        Check(exact != null && !clone.RestorePartialWindow(exact, 612, true) &&
+            clone.RestorePartialWindow(exact, 612, true, includeBoundary: true) &&
+            clone.incomingTemperatureDeltas[2323] == .03125f);
+        Find.TickManager.TicksGame = tick;
         var tail = owner.CapturePartialWindow(tick, true, true, true);
         var offers = owner.PackPendingOffers(state.Inputs, NormalRecovery.Limit, 600, 612, 1);
         Check(tail != null && offers != null);
@@ -99,10 +109,30 @@ partial class Cases
         Check(receiver.PreviewRestoredInterval(interval, tick, restored, Kind.EndpointFan, target,
             delivery, history + "x") == null);
         Check(!receiver.partialRestored && receiver.reserved.Count == 0 && restored.GasGiveCarry.Count == 0);
-        Check(ledger.ReturnToSurvivors(0, restored, true, history, tick) &&
+        // A canonical empty ledger has no payment to return. Require the
+        // same graph/history join and reject a stale oxygen grid before install.
+        var empty = new DuctDeliveries(0, 250, 250);
+        var blank = StoppedBranch(true).RestoreBoundedHistory(0, tick, true, history);
+        var quiet = owner.PreviewRecoveryInterval(state, tick, 6, active, wall, blank, Kind.EndpointFan,
+            target, tail, empty.Capture(), history);
+        var idle = new Cases(0, 250, 250) { committedTick = 612, incomingTemperatureDeltas = new float[size],
+            incomingMoistureDeltas = new float[size] };
+        idle.engine.ObstacleMask[512] = 0;
+        var idleRecord = idle.PreviewRestoredInterval(quiet, tick, blank, Kind.EndpointFan, target, empty.Capture(), history);
+        idle.engine.Oxygen.Read[2323]++;
+        Check(!idle.RestorePendingInputs(idleRecord, tick, blank, empty, empty.Capture(), history) &&
+            !idle.partialRestored && idle.engine.CanReceiveProjection() && idle.incomingTemperatureDeltas[2323] == 0);
+        idle.engine.Oxygen.Read[2323]--;
+        Check(idle.RestorePendingInputs(idleRecord, tick, blank, empty, empty.Capture(), history) &&
+            blank.GasGiveCarry.Count == 0 && idle.incomingTemperatureDeltas[2323] == .03125f);
+        receiver.committedTick = 600;
+        Check(!receiver.RestorePendingInputs(receipt, tick, restored, ledger, delivery, history));
+        receiver.committedTick = 612;
+        Check(!receiver.RestorePendingInputs(receipt, tick, restored, new DuctDeliveries(0, 250, 250), delivery, history));
+        Check(!receiver.partialRestored && receiver.engine.CanReceiveProjection() && restored.GasGiveCarry.Count == 0);
+        Check(receiver.RestorePendingInputs(receipt, tick, restored, ledger, delivery, history));
+        Check(!receiver.RestorePendingInputs(receipt, tick, restored, ledger, delivery, history) &&
             !ledger.ReturnToSurvivors(0, restored, true, history, tick));
-        Check(receiver.engine.CanReceiveProjection() && receiver.RestorePartialWindow(receipt.Tail, tick, true));
-        receiver.engine.InstallPendingProjection(receipt.Projection);
         Check(!receiver.engine.CanReceiveProjection());
         Check(restored.GasGiveCarry[species][0] == 1.5 && ledger.Capture() == "1:0:250:250:0");
         receiver.committedTick = receipt.State.Committed;

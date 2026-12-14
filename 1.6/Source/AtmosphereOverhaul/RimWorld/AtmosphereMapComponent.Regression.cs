@@ -560,7 +560,11 @@ namespace AtmosphereOverhaul.RimWorld
             bool boundedMatched=interiorMic && ordinaryAccounting && BoundedMatchedReplay;
             string mapOwner=B07bRequest("B10_MAP_OWNER");
             B07bNeed(mapOwner=="" || (mapOwner=="StagedFan" && stagedFan && poweredFan) ||
-                (mapOwner=="EndpointFan" && coast && poweredFan && (B07bRequest("B10_SAVE")=="" || CoastDeliveryCapture)) ||
+                (mapOwner=="EndpointFan" && coast && poweredFan && (B07bRequest("B10_SAVE")=="" || CoastDeliveryCapture
+#if AO_B10_RECOVERY
+                    || (PendingTrial && B07bRequest("B10_POWERED_SERVICE")=="1")
+#endif
+                    )) ||
                 (mapOwner=="StoppedFan" && interiorMicVent && !independent &&
                     ((micTimingRequest=="1" && B07bRequest("B10_MIC_INTERVAL")=="1") ||
                      (micTimingRequest=="" && B07bRequest("B10_MIC_INTERVAL")=="" &&

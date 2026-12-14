@@ -1,10 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0249 next projection through pause**
+**2026-12-14 · Phase B open · B10-0250 pending resume**
 
 ## Current decision
 
-**Can one settled paused map restore all pending owners together?**
+**Will a paused v5 save resume both queued commands and one fresh cut?**
+[337](phase-b-dynamic-topology/337-b10-pending-resume.md) binds
+an explicit early checkpoint to the verified graph, oxygen, workers
+and staged publisher. The source tests reject a changed oxygen grid,
+stale anchor and ledger. Empty and nonempty ledgers, exact boundary
+and post-cut arrivals pass. Native evidence pending.
 [336](phase-b-dynamic-topology/336-b10-projection-inputs.md) proved
 that separate next-projection wall and heat inputs matter. R2 preserved
 both. New heat remains sensitive to the inherited cached mean.
@@ -141,10 +146,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Join the paused record to a validated graph and original
-   delivery owner before installing the tail and next projection.
-   Keep refused loads inert. Verify exact capture boundaries and
-   early oxygen binding. No launch without a bounded plan.
+3. Follow [337](phase-b-dynamic-topology/337-b10-pending-resume.md).
+   One bounded capture, then a conditional same-build restore. Stop
+   on the first affected failure and inspect the existing evidence.
 
 ## Gate snapshot
 

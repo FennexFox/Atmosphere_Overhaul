@@ -75,6 +75,18 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool HoldCheckpointTick(TickManager clock)
         {
+#if AO_B10_RECOVERY
+            if (pendingResumeIdentity != null && ordinaryCycleFailure == null)
+            {
+                if (clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal &&
+                    clock.TicksGame >= checkpointTick && clock.TicksGame - checkpointTick < 360 &&
+                    Find.CurrentMap == map && Find.Maps.Count == 1 && OrdinaryScheduler &&
+                    regressionOwner == null && regressionRun == null && !DebugSettings.fastEcology &&
+                    boundedMapGraph == ductNetwork && !ductTopologyDirty && !explosionSimulationRequested)
+                    return false;
+                LatchOrdinaryCycleFailure(new InvalidOperationException("Pending resume clock or owner changed."));
+            }
+#endif
             if (resumeIdentity != null && ordinaryCycleFailure == null)
             {
                 if (clock == Find.TickManager && clock.CurTimeSpeed == TimeSpeed.Normal
@@ -131,7 +143,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private bool ObserveRestoredInput => partialRestored && (resumeSeries==null || resumeSeries.Count==0);
+        private bool ObserveRestoredInput => partialRestored && resumeIdentity != null && (resumeSeries==null || resumeSeries.Count==0);
 
         private bool EndCheckpointResume()
         {

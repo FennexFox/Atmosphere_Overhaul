@@ -54,7 +54,7 @@ partial class Cases
     static class AtmosphereInterface { internal static void UnregisterAirMovers(Map map,Thing t) {} }
     static class Find { internal static Clock TickManager = new(); internal class Clock { internal int TicksGame=6; } }
     sealed class GrilleProps { internal bool floor=true; }
-    record Grille(Thing parent)
+    record CompVentGrille(Thing parent)
     {
         internal readonly GrilleProps Props=new();
         internal IntVec3 DuctCell=parent.Position;
@@ -151,9 +151,9 @@ partial class Cases
     BoundedDuctCycle boundedDuctCycle;
     readonly Map map;
     readonly DuctNetwork ductNetwork = new();
-    readonly Grille[] ductGrilleComps;
+    readonly CompVentGrille[] ductGrilleComps;
     readonly Fan[] ductFanComps;
-    readonly Grille[] ductGrilles;
+    readonly CompVentGrille[] ductGrilles;
     readonly Fan[] ductFans;
     readonly Node[] ductNodes;
     readonly Settings settings=new();
@@ -174,7 +174,7 @@ partial class Cases
         ductFanComps=fan ? [new Fan(new Thing(map,7)) { EffectiveSpeed=stopped?0f:1f }] : [];
         ductNetwork.Fans=fan ? [(7,257,1,0,false)] : [];
         ductGrilleComps=Enumerable.Range(1,fan?4:passiveGrilles)
-            .Select(i=>new Grille(new Thing(map,i) { Position=new(3*i,5) })).ToArray();
+            .Select(i=>new CompVentGrille(new Thing(map,i) { Position=new(3*i,5) })).ToArray();
         int Cell(IntVec3 position) => position.z*ductNetwork.Width+position.x;
         ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,Cell(g.parent.Position),
             Cell(g.DuctCell),g.Props.floor,g.UsesHiddenGrid)).ToArray();
@@ -183,7 +183,7 @@ partial class Cases
         ductNetwork.FanChain=fan?[0]:[];
         ductNetwork.FanSign=fan?[1]:[];
         ductNetwork.ChainCount=fan?1:0;
-        ductGrilles=(Grille[])ductGrilleComps.Clone();
+        ductGrilles=(CompVentGrille[])ductGrilleComps.Clone();
         ductFans=(Fan[])ductFanComps.Clone();
         ductNodes=ductGrilles.Select(g=>new Node(g.parent)).Concat(ductFans.Select(f=>new Node(f.parent))).ToArray();
         ductNetwork.NodeCount=ductNodes.Length;

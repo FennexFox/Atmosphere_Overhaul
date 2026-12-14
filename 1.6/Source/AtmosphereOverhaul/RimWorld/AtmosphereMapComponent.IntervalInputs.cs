@@ -36,12 +36,10 @@ namespace AtmosphereOverhaul.RimWorld
             catch (EncoderFallbackException) { return false; }
         }
 
-        bool PartialReady(int tick) => PartialRefusal(tick) == null;
-
-        string PartialRefusal(int tick, bool allowAmbient = false)
+        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false)
         {
             if (!Find.TickManager.Paused || tick != CurrentGameTick || partialAnchor < 0 ||
-                tick <= partialAnchor || tick - partialAnchor >= PartialInterval) return "clock";
+                tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
             if (!PartialOwnerReady()) return "owner";
             return AdditiveRefusal(partialAnchor, tick, allowAmbient);
         }
@@ -263,7 +261,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        bool RestoreOxygen(byte[] bytes,int tick)
+        bool RestoreOxygen(byte[] bytes,int tick, bool includeBoundary)
         {
             if (bytes.Length>750113 || bytes.Length<80 || !engine.PausedOxygenShape() ||
                 engine.Oxygen.Read.Any(x=>x>100) ||
@@ -300,7 +298,7 @@ namespace AtmosphereOverhaul.RimWorld
                         previous=i;
                     }
                 }
-                if (stream.Position!=stream.Length || !RestorePartialWindow(interval,tick,true)) return false;
+                if (stream.Position!=stream.Length || !RestorePartialWindow(interval,tick,true,includeBoundary)) return false;
                 engine.InstallPausedOxygen(live,scratch);
                 return true;
             }
@@ -308,12 +306,12 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Both locks stay held while the paused map's accepted inputs are copied.
         // The map's committed fields, graph and other producers belong to its outer save owner.
-        byte[] CapturePartialWindow(int tick, bool compact = false, bool allowAmbient = false, bool withResiduals = false)
+        byte[] CapturePartialWindow(int tick, bool compact = false, bool allowAmbient = false, bool withResiduals = false, bool includeBoundary = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (PartialRefusal(tick, allowAmbient) != null || (withResiduals && (!allowAmbient || !compact))) return null;
+                if (PartialRefusal(tick, allowAmbient, includeBoundary) != null || (withResiduals && (!allowAmbient || !compact))) return null;
                 int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
                 bool release=releases>0 || pendingPointVolumes.Count>0;
                 bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
@@ -413,14 +411,14 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
-        bool RestorePartialWindow(byte[] payload, int tick, bool allowAmbient = false)
+        bool RestorePartialWindow(byte[] payload, int tick, bool allowAmbient = false, bool includeBoundary = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (partialRestored || !PartialReady(tick) || payload == null || payload.Length < DigestBytes) return false;
+                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary) != null || payload == null || payload.Length < DigestBytes) return false;
                 if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
-                    return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick);
+                    return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
                 if (payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||

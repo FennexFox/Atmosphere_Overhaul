@@ -86,6 +86,26 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
+        // The graph and ledger are fresh detached owners. A rejected tail
+        // discards them together. No input is changed until all receivers
+        // have been joined and the complete tail has validated.
+        private bool RestorePendingInputs(PendingEnvironment record, int tick, DuctNetwork detached,
+            DuctDeliveries ledger, string delivery, string history)
+        {
+            if (record == null || partialRestored || record.State.Observed != partialAnchor ||
+                ledger == null || detached == null || !engine.CanReceiveProjection() ||
+                ledger.Capture() != delivery || detached.CaptureBoundedHistory(partialMapId, tick, true) != history)
+                return false;
+            string empty = new DuctDeliveries(partialMapId, engine.Width, engine.Height).Capture();
+            if (delivery != empty && !ledger.ReturnToSurvivors(partialMapId, detached, true, history, tick))
+                return false;
+            if (ledger.Capture() != empty ||
+                detached.PreviewBoundedCheckpoint(partialMapId, tick, true, ledger) != (delivery, history) ||
+                !RestorePartialWindow(record.Tail, tick, true, includeBoundary: true)) return false;
+            engine.InstallPendingProjection(record.Projection);
+            return true;
+        }
+
         private static bool ValidRecoveryCommand(AffineCycleAdmission.MapKind kind, int? closeId,
             AffineCycleAdmission.PoweredLayout layout, int count, float target)
         {

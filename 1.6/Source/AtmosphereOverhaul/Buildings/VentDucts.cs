@@ -200,6 +200,10 @@ namespace AtmosphereOverhaul.Buildings
         // Regression harness calls only for its isolated fixture, immediately
         // before the normal launch samples EffectiveSpeed. The electrical grid
         // is not under test: impose an ideal powered state at that boundary.
+#if AO_B10_RECOVERY
+        internal bool CanResumeRegressionSpeed(float target) =>
+            parent.Spawned && power != null && flick != null && flick.SwitchIsOn && speed == target;
+#endif
         internal void SetRegressionSpeed(float target)
         {
             if (!parent.Spawned || power == null || flick == null || !flick.SwitchIsOn)
