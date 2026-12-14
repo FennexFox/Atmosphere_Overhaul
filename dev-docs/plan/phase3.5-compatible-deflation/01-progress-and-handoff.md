@@ -1,12 +1,14 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0245 input receipts and live edits**
+**2026-12-14 · Phase B open · B10-0245 elapsed commands**
 
 ## Current decision
 
-**Which live event invalidates v5 and did the delayed amounts reach their receivers?**
-[332](phase-b-dynamic-topology/332-b10-recovery-receipts.md)
-combines the outstanding input check and first caller trace.
+**Will real fan and grille commands stay with their input interval?**
+[332](phase-b-dynamic-topology/332-b10-recovery-receipts.md) joined
+150/150 amount receipts and 600 ports. At eight cuts the command at
+capture differed from the ordinal fan driver. No repeat of the
+dirty notification. Keep the earlier refusal open.
 [331](phase-b-dynamic-topology/331-b10-recovery-edits.md) stopped
 v5 after 49 steps with pending gas. StoppedFan joined all 160 ports
 but missed both first physical launches. Six intervals remained.
@@ -125,9 +127,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Inspect the single untimed 0245 v5 run, including all receipts
-   before the first failure. Do not skip the dirty guard or retry
-   a claimed cut. Keep 0237, 0242 and 0244 in force.
+3. Bind observed power and openings to each interval before source
+   consumption. Check dispatch and preparation against the same device
+   identity, preserve the changed-generation stop and test controls
+   before any further Native work.
 
 ## Gate snapshot
 
