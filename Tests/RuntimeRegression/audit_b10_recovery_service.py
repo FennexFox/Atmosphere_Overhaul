@@ -85,7 +85,7 @@ def verify_edits(records, edges, cuts):
     return records
 
 
-def settlements(recovery, service, cycles, fans, *, map_owner="StagedFan"):
+def settlements(recovery, service, cycles, fans, *, map_owner="StagedFan", device_clock=False):
     need(bool(service) and len(recovery) == len(service) == len(cycles) == len(fans),
          "recovery settlement coverage")
     points = []
@@ -122,6 +122,8 @@ def settlements(recovery, service, cycles, fans, *, map_owner="StagedFan"):
              0 <= cut["fan"] <= 1 and 0 <= cut["fanAtCut"] <= 1 and
              f32(cut["fan"]) == f32(float(fan["sampledSpeed"])) == f32(command / 100),
              f"recovery applied fan command at step {step}")
+        need(not device_clock or f32(cut["fan"]) == f32(cut["fanAtCut"]),
+             f"recovery fan changed after capture at step {step}")
         need(map_owner != "StoppedFan" or cut["fanAtCut"] == 0, f"recovery fan stopped at cut {step}")
         points.append(dict(step=step, inputEndTick=end, launchTick=launch, syncTick=sync,
                            launchElapsedTicks=work["elapsed"], representedTicks=work["represented"],
@@ -202,13 +204,18 @@ def audit(root):
     service = read_rows(result / "b10-powered-service.csv", powered.HEADER, powered.INTEGERS)
     cuts = read_rows(result / "b10-recovery.csv", HEADER, INTEGERS)
     fans = rows(result / "fan.csv")
-    end_tick = obj(result / "run.json")["endTick"]
+    run = obj(result / "run.json")
+    end_tick = run["endTick"]
+    device_clock = run.get("b10RecoveryDeviceClock", False)
+    need(type(device_clock) is bool and
+         obj(result / "fixture.json").get("powerPolicy") == ("ideal_at_cut" if device_clock else "ideal_at_launch"),
+         "recovery power policy and capture clock")
     with (result / "b10-clock-cycles.csv").open(encoding="utf-8-sig", newline="") as stream:
         cycles = parse_cycles(stream, end_tick=end_tick, bounded=True, expected_count=count,
                               pending_launches={row["launch"] for row in service if row["pending"]})
     with (result / "b10-due.csv").open(encoding="utf-8-sig", newline="") as stream:
         due_attempts = due_clock(stream, cycles)
-    timeline = settlements(cuts, service, cycles, fans[1:], map_owner=owner)
+    timeline = settlements(cuts, service, cycles, fans[1:], map_owner=owner, device_clock=device_clock)
     if owner == "StoppedFan":
         play["ventService"] = {
             name: dict(edge, inputEndTick=timeline[edge["cycle"] - 1]["inputEndTick"])
@@ -225,13 +232,13 @@ def audit(root):
     environment = verify_environment(read_rows(result / "b10-recovery-environment.csv", ENVIRONMENT_HEADER,
                                                ENVIRONMENT_HEADER.replace(",", " ")), count)
     return dict(schema="ao.b10.recovery-service.audit.v1", mapOwner=owner, service=baseline, play=play,
-                dueAttempts=due_attempts, environmentApplications=environment,
+                dueAttempts=due_attempts, environmentApplications=environment, deviceClock=device_clock,
                 terminalReceipt=final, all=summarize(timeline),
                 sevenOnward=summarize(timeline[STARTUP_STEPS:], timeline[STARTUP_STEPS - 1]), timeline=timeline,
                 semantics=("Actual launch elapsed and six represented ticks measure service. Whole due ticks include a "
                            "full boundary incurred at synchronization, even if capture on that tick has yet to run. "
-                           "Powered fan commands apply by solver ordinal. StoppedFan elapsed vent commands apply "
-                           "at the first safe actual launch. Fan at cut is an earlier observation. Captured channel "
+                           "Device clock runs bind power at input end. Earlier runs issued it by solver ordinal. "
+                           "StoppedFan vents follow their chronological cut. Captured channel "
                            "counts record nonzero incidences and do not establish input equivalence or amounts. "
                            "Capture cost accounts for the settled cuts only. Costs of cuts still queued were not exported."))
 

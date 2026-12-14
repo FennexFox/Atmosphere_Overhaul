@@ -79,6 +79,19 @@ namespace AtmosphereOverhaul.Simulation
                 return n==count && a!=b && a!=c && a!=d && b!=c && b!=d && c!=d &&
                     fan!=a && fan!=b && fan!=c && fan!=d;
             }
+            // Registry and graph order may differ. A sealed command follows
+            // the observed device, never a slot in the current registry.
+            internal float OpeningFor(int id)
+            {
+                int bit=id==a?1:id==b?2:id==c?4:id==d?8:0;
+                if (!Bound || bit==0) throw new System.InvalidOperationException("Unknown sealed grille.");
+                return (OpenMask & bit)==0 ? 0f : 1f;
+            }
+            internal float SpeedFor(int id, float target)
+            {
+                if (!Bound || fan!=id) throw new System.InvalidOperationException("Unknown sealed fan.");
+                return target;
+            }
             internal bool MatchesDevices(int fanId,int first,int second,int third,int fourth) =>
                 Bound && fan==fanId && a==first && b==second && c==third && d==fourth;
             internal bool ValidStaged(int count,float target) =>

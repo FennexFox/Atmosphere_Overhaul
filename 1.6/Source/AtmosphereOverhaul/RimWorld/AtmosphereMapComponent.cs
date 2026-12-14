@@ -508,6 +508,9 @@ namespace AtmosphereOverhaul.RimWorld
             int nodes=0, grilles=0, nonFloor=0, fans=0, skies=0;
             bool allClosed=true;
             int openCommands=0, openMask=0, fanId=0;
+#if AO_B10_RECOVERY
+            var sealedSample = LaunchSample;
+#endif
             int[] grilleIds=powered ? new int[4] : null;
             float effectiveSpeed=0f;
             bool poweredLayout=true;
@@ -528,7 +531,7 @@ namespace AtmosphereOverhaul.RimWorld
                             || (net.FanSign[f]!=1 && net.FanSign[f]!=-1))known=false;
                     if(powered)
                     {
-                        // Read the same live comps as PrepareDuctLaunch. The network
+                        // Use the same command source as PrepareDuctLaunch. The network
                         // speed and openings still describe the previous launch.
                         var fan=ductFanComps.Length==1 ? ductFanComps[0] : null;
                         poweredLayout=fans==1 && net.ComponentCount==1 && fan!=null &&
@@ -541,7 +544,15 @@ namespace AtmosphereOverhaul.RimWorld
                             poweredLayout=!fan.UsesHiddenGrid && at.z*net.Width+at.x==spec.Cell &&
                                 dir.x==spec.DirX && dir.z==spec.DirZ;
                         }
-                        if(poweredLayout) { effectiveSpeed=fan.EffectiveSpeed; fanId=fan.parent.thingIDNumber; }
+                        if(poweredLayout)
+                        {
+                            fanId=fan.parent.thingIDNumber;
+#if AO_B10_RECOVERY
+                            effectiveSpeed=sealedSample?.SpeedFor(fanId) ?? fan.EffectiveSpeed;
+#else
+                            effectiveSpeed=fan.EffectiveSpeed;
+#endif
+                        }
                     }
                     // A cowl must map to an actual floor grille in the graph.
                     // Opening and active response are checked after Prepare.
@@ -562,7 +573,11 @@ namespace AtmosphereOverhaul.RimWorld
                             || comp.parent.thingIDNumber!=net.Grilles[g].Id) known=false;
                         else
                         {
+#if AO_B10_RECOVERY
+                            float opening=sealedSample?.Layout.OpeningFor(comp.parent.thingIDNumber) ?? comp.EffectiveOpening;
+#else
                             float opening=comp.EffectiveOpening;
+#endif
                             if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
                             allClosed &= opening==0f;
                             if(powered && g<4)
@@ -601,7 +616,11 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (!grille.parent.Spawned || grille.parent.Map!=map) continue;
                     grilles++;
+#if AO_B10_RECOVERY
+                    float opening=sealedSample?.Layout.OpeningFor(grille.parent.thingIDNumber) ?? grille.EffectiveOpening;
+#else
                     float opening=grille.EffectiveOpening;
+#endif
                     if(float.IsNaN(opening) || float.IsInfinity(opening) || opening<0f)known=false;
                     allClosed &= opening==0f;
                     if(powered && grilles<=4)
@@ -617,7 +636,15 @@ namespace AtmosphereOverhaul.RimWorld
                     if (fan.parent.Spawned && fan.parent.Map==map)
                     {
                         fans++;
-                        if(powered) { effectiveSpeed=fan.EffectiveSpeed; fanId=fan.parent.thingIDNumber; }
+                        if(powered)
+                        {
+                            fanId=fan.parent.thingIDNumber;
+#if AO_B10_RECOVERY
+                            effectiveSpeed=sealedSample?.SpeedFor(fanId) ?? fan.EffectiveSpeed;
+#else
+                            effectiveSpeed=fan.EffectiveSpeed;
+#endif
+                        }
                     }
                 foreach (var cowl in ductCowls)
                     if (cowl.parent.Spawned && cowl.parent.Map==map) skies++;
@@ -794,7 +821,11 @@ namespace AtmosphereOverhaul.RimWorld
                     if (masksDirty || ductTopologyDirty || explosionSimulationRequested ||
                         simulationIntervalTicks != PartialInterval || Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
                         throw new InvalidOperationException("Unexpected Normal recovery scheduling request.");
-                    if (simulationTick && recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
+                    if (simulationTick)
+                    {
+                        if (regressionRun?.Service != null) IssueRecoveryFixtureDevices(currentTick);
+                        if (recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
+                    }
                     if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
                 }
                 catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
@@ -831,6 +862,9 @@ namespace AtmosphereOverhaul.RimWorld
                         micTrace.MicLaunch = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
                     if (b07bPaced) b07bCycleFence.BeginLaunch(completedSteps);
+#if AO_B10_RECOVERY
+                    if (normalRecoveryRequested) StageRecoveryDevices(currentTick, simulationTick);
+#endif
                     var affineDispatch = engine.CaptureAffineDispatch();
                     bool inactiveSelection=false;
                     DuctNetwork inactiveGraph=null;
@@ -910,13 +944,6 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_RECOVERY
                     if (normalRecoveryRequested)
                     {
-                        if (recovery == null)
-                        {
-                            if (currentTick != PartialInterval || !simulationTick || completedSteps != 0 ||
-                                Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
-                                throw new InvalidOperationException("Missing Normal recovery origin.");
-                            recovery = new NormalRecovery();
-                        }
                         if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
                         BeginRecovery(currentTick);
                     }
@@ -3552,6 +3579,9 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
 #if AO_B10_BOUNDED
+#if AO_B10_RECOVERY
+            if (recovery != null) RequireRecoveryWorker();
+#endif
             boundedDuctCycle?.RequireQueued(ductNetwork,gasManager.Ducts,
                 OrdinaryScheduler && gasManager.B07bPendingTask==null && map.gasGrid!=null &&
                 (boundedMapGraph==null || BoundedReceiversIntact()));
@@ -3615,15 +3645,15 @@ namespace AtmosphereOverhaul.RimWorld
                 roomTempCache.Clear();
             }
 
+#if AO_B10_RECOVERY
+            if (recovery != null) SettleRecovery();
+#endif
             completedSteps++;
             regressionLastCycleSucceeded = simulationException == null && !simulationTask.IsFaulted && !simulationTask.IsCanceled;
             if (regressionLastCycleSucceeded)
                 lastCompletedSimulationElapsedGameTicks = pendingSimulationElapsedGameTicks;
             int previousSynchronizedTick = lastSynchronizedSimulationTick;
             lastSynchronizedSimulationTick = lastSimulationLaunchTick;
-#if AO_B10_RECOVERY
-            if (recovery != null) SettleRecovery();
-#endif
 #if AO_B10_BOUNDED
             boundedDuctCycle=null;
 #endif

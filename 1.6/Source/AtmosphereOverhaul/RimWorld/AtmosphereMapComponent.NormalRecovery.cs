@@ -21,6 +21,8 @@ namespace AtmosphereOverhaul.RimWorld
         private sealed class RecoverySample
         {
             internal float Temperature, Humidity, Pressure, Sun, Fan, FanAtCut;
+            internal AffineCycleAdmission.PoweredLayout Layout;
+            internal float SpeedFor(int id) => Layout.SpeedFor(id, FanAtCut);
             internal Vector2 Wind;
             internal float? Skin;
             internal float[] Canopy;
@@ -49,7 +51,58 @@ namespace AtmosphereOverhaul.RimWorld
 
         private bool normalRecoveryRequested;
         private NormalRecovery recovery;
-        private RecoverySample LaunchSample => recovery?.Environment.Peek();
+        private RecoverySample admittingSample;
+        private RecoverySample LaunchSample => recovery != null && recovery.Environment.Count != 0
+            ? recovery.Environment.Peek() : admittingSample;
+
+        // Seal idle commands before both admission reads. Producer buffers
+        // remain untouched until the dispatch has passed preflight.
+        private RecoverySample ReadRecoveryDevices()
+        {
+            var sample = new RecoverySample { FanAtCut = ductFanComps[0].EffectiveSpeed };
+            sample.Layout = CaptureRecoveryDevices(sample.FanAtCut);
+            return sample;
+        }
+
+        private void StageRecoveryDevices(int tick, bool due)
+        {
+            if (recovery == null)
+            {
+                if (tick != PartialInterval || !due || completedSteps != 0 ||
+                    Find.TickManager.CurTimeSpeed != TimeSpeed.Normal)
+                    throw new InvalidOperationException("Missing Normal recovery origin.");
+                recovery = new NormalRecovery();
+            }
+            if (admittingSample != null || recovery.Active || recovery.Inputs.Count != recovery.Environment.Count)
+                throw new InvalidOperationException("Unexpected recovery admission owner.");
+            if (recovery.Inputs.Count != 0) return;
+            if (!due || tick - recovery.Observed != PartialInterval)
+                throw new InvalidOperationException("Missing idle recovery boundary.");
+            CheckRecoveryDomain();
+            admittingSample = ReadRecoveryDevices();
+        }
+
+        private AffineCycleAdmission.PoweredLayout CaptureRecoveryDevices(float target)
+        {
+            int mask = 0, count = 0;
+            var ids = new int[4];
+            if (ductGrilleComps.Length != ids.Length || ductFanComps.Length != 1)
+                throw new InvalidOperationException("Changed recovery device count.");
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var grille = ductGrilleComps[i];
+                ids[i] = grille.parent.thingIDNumber;
+                if (grille.EffectiveOpening == 1f) { mask |= 1 << i; count++; }
+                else if (grille.EffectiveOpening != 0f) throw new InvalidOperationException("Invalid opening.");
+            }
+            var layout = new AffineCycleAdmission.PoweredLayout(ductFanComps[0].parent.thingIDNumber, ids, mask);
+            bool valid = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan
+                ? layout.ValidEndpoint(count, target, boundedCloseGrilleId ?? 0)
+                : layout.ValidStaged(count, target) &&
+                  (boundedMapKind == AffineCycleAdmission.MapKind.StagedFan || target == 0);
+            if (!valid) throw new InvalidOperationException("Ineligible recovery device command.");
+            return layout;
+        }
 
         private void CheckRecoveryDomain()
         {
@@ -83,11 +136,14 @@ namespace AtmosphereOverhaul.RimWorld
             if (tick != CurrentGameTick || tick - r.Observed != PartialInterval ||
                 r.Inputs.Count != r.Environment.Count || r.Inputs.Count >= NormalRecovery.Limit)
                 throw new InvalidOperationException("Missed or full Normal recovery boundary at " + tick);
-            var sample = new RecoverySample {
-                Temperature = GetOutdoorTemperatureSafe(), Humidity = GetAmbientRelativeHumidity(),
-                Pressure = ComputeAmbientSurfacePressure(), Sun = ComputeCurrentSunPower(), Skin = SampleGroundSkinExcess(),
-                Wind = GetAmbientWind(), FanAtCut = ductFanComps[0].EffectiveSpeed, Wall = engine.WallLeak
-            };
+            var sample = admittingSample ?? ReadRecoveryDevices();
+            sample.Temperature = GetOutdoorTemperatureSafe();
+            sample.Humidity = GetAmbientRelativeHumidity();
+            sample.Pressure = ComputeAmbientSurfacePressure();
+            sample.Sun = ComputeCurrentSunPower();
+            sample.Skin = SampleGroundSkinExcess();
+            sample.Wind = GetAmbientWind();
+            sample.Wall = engine.WallLeak;
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];
@@ -103,6 +159,7 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Unsupported Normal recovery offer at " + tick + " " +
                         AdditiveRefusal(r.Observed, tick, true));
             r.Environment.Enqueue(sample);
+            admittingSample = null;
             r.Observed = tick;
             if (sample.Canopy != null) r.LastCanopy = tick;
             sample.Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
@@ -119,9 +176,7 @@ namespace AtmosphereOverhaul.RimWorld
                 !IsFinite(ductFanComps[0].EffectiveSpeed) || settings.TimeStep != .2f ||
                 boundedWindInputs != null)
                 throw new InvalidOperationException("Stale Normal recovery launch at " + tick);
-            // Staged commands are issued at actual admission. Preserve the
-            // earlier observed speed separately for chronological comparisons.
-            LaunchSample.Fan = ductFanComps[0].EffectiveSpeed;
+            LaunchSample.Fan = LaunchSample.SpeedFor(ductFanComps[0].parent.thingIDNumber);
             r.Launch = tick;
             r.Active = true;
         }
@@ -167,18 +222,32 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
         }
 
-        // Only called after the ordinary local and gas collectors succeeded.
-        private void SettleRecovery()
+        // Reject a mismatched worker before gas publication or completion counters.
+        private void RequireRecoveryWorker()
         {
             var r = recovery;
-            if (!r.Active || !regressionLastCycleSucceeded || boundedDuctCycle == null ||
-                r.Launch != lastSimulationLaunchTick || !r.Inputs.Peek().Claimed ||
-                gasManager.HasPendingDuctGas || gasManager.B07bPendingTask != null)
-                throw new InvalidOperationException("Missing Normal recovery receipt.");
+            if (!r.Active || boundedDuctCycle == null || r.Launch != lastSimulationLaunchTick ||
+                !r.Inputs.Peek().Claimed || !BoundedReceiversIntact() || simulationException != null ||
+                simulationTask.Status != System.Threading.Tasks.TaskStatus.RanToCompletion)
+                throw new InvalidOperationException("Missing Normal recovery worker.");
 #if AO_B10_RECOVERY_AMOUNTS
             if (!recoveryPointsApplied) throw new InvalidOperationException("Missing recovery point application.");
+#endif
+            if (ductNetwork.FanSpeed[0] != LaunchSample.FanAtCut)
+                throw new InvalidOperationException("Recovery fan target was not applied.");
+            for (int i = 0; i < ductNetwork.Grilles.Length; i++)
+                if (ductNetwork.GrilleOpening[i] != LaunchSample.Layout.OpeningFor(ductNetwork.Grilles[i].Id))
+                    throw new InvalidOperationException("Recovery grille command was not applied.");
+        }
+
+        private void SettleRecovery()
+        {
+            if (gasManager.HasPendingDuctGas || gasManager.B07bPendingTask != null)
+                throw new InvalidOperationException("Missing Normal recovery delivery.");
+#if AO_B10_RECOVERY_AMOUNTS
             recoveryPointReceipt = null;
 #endif
+            var r = recovery;
             var cut = r.Inputs.Dequeue();
             var sample = r.Environment.Dequeue();
             r.Committed = cut.End;

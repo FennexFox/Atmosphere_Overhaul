@@ -842,6 +842,10 @@ namespace AtmosphereOverhaul.RimWorld
         private void WriteFixtureDescription(RegressionFixture f)
         {
             string root = autoRegressionRoot;
+            string powerPolicy = "ideal_at_launch";
+#if AO_B10_RECOVERY
+            if (B07bRequest("B10_POWERED_SERVICE") != "") powerPolicy = "ideal_at_cut";
+#endif
             File.WriteAllText(Path.Combine(root, "result", "fixture.json"), "{\"schema\":\"ao.regression-fixture.v1\",\"fixture\":\"" + f.Name
                 + "\",\"originX\":" + fixtureOrigin.x + ",\"originZ\":" + fixtureOrigin.z + ",\"ductRoomCells\":" + f.DuctRoom.Count
                 + ",\"aCells\":" + f.A.Count + ",\"bCells\":" + f.B.Count + ",\"corridorCells\":" + f.Corridor.Count
@@ -850,7 +854,7 @@ namespace AtmosphereOverhaul.RimWorld
                 + ",\"corridorGaugePa\":0,\"outsideGaugePa\":0,\"seedTempC\":21,\"scenario\":\"" + fixtureScenario + "\""
                 + (f.MultiDuctRoom ? ",\"geometryVersion\":" + f.GeometryVersion
                     + (f.PassiveV1 ? "" : ",\"fanX\":" + FixturePosition(f.Fan).x + ",\"fanZ\":" + FixturePosition(f.Fan).z
-                        + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"ideal_at_launch\"") : "")
+                        + ",\"fanDirX\":1,\"fanDirZ\":0,\"powerPolicy\":\"" + powerPolicy + "\"") : "")
                 + (f.Partitioned ? ",\"bathroomCells\":" + f.Bathroom.Count + ",\"ventX\":" + FixturePosition(f.InteriorVent).x + ",\"ventZ\":" + FixturePosition(f.InteriorVent).z
                     + ",\"ventDirX\":1,\"ventDirZ\":0,\"ventOpenSpeedMps\":10,\"doorX\":" + FixturePosition(f.ExteriorDoor).x + ",\"doorZ\":" + FixturePosition(f.ExteriorDoor).z + ",\"splitX\":" + FixturePosition(f.SplitDuct).x + ",\"splitZ\":" + FixturePosition(f.SplitDuct).z : "")
                 + (f.IndependentLayout ? ",\"disjointRoomCells\":" + f.DisjointRoom.Count
@@ -960,9 +964,31 @@ namespace AtmosphereOverhaul.RimWorld
             if (index < 0) throw new InvalidOperationException("Missing fixture port.");
             return net.GrilleComponent[index];
         }
+#if AO_B10_RECOVERY
+        // The script changes live controls at the input boundary. It never
+        // writes the network or rewinds controls to issue queued solves.
+        private bool recoveryLiveGrilleOpen = true;
+        private void IssueRecoveryFixtureDevices(int tick)
+        {
+            if (regressionRun.ElapsedVent) return;
+            int slot = tick / PartialInterval - 1;
+            int percent = fixtureFanSchedule.PercentAt(slot);
+            if (ductFanComps[0].EffectiveSpeed != percent / 100f)
+                ductFanComps[0].SetRegressionSpeed(percent / 100f);
+            if (!regressionRun.Coast) return;
+            bool opening = fixtureGrilleSchedule.OpenAt(slot);
+            if (opening == recoveryLiveGrilleOpen) return;
+            recoveryLiveGrilleOpen = opening;
+            foreach (var grille in ductGrilleComps)
+                grille.SetRegressionOpening(ExpectedGrilleOpening(grille) == 1f);
+        }
+#endif
         private float ExpectedGrilleOpening(CompVentGrille comp)
         {
             bool open=fixtureGrilleOpen;
+#if AO_B10_RECOVERY
+            if (recovery != null && regressionRun?.Coast == true) open = recoveryLiveGrilleOpen;
+#endif
 #if AO_B10_BOUNDED
             // Registry checks see the new command. CaptureFixtureTopology
             // independently checks this launch's sampled opening and flow.
@@ -1075,7 +1101,10 @@ namespace AtmosphereOverhaul.RimWorld
                     fixtureFanNetwork = ductNetwork;
                 }
                 fixtureGrilleOpen = grille;
-                foreach (var comp in ductGrilleComps) comp.SetRegressionOpening(ExpectedGrilleOpening(comp) != 0);
+#if AO_B10_RECOVERY
+                if (recovery == null)
+#endif
+                    foreach (var comp in ductGrilleComps) comp.SetRegressionOpening(ExpectedGrilleOpening(comp) != 0);
                 ValidateFixtureTopology();
             }
         }
@@ -1222,6 +1251,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (fixtureFanSchedule == null || ductNetwork != fixtureFanNetwork || ductTopologyDirty)
                 throw new InvalidOperationException("Regression fan network changed before launch.");
             fixtureFanCommand = fixtureFanSchedule.PercentAt(completed);
+#if AO_B10_RECOVERY
+            if (recovery != null) return;
+#endif
             ductFanComps[0].SetRegressionSpeed(fixtureFanCommand / 100f);
         }
         private void CaptureFixtureFan(int cycle)

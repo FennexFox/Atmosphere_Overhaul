@@ -1,10 +1,12 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0245 elapsed commands**
+**2026-12-14 · Phase B open · B10-0246 device clock**
 
 ## Current decision
 
-**Will real fan and grille commands stay with their input interval?**
+**Do elapsed fan and grille edits reach the correct solve on both layouts?**
+[333](phase-b-dynamic-topology/333-b10-device-clock.md) binds live
+device observations to input end and checks hardware before payment.
 [332](phase-b-dynamic-topology/332-b10-recovery-receipts.md) joined
 150/150 amount receipts and 600 ports. At eight cuts the command at
 capture differed from the ordinal fan driver. No repeat of the
@@ -127,10 +129,9 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Bind observed power and openings to each interval before source
-   consumption. Check dispatch and preparation against the same device
-   identity, preserve the changed-generation stop and test controls
-   before any further Native work.
+3. Inspect 0246 endpoints and staged receipts on the same build.
+   Preserve the unexplained 0243 invalidation and command limits.
+   Keep chronological accounting separate from startup and cadence.
 
 ## Gate snapshot
 
@@ -169,7 +170,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0243 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0245 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

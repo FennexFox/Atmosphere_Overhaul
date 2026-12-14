@@ -109,6 +109,12 @@ class RecoveryServiceTests(unittest.TestCase):
                   for step in range(1, 151)]
         points = settlements(*receipts(timing, map_owner="EndpointFan"), map_owner="EndpointFan")
         self.assertEqual([point["step"] for point in points if point["fanChangedSinceCut"]], [9, 41])
+        test = receipts(timing, map_owner="EndpointFan")
+        with self.assertRaisesRegex(ValueError, "fan changed after capture"):
+            settlements(*test, map_owner="EndpointFan", device_clock=True)
+        for cut in test[0]:
+            cut["fanAtCut"] = cut["fan"]
+        self.assertEqual(len(settlements(*test, map_owner="EndpointFan", device_clock=True)), 150)
         self.assertEqual(points[39]["fanCommandPercent"], 100)
         self.assertEqual(points[40]["fanCommandPercent"], 0)
         cuts, work, clocks, fans = receipts(timing[:40], map_owner="StoppedFan")

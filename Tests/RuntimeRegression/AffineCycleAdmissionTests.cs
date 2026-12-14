@@ -121,6 +121,16 @@ internal static class AffineCycleAdmissionTests
         var endpointIds=new[]{11,12,13,14};
         A.TopologyDecision Endpoint(float target,int count,int mask,int closeId=13,int fanId=15)
             => A.RestrictEndpointFan(fan,4,count,target,true,new A.PoweredLayout(fanId,endpointIds,mask),closeId);
+        var sealedLayout=new A.PoweredLayout(15,endpointIds,11);
+        Check(sealedLayout.OpeningFor(14)==1 && sealedLayout.OpeningFor(13)==0 &&
+            sealedLayout.OpeningFor(11)==1 && sealedLayout.OpeningFor(12)==1 &&
+            sealedLayout.SpeedFor(15,1)==1, "sealed commands follow device IDs");
+        foreach(Action unknown in new Action[] { () => sealedLayout.OpeningFor(15),
+            () => sealedLayout.SpeedFor(13,1), () => default(A.PoweredLayout).OpeningFor(0) })
+        {
+            try { unknown(); throw new Exception("Unbound device accepted."); }
+            catch(InvalidOperationException) { }
+        }
         var endpointMap=A.MapKind.EndpointFan;
         foreach(var stage in new (float target,int count,int mask)[]{(0f,4,15),(1f,4,15),(1f,3,11),(1f,4,15),(0f,4,15)})
         {

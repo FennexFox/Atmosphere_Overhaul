@@ -162,6 +162,18 @@ namespace AtmosphereOverhaul.RimWorld
             if (ductTopologyDirty && !gasManager.HasPendingDuctGas) RebuildDuctNetwork();
             DuctNetwork net = ductNetwork;
             if (net == null || !net.HasGrilles || settings == null || settings.CompressiblePressure <= 0f) return;
+#if AO_B10_RECOVERY
+            var sample = LaunchSample;
+            if (sample != null)
+            {
+                if (!BoundedReceiversIntact()) throw new InvalidOperationException("Changed recovery hardware.");
+                for (int g = 0; g < net.Grilles.Length; g++)
+                    net.GrilleOpening[g] = sample.Layout.OpeningFor(net.Grilles[g].Id);
+                net.FanSpeed[0] = sample.SpeedFor(net.Fans[0].Id);
+                preparedDucts = net;
+                return;
+            }
+#endif
             for (int g = 0; g < ductGrilleComps.Length && g < net.GrilleOpening.Length; g++)
             {
                 CompVentGrille comp = ductGrilleComps[g];

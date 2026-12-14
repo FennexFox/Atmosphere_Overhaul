@@ -2000,7 +2000,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_INTERVAL
                 if (r.Service!=null) b.Append(r.ElapsedVent ? ",\"b10StoppedService\":true" : ",\"b10PoweredService\":true");
 #if AO_B10_RECOVERY
-                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true");
+                if (normalRecoveryRequested) b.Append(",\"b10NormalRecovery\":true,\"b10RecoveryDeviceClock\":true");
 #endif
                 if (r.PauseProbe) b.Append(",\"b10PauseCollector\":true");
                 if (r.FrameClock) b.Append(",\"b10FrameClock\":true");

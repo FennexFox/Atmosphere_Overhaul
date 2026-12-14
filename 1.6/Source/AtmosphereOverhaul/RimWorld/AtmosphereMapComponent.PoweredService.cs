@@ -75,7 +75,12 @@ namespace AtmosphereOverhaul.RimWorld
                 (run.ElapsedVent ? boundedMapKind==AffineCycleAdmission.MapKind.StoppedFan &&
                      !dispatch.Powered.Active && StoppedFanCommandsIntact() : dispatch.Powered.Active) &&
                 boundedMapGraph==ductNetwork && ductNetwork.Grilles.Length==4 &&
-                ductFanComps[0].EffectiveSpeed==fixtureFanCommand/100f, "powered service before drain");
+#if AO_B10_RECOVERY
+                (LaunchSample?.FanAtCut ?? ductFanComps[0].EffectiveSpeed)==fixtureFanCommand/100f,
+#else
+                ductFanComps[0].EffectiveSpeed==fixtureFanCommand/100f,
+#endif
+                "powered service before drain");
         }
 
         private void FinishPoweredService(RegressionRun run)
