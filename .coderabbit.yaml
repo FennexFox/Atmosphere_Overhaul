@@ -27,7 +27,6 @@ reviews:
     - "!Tests/RuntimeRegression/**"
     - "!Tests/B10NoCoarseSchedule/**"
     - "!Tests/ElapsedTime/**"
-    - "!Tests/ElapsedTime/.gitignore"
 
     # Keep gameplay XML and executable model checks in scope.
     - "!**/Languages/**/*.xml"
