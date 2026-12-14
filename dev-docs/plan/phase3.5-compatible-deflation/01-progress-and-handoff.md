@@ -1,12 +1,15 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · Phase B open · B10-0256 active save and clearance**
+**2026-12-14 · Phase B open · B10-0256 cold clearance**
 
 ## Current decision
 
-**Can stock collection of an active dispatch lead to complete recovery?**
-[343](phase-b-dynamic-topology/343-b10-cold-clearance.md) extends
-the disposable v5 observer through 900 with no extra storage.
+**How should a live edit reach the first affected interval?**
+[343](phase-b-dynamic-topology/343-b10-cold-clearance.md) collected
+an outstanding launch in the stock save. After cold load v5 recovered
+through 900 at 903 with 584 joined ports and 85 on-time final
+intervals. No queue enlargement. Preserve automatic close failures.
+Ordinary changes during backlog and safe save after edits remain open.
 [342](phase-b-dynamic-topology/342-b10-save-callers.md) covered
 one-shot caller effects and tiny bounded payments in linked tests.
 Installed patches bound. No actual quit, rename or manual UI credit.
@@ -14,7 +17,7 @@ Installed patches bound. No actual quit, rename or manual UI credit.
 stock publication and cold installation in one isolated v5 pair.
 Six stored intervals and one new one completed in order. Sixteen
 newer ones remained. Both clients needed identity-checked cleanup.
-Live worker saves, ordinary edits and post-load clearance remain open.
+See 343 for the later active collection and clearance.
 [340](phase-b-dynamic-topology/340-b10-stock-recovery.md) reproduced
 R2 with zero and two queued intervals, original credits and an open
 tail of up to five ticks. The stock caller remains unqualified.
@@ -167,9 +170,10 @@ alone risks publishing a much larger reversal.
    or passing inspector grants no new trial.
 2. Apply [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13).
    The initial comparison is closed. Do not tune the failed repair.
-3. Execute only 343's active capture and conditional cold restore.
-   Audit raw clocks and commands, all receipts and residual debt.
-   No performance or UI exit credit.
+3. Trace real powered/vent controls and compare input-time and
+   current-world mask ownership under delayed dispatch. Preserve
+   actual receiver and surviving-cell identity. Use a linked
+   boundary test before changing a Native driver. No open budget.
 
 ## Gate snapshot
 
@@ -208,7 +212,7 @@ hardware. B07bPendingTask reads the real gas handle. The held clock,
 checkpoint writer and terminal edit driver still depend on isolated
 test controls. They are unsuitable as ordinary policy. No post-edit
 step, general save, production activation or recovery credit.
-Launch budgets through 0255 closed. D NOT RUN and Phase 4 BLOCKED.
+Launch budgets through 0256 closed. D NOT RUN and Phase 4 BLOCKED.
 
 ## Maintaining this snapshot
 

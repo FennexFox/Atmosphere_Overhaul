@@ -31,3 +31,49 @@ performance credit or imposed gameplay wait.
    a later same-tick source cut. Stop on any missing or invalid
    receipt, refusal, drift, overflow or budget. No ordinary exit or
    general workload claim.
+
+## 0256 result
+
+ab06f2a, DLL SHA256
+AC6FB884EB0A8543B59F921572C268C7B91AFEC30D9529CCF0BB1AA3D2836A19,
+MVID 4c586da6-7803-4483-a73a-08ae0e525e21. Unrelated test README,
+generated and graph changes excluded. All four Release variants,
+32 managed groups, map admission and 1,289 Python tests (two skips)
+checked. Two launch budget exhausted.
+
+- 20261214_142530_080_368d1b03feec4a4f8e5583487466af76. Paid
+  ends 6/12/18 at 33/46/55. The save request collected the existing
+  launch at 55 for end 24 at tick 56. Active means outstanding
+  collection, with no assumption about whether CPU work was still
+  running. The request returned one verified receipt. 74,131,137
+  bytes, SHA256 E430BBE9BCF9A22C126DAD7CB0632811865249FF0ADD67E3AA6E9C144BD0DA78.
+  Five sealed records through 54 and two partial ticks. Empty
+  delivery ledger. No remaining stage.
+- 20261214_142632_554_cb293c2911524650b23e6cc4320bdd40. Matching
+  receipt and cold installation. Direct R2 decode checked section
+  hashes, the paired delivery/history hash and the original input
+  ends, command and channel counts. Ends 30/36/42/48/54 arrived
+  at 78/91/103/115/128, with 0/15/15/10/10 heat cells and the
+  recorded fan transition at 54. All 146 post-load ends advanced
+  by six, including later 0% at 246. Launch was the later of the
+  next end and prior receipt (first launch 57). All 584 port rows
+  matched the four original IDs and cells, finite flow and expected
+  opening. All 16 closed insideA samples had zero flow.
+
+At each post-load receipt observed = 6 floor((sync − 1)/6), measured
+before that tick's new sample. Whole debt instead uses 6 floor(sync/6)
+minus committed. 44 receipts still owed whole intervals. Peak 16
+including active. Cleared at 292 and again at 395. The final 85
+launched on their exact end and paid before the next end. Through
+900 at 903 with three ticks short of the next complete interval.
+No outstanding whole debt. This qualifies this workload's unheld
+Normal clearance after load. No need for a deeper queue or a new
+format here. The endpoint precedes the last tick's later producers.
+
+Both launchers reported exit 1 after validating receipts when the
+clients remained open. Root matched PID, creation time, sandbox,
+isolated data path and MVID before stopping each. No exit credit.
+Retain the scripted power source, initial replay tick fence and
+other limitations in 341. This does not prove general player edits,
+all gas balances, physical acceptance, unsupported overload safety
+or same-DLL integrated regressions.

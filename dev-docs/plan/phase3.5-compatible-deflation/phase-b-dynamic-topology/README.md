@@ -12,7 +12,7 @@ For the [playability review](../05-playability-review.md), follow the evidence b
 
 | Question | Read first | Drill down only as needed |
 | --- | --- | --- |
-| Does the cold map clear the later backlog? | [343](343-b10-cold-clearance.md) | Active save and sustained v5 receipt checks. |
+| Does the cold map clear the later backlog? | [343](343-b10-cold-clearance.md) | Outstanding worker at save, 146 cold receipts to 900, 85 on-time final intervals. |
 | Can a fresh managed payment disappear on save? | [342](342-b10-save-callers.md) | Bounded payments use the settled-credit floor. Also covers the caller receipt. |
 | Does the stock writer publish a verified recovery map? | [341](341-b10-stock-publication.md) | Verified v5 publication and seven ordered steps. Caller effects and clearance open. |
 | Can a settled map save outstanding delivery and partial time? | [340](340-b10-stock-recovery.md) | Same R2 preview for empty and pending queues. Stock caller open. |
