@@ -405,7 +405,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             }
 #if AO_B10_RECOVERY
-            // TR-0002b: request only; nothing is claimed until a Normal boundary.
+            // TR-0003: request only; nothing is claimed until a Normal boundary.
             try { AutoRequestRecovery(map.IsPlayerHome, "map init"); }
             catch (Exception failure) { Log.Warning("[AtmosphereOverhaul] Automatic Recovery request skipped: " + failure.Message); }
 #endif

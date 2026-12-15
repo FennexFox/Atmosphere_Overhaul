@@ -123,7 +123,7 @@ namespace AtmosphereOverhaul.RimWorld
                 "New recovery saves require this build.");
         }
 
-        // TR-0002b (owner decision): the Recovery trial build requests
+        // TR-0003 (owner decision): the Recovery trial build requests
         // GeneralDuct Recovery by itself when a player home map finishes
         // loading or generating. The request takes the same path as the debug
         // action: boundary wait, entry envelope and warm-up apply, and a

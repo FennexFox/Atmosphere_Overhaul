@@ -1516,7 +1516,7 @@ partial class Cases
         Console.WriteLine("PASS trial queue warning hysteresis, peak and diagnostic-only ownership");
     }
 
-    // TR-0002b: the trial build's automatic request uses the ordinary request path.
+    // TR-0003: the trial build's automatic request uses the ordinary request path.
     static void CheckAutoRecoveryRequest()
     {
         Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
@@ -1570,7 +1570,7 @@ partial class Cases
         if (expired.requestedRecovery.HasValue || expired.recovery!=null || expired.ordinaryCycleFailure!=null ||
             !expired.AutoRecoveryState().Contains("refused: Missing Normal recovery boundary"))
             throw new Exception("Refused auto request did not leave Legacy running with its reason: "+expired.AutoRecoveryState());
-        Console.WriteLine("PASS TR-0002b automatic GeneralDuct request on home maps");
+        Console.WriteLine("PASS TR-0003 automatic GeneralDuct request on home maps");
     }
 
     static void CheckDeferredTrialRequest()

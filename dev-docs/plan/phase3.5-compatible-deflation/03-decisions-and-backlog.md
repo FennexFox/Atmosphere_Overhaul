@@ -49,7 +49,7 @@ timeout the request is declined with the worst cell and value. MaxPa, the solver
 and the physics are unchanged. The seed flow screen (working limit) is not
 pre-checked; it still quarantines inside the solve.
 
-### TR-0002b owner decision — Recovery trial build requests Recovery on load — 2026-12-16
+### TR-0003 owner decision — Recovery trial build requests Recovery on load — 2026-12-16
 
 Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was
 refused at the solver entry envelope. The goal is to remove Legacy after
