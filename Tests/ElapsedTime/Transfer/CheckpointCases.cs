@@ -481,6 +481,12 @@ partial class BoundaryTransfer
         Need(only.Prepared && only.Ys.Length==1 && only.Ys[0]==0,"portless plain preparation");
         only.Record(emptyPorts,emptyPorts); only.FinishStep(101325);
         Need(!only.Prepared && only.Recorded && only.NodeT.SequenceEqual(plain.NodeT),"portless plain Finish");
+        double[] scratch=null;
+        var thermal=new[]{(double[])only.NodeT.Clone()};
+        var amount=only.NodeAmount;
+        only.AdvectWithScratch(thermal,1,new[]{emptyPorts},new[]{emptyPorts},only.ChainQ,
+            only.GrilleQ,amount,.2,1,ref scratch);
+        Need(scratch==null && thermal[0].SequenceEqual(only.NodeT),"retained-only advection does not allocate or alter fields");
         var portlessFan=new DuctNetwork(w,h,new[]{150,151,152,175},new DuctNetwork.GrilleSpec[0],
             new[]{new DuctNetwork.FanSpec{Id=801,Cell=151,DirX=1},new DuctNetwork.FanSpec{Id=802,Cell=175,DirX=1}});
         portlessFan.RetainDetachedPipes(true);
@@ -493,6 +499,9 @@ partial class BoundaryTransfer
         portlessFan.Record(emptyPorts,emptyPorts); portlessFan.FinishStep(101325);
         Need(portlessFan.RegressionFanSpin(0)>portlessFan.RegressionFanSpin(1) && portlessFan.RegressionFanSpin(1)>0,
             "portless fan targets advance while unattached fan has no chain");
+        portlessFan.AdvectWithScratch(new[]{(double[])portlessFan.NodeT.Clone()},1,new[]{emptyPorts},new[]{emptyPorts},
+            portlessFan.ChainQ,portlessFan.GrilleQ,portlessFan.NodeAmount,.2,1,ref scratch);
+        Need(scratch!=null,"portless powered graph still executes advection");
         var portlessHistory=portlessFan.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
         var portlessCold=new DuctNetwork(w,h,portlessFan.NodeCell,portlessFan.Grilles,portlessFan.Fans)
             .RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(portlessHistory),true);

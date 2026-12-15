@@ -57,9 +57,20 @@ records the bounded integration technical exit for D. The measured
 G-0019 and G-0021b DLLs remain the Native witnesses; the integration commit
 does not itself represent a new build.
 
+**PR #6 review follow-up (R02b verified).** See [review ledger](general-duct-integration/pr6-review.md).
+All ten review findings have corrections; eight regression commands and
+three Release builds passed on the published R02b source. Combined edits
+are staged before mask publication while retaining the collecting owner.
+Coincident original-cell/species residues are coalesced without a save
+format change. Recovery DLL SHA256:
+`847e600c71b17b1a5a6a23fb9023045f50c771171736fc05e304b9fe0905cf7d`.
+No new Native run; do not transfer Native credit to changed paths without
+an applicable check. G-0023 remains historical evidence. No activation.
+
 ## Resume
 
-1. Check branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
+1. Check the [PR #6 review ledger](general-duct-integration/pr6-review.md),
+   actual branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
    and [owner decisions](03-decisions-and-backlog.md#owner-decisions).
 2. Resume [D01–D03](phase-d-physical-accounting/README.md#reconcile-what-the-game-actually-applied)
    on the reviewed GeneralDuct candidate after the logical integration commit.

@@ -9,7 +9,7 @@ partial class Cases
 {
     internal sealed class DuctNetwork
     {
-        internal int ComponentCount = 1, Width = 250, NodeCount, ChainCount;
+        internal int ComponentCount = 1, Width = 250, Height = 250, NodeCount, ChainCount;
         internal bool Prepared, HasFanMomentum;
         internal int StoppedComponents;
         internal int StoppedComponentCount => ComponentCount == 1 ? 1 : StoppedComponents;
@@ -19,6 +19,7 @@ partial class Cases
         internal bool Retired, TransportOwner=true, InvalidStagedGeometry, RefuseNextGeometry;
         internal DuctNetwork Staged;
         internal int StageCalls, MigrationCalls;
+        internal (double Temperature,double Vapor,double Oxygen)? StagedDonor;
         internal DuctNetwork StageBoundedPipeConnection(IList<int> cells,IList<byte> layers,
             Func<int,(double Temperature,double Vapor,double Oxygen)?> initialize,HashSet<int> edited,bool general)
         {
@@ -33,10 +34,11 @@ partial class Cases
             next.InvalidStagedGeometry=RefuseNextGeometry;
             return Staged=next;
         }
-        internal void AcceptBoundedMigrationFrom(DuctNetwork old,bool settled)
+         internal void AcceptBoundedMigrationFrom(DuctNetwork old,bool settled,bool previewOnly=false)
         {
             if (!settled || old.Staged!=this || old.Retired || TransportOwner)
                 throw new Exception("Incorrect graph publication");
+            if (previewOnly) return;
             old.Retired=true; old.TransportOwner=false; TransportOwner=true; MigrationCalls++;
         }
         internal void StageGeneralDeviceMigration(DuctNetwork next,HashSet<int> edited,
@@ -44,7 +46,14 @@ partial class Cases
         {
             if (!settled || Retired || Prepared || !next.GeneralActiveHardware(maxPorts)) throw new InvalidOperationException("Device stage refused");
             StageCalls++; Staged=next; next.TransportOwner=false;
+            foreach(int cell in edited) next.StagedDonor=initialize(cell);
         }
+        internal void RequireGeneralDeviceMigrationIdentity(DuctNetwork next,int maxPorts)
+        {
+            if (!GeneralActiveHardware(maxPorts) || !next.GeneralActiveHardware(maxPorts))
+                throw new InvalidOperationException("Unsupported collecting registry");
+        }
+        internal int NodeOf(int cell,bool hidden) => NodeCount==0?-1:0;
         internal bool GeneralActiveHardware(int maxPorts,bool requireTransportOwner=true) =>
             (!requireTransportOwner || TransportOwner) && !InvalidStagedGeometry && Grilles.Length<=maxPorts &&
             Skies.Length==0 && Grilles.All(g=>g.Floor && !g.Hidden) && Fans.All(f=>!f.Hidden) &&
@@ -134,6 +143,41 @@ partial class Cases
     readonly object engineLock=new();
     readonly object incomingDeltasLock = new(), continuousSourcesLock = new();
     bool oxygenActivated;
+    List<OxygenOperation> incomingOxygenOperations;
+    sealed class OfferSource { internal int CellIndex; }
+    readonly Dictionary<int,OfferSource> continuousSources=new();
+    readonly Dictionary<int,float> pendingPointVolumes=new();
+    float[] incomingTemperatureDeltas, incomingMoistureDeltas, incomingMistDeltas, incomingMixWeight, incomingMixHeat,
+        incomingOxygenDeltas, incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
+        incomingVelocityZDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ, incomingExplosionPressureResidue;
+
+    static void CheckReviewOxygenOffers()
+    {
+        var c=new Cases(false,installOwner:false);
+        c.recovery=new NormalRecovery();
+        int cell=2510;
+        var head=new IntervalOffers { Claimed=true, Generation=c.recovery.Generation, PointCells=[],
+            OxygenOperations=[new OxygenOperation(cell,1,0),new OxygenOperation(cell,-1,0)] };
+        c.recovery.Inputs.Enqueue(head);
+        if (c.ReceivesOffer(cell,true) || !c.ReceivesOffer(cell,false))
+            throw new Exception("Claimed oxygen head was not distinguished from pending owner");
+        head.Generation++;
+        if (!c.ReceivesOffer(cell,true)) throw new Exception("Invalid head ownership was ignored");
+        head.Generation--;
+        var later=new IntervalOffers { Generation=c.recovery.Generation, PointCells=[],
+            OxygenOperations=[new OxygenOperation(cell,1,0),new OxygenOperation(cell,-1,0)] };
+        c.recovery.Inputs.Enqueue(later);
+        if (!c.ReceivesOffer(cell,true)) throw new Exception("Pending net-zero ordered operations were ignored");
+        later.OxygenOperations=null;
+        c.incomingOxygenOperations=[new OxygenOperation(cell,0,.5f)];
+        if (!c.ReceivesOffer(cell,true)) throw new Exception("Incoming oxygen mix was ignored");
+        c.incomingOxygenOperations=null;
+        head.Cells.Add((cell,1,0,0,0,0,0));
+        if (!c.ReceivesOffer(cell,true)) throw new Exception("Other claimed source guard was relaxed");
+        head.Cells.Clear();
+        if (c.ReceivesOffer(cell,true)) throw new Exception("Unexpected outstanding source");
+        Console.WriteLine("PASS applied oxygen head versus pending source ownership");
+    }
 
     void ActivateRecoveryOxygen()
     {
@@ -161,14 +205,69 @@ partial class Cases
     {
         internal float CompressiblePressure=1f, EnableTemporalPatches=1f;
         internal float TimeStep=.2f;
+        internal float PressureAccelerationScale=1f, CompressibleSkyCoupling=1f;
         internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
     internal partial class LocalAtmosphereEngine
     {
-        private const int Width=250, Height=250, Size=Width*Height;
-        internal readonly float[] ObstacleMask=Enumerable.Repeat(1f,Size).ToArray();
-        internal sealed class TestGrid { internal float[] Read=new float[Size]; }
+        private const int Width=250, Height=250, GridSize=Width*Height;
+        internal int Size => GridSize;
+        internal readonly float[] ObstacleMask=Enumerable.Repeat(1f,GridSize).ToArray();
+        internal sealed class TestGrid { internal float[] Read=new float[GridSize]; }
+        // Detached geometry probes: the real preflight and row predicate are
+        // source-linked. Geometry construction is deliberately a tripwire.
+        bool airMoverConnectivityDirty=true, ChokeOn, chokeAny;
+        int enclosureStamp, airMoverConnectivityStamp, geometryCalls;
+        int[] enclosureOf, enclosureCells=[], boundaryNeighbour=[], aggregateCells=[], aggregateOf=[], aggregateStart=[];
+        List<int> enclosureCount=[], enclosureStart=[], enclosureBoundaryCount=[], enclosureBoundaryStart=[];
+        bool[] enclosureHole=[];
+        float[] chokeX, chokeZ, chokeSky;
+        readonly float[] RoofMask=new float[GridSize], FaceOpenX=new float[GridSize], FaceOpenZ=new float[GridSize];
+        sealed class TestVents { internal int Count; internal bool[] AxisX; internal int[] Face; internal float[] Conductance; }
+        TestVents Vents;
+        void BuildEnclosureGeometry() { geometryCalls++; throw new InvalidOperationException("geometry reached"); }
+        bool BoundedReachesEdge(int c) => throw new Exception("Unexpected geometry walk");
+        bool CoupledCoarseInterior(int c) => false;
+        float CompressibleStorageCoefficient(float dt,float h) => 1f;
+        void FaceOf(int c,int d,out int neighbour,out int face,out bool axisX)
+        {
+            axisX=d<2;
+            neighbour=c+(d==0?-1:d==1?1:d==2?-Width:Width);
+            face=d==0||d==2?neighbour:c;
+        }
+        internal void CheckReviewSupport()
+        {
+            var graph=new DuctNetwork {
+                Grilles=[(1,2510,2510,true,false),(2,2511,2511,true,false)],
+                GrilleKey=[0,0], GrilleComponent=[0,0]
+            };
+            Admission.DeviceCommands Commands(float a,float b) => new([],[],[1,2],[a,b]);
+            var settings=new Settings();
+            ReviewSupportBudget(graph,MapKind.GeneralDuct,settings,Commands(0,0));
+            graph.GrilleKey[0]=graph.GrilleComponent[0]=-1;
+            ReviewSupportBudget(graph,MapKind.GeneralDuct,settings,Commands(1,0));
+            graph.GrilleKey[0]=graph.GrilleComponent[0]=0;
+            ObstacleMask[2510]=0f;
+            ReviewSupportBudget(graph,MapKind.GeneralDuct,settings,Commands(1,0));
+            // Even a zero-coupling graph must validate all receiver identities.
+            graph.GrilleKey[0]=99;
+            try { ReviewSupportBudget(graph,MapKind.GeneralDuct,settings,Commands(0,0)); throw new Exception("Invalid receiver accepted"); }
+            catch (InvalidOperationException e) when(e.Message.Contains("grille key")) {}
+            graph.GrilleKey[0]=0;
+            ObstacleMask[2510]=1f;
+            if (geometryCalls!=0) throw new Exception("Zero coupling reached coarse geometry");
+            try { ReviewSupportBudget(graph,MapKind.GeneralDuct,settings,Commands(1,0)); throw new Exception("Open cut skipped geometry"); }
+            catch (InvalidOperationException e) when(e.Message=="geometry reached") {}
+            if (geometryCalls!=1) throw new Exception("Active support check was not reached");
+            FaceOpenX[2510]=1f;
+            if (!BoundedInteriorRowCovered(graph,2510,.1f,.1f,false,new[]{true,false}) ||
+                BoundedInteriorRowCovered(graph,2510,.1f,.1f,false,new[]{false,false}) ||
+                !BoundedInteriorRowCovered(graph,2510,.1f,.1f,false,new[]{false,true}) ||
+                BoundedInteriorRowCovered(graph,2510,1f,1f,false,new[]{false,true}))
+                throw new Exception("Shut port or neighbour coverage differs from the worker rule");
+            Console.WriteLine("PASS general zero-coupling and active-only row coverage");
+        }
         internal readonly TestGrid Temperature=new(), Moisture=new(), Oxygen=new();
 
         internal enum AffineBackend { Existing, BoundedInterior }
@@ -209,13 +308,17 @@ partial class Cases
                     GeneralOpen=GeneralSubset(graph,commands) };
         }
         bool[] GeneralSubset(DuctNetwork graph,Admission.DeviceCommands commands) =>
-            graph.Grilles.Select((g,i)=>graph.GrilleComponent[i]>=0 && ObstacleMask[g.Port]>0f && commands.OpeningFor(g.Id)>.001f).ToArray();
+            graph.Grilles.Select((g,i)=>GeneralPortSelected(graph,commands,i)).ToArray();
         internal bool GeneralPortsMatch(Dispatch dispatch) => dispatch.GeneralOpen.SequenceEqual(GeneralSubset(dispatch.Graph,dispatch.GeneralCommands));
         internal void ValidateAffineDispatch(Dispatch dispatch) {}
         internal Action<DuctNetwork,MapKind> SupportBudget = (_,_) => throw new Exception("Unexpected support budget check");
-        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind, Settings settings)
+        internal void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind, Settings settings,
+            Admission.DeviceCommands generalCommands=null)
         {
             RequireBoundedReceiverCells(net,kind==MapKind.GeneralDuct);
+            if (kind==MapKind.GeneralDuct && (generalCommands==null || !generalCommands.MatchesDevices(
+                net.Fans.Select(f=>f.Id).ToArray(),net.Grilles.Select(g=>g.Id).ToArray())))
+                throw new Exception("Missing general support commands");
             SupportBudget(net,kind);
         }
     }
@@ -230,10 +333,10 @@ partial class Cases
     }
     sealed class DuctDeliveries(int map,int width,int height)
     {
-        internal void AcceptGeneralDeviceEdit(int owner,DuctNetwork old,DuctNetwork next,bool settled)
+        internal void AcceptGeneralDeviceEdit(int owner,DuctNetwork old,DuctNetwork next,bool settled,bool previewOnly=false)
         {
             if (owner!=map || width!=250 || height!=250) throw new InvalidOperationException();
-            next.AcceptBoundedMigrationFrom(old,settled);
+            next.AcceptBoundedMigrationFrom(old,settled,previewOnly);
         }
     }
     DuctDeliveries boundedDeliveryLedger;
@@ -258,8 +361,30 @@ partial class Cases
     bool ductIndexDirty;
     int overlayDirty;
     void SetOverlayDrawersDirty() => overlayDirty++;
-    void RefreshRecoveryMap(bool collecting) => throw new Exception("Unexpected mask refresh in pipe-only test");
-    int OpenSampleCell(int cell) => cell;
+    LocalAtmosphereEngine editPreview;
+    int maskPublications;
+    void RefreshRecoveryMap(bool collecting)
+    {
+        if (editPreview==null) throw new Exception("Unexpected mask refresh in pipe-only test");
+        Action publish=null;
+        if (recoveryConnectionDirty)
+        {
+            if (collecting) PreflightCollectingConnectionEdit(editPreview);
+            else publish=StageRecoveryConnectionEdit(editPreview,true);
+        }
+        Array.Copy(editPreview.ObstacleMask,engine.ObstacleMask,engine.Size);
+        masksDirty=false;
+        recovery.Generation++;
+        foreach(var cut in recovery.Inputs) cut.Generation=recovery.Generation;
+        maskPublications++;
+        publish?.Invoke();
+    }
+    int OpenSampleCell(int cell,LocalAtmosphereEngine geometry=null)
+    {
+        geometry=geometry??engine;
+        if (geometry.ObstacleMask[cell]>0f) return cell;
+        return geometry.ObstacleMask[cell+1]>0f?cell+1:-1;
+    }
     CompVentGrille[] ductGrilleComps;
     Fan[] ductFanComps;
     readonly List<CompVentGrille> ductGrilles;
@@ -1100,6 +1225,73 @@ partial class Cases
         Console.WriteLine("PASS general device registry busy/refused and settled graph/command publication");
     }
 
+    static void CheckCombinedGeneralEdits()
+    {
+        Find.TickManager.TicksGame=6;
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        var c=new Cases(false,installOwner:false);
+        c.engine.SupportBudget=(_,_)=>{};
+        c.StartMapRecovery(MapKind.GeneralDuct,null);
+        var old=c.ductNetwork;
+        var sample=c.ReadRecoveryDevices();
+        var cut=new IntervalOffers { End=6,PointCells=[] };
+        c.recovery.Inputs.Enqueue(cut); c.recovery.Environment.Enqueue(sample);
+        c.recovery.Observed=6;
+        int cell=40*250+40;
+        c.editPreview=new LocalAtmosphereEngine();
+        c.editPreview.ObstacleMask[cell]=0f;
+        c.editPreview.Temperature.Read[cell+1]=31f;
+        c.engine.Temperature.Read[cell]=12f;
+        c.editPreview.SupportBudget=(graph,kind)=>{};
+        c.masksDirty=true;
+        var added=new List<CompVentGrille>();
+        for(int i=0;i<17-old.Grilles.Length;i++)
+        {
+            var grille=new CompVentGrille(new Thing(c.map,300+i){Position=new IntVec3(70+i,70)});
+            added.Add(grille); c.RegisterDuctGrille(grille);
+        }
+        void Refuse(Action action)
+        {
+            try { action(); }
+            catch(InvalidOperationException)
+            {
+                if (!c.masksDirty || c.engine.ObstacleMask[cell]!=1f || c.maskPublications!=0 ||
+                    c.recovery.Generation!=0 || cut.Generation!=0 || c.recovery.Inputs.Peek()!=cut ||
+                    c.recovery.Environment.Peek()!=sample || old.Retired || c.ductNetwork!=old ||
+                    c.boundedMapGraph!=old || c.gasManager.Ducts!=old || c.boundedDeliveryLedger!=null)
+                    throw new Exception("Refused combined edit mutated live ownership or mask");
+                return;
+            }
+            throw new Exception("Unsupported combined edit accepted");
+        }
+        Refuse(()=>c.ReconcileRecoveryEdits());
+        // Collection must reject the same oversized registry before mask
+        // publication, without retiring the old graph or its claimed cut.
+        c.recovery.Active=true; cut.Claimed=true;
+        Refuse(()=>c.RefreshRecoveryMap(true));
+        c.recovery.Active=false; cut.Claimed=false;
+        foreach(var grille in added) { c.DeregisterDuctGrille(grille); grille.parent.Spawned=false; }
+        var node=new Node(new Thing(c.map,199){Position=new IntVec3(40,40)});
+        c.RegisterDuctNode(node);
+        // Retain a real device change so the same staged device path runs.
+        c.RegisterDuctGrille(new CompVentGrille(new Thing(c.map,200){Position=new IntVec3(41,40)}));
+        c.editPreview.SupportBudget=(_,_)=>throw new InvalidOperationException("preview support refused");
+        Refuse(()=>c.ReconcileRecoveryEdits());
+        c.editPreview.SupportBudget=(graph,kind)=>
+        {
+            if(c.engine.ObstacleMask[cell]!=1f || c.editPreview.ObstacleMask[cell]!=0f || old.Retired ||
+                graph.StagedDonor?.Temperature!=31d)
+                throw new Exception("Combined edit did not use staged geometry/donor before publication");
+        };
+        c.ReconcileRecoveryEdits();
+        if(c.maskPublications!=1 || c.engine.ObstacleMask[cell]!=0f || c.recovery.Generation!=1 ||
+            cut.Generation!=1 || !old.Retired || c.ductNetwork==old || c.ductNetwork!=c.gasManager.Ducts ||
+            c.ductNetwork!=c.boundedMapGraph || c.recoveryConnectionDirty || c.boundedDeliveryLedger==null)
+            throw new Exception("Combined edit lost mask, graph, or queue ownership");
+        Console.WriteLine("PASS combined mask/device refusal, collecting registry preflight and prospective donor publication");
+    }
+
     static void CheckGeneralEmptyGraph()
     {
         Find.TickManager.TicksGame=6;
@@ -1193,10 +1385,12 @@ partial class Cases
         Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
         AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
         foreach (int ports in new[]{0,2})
+        foreach (bool initiallyDirty in new[]{false,true})
         {
             var c=new Cases(false,installOwner:false,passiveGrilles:ports);
             c.ductNodes.Clear();
             c.ductNetwork=c.gasManager.Ducts=null;
+            c.ductTopologyDirty=initiallyDirty;
             // As on ordinary graphless maps, the live registry can still
             // contain unbound grilles, but the graph arrays are empty.
             c.ductGrilleComps=[];
@@ -1210,7 +1404,8 @@ partial class Cases
                 if (c.requestedRecovery.HasValue || c.ductNetwork!=null || c.gasManager.Ducts!=null ||
                     c.boundedMapGraph!=null || c.recovery!=null || c.oxygenActivated || c.drains!=0 ||
                     !ReferenceEquals(c.ductGrilleComps,original) || !ReferenceEquals(c.ductFanComps,originalFans) ||
-                    !ReferenceEquals(c.ductCowlComps,originalCowls) || c.ductGrilles.Count!=ports)
+                    !ReferenceEquals(c.ductCowlComps,originalCowls) || c.ductGrilles.Count!=ports ||
+                    c.ductTopologyDirty!=initiallyDirty)
                     throw new Exception("Declined empty request changed ordinary ownership");
             }
             c.gasManager.HasPendingDuctGas=true; Refuse(); c.gasManager.HasPendingDuctGas=false;
@@ -1223,7 +1418,7 @@ partial class Cases
             if (c.recovery==null || c.boundedMapKind!=MapKind.GeneralDuct || !c.oxygenActivated ||
                 c.ductNetwork!=c.boundedMapGraph || c.ductNetwork!=c.gasManager.Ducts ||
                 c.ductNetwork.NodeCount!=0 || c.ductNetwork.Grilles.Length!=ports ||
-                c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || !c.BoundedReceiversIntact())
+                c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact())
                 throw new Exception("Fresh empty request did not publish exact registered graph");
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
@@ -1274,9 +1469,12 @@ partial class Cases
     {
         CheckGeneralReceiverMask();
         CheckGeneralFanRotation();
+        CheckReviewOxygenOffers();
+        new Cases(false,installOwner:false).engine.CheckReviewSupport();
         CheckFreshEmptyRecovery();
         CheckGeneralEmptyGraph();
         CheckGeneralDeviceEdits();
+        CheckCombinedGeneralEdits();
         CheckGeneralActiveOwner();
         CheckGeneralPipeEdits();
         foreach (int interval in new[]{3,12})

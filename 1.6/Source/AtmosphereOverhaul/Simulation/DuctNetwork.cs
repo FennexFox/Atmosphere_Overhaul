@@ -989,6 +989,13 @@ namespace AtmosphereOverhaul.Simulation
             {
             int S = KeyCount;
             if (S == 0) return;
+#if AO_B10_BOUNDED
+            // Every retained key is device-free and the existing writeback
+            // deliberately preserves it. Do not allocate or clear a dense
+            // matrix when there is no active component to advect.
+            if (retainedPipeComponents != null && Array.TrueForAll(retainedPipeComponents, retained => retained))
+                return;
+#endif
             int need = S * S + S * (fieldCount + 1);
             if (scratch == null || scratch.Length < need) scratch = new double[need];
             Array.Clear(scratch, 0, need);

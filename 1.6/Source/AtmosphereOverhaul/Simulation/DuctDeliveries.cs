@@ -98,11 +98,12 @@ namespace AtmosphereOverhaul.Simulation
         // General device edit: stage the complete old give balance by original
         // cell before accepting the detached successor. Do not call Collect
         // separately: a failed successor check must leave both owners intact.
-        internal void AcceptGeneralDeviceEdit(int owner,DuctNetwork current,DuctNetwork next,bool settled)
+        internal void AcceptGeneralDeviceEdit(int owner,DuctNetwork current,DuctNetwork next,bool settled,bool previewOnly=false)
         {
             if(next==null || replacement!=null || collected!=null || !TryStageCollection(owner,current,settled,out var balances))
                 throw new InvalidOperationException("Unsettled general device delivery handoff.");
-            next.AcceptGeneralDeviceMigrationFrom(current,settled);
+            next.AcceptGeneralDeviceMigrationFrom(current,settled,previewOnly);
+            if(previewOnly) return;
             owed=balances;
             generalOwner=true;
             // A general ledger owns cells, not one successor graph. The map
@@ -118,12 +119,55 @@ namespace AtmosphereOverhaul.Simulation
 
         // Caller has exclusive ownership of the map and its current graph.
         // General map debt may coexist with new graph-owned gives, including
-        // a new device installed on an old receiver cell. Never merge or
-        // redirect those live balances during payment.
+        // a new device installed on an old receiver cell. Original cell and
+        // species identity, not the current device identity, owns accepted gas.
         internal bool CanServiceGeneral(int owner,DuctNetwork graph) =>
             generalOwner && CanPreviewGeneral && owner==map && graph!=null &&
             graph.Width==width && graph.Height==height && graph.BoundedOwnsTransport &&
             !graph.BoundedReceiverReplaced && !graph.Prepared && graph.PendingGas.Count==0;
+
+        // At a paid graph boundary, combine only coincident residuals with
+        // existing map debt. The stock checkpoint already sums these same
+        // original-cell balances. This avoids stranding two sub-unit bridge
+        // residues separately until reload, without a new save representation.
+        // Unrelated graph gives remain graph-owned. No actual gas is written here.
+        internal void CoalesceGeneralGives(int owner, DuctNetwork graph)
+        {
+            if(!CanServiceGeneral(owner,graph))
+                throw new InvalidOperationException("Unsettled general delivery coalescence.");
+            if(owed.Count==0 || graph.GasGiveCarry.Count==0) return;
+            Dictionary<(int cell,string species),double> combined=null;
+            List<(double[] row,int index)> moved=null;
+            foreach(var pair in graph.GasGiveCarry)
+            {
+                if(pair.Value==null || pair.Value.Length!=graph.Grilles.Length)
+                    throw new InvalidOperationException("Invalid general give row.");
+                for(int i=0;i<pair.Value.Length;i++)
+                {
+                    double add=pair.Value[i];
+                    var key=(graph.Grilles[i].Port,pair.Key);
+                    if(add==0 || !owed.TryGetValue(key,out double prior)) continue;
+                    if(!Valid(key.Item1,key.Item2,add))
+                        throw new InvalidOperationException("Invalid coincident general give.");
+                    double total=prior+add;
+                    if(!double.IsFinite(total) || total==prior || total==add)
+                        throw new InvalidOperationException("Unrepresentable coincident general give.");
+                    if(combined==null)
+                    {
+                        combined=new Dictionary<(int,string),double>(owed);
+                        moved=new List<(double[],int)>();
+                    }
+                    if(combined[key]!=prior)
+                        throw new InvalidOperationException("Duplicate general give identity.");
+                    combined[key]=total;
+                    moved.Add((pair.Value,i));
+                }
+            }
+            if(combined==null) return;
+            // All entries have been staged before either owner changes.
+            owed=combined;
+            foreach(var item in moved) item.row[item.index]=0d;
+        }
 
         // AOE4/V2 joins the complete original-cell ledger to a fresh graph.
         // Keep balances on the map even if the original grille was removed.

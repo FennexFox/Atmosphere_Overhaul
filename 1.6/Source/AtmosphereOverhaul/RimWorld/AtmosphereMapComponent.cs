@@ -1035,7 +1035,7 @@ namespace AtmosphereOverhaul.RimWorld
                             if (ownerAtEntry!=AffineCycleAdmission.MapKind.Off)
                             {
                                 if (masksDirty) throw new InvalidOperationException("Bounded masks changed before source consumption.");
-                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings);
+                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings,affineDispatch.GeneralCommands);
                             }
                             boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
                         }
@@ -1166,6 +1166,9 @@ namespace AtmosphereOverhaul.RimWorld
                         System.IO.File.WriteAllText(System.IO.Path.Combine(autoRegressionRoot, "result",
                             "b10-resume-incomplete.csv"), resumeSeries.Rows.ToString());
                 }
+#endif
+#if AO_B10_RECOVERY && RW17 && AO_GENERAL_NATIVE_SMOKE
+                ReportGeneralSmokeFailure();
 #endif
                 B10FinishOrdinaryFaultIfSettled();
                 return;

@@ -293,11 +293,14 @@ namespace AtmosphereOverhaul.Gases
             if(general && graph==null) throw new InvalidOperationException("Missing general duct owner.");
             if(graph!=null)
                 lock(graph.GasLock)
+                {
                     if((general ? !ledger.CanServiceGeneral(map.uniqueID,graph) :
                             (!graph.BoundedTransportRetired && !ledger.CanServiceAlongside(graph)) || graph.GasGiveCarry.Count!=0) ||
                         graph.Prepared || graph.PendingGas.Count!=0 ||
                         graph.Width!=map.Size.x || graph.Height!=map.Size.z)
                         throw new InvalidOperationException("Conflicting duct gas owner.");
+                    if(general) ledger.CoalesceGeneralGives(map.uniqueID,graph);
+                }
 
             int owner=map.uniqueID;
             foreach(var entry in ledger.PendingCells(owner,map.Size.x,map.Size.z))

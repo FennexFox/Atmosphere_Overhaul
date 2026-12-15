@@ -49,6 +49,7 @@ internal static partial class Cases
     {
         CertifiedInteriorRetryCases();
         int totalRetries=0;
+        bool nonzeroPublishedFlow=false;
         const int w = 20, h = 10, size = w*h;
         const float ambient = 101325f;
         var ports = new[] {43,46,49,83,86,89};
@@ -87,8 +88,11 @@ internal static partial class Cases
                     int chain=net.FanChain[1]; float speed=net.FanSpeed[1];
                     net.FanSpeed[1]=float.NaN;
                     Check(!net.PreparedFanCommandsValid(true,fixture==3),"invalid second fan target"); net.FanSpeed[1]=speed;
-                    net.FanChain[1]=-1;
-                    Check(!net.PreparedFanCommandsValid(true),"unbound second fan"); net.FanChain[1]=chain;
+                    // Fixture 3 already has an intentionally disconnected third fan.
+                    // Corrupt only fan 2 while permitting that valid -1.
+                    net.FanChain[1]=fixture==3?net.ChainCount:-1;
+                    Check(!net.PreparedFanCommandsValid(true,fixture==3),"invalid second fan chain");
+                    net.FanChain[1]=chain;
                 }
                 Response Capture() => new Response {
                     AirStamp=1, PortIds=net.Grilles.Select(g=>g.Id).ToArray(), PortCells=ports,
@@ -177,10 +181,16 @@ internal static partial class Cases
                 var receipt=leaseOwner.MarkRecorded(lease,net,Capture());
                 leaseOwner.ConsumeFinish(receipt,net,Capture()); net.FinishStep(ambient);
                 Check(!net.Prepared && net.NodePressureAbs.All(v=>v>0 && double.IsFinite(v)),"finished real graph");
+                for(int g=0;g<ports.Length;g++)
+                {
+                    Check(net.GrilleQ[g]==full[g]/net.FPerQ,"Finish published independent terminal flow");
+                    nonzeroPublishedFlow |= net.GrilleQ[g]!=0d;
+                }
                 for(int i=0;i<size;i++) stored[i]=8*pressureFinal[i];
                 Console.WriteLine($"PASS general prepared response fixture {fixture}, cut {cut}, {layout.Ports.Length} active ports, max error {maxError:R}");
             }
         }
+        Check(nonzeroPublishedFlow,"no nonzero Finish publication exercised");
         Check(totalRetries>0,"original G-0003 positive-upper path was not exercised");
         Console.WriteLine($"PASS general prepared response sixteen active and four fully closed cuts, {totalRetries} certified retries");
     }

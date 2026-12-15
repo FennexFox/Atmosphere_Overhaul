@@ -26,6 +26,14 @@ def main():
     environment = (world / "AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")
     ducts = (world / "AtmosphereMapComponent.Ducts.cs").read_text(encoding="utf-8-sig")
     edits = (world / "AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
+    preparation = (AO / "Simulation/LocalAtmosphereEngine.DuctPreparation.cs").read_text(encoding="utf-8-sig")
+    refresh = section(edits, "private void RefreshRecoveryMap(", "private void RecordReset(")
+    if not (refresh.index("PreflightCollectingConnectionEdit(preview)") <
+            refresh.index("StageRecoveryConnectionEdit(preview, true)") <
+            refresh.index("RefreshCachedMapDataUnsafe();") <
+            refresh.index("r.Generation++;") <
+            refresh.index("publishConnection?.Invoke();")):
+        raise ValueError("combined recovery edit publication order changed")
     body = section(tick, '                    if (boundedDuctCycle!=null)\n',
                    '                    PrepareTemperatureSources();')
     if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
@@ -55,6 +63,7 @@ def main():
             .replace("CompDuctNode", "Node").replace("CompDuctFan", "Fan").replace("#if AO_B10_RECOVERY", "#if AO_B10_BOUNDED"),
         section(ducts, "internal void NotifyDuctLayoutChanged()", "private void PrepareDuctLaunch()"),
         section(edits, "private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells", "private const string ResetHeader"),
+        section(edits, "private bool ReceivesOffer(", "private (float mask"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
         section(tick, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),
@@ -75,12 +84,16 @@ def main():
         section(jets, "public override void PostDeSpawn(", "public override IEnumerable<Gizmo>"),
         "} internal partial class LocalAtmosphereEngine {",
         section(enclosures, "private void RequireBoundedReceiverCells(", "// Before the map consumes sources."),
+        section(preparation, "private bool GeneralPortSelected(", "internal AffineDispatch CaptureGeneralDuctDispatch("),
+        section(enclosures, "internal void RequireBoundedSupportBudget(", "private bool BoundedReachesEdge(")
+            .replace("RequireBoundedSupportBudget(", "ReviewSupportBudget(")
+            .replace("LocalAtmosphereSettings settings", "Settings settings"),
         "} }"))
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
         (path / "Owner.cs").write_text(generated, encoding="utf-8")
         (path / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
-        for name in ("AffineCycleAdmission", "AffineCycleFence", "GuardedPortBlock"):
+        for name in ("AffineCycleAdmission", "AffineCycleFence", "GuardedPortBlock", "RestrictedAtmosphericSupport"):
             (path / f"{name}.cs").write_bytes((AO / f"Simulation/{name}.cs").read_bytes())
         (path / "Map.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
           <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings>

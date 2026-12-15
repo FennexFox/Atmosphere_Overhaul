@@ -163,6 +163,10 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_BOUNDED
         // General maps bind the already settled registered graph directly. No
         // historical PoweredCommand projection or second graph construction.
+        private bool GeneralPortSelected(DuctNetwork graph, AffineCycleAdmission.DeviceCommands commands, int g) =>
+            graph.GrilleComponent[g] >= 0 && ObstacleMask[graph.Grilles[g].Port] > 0f &&
+            commands.OpeningFor(graph.Grilles[g].Id) > .001f;
+
         internal AffineDispatch CaptureGeneralDuctDispatch(DuctNetwork graph, AffineCycleAdmission.DeviceCommands commands)
         {
             PreparationNeed(graph!=null && !graph.Prepared && graph.GeneralActiveHardware(GuardedPortBlock.MaxPorts) &&
@@ -176,7 +180,7 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(ObstacleMask!=null && ObstacleMask.Length==Size &&
                     AffineCycleAdmission.PoweredPortInBounds(c,Width,Height) &&
                     float.IsFinite(ObstacleMask[c]) && ObstacleMask[c]>=0f,"invalid general receiver mask");
-                open[g]=graph.GrilleComponent[g]>=0 && ObstacleMask[c]>0f && commands.OpeningFor(graph.Grilles[g].Id)>.001f;
+                open[g]=GeneralPortSelected(graph,commands,g);
             }
             bool fan=graph.Fans.Length!=0;
             return new AffineDispatch(this,(int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,
@@ -193,8 +197,7 @@ namespace AtmosphereOverhaul.Simulation
                 int c=graph.Grilles[g].Port;
                 if (!AffineCycleAdmission.PoweredPortInBounds(c,Width,Height) ||
                     !float.IsFinite(ObstacleMask[c]) || ObstacleMask[c]<0f ||
-                    dispatch.GeneralPortOpen(g)!=(graph.GrilleComponent[g]>=0 && ObstacleMask[c]>0f &&
-                        dispatch.GeneralCommands.OpeningFor(graph.Grilles[g].Id)>.001f)) return false;
+                    dispatch.GeneralPortOpen(g)!=GeneralPortSelected(graph,dispatch.GeneralCommands,g)) return false;
             }
             return true;
         }

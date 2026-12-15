@@ -397,6 +397,16 @@ namespace AtmosphereOverhaul.RimWorld
             }
             catch (Exception ex) { smokeFailed=true; GeneralSmokeBootstrap.Fail(ex); }
         }
+        // Quarantine returns before the normal smoke update and pauses game ticks.
+        private void ReportGeneralSmokeFailure()
+        {
+            if (!GeneralSmokeBootstrap.Loaded || smokeFailed || smokeStage == 99 ||
+                Current.ProgramState != ProgramState.Playing || Find.CurrentMap != map ||
+                ordinaryCycleFailure == null) return;
+            smokeFailed = true;
+            GeneralSmokeBootstrap.Fail(ordinaryCycleFailure);
+        }
+
         private void GeneralSmokeUpdate()
         {
             if (!GeneralSmokeBootstrap.Loaded || smokeFailed || smokeStage == 99 || Current.ProgramState != ProgramState.Playing || Find.CurrentMap != map) return;

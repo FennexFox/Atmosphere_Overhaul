@@ -45,7 +45,7 @@ namespace AtmosphereOverhaul.Simulation
 
         // Called after the post-edit registry check, immediately before the
         // no-throw map reference swap. A failed check leaves the old owner live.
-        internal void AcceptBoundedMigrationFrom(DuctNetwork current, bool settled)
+        internal void AcceptBoundedMigrationFrom(DuctNetwork current, bool settled, bool previewOnly = false)
         {
             RequireBoundedMigration(!boundedGeneralDeviceEdit && settled && current != null && ReferenceEquals(current, boundedPredecessor)
                 && current.BoundedOwnsTransport && !boundedRetired && !current.Prepared && !Prepared && !Recorded,
@@ -61,6 +61,7 @@ namespace AtmosphereOverhaul.Simulation
                         && SameCarries(current.GasTakeCarry, GasTakeCarry)
                         && SameCarries(current.GasGiveCarry, GasGiveCarry);
                 RequireBoundedMigration(unchanged, "changed devices, queue, history or carry");
+                if (previewOnly) return;
                 current.boundedRetired = true;
                 current.GasTakeCarry.Clear();
                 current.GasGiveCarry.Clear();
@@ -181,8 +182,19 @@ namespace AtmosphereOverhaul.Simulation
         internal void StageGeneralDeviceMigration(DuctNetwork next, HashSet<int> edited,
             Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, bool settled, int maxPorts)
         {
-            RequireBoundedMigration(settled && next != null && edited != null &&
-                GeneralActiveHardware(maxPorts) && next.GeneralActiveHardware(maxPorts), "invalid general device edit");
+            RequireBoundedMigration(settled && edited != null, "invalid general device edit");
+            RequireGeneralDeviceMigrationIdentity(next, maxPorts);
+            next.RetainDetachedPipes(true);
+            StageBoundedNodes(next, edited, initialize, general: true, deviceEdit: true);
+            next.boundedGeneralDeviceEdit = true;
+        }
+
+        // The registry identity is independently checkable while the old cut
+        // still owns transport. It grants no migration authority.
+        internal void RequireGeneralDeviceMigrationIdentity(DuctNetwork next, int maxPorts)
+        {
+            RequireBoundedMigration(next != null && GeneralActiveHardware(maxPorts) &&
+                next.GeneralActiveHardware(maxPorts), "invalid general device edit");
             foreach (var g in Grilles)
             {
                 int at = FindGrilleById(next, g.Id);
@@ -196,15 +208,12 @@ namespace AtmosphereOverhaul.Simulation
                     (at < 0 || f.Cell == next.Fans[at].Cell && f.Hidden == next.Fans[at].Hidden),
                     "changed surviving fan identity");
             }
-            next.RetainDetachedPipes(true);
-            StageBoundedNodes(next, edited, initialize, general: true, deviceEdit: true);
-            next.boundedGeneralDeviceEdit = true;
         }
 
         // Publication is exclusively via DuctDeliveries.AcceptGeneralDeviceEdit.
         // Its staged balance map has already validated every old give. No
         // fallible operation follows the owner retirement in that coordinator.
-        internal void AcceptGeneralDeviceMigrationFrom(DuctNetwork current, bool settled)
+        internal void AcceptGeneralDeviceMigrationFrom(DuctNetwork current, bool settled, bool previewOnly = false)
         {
             RequireBoundedMigration(settled && boundedGeneralDeviceEdit && current != null &&
                 ReferenceEquals(current, boundedPredecessor) && current.BoundedOwnsTransport &&
@@ -216,6 +225,7 @@ namespace AtmosphereOverhaul.Simulation
                 RequireBoundedMigration(current.PendingGas.Count == 0 && PendingGas.Count == 0 &&
                     GasGiveCarry.Count == 0 && SameCarries(current.RemapDeviceTakes(this), GasTakeCarry),
                     "changed general device carry or queue");
+                if (previewOnly) return;
                 current.boundedRetired = true;
                 current.GasTakeCarry.Clear();
                 current.GasGiveCarry.Clear();

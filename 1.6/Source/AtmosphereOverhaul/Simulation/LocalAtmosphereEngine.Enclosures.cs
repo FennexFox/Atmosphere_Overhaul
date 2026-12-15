@@ -130,15 +130,27 @@ namespace AtmosphereOverhaul.Simulation
         // Before the map consumes sources. Settling
         // dirty air-mover connectivity would redistribute stored pressure.
         internal void RequireBoundedSupportBudget(DuctNetwork net, AffineCycleAdmission.MapKind kind,
-            LocalAtmosphereSettings settings)
+            LocalAtmosphereSettings settings, AffineCycleAdmission.DeviceCommands generalCommands = null)
         {
             if (net == null || net.Width != Width || net.Height != Height || net.Grilles == null)
                 throw new InvalidOperationException("Missing bounded support geometry.");
             GuardedPortBlock.RequireAffineGridBudget(Width, Height);
             GuardedPortBlock.RequireFullPortBudget(net.Grilles.Length);
-            RequireBoundedReceiverCells(net, kind==AffineCycleAdmission.MapKind.GeneralDuct);
-            // Portless general graphs run the ordinary atmosphere solver, not a coarse port operator.
-            if (kind==AffineCycleAdmission.MapKind.GeneralDuct && net.Grilles.Length==0) return;
+            bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
+            RequireBoundedReceiverCells(net, general);
+            bool[] active = null;
+            if (general)
+            {
+                if (generalCommands == null || !generalCommands.MatchesDevices(
+                    Array.ConvertAll(net.Fans, f => f.Id), Array.ConvertAll(net.Grilles, g => g.Id)))
+                    throw new InvalidOperationException("Missing bounded general support commands.");
+                active = new bool[net.Grilles.Length];
+                for (int g = 0; g < active.Length; g++)
+                    active[g] = GeneralPortSelected(net, generalCommands, g);
+                // Match the preselected atmosphere-only path, even if shut,
+                // blocked or disconnected grilles are installed.
+                if (!Array.Exists(active, v => v)) return;
+            }
             if (airMoverConnectivityDirty || enclosureOf == null || enclosureStamp != airMoverConnectivityStamp)
             {
                 BuildEnclosureGeometry();
@@ -201,7 +213,7 @@ namespace AtmosphereOverhaul.Simulation
                     for (int k = 0; k < count; k++)
                     {
                         int c = enclosureCells[start + k];
-                        if (enclosureHole[c] && !BoundedInteriorRowCovered(net, c, alpha, sky, choked))
+                        if (enclosureHole[c] && !BoundedInteriorRowCovered(net, c, alpha, sky, choked, active))
                             throw new InvalidOperationException("Bounded interior group coverage: uncovered cell " + c);
                     }
             }
@@ -211,12 +223,13 @@ namespace AtmosphereOverhaul.Simulation
                 throw new InvalidOperationException("Bounded duct support count changed.");
         }
 
-        private bool BoundedInteriorRowCovered(DuctNetwork net, int cell, float alpha, float sky, bool choked)
+        private bool BoundedInteriorRowCovered(DuctNetwork net, int cell, float alpha, float sky, bool choked,
+            bool[] active)
         {
             bool IsPort(int c)
             {
-                foreach (var grille in net.Grilles)
-                    if (grille.Port == c) return true;
+                for (int g = 0; g < net.Grilles.Length; g++)
+                    if ((active == null || active[g]) && net.Grilles[g].Port == c) return true;
                 return false;
             }
 

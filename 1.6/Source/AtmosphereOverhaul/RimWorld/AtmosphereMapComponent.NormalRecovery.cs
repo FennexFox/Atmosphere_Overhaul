@@ -169,7 +169,7 @@ namespace AtmosphereOverhaul.RimWorld
             // zero-node graph only at the ordinary idle admission boundary.
             // A declined request must leave the ordinary registry untouched.
             RecoveryOrigin(CurrentGameTick);
-            if (ductTopologyDirty || ductNodes.Count != 0 || gasManager.Ducts != null ||
+            if (ductNodes.Count != 0 || gasManager.Ducts != null ||
                 preparedDucts != null || boundedMapGraph != null || boundedDuctCycle != null ||
                 engine == null || !RecoveryInputsReady() || simulationTask != null ||
                 gasManager.HasPendingDuctGas || recoveryLoadPending)
@@ -177,10 +177,12 @@ namespace AtmosphereOverhaul.RimWorld
             var candidate = BuildRegisteredDuctGraph(out var receivers, out var fans, out var cowls, general: true);
             if (candidate == null || candidate.NodeCount != 0)
                 throw new InvalidOperationException("Expected empty registered recovery graph.");
+            bool previousDirty = ductTopologyDirty;
             var previousReceivers = ductGrilleComps;
             var previousFans = ductFanComps;
             var previousCowls = ductCowlComps;
             ductNetwork = gasManager.Ducts = candidate;
+            ductTopologyDirty = false;
             ductGrilleComps = receivers;
             ductFanComps = fans;
             ductCowlComps = cowls;
@@ -191,6 +193,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (recovery == null && boundedMapGraph == null)
                 {
                     ductNetwork = gasManager.Ducts = null;
+                    ductTopologyDirty = previousDirty;
                     ductGrilleComps = previousReceivers;
                     ductFanComps = previousFans;
                     ductCowlComps = previousCowls;
@@ -222,7 +225,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!selected || inactive || dispatch == null || dispatch.MapOwner != kind || !MatchesIndependentGraph(dispatch))
                 throw new InvalidOperationException("Recovery preflight at " + stage + ": " + decision.Reason);
             RequireFreshRecoverySave(tick,general);
-            engine.RequireBoundedSupportBudget(ductNetwork, kind, settings);
+            engine.RequireBoundedSupportBudget(ductNetwork, kind, settings, dispatch.GeneralCommands);
             PublishRecovery(origin, tick, kind, closeId);
         }
 

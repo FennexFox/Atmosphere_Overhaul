@@ -64,7 +64,9 @@ namespace AtmosphereOverhaul.RimWorld
                             throw new InvalidOperationException("Invalid restored recovery commands.");
                         ventHistory.CheckTimeline(record.State.Committed, record.State.Observed,
                             record.State.Inputs.Select(cut => cut.End));
-                        engine.RequireBoundedSupportBudget(next, record.Kind, settings);
+                        engine.RequireBoundedSupportBudget(next, record.Kind, settings, general
+                            ? (record.State.Environment.Count != 0 ? record.State.Environment.Peek().Commands :
+                                CaptureRecoveryDevices(MapKind.GeneralDuct)) : null);
                         try
                         {
                             installingRecovery = true;

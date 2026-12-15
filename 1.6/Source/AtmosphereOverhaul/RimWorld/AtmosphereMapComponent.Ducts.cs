@@ -392,14 +392,15 @@ namespace AtmosphereOverhaul.RimWorld
                         if (old.Skies[j].Id == net.Skies[k].Id) { net.SkyQ[k] = old.SkyQ[j]; break; }
         }
 
-                private int OpenSampleCell(int cell)
+                private int OpenSampleCell(int cell, LocalAtmosphereEngine geometry = null)
         {
-            if (engine.ObstacleMask[cell] > 0f) return cell;
-            int width = engine.Width, x = cell % width, z = cell / width;
-            if (x + 1 < width && engine.ObstacleMask[cell + 1] > 0f) return cell + 1;
-            if (x > 0 && engine.ObstacleMask[cell - 1] > 0f) return cell - 1;
-            if (z + 1 < engine.Height && engine.ObstacleMask[cell + width] > 0f) return cell + width;
-            if (z > 0 && engine.ObstacleMask[cell - width] > 0f) return cell - width;
+            geometry = geometry ?? engine;
+            if (geometry.ObstacleMask[cell] > 0f) return cell;
+            int width = geometry.Width, x = cell % width, z = cell / width;
+            if (x + 1 < width && geometry.ObstacleMask[cell + 1] > 0f) return cell + 1;
+            if (x > 0 && geometry.ObstacleMask[cell - 1] > 0f) return cell - 1;
+            if (z + 1 < geometry.Height && geometry.ObstacleMask[cell + width] > 0f) return cell + width;
+            if (z > 0 && geometry.ObstacleMask[cell - width] > 0f) return cell - width;
             return -1;
         }
 
