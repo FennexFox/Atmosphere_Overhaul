@@ -123,6 +123,38 @@ namespace AtmosphereOverhaul.RimWorld
                 "New recovery saves require this build.");
         }
 
+        // TR-0002b (owner decision): the Recovery trial build requests
+        // GeneralDuct Recovery by itself when a player home map finishes
+        // loading or generating. The request takes the same path as the debug
+        // action: boundary wait, entry envelope and warm-up apply, and a
+        // refusal leaves Legacy running with the usual one-time message.
+        // A save that carries a Recovery checkpoint restores it instead.
+        private string autoRecoveryIssued, autoRecoverySkipped;
+
+        internal static string AutoRecoverySkip(bool playerHome, bool restoring, bool owned, bool requested)
+            => restoring ? "saved Recovery checkpoint restores instead" :
+               owned ? "map already has a bounded owner" :
+               requested ? "a request is already waiting" :
+               !playerHome ? "not a player home map (use the debug action)" : null;
+
+        internal void AutoRequestRecovery(bool playerHome, string origin)
+        {
+            autoRecoveryIssued = null;
+            autoRecoverySkipped = AutoRecoverySkip(playerHome, recoveryLoadPending,
+                recovery != null || boundedMapGraph != null || regressionOwner != null || regressionRun != null,
+                requestedRecovery.HasValue);
+            if (autoRecoverySkipped != null) return;
+            RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
+            if (requestedRecovery.HasValue) autoRecoveryIssued = $"{origin} at {CurrentGameTick}";
+        }
+
+        internal string AutoRecoveryState()
+            => autoRecoveryIssued == null ? "n.a." + (autoRecoverySkipped != null ? " (" + autoRecoverySkipped + ")" : "") :
+               requestedRecovery.HasValue ? $"issued on {autoRecoveryIssued}, waiting" :
+               recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct ? $"issued on {autoRecoveryIssued}, activated" :
+               trialRequestRefusal != null ? $"issued on {autoRecoveryIssued}, refused: {trialRequestRefusal}" :
+               $"issued on {autoRecoveryIssued}";
+
         private void ConsumeMapRecoveryRequest()
         {
             var request = requestedRecovery.Value;

@@ -49,6 +49,27 @@ timeout the request is declined with the worst cell and value. MaxPa, the solver
 and the physics are unchanged. The seed flow screen (working limit) is not
 pre-checked; it still quarantines inside the solve.
 
+### TR-0002b owner decision — Recovery trial build requests Recovery on load — 2026-12-16
+
+Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was
+refused at the solver entry envelope. The goal is to remove Legacy after
+development, and testers know the caveats. The owner therefore approved making
+the Recovery trial build (`AO_B10_RECOVERY`) request GeneralDuct Recovery by
+itself. The Legacy build is unchanged. At `FinalizeInit` of a player home map
+(load or new map), the build issues the same request as the debug action. The
+existing 600-tick wait for a paid Normal boundary, the TR-0001e entry envelope
+and the TR-0001d warm-up all apply. Nothing is claimed before that boundary. A
+save that carries a Recovery checkpoint restores it instead. Maps with a
+bounded or regression owner, a waiting request, or that are not player homes
+are skipped; the debug action stays for manual requests. A refusal leaves Legacy
+running and shows the existing one-time message, without quarantine. Status
+reports `autoRequest=` as issued, waiting, activated or refused, or as n.a. with
+the reason. Solver, limits and physics are unchanged. Failures after activation
+still quarantine as before. Tests: MapAdmission covers a home request waiting
+and then activating at the first paid boundary, skips for a non-home map, a
+saved checkpoint and a regression map, and an expired request refused with
+Legacy left running.
+
 ### TR-0002a owner decision — exact count for the interior direct backend — 2026-12-16
 
 TR-0002 timing on Tiia put 140 of ~270 ms per cut in the interior correction.
