@@ -16,11 +16,16 @@ namespace AtmosphereOverhaul.Simulation
         // TR-0001e: read-only pre-activation check of the inherited pressure
         // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
         // |p| x PaPerUnit <= MaxPa). Same scale as PrepareDuctsCore. Returns
-        // null when within, else the worst cell. Changes nothing.
-        internal string RecoverySeedRefusal(LocalAtmosphereSettings settings)
+        // null when within, else the worst cell. Changes no simulation state.
+        // TR-0007a: with a duct network only the duct-coupled domain is
+        // screened (the same domain the GeneralDuct solve uses); refreshing
+        // the derived enclosure cache is the only side effect.
+        internal string RecoverySeedRefusal(LocalAtmosphereSettings settings, DuctNetwork net = null)
         {
             float[] p = Pressure?.Read;
             if (p == null || settings == null) return null;
+            bool[] domain = null;
+            if (net != null) { EnsureEnclosures(); domain = PressureGuardDomain(net); }
             float dt = Math.Max(1e-4f, settings.TimeStep);
             float acceleration = Math.Max(1e-4f, settings.PressureAccelerationScale);
             double paPerUnit = acceleration * AirDensity * CellMetres / dt;
@@ -29,6 +34,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 double pa = Math.Abs((double)p[i]) * paPerUnit;
                 if (double.IsNaN(pa) || double.IsInfinity(pa)) return "inherited pressure cell=" + i + " is not finite";
+                if (domain != null && !domain[i]) continue;
                 if (pa > max) { max = pa; worst = i; }
             }
             return max > GuardedPortBlock.MaxPa
@@ -485,6 +491,11 @@ namespace AtmosphereOverhaul.Simulation
                 var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,rhs,omega,groups,extraBlock,
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
+                // TR-0007a: GeneralDuct screens pressure only on the duct-coupled
+                // domain. Every other owner keeps the whole-map envelope.
+#if AO_B10_BOUNDED
+                if(general) input.PressureGuardCells=PressureGuardDomain(net);
+#endif
                 var response=CaptureDynamicResponse(net).Capture();
                 if(bounded && powered.Active)
                     PreparationNeed(net.Grilles.Length==4 && net.Fans.Length==1 &&

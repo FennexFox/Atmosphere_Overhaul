@@ -73,6 +73,63 @@ Autosave load on a fresh launch is still to be checked. A crash when switching
 saves from inside the game came from Map Mode Framework's map-clear hook
 (`MapModeComponent.Reset`), with no AO frame in the stack.
 
+### TR-0005 — original symptom compared on Tiia, Legacy and Recovery — 2026-12-16
+
+Same save (AO_Trial_Tiia), fresh launch, nothing touched, 1x for three minutes
+per arm, with read-only flow samples every 10 cuts or Legacy syncs (about 60
+ticks). Legacy (diagnostic MVID `3b93885f`, then `d948ae44` with a fixed
+freezer watch): grille Q between -338 and +501, 128 to 366 strong reversals
+(|Q| > 1) per grille per minute, map pressure of ±6,000 to 14,000 Pa in the
+duct area (66–78, 198–213) and temperatures down to -136 °C. Recovery (MVID
+`a446eb43`): |Q| ≤ 0.58, no strong reversal, other map pressure decaying,
+worker about 65 ms, queue peak 11. Recovery removes the original symptom.
+
+The remaining Recovery quarantine (2,003 Pa at (90,194)) was in a sealed
+48-cell freezer with no grille. The freezer swings the same way under both
+arms: 20-second peaks 795–1,326 Pa in Legacy and 593–1,252 Pa in Recovery,
+room mean -19 to -24 °C, cooler cell down to -42 °C. The whole room moves
+together. Its pressure follows the cooler's thermostat (about 1,000 ticks per
+cycle): +110 Pa per 60 ticks while it is off, -200 Pa per 60 ticks while it
+runs. That matches the ideal gas law for fixed mass (Δp ≈ p·ΔT/T, about 75–80 %
+of the estimate). This is an existing model property, not a Recovery defect.
+The quarantine came from the whole-map pressure envelope screening a room the
+duct solver does not couple to. See TR-0007a.
+
+### TR-0007a — pressure envelope only on the duct-coupled domain — 2026-12-16
+
+Owner decision: only cells connected to the duct block quarantine above the
+2,000 Pa envelope; other cells are only logged. For GeneralDuct the envelope
+(the seed check, every observed frame, the interior coordinate check and the
+TR-0001e entry pre-check) now screens the duct-coupled domain: every native
+enclosure that holds an unblocked grille port (the same duct enclosures the
+bounded support budget counts), plus the unenclosed air when a port sits there
+or a duct enclosure opens onto it. `LocalAtmosphereEngine.PressureGuardDomain`
+builds it from the current enclosure cache; without current geometry the
+whole map is screened as before. Cells outside the domain are still solved and
+still finite-checked. The transport (Q) screen, MaxPa, the solver, the physics
+and every other map owner are unchanged. Diagnostics: each Recovery flow sample
+reports the largest |p| outside the domain with its cell and room, and a
+warning is logged once per excursion above 2,000 Pa. The Tiia-specific freezer
+watch was removed. Tests: AffinePortLayout `PressureGuardDomain` (an isolated
+sealed cell above the envelope is admitted at entry and during a solve and is
+still solved, a domain cell above it still stops the solve, non-finite pressure
+stops it anywhere, a malformed domain is refused); MapAdmission checks that the
+GeneralDuct entry screen receives the duct network.
+
+Trial on Tiia (2026-12-16, MVIDs `81c72dc6` and `89a826d1`, about 5 and 3
+minutes, no quarantine). A temporary probe showed that the freezer is
+enclosure 21 (48 cells, no open boundary, no port) and its neighbour enclosure
+20 (24 cells) are both outside the domain, while the duct rooms and the outdoor
+air are inside. Because a duct room opens onto outdoor air, the domain covers
+about 101,800 of 105,625 cells; only sealed rooms without a port (about 3.6 %)
+are unscreened. The freezer peaked at about 1,290 Pa in these runs, so the
+case above 2,000 Pa is covered by the unit tests only. Ducts stayed quiet
+(|Q| ≤ 2.3, one strong reversal in the first minute) with the worker at about
+65 ms and the queue at 0–1 of 24. The first unguarded-peak diagnostic read the
+solver work buffer, which is not current between Recovery cuts; it now reads
+the stored pressure that seeds each cut (pn = stored × toSolver). Owner
+accepted TR-0007a as passed on this evidence.
+
 ### TR-0003 owner decision — Recovery trial build requests Recovery on load — 2026-12-16
 
 Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was

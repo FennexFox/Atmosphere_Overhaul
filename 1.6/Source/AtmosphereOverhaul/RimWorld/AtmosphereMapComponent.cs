@@ -3951,6 +3951,9 @@ namespace AtmosphereOverhaul.RimWorld
             GeneralQualityRecord();
 #endif
             RaiseStepApplied(previousSynchronizedTick);
+#if AO_PRESSURE_DIAG && !AO_B10_RECOVERY
+            NoteRecoveryFlow();
+#endif
 #if AO_B10_INTERIOR
             var micTrace = regressionRun?.LegacyTrace;
             if (regressionLastCycleSucceeded && micTrace?.InteriorMic == true)

@@ -36,6 +36,10 @@ namespace AtmosphereOverhaul.Simulation
             internal double[] F0, InitialFlow;
             internal double PaPerUnit, FPerQ;
             internal double PressureLimitPa = MaxPa, FlowLimitQ = MaxQ;
+            // TR-0007a: optional per-cell screen domain for the pressure
+            // envelope. Null screens every cell. Cells outside are still
+            // finite-checked and solved, only not compared with the limit.
+            internal bool[] PressureGuardCells;
             // R14: certify the combined represented operator instead of
             // requiring Y alone to have an exactly nonnegative rounded row sum.
             internal bool CertifyCombinedDominance;
@@ -289,8 +293,11 @@ namespace AtmosphereOverhaul.Simulation
                 &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
             ObservationLimits(a,initializeCoarse,detachedHighSeed,out double paLimit,out double qLimit);
             bool working=true;
+            Need(a.PressureGuardCells==null || a.PressureGuardCells.Length==a.Pressure.Length,"pressure guard domain shape");
 #if AO_B10_STRUCTURE
             peak=0;
+            // With a guard domain the fast path still passes only when every
+            // cell is within the limit; the peak then covers all cells.
             if(TryObserveMaximum(a.Pressure,a.PaPerUnit,paLimit,ref peak))
                 working=peak<=a.PressureLimitPa;
             else
@@ -299,6 +306,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 double pa=Math.Abs((double)a.Pressure[i])*a.PaPerUnit;
                 Need(Finite(pa),"nonfinite initial pressure");
+                if(!Guarded(a,i))continue;
                 if(pa>paLimit)throw new SeedEnvelopeException(SeedQuantity.PressurePa,i,pa,paLimit);
 #if AO_B10_STRUCTURE
                 peak=Math.Max(peak,pa);
@@ -342,6 +350,7 @@ namespace AtmosphereOverhaul.Simulation
             return true;
         }
 #endif
+        internal static bool Guarded(Input a,int cell) => a.PressureGuardCells==null || a.PressureGuardCells[cell];
         private static double[] Observe(Input a,float[] p,ref double maxPa,ref double maxQ,bool inspectSeed=false,bool detachedHighSeed=false)
         {
             ObservationLimits(a,inspectSeed,detachedHighSeed,out double paLimit,out double qLimit);
@@ -351,7 +360,9 @@ namespace AtmosphereOverhaul.Simulation
             for(int i=0;i<p.Length;i++)
             {
                 double pa=Math.Abs((double)p[i])*a.PaPerUnit;
-                if(!Finite(pa)||pa>paLimit)Need(false,"pressure envelope cell="+i+" Pa="+pa.ToString("R",CultureInfo.InvariantCulture));
+                if(!Finite(pa))Need(false,"pressure envelope cell="+i+" Pa="+pa.ToString("R",CultureInfo.InvariantCulture));
+                if(!Guarded(a,i))continue;
+                if(pa>paLimit)Need(false,"pressure envelope cell="+i+" Pa="+pa.ToString("R",CultureInfo.InvariantCulture));
                 maxPa=Math.Max(maxPa,pa);
             }
             var f=Affine(a,p); var native=new double[f.Length];

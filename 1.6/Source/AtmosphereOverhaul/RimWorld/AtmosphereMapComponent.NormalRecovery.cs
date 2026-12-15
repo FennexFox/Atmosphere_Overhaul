@@ -174,7 +174,7 @@ namespace AtmosphereOverhaul.RimWorld
                 // TR-0001e: activate only when the inherited state is inside the
                 // solver entry envelope; otherwise keep waiting. Read-only.
                 string seed = null;
-                if (boundary) lock (engineLock) seed = engine.RecoverySeedRefusal(settings);
+                if (boundary) lock (engineLock) seed = engine.RecoverySeedRefusal(settings, general ? ductNetwork : null);
                 if (seed != null)
                 {
                     recoverySeedWait = seed;
@@ -210,6 +210,8 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         engine.RecoveryWarmup.Arm();
                         engine.RecoveryTiming = new RecoveryCutTiming();
+                        NoteRecoveryOrigin("Recovery activated from Legacy (" +
+                            (autoRecoveryIssued != null ? "auto request on " + autoRecoveryIssued : "manual request") + ")");
                     }
                 }
             }
@@ -553,6 +555,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && engine.RecoveryTiming.Cuts > 0 && engine.RecoveryTiming.Cuts % 10 == 0)
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick} queue {r.Inputs.Count}/{NormalRecovery.Limit} lag {CurrentGameTick - r.Committed}: " + engine.RecoveryTiming.Describe());
+            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) NoteRecoveryFlow();
             r.Active = false;
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteTrialQueue(r.Inputs.Count);
             if (r.Rows == null || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) return;
@@ -571,6 +574,10 @@ namespace AtmosphereOverhaul.RimWorld
                 cut.Cells.Count(c => c.mist != 0), cut.Cells.Count(c => c.weight != 0),
                 cut.Cells.Count(c => c.heat != 0), cut.Cells.Count(c => c.water != 0), sample.FanAtCut);
         }
+
+        // TR-0005 diagnostics (RecoveryFlowLog.cs); no-ops where not implemented.
+        partial void NoteRecoveryFlow();
+        partial void NoteRecoveryOrigin(string origin);
     }
 }
 #endif

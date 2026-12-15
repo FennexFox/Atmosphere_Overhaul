@@ -231,7 +231,8 @@ partial class Cases
         // TR-0001e stub: the predicate is a read-only scan; tests drive its answer.
         internal string SeedRefusal;
         internal int SeedChecks;
-        internal string RecoverySeedRefusal(Settings settings) { SeedChecks++; return SeedRefusal; }
+        internal string RecoverySeedRefusal(Settings settings, DuctNetwork net = null) { SeedChecks++; SeedDomainNet = net; return SeedRefusal; }
+        internal DuctNetwork SeedDomainNet;
         private const int Width=250, Height=250, GridSize=Width*Height;
         internal int Size => GridSize;
         internal readonly float[] ObstacleMask=Enumerable.Repeat(1f,GridSize).ToArray();
@@ -1635,6 +1636,9 @@ partial class Cases
         if (!envelope.requestedRecovery.HasValue || envelope.recovery!=null || envelope.engine.SeedChecks!=1 ||
             envelope.trialRequestRefusal!=null || envelope.engine.RecoveryWarmup.Armed!=0 || envelope.drains!=0)
             throw new Exception("Envelope refusal did not keep the request waiting without mutation");
+        // TR-0007a: a GeneralDuct request screens only the duct-coupled domain.
+        if (!ReferenceEquals(envelope.engine.SeedDomainNet,envelope.ductNetwork))
+            throw new Exception("GeneralDuct entry screen did not receive the duct network for its domain");
         envelope.engine.SeedRefusal=null;
         envelope.ConsumeMapRecoveryRequest();
         if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.engine.RecoveryWarmup.Armed!=1)

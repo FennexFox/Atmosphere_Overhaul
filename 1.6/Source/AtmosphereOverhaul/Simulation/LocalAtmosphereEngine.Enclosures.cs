@@ -280,6 +280,73 @@ namespace AtmosphereOverhaul.Simulation
             }
             return false;
         }
+
+        // TR-0007a (owner decision): the solver pressure envelope screens only
+        // the duct-coupled domain. That is every enclosure holding an unblocked
+        // grille port (the support budget's duct enclosures), plus the
+        // unenclosed air when a port sits there or a duct enclosure opens onto
+        // it. A sealed room without a port is still solved and finite-checked,
+        // only not screened. Null means the whole map: no current geometry.
+        // The cache is one immutable record swapped whole, and the array is
+        // never mutated, so a concurrent reader or holder keeps a valid view.
+        private sealed class GuardDomainCache
+        {
+            internal int Stamp; internal int[] Ports; internal bool[] Domain;
+        }
+        private GuardDomainCache pressureGuardCache;
+
+        internal bool[] PressureGuardDomain(DuctNetwork net)
+        {
+            if (net?.Grilles == null || airMoverConnectivityDirty || enclosureOf == null || enclosureOf.Length != Size
+                || enclosureStamp < 0 || enclosureStamp != airMoverConnectivityStamp || ObstacleMask?.Length != Size)
+                return null;
+            var ports = new List<int>();
+            foreach (var grille in net.Grilles)
+            {
+                int c = grille.Port;
+                if (c >= 0 && c < Size && ObstacleMask[c] > 0f) ports.Add(c);
+            }
+            if (ports.Count == 0) return null;
+            int[] key = ports.ToArray();
+            var cached = pressureGuardCache;
+            if (cached != null && cached.Stamp == enclosureStamp && ((ReadOnlySpan<int>)cached.Ports).SequenceEqual(key))
+                return cached.Domain;
+            var duct = new bool[enclosureCount.Count];
+            bool outdoor = false;
+            foreach (int c in key)
+            {
+                int e = enclosureOf[c];
+                if (e == 0) outdoor = true; else duct[e] = true;
+            }
+            for (int e = 1; e < duct.Length; e++)
+                if (duct[e] && enclosureBoundaryCount[e] != 0) outdoor = true;
+            var domain = new bool[Size];
+            for (int i = 0; i < Size; i++)
+            {
+                int e = enclosureOf[i];
+                domain[i] = e == 0 ? outdoor : duct[e];
+            }
+            pressureGuardCache = new GuardDomainCache { Stamp = enclosureStamp, Ports = key, Domain = domain };
+            return domain;
+        }
+
+        // Read-only diagnostics: the largest stored |p| (signed Pa) outside the
+        // guard domain. The stored field seeds every cut's solver pressure
+        // (pn), so it is what the next cut's envelope screen sees; the solver
+        // buffer itself is not current outside a solve. -1 when no domain.
+        internal int UnguardedPressurePeak(DuctNetwork net, out double pa)
+        {
+            pa = 0; int worst = -1;
+            bool[] domain = PressureGuardDomain(net);
+            if (domain == null || domain.Length != Size) return -1;
+            for (int i = 0; i < Size; i++)
+            {
+                if (domain[i]) continue;
+                double v = StoredPressureAt(i);
+                if (Math.Abs(v) > Math.Abs(pa)) { pa = v; worst = i; }
+            }
+            return worst;
+        }
 #endif
 
         // Harness-only assertion using the actual solver partition, rather than

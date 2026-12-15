@@ -119,6 +119,7 @@ namespace AtmosphereOverhaul.RimWorld
             lastCompletedSimulationElapsedGameTicks = PartialInterval;
             coarseSimulationPending = recovery.Inputs.Count > 0;
             CheckRecoveryDomain();
+            if (general) NoteRecoveryOrigin($"Recovery restored from checkpoint (committed {recovery.Committed}, {recovery.Inputs.Count} pending cuts)");
         }
     }
 }

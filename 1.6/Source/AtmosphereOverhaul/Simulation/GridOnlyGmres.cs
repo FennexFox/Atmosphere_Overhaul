@@ -381,7 +381,7 @@ internal sealed partial class GridOnlyGmres
             Width = a.Width, Height = a.Height, Pressure = pressure, Mask = a.Mask, Alpha = a.Alpha,
             Beta = a.Beta, Pn = a.Pn, Rhs = a.Rhs, X = a.X, Z = a.Z, Ports = a.Ports,
             Y = a.Y, F0 = a.F0, InitialFlow = flow, PaPerUnit = a.PaPerUnit, FPerQ = a.FPerQ,
-            PressureLimitPa = a.PressureLimitPa, FlowLimitQ = a.FlowLimitQ
+            PressureLimitPa = a.PressureLimitPa, FlowLimitQ = a.FlowLimitQ, PressureGuardCells = a.PressureGuardCells
         };
 
     private static Checkpoint GuardCheckpoint(GuardedPortBlock.Input a, float[] pressure, double[] flow)
@@ -392,7 +392,12 @@ internal sealed partial class GridOnlyGmres
 #else
         GuardedPortBlock.RequireAffineSeed(GuardView(a, pressure, flow), false);
         double maxPa = 0d, maxQ = 0d;
-        foreach (float value in pressure) maxPa = Math.Max(maxPa, Math.Abs((double)value) * a.PaPerUnit);
+        for (int i = 0; i < pressure.Length; i++)
+        {
+            double pa = Math.Abs((double)pressure[i]) * a.PaPerUnit;
+            Need(Finite(pa), "working envelope");
+            if (GuardedPortBlock.Guarded(a, i)) maxPa = Math.Max(maxPa, pa);
+        }
 #endif
         foreach (double value in flow) maxQ = Math.Max(maxQ, Math.Abs(value) / a.FPerQ);
         Need(maxPa <= a.PressureLimitPa && maxQ <= a.FlowLimitQ, "working envelope");

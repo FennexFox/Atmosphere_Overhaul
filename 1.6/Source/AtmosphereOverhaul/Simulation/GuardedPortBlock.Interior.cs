@@ -183,7 +183,8 @@ namespace AtmosphereOverhaul.Simulation
                     double r = CoordinateResidual(c,p);
                     float before = p[c];
                     p[c] = (float)(before + r/diagonal[i]);
-                    Need(Math.Abs((double)p[c])*a.PaPerUnit <= a.PressureLimitPa, "coordinate pressure");
+                    double coordinatePa = Math.Abs((double)p[c])*a.PaPerUnit;
+                    Need(Finite(coordinatePa) && (!Guarded(a,c) || coordinatePa <= a.PressureLimitPa), "coordinate pressure");
                     if (portSlot[c] >= 0 && before != p[c])
                         Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 }
