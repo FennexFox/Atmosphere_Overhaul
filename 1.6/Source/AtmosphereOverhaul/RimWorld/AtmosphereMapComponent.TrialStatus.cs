@@ -107,6 +107,10 @@ namespace AtmosphereOverhaul.RimWorld
                 const string guidance = "AO trial stopped: saving is blocked. Reload the last known-good save with the matching AO build. " +
                     "Progress since that save may be lost. Do not resume, force-save or switch solvers.";
                 Messages.Message(guidance, MessageTypeDefOf.RejectInput, historical: false);
+                // A transient message can be missed while a save is still
+                // loading; a letter stays until it is read (diagnostic only).
+                Find.LetterStack?.ReceiveLetter("AO trial stopped",
+                    guidance + "\n\nReason: " + (ordinaryCycleFailure?.Message ?? "unknown"), LetterDefOf.NegativeEvent);
                 string warmup = engine?.RecoveryWarmup.TakeLog();
                 if (warmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + warmup.TrimEnd());
                 Log.Warning(RecoveryTrialStatus() + " " + guidance);

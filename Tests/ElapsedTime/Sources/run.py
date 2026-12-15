@@ -54,7 +54,7 @@ def main():
                 "internal void EnqueueTemperatureExternalDelta(", "internal void EnqueueMoistureExternalDelta(",
                 "private void DrainIncomingTemperatureDeltasUnsafe(", "private static void EnsureBufferLocked(",
                 "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
-                "private static bool AreSourceRatesFinite(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
+                "private static bool AreSourceRatesFinite(", "private static AtmosphereSourceRates CanonicalZeroRates(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
                 "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget(",
                 "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
                 "internal void EnqueueVelocityExternalDelta(", "internal void EnqueueOxygenExternalDelta(",

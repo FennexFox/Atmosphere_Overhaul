@@ -49,6 +49,30 @@ timeout the request is declined with the worst cell and value. MaxPa, the solver
 and the physics are unchanged. The seed flow screen (working limit) is not
 pre-checked; it still quarantines inside the solve.
 
+### TR-0004a — signed-zero source rates refused Recovery reloads — 2026-12-16
+
+Cold-loading any Tiia Recovery save (manual or autosave) quarantined in
+`InstallRecovery` with no visible message. Labelled refusals traced it to
+`RestorePartialWindow`, at the continuous-source rate check, for the vanilla
+cooler (thing 260145). The cut window stores raw rate bits, but the source
+registry is saved as XML values, which drop the sign of zero. An idle cooler
+slot held -0.0, so the window held `0x80000000` and the reloaded registry +0.0.
+This was a wiring defect, not a physics or policy change. The fix:
+`RegisterContinuousSource` and `UpdateContinuousSource` store -0 as +0
+(`CanonicalZeroRates`), and the restore check treats the two zeros as equal so
+saves written before the fix still load. Any other bit difference is still
+refused. Diagnostics added: every refusal in `RestorePendingInputs`,
+`RestorePartialWindow`, `ReadPartialCells` and the oxygen residual restore now
+names its check in the quarantine message, and a trial failure also posts an
+"AO trial stopped" letter. Test: Sources `CheckSignedZeroRates` covers a -0
+update stored as +0, a pre-fix save shape (window -0, XML +0) restoring, and a
+different rate bit refused; it fails without the fix. In game (MVID
+`ab7488d4`): manual save, a few minutes of play, save, client exit, fresh launch
+and load succeeded; 2,330 cuts without quarantine, worker average about 64 ms.
+Autosave load on a fresh launch is still to be checked. A crash when switching
+saves from inside the game came from Map Mode Framework's map-clear hook
+(`MapModeComponent.Reset`), with no AO frame in the stack.
+
 ### TR-0003 owner decision — Recovery trial build requests Recovery on load — 2026-12-16
 
 Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was

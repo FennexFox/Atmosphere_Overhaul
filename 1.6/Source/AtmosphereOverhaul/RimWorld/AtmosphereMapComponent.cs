@@ -2831,6 +2831,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (owner == null || owner.Destroyed || owner.Map != map
                 || string.IsNullOrEmpty(sourceKey) || !AreSourceRatesFinite(ratesPerTick)
                 || size <= 0 || (uint)cellIndex >= (uint)size) return 0;
+            ratesPerTick = CanonicalZeroRates(ratesPerTick);
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
             int id;
             lock (continuousSourcesLock)
@@ -2872,7 +2873,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!continuousSources.TryGetValue(sourceId, out src) || src.Owner != owner) return false;
                 int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
                 FlushContinuousIntervalToQueues(src, currentTick);
-                src.RatesPerTick = ratesPerTick;
+                src.RatesPerTick = CanonicalZeroRates(ratesPerTick);
                 src.LastAppliedTick = currentTick;
                 src.PatchLastAppliedTick = currentTick;
                 if (cellIndex.HasValue)
@@ -3159,6 +3160,20 @@ namespace AtmosphereOverhaul.RimWorld
                     source.LastApplicationDeltaTicks = 0;
                 }
             }
+        }
+
+        // TR-0004: the source registry is saved as XML values, which drop the
+        // sign of zero, while the Recovery partial window stores raw bits. Keep
+        // live rates free of negative zero so both records agree after a load.
+        // Adding +0 maps -0 to +0 and leaves every other value unchanged.
+        private static AtmosphereSourceRates CanonicalZeroRates(AtmosphereSourceRates r)
+        {
+            r.TemperaturePerTick += 0f; r.GroundTemperaturePerTick += 0f;
+            r.MoisturePerTick += 0f; r.MistPerTick += 0f;
+            r.WindPerTick.x += 0f; r.WindPerTick.y += 0f;
+            r.PressurePerTick += 0f; r.OxygenPercentPerTick += 0f;
+            r.TargetWind.x += 0f; r.TargetWind.y += 0f; r.TargetWindBlendPerTick += 0f;
+            return r;
         }
 
         private static bool AreSourceRatesFinite(AtmosphereSourceRates rates)

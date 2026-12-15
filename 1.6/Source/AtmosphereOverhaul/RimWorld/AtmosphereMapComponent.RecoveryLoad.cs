@@ -100,7 +100,8 @@ namespace AtmosphereOverhaul.RimWorld
             var fans=fanOrder.Select(i=>ductFanComps[i]).ToArray();
             partialAnchor = record.State.Observed;
             if (!RestorePendingInputs(record, tick, next, ledger, checkpointLoaded, checkpointHistory))
-                throw new InvalidOperationException("Pending recovery inputs or delivery refused.");
+                throw new InvalidOperationException("Pending recovery inputs or delivery refused: " +
+                    (pendingRestoreRefusal ?? "unknown") + ".");
 
             ductGrilleComps = grilles;
             for (int i = 0; i < grilles.Length; i++) ductGrilles[i] = grilles[i];

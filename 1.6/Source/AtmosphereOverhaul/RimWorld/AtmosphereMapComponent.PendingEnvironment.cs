@@ -117,24 +117,37 @@ namespace AtmosphereOverhaul.RimWorld
         // The graph and ledger are fresh detached owners. A rejected tail
         // discards them together. No input is changed until all receivers
         // have been joined and the complete tail has validated.
+        private string pendingRestoreRefusal;
+
         private bool RestorePendingInputs(PendingEnvironment record, int tick, DuctNetwork detached,
             DuctDeliveries ledger, string delivery, string history)
         {
+            // Diagnostic only (TR-0004): name the first refused check. The
+            // checks, their order and the result are unchanged.
+            bool Refuse(string reason) { pendingRestoreRefusal = reason; return false; }
+            pendingRestoreRefusal = null;
             bool general = record?.Kind == AffineCycleAdmission.MapKind.GeneralDuct;
-            if (record == null || partialRestored || record.State.Observed != partialAnchor ||
-                ledger == null || detached == null || !engine.CanReceiveProjection() ||
-                ledger.Capture() != delivery || detached.CaptureBoundedHistory(partialMapId, tick, true, general) != history)
-                return false;
+            if (record == null) return Refuse("no pending record");
+            if (partialRestored) return Refuse("partial window already restored");
+            if (record.State.Observed != partialAnchor) return Refuse($"observed {record.State.Observed} != anchor {partialAnchor}");
+            if (ledger == null) return Refuse("no delivery ledger");
+            if (detached == null) return Refuse("no detached graph");
+            if (!engine.CanReceiveProjection()) return Refuse("engine cannot receive the projection");
+            if (ledger.Capture() != delivery) return Refuse("delivery ledger differs from the saved checkpoint");
+            if (detached.CaptureBoundedHistory(partialMapId, tick, true, general) != history)
+                return Refuse("graph history differs from the saved checkpoint");
             string empty = new DuctDeliveries(partialMapId, engine.Width, engine.Height).Capture();
             if (general)
             {
-                if (!ledger.KeepGeneralDebt(partialMapId, detached, true, history, tick)) return false;
+                if (!ledger.KeepGeneralDebt(partialMapId, detached, true, history, tick)) return Refuse("general debt refused");
             }
             else if (delivery != empty && !ledger.ReturnToSurvivors(partialMapId, detached, true, history, tick))
-                return false;
-            if ((!general && ledger.Capture() != empty) ||
-                detached.PreviewBoundedCheckpoint(partialMapId, tick, true, ledger, general) != (delivery, history) ||
-                !RestorePartialWindow(record.Tail, tick, true, includeBoundary: true)) return false;
+                return Refuse("return to survivors refused");
+            if (!general && ledger.Capture() != empty) return Refuse("ledger not empty after return");
+            if (detached.PreviewBoundedCheckpoint(partialMapId, tick, true, ledger, general) != (delivery, history))
+                return Refuse("checkpoint preview differs from the saved checkpoint");
+            if (!RestorePartialWindow(record.Tail, tick, true, includeBoundary: true))
+                return Refuse("partial window restore refused" + (partialWindowRefusal != null ? ": " + partialWindowRefusal : ""));
             engine.InstallPendingProjection(record.Projection);
             return true;
         }

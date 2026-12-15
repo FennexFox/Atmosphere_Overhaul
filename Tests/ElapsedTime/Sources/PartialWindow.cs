@@ -79,6 +79,51 @@ partial class Cases
         if (!string.IsNullOrEmpty(archived)) CheckArchivedBranch(archived);
         CheckPartialRelease();
         CheckStoppedBranchWindow();
+        CheckSignedZeroRates();
+    }
+
+    // TR-0004: the registry reloads rates from XML, which drops the sign of
+    // zero, while the window stores raw bits. A cooler that stopped at -0 made
+    // every reload refuse its own save.
+    static void CheckSignedZeroRates()
+    {
+        var reference = WindowStart();
+        Find.TickManager.TicksGame = 7;
+        Check(reference.UpdateContinuousSource(reference.continuousSources[2].Owner, 2, null, WindowRates(-0f, -0f)) &&
+            Bits(reference.continuousSources[2].RatesPerTick.TemperaturePerTick) == 0 &&
+            Bits(reference.continuousSources[2].RatesPerTick.MoisturePerTick) == 0);
+        Find.TickManager.TicksGame = 8;
+        Find.TickManager.Paused = true;
+        byte[] payload = reference.CapturePartialWindow(8);
+        Check(payload != null);
+        var body = payload.Take(payload.Length - DigestBytes).ToArray();
+        int at = -1;
+        for (int i = 0; i + 12 <= body.Length; i++)
+            if (BitConverter.ToInt32(body, i) == 2 && BitConverter.ToInt32(body, i + 4) == 102 &&
+                BitConverter.ToInt32(body, i + 8) == 1) { Check(at < 0); at = i + 20; }
+        Check(at > 0 && BitConverter.ToInt32(body, at) == 0 && BitConverter.ToInt32(body, at + 4) == 0);
+        Cases Reloaded()
+        {
+            var c = WindowStart();
+            Find.TickManager.TicksGame = 8;
+            Find.TickManager.Paused = true;
+            c.continuousSources[2].RatesPerTick = WindowRates(0f, 0f);
+            return c;
+        }
+        byte[] Saved(int temperature, int moisture)
+        {
+            var copy = (byte[])body.Clone();
+            BitConverter.GetBytes(temperature).CopyTo(copy, at);
+            BitConverter.GetBytes(moisture).CopyTo(copy, at + 4);
+            return SealPayload(copy);
+        }
+        Check(Reloaded().RestorePartialWindow(payload, 8));
+        // A save written before the fix holds -0 in the window and +0 in XML.
+        Check(Reloaded().RestorePartialWindow(Saved(unchecked((int)0x80000000), unchecked((int)0x80000000)), 8));
+        var differs = Reloaded();
+        Check(!differs.RestorePartialWindow(Saved(1, 0), 8) && !differs.partialRestored &&
+            differs.partialWindowRefusal.StartsWith("continuous source identity or rate"));
+        Console.WriteLine("PASS signed zero source rates reload; other rate bits still refused");
     }
 
     static void CheckArchivedBranch(string path)

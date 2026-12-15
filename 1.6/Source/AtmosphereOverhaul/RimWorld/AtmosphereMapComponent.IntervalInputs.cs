@@ -391,39 +391,40 @@ namespace AtmosphereOverhaul.RimWorld
             if (bytes.Length>750113 || bytes.Length<80 || !engine.PausedOxygenShape() ||
                 engine.Oxygen.Read.Any(x=>x>100) ||
                 !SHA256.HashData(bytes.AsSpan(0,bytes.Length-DigestBytes)).AsSpan()
-                    .SequenceEqual(bytes.AsSpan(bytes.Length-DigestBytes))) return false;
+                    .SequenceEqual(bytes.AsSpan(bytes.Length-DigestBytes))) { partialWindowRefusal="oxygen residual: size, paused shape, range or digest"; return false; }
             for (int i=0;i<engine.Size;i++)
                 if (Bits(engine.PausedOxygenResidual(i))!=0 ||
-                    (OxygenBorder(i) && Bits(engine.PausedOxygenResidual(i,true))!=0)) return false;
+                    (OxygenBorder(i) && Bits(engine.PausedOxygenResidual(i,true))!=0)) { partialWindowRefusal=$"oxygen residual: live residual already present at {i}"; return false; }
 
             using (var stream=new MemoryStream(bytes,0,bytes.Length-DigestBytes,false))
             using (var reader=new BinaryReader(stream))
             {
-                if (reader.ReadInt32()!=ResidualMagic) return false;
+                if (reader.ReadInt32()!=ResidualMagic) { partialWindowRefusal="oxygen residual: magic"; return false; }
                 int length=reader.ReadInt32();
-                if (length<4 || length>stream.Length-stream.Position-DigestBytes-8) return false;
+                if (length<4 || length>stream.Length-stream.Position-DigestBytes-8) { partialWindowRefusal="oxygen residual: length"; return false; }
                 byte[] interval=reader.ReadBytes(length);
                 int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(interval);
                 if (!IsCompactPartialMagic(magic) ||
-                    !reader.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(engine.Oxygen.Read))) return false;
+                    !reader.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(engine.Oxygen.Read))) { partialWindowRefusal="oxygen residual: inner magic or live oxygen field digest differs from save"; return false; }
                 var live=new float[engine.Size];
                 var scratch=new float[engine.Size];
                 for (int plane=0;plane<2;plane++)
                 {
-                    if (stream.Length-stream.Position<4) return false;
+                    if (stream.Length-stream.Position<4) { partialWindowRefusal="oxygen residual: plane header"; return false; }
                     int count=reader.ReadInt32(), previous=-1;
-                    if ((uint)count>engine.Size || count*8L>stream.Length-stream.Position) return false;
+                    if ((uint)count>engine.Size || count*8L>stream.Length-stream.Position) { partialWindowRefusal="oxygen residual: plane count"; return false; }
                     for (int k=0;k<count;k++)
                     {
                         int i=reader.ReadInt32();
                         float value=reader.ReadSingle();
                         if (i<=previous || i>=engine.Size || (plane==1 && !OxygenBorder(i)) ||
-                            Bits(value)==0 || !IsFinite(value) || Math.Abs(value)>.5f) return false;
+                            Bits(value)==0 || !IsFinite(value) || Math.Abs(value)>.5f) { partialWindowRefusal=$"oxygen residual: plane {plane} cell {i} value {value}"; return false; }
                         (plane==0 ? live : scratch)[i]=value;
                         previous=i;
                     }
                 }
-                if (stream.Position!=stream.Length || !RestorePartialWindow(interval,tick,true,includeBoundary)) return false;
+                if (stream.Position!=stream.Length) { partialWindowRefusal="oxygen residual: trailing bytes"; return false; }
+                if (!RestorePartialWindow(interval,tick,true,includeBoundary)) return false;
                 engine.InstallPausedOxygen(live,scratch);
                 return true;
             }
@@ -530,7 +531,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (compact)
             {
                 for (int i = 0; i < PartialMaskByteCount; i++)
-                    if (reader.ReadByte() != PartialMaskBits(i * 8)) return false;
+                    if (reader.ReadByte() != PartialMaskBits(i * 8)) { partialCellRefusal = $"obstacle mask byte {i}"; return false; }
                 count = reader.ReadInt32();
                 if ((uint)count > (uint)engine.Size ||
                     PartialMaskByteCount + sizeof(int) + count * (long)(oxygen == null ? PartialCellBytes : OxygenCellBytes) >= engine.Size * (long)PartialCellBytes)
@@ -543,7 +544,7 @@ namespace AtmosphereOverhaul.RimWorld
                 int maskOrCell = reader.ReadInt32();
                 int cell = compact ? maskOrCell : i;
                 if (compact && ((uint)cell >= (uint)engine.Size || cell <= previous)) return false;
-                if (!compact && maskOrCell != Bits(engine.ObstacleMask[cell])) return false;
+                if (!compact && maskOrCell != Bits(engine.ObstacleMask[cell])) { partialCellRefusal = $"{cell} obstacle mask"; return false; }
                 int tBits = reader.ReadInt32(), mBits = reader.ReadInt32();
                 int oBits = oxygen == null ? 0 : reader.ReadInt32();
                 if (compact && (tBits | mBits | oBits) == 0) return false;
@@ -551,7 +552,7 @@ namespace AtmosphereOverhaul.RimWorld
                 float t = BitConverter.Int32BitsToSingle(tBits), m = BitConverter.Int32BitsToSingle(mBits);
                 if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) ||
                     ((t != 0f || m != 0f || o != 0f) && engine.ObstacleMask[cell] <= 0f))
-                    return false;
+                { partialCellRefusal = $"{cell} value on blocked cell or not finite"; return false; }
                 temperature[cell] = t;
                 moisture[cell] = m;
                 if (oxygen != null) oxygen[cell] = o;
@@ -560,26 +561,33 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
+        private string partialWindowRefusal, partialCellRefusal = "other cell record";
         bool RestorePartialWindow(byte[] payload, int tick, bool allowAmbient = false, bool includeBoundary = false)
         {
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true, ambientSources: allowAmbient) != null ||
-                    payload == null || payload.Length < DigestBytes ||
-                    incomingVelocityXDeltas?.Any(v => Bits(v) != 0) == true || incomingVelocityZDeltas?.Any(v => Bits(v) != 0) == true) return false;
+                // Diagnostic only (TR-0004): the first gate's reason; later
+                // payload mismatches are reported as such.
+                partialWindowRefusal = partialRestored ? "already restored" :
+                    PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true, ambientSources: allowAmbient) ??
+                    (payload == null || payload.Length < DigestBytes ? "missing payload" :
+                    incomingVelocityXDeltas?.Any(v => Bits(v) != 0) == true || incomingVelocityZDeltas?.Any(v => Bits(v) != 0) == true
+                        ? "pending velocity deltas" : null);
+                if (partialWindowRefusal != null) return false;
+                partialWindowRefusal = "payload or source state differs from the saved window";
                 if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
                     return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
                 if (payload.Length > PartialHeaderBytes + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||
                     incomingTemperatureDeltas?.Any(v => Bits(v) != 0) == true || incomingMoistureDeltas?.Any(v => Bits(v) != 0) == true)
-                    return false;
+                    { partialWindowRefusal = "payload too large or pending incoming deltas"; return false; }
 
                 byte[] snapshot = (byte[])payload.Clone();
                 int bodySize = snapshot.Length - DigestBytes;
                 if (!SHA256.HashData(snapshot.AsSpan(0, bodySize)).AsSpan().SequenceEqual(snapshot.AsSpan(bodySize)))
-                    return false;
+                    { partialWindowRefusal = "payload digest"; return false; }
                 var temperature = new float[engine.Size];
                 var moisture = new float[engine.Size];
                 float[] oxygen = null;
@@ -601,22 +609,22 @@ namespace AtmosphereOverhaul.RimWorld
                             reader.ReadInt32() != partialMapId ||
                             reader.ReadInt32() != engine.Width || reader.ReadInt32() != engine.Height ||
                             reader.ReadInt32() != tick || reader.ReadInt32() != partialAnchor ||
-                            reader.ReadInt32() != continuousSources.Count) return false;
+                            reader.ReadInt32() != continuousSources.Count) { partialWindowRefusal = "header (magic/map/size/tick/anchor/source count)"; return false; }
                         if (!ReadPartialCells(reader, magic != PartialMagic, temperature, moisture, oxygen) ||
-                            (magic == OxygenPartialMagic && !oxygen.Any(v => Bits(v) != 0))) return false;
+                            (magic == OxygenPartialMagic && !oxygen.Any(v => Bits(v) != 0))) { partialWindowRefusal = "cell records at " + partialCellRefusal; return false; }
                         if (magic == ReleasePartialMagic || hasOperations)
                         {
                             releases = ReadReleases(reader, hasOperations);
                             long remaining = engine.Size * (long)PartialCellBytes - (stream.Position - PartialHeaderBytes);
-                            if (releases == null || remaining <= 0) return false;
+                            if (releases == null || remaining <= 0) { partialWindowRefusal = "releases"; return false; }
                             if (hasOperations && (!ReadOxygenOperations(reader, remaining - 1, out operations) ||
                                 (operations == null && !hasVelocity)))
-                                return false;
+                                { partialWindowRefusal = "oxygen operations"; return false; }
                             if (hasVelocity)
                             {
                                 int count = reader.ReadInt32(), previous = -1;
                                 if (count <= 0 || count > engine.Size ||
-                                    (long)count * VelocityCellBytes > stream.Length - stream.Position) return false;
+                                    (long)count * VelocityCellBytes > stream.Length - stream.Position) { partialWindowRefusal = "velocity count " + count; return false; }
                                 velocity = new List<(int, float, float)>(count);
                                 for (int k = 0; k < count; k++)
                                 {
@@ -624,32 +632,36 @@ namespace AtmosphereOverhaul.RimWorld
                                     float vx = BitConverter.Int32BitsToSingle(reader.ReadInt32());
                                     float vz = BitConverter.Int32BitsToSingle(reader.ReadInt32());
                                     if (cell <= previous || cell >= engine.Size || !ValidPoint(cell, vx) || !IsFinite(vz) ||
-                                        (Bits(vx) | Bits(vz)) == 0) return false;
+                                        (Bits(vx) | Bits(vz)) == 0) { partialWindowRefusal = $"velocity cell {cell} ({vx},{vz}) mask {engine.ObstacleMask[cell]}"; return false; }
                                     velocity.Add((cell, vx, vz));
                                     previous = cell;
                                 }
                             }
                         }
+                        // TR-0004: saves written before CanonicalZeroRates can hold
+                        // -0 here while the XML registry reloads +0. Treat the
+                        // two zeros as equal; every other bit pattern must match.
+                        int Rate(int bits) => bits == unchecked((int)0x80000000) ? 0 : bits;
                         foreach (var source in continuousSources.Values)
                         {
                             if (reader.ReadInt32() != source.Id || reader.ReadInt32() != source.Owner.thingIDNumber ||
                                 reader.ReadInt32() != source.CellIndex || reader.ReadInt32() != source.OwnerOffsetX ||
                                 reader.ReadInt32() != source.OwnerOffsetZ ||
-                                reader.ReadInt32() != Bits(source.RatesPerTick.TemperaturePerTick) ||
-                                reader.ReadInt32() != Bits(source.RatesPerTick.MoisturePerTick)) return false;
+                                Rate(reader.ReadInt32()) != Rate(Bits(source.RatesPerTick.TemperaturePerTick)) ||
+                                Rate(reader.ReadInt32()) != Rate(Bits(source.RatesPerTick.MoisturePerTick))) { partialWindowRefusal = $"continuous source identity or rate: id {source.Id} owner {source.Owner?.thingIDNumber} cell {source.CellIndex} rates {source.RatesPerTick.TemperaturePerTick}/{source.RatesPerTick.MoisturePerTick}"; return false; }
                             int last = reader.ReadInt32(), patch = reader.ReadInt32(), delta = reader.ReadInt32();
                             if (last < partialAnchor || last > tick || patch != last || delta < 0 || delta > PartialInterval ||
                                 (last > partialAnchor && delta > last - partialAnchor) ||
                                 (source.LastAppliedTick != partialAnchor && source.LastAppliedTick != last) ||
-                                !ReadSourceKey(reader, source.SourceKey)) return false;
+                                !ReadSourceKey(reader, source.SourceKey)) { partialWindowRefusal = $"continuous source cursor or key: id {source.Id} last {last} patch {patch} delta {delta} applied {source.LastAppliedTick} anchor {partialAnchor} tick {tick}"; return false; }
                             cursors.Add((source, last, delta));
                         }
-                        if (stream.Position != bodySize) return false;
+                        if (stream.Position != bodySize) { partialWindowRefusal = "trailing bytes"; return false; }
                     }
                 }
                 catch (Exception error) when (error is IOException || error is FormatException || error is DecoderFallbackException)
                 {
-                    return false;
+                    { partialWindowRefusal = "read error: " + error.GetType().Name; return false; }
                 }
 
                 if (releases!=null)
@@ -680,6 +692,7 @@ namespace AtmosphereOverhaul.RimWorld
                     cursor.Source.LastApplicationDeltaTicks = cursor.Delta;
                 }
                 partialRestored = true;
+                partialWindowRefusal = null;
                 return true;
             }
         }
