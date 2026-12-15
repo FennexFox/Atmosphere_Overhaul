@@ -4,6 +4,40 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### Upstream contribution scope — stages 1–3 — 2026-12-16
+
+The owner asked whether reproducing every AO buildable under Recovery could be
+the goal of the upstream contribution. Review at `956a7a4` (source reading, no
+build or run): not as one change. The owner chose to include stages 1–3 and
+leave stage 4 for later. Each stage is its own PR or at least its own commit
+group, stacked 1 → 2 → 3 so upstream can take an earlier stage alone.
+Trial numbers are in the [trial work index](trial-readiness.md#trial-work-index).
+
+| Stage | Scope | Trial items |
+| --- | --- | --- |
+| 1 | Current GeneralDuct scope plus a clean refusal for unsupported devices. **Owner decision: block placement (option A).** On a Recovery map, placing, designating or installing an unsupported AO device is refused with a reason instead of quarantining. Non-player sources (explosions, events, other mods) are not covered by A and still need a decision | TR-0008 |
+| 2 | Devices whose inputs the Recovery gates already accept but that have no witness: standalone fans, wall fan, humidifier, dehumidifier, compressor/PSA, gas release | TR-0009 – TR-0012 |
+| 3 | Wall grilles first (original Tiia save as witness), then hidden ducts | TR-0013, TR-0014 |
+| 4 (later) | Roof cowl (sky boundary), ventilation shaft, turbojet, heated floor mat (ground channel), pressure or direct-wind sources | Phase D / 4 |
+
+Already supported: floor ducts, floor grilles (≤ 16, not on the map edge),
+non-hidden duct fans, vanilla vents, coolers and heaters, DBH radiators and
+fuelled generators (TR-0001c). Radar, rain collector, water fetch spot and
+irrigator have no atmosphere input. Remove a device from the TR-0008 block list
+when its stage passes.
+
+Stop rule for every item: stop and report if a Tiia cut exceeds the 100 ms
+worker budget or the queue does not drain (current ~64–75 ms, peak 13/24).
+Items that change the save format bump the checkpoint version and keep
+negative and positive load tests for older Recovery and Legacy saves.
+
+Not decided: reusing the stock save path (349 decision 3). The review
+suggests keeping pre-rotation verification, the deferred manual success
+notice and a light autosave retry if adopted. A cleanup estimate (file names,
+flags and regression markers, not a trial deletion) puts a stage-1 PR at
+roughly 17–24k lines: runtime 14–18k plus 3–6k tests, against ~54.6k lines in
+the upstream main assembly.
+
 ### Trial readiness implementation — 2026-12-15
 
 The owner requested implementation and planning after the limited-play review.

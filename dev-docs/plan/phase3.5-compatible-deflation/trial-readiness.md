@@ -23,8 +23,16 @@ decision or change inside that goal. Decisions are recorded in
 | TR-0006 | Rooms not connected to ducts behave as under Legacy | Planned | — |
 | TR-0007 | Saves that load above the 2,000 Pa entry envelope | Planned; needs an owner decision on the start method | — |
 | TR-0007a | Pressure envelope only on the duct-coupled domain (owner decision); other cells logged | Done. In game: the sealed freezer and its neighbour are outside the domain, duct rooms and outdoor air inside (domain ~96 % of cells; only sealed rooms without a port are unscreened); no quarantine in about 8 minutes. Above 2,000 Pa outside the domain: unit tests only | this commit |
+| TR-0008 | Upstream stage 1: Recovery maps refuse placing unsupported AO devices, with a reason (owner decision A, 2026-12-16) | Planned | — |
+| TR-0009 | Upstream stage 2: standalone fans (industrial blower, household and wind-up fans; target-wind sources) | Planned; admission expected to pass, unverified | — |
+| TR-0010 | Upstream stage 2: wall fan (air vent opened while the fan runs, plus its fan source); check the G-0021b wall-fan configuration error | Planned | — |
+| TR-0011 | Upstream stage 2: humidifier (mist release) and dehumidifier (heat and moisture) | Planned; admission expected to pass, unverified | — |
+| TR-0012 | Upstream stage 2: air compressor, PSA unit, gas release spot and tank release (signed point volumes) | Planned; mass accounting questions go to D | — |
+| TR-0013 | Upstream stage 3: wall grilles (port cell differs from duct cell); verify on the original Tiia save with seven wall grilles | Planned; save format change | — |
+| TR-0014 | Upstream stage 3: hidden ducts and hidden grilles/fans (hidden layers in graph, migration, history and saves) | Planned; save format change | — |
 
 TR-0005 onward are provisional numbers and may be reordered or merged.
+TR-0008 to TR-0014 follow the [upstream scope decision](03-decisions-and-backlog.md#upstream-contribution-scope--stages-13--2026-12-16).
 
 ## Evidence and decision
 
