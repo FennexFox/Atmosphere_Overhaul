@@ -6,6 +6,25 @@ Baseline `26de0052ef0eb0ba5b0023fe138b023d263827c0`, branch
 preparation following the review. G-0023 stays closed. D01–D03 remain next;
 this is a small side check, not a phase or a new acceptance gate for D.
 
+## Trial work index
+
+The goal is ordinary play on real saves. That is too broad for one item, so
+each trial goal gets its own TR number. A letter marks a separate owner-approved
+decision or change inside that goal. Decisions are recorded in
+[03](03-decisions-and-backlog.md#owner-decisions).
+
+| TR | Goal | Status (2026-12-16) | Commits |
+| --- | --- | --- | --- |
+| TR-0001 | Tiia enters the trial: a–e cover the diagnostics, coarse cap 96, source channels, warm-up with the fan-rated screen, and the entry envelope wait | Done | `67b28b7` |
+| TR-0002 | Tiia within the Normal per-cut budget. a: exact-count interior direct admission. Worker ~75 ms, queue drained | Done; multicore SOR kept as low-priority backlog | `7d21cfe` |
+| TR-0003 | Recovery trial build requests Recovery at home map init | Built (MVID `aec60a16`); Tiia run pending | `db534c2` (message says TR-0002b), `6e6f830` renumber |
+| TR-0004 | Save, autosave, quit and cold-reload lifecycle on Tiia | Next; uses the TR-0003 run | — |
+| TR-0005 | Original symptom: reversals, cooling and wind near the ducts | Planned | — |
+| TR-0006 | Rooms not connected to ducts behave as under Legacy | Planned | — |
+| TR-0007 | Saves that load above the 2,000 Pa entry envelope | Planned; needs an owner decision on the start method | — |
+
+TR-0005 onward are provisional numbers and may be reordered or merged.
+
 ## Evidence and decision
 
 The baseline includes the [PR #6 review follow-up](general-duct-integration/pr6-review.md)
