@@ -4,6 +4,95 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### Trial readiness implementation — 2026-12-15
+
+The owner requested implementation and planning after the limited-play review.
+Prepare the [restricted Normal trial](trial-readiness.md) on the reviewed
+GeneralDuct source after the PR #6 merge into `phase35-trial`:
+minimal diagnostics, quarantine guidance and focused stock save/exit/reload
+verification. This does not reopen GeneralDuct technical exit or create a new
+phase. Legacy remains default; no solver, queue, save schema, timing policy,
+physical criterion, supported domain or production activation change.
+Review the verification receipt before extended opt-in gameplay. Record the
+trial user's acceptance of disposable-save rollback risk before that trial;
+0266 remains a pre-activation obligation. D01–D03 remain the critical path.
+
+### TR-0001b owner decision — coarse group cap 96 — 2026-12-15
+
+On the real trial save (Tiia, 325×325, 33 rooms) Recovery was refused by
+`Affine resource cap: CoarseGroups 54 > 16`; the cap check stops at the first
+excess. The read-only trial diagnostic measured 81 groups / 1973 cells: grille
+enclosures 7/63, grille-less sealed enclosures 74/1910, one sealed enclosure
+of 861 cells holding 52 groups. The owner chose to raise
+`GuardedPortBlock.MaxCoarseGroups` from 16 to 96. `MaxCoarseCells` stays 4096;
+the enclosure/aggregate selection rule, solver, schedule, tolerances and
+physics are unchanged. Cost bound (177 formula, sparse projection, 20,496 rows):
+setup projection row visits rise from 3.69–4.06 M (cap 16) to 13.5–15.5 M
+(cap 96); at Tiia scale (81 groups, ≤9,881 rows) 5.6–6.5 M, comparable to
+the ~5.1–5.3 M full-grid Krylov row visits on its 105,625-cell grid. Coarse
+LU (k ≤ 96) is negligible. These are schedule bounds, not timings; the trial
+session measures actual cut cost and queue. Existing convergence evidence
+covers at most 16 groups. The regression-only B06 R10 overflow probe can no
+longer reach the cap from its 13-group fixture and now refuses that protocol.
+
+### TR-0001e owner decision — wait for the solver entry envelope — 2026-12-15
+
+A later Tiia activation quarantined before its first solve. The inherited
+Legacy pressure at cell 66041 was 2387.5 Pa, above the `GuardedPortBlock.MaxPa`
+2000 Pa seed envelope. The owner approved a read-only pre-activation check. At
+each paid Normal boundary inside the existing 600-tick request wait,
+`RecoverySeedRefusal` applies the solver's scale and limit to the inherited
+pressure: |p| x PaPerUnit <= MaxPa, with the same PaPerUnit as
+`PrepareDuctsCore`. If the check fails, the request stays pending and nothing
+is claimed or mutated. The first boundary inside the envelope activates. On
+timeout the request is declined with the worst cell and value. MaxPa, the solver
+and the physics are unchanged. The seed flow screen (working limit) is not
+pre-checked; it still quarantines inside the solve.
+
+### TR-0001d owner decision — warm-up and fan-rated Record screen — 2026-12-15
+
+Tiia then quarantined at its first Recovery cut: terminal flow exceeded the
+4 Q GeneralDuct Record screen. The diagnostic showed the fan stopped, Legacy
+grille flows up to 30.4 Q (initialMaxQ 34.2 Q, 1653 Pa) and the first Recovery
+terminal flows at most 7.6 Q, so the inherited Legacy oscillation, not the
+Recovery result, was out of range. The owner approved both of these, for
+GeneralDuct only (`RecoveryWarmup`):
+
+- Warm-up. A fresh activation arms it; a cold load never does. For at most
+  10 cuts the Record screen is the working-set limit (40 Q) while max|Q|
+  strictly falls below the previous recorded flow. The first cut within the
+  normal screen ends it for the session. An increase, a value above 40 Q, or
+  no settling within 10 cuts quarantines as before. Each cut is logged.
+  Session-local, never saved.
+- Fan-rated screen. Normal screen = max(4 Q, min(40 Q, MaxQ, 1.5 x
+  `DuctNetwork.FanMaxFlow` 1.5 Q x fans)). The 1.5 factor allows the fans'
+  free delivery plus pressure relaxation. One fan (Tiia, B10-0060, G-0017d,
+  G-0019, G-0021b) stays at 4 Q. The screen is wider only for two or more fans
+  (4.5 Q, ..., capped at 40 Q), and no Native evidence covers that yet.
+
+No solver, physics, tolerance or scheduler change. The one-fan witnesses keep
+their screen. Their first cuts were already within 4 Q, so warm-up ends at cut
+1 with only an added log line. Re-running G-0019 and G-0021b once on this build
+would confirm that. A multi-fan GeneralDuct map needs its own Native witness
+before the wider screen counts as verified.
+
+### TR-0001c owner decision — source oxygen and target wind in Recovery — 2026-12-15
+
+Tiia was next refused at the first cut because all 12 continuous sources used
+channels the cut did not carry: a chemfuel generator burns oxygen, and the
+cooler and Dubs Bad Hygiene radiators carry a target-wind blend that becomes
+an outlet command while they run. The owner chose to carry both channels.
+Each Recovery cut now also records source oxygen (registry order, applied
+after queued oxygen as `ApplyContinuousSourcesUnsafe` does after the drain),
+queued velocity impulses (cell order, mask-scaled before the solve as in the
+drain; rate edits flush the elapsed target-wind command there) and the bounded
+target-wind command list (`SourceWindCommands`, applied after the solve by the
+same `BoundedWindInputs`). Mist, pressure, ground and direct wind rates and
+explosion, mist and pressure impulses stay refused. The pending-cut section
+(`0x33514f41`) and open tail (`0x37534F41`) use new magics only when this
+data is present; older layouts read unchanged and older builds reject the new
+ones. Solver, schedule, limits, tolerances and physics are unchanged.
+
 ### G-0001 general duct integration — 2026-12-15
 
 The owner authorized starting general duct integration after the verified

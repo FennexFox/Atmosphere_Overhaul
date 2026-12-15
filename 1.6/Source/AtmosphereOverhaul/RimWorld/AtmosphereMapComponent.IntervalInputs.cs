@@ -27,6 +27,9 @@ namespace AtmosphereOverhaul.RimWorld
         const int PartialInterval = 6, PartialMagic = 0x31534F41, CompactPartialMagic = 0x32534F41;
         const int OxygenPartialMagic = 0x33534F41, ReleasePartialMagic = 0x34534F41, OxygenCellBytes = 4 * sizeof(int);
         const int OxygenOperationsPartialMagic = 0x36534F41, OxygenOperationBytes = sizeof(int) + 2 * sizeof(float);
+        // TR-0001c: the operations layout followed by queued velocity impulses.
+        // Written only when an impulse is open, so other tails keep their older magic.
+        const int VelocityPartialMagic = 0x37534F41, VelocityCellBytes = 3 * sizeof(int);
         const int PartialHeaderBytes = 7 * sizeof(int);
         const int DigestBytes = 32, MaxKeyBytes = 128, PartialCellBytes = 3 * sizeof(int);
         static readonly Encoding PartialEncoding = new UTF8Encoding(false, true);
@@ -42,21 +45,25 @@ namespace AtmosphereOverhaul.RimWorld
             catch (EncoderFallbackException) { return false; }
         }
 
-        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false, bool restoring = false)
+        string PartialRefusal(int tick, bool allowAmbient = false, bool includeBoundary = false, bool restoring = false,
+            bool ambientSources = false)
         {
             if ((!Find.TickManager.Paused && !(restoring && installingRecovery)) || tick != CurrentGameTick || partialAnchor < 0 ||
                 tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
             if (!PartialOwnerReady()) return "owner";
-            return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring);
+            return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring, allowSources: allowAmbient || ambientSources);
         }
 
         // Both producer locks and a stable mask are required. No worker
         // fields, pending deltas, or save authorization are acquired here.
         bool AdditiveInputsReady(int anchor, int tick) => AdditiveRefusal(anchor,tick) == null;
 
+        // Ambient (Recovery) codecs also carry queued velocity impulses and
+        // source oxygen and target wind (owner decision TR-0001c).
         string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool allowMissingBuffers = false,
-            bool replacingLegacyOxygen = false)
+            bool replacingLegacyOxygen = false, bool allowSources = false)
         {
+            allowSources |= allowAmbient;
             // Restore and first reservation can supply absent channels after
             // validation. An existing buffer must always have the right size.
             if ((incomingTemperatureDeltas == null ? !allowMissingBuffers : incomingTemperatureDeltas.Length != engine.Size) ||
@@ -87,8 +94,13 @@ namespace AtmosphereOverhaul.RimWorld
                     if (!ValidPoint(point.Key,point.Value)) return "invalid point volume " + point.Key;
             }
             CheckChannel("ground",incomingGroundTemperatureDeltas);
-            CheckChannel("windX",incomingVelocityXDeltas);
-            CheckChannel("windZ",incomingVelocityZDeltas);
+            if (!allowSources)
+            {
+                CheckChannel("windX",incomingVelocityXDeltas);
+                CheckChannel("windZ",incomingVelocityZDeltas);
+            }
+            else if ((incomingVelocityXDeltas != null && incomingVelocityXDeltas.Length != engine.Size) ||
+                (incomingVelocityZDeltas != null && incomingVelocityZDeltas.Length != engine.Size)) return "velocity shape";
             CheckChannel("pressure",incomingPressureDeltas);
             if (!allowAmbient) CheckChannel("oxygen",incomingOxygenDeltas);
             else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
@@ -105,12 +117,26 @@ namespace AtmosphereOverhaul.RimWorld
                     return "invalid release " + i;
                 float t = incomingTemperatureDeltas?[i] ?? 0f, m = incomingMoistureDeltas?[i] ?? 0f;
                 float o = replacingLegacyOxygen ? 0f : incomingOxygenDeltas?[i] ?? 0f;
-                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(engine.ObstacleMask[i]) ||
-                    ((t != 0 || m != 0 || o != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
+                float vx = allowSources ? incomingVelocityXDeltas?[i] ?? 0f : 0f;
+                float vz = allowSources ? incomingVelocityZDeltas?[i] ?? 0f : 0f;
+                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(vx) || !IsFinite(vz) ||
+                    !IsFinite(engine.ObstacleMask[i]) ||
+                    ((t != 0 || m != 0 || o != 0 || vx != 0 || vz != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
             }
 
             var owners = new Dictionary<int, Thing>();
             var keys = new HashSet<(int, string)>();
+            // The first refusal decides; later sources are inspected only to
+            // name every offender in the diagnostic. Admission is unchanged.
+            string refusal = null;
+            Dictionary<string, int> offenders = null;
+            void Refuse(string reason, Thing who)
+            {
+                if (refusal == null) refusal = reason;
+                if (offenders == null) offenders = new Dictionary<string, int>();
+                string kind = who == null ? "missing owner" : OwnerKind(who);
+                offenders[kind] = offenders.TryGetValue(kind, out int n) ? n + 1 : 1;
+            }
             foreach (var entry in continuousSources)
             {
                 var source = entry.Value;
@@ -123,20 +149,65 @@ namespace AtmosphereOverhaul.RimWorld
                     (long)owner.Position.x + source.OwnerOffsetX != cell % engine.Width ||
                     (long)owner.Position.z + source.OwnerOffsetZ != cell / engine.Width ||
                     (source.LastAppliedTick > anchor &&
-                        source.LastApplicationDeltaTicks > source.LastAppliedTick - anchor)) return "source owner or cursor " + entry.Key;
+                        source.LastApplicationDeltaTicks > source.LastAppliedTick - anchor))
+                {
+                    Refuse($"source owner or cursor {entry.Key} ({(owner == null ? "no owner" : owner.ToString())}, cell {cell}, " +
+                        $"applied {source.LastAppliedTick}, anchor {anchor}, tick {tick})", owner);
+                    continue;
+                }
                 var rates = source.RatesPerTick;
-                if (entry.Key <= 0 || source.Id != entry.Key || owner.thingIDNumber <= 0 ||
+                bool identity = entry.Key <= 0 || source.Id != entry.Key || owner.thingIDNumber <= 0 ||
                     !ValidSourceKey(source.SourceKey) ||
                     !keys.Add((owner.thingIDNumber, source.SourceKey)) ||
                     (owners.TryGetValue(owner.thingIDNumber, out var prior) && prior != owner) ||
                     source.PatchLastAppliedTick != source.LastAppliedTick || source.LastApplicationDeltaTicks < 0 ||
-                    source.LastApplicationDeltaTicks > PartialInterval || rates.GroundTemperaturePerTick != 0f ||
-                    rates.MistPerTick != 0f || rates.WindPerTick.x != 0f || rates.WindPerTick.y != 0f ||
-                    rates.PressurePerTick != 0f || rates.OxygenPercentPerTick != 0f || rates.MaintainTargetWind ||
-                    rates.TargetWind.x != 0f || rates.TargetWind.y != 0f || rates.TargetWindBlendPerTick != 0f) return "source identity or channels " + entry.Key;
+                    source.LastApplicationDeltaTicks > PartialInterval;
+                string channels = UnsupportedSourceChannels(rates, allowSources);
+                if (identity || channels != null)
+                {
+                    Refuse($"source identity or channels {entry.Key} ({owner}, key {source.SourceKey}, cell {cell}: " +
+                        (identity ? "identity/cursor" : "") + (identity && channels != null ? "; " : "") + channels + ")", owner);
+                    continue;
+                }
                 owners[owner.thingIDNumber] = owner;
             }
-            return null;
+            if (refusal == null) return null;
+            int total = 0;
+            foreach (var n in offenders.Values) total += n;
+            var byKind = new List<string>();
+            foreach (var pair in offenders) byKind.Add(pair.Key + "=" + pair.Value);
+            byKind.Sort(StringComparer.Ordinal);
+            return refusal + $"; {total} unsupported source(s): " + string.Join(", ", byKind);
+        }
+
+        // Diagnostic only. Owner kind without the instance id.
+        static string OwnerKind(Thing owner)
+        {
+            string id = owner.ToString() ?? "";
+            int end = id.Length;
+            while (end > 0 && char.IsDigit(id[end - 1])) end--;
+            return end == 0 ? id : id.Substring(0, end);
+        }
+
+        // Channels the interval cut cannot carry; null when only heat and moisture,
+        // plus oxygen and target wind for the Recovery cut.
+        static string UnsupportedSourceChannels(AtmosphereSourceRates rates, bool recoveryChannels = false)
+        {
+            var list = new List<string>();
+            if (rates.GroundTemperaturePerTick != 0f) list.Add("ground=" + rates.GroundTemperaturePerTick.ToString("R"));
+            if (rates.MistPerTick != 0f) list.Add("mist=" + rates.MistPerTick.ToString("R"));
+            if (rates.WindPerTick.x != 0f || rates.WindPerTick.y != 0f)
+                list.Add($"wind=({rates.WindPerTick.x:R},{rates.WindPerTick.y:R})");
+            if (rates.PressurePerTick != 0f) list.Add("pressure=" + rates.PressurePerTick.ToString("R"));
+            if (rates.OxygenPercentPerTick != 0f && !recoveryChannels) list.Add("oxygen=" + rates.OxygenPercentPerTick.ToString("R"));
+            if (recoveryChannels) return list.Count == 0 ? null : string.Join(" ", list);
+            if (rates.MaintainTargetWind) list.Add("maintainTargetWind");
+            if (rates.TargetWind.x != 0f || rates.TargetWind.y != 0f)
+                list.Add($"targetWind=({rates.TargetWind.x:R},{rates.TargetWind.y:R})");
+            if (rates.TargetWindBlendPerTick != 0f)
+                list.Add("targetWindBlend=" + rates.TargetWindBlendPerTick.ToString("R") +
+                    (rates.MaintainTargetWind ? "" : " (inactive: maintainTargetWind off)"));
+            return list.Count == 0 ? null : string.Join(" ", list);
         }
 
         bool IntervalCellOpen(int cell) => (uint)cell < engine.Size &&
@@ -228,7 +299,9 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         static bool IsCompactPartialMagic(int magic) => magic == CompactPartialMagic || magic == OxygenPartialMagic ||
-            magic == ReleasePartialMagic || magic == OxygenOperationsPartialMagic;
+            magic == ReleasePartialMagic || magic == OxygenOperationsPartialMagic || magic == VelocityPartialMagic;
+
+        bool VelocityCell(int i) => (Bits(incomingVelocityXDeltas?[i] ?? 0f) | Bits(incomingVelocityZDeltas?[i] ?? 0f)) != 0;
 
         static bool ReadSourceKey(BinaryReader reader, string expected)
         {
@@ -372,9 +445,10 @@ namespace AtmosphereOverhaul.RimWorld
         private byte[] EncodePartialWindow(int tick, int anchor, bool compact, bool allowAmbient, bool withResiduals)
         {
             int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
+            int velocities = allowAmbient ? Enumerable.Range(0, engine.Size).Count(VelocityCell) : 0;
             bool hasOperations = allowAmbient && incomingOxygenOperations?.Count > 0;
             bool release=releases>0 || pendingPointVolumes.Count>0;
-            bool oxygen = hasOperations || release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
+            bool oxygen = velocities > 0 || hasOperations || release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, PartialEncoding))
             {
@@ -382,7 +456,7 @@ namespace AtmosphereOverhaul.RimWorld
                 byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
                 // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
                 if ((oxygen || withResiduals) && mask == null) return null;
-                int magic = hasOperations ? OxygenOperationsPartialMagic : release ? ReleasePartialMagic :
+                int magic = velocities > 0 ? VelocityPartialMagic : hasOperations ? OxygenOperationsPartialMagic : release ? ReleasePartialMagic :
                     oxygen ? OxygenPartialMagic : mask == null ? PartialMagic : CompactPartialMagic;
                 foreach (int value in new[] { magic,
                     partialMapId, engine.Width, engine.Height,
@@ -403,11 +477,12 @@ namespace AtmosphereOverhaul.RimWorld
                     writer.Write(m);
                     if (oxygen) writer.Write(o);
                 }
-                if (release || hasOperations)
+                if (release || hasOperations || velocities > 0)
                 {
-                    long operationsBytes = hasOperations ? OxygenOperationsBytes(incomingOxygenOperations) : 0;
-                    if (stream.Position - PartialHeaderBytes + 8L + 16L * releases + 8L * pendingPointVolumes.Count + operationsBytes >=
-                        engine.Size*(long)PartialCellBytes) return null;
+                    long operationsBytes = hasOperations || velocities > 0 ? OxygenOperationsBytes(incomingOxygenOperations) : 0;
+                    long velocityBytes = velocities > 0 ? sizeof(int) + (long)VelocityCellBytes * velocities : 0;
+                    if (stream.Position - PartialHeaderBytes + 8L + 16L * releases + 8L * pendingPointVolumes.Count + operationsBytes +
+                        velocityBytes >= engine.Size*(long)PartialCellBytes) return null;
                     writer.Write(releases);
                     for (int i=0;i<engine.Size;i++)
                     {
@@ -420,7 +495,18 @@ namespace AtmosphereOverhaul.RimWorld
                     writer.Write(pendingPointVolumes.Count);
                     foreach (var point in pendingPointVolumes) { writer.Write(point.Key); writer.Write(point.Value); }
                     // The oxygen cell channel remains the historical additive prefix.
-                    if (hasOperations) WriteOxygenOperations(writer, incomingOxygenOperations);
+                    if (hasOperations || velocities > 0) WriteOxygenOperations(writer, incomingOxygenOperations);
+                    if (velocities > 0)
+                    {
+                        writer.Write(velocities);
+                        for (int i = 0; i < engine.Size; i++)
+                        {
+                            if (!VelocityCell(i)) continue;
+                            writer.Write(i);
+                            writer.Write(Bits(incomingVelocityXDeltas?[i] ?? 0f));
+                            writer.Write(Bits(incomingVelocityZDeltas?[i] ?? 0f));
+                        }
+                    }
                 }
                 // Preserve registry order since float additions to a shared cell are ordered.
                 foreach (var source in continuousSources.Values)
@@ -479,7 +565,9 @@ namespace AtmosphereOverhaul.RimWorld
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
-                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true) != null || payload == null || payload.Length < DigestBytes) return false;
+                if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true, ambientSources: allowAmbient) != null ||
+                    payload == null || payload.Length < DigestBytes ||
+                    incomingVelocityXDeltas?.Any(v => Bits(v) != 0) == true || incomingVelocityZDeltas?.Any(v => Bits(v) != 0) == true) return false;
                 if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
                     return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
                 if (payload.Length > PartialHeaderBytes + engine.Size * (long)PartialCellBytes +
@@ -497,6 +585,7 @@ namespace AtmosphereOverhaul.RimWorld
                 float[] oxygen = null;
                 ReleaseInputs releases = null;
                 List<OxygenOperation> operations = null;
+                List<(int cell, float vx, float vz)> velocity = null;
                 var cursors = new List<(ContinuousSource Source, int Tick, int Delta)>();
                 try
                 {
@@ -504,7 +593,8 @@ namespace AtmosphereOverhaul.RimWorld
                     using (var reader = new BinaryReader(stream, PartialEncoding))
                     {
                         int magic = reader.ReadInt32();
-                        bool hasOperations = magic == OxygenOperationsPartialMagic;
+                        bool hasVelocity = magic == VelocityPartialMagic;
+                        bool hasOperations = magic == OxygenOperationsPartialMagic || hasVelocity;
                         if (allowAmbient && (magic == OxygenPartialMagic || magic == ReleasePartialMagic || hasOperations))
                             oxygen = new float[engine.Size];
                         if ((magic != PartialMagic && magic != CompactPartialMagic && oxygen == null) ||
@@ -519,8 +609,26 @@ namespace AtmosphereOverhaul.RimWorld
                             releases = ReadReleases(reader, hasOperations);
                             long remaining = engine.Size * (long)PartialCellBytes - (stream.Position - PartialHeaderBytes);
                             if (releases == null || remaining <= 0) return false;
-                            if (hasOperations && (!ReadOxygenOperations(reader, remaining - 1, out operations) || operations == null))
+                            if (hasOperations && (!ReadOxygenOperations(reader, remaining - 1, out operations) ||
+                                (operations == null && !hasVelocity)))
                                 return false;
+                            if (hasVelocity)
+                            {
+                                int count = reader.ReadInt32(), previous = -1;
+                                if (count <= 0 || count > engine.Size ||
+                                    (long)count * VelocityCellBytes > stream.Length - stream.Position) return false;
+                                velocity = new List<(int, float, float)>(count);
+                                for (int k = 0; k < count; k++)
+                                {
+                                    int cell = reader.ReadInt32();
+                                    float vx = BitConverter.Int32BitsToSingle(reader.ReadInt32());
+                                    float vz = BitConverter.Int32BitsToSingle(reader.ReadInt32());
+                                    if (cell <= previous || cell >= engine.Size || !ValidPoint(cell, vx) || !IsFinite(vz) ||
+                                        (Bits(vx) | Bits(vz)) == 0) return false;
+                                    velocity.Add((cell, vx, vz));
+                                    previous = cell;
+                                }
+                            }
                         }
                         foreach (var source in continuousSources.Values)
                         {
@@ -556,6 +664,16 @@ namespace AtmosphereOverhaul.RimWorld
                 incomingMoistureDeltas = moisture;
                 if (oxygen != null) incomingOxygenDeltas = oxygen;
                 incomingOxygenOperations = operations;
+                if (velocity != null)
+                {
+                    EnsureBufferLocked(ref incomingVelocityXDeltas, engine.Size);
+                    EnsureBufferLocked(ref incomingVelocityZDeltas, engine.Size);
+                    foreach (var item in velocity)
+                    {
+                        incomingVelocityXDeltas[item.cell] = item.vx;
+                        incomingVelocityZDeltas[item.cell] = item.vz;
+                    }
+                }
                 foreach (var cursor in cursors)
                 {
                     cursor.Source.LastAppliedTick = cursor.Source.PatchLastAppliedTick = cursor.Tick;

@@ -440,6 +440,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 ordinaryCycleFailure = failure;
                 Log.Error("[AtmosphereOverhaul] Atmosphere cycle quarantined; state may be partial. Reload a known-good save; do not retry this cycle. " + failure);
+#if AO_B10_RECOVERY
+                if (recoveryLoadPending || recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
+                {
+                    Find.TickManager?.Pause();
+                    ReportRecoveryTrialFailure();
+                    return;
+                }
+#endif
             }
             Find.TickManager?.Pause();
         }
@@ -1060,6 +1068,8 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
                         BeginRecovery(currentTick);
+                        if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
+                            trialSelectedBackend = affineDispatch?.Backend;
                     }
 #endif
                     PrepareTemperatureSources();
@@ -2056,7 +2066,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private BoundedWindInputs CaptureBoundedWind(int tick)
+        private BoundedWindInputs CaptureBoundedWind(int tick) =>
+            new BoundedWindInputs(engine.Size,SourceWindCommands(tick));
+
+        // Shared by the bounded launch and Recovery cuts (TR-0001c).
+        private List<(int cell,Vector2 target,float blend)> SourceWindCommands(int tick)
         {
             List<(int cell,Vector2 target,float blend)> inputs=null;
             foreach (var source in continuousSources.Values)
@@ -2073,7 +2087,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (inputs==null) inputs=new List<(int,Vector2,float)>();
                 inputs.Add((source.CellIndex,target,blend));
             }
-            return new BoundedWindInputs(engine.Size,inputs);
+            return inputs;
         }
 
         private void RequireBoundedRateTargets(int tick)
@@ -3503,8 +3517,18 @@ namespace AtmosphereOverhaul.RimWorld
             var pauseReady = pauseEntry == null ? null : new TaskCompletionSource<bool>();
 #endif
 #endif
+#if AO_B10_RECOVERY
+            // Diagnostic only (trial): GeneralDuct cut wall time.
+            bool timeCut = recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
+            long cutLaunched = timeCut ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            recoveryCutLaunched = cutLaunched;
+#endif
             simulationTask = Task.Factory.StartNew(() =>
             {
+#if AO_B10_RECOVERY
+                long workerStarted = timeCut ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                if (timeCut) engine.RecoveryTiming.NoteWorkerWait(workerStarted - cutLaunched);
+#endif
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 if (pauseEntry != null)
                 {
@@ -3671,6 +3695,9 @@ namespace AtmosphereOverhaul.RimWorld
                     micTrace?.Stage(13);
 #endif
                     if (micTrace != null) micTrace.MicTaskEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+#if AO_B10_RECOVERY
+                    if (timeCut) engine.RecoveryTiming.NoteWorker(System.Diagnostics.Stopwatch.GetTimestamp() - workerStarted);
 #endif
                 }
                 catch (Exception ex)
@@ -3881,6 +3908,11 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
 #if AO_B10_RECOVERY
+            if (recoveryCutLaunched != 0)
+            {
+                engine.RecoveryTiming.NoteLatency(System.Diagnostics.Stopwatch.GetTimestamp() - recoveryCutLaunched);
+                recoveryCutLaunched = 0;
+            }
             if (recovery != null) SettleRecovery();
 #endif
             completedSteps++;

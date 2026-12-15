@@ -27,6 +27,13 @@ namespace AtmosphereOverhaul.Debugging
         private static void RequestGeneralRecovery() =>
             CurrentComponent()?.RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
 
+        [DebugAction(Category, "Recovery trial: status (log)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RecoveryTrialStatus()
+        {
+            var component = CurrentComponent();
+            if (component != null) Log.Message(component.RecoveryTrialStatus());
+        }
+
         [DebugAction(Category, "Isolated recovery (disposable save) - stopped fan", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void RequestStoppedRecovery() =>
             CurrentComponent()?.RequestMapRecovery(AffineCycleAdmission.MapKind.StoppedFan);

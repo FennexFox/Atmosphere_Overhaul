@@ -22,6 +22,7 @@ namespace AtmosphereOverhaul.Simulation
             private readonly bool canPublish;
             internal RecordPolicy(double limitQ,bool canPublish)
             { this.limitQ=limitQ; this.canPublish=canPublish; }
+            internal double LimitQ => limitQ;
             internal void RequireLimit(double[] exact,double fPerQ)
             {
                 Need(limitQ>0 && limitQ<=GuardedPortBlock.MaxQ && fPerQ>0 && !double.IsInfinity(fPerQ)

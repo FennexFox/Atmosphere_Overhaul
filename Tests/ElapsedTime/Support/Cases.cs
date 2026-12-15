@@ -180,15 +180,16 @@ public sealed partial class LocalAtmosphereEngine
         map.Join(passage, right);
         // Both grilles occupy one enclosure. The passage still creates its own aggregate.
         var net = map.Duct(left, right);
-        for (int i = 0; i < 13; i++) map.Air(2 + 2 * i, 8);
+        for (int i = 0; i < GuardedPortBlock.MaxCoarseGroups - 3; i++) map.Air(2 + 2 * (i % 30), 8 + 2 * (i / 30));
         map.PublishFixtureConnectivity();
         map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
         map.RequireBoundedSupportBudget(map.Duct(left, left), MapKind.PassivePair);
         int group = map.aggregateOf[passage];
         Check(map.enclosureOf[left] == map.enclosureOf[right] && map.aggregateCount[group] == 1
               && group != map.aggregateOf[left] && group != map.aggregateOf[right], "Passage partition");
-        map.Air(28, 8);
-        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseGroups, 17, 16);
+        map.Air(66, 8);
+        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseGroups,
+            GuardedPortBlock.MaxCoarseGroups + 1, GuardedPortBlock.MaxCoarseGroups);
     }
 
     private static void CellLimit()
@@ -205,7 +206,7 @@ public sealed partial class LocalAtmosphereEngine
     {
         var map = new LocalAtmosphereEngine();
         var net = map.Duct(map.Room(2, 2), map.Exterior(2));
-        for (int i = 0; i < 15; i++) map.Air(2 + 2 * i, 7);
+        for (int i = 0; i < GuardedPortBlock.MaxCoarseGroups - 1; i++) map.Air(4 + 2 * (i % 30), 15 + 2 * (i / 30));
         map.Room(35, 2, 3, 3);
         int hole = map.Air(36, 3, false);
         map.Room(1, 11);
@@ -214,7 +215,8 @@ public sealed partial class LocalAtmosphereEngine
         map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
         Check(map.enclosureHole[hole] && map.enclosureOf[hole] != 0, "Roof hole was not part of the enclosure");
         map.Air(36, 3);
-        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseGroups, 17, 16);
+        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseGroups,
+            GuardedPortBlock.MaxCoarseGroups + 1, GuardedPortBlock.MaxCoarseGroups);
 
         var large = new LocalAtmosphereEngine();
         var smallDuct = large.Duct(large.Room(2, 2), large.Exterior(2));

@@ -164,7 +164,8 @@ def main():
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
         for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs",
-                     "Recovery.cs", "OfferCases.cs", "PendingSave.cs", "OxygenSave.cs", "PlantClock.cs"):
+                     "Recovery.cs", "OfferCases.cs", "PendingSave.cs", "OxygenSave.cs", "PlantClock.cs",
+                 "SourceChannels.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         clock = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
         section = (AO / "RimWorld/AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")

@@ -44,6 +44,19 @@ namespace AtmosphereOverhaul.RimWorld
             internal int Committed, Observed, Launch, CompletedAt, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
+
+            // Session-only diagnostics. These are not checkpoint data or admission limits.
+            internal int TrialPeak, TrialWarningLevel;
+            internal int NoteTrialQueue(int count)
+            {
+                TrialPeak = Math.Max(TrialPeak, count);
+                int level = count >= 18 ? 2 : count >= 12 ? 1 : 0;
+                if (count <= 8) TrialWarningLevel = 0;
+                if (level <= TrialWarningLevel) return 0;
+                TrialWarningLevel = level;
+                return level;
+            }
+
             // Preserve the byte representation of a historical restored owner.
             internal bool LegacyDeviceEncoding;
 
@@ -83,6 +96,17 @@ namespace AtmosphereOverhaul.RimWorld
             ? recovery.Environment.Peek() : admittingSample;
 
         private (AffineCycleAdmission.MapKind Kind, int? CloseId)? requestedRecovery;
+        private string trialRequestRefusal;
+        // A general request made before the first paid Normal boundary (for
+        // example straight after a cold load) waits for that boundary. The wait
+        // is bounded; the boundary rules themselves are unchanged.
+        internal const int RecoveryRequestWaitTicks = 600;
+        private int recoveryRequestTick = -1;
+        private long recoveryCutLaunched; // diagnostic only (trial cut timing)
+        private string recoverySeedWait; // TR-0001e: last envelope refusal while waiting
+
+        // Trial notification hook; implemented beside the status report.
+        partial void NoteRecoveryRequestRefused(AffineCycleAdmission.MapKind kind, string reason);
 
         internal void RequestMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId = null)
         {
@@ -91,7 +115,10 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Warning("[AtmosphereOverhaul] Map already has a recovery request or owner.");
                 return;
             }
+            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) trialRequestRefusal = null;
             requestedRecovery = (kind, closeId);
+            recoveryRequestTick = CurrentGameTick;
+            recoverySeedWait = null;
             Log.Message("[AtmosphereOverhaul] Isolated recovery requested. Use Normal and a disposable save. " +
                 "New recovery saves require this build.");
         }
@@ -99,19 +126,69 @@ namespace AtmosphereOverhaul.RimWorld
         private void ConsumeMapRecoveryRequest()
         {
             var request = requestedRecovery.Value;
+            bool general = request.Kind == AffineCycleAdmission.MapKind.GeneralDuct;
+            if (general && regressionOwner == null && regressionRun == null)
+            {
+                bool waiting = recoveryRequestTick >= 0 &&
+                    CurrentGameTick - (long)recoveryRequestTick < RecoveryRequestWaitTicks;
+                bool boundary = false;
+                // Read-only boundary probe; nothing has been claimed yet.
+                try { RecoveryOrigin(CurrentGameTick); boundary = true; }
+                catch (InvalidOperationException) when (waiting)
+                {
+                    return;
+                }
+                catch (InvalidOperationException) {}
+                // TR-0001e: activate only when the inherited state is inside the
+                // solver entry envelope; otherwise keep waiting. Read-only.
+                string seed = null;
+                if (boundary) lock (engineLock) seed = engine.RecoverySeedRefusal(settings);
+                if (seed != null)
+                {
+                    recoverySeedWait = seed;
+                    if (waiting) return;
+                    requestedRecovery = null;
+                    string declined = "Inherited state outside the solver entry envelope: " + seed +
+                        $" (waited {CurrentGameTick - recoveryRequestTick} ticks)";
+                    trialRequestRefusal = declined;
+                    Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + declined);
+                    NoteRecoveryRequestRefused(request.Kind, declined);
+                    return;
+                }
+                if (boundary && recoverySeedWait != null)
+                {
+                    Log.Message($"[AtmosphereOverhaul] Recovery request on map {map.uniqueID}: inherited state within the entry envelope at {CurrentGameTick} after waiting (last outside: {recoverySeedWait}).");
+                    recoverySeedWait = null;
+                }
+            }
             requestedRecovery = null;
             if (regressionOwner != null || regressionRun != null)
             {
+                if (general) trialRequestRefusal = "This map is reserved for regression.";
                 Log.Warning("[AtmosphereOverhaul] This map is reserved for regression.");
                 return;
             }
             try
             {
-                lock (engineLock) StartMapRecovery(request.Kind, request.CloseId);
+                lock (engineLock)
+                {
+                    StartMapRecovery(request.Kind, request.CloseId);
+                    // TR-0001d: only a fresh activation inherits Legacy duct flow.
+                    if (general)
+                    {
+                        engine.RecoveryWarmup.Arm();
+                        engine.RecoveryTiming = new RecoveryCutTiming();
+                    }
+                }
             }
             catch (InvalidOperationException reason)
             {
-                Log.Warning("[AtmosphereOverhaul] Recovery request declined before activation. " + reason.Message);
+                string message = reason.Message;
+                if (general && recoveryRequestTick >= 0 && CurrentGameTick - (long)recoveryRequestTick >= RecoveryRequestWaitTicks)
+                    message += $" (waited {CurrentGameTick - recoveryRequestTick} ticks for a Normal recovery boundary)";
+                if (general) trialRequestRefusal = message;
+                Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + message);
+                NoteRecoveryRequestRefused(request.Kind, message);
                 return;
             }
             Log.Message($"[AtmosphereOverhaul] Isolated {request.Kind} recovery enabled on map {map.uniqueID} at {CurrentGameTick}.");
@@ -347,6 +424,7 @@ namespace AtmosphereOverhaul.RimWorld
                 sample.Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
                 sample.Cost = Stopwatch.GetTimestamp() - start;
             }
+            ReportRecoveryTrialQueue();
         }
 
         private void BeginRecovery(int tick)
@@ -390,8 +468,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (engine.Temperature?.Read?.Length != engine.Size || engine.Temperature.Write?.Length != engine.Size ||
                 engine.Temperature.Snapshot?.Length != engine.Size)
                 throw new InvalidOperationException("Missing recovery temperature receiver.");
-            boundedWindInputs = new BoundedWindInputs(engine.Size, null);
             var cut = r.Inputs.Peek();
+            // The cut's source wind replaces the bounded launch capture (TR-0001c).
+            boundedWindInputs = new BoundedWindInputs(engine.Size, cut.Wind);
             if (cut.PointCells.Length != 0)
             {
                 engine.EnsureAirMoverConnectivity();
@@ -437,7 +516,13 @@ namespace AtmosphereOverhaul.RimWorld
             var sample = r.Environment.Dequeue();
             r.Committed = cut.End;
             r.CompletedAt = CurrentGameTick;
+            string warmup = engine.RecoveryWarmup.TakeLog();
+            if (warmup != null)
+                Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
+            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && engine.RecoveryTiming.Cuts > 0 && engine.RecoveryTiming.Cuts % 10 == 0)
+                Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick} queue {r.Inputs.Count}/{NormalRecovery.Limit} lag {CurrentGameTick - r.Committed}: " + engine.RecoveryTiming.Describe());
             r.Active = false;
+            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteTrialQueue(r.Inputs.Count);
             if (r.Rows == null || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) return;
             int cells = cut.Cells.Count, oxygen = cut.Cells.Count(c => c.oxygen != 0);
             if (cut.OxygenOperations != null)

@@ -368,6 +368,8 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (var cut in recovery.Inputs)
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
                     cut.Cells.Any(v => v.cell == cell) || cut.Rates.Any(v => v.cell == cell) ||
+                    cut.RateOxygen?.Any(v => v.cell == cell) == true || cut.Velocity?.Any(v => v.cell == cell) == true ||
+                    cut.Wind?.Any(v => v.cell == cell) == true ||
                     // The claimed head's oxygen operations were applied at launch.
                     // Its ownership and every unclaimed operation still need checking.
                     (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell) == true) ||

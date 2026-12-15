@@ -19,7 +19,9 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
-        internal const int MaxCoarseGroups = 16, MaxCoarseCells = 4096;
+        // Groups raised from 16 to 96 by owner decision for the real-save trial
+        // (03 TR-0001b); the cell cap and the selection rule are unchanged.
+        internal const int MaxCoarseGroups = 96, MaxCoarseCells = 4096;
         internal const double MaxPa = 2000d, MaxQ = 200d;
         internal sealed class Input
         {

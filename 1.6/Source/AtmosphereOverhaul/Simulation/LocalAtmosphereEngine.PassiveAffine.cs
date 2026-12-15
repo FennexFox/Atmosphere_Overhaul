@@ -9,6 +9,36 @@ namespace AtmosphereOverhaul.Simulation
     {
         // Read the existing complete-enclosure duct membership from the
         // native aggregate cache. No new eligibility or geometry predicate.
+#if AO_B10_BOUNDED
+        internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
+        internal RecoveryCutTiming RecoveryTiming = new RecoveryCutTiming();
+
+        // TR-0001e: read-only pre-activation check of the inherited pressure
+        // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
+        // |p| x PaPerUnit <= MaxPa). Same scale as PrepareDuctsCore. Returns
+        // null when within, else the worst cell. Changes nothing.
+        internal string RecoverySeedRefusal(LocalAtmosphereSettings settings)
+        {
+            float[] p = Pressure?.Read;
+            if (p == null || settings == null) return null;
+            float dt = Math.Max(1e-4f, settings.TimeStep);
+            float acceleration = Math.Max(1e-4f, settings.PressureAccelerationScale);
+            double paPerUnit = acceleration * AirDensity * CellMetres / dt;
+            int worst = -1; double max = 0;
+            for (int i = 0; i < p.Length; i++)
+            {
+                double pa = Math.Abs((double)p[i]) * paPerUnit;
+                if (double.IsNaN(pa) || double.IsInfinity(pa)) return "inherited pressure cell=" + i + " is not finite";
+                if (pa > max) { max = pa; worst = i; }
+            }
+            return max > GuardedPortBlock.MaxPa
+                ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "inherited pressure cell={0} ({1},{2}) actual={3:0.#} Pa limit={4:R} Pa",
+                    worst, worst % Width, worst / Width, max, GuardedPortBlock.MaxPa)
+                : null;
+        }
+#endif
+
         private int[][] ReadPreparedDuctPartition(int[] cells)
         {
             PreparationNeed(cells!=null && cells.Length>0 && cells.Length<=GuardedPortBlock.MaxCoarseCells &&
@@ -347,6 +377,8 @@ namespace AtmosphereOverhaul.Simulation
                     "independent affine authority changed");
                 authority();
                 bool general = dispatch.MapOwner == AffineCycleAdmission.MapKind.GeneralDuct;
+                // Diagnostic only (trial): phase wall time for GeneralDuct cuts.
+                long cutT0=general?System.Diagnostics.Stopwatch.GetTimestamp():0, cutT1=0, cutT2=0, cutT3=0;
                 PreparationNeed(iterations==24 && dispatch.Mode==(int)ExperimentalDuctSolverMode.RhsOnly
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
                     && (dispatch.FanCandidate ? (general ? net.Fans.Length>0 : net.Fans.Length==1) : net.Fans.Length==0)
@@ -371,6 +403,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 string skip;
                 var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip);
+                if(general) cutT1=System.Diagnostics.Stopwatch.GetTimestamp();
                 bool openBoundary=basis==null && dispatch.SkyCandidate && skip=="no_eligible_closed_duct_component";
                 bool jetBlock=jets!=null && basis==null && skip=="no_eligible_closed_duct_component";
                 bool passiveNoDuctBasis=basis==null && skip=="no_eligible_closed_duct_component"
@@ -518,12 +551,14 @@ namespace AtmosphereOverhaul.Simulation
                     interiorTicks=immediateTrace.InteriorTicks;
                 }
 #endif
+                if(general) cutT2=System.Diagnostics.Stopwatch.GetTimestamp();
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch,interiorTicks:interiorTicks);
 #if AO_B10_BOUNDED
                 immediateTrace?.Stage(11);
 #endif
+                if(general) cutT3=System.Diagnostics.Stopwatch.GetTimestamp();
                 double solveMs=0;
                 if(measureImmediate)
                 {
@@ -639,7 +674,19 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                     PreparationNeed(corrections==(groups==null?0:3),"independent coarse cadence");
                 authority();
-                var recordPolicy=new AffineDynamicSolve.RecordPolicy(dispatch.RecordLimitQ,true);
+                double recordLimitQ=dispatch.RecordLimitQ;
+#if AO_B10_BOUNDED
+                // TR-0001d: only an armed fresh GeneralDuct activation changes the screen.
+                if(dispatch.Backend==AffineBackend.BoundedInterior && dispatch.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct)
+                {
+                    double normalQ=dispatch.FanCandidate
+                        ? RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length)
+                        : dispatch.RecordLimitQ;
+                    RecoveryWarmup.NoteBasis(normalQ,dispatch.RecordLimitQ);
+                    recordLimitQ=RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
+                }
+#endif
+                var recordPolicy=new AffineDynamicSolve.RecordPolicy(recordLimitQ,true);
                 try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }
                 catch(InvalidOperationException error) when(passiveNoDuctBasis && !recordStarted)
                 {
@@ -739,6 +786,16 @@ namespace AtmosphereOverhaul.Simulation
                 }
 #endif
                 LastIndependentDuctGroups=basis==null?0:basis.Groups.Length;
+#if AO_B10_BOUNDED
+                if(general)
+                {
+                    int cutSweeps=0, cutCells=0;
+                    foreach(var window in result.Solve.Windows) cutSweeps+=window.Solve.Frames.Count;
+                    if(groups!=null) foreach(var group in groups) cutCells+=group.Length;
+                    RecoveryTiming.NoteTransaction(cutT0,cutT1,cutT2,cutT3,System.Diagnostics.Stopwatch.GetTimestamp(),
+                        cutSweeps,result.Solve.Windows.Count,groups==null?0:groups.Length,cutCells);
+                }
+#endif
                 LastIndependentJointGroups=groups==null?0:groups.Length;
                 LastIndependentCoarseCorrections=corrections;
                 LastIndependentInitialCoarse=result.Solve.Windows[0].Solve.InitialCoarseApplied;

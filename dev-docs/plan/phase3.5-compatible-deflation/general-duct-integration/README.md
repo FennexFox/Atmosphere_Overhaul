@@ -4,6 +4,10 @@
 
 ## Current disposition
 
+The [restricted gameplay trial readiness review](../trial-readiness.md) is a
+separate, pending side check. It does not reopen the integration exit or grant
+broader support, physical acceptance or activation.
+
 The bounded opt-in RW1.7 GeneralDuct increment is ready to enter D accounting
 after its logical integration commit. This is not production activation or a
 new physical acceptance decision. The oxygen baseline is `ff2d8e8`;
@@ -171,7 +175,7 @@ B/C acceptance remains historical and bounded. D01–D10 follow this integration
   `PoweredCommand` is a historical protocol. Separate general device binding
   and actual graph/operator conditions from historical profile adapters.
 - `GuardedPortBlock.cs`: MaxPorts=16, MaxCells=262144, MaxBlockCells=64,
-  MaxCoarseGroups=16, MaxCoarseCells=4096. These are existing numerical/resource
+  MaxCoarseGroups=96 (16 before [TR-0001b](../03-decisions-and-backlog.md#tr-0001b-owner-decision--coarse-group-cap-96--2026-12-15)), MaxCoarseCells=4096. These are existing numerical/resource
   fences, not gameplay topology guarantees. Inspect `RequireBoundedSupportBudget`
   and the combined operator/partition before changing any of them.
 - `NormalRecovery.cs`, `Ducts.cs`, `PendingEnvironment.cs`: fixed single-fan

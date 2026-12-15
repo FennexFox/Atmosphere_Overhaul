@@ -190,6 +190,18 @@ namespace AtmosphereOverhaul.RimWorld
                 RequireFiniteRecoveryDeltas(rate.cell, expected);
                 preview.Cells[rate.cell] = expected;
             }
+            if (cut.RateOxygen != null)
+                foreach (var rate in cut.RateOxygen)
+                {
+                    if (!IsFinite(rate.oxygen)) throw new InvalidOperationException("Invalid recovery source oxygen at " + rate.cell);
+                    if (!preview.Cells.TryGetValue(rate.cell, out var expected))
+                        expected = ReadRecoveryAmountCell(rate.cell);
+                    float next = expected.Oxygen + expected.OxygenResidual + rate.oxygen;
+                    next = next < 0f ? 0f : next > 100f ? 100f : next;
+                    expected.Oxygen = (byte)Math.Round(next, MidpointRounding.ToEven);
+                    expected.OxygenResidual = next - expected.Oxygen;
+                    preview.Cells[rate.cell] = expected;
+                }
             var pointCells = new HashSet<int>();
             for (int i = 0; i < preview.Points.Length; i++)
             {

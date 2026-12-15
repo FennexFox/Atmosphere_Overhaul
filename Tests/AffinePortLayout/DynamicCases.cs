@@ -543,9 +543,10 @@ internal static partial class Cases
     private static void AggregateBasisBounds()
     {
         var empty=new int[0][];var none=new int[0][][];
-        var sixteen=Enumerable.Range(0,16).Select(i=>new[]{i}).ToArray();
-        Check(AffineDynamicSolve.BuildAggregateBasis(32,sixteen,empty,none).Length==16,"group cap boundary");
-        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,sixteen,new[]{new[]{16}},new[]{new[]{new[]{16}}}),"aggregate group cap");
+        int cap=GuardedPortBlock.MaxCoarseGroups;
+        var atCap=Enumerable.Range(0,cap).Select(i=>new[]{i}).ToArray();
+        Check(AffineDynamicSolve.BuildAggregateBasis(cap+8,atCap,empty,none).Length==cap,"group cap boundary");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(cap+8,atCap,new[]{new[]{cap}},new[]{new[]{new[]{cap}}}),"aggregate group cap");
         var full=Enumerable.Range(0,4096).ToArray();
         Check(AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},empty,none)[0].Length==4096,"cell cap boundary");
         Reject(()=>AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
@@ -581,10 +582,11 @@ internal static partial class Cases
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2}},new[]{new[]{new[]{1,1}}},empty,none),"invalid singleton duct partition");
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2,3}},new[]{new[]{new[]{1},new[]{2}}},empty,none),"incomplete aggregate partition");
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1,2}},new[]{new[]{new[]{1},new[]{2}}},new[]{new[]{2}},new[]{new[]{new[]{2}}}),"invalid or overlapping enclosure cell");
-        var fifteen=Enumerable.Range(0,15).Select(i=>new[]{i}).ToArray();
-        var fifteenParts=fifteen.Select(c=>new[]{c}).ToArray();
-        Check(AffineDynamicSolve.BuildJointAggregateBasis(32,fifteen,fifteenParts,new[]{new[]{15}},new[]{new[]{new[]{15}}}).Length==16,"joint exact group cap");
-        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,fifteen,fifteenParts,new[]{new[]{15,16}},new[]{new[]{new[]{15},new[]{16}}}),"aggregate group cap");
+        int cap=GuardedPortBlock.MaxCoarseGroups;
+        var belowCap=Enumerable.Range(0,cap-1).Select(i=>new[]{i}).ToArray();
+        var belowParts=belowCap.Select(c=>new[]{c}).ToArray();
+        Check(AffineDynamicSolve.BuildJointAggregateBasis(cap+8,belowCap,belowParts,new[]{new[]{cap-1}},new[]{new[]{new[]{cap-1}}}).Length==cap,"joint exact group cap");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(cap+8,belowCap,belowParts,new[]{new[]{cap-1,cap}},new[]{new[]{new[]{cap-1},new[]{cap}}}),"aggregate group cap");
         var full=Enumerable.Range(0,4096).ToArray();
         Check(AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},empty,none)[0].Length==4096,"joint exact cell cap");
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");

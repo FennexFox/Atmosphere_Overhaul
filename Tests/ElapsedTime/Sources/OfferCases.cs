@@ -282,6 +282,19 @@ partial class Cases
         refused.engine.ObstacleMask[cell] = 0;
         try { refused.RequireFirstRecoveryInputs(0, 6); throw new Exception("Invalid first cut"); }
         catch (InvalidOperationException) { }
+        // Trial diagnostic: every offending continuous source is named with its channels.
+        var sourced = Start(false, 21);
+        var mister = new Thing { Map = sourced.map, thingIDNumber = 7, Position = (cell % 11, cell / 11) };
+        var vent = new Thing { Map = sourced.map, thingIDNumber = 8, Position = (cell % 11, cell / 11) };
+        Check(sourced.RegisterContinuousSource(mister, "mist", cell,
+            new AtmosphereSourceRates { TemperaturePerTick = .1f, MistPerTick = -.001f }) > 0);
+        Check(sourced.RegisterContinuousSource(vent, "vent", cell,
+            new AtmosphereSourceRates { PressurePerTick = .1f }) > 0);
+        try { sourced.RequireFirstRecoveryInputs(0, 6); throw new Exception("Unsupported source first cut"); }
+        catch (InvalidOperationException e) when (
+            e.Message.StartsWith("Unsupported first recovery inputs: source identity or channels ") &&
+            e.Message.Contains("mist=-0.001") &&
+            e.Message.Contains("2 unsupported source(s): Thing=2")) { }
         Check(refused.firstCutOxygen.Count == 2 && refused.incomingOxygenDeltas[cell] == 0 &&
             refused.incomingOxygenOperations == null);
         var spread = Start(true, 20);

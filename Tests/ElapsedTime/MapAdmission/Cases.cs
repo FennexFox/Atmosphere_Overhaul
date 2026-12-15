@@ -209,8 +209,29 @@ partial class Cases
         internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
+    // TR-0001d: only arming is observed here; the rule is tested in AffinePortLayout.
+    internal sealed class RecoveryWarmup
+    {
+        internal int Armed;
+        internal void Arm() => Armed++;
+        internal string TakeLog() => null;
+        internal string State() => Armed>0 ? "armed" : "none";
+        internal string Basis() => "default 4 Q";
+    }
+    // Diagnostic timing stub: never read by a decision.
+    internal sealed class RecoveryCutTiming
+    {
+        internal int Cuts => 0;
+        internal string Describe() => "cutTiming";
+    }
     internal partial class LocalAtmosphereEngine
     {
+        internal readonly RecoveryWarmup RecoveryWarmup=new();
+        internal RecoveryCutTiming RecoveryTiming=new();
+        // TR-0001e stub: the predicate is a read-only scan; tests drive its answer.
+        internal string SeedRefusal;
+        internal int SeedChecks;
+        internal string RecoverySeedRefusal(Settings settings) { SeedChecks++; return SeedRefusal; }
         private const int Width=250, Height=250, GridSize=Width*Height;
         internal int Size => GridSize;
         internal readonly float[] ObstacleMask=Enumerable.Repeat(1f,GridSize).ToArray();
@@ -1465,8 +1486,123 @@ partial class Cases
         Console.WriteLine("PASS general receiver mask transitions and stale subset refusal");
     }
 
+    static void CheckTrialQueueDiagnostics()
+    {
+        var r = new NormalRecovery { Committed = 60, Observed = 66 };
+        int[] counts = { 0, 11, 12, 13, 18, 24, 17, 18, 12, 11, 12, 8, 12, 18, 0 };
+        int[] levels = { 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0 };
+        for (int i = 0; i < counts.Length; i++)
+            if (r.NoteTrialQueue(counts[i]) != levels[i])
+                throw new Exception("Incorrect trial warning crossing/rearm at " + i);
+        if (r.TrialPeak != 24 || r.TrialWarningLevel != 0 || r.Committed != 60 ||
+            r.Observed != 66 || r.Active || r.Inputs.Count != 0 || r.Environment.Count != 0 ||
+            NormalRecovery.Limit != 24)
+            throw new Exception("Trial diagnostics changed Recovery state or capacity");
+        var cold = new NormalRecovery();
+        if (cold.NoteTrialQueue(19) != 2 || cold.TrialPeak != 19 || cold.NoteTrialQueue(19) != 0)
+            throw new Exception("Incorrect cold queue observation");
+        Find.TickManager.TicksGame = 6;
+        AtmosphereOverhaulSettings.SimulationIntervalTicks = 6;
+        var refused = new Cases(false, installOwner: false);
+        refused.ductTopologyDirty = true;
+        refused.RequestMapRecovery(MapKind.GeneralDuct);
+        refused.ConsumeMapRecoveryRequest();
+        if (string.IsNullOrEmpty(refused.trialRequestRefusal) || refused.requestedRecovery.HasValue ||
+            refused.recovery != null || refused.boundedMapGraph != null || refused.drains != 0)
+            throw new Exception("Trial request refusal lost the diagnostic or changed ownership");
+        refused.RequestMapRecovery(MapKind.GeneralDuct);
+        if (refused.trialRequestRefusal != null || !refused.requestedRecovery.HasValue)
+            throw new Exception("New trial request retained a stale refusal");
+        Console.WriteLine("PASS trial queue warning hysteresis, peak and diagnostic-only ownership");
+    }
+
+    static void CheckDeferredTrialRequest()
+    {
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        static Cases ColdLoaded()
+        {
+            Find.TickManager.TicksGame=12;
+            var c=new Cases(false,installOwner:false,passiveGrilles:2);
+            c.ductNodes.Clear();
+            c.ductNetwork=c.gasManager.Ducts=null;
+            c.ductGrilleComps=[];
+            c.engine.SupportBudget=(_,_)=>{};
+            // Cold load: no paid interval since load, so the fresh-map origin is 0.
+            c.completedSteps=0;
+            c.lastSimulationLaunchTick=c.lastSynchronizedSimulationTick=-1;
+            c.RequestMapRecovery(MapKind.GeneralDuct);
+            c.ConsumeMapRecoveryRequest();
+            if (!c.requestedRecovery.HasValue || c.trialRequestRefusal!=null || c.recovery!=null ||
+                c.boundedMapGraph!=null || c.ductNetwork!=null || c.drains!=0 || c.engine.RecoveryWarmup.Armed!=0)
+                throw new Exception("Cold-load request was consumed before the first Normal boundary");
+            return c;
+        }
+        var waiting=ColdLoaded();
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
+        waiting.completedSteps=1;
+        waiting.lastSimulationLaunchTick=waiting.lastSynchronizedSimulationTick=6;
+        waiting.lastCompletedSimulationElapsedGameTicks=PartialInterval;
+        waiting.ConsumeMapRecoveryRequest();
+        if (!waiting.requestedRecovery.HasValue || waiting.recovery!=null)
+            throw new Exception("Non-Normal speed consumed a waiting request");
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        waiting.ConsumeMapRecoveryRequest();
+        if (waiting.requestedRecovery.HasValue || waiting.recovery==null || waiting.recovery.Committed!=6 ||
+            waiting.boundedMapKind!=MapKind.GeneralDuct || waiting.trialRequestRefusal!=null || waiting.drains!=0)
+            throw new Exception("Waiting request did not activate at the first paid Normal boundary");
+        if (waiting.engine.RecoveryWarmup.Armed!=1)
+            throw new Exception("Fresh GeneralDuct activation did not arm the warm-up exactly once");
+
+        var expired=ColdLoaded();
+        Find.TickManager.TicksGame=12+RecoveryRequestWaitTicks-6;
+        expired.ConsumeMapRecoveryRequest();
+        if (!expired.requestedRecovery.HasValue) throw new Exception("Request expired early");
+        Find.TickManager.TicksGame=12+RecoveryRequestWaitTicks;
+        expired.ConsumeMapRecoveryRequest();
+        if (expired.requestedRecovery.HasValue || expired.recovery!=null || expired.boundedMapGraph!=null ||
+            expired.ductNetwork!=null || expired.drains!=0 || expired.trialRequestRefusal==null ||
+            !expired.trialRequestRefusal.Contains("Missing Normal recovery boundary") ||
+            !expired.trialRequestRefusal.Contains("waited " + RecoveryRequestWaitTicks) ||
+            expired.engine.RecoveryWarmup.Armed!=0)
+            throw new Exception("Expired request was not declined with its boundary reason");
+        // TR-0001e: an inherited state outside the entry envelope keeps the
+        // request waiting at paid boundaries, activates once it is inside,
+        // and declines with the worst cell after the wait.
+        var envelope=ColdLoaded();
+        envelope.completedSteps=1;
+        envelope.lastSimulationLaunchTick=envelope.lastSynchronizedSimulationTick=6;
+        envelope.lastCompletedSimulationElapsedGameTicks=PartialInterval;
+        envelope.engine.SeedRefusal="inherited pressure cell=66041 (66,203) actual=2387.5 Pa limit=2000 Pa";
+        envelope.ConsumeMapRecoveryRequest();
+        if (!envelope.requestedRecovery.HasValue || envelope.recovery!=null || envelope.engine.SeedChecks!=1 ||
+            envelope.trialRequestRefusal!=null || envelope.engine.RecoveryWarmup.Armed!=0 || envelope.drains!=0)
+            throw new Exception("Envelope refusal did not keep the request waiting without mutation");
+        envelope.engine.SeedRefusal=null;
+        envelope.ConsumeMapRecoveryRequest();
+        if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.engine.RecoveryWarmup.Armed!=1)
+            throw new Exception("Request did not activate once the inherited state was inside the envelope");
+
+        var outside=ColdLoaded();
+        outside.completedSteps=1;
+        outside.lastSimulationLaunchTick=outside.lastSynchronizedSimulationTick=6;
+        outside.lastCompletedSimulationElapsedGameTicks=PartialInterval;
+        outside.engine.SeedRefusal="inherited pressure cell=7 (7,0) actual=2100 Pa limit=2000 Pa";
+        Find.TickManager.TicksGame=12+RecoveryRequestWaitTicks;
+        outside.lastSimulationLaunchTick=outside.lastSynchronizedSimulationTick=12+RecoveryRequestWaitTicks-PartialInterval;
+        outside.ConsumeMapRecoveryRequest();
+        if (outside.requestedRecovery.HasValue || outside.recovery!=null || outside.boundedMapGraph!=null ||
+            outside.trialRequestRefusal==null || !outside.trialRequestRefusal.Contains("entry envelope") ||
+            !outside.trialRequestRefusal.Contains("cell=7") || outside.engine.RecoveryWarmup.Armed!=0)
+            throw new Exception("Persistent envelope refusal was not declined with its worst cell: "+outside.trialRequestRefusal);
+        Find.TickManager.TicksGame=6;
+        Console.WriteLine("PASS general request waits for the first paid Normal boundary, then bounded decline; only a fresh activation arms the warm-up; entry envelope waits, activates and declines");
+    }
+
     static void Main()
     {
+        CheckTrialQueueDiagnostics();
+        CheckDeferredTrialRequest();
         CheckGeneralReceiverMask();
         CheckGeneralFanRotation();
         CheckReviewOxygenOffers();

@@ -127,6 +127,7 @@ partial class Cases
         CheckOrderedInputs();
         CheckRecovery();
         CheckOffers();
+        CheckSourceChannels();
         CheckOxygenMix();
         CheckOxygenSave();
         CheckPendingEnvironment();
@@ -173,6 +174,7 @@ public class Thing
 public struct Vector2
 {
     public float x, y;
+    public Vector2(float x, float y) { this.x = x; this.y = y; }
     public static Vector2 ClampMagnitude(Vector2 v, float max)
     {
         float length = MathF.Sqrt(v.x * v.x + v.y * v.y);

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace AtmosphereOverhaul.Simulation
 {
@@ -415,7 +416,25 @@ namespace AtmosphereOverhaul.Simulation
                 && exact.Length==net.Grilles.Length && net.Fs.Length==exact.Length
                 && result.PortUnits!=null && result.PortUnits.Length==exact.Length
                 && GuardedSame(exact,result.FullFlow),"invalid affine Record operands");
-            policy.RequirePublish(exact,net.FPerQ);
+            try { policy.RequirePublish(exact,net.FPerQ); }
+            catch(InvalidOperationException error) when(error.Message.EndsWith("transport screen",StringComparison.Ordinal))
+            {
+                // Diagnostic only (trial): name the terminals and the inherited flow. Nothing is written yet.
+                var culture=System.Globalization.CultureInfo.InvariantCulture;
+                var terminals=new System.Text.StringBuilder();
+                for(int g=0;g<exact.Length;g++)
+                    terminals.Append(string.Format(culture,"{0}{1}@{2}:{3:0.###}(prior {4:0.###})",g==0?"":", ",
+                        net.Grilles[g].Id,net.Grilles[g].Port,exact[g]/net.FPerQ,
+                        net.GrilleQ!=null && g<net.GrilleQ.Length ? net.GrilleQ[g] : double.NaN));
+                var first=result.Solve.Windows.Count>0 ? result.Solve.Windows[0].Solve : null;
+                throw new InvalidOperationException(string.Format(culture,
+                    "{0}: limit {1:R} Q, terminal Q [{2}], fans [{3}], initialMaxQ={4}, initialMaxPa={5}",
+                    error.Message,policy.LimitQ,terminals,
+                    string.Join(",",Enumerable.Range(0,net.Fans.Length).Select(f=>net.Fans[f].Id.ToString(culture)+"="+
+                        (net.FanSpeed!=null && f<net.FanSpeed.Length ? net.FanSpeed[f].ToString("R",culture) : "?"))),
+                    first==null ? "n/a" : first.InitialMaxQ.ToString("R",culture),
+                    first==null ? "n/a" : first.InitialMaxPa.ToString("R",culture)),error);
+            }
             for(int g=0;g<exact.Length;g++)
             {
                 PreparationNeed(result.PortUnits[g]==final.Pressure[net.Grilles[g].Port],"affine Record port pressure mismatch");

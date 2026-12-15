@@ -193,8 +193,8 @@ internal static partial class Cases
         s=Fixture(); var prep=new Preparation(s);var input=DynamicGrid(s,true,false);
         var p=(float[])input.Pressure.Clone();int updates=0,evaluations=0;
         Action run=()=>prep.Run(input,u=>updates++,(pressure,flow)=>{evaluations++;prep.Evaluate(pressure,flow);});
-        input.CoarseGroups=Enumerable.Range(0,17).Select(i=>new[]{6}).ToArray();
-        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseGroups,17,16);
+        input.CoarseGroups=Enumerable.Range(0,GuardedPortBlock.MaxCoarseGroups+1).Select(i=>new[]{6}).ToArray();
+        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseGroups,GuardedPortBlock.MaxCoarseGroups+1,GuardedPortBlock.MaxCoarseGroups);
         input.CoarseGroups=new[]{new int[4096],new[]{6}};
         RejectResource(run,GuardedPortBlock.ResourceKind.CoarseCells,4097,4096);
         input.CoarseGroups=null;input.AdditionalBlockCells=Enumerable.Range(100,62).ToArray();
@@ -206,6 +206,9 @@ internal static partial class Cases
         var b=new Input {Width=70,Height=70,Ports=Enumerable.Range(71,16).ToArray(),Y=new double[16,16],F0=new double[16],InitialFlow=new double[16]};
         b.Pressure=b.Mask=b.Alpha=b.Beta=b.Pn=b.Rhs=b.X=b.Z=new float[4900];
         b.AdditionalBlockCells=Enumerable.Range(100,48).ToArray();
+        int groupCells=GuardedPortBlock.MaxCoarseCells/GuardedPortBlock.MaxCoarseGroups;
+        b.CoarseGroups=Enumerable.Range(0,GuardedPortBlock.MaxCoarseGroups).Select(i=>Enumerable.Range(i*groupCells,groupCells).ToArray()).ToArray();
+        GuardedPortBlock.RequireAffineResourceBudget(b);
         b.CoarseGroups=Enumerable.Range(0,16).Select(i=>Enumerable.Range(i*256,256).ToArray()).ToArray();
         GuardedPortBlock.RequireAffineResourceBudget(b);
         b.Ports=new int[17];
@@ -667,6 +670,7 @@ internal static partial class Cases
         StateSelectedInitialCoarse();Console.WriteLine("B10 state-selected initial coarse PASS");
         JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
         AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
+        RecoveryWarmupScreen();Console.WriteLine("TR-0001d fan-rated screen and warm-up PASS");
         Layout();Console.WriteLine("A01 PASS");
         VerifySolve(false,false);Console.WriteLine("A02 PASS");
         VerifySolve(true,false);Console.WriteLine("A03 PASS");

@@ -17,6 +17,8 @@ properties together on an identified build.
 passed focused checks. [General duct integration](phase3.5-compatible-deflation/general-duct-integration/README.md)
 has reached bounded technical exit. Resume [Phase 3.5-D accounting](phase3.5-compatible-deflation/phase-d-physical-accounting/README.md)
 after the logical integration commit.
+A focused [limited gameplay trial readiness](phase3.5-compatible-deflation/trial-readiness.md)
+check runs alongside D preparation; it is not another phase or activation grant.
 [The Normal pair](phase3.5-compatible-deflation/phase-b-dynamic-topology/351-b10-normal-candidate.md)
 met the bounded play objective on both layouts. Keep the tested scope,
 physical holds and pre-activation limits in the handoff. Legacy stays default.

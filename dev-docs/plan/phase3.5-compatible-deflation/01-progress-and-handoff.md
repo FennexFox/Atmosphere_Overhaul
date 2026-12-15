@@ -1,8 +1,16 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-15 · B/C exit retained · D oxygen entry fix and bounded GeneralDuct integration reviewed · D01–D03 next**
+**2026-12-15 · B/C and GeneralDuct technical exit retained · limited trial readiness verification pending · D01–D03 next**
 
 ## Current decision
+
+The owner requested [trial readiness implementation](trial-readiness.md) after
+G-0023 and the PR #6 review merge. A focused diagnostics/guidance patch is
+prepared on `phase35-trial`; its linked tests,
+ordinary Release builds and actual-save Native check are not yet verified.
+Keep the trial conditional on the receipt and disposable-save rollback
+acceptance. This is a side check, not a new phase or a prerequisite to
+independent D accounting. Do not broaden support or waive 0266.
 
 Under [0099](03-decisions-and-backlog.md#b10-0099-owner-delegation--2026-12-13),
 the root accepts the bounded RW1.7 opt-in implementation for
@@ -72,6 +80,8 @@ an applicable check. G-0023 remains historical evidence. No activation.
 1. Check the [PR #6 review ledger](general-duct-integration/pr6-review.md),
    actual branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
    and [owner decisions](03-decisions-and-backlog.md#owner-decisions).
+   Review [trial readiness](trial-readiness.md) against the actual patch receipt;
+   do not claim gameplay approval from the diagnostic implementation alone.
 2. Resume [D01–D03](phase-d-physical-accounting/README.md#reconcile-what-the-game-actually-applied)
    on the reviewed GeneralDuct candidate after the logical integration commit.
    Verify the actual revision, build identity, flags and affected evidence.

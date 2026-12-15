@@ -8,6 +8,7 @@ transport at a usable cadence. Keep Legacy default. Use the
 ## Navigation and document ownership
 
 - Start with [01 — live handoff](01-progress-and-handoff.md#current-decision). Read [05 — playability review](05-playability-review.md) for rationale and [03 — owner decisions](03-decisions-and-backlog.md#owner-decisions) for scope.
+- The [limited gameplay trial readiness](trial-readiness.md) side check prepares disposable Normal play without reopening G-0023 or changing D/4 gates.
 - Use [02 — acceptance contract](02-regression-matrix.md) for the exact gates. Trace supporting observations through the [B topic index](phase-b-dynamic-topology/README.md).
 - See [A](phase-a-atmospheric-correction/README.md), [C](phase-c-base-coupling/README.md), [A/C integration](04-ac-integration-and-cleanup.md), [D](phase-d-physical-accounting/README.md) and [evidence](evidence/README.md) for stage-specific records.
 

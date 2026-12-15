@@ -261,6 +261,10 @@ namespace AtmosphereOverhaul.RimWorld
             AtmosphereMapComponent c = Component(map);
             int index;
             if (!ResolveIndex(c, cell, out index)) return false;
+#if AO_B10_RECOVERY
+            // Recovery cuts carry queued velocity since TR-0001c; gate it like other impulses.
+            if (!c.CanAcceptRecoveryOffer(index)) return false;
+#endif
             c.EnqueueVelocityExternalDelta(index, deltaWind.x, deltaWind.y);
             return true;
         }
