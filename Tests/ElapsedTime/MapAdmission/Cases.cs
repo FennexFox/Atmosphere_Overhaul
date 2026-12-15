@@ -218,6 +218,12 @@ partial class Cases
         internal string State() => Armed>0 ? "armed" : "none";
         internal string Basis() => "default 4 Q";
     }
+    // TR-0007b: only arming is observed here; the rule is tested in AffinePortLayout.
+    internal sealed class RecoveryPressureWarmup
+    {
+        internal string TakeLog() => null;
+        internal string State() => "none";
+    }
     // Diagnostic timing stub: never read by a decision.
     internal sealed class RecoveryCutTiming
     {
@@ -227,6 +233,11 @@ partial class Cases
     internal partial class LocalAtmosphereEngine
     {
         internal readonly RecoveryWarmup RecoveryWarmup=new();
+        internal readonly RecoveryPressureWarmup RecoveryPressureWarmup=new();
+        // TR-0007b stub: counts arming at activation; tests drive the answer.
+        internal int PressureWarmupArms;
+        internal string PressureWarmupAbove;
+        internal string ArmRecoveryPressureWarmup(DuctNetwork net) { PressureWarmupArms++; return PressureWarmupAbove; }
         internal RecoveryCutTiming RecoveryTiming=new();
         // TR-0001e stub: the predicate is a read-only scan; tests drive its answer.
         internal string SeedRefusal;
@@ -1643,6 +1654,9 @@ partial class Cases
         envelope.ConsumeMapRecoveryRequest();
         if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.engine.RecoveryWarmup.Armed!=1)
             throw new Exception("Request did not activate once the inherited state was inside the envelope");
+        // TR-0007b: every fresh GeneralDuct activation evaluates the pressure warm-up once.
+        if (envelope.engine.PressureWarmupArms!=1)
+            throw new Exception("Fresh activation did not evaluate the pressure warm-up: "+envelope.engine.PressureWarmupArms);
 
         var outside=ColdLoaded();
         outside.completedSteps=1;

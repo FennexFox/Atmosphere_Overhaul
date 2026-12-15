@@ -71,7 +71,7 @@ namespace AtmosphereOverhaul.RimWorld
                 $"autoRequest={AutoRecoveryState()}; lastRequestRefusal={trialRequestRefusal ?? "none"}; " +
                 (requestedRecovery.HasValue ? $"requestWaitingSince={recoveryRequestTick} (limit {RecoveryRequestWaitTicks} ticks){(recoverySeedWait != null ? ", entry envelope: " + recoverySeedWait : "")}; " : "") +
                 (trialCoarseSupport != null ? $"lastCoarse: {trialCoarseSupport}; " : "") +
-                $"recordScreen={engine?.RecoveryWarmup.Basis() ?? "n/a"} (fan rating {DuctNetwork.FanMaxFlow} Q each x{RecoveryWarmup.FanRatedFactor}), warmup={engine?.RecoveryWarmup.State() ?? "n/a"}; {engine?.RecoveryTiming.Describe() ?? "cutTiming n/a"}; " +
+                $"recordScreen={engine?.RecoveryWarmup.Basis() ?? "n/a"} (fan rating {DuctNetwork.FanMaxFlow} Q each x{RecoveryWarmup.FanRatedFactor}), warmup={engine?.RecoveryWarmup.State() ?? "n/a"}, pressureWarmup={engine?.RecoveryPressureWarmup.State() ?? "n/a"}; {engine?.RecoveryTiming.Describe() ?? "cutTiming n/a"}; " +
                 $"failure={ordinaryCycleFailure?.Message ?? "none"}.";
         }
 
@@ -113,6 +113,8 @@ namespace AtmosphereOverhaul.RimWorld
                     guidance + "\n\nReason: " + (ordinaryCycleFailure?.Message ?? "unknown"), LetterDefOf.NegativeEvent);
                 string warmup = engine?.RecoveryWarmup.TakeLog();
                 if (warmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + warmup.TrimEnd());
+                string pressureWarmup = engine?.RecoveryPressureWarmup.TakeLog();
+                if (pressureWarmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + pressureWarmup.TrimEnd());
                 Log.Warning(RecoveryTrialStatus() + " " + guidance);
             }
             catch (Exception diagnosticFailure)

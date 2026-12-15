@@ -119,7 +119,13 @@ namespace AtmosphereOverhaul.RimWorld
             lastCompletedSimulationElapsedGameTicks = PartialInterval;
             coarseSimulationPending = recovery.Inputs.Count > 0;
             CheckRecoveryDomain();
-            if (general) NoteRecoveryOrigin($"Recovery restored from checkpoint (committed {recovery.Committed}, {recovery.Inputs.Count} pending cuts)");
+            if (general)
+            {
+                NoteRecoveryOrigin($"Recovery restored from checkpoint (committed {recovery.Committed}, {recovery.Inputs.Count} pending cuts)");
+                // TR-0007b: a restore above the envelope runs the pressure warm-up too.
+                lock (engineLock) engine.ArmRecoveryPressureWarmup(next);
+                LogRecoveryPressureWarmup();
+            }
         }
     }
 }

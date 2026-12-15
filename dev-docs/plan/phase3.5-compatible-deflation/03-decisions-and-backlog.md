@@ -164,6 +164,26 @@ solver work buffer, which is not current between Recovery cuts; it now reads
 the stored pressure that seeds each cut (pn = stored × toSolver). Owner
 accepted TR-0007a as passed on this evidence.
 
+### TR-0007b — pressure warm-up instead of the entry refusal — 2026-12-16
+
+Owner decision: a save whose duct-coupled pressure is above the 2,000 Pa
+envelope keeps a warm-up period until it falls below. At a fresh GeneralDuct
+activation and at a checkpoint restore, `ArmRecoveryPressureWarmup` reads the
+largest stored |p| on the TR-0007a domain (the stored field seeds each cut's
+solver pressure). Above `MaxPa` it arms `RecoveryPressureWarmup`; Recovery then
+runs with the envelope suspended on the domain. Finite checks, the transport
+(Q) screen and the TR-0001d flow warm-up are unchanged. At each cut entry,
+before anything is written, the warm-up ends once the peak is below `MaxPa`
+(the envelope returns from that cut on). It fails the cut, so the ordinary
+trial stop and letter follow, after `MaxCuts` = 600 cuts (about one game hour
+at 6 ticks per cut) or when no new minimum appears in `StallCuts` = 100 cuts;
+a temporary rise is allowed. Entry, every 60th cut, exit and failure are
+logged; the trial status line shows the state. The TR-0001e pre-check now
+refuses only non-finite inherited pressure. Tests: AffinePortLayout
+`RecoveryPressureWarmupBounds` (settle, stall, timeout, temporary rise,
+non-finite, reset); MapAdmission checks that every fresh activation evaluates
+the warm-up. In-game trial pending.
+
 ### TR-0003 owner decision — Recovery trial build requests Recovery on load — 2026-12-16
 
 Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was

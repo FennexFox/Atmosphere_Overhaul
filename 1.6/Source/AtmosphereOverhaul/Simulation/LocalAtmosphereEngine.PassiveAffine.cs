@@ -11,21 +11,21 @@ namespace AtmosphereOverhaul.Simulation
         // native aggregate cache. No new eligibility or geometry predicate.
 #if AO_B10_BOUNDED
         internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
+        internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
         internal RecoveryCutTiming RecoveryTiming = new RecoveryCutTiming();
 
         // TR-0001e: read-only pre-activation check of the inherited pressure
         // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
         // |p| x PaPerUnit <= MaxPa). Same scale as PrepareDuctsCore. Returns
         // null when within, else the worst cell. Changes no simulation state.
-        // TR-0007a: with a duct network only the duct-coupled domain is
-        // screened (the same domain the GeneralDuct solve uses); refreshing
-        // the derived enclosure cache is the only side effect.
+        // TR-0007a/b: with a duct network only non-finite pressure is refused
+        // here; a duct-coupled domain above the envelope arms the pressure
+        // warm-up at activation instead (ArmRecoveryPressureWarmup).
         internal string RecoverySeedRefusal(LocalAtmosphereSettings settings, DuctNetwork net = null)
         {
             float[] p = Pressure?.Read;
             if (p == null || settings == null) return null;
-            bool[] domain = null;
-            if (net != null) { EnsureEnclosures(); domain = PressureGuardDomain(net); }
+            bool envelope = net == null;
             float dt = Math.Max(1e-4f, settings.TimeStep);
             float acceleration = Math.Max(1e-4f, settings.PressureAccelerationScale);
             double paPerUnit = acceleration * AirDensity * CellMetres / dt;
@@ -34,7 +34,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 double pa = Math.Abs((double)p[i]) * paPerUnit;
                 if (double.IsNaN(pa) || double.IsInfinity(pa)) return "inherited pressure cell=" + i + " is not finite";
-                if (domain != null && !domain[i]) continue;
+                if (!envelope) continue;
                 if (pa > max) { max = pa; worst = i; }
             }
             return max > GuardedPortBlock.MaxPa
@@ -494,7 +494,16 @@ namespace AtmosphereOverhaul.Simulation
                 // TR-0007a: GeneralDuct screens pressure only on the duct-coupled
                 // domain. Every other owner keeps the whole-map envelope.
 #if AO_B10_BOUNDED
-                if(general) input.PressureGuardCells=PressureGuardDomain(net);
+                if(general)
+                {
+                    bool[] domain=PressureGuardDomain(net);
+                    // TR-0007b: while the pressure warm-up is active the envelope
+                    // is suspended on the domain; finite checks stay.
+                    if(RecoveryPressureWarmup.Active &&
+                       RecoveryPressureWarmup.Suspend(DomainPressurePeak(domain,out _)))
+                        domain=NoPressureGuard();
+                    input.PressureGuardCells=domain;
+                }
 #endif
                 var response=CaptureDynamicResponse(net).Capture();
                 if(bounded && powered.Active)

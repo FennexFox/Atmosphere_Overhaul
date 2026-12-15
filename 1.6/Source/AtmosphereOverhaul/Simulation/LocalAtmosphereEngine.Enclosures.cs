@@ -330,6 +330,47 @@ namespace AtmosphereOverhaul.Simulation
             return domain;
         }
 
+        // TR-0007b: the largest stored |p| on a guard domain (null: every cell).
+        // The stored field seeds each cut's solver pressure, so this is what
+        // the cut's envelope screen would see. NaN propagates.
+        internal double DomainPressurePeak(bool[] domain, out int cell)
+        {
+            double peak = 0; cell = -1;
+            for (int i = 0; i < Size; i++)
+            {
+                if (domain != null && !domain[i]) continue;
+                double v = Math.Abs((double)StoredPressureAt(i));
+                if (double.IsNaN(v) || double.IsInfinity(v)) { cell = i; return double.NaN; }
+                if (v > peak) { peak = v; cell = i; }
+            }
+            return peak;
+        }
+
+        private bool[] noPressureGuard;
+        private bool[] NoPressureGuard()
+        {
+            var empty = noPressureGuard;
+            if (empty == null || empty.Length != Size) noPressureGuard = empty = new bool[Size];
+            return empty;
+        }
+
+        // Main thread, at activation or restore, before the first cut. Resets
+        // the session's pressure warm-up and arms it when the duct-coupled
+        // domain is above the envelope. Refreshing the derived enclosure cache
+        // is the only side effect. Returns the entry line, or null.
+        internal string ArmRecoveryPressureWarmup(DuctNetwork net)
+        {
+            RecoveryPressureWarmup.Reset();
+            if (net == null) return null;
+            EnsureEnclosures();
+            double peak = DomainPressurePeak(PressureGuardDomain(net), out int cell);
+            if (!(peak > GuardedPortBlock.MaxPa) || cell < 0) return null;
+            string where = "(" + cell % Width + "," + cell / Width + ")";
+            RecoveryPressureWarmup.Arm(peak, where);
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "duct-coupled max|p| {0:0} Pa at {1}", peak, where);
+        }
+
         // Read-only diagnostics: the largest stored |p| (signed Pa) outside the
         // guard domain. The stored field seeds every cut's solver pressure
         // (pn), so it is what the next cut's envelope screen sees; the solver

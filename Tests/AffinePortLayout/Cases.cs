@@ -673,6 +673,7 @@ internal static partial class Cases
         RecoveryWarmupScreen();Console.WriteLine("TR-0001d fan-rated screen and warm-up PASS");
         RecoveryFlowLogCounts();Console.WriteLine("TR-0005 recovery flow log counts PASS");
         PressureGuardDomain();Console.WriteLine("TR-0007a pressure guard domain PASS");
+        RecoveryPressureWarmupBounds();Console.WriteLine("TR-0007b pressure warm-up bounds PASS");
 #if AO_B10_BOUNDED
         InteriorExactAdmission();Console.WriteLine("TR-0002a exact interior admission PASS");
 #endif

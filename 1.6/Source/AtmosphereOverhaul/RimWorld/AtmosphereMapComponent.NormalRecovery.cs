@@ -171,8 +171,10 @@ namespace AtmosphereOverhaul.RimWorld
                     return;
                 }
                 catch (InvalidOperationException) {}
-                // TR-0001e: activate only when the inherited state is inside the
-                // solver entry envelope; otherwise keep waiting. Read-only.
+                // TR-0001e: activate only when the inherited pressure is finite;
+                // otherwise keep waiting. Read-only. TR-0007b: a duct-coupled
+                // domain above the envelope no longer waits; it activates with
+                // the pressure warm-up armed.
                 string seed = null;
                 if (boundary) lock (engineLock) seed = engine.RecoverySeedRefusal(settings, general ? ductNetwork : null);
                 if (seed != null)
@@ -212,6 +214,8 @@ namespace AtmosphereOverhaul.RimWorld
                         engine.RecoveryTiming = new RecoveryCutTiming();
                         NoteRecoveryOrigin("Recovery activated from Legacy (" +
                             (autoRecoveryIssued != null ? "auto request on " + autoRecoveryIssued : "manual request") + ")");
+                        engine.ArmRecoveryPressureWarmup(ductNetwork);
+                        LogRecoveryPressureWarmup();
                     }
                 }
             }
@@ -553,6 +557,7 @@ namespace AtmosphereOverhaul.RimWorld
             string warmup = engine.RecoveryWarmup.TakeLog();
             if (warmup != null)
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
+            LogRecoveryPressureWarmup();
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && engine.RecoveryTiming.Cuts > 0 && engine.RecoveryTiming.Cuts % 10 == 0)
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick} queue {r.Inputs.Count}/{NormalRecovery.Limit} lag {CurrentGameTick - r.Committed}: " + engine.RecoveryTiming.Describe());
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) NoteRecoveryFlow();
@@ -577,6 +582,13 @@ namespace AtmosphereOverhaul.RimWorld
 
         // TR-0005 diagnostics (RecoveryFlowLog.cs); no-ops where not implemented.
         partial void NoteRecoveryFlow();
+        private void LogRecoveryPressureWarmup()
+        {
+            string lines = engine?.RecoveryPressureWarmup.TakeLog();
+            if (lines != null)
+                foreach (string line in lines.TrimEnd().Split('\n'))
+                    Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + line);
+        }
         partial void NoteRecoveryOrigin(string origin);
     }
 }
