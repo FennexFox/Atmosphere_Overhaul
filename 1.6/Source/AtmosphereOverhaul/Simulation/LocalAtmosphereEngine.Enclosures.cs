@@ -110,7 +110,7 @@ namespace AtmosphereOverhaul.Simulation
         }
 
 #if AO_B10_BOUNDED
-        private void RequireBoundedReceiverCells(DuctNetwork net)
+        private void RequireBoundedReceiverCells(DuctNetwork net, bool general = false)
         {
             if (ObstacleMask?.Length != Size || net.GrilleKey?.Length != net.Grilles.Length)
                 throw new InvalidOperationException("Missing bounded receiver geometry.");
@@ -120,9 +120,9 @@ namespace AtmosphereOverhaul.Simulation
                 if (!AffineCycleAdmission.PoweredPortInBounds(c, Width, Height))
                     throw new InvalidOperationException("Invalid bounded grille cell.");
                 // A shut grille can still own a prior delivery at its original cell.
-                if (!(ObstacleMask[c] > 0f) || !float.IsFinite(ObstacleMask[c]))
+                if (!float.IsFinite(ObstacleMask[c]) || ObstacleMask[c]<0f || !general && !(ObstacleMask[c]>0f))
                     throw new InvalidOperationException("Missing or blocked bounded gas receiver cell.");
-                if ((uint)net.GrilleKey[g] >= (uint)net.KeyCount)
+                if (!(general && net.GrilleKey[g]==-1) && (uint)net.GrilleKey[g] >= (uint)net.KeyCount)
                     throw new InvalidOperationException("Invalid bounded grille key.");
             }
         }
@@ -136,7 +136,9 @@ namespace AtmosphereOverhaul.Simulation
                 throw new InvalidOperationException("Missing bounded support geometry.");
             GuardedPortBlock.RequireAffineGridBudget(Width, Height);
             GuardedPortBlock.RequireFullPortBudget(net.Grilles.Length);
-            RequireBoundedReceiverCells(net);
+            RequireBoundedReceiverCells(net, kind==AffineCycleAdmission.MapKind.GeneralDuct);
+            // Portless general graphs run the ordinary atmosphere solver, not a coarse port operator.
+            if (kind==AffineCycleAdmission.MapKind.GeneralDuct && net.Grilles.Length==0) return;
             if (airMoverConnectivityDirty || enclosureOf == null || enclosureStamp != airMoverConnectivityStamp)
             {
                 BuildEnclosureGeometry();
@@ -154,6 +156,8 @@ namespace AtmosphereOverhaul.Simulation
             foreach (var grille in net.Grilles)
             {
                 int c = grille.Port;
+                // Native coarse selection already skips blocked cells.
+                if (kind==AffineCycleAdmission.MapKind.GeneralDuct && ObstacleMask[c]==0f) continue;
                 if (enclosureOf[c] == 0 && !BoundedReachesEdge(c))
                     throw new InvalidOperationException("Missing complete bounded duct enclosure.");
             }
@@ -161,7 +165,9 @@ namespace AtmosphereOverhaul.Simulation
             {
                 int port = -1;
                 foreach (var grille in net.Grilles)
-                    if (enclosureOf[grille.Port] == e) { port = grille.Port; break; }
+                    if (enclosureOf[grille.Port] == e &&
+                        (kind!=AffineCycleAdmission.MapKind.GeneralDuct || ObstacleMask[grille.Port]>0f))
+                    { port = grille.Port; break; }
                 int count = enclosureCount[e], start = enclosureStart[e];
                 if (port >= 0)
                 {
@@ -199,7 +205,9 @@ namespace AtmosphereOverhaul.Simulation
                             throw new InvalidOperationException("Bounded interior group coverage: uncovered cell " + c);
                     }
             }
-            if (!AffineCycleAdmission.MapSupportShape(kind, net.Grilles.Length, ducts))
+            if (!(kind==AffineCycleAdmission.MapKind.GeneralDuct
+                ? AffineCycleAdmission.GeneralSupportShape(net.Grilles.Length,ducts)
+                : AffineCycleAdmission.MapSupportShape(kind, net.Grilles.Length, ducts)))
                 throw new InvalidOperationException("Bounded duct support count changed.");
         }
 

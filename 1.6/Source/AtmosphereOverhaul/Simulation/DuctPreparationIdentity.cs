@@ -22,13 +22,14 @@ namespace AtmosphereOverhaul.Simulation
             internal long AirStamp;
             internal int[] PortIds, PortCells, Components, Order, Counts, Starts, Offsets;
             internal bool[] Open;
+            internal bool AllowEmpty;
             internal double[] Y, F0;
             internal double PaPerUnit, FPerQ;
 
             internal Response Capture()
             {
                 int n = PortCells == null ? 0 : PortCells.Length;
-                Need(n > 0 && Length(PortIds,n) && Length(Components,n) && Length(Open,n)
+                Need(PortCells != null && (n > 0 || AllowEmpty) && Length(PortIds,n) && Length(Components,n) && Length(Open,n)
                     && Length(F0,n), "response port shape");
                 Need(Counts != null && Length(Starts,Counts.Length) && Length(Offsets,Counts.Length)
                     && Order != null && Y != null, "response component shape");
@@ -47,7 +48,7 @@ namespace AtmosphereOverhaul.Simulation
 
             internal bool Matches(Response other)
             {
-                return other != null && AirStamp == other.AirStamp
+                return other != null && AirStamp == other.AirStamp && AllowEmpty == other.AllowEmpty
                     && PaPerUnit == other.PaPerUnit && FPerQ == other.FPerQ
                     && Same(PortIds,other.PortIds) && Same(PortCells,other.PortCells)
                     && Same(Components,other.Components) && Same(Open,other.Open)

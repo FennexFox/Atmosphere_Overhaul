@@ -24,6 +24,8 @@ def main():
     recovery = (world / "AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
     offers = (world / "AtmosphereMapComponent.IntervalOffers.cs").read_text(encoding="utf-8-sig")
     environment = (world / "AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")
+    ducts = (world / "AtmosphereMapComponent.Ducts.cs").read_text(encoding="utf-8-sig")
+    edits = (world / "AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
     body = section(tick, '                    if (boundedDuctCycle!=null)\n',
                    '                    PrepareTemperatureSources();')
     if not (tick.index("if (boundedLaunchActive) return;") < tick.index(body)
@@ -47,12 +49,18 @@ def main():
         section(tick, "int synchronizationTick = lastSimulationLaunchTick;", "EnsureLatitudeCached();")
         .replace("#if AO_B10_RECOVERY", "").replace("#endif", ""),
         "return elapsedTicksForCycle; }",
-        section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif"),
+        section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif")
+            .replace("#if AO_B10_RECOVERY", "#if AO_B10_BOUNDED"),
+        section(ducts, "internal void RegisterDuctNode(", "internal void RegisterDuctCowl(")
+            .replace("CompDuctNode", "Node").replace("CompDuctFan", "Fan").replace("#if AO_B10_RECOVERY", "#if AO_B10_BOUNDED"),
+        section(ducts, "internal void NotifyDuctLayoutChanged()", "private void PrepareDuctLaunch()"),
+        section(edits, "private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells", "private const string ResetHeader"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
         section(tick, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),
         section(tick, "private readonly struct AffineRequest", "// Evidence only for the authenticated independent candidate witness."),
-        section(tick, "private bool MatchesIndependentGraph(", "private void StartSimulationTask("),
+        section(tick, "private bool MatchesIndependentGraph(", "private void StartSimulationTask(")
+            .replace("#if AO_B10_RECOVERY", "#if AO_B10_BOUNDED"),
         "void Prepare(LocalAtmosphereEngine.AffineDispatch affineDispatch, bool inactiveSelection, DuctNetwork inactiveGraph=null) { try {",
         section(tick, "int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;",
                 "bool simulationTick = map.IsHashIntervalTick("),

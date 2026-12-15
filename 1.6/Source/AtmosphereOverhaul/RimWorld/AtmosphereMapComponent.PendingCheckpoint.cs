@@ -102,7 +102,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             RequireBoundedSaveSettled();
             CheckRecoveryDomain();
-            if (!SettledPartialInputs() || recovery == null || admittingSample != null ||
+            if (!SettledPartialInputs(boundedMapKind == MapKind.GeneralDuct) || recovery == null || admittingSample != null ||
                 recovery.Launch != lastSimulationLaunchTick || recovery.Launch != lastSynchronizedSimulationTick ||
                 lastCompletedSimulationElapsedGameTicks != PartialInterval)
                 throw new InvalidOperationException("Recovery save owner changed.");

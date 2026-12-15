@@ -35,7 +35,7 @@ namespace AtmosphereOverhaul.RimWorld
             (settings.EnableTemporalPatches<=0f ||
              AtmosphereOverhaulSettings.SimulationIntervalTicks<settings.PatchActivationIntervalTicks);
 
-        private AffineCycleAdmission.MapKind CurrentBoundedDomain()
+        private AffineCycleAdmission.MapKind CurrentBoundedDomain(bool general = false)
         {
             var net=ductNetwork;
             if (net==null || !FixedBoundedInterval() || !(settings.CompressiblePressure>0f) ||
@@ -44,26 +44,55 @@ namespace AtmosphereOverhaul.RimWorld
                 return MapKind.Off;
             bool settled = !ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
                 !gasManager.HasPendingDuctGas && map.gasGrid!=null;
+            if (general)
+            {
+#if AO_B10_RECOVERY
+                if (recoveryDeviceDirty) return MapKind.Off;
+#endif
+                return settled && net.GeneralActiveHardware(GuardedPortBlock.MaxPorts) && BoundedHardwareMatches(net)
+                    ? MapKind.GeneralDuct : MapKind.Off;
+            }
             if (settled && net.ComponentCount > 1 && net.StoppedComponentCount > 0 && BoundedHardwareMatches(net) && StoppedFanCommandsIntact()) return MapKind.FullFan;
             return AffineCycleAdmission.MapDomain(net.ComponentCount,net.Grilles.Length,net.Fans.Length,
                 net.Skies.Length,settled);
         }
 
-        private bool BoundedReceiversIntact() =>
-            !ductTopologyDirty && ductNetwork==boundedMapGraph && map.uniqueID==boundedMapId &&
-            boundedGasGrid!=null && ReferenceEquals(map.gasGrid,boundedGasGrid) &&
-            BoundedHardwareMatches(boundedMapGraph);
+        private bool BoundedReceiversIntact()
+        {
+            if (ductTopologyDirty || ductNetwork==null || ductNetwork!=boundedMapGraph || map.uniqueID!=boundedMapId ||
+                boundedGasGrid==null || !ReferenceEquals(map.gasGrid,boundedGasGrid)) return false;
+#if AO_B10_RECOVERY
+            if (recoveryDeviceDirty && recovery!=null && boundedMapKind==MapKind.GeneralDuct)
+            {
+                // The old graph and component arrays remain pinned until its
+                // worker and gas batch settle. Despawned Things are not live
+                // receivers: the graph's original cell identities are.
+                if (ductNetwork!=gasManager.Ducts || ductNetwork.Grilles.Length!=ductGrilleComps.Length ||
+                    ductNetwork.Fans.Length!=ductFanComps.Length) return false;
+                for (int g=0;g<ductGrilleComps.Length;g++)
+                    if (ductGrilleComps[g]?.parent?.thingIDNumber!=ductNetwork.Grilles[g].Id) return false;
+                for (int f=0;f<ductFanComps.Length;f++)
+                    if (ductFanComps[f]?.parent?.thingIDNumber!=ductNetwork.Fans[f].Id) return false;
+                return true;
+            }
+#endif
+            return BoundedHardwareMatches(boundedMapGraph);
+        }
 
         // Match the actual registry bindings used to build the settled graph.
         // Commands may change while a worker is running, hardware may not.
-        private bool BoundedHardwareMatches(DuctNetwork net, CompVentGrille[] ordered = null)
+        private bool BoundedHardwareMatches(DuctNetwork net, CompVentGrille[] ordered = null, int[] fanOrder = null)
         {
             var receivers = ordered ?? ductGrilleComps;
+            if (fanOrder != null && (fanOrder.Length != ductFanComps.Length ||
+                new HashSet<int>(fanOrder).Count != fanOrder.Length)) return false;
             if(net==null || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
                 receivers.Length!=net.Grilles.Length) return false;
             for(int i=0;i<ductFanComps.Length;i++)
             {
-                var fan=ductFanComps[i];
+                int index=fanOrder == null ? i : fanOrder[i];
+                if ((uint)index >= (uint)ductFanComps.Length) return false;
+                var fan=ductFanComps[index];
                 var parent=fan?.parent;
                 var spec=net.Fans[i];
                 if(parent==null || !parent.Spawned || parent.Map!=map || parent.thingIDNumber!=spec.Id ||
@@ -87,7 +116,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool BoundedMapReady() =>
-            CurrentBoundedDomain()==RequiredDomain(boundedMapKind) && BoundedReceiversIntact() &&
+            CurrentBoundedDomain(boundedMapKind==MapKind.GeneralDuct)==RequiredDomain(boundedMapKind) && BoundedReceiversIntact() &&
             (boundedMapKind!=MapKind.StoppedFan || StoppedFanCommandsIntact());
 
         // The settled FullFan graph shape has already been checked. Inspect
@@ -155,8 +184,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void OptInBoundedMap(MapKind kind,int? closeGrilleId=null)
         {
-            if(kind==MapKind.Off || RequiredDomain(kind)!=CurrentBoundedDomain() ||
-                ductNetwork.ComponentCount!=1 && kind!=MapKind.StoppedFan ||
+            bool general = kind==MapKind.GeneralDuct;
+            if(kind==MapKind.Off || RequiredDomain(kind)!=CurrentBoundedDomain(general) ||
+                ductNetwork.ComponentCount!=1 && kind!=MapKind.StoppedFan && !general ||
                 (kind==MapKind.EndpointFan)!=closeGrilleId.HasValue || boundedMapGraph!=null ||
                 !AffineCycleFence.LocalHandlesConsumed(simulationTask,patchSimulationTask) ||
                 boundedDuctCycle!=null || ordinaryCycleFailure!=null || engine==null || !BoundedHardwareMatches(ductNetwork) ||
@@ -170,7 +200,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if(closeGrilleId.Value<=0 || matches!=1)
                     throw new InvalidOperationException("Endpoint requires one installed floor grille.");
             }
-            if (kind == MapKind.StoppedFan) ductNetwork.RetainDetachedPipes();
+            if (kind == MapKind.StoppedFan || general) ductNetwork.RetainDetachedPipes(general);
             boundedGasGrid=map.gasGrid;
             boundedMapId=map.uniqueID;
             boundedMapGraph=ductNetwork;
@@ -178,6 +208,26 @@ namespace AtmosphereOverhaul.RimWorld
             boundedCloseGrilleId=closeGrilleId;
         }
 
+#if AO_B10_RECOVERY
+        private bool SelectGeneralDuct(ref LocalAtmosphereEngine.AffineDispatch dispatch,
+            out AffineCycleAdmission.TopologyDecision decision, out string stage)
+        {
+            stage="general graph";
+            decision=new AffineCycleAdmission.TopologyDecision(true,true,AffineCycleAdmission.Eligibility.UnsupportedTopology,
+                AffineCycleAdmission.TopologyReason.UnknownTopology);
+            if (dispatch!=null || engine.ActiveCoupledDiagnosticsIdentity!=null ||
+                CurrentBoundedDomain(true)!=MapKind.GeneralDuct || !engine.ProductionAffineScheduleEligible(settings))
+                return false;
+            var commands=LaunchSample?.Commands ?? CaptureRecoveryDevices(MapKind.GeneralDuct);
+            stage="general commands";
+            if (!commands.MatchesDevices(Array.ConvertAll(ductNetwork.Fans,f=>f.Id),
+                Array.ConvertAll(ductNetwork.Grilles,g=>g.Id))) return false;
+            dispatch=engine.CaptureGeneralDuctDispatch(ductNetwork,commands);
+            decision=new AffineCycleAdmission.TopologyDecision(true,true,AffineCycleAdmission.Eligibility.Supported,
+                ductNetwork.Fans.Length>0?AffineCycleAdmission.TopologyReason.FanCandidate:AffineCycleAdmission.TopologyReason.PassiveCandidate);
+            return true;
+        }
+#endif
         private bool SelectBoundedMap(ref LocalAtmosphereEngine.AffineDispatch dispatch,
             out bool inactive,out DuctNetwork inactiveGraph,out AffineCycleAdmission.TopologyDecision decision,
             out string stage,Action<string,AffineCycleAdmission.TopologyDecision> observe=null)
@@ -186,6 +236,15 @@ namespace AtmosphereOverhaul.RimWorld
             var domain=RequiredDomain(boundedMapKind);
             if(!OrdinaryScheduler || domain==MapKind.Off || !BoundedMapReady())
                 throw new InvalidOperationException("Bounded map ownership changed.");
+#if AO_B10_RECOVERY
+            if (domain==MapKind.GeneralDuct)
+            {
+                inactive=false; inactiveGraph=null;
+                bool selected=SelectGeneralDuct(ref dispatch,out decision,out stage);
+                observe?.Invoke(stage,decision);
+                return selected;
+            }
+#endif
             bool fan=domain==AffineCycleAdmission.MapKind.FullFan;
             // OpenFan requires all four open. EndpointFan permits only the
             // original pinned device to close, regardless of the current mask.

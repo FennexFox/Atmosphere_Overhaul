@@ -14,13 +14,13 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Reject a graph the writer could never preserve, including hidden
         // ports on a stopped fan. Preview keeps every carry with its owner.
-        private void RequireFreshRecoverySave(int tick)
+        private void RequireFreshRecoverySave(int tick,bool general = false)
         {
             if (boundedDeliveryLedger != null || !engine.ProductionAffineScheduleEligible(settings))
                 throw new InvalidOperationException("Unexpected recovery save domain.");
             gasManager.RequireBoundedCheckpointSpecies(ductNetwork);
             ductNetwork.PreviewBoundedCheckpoint(map.uniqueID, tick, true,
-                new DuctDeliveries(map.uniqueID, engine.Width, engine.Height));
+                new DuctDeliveries(map.uniqueID, engine.Width, engine.Height), general);
         }
 
         // SaveGame catches failures from SafeSaver. Its caller must still see

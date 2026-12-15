@@ -4,6 +4,23 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### G-0001 general duct integration — 2026-12-15
+
+The owner authorized starting general duct integration after the verified
+ordered-oxygen entry fix and before further D accounting. Preserve the B/C
+technical exit and all measured-build evidence. Use a separate stacked work
+branch/PR; the existing Recovery profiles remain the only admitted ones until
+new gates pass. See [general duct integration](general-duct-integration/README.md)
+for scope, stages and acceptance. No default activation, new physical model,
+performance optimization, or unrestricted resource budget is approved.
+
+**Technical disposition (G-0023, not a new owner approval).** The root reviewed
+the bounded GeneralDuct increment for entry to D under the existing scope.
+See [exit audit](general-duct-integration/README.md#g-0023--integration-exit-audit).
+The prior fixed profiles remain historical controls; the general opt-in route
+is qualified only for the reviewed geometry, budgets and evidence. Preserve
+all physical flags and 0266 before activation. No support or policy waiver.
+
 ### B10-0268 fork review scope — 2026-12-14
 
 For PR #5, permit plain pipe construction, removal, connection and

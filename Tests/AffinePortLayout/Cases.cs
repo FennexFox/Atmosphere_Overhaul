@@ -682,6 +682,7 @@ internal static partial class Cases
 #if AO_B10_BOUNDED
         BoundedDispatch(false);BoundedDispatch(true);
         Console.WriteLine("B10 bounded trace-free passive and powered dispatch, scoped equivalence and rejection PASS");
+        GeneralDuctPreparedResponse();
 #endif
     }
 }

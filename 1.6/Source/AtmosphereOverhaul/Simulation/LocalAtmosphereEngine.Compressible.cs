@@ -335,6 +335,13 @@ namespace AtmosphereOverhaul.Simulation
             PreparationNeed(!interiorMic || (!immediate && !stagedNoCoarse && iterations==24 && (!observeInterior || regressionTrace.DirectReference) &&
                 affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"interior mic dispatch unavailable");
             PreparationNeed(!stagedNoCoarse || (regressionTrace.DirectReference && affineDispatch!=null && affineDispatch.IndependentPassive && !affineDispatch.ObserveRegression),"staged no-coarse dispatch unavailable");
+#if AO_B10_BOUNDED
+            if (affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct &&
+                affineDispatch.GeneralCommands!=null && !affineDispatch.GeneralHasCoupling)
+                solverPath = SolveGeneralClosedAtmosphere(affineDispatch,()=>
+                    SolveLegacyCompressibleIterations(iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs));
+            else
+#endif
             if (affineDispatch!=null && affineDispatch.IndependentPassive)
                 solverPath = affineDispatch.ObserveRegression
                     ? SolveIndependentPassiveWitness(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,ductMode,b04PhysicalX,b04PhysicalZ)

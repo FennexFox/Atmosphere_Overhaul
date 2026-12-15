@@ -49,8 +49,144 @@ partial class Cases
         Console.WriteLine($"PASS original v5 pending at {tick}, {record.State.Inputs.Count} cuts, cold receiver, complete bytes");
     }
 
+    static void CheckGeneralPendingEnvironment()
+    {
+        const int size = 250 * 250, tick = 613, cell = 2324;
+        const string species = "AO_BlindSmoke";
+        foreach (int fanCount in new[] { 0, 2, -1 })
+        {
+            DuctNetwork Graph(bool reverse = false)
+            {
+                var cells = Enumerable.Range(2323, 5).Concat(Enumerable.Range(2823, 5)).ToArray();
+                var ports = fanCount < 0 ? Array.Empty<int>() : new[] {2323,2324,2327,2823,2824,2827};
+                var fans = fanCount == 2 ? new[] {2325,2825} : Array.Empty<int>();
+                if (reverse) { Array.Reverse(cells); Array.Reverse(ports); Array.Reverse(fans); }
+                return new DuctNetwork(250, 250, cells,
+                    ports.Select(c => new DuctNetwork.GrilleSpec { Id = c, Port = c, Duct = c, Floor = true }).ToArray(),
+                    fans.Select(c => new DuctNetwork.FanSpec { Id = c, Cell = c, DirX = 1 }).ToArray());
+            }
+            var graph = Graph();
+            var fanIds = graph.Fans.Select(f => f.Id).ToArray();
+            var ids = graph.Grilles.Select(g => g.Id).ToArray();
+            graph.GasConc.Add(species, new double[graph.NodeCount]);
+            if (ids.Length != 0) graph.GasGiveCarry.Add(species,
+                Enumerable.Range(1, ids.Length).Select(i => .125d * i).ToArray());
+            var owner = new Cases(0, 250, 250) { committedTick = 612,
+                incomingTemperatureDeltas = new float[size], incomingMoistureDeltas = new float[size] };
+            var state = new NormalRecovery { Committed = 600, Observed = 612, Launch = 603, CompletedAt = 608,
+                Generation = 1, LastCanopy = 606 };
+            owner.recovery = state;
+            var canopy = new float[size];
+            AffineCycleAdmission.DeviceCommands Commands(bool first) => new AffineCycleAdmission.DeviceCommands(
+                // Closed pending cuts can retain a nonzero fan command.
+                fanIds, fanIds.Select((id,i) => first ? .25f + .5f*i : .125f + .25f*i).ToArray(),
+                ids, ids.Select((id,i) => first ? (i%2 == 0 ? .5f : 1f) : 0f).ToArray());
+            Find.TickManager.Paused = false;
+            foreach (int end in new[] {606,612})
+            {
+                bool first = end == 606;
+                Find.TickManager.TicksGame = end;
+                Check(owner.TryPair(2323, first ? -.125f : .375f, .5f));
+                if (!first) owner.QueueOxygenDeltaLocked(cell, 10, size);
+                owner.MixReleasedGasCore(cell, .5f, 100, 20);
+                Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
+                state.Environment.Enqueue(new RecoverySample { Commands = Commands(first),
+                    Temperature = 11, Humidity = .7f, Pressure = 90883.65f, Sun = 42,
+                    Canopy = first ? new float[size] : null });
+            }
+            Find.TickManager.TicksGame = tick;
+            Find.TickManager.Paused = true;
+            Check(owner.TryPair(2323, .03125f, .5f));
+            owner.MixReleasedGasCore(cell, .5f, 0, 20);
+            // Retired receiver 2350 is not a grille of any fixture. AOE4
+            // must keep this independent debt even in the portless case.
+            var retiredLedger=DuctDeliveries.Restore(0,250,250,"1:0:250:250:1|2350:AO_BlindSmoke:0.375");
+            var preview=state.PreviewDeviceRebind(fanIds,ids,new[]{99991},new[]{99992});
+            Check(preview.Length==2 && preview.All(c=>c.SpeedFor(99991)==0f && c.OpeningFor(99992)==0f) &&
+                state.Environment.First().Commands.MatchesDevices(fanIds,ids));
+            state.Active=true;
+            bool refused=false;
+            try { state.PreviewDeviceRebind(fanIds,ids,fanIds,ids); }
+            catch(InvalidOperationException) { refused=true; }
+            state.Active=false;
+            Check(refused);
+            var snapshot = owner.PreviewSettledRecovery(state, tick, 6, canopy, null, graph,
+                Kind.GeneralDuct, null, retiredLedger);
+            string interval = snapshot.Interval, delivery = snapshot.Delivery, history = snapshot.History;
+            var parts = interval.Split('|');
+            var env = Convert.FromBase64String(parts[3]);
+            Check(BitConverter.ToInt32(env, 0) == GeneralEnvironmentMagic &&
+                BitConverter.ToInt32(Convert.FromBase64String(history), 0) == 2);
+            Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
+            // Correct digest but incompatible owner format or device identity.
+            string Alter(int offset, int word)
+            {
+                var body = env.Take(env.Length - DigestBytes).ToArray();
+                BitConverter.GetBytes(word).CopyTo(body, offset);
+                return string.Join("|", parts.Take(3)) + "|" + Convert.ToBase64String(SealPayload(body));
+            }
+            var detached = Graph(true).RestoreBoundedHistory(0, tick, true, history, general: true);
+            var receiver = new Cases(0, 250, 250) { committedTick = 612,
+                incomingTemperatureDeltas = new float[size], incomingMoistureDeltas = new float[size] };
+            var ledger = DuctDeliveries.Restore(0, 250, 250, delivery);
+            Check(receiver.PreviewRestoredInterval(Alter(0, DeviceEnvironmentMagic), tick, detached,
+                Kind.Off, null, delivery, history, readOwner: true) == null);
+            // 9 header words + 3 SHA256 digests; then kind, close ID, fan count.
+            Check(receiver.PreviewRestoredInterval(Alter(9*4 + 3*DigestBytes + 8, int.MaxValue), tick, detached,
+                Kind.Off, null, delivery, history, readOwner: true) == null);
+            Check(receiver.PreviewRestoredInterval(interval, tick, detached, Kind.EndpointFan, 2323,
+                delivery, history) == null && !receiver.partialRestored && detached.GasGiveCarry.Count == 0);
+            var sample = state.Environment.First();
+            var original = sample.Commands;
+            sample.Commands = new AffineCycleAdmission.DeviceCommands(new[] {99999}, new[] {.5f},
+                ids, ids.Select(id => 1f).ToArray());
+            var offers = owner.PackPendingOffers(state.Inputs, NormalRecovery.Limit, 600, 612, 1);
+            var tail = owner.CapturePartialWindow(tick, true, true, true);
+            Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
+                offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
+            sample.Commands = original;
+#if RW17_SCRIBE
+            (interval, delivery, history) = RoundTripPending(interval, delivery, history);
+#endif
+            var record = receiver.PreviewRestoredInterval(interval, tick, detached, Kind.Off, null,
+                delivery, history, readOwner: true);
+            Check(record != null && record.Kind == Kind.GeneralDuct && record.CloseId == null &&
+                !record.State.LegacyDeviceEncoding && record.State.Inputs.Count == 2);
+            int index = 0;
+            foreach (var command in record.State.Environment)
+            {
+                var expected = Commands(index++ == 0);
+                Check(command.Commands.MatchesDevices(fanIds, ids));
+                foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
+                foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));
+            }
+            Check(receiver.RestorePendingInputs(record, tick, detached, ledger, delivery, history));
+            Check(!receiver.RestorePendingInputs(record, tick, detached, ledger, delivery, history));
+            Check(ledger.Capture() == delivery && ledger.CanServiceGeneral(0,detached) &&
+                ledger.Due(2350,species)==.375d && detached.GasGiveCarry.Count==0 &&
+                ids.Select((id,i)=>ledger.Due(id,species)==.125d*(i+1)).All(ok=>ok));
+            Check(receiver.PreviewSettledRecovery(record.State, tick, record.CanopyTick, record.Canopy,
+                record.Wall, detached, Kind.GeneralDuct, null, ledger) == (delivery, history, interval));
+            receiver.committedTick = record.State.Committed;
+            receiver.generation = record.State.Generation;
+            foreach (var cut in record.State.Inputs) receiver.reserved.Enqueue(cut);
+            Find.TickManager.Paused = false;
+            foreach (int end in new[] {606,612,618})
+            {
+                if (end == 618) { Find.TickManager.TicksGame = end; Check(receiver.ReserveInputs()); }
+                Check(receiver.StageOldest(0));
+                float expected = end == 606 ? 60.5f : end == 612 ? 85.25f : 42.625f;
+                Check(receiver.engine.Oxygen.Read[cell] + receiver.engine.PausedOxygenResidual(cell) == expected);
+                receiver.Deliver();
+                Check(!receiver.TryDeliver() && receiver.committedTick == end);
+            }
+            Console.WriteLine($"PASS general pending AOE4/V2 owner, {fanIds.Length} fans, {ids.Length} grilles, ordered oxygen and exact original-cell debt");
+        }
+    }
+
     static void CheckPendingEnvironment(bool orderedOxygen = false)
     {
+        if (!orderedOxygen) CheckGeneralPendingEnvironment();
         string archived = Environment.GetEnvironmentVariable("AO_SOURCES_PENDING_V5");
         if (!orderedOxygen && !string.IsNullOrEmpty(archived)) CheckArchivedPending(archived);
         const int size = 250 * 250, tick = 613, target = 4829;
@@ -93,10 +229,11 @@ partial class Cases
                 owner.MixReleasedGasCore(2324, .5f, 100, 20);
             }
             Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
-            var sample = new RecoverySample { FanAtCut = first ? 1 : 0, Pressure = 90883.65f, Sun = 42,
+            var sample = new RecoverySample { Pressure = 90883.65f, Sun = 42,
                 Wind = new Vector2 { x = first ? -3 : .125f, y = -0f }, Temperature = 11, Humidity = .7f,
                 Skin = first ? (float?)null : .25f, Wall = first ? prior : wall,
-                Layout = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, first ? 11 : 15) };
+                Commands = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, first ? 11 : 15)
+                    .ToDeviceCommands(first ? 1f : 0f) };
             if (first) { sample.Canopy = new float[size]; sample.Canopy[2323] = .625f; }
             state.Environment.Enqueue(sample);
         }
@@ -120,9 +257,20 @@ partial class Cases
         byte[] Pack(NormalRecovery queue, float[] canopy, WallLeakPairs current) =>
             owner.PackEnvironment(queue, tick, 6, canopy, current, graph, Kind.EndpointFan, target, offers, tail, graphBytes);
         var bytes = Pack(state, active, wall);
-        Check(bytes != null && graph.GasGiveCarry[species][0] == 1.5);
+        Check(bytes != null && BitConverter.ToInt32(bytes, 0) == DeviceEnvironmentMagic &&
+            graph.GasGiveCarry[species][0] == 1.5);
         var restored = StoppedBranch(true).RestoreBoundedHistory(0, tick, true, preview.History);
         var record = owner.ReadEnvironment(bytes, tick, restored, Kind.EndpointFan, target, offers, tail, graphBytes);
+        state.LegacyDeviceEncoding = true;
+        var legacy = Pack(state, active, wall);
+        Check(legacy != null && BitConverter.ToInt32(legacy, 0) == EnvironmentMagic);
+        var legacyRecord = owner.ReadEnvironment(legacy, tick, restored, Kind.EndpointFan, target, offers, tail, graphBytes);
+        Check(legacyRecord != null && legacyRecord.State.LegacyDeviceEncoding &&
+            Pack(legacyRecord.State, legacyRecord.Canopy, legacyRecord.Wall).SequenceEqual(legacy));
+        legacyRecord.State.LegacyDeviceEncoding = false;
+        Check(Pack(legacyRecord.State, legacyRecord.Canopy, legacyRecord.Wall).SequenceEqual(bytes));
+        state.LegacyDeviceEncoding = false;
+        Console.WriteLine("PASS old and device-list environment encodings, same commands and canonical upgrade");
         Check(record != null && record.State.CompletedAt == 608 && record.State.Committed == 600 &&
             record.State.Observed == 612 && record.State.Launch == 603 && record.State.Generation == 1 &&
             record.CanopyTick == 6 && record.Canopy[2323] == .375f && record.State.LastCanopy == 606 &&
@@ -275,9 +423,10 @@ partial class Cases
         state.CompletedAt = 602;
         Reject(Pack(state, active, wall));
         state.CompletedAt = 608;
-        state.Environment.First().FanAtCut = 0;
+        var originalCommands = state.Environment.First().Commands;
+        state.Environment.First().Commands = state.Environment.First().Layout.ToDeviceCommands(0f);
         Reject(Pack(state, active, wall));
-        state.Environment.First().FanAtCut = 1;
+        state.Environment.First().Commands = originalCommands;
         state.Environment.First().Canopy[2323] = float.NaN;
         Reject(Pack(state, active, wall));
         Check(graph.GasGiveCarry[species][0] == 1.5 && state.Inputs.All(c => !c.Claimed));

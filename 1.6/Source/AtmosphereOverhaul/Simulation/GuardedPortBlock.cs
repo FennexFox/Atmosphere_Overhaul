@@ -53,6 +53,13 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_LOCAL_COMPARE || AO_B10_BOUNDED
             internal bool InteriorCoordinate;
 #endif
+#if AO_B10_BOUNDED
+            // The rejected simultaneous store is never published. The retry
+            // has its own sum of certified scalar energy changes.
+            internal bool InteriorCertifiedRetry;
+            internal double InteriorRejectedEnergyUpper;
+            internal int InteriorRetainedRows;
+#endif
             // Extended affine block only: a discarded near-store-floor trial
             // contributes exactly zero update, not an accepted uphill step.
             internal bool BlockSkippedEnergy;

@@ -137,14 +137,16 @@ namespace AtmosphereOverhaul.Simulation
         // owns topology, actual native support, and the preparation lease.
         // Balanced F0 is checked per component, not assumed zero or globally
         // cancelled across unrelated networks. This is a numerical screen.
-        internal static void RequirePassiveResponse(DuctPreparationIdentity.Response response,int size,int[] skyComponents=null)
+        internal static void RequirePassiveResponse(DuctPreparationIdentity.Response response,int size,int[] skyComponents=null,bool allowDisconnected=false)
         {
-            RequirePassiveLayout(response,AffinePortLayout.Build(response,size),skyComponents);
+            RequirePassiveLayout(response,AffinePortLayout.Build(response,size),skyComponents,allowDisconnected);
         }
-        private static void RequirePassiveLayout(DuctPreparationIdentity.Response response,AffinePortLayout layout,int[] skyComponents=null)
+        private static void RequirePassiveLayout(DuctPreparationIdentity.Response response,AffinePortLayout layout,int[] skyComponents=null,bool allowDisconnected=false)
         {
             Need(layout.Ports.Length>0,"passive candidate has no active ports");
-            foreach(int c in response.Components) Need(c>=0,"passive candidate disconnected grille");
+            Need(!allowDisconnected || skyComponents==null,"disconnected general response cannot own sky");
+            // AffinePortLayout already rejects open disconnected ports and nonzero inactive F0.
+            if(!allowDisconnected) foreach(int c in response.Components) Need(c>=0,"passive candidate disconnected grille");
             if(skyComponents!=null) for(int i=0;i<skyComponents.Length;i++)
                 Need(skyComponents[i]>=0 && Array.IndexOf(layout.Components,skyComponents[i])>=0
                     && Array.IndexOf(skyComponents,skyComponents[i])==i,"invalid prepared sky component");
@@ -195,8 +197,10 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false,
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
-            bool packedScratch=false,long[] packedTiming=null)
+            bool packedScratch=false,long[] packedTiming=null,bool allowDisconnected=false)
         {
+            Need(!allowDisconnected || (interiorMic && skyComponents==null && !allowOpenBlock && !allowJetBlock),
+                "disconnected response requires bounded closed-domain policy");
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
                     (immediate && !allowOpenBlock && !allowJetBlock && skyComponents==null &&
@@ -218,7 +222,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,packedTiming:packedTiming);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,packedTiming:packedTiming,allowDisconnected:allowDisconnected);
         }
 
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
@@ -228,8 +232,9 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
-            bool packedScratch=false,long[] packedTiming=null)
+            bool packedScratch=false,long[] packedTiming=null,bool allowDisconnected=false)
         {
+            Need(!allowDisconnected || (interiorMic && requirePassive && skyComponents==null),"invalid disconnected response authority");
             Need(scopedUpdate==null || (interiorMic && update==null && !captureWindows),"scoped update conflict");
             Need(packedTiming==null || (packedScratch && packedTiming.Length==6),"packed timing shape");
 #if AO_B10_BOUNDED
@@ -266,7 +271,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(!interiorMic || (!immediate && requirePassive && skyComponents==null && atmosphere.AdditionalBlockCells==null),
                 "interior requires ordinary affine layout");
             Need(!immediate || (requirePassive && skyComponents==null && atmosphere.AdditionalBlockCells==null),"immediate requires closed passive layout");
-            if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents);
+            if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents,allowDisconnected);
             Action require=()=>{
                 requireCurrent();
                 Need(snapshot.Matches(capture()),"response changed during solve");

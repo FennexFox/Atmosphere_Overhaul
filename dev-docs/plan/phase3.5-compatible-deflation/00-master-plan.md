@@ -138,6 +138,10 @@ Preserve FAIL, HOLD and unverified cases. Pair the
 result with ordinary-play evidence and limits for that candidate. A short
 successful run cannot close the matrix. After B/C acceptance, hand the
 same candidate and remaining physical questions to [D](phase-d-physical-accounting/README.md).
+After the verified D oxygen entry fix, [general duct integration](general-duct-integration/README.md)
+reached bounded technical exit under G-0023. Resume D accounting on the
+reviewed opt-in candidate after the logical integration commit. Requalify
+affected paths without reopening completed B experiments indiscriminately.
 After D review, complete [experiment cleanup and equivalence checks](phase-d-physical-accounting/README.md#post-d-cleanup)
 before [Phase 4](../phase4-performance-optimization/00-master-plan.md) measurements.
 Hand off actual workloads, event clocks, coverage gaps and accepted

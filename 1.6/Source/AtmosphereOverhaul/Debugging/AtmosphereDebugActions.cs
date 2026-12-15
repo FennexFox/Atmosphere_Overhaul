@@ -23,6 +23,10 @@ namespace AtmosphereOverhaul.Debugging
 
 #if AO_B10_RECOVERY
         // Disposable isolated maps only. No global solver or settings change.
+        [DebugAction(Category, "Isolated recovery (disposable save) - general ducts", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void RequestGeneralRecovery() =>
+            CurrentComponent()?.RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
+
         [DebugAction(Category, "Isolated recovery (disposable save) - stopped fan", allowedGameStates = AllowedGameStates.PlayingOnMap)]
         private static void RequestStoppedRecovery() =>
             CurrentComponent()?.RequestMapRecovery(AffineCycleAdmission.MapKind.StoppedFan);

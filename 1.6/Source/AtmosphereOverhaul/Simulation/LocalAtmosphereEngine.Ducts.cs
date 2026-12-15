@@ -31,7 +31,8 @@ namespace AtmosphereOverhaul.Simulation
         private bool PrepareDuctsCore(DuctNetwork net, LocalAtmosphereSettings settings)
         {
             Ducts = null;
-            if (net == null || !compressibleActive || !net.HasGrilles || StoredPressurePa == null) return false;
+            if (net == null || !compressibleActive || StoredPressurePa == null ||
+                (!net.HasGrilles && RequireAffineDispatch()?.MapOwner!=AffineCycleAdmission.MapKind.GeneralDuct)) return false;
             float dt = Math.Max(1e-4f, settings.TimeStep);
             float acceleration = Math.Max(1e-4f, settings.PressureAccelerationScale);
             double paPerUnit = acceleration * AirDensity * CellMetres / dt;

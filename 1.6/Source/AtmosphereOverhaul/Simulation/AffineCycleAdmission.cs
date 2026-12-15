@@ -24,7 +24,9 @@ namespace AtmosphereOverhaul.Simulation
 
         // A settled map can opt in to a narrower domain than the detached
         // numerical probes. The kind is pinned across command changes.
-        internal enum MapKind { Off, PassivePair, FullFan, OpenFan, StagedFan, EndpointFan, StoppedFan }
+        // Append only: these values are persisted in pending recovery records.
+        // GeneralDuct has a separate active, graph-bound admission contract.
+        internal enum MapKind { Off, PassivePair, FullFan, OpenFan, StagedFan, EndpointFan, StoppedFan, GeneralDuct }
 
         internal static MapKind MapDomain(int components,int grilles,int fans,int skies,bool settled)
         {
@@ -44,9 +46,17 @@ namespace AtmosphereOverhaul.Simulation
         internal static bool MapSupportShape(MapKind kind,int grilles,int ductGroups)
         {
             if(kind==MapKind.PassivePair) return grilles==2 && ductGroups==1;
-            if(kind==MapKind.Off || grilles!=4) return false;
+            if(kind==MapKind.Off || kind==MapKind.GeneralDuct || grilles!=4) return false;
             return ductGroups==3 || (ductGroups==2 && kind!=MapKind.StagedFan && kind!=MapKind.StoppedFan);
         }
+
+        // General support is bounded by the same numerical ceilings, not by
+        // the historical fixture's two/three-room shape. This count check is
+        // necessary only: geometry, complete groups and the operator are
+        // checked by the preflight and prepared solve respectively.
+        internal static bool GeneralSupportShape(int grilles,int ductGroups) =>
+            grilles >= 0 && grilles <= GuardedPortBlock.MaxPorts &&
+            ductGroups >= 0 && ductGroups <= GuardedPortBlock.MaxCoarseGroups && (grilles!=0 || ductGroups==0);
 
         internal static bool MapSupports(MapKind kind,int components,int grilles,int ductGroups,
             bool hasJointSupport,PoweredCommand command,bool stoppedSplit=false)
@@ -58,6 +68,197 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         internal enum PoweredPolicy { None, FixedFull, HistoricalRamp, EndpointFan, StagedFan }
+
+        // Device command storage is independent of experiment profiles and graph order.
+        // An immutable snapshot owns the values; binding never partially writes a graph.
+        internal sealed class DeviceCommands
+        {
+            private readonly System.Collections.Generic.Dictionary<int,float> fans, grilles;
+            private readonly int[] fanOrder, grilleOrder;
+
+            internal DeviceCommands(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            {
+                var ids = new System.Collections.Generic.HashSet<int>();
+                fans = Capture(fanIds, speeds, ids);
+                grilles = Capture(grilleIds, openings, ids);
+                fanOrder = (int[])fanIds.Clone();
+                grilleOrder = (int[])grilleIds.Clone();
+            }
+
+            internal float SpeedFor(int id) => fans.TryGetValue(id, out float value) ? value :
+                throw new System.InvalidOperationException("Unknown sealed fan.");
+            internal float OpeningFor(int id) => grilles.TryGetValue(id, out float value) ? value :
+                throw new System.InvalidOperationException("Unknown sealed grille.");
+
+            // Compatibility projection only; the snapshot remains the sole command owner.
+            internal float SingleFanTarget => fanOrder.Length == 1 ? SpeedFor(fanOrder[0]) :
+                throw new System.InvalidOperationException("Not a single-fan profile.");
+            internal PoweredLayout ToPoweredLayout()
+            {
+                if (fanOrder.Length != 1 || grilleOrder.Length != 4)
+                    throw new System.InvalidOperationException("Not a historical powered layout.");
+                int mask = 0;
+                for (int i = 0; i < grilleOrder.Length; i++)
+                {
+                    float value = OpeningFor(grilleOrder[i]);
+                    if (value == 1f) mask |= 1 << i;
+                    else if (value != 0f) throw new System.InvalidOperationException("Not a binary opening profile.");
+                }
+                if (mask == 0) throw new System.InvalidOperationException("Not an open powered profile.");
+                return new PoweredLayout(fanOrder[0], grilleOrder, mask);
+            }
+
+            // Identity-only validation: values were checked at capture. This
+            // never changes the graph and accepts independent registry order.
+            internal bool MatchesDevices(int[] fanIds, int[] grilleIds)
+            {
+                bool Matches(System.Collections.Generic.Dictionary<int,float> commands, int[] ids)
+                {
+                    if (ids == null || ids.Length != commands.Count) return false;
+                    var seen = new System.Collections.Generic.HashSet<int>();
+                    foreach (int id in ids)
+                        if (!seen.Add(id) || !commands.ContainsKey(id)) return false;
+                    return true;
+                }
+                return Matches(fans, fanIds) && Matches(grilles, grilleIds);
+            }
+
+            // At a settled general device edit, old cuts retain commands for
+            // surviving identities. New devices did not own those cuts, so
+            // their target/opening is zero until a later observed cut.
+            internal DeviceCommands RebindAfterEdit(int[] oldFans,int[] oldGrilles,int[] nextFans,int[] nextGrilles)
+            {
+                if (!MatchesDevices(oldFans,oldGrilles) || nextFans==null || nextGrilles==null)
+                    throw new System.InvalidOperationException("Invalid old or next device identities.");
+                var speeds=new float[nextFans.Length]; var openings=new float[nextGrilles.Length];
+                for(int i=0;i<nextFans.Length;i++)
+                {
+                    if(grilles.ContainsKey(nextFans[i])) throw new System.InvalidOperationException("Changed device kind.");
+                    fans.TryGetValue(nextFans[i],out speeds[i]);
+                }
+                for(int i=0;i<nextGrilles.Length;i++)
+                {
+                    if(fans.ContainsKey(nextGrilles[i])) throw new System.InvalidOperationException("Changed device kind.");
+                    grilles.TryGetValue(nextGrilles[i],out openings[i]);
+                }
+                return new DeviceCommands(nextFans,speeds,nextGrilles,openings);
+            }
+
+            // Match the exact command values, not the array order or counts.
+            internal bool SameValues(DeviceCommands other)
+            {
+                if (other == null || fans.Count != other.fans.Count || grilles.Count != other.grilles.Count) return false;
+                foreach (var pair in fans)
+                    if (!other.fans.TryGetValue(pair.Key, out float value) || value != pair.Value) return false;
+                foreach (var pair in grilles)
+                    if (!other.grilles.TryGetValue(pair.Key, out float value) || value != pair.Value) return false;
+                return true;
+            }
+
+            // Same opening cutoff as DuctNetwork.PrepareStep. A closed cut
+            // may select only the certified zero-response atmosphere path;
+            // it still owns Prepare, Record, Finish and transport.
+            internal bool HasActiveGrille
+            {
+                get { foreach (float value in grilles.Values) if (value > .001f) return true; return false; }
+            }
+
+            // Canonical graph-order serialization. Validate both sets before writing.
+            internal void Write(System.IO.BinaryWriter writer, int[] fanIds, int[] grilleIds)
+            {
+                var speeds = Bind(fans, fanIds, new float[fanIds.Length]);
+                var openings = Bind(grilles, grilleIds, new float[grilleIds.Length]);
+                WriteSet(fanIds, speeds); WriteSet(grilleIds, openings);
+                void WriteSet(int[] ids, float[] values)
+                {
+                    writer.Write(ids.Length);
+                    for (int i = 0; i < ids.Length; i++) { writer.Write(ids[i]); writer.Write(values[i]); }
+                }
+            }
+
+            // Expected graph identities bound allocation and reject missing, extra,
+            // reordered or substituted device rows before a snapshot can be published.
+            internal static DeviceCommands Read(System.IO.BinaryReader reader, int[] fanIds, int[] grilleIds)
+            {
+                var speeds = ReadSet(fanIds); var openings = ReadSet(grilleIds);
+                try { return new DeviceCommands(fanIds, speeds, grilleIds, openings); }
+                catch (System.ArgumentException ex) { throw new System.IO.InvalidDataException("Invalid duct commands.", ex); }
+                float[] ReadSet(int[] expected)
+                {
+                    if (reader.ReadInt32() != expected.Length)
+                        throw new System.IO.InvalidDataException("Changed duct command count.");
+                    var values = new float[expected.Length];
+                    for (int i = 0; i < expected.Length; i++)
+                    {
+                        if (reader.ReadInt32() != expected[i])
+                            throw new System.IO.InvalidDataException("Changed duct command identity.");
+                        float value = reader.ReadSingle();
+                        if (!(value >= 0f && value <= 1f))
+                            throw new System.IO.InvalidDataException("Invalid duct command value.");
+                        values[i] = value;
+                    }
+                    return values;
+                }
+            }
+
+            private static System.Collections.Generic.Dictionary<int,float> Capture(int[] ids, float[] values,
+                System.Collections.Generic.HashSet<int> all)
+            {
+                if (ids == null || values == null || ids.Length != values.Length)
+                    throw new System.ArgumentException("Invalid duct command shape.");
+                var result = new System.Collections.Generic.Dictionary<int,float>(ids.Length);
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    float value = values[i];
+                    if (ids[i] <= 0 || !all.Add(ids[i]) || !(value >= 0f && value <= 1f))
+                        throw new System.ArgumentException("Invalid duct device identity or command.");
+                    result.Add(ids[i], value);
+                }
+                return result;
+            }
+
+            private static float[] Bind(System.Collections.Generic.Dictionary<int,float> commands,
+                int[] ids, float[] receiver)
+            {
+                if (ids == null || receiver == null || ids.Length != commands.Count || receiver.Length != ids.Length)
+                    throw new System.InvalidOperationException("Changed duct command receiver shape.");
+                var seen = new System.Collections.Generic.HashSet<int>();
+                var result = new float[ids.Length];
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    if (!seen.Add(ids[i]) || !commands.TryGetValue(ids[i], out result[i]))
+                        throw new System.InvalidOperationException("Changed duct command receiver identity.");
+                }
+                return result;
+            }
+
+            private void BindBoth(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings,
+                out float[] expectedSpeeds, out float[] expectedOpenings)
+            {
+                if (speeds != null && speeds.Length != 0 && System.Object.ReferenceEquals(speeds, openings))
+                    throw new System.InvalidOperationException("Aliased duct command receivers.");
+                expectedSpeeds = Bind(fans, fanIds, speeds);
+                expectedOpenings = Bind(grilles, grilleIds, openings);
+            }
+
+            internal void ApplyTo(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            {
+                BindBoth(fanIds, speeds, grilleIds, openings, out var expectedSpeeds, out var expectedOpenings);
+                System.Array.Copy(expectedSpeeds, speeds, speeds.Length);
+                System.Array.Copy(expectedOpenings, openings, openings.Length);
+            }
+
+            internal void RequireApplied(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            {
+                BindBoth(fanIds, speeds, grilleIds, openings, out var expectedSpeeds, out var expectedOpenings);
+                for (int i = 0; i < speeds.Length; i++)
+                    if (speeds[i] != expectedSpeeds[i])
+                        throw new System.InvalidOperationException("Recovery fan target was not applied.");
+                for (int i = 0; i < openings.Length; i++)
+                    if (openings[i] != expectedOpenings[i])
+                        throw new System.InvalidOperationException("Recovery grille command was not applied.");
+            }
+        }
 
         // A count alone cannot distinguish two different closed grilles.
         // Store ordered identities by value, independent of mutable comp lists.
@@ -105,6 +306,15 @@ namespace AtmosphereOverhaul.Simulation
                 return closeBit!=0 && ((target==0f && OpenMask==15)
                     || (target==1f && (OpenMask==15 || OpenMask==(15^closeBit))));
             }
+            // Compatibility adapter for the existing four-port checkpoint and policy.
+            internal DeviceCommands ToDeviceCommands(float target)
+            {
+                if (!Bound) throw new System.InvalidOperationException("Unbound powered layout.");
+                var ids = new[] { a, b, c, d };
+                return new DeviceCommands(new[] { fan }, new[] { target }, ids,
+                    new[] { OpeningFor(a), OpeningFor(b), OpeningFor(c), OpeningFor(d) });
+            }
+
             internal bool Matches(PoweredLayout other) => fan==other.fan && OpenMask==other.OpenMask &&
                 a==other.a && b==other.b && c==other.c && d==other.d;
         }

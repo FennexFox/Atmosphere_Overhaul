@@ -24,6 +24,12 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly bool IndependentPassive, ObserveRegression, SkyCandidate, FanCandidate, JetCandidate;
             internal readonly DuctNetwork Graph;
             internal readonly AffineCycleAdmission.PoweredCommand Powered;
+            internal readonly AffineCycleAdmission.DeviceCommands GeneralCommands;
+            // Freeze the actual coupled subset at admission. The command itself
+            // remains unchanged when a connected receiver is temporarily blocked.
+            private readonly bool[] generalOpen;
+            internal bool GeneralPortOpen(int g) => generalOpen[g];
+            internal bool GeneralHasCoupling => generalOpen!=null && Array.Exists(generalOpen,v=>v);
             internal readonly GuardedPortBlock.SeedPolicy SeedPolicy;
             internal readonly int IsolatedSeedPa;
             internal readonly double PressureLimitPa, ScratchLimitQ, RecordLimitQ;
@@ -47,15 +53,24 @@ namespace AtmosphereOverhaul.Simulation
                 bool observeRegression,DuctNetwork graph,bool skyCandidate=false,bool fanCandidate=false,bool jetCandidate=false,
                 GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,
                 AffineCycleAdmission.PoweredCommand powered=default,AffineBackend backend=AffineBackend.Existing,
-                AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off,int isolatedSeedPa=0)
+                AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off,int isolatedSeedPa=0,
+                AffineCycleAdmission.DeviceCommands generalCommands=null,bool[] generalOpen=null)
             {
                 PreparationNeed(powered.Policy!=AffineCycleAdmission.PoweredPolicy.StagedFan ||
                     mapOwner==AffineCycleAdmission.MapKind.StagedFan, "staged fan requires map ownership");
                 PreparationNeed(mapOwner==AffineCycleAdmission.MapKind.Off ||
                     (backend==AffineBackend.BoundedInterior &&
                     (mapOwner==AffineCycleAdmission.MapKind.PassivePair && !fanCandidate && !powered.Active ||
-                     fanCandidate && AffineCycleAdmission.MapFanCommand(mapOwner,powered))),
+                     fanCandidate && AffineCycleAdmission.MapFanCommand(mapOwner,powered) ||
+                     mapOwner==AffineCycleAdmission.MapKind.GeneralDuct && graph!=null && generalCommands!=null &&
+                         !powered.Active && !skyCandidate && !jetCandidate)),
                     "map ownership domain mismatch");
+                PreparationNeed((mapOwner==AffineCycleAdmission.MapKind.GeneralDuct)==(generalCommands!=null),
+                    "general command authority mismatch");
+                PreparationNeed(generalCommands==null ? generalOpen==null :
+                    generalOpen!=null && generalOpen.Length==graph.Grilles.Length,"general coupled subset mismatch");
+                GeneralCommands=generalCommands;
+                this.generalOpen=generalOpen==null?null:(bool[])generalOpen.Clone();
                 MapOwner=mapOwner;
                 IsolatedSeedPa=isolatedSeedPa;
                 PreparationNeed(isolatedSeedPa==0 || (backend==AffineBackend.BoundedInterior &&
@@ -145,6 +160,95 @@ namespace AtmosphereOverhaul.Simulation
             return new AffineDispatch(this,selected.Mode,selected.PressureLimitPa,selected.ScratchLimitQ,
                 selected.RecordLimitQ,selected.ObserveRegression,graph,selected.SkyCandidate,selected.FanCandidate,selected.JetCandidate,selected.SeedPolicy,selected.Powered,selected.Backend,selected.MapOwner,selected.IsolatedSeedPa);
         }
+#if AO_B10_BOUNDED
+        // General maps bind the already settled registered graph directly. No
+        // historical PoweredCommand projection or second graph construction.
+        internal AffineDispatch CaptureGeneralDuctDispatch(DuctNetwork graph, AffineCycleAdmission.DeviceCommands commands)
+        {
+            PreparationNeed(graph!=null && !graph.Prepared && graph.GeneralActiveHardware(GuardedPortBlock.MaxPorts) &&
+                commands!=null && commands.MatchesDevices(
+                    Array.ConvertAll(graph.Fans,f=>f.Id),Array.ConvertAll(graph.Grilles,g=>g.Id)),
+                "general graph or commands not admitted");
+            var open=new bool[graph.Grilles.Length];
+            for (int g=0;g<open.Length;g++)
+            {
+                int c=graph.Grilles[g].Port;
+                PreparationNeed(ObstacleMask!=null && ObstacleMask.Length==Size &&
+                    AffineCycleAdmission.PoweredPortInBounds(c,Width,Height) &&
+                    float.IsFinite(ObstacleMask[c]) && ObstacleMask[c]>=0f,"invalid general receiver mask");
+                open[g]=graph.GrilleComponent[g]>=0 && ObstacleMask[c]>0f && commands.OpeningFor(graph.Grilles[g].Id)>.001f;
+            }
+            bool fan=graph.Fans.Length!=0;
+            return new AffineDispatch(this,(int)ExperimentalDuctSolverMode.RhsOnly,GuardedPortBlock.MaxPa,
+                fan?40d:20d,fan?4d:6d,false,graph,fanCandidate:fan,backend:AffineBackend.BoundedInterior,
+                mapOwner:AffineCycleAdmission.MapKind.GeneralDuct,generalCommands:commands,generalOpen:open);
+        }
+
+        internal bool GeneralPortsMatch(AffineDispatch dispatch)
+        {
+            var graph=dispatch.Graph;
+            if (dispatch.GeneralCommands==null || graph==null || ObstacleMask?.Length!=Size) return false;
+            for (int g=0;g<graph.Grilles.Length;g++)
+            {
+                int c=graph.Grilles[g].Port;
+                if (!AffineCycleAdmission.PoweredPortInBounds(c,Width,Height) ||
+                    !float.IsFinite(ObstacleMask[c]) || ObstacleMask[c]<0f ||
+                    dispatch.GeneralPortOpen(g)!=(graph.GrilleComponent[g]>=0 && ObstacleMask[c]>0f &&
+                        dispatch.GeneralCommands.OpeningFor(graph.Grilles[g].Id)>.001f)) return false;
+            }
+            return true;
+        }
+
+        // This is a separate *preselected* zero-coupling path, not a fallback
+        // from a rejected active affine solve. The pressure solver sees no
+        // duct at all; the same prepared graph keeps its lease and must still
+        // Record and Finish so fan/pipe/transport history advances once.
+        private T SolveGeneralClosedAtmosphere<T>(AffineDispatch dispatch, Func<T> solveAtmosphere)
+        {
+            var net=Ducts;
+            PreparationNeed(dispatch!=null && dispatch.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct &&
+                dispatch.GeneralCommands!=null && !dispatch.GeneralHasCoupling &&
+                ReferenceEquals(RequireAffineDispatch(),dispatch) && ReferenceEquals(dispatch.Graph,net) &&
+                net!=null && net.Prepared && !net.Recorded && solveAtmosphere!=null &&
+                ActiveRegressionSolveTrace==null && ActiveCoupledDiagnosticsIdentity==null,
+                "general closed authority");
+            try
+            {
+                // Build validates every inactive row, column and offset as
+                // exactly zero, as well as packed response geometry/scales.
+                var layout=AffinePortLayout.Build(CaptureDynamicResponse(net),Size);
+                PreparationNeed(layout.Ports.Length==0 && net.Fs.Length==net.Grilles.Length &&
+                    Array.TrueForAll(net.Fs,v=>v==0d), "general closed response is not zero");
+                AcquireDynamicPreparation(net);
+                T result;
+                Ducts=null;
+                try
+                {
+                    result=solveAtmosphere();
+                    PreparationNeed(Ducts==null,"general closed atmosphere attached a graph");
+                }
+                finally { Ducts=net; }
+                RequireDynamicPreparation(net);
+                PreparationNeed(Pressure.Read!=null && Pressure.Read.Length==Size &&
+                    Array.TrueForAll(Pressure.Read,float.IsFinite) && Array.TrueForAll(net.Fs,v=>v==0d),
+                    "general closed pressure or flow changed");
+                for(int g=0;g<net.Grilles.Length;g++)
+                    PreparationNeed(AmbientSurfacePressurePa!=0f || Pressure.Read[net.Grilles[g].Port]>=0f,
+                        "general closed vacuum port pressure below storage floor");
+                ductLastWasCoarse=false;
+                DuctsEndSolve(Pressure.Read);
+                PreparationNeed(net.Recorded && net.FRecorded.Length==net.Grilles.Length &&
+                    Array.TrueForAll(net.FRecorded,v=>v==0d) && net.PortEvalUnits.Length==net.Grilles.Length,
+                    "general closed Record mismatch");
+                for(int g=0;g<net.Grilles.Length;g++)
+                    PreparationNeed(net.PortEvalUnits[g]==Pressure.Read[net.Grilles[g].Port],
+                        "general closed Record port pressure mismatch");
+                MarkDynamicRecorded(net);
+                return result;
+            }
+            catch { AbandonDynamicPreparation(); throw; }
+        }
+#endif
         internal void ValidateAffineDispatch(AffineDispatch expected)
         {
             if(expected!=null && expected.IndependentPassive)
@@ -204,6 +308,15 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(ReferenceEquals(dispatch.Graph, net) && net.StoppedComponentCount > 0 &&
                     net.Grilles.Length == 4 && net.Fans.Length == 1 && net.Skies.Length == 0 &&
                     net.FanSpeed[0] == 0f && !net.HasFanMomentum, "prepared stopped fan changed");
+#if AO_B10_BOUNDED
+            if (dispatch?.MapOwner == AffineCycleAdmission.MapKind.GeneralDuct)
+            {
+                PreparationNeed(ReferenceEquals(dispatch.Graph,net) && net.GeneralActiveHardware(GuardedPortBlock.MaxPorts) &&
+                    dispatch.GeneralCommands != null && GeneralPortsMatch(dispatch), "prepared general graph changed");
+                dispatch.GeneralCommands.RequireApplied(Array.ConvertAll(net.Fans,f=>f.Id),net.FanSpeed,
+                    Array.ConvertAll(net.Grilles,g=>g.Id),net.GrilleOpening);
+            }
+#endif
             var ids = Array.ConvertAll(net.Grilles, g => g.Id);
             var cells = Array.ConvertAll(net.Grilles, g => g.Port);
             var open = new bool[cells.Length];
@@ -211,9 +324,15 @@ namespace AtmosphereOverhaul.Simulation
             {
                 open[g] = net.GrilleIsOpen(g);
                 if (stoppedFan) PreparationNeed(open[g] && net.Grilles[g].Floor, "prepared stopped fan grille changed");
+#if AO_B10_BOUNDED
+                if (dispatch?.MapOwner == AffineCycleAdmission.MapKind.GeneralDuct)
+                    PreparationNeed(open[g] == dispatch.GeneralPortOpen(g),
+                        "prepared general grille opening changed");
+#endif
             }
             return new DuctPreparationIdentity.Response {
                 AirStamp = airMoverConnectivityStamp, PortIds = ids, PortCells = cells,
+                AllowEmpty = dispatch?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct && cells.Length==0,
                 Components = net.GrilleComponent, Open = open, Order = net.ComponentGrilles,
                 Counts = net.ComponentGrilleCount, Starts = net.ComponentGrilleStart,
                 Offsets = net.ComponentYOffset, Y = net.Ys, F0 = net.F0s,
@@ -231,7 +350,7 @@ namespace AtmosphereOverhaul.Simulation
             try
             {
                 if (affineBudget && net != null
-                    && compressibleActive && net.HasGrilles && StoredPressurePa != null)
+                    && compressibleActive && (net.HasGrilles || RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct) && StoredPressurePa != null)
                 {
                     GuardedPortBlock.RequireAffineGridBudget(Width,Height);
                     GuardedPortBlock.RequireFullPortBudget(net.Grilles.Length);

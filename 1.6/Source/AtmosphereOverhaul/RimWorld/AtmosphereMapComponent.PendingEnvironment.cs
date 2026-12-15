@@ -15,7 +15,8 @@ namespace AtmosphereOverhaul.RimWorld
         // The graph and open tail are checked independently. Bind their
         // exact bytes to this preview so a different attempt cannot supply
         // a compatible-looking section. No engine state is installed here.
-        private const int EnvironmentMagic = 0x32454f41;
+        private const int EnvironmentMagic = 0x32454f41, DeviceEnvironmentMagic = 0x33454f41,
+            GeneralEnvironmentMagic = 0x34454f41;
 
         // Freeze a settled map while the ordinary save action owns the clock.
         // No producer cursors, pending offers or credits move into the writer.
@@ -35,7 +36,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if (refusal != null) throw new InvalidOperationException("Recovery inputs: " + refusal);
                 var tail = EncodePartialWindow(tick, state.Observed, true, true, true);
                 var data = graph.PreviewBoundedCheckpoint(partialMapId, tick, true,
-                    ledger ?? new DuctDeliveries(partialMapId, engine.Width, engine.Height));
+                    ledger ?? new DuctDeliveries(partialMapId, engine.Width, engine.Height),
+                    general: kind == AffineCycleAdmission.MapKind.GeneralDuct);
                 string interval = PreviewRecoveryInterval(state, tick, canopyTick, canopy, wall, graph, kind,
                     closeId, tail, data.Delivery, data.History);
                 if (interval == null) throw new InvalidOperationException("Invalid recovery interval or receiver.");
@@ -69,7 +71,7 @@ namespace AtmosphereOverhaul.RimWorld
             int first = interval.IndexOf('|', 3);
             int second = first < 0 ? -1 : interval.IndexOf('|', first + 1);
             long maxOffers = PendingOffersByteLimit(NormalRecovery.Limit);
-            long maxSamples = 260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size);
+            long maxSamples = EnvironmentByteLimit(graph);
             if (first <= 3 || second <= first + 1 || second == interval.Length - 1 ||
                 first - 3 > 4 * ((maxOffers + 2) / 3) || second - first - 1 > 4 * ((750113 + 2) / 3) ||
                 interval.Length - second - 1 > 4 * ((maxSamples + 2) / 3)) return null;
@@ -118,15 +120,20 @@ namespace AtmosphereOverhaul.RimWorld
         private bool RestorePendingInputs(PendingEnvironment record, int tick, DuctNetwork detached,
             DuctDeliveries ledger, string delivery, string history)
         {
+            bool general = record?.Kind == AffineCycleAdmission.MapKind.GeneralDuct;
             if (record == null || partialRestored || record.State.Observed != partialAnchor ||
                 ledger == null || detached == null || !engine.CanReceiveProjection() ||
-                ledger.Capture() != delivery || detached.CaptureBoundedHistory(partialMapId, tick, true) != history)
+                ledger.Capture() != delivery || detached.CaptureBoundedHistory(partialMapId, tick, true, general) != history)
                 return false;
             string empty = new DuctDeliveries(partialMapId, engine.Width, engine.Height).Capture();
-            if (delivery != empty && !ledger.ReturnToSurvivors(partialMapId, detached, true, history, tick))
+            if (general)
+            {
+                if (!ledger.KeepGeneralDebt(partialMapId, detached, true, history, tick)) return false;
+            }
+            else if (delivery != empty && !ledger.ReturnToSurvivors(partialMapId, detached, true, history, tick))
                 return false;
-            if (ledger.Capture() != empty ||
-                detached.PreviewBoundedCheckpoint(partialMapId, tick, true, ledger) != (delivery, history) ||
+            if ((!general && ledger.Capture() != empty) ||
+                detached.PreviewBoundedCheckpoint(partialMapId, tick, true, ledger, general) != (delivery, history) ||
                 !RestorePartialWindow(record.Tail, tick, true, includeBoundary: true)) return false;
             engine.InstallPendingProjection(record.Projection);
             return true;
@@ -144,6 +151,25 @@ namespace AtmosphereOverhaul.RimWorld
         private static int[] PendingDeviceIdentity(DuctNetwork graph, AffineCycleAdmission.MapKind kind,
             int? closeId)
         {
+            if (kind == AffineCycleAdmission.MapKind.GeneralDuct)
+            {
+                // The graph-history V2 owns the physical rows and directed
+                // paths. Bind the same ordered full device identity here.
+                // This is storage eligibility only, not a solve certificate.
+                if (graph == null || closeId.HasValue || !graph.GeneralBoundedHardware())
+                    throw new InvalidDataException("Invalid general pending devices.");
+                var general = new List<int> { (int)kind, 0, graph.Fans.Length, graph.Grilles.Length };
+                foreach (var f in graph.Fans)
+                {
+                    general.Add(f.Id); general.Add(f.Cell); general.Add(f.DirX); general.Add(f.DirZ);
+                }
+                foreach (var g in graph.Grilles)
+                {
+                    general.Add(g.Id); general.Add(g.Port); general.Add(g.Duct);
+                    general.Add(g.NormalX); general.Add(g.NormalZ);
+                }
+                return general.ToArray();
+            }
             if ((kind != AffineCycleAdmission.MapKind.EndpointFan && kind != AffineCycleAdmission.MapKind.StagedFan &&
                 kind != AffineCycleAdmission.MapKind.StoppedFan) || graph == null || graph.Grilles.Length != 4 || graph.Fans.Length != 1 ||
                 graph.Skies.Length != 0 || (graph.ComponentCount != 1 &&
@@ -161,16 +187,25 @@ namespace AtmosphereOverhaul.RimWorld
             return words.ToArray();
         }
 
+        private long EnvironmentByteLimit(DuctNetwork graph) =>
+            260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size) +
+            NormalRecovery.Limit * (8L + 8L * ((long)(graph?.Fans.Length ?? 0) + (graph?.Grilles.Length ?? 0))) +
+            8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0);
+
         private byte[] PackEnvironment(NormalRecovery state, int tick, int activeCanopyTick, float[] canopy,
             LocalAtmosphereEngine.WallLeakPairs wall, DuctNetwork graph, AffineCycleAdmission.MapKind kind,
             int? closeId, byte[] offers, byte[] tail, byte[] graphHistory)
         {
+            bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
             if (state.Active || state.Inputs.Count != state.Environment.Count || state.Inputs.Any(c => c.Claimed) ||
-                state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size) return null;
+                state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size ||
+                general && state.LegacyDeviceEncoding) return null;
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int value in new[] { EnvironmentMagic, tick, state.Committed, state.Observed,
+                foreach (int value in new[] { general ? GeneralEnvironmentMagic :
+                    state.LegacyDeviceEncoding ? EnvironmentMagic : DeviceEnvironmentMagic,
+                    tick, state.Committed, state.Observed,
                     state.Launch, state.CompletedAt, state.Generation, activeCanopyTick, state.LastCanopy }) w.Write(value);
                 foreach (var part in new[] { offers, tail, graphHistory }) w.Write(SHA256.HashData(part));
                 foreach (int value in PendingDeviceIdentity(graph, kind, closeId)) w.Write(value);
@@ -190,17 +225,22 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 }
                 Table(wall);
+                var fanIds = graph.Fans.Select(f => f.Id).ToArray();
+                var grilleIds = graph.Grilles.Select(g => g.Id).ToArray();
                 using (var positions = state.Inputs.GetEnumerator())
                 foreach (var s in state.Environment)
                 {
-                    if (!positions.MoveNext() || !s.Layout.MatchesDevices(graph.Fans[0].Id, graph.Grilles[0].Id,
+                    if (!positions.MoveNext() || s.Commands == null ||
+                        !s.Commands.MatchesDevices(fanIds, grilleIds) ||
+                        !general && !s.Layout.MatchesDevices(graph.Fans[0].Id, graph.Grilles[0].Id,
                         graph.Grilles[1].Id, graph.Grilles[2].Id, graph.Grilles[3].Id)) return null;
                     w.Write(positions.Current.End);
                     w.Write(s.Temperature); w.Write(s.Humidity); w.Write(s.Pressure); w.Write(s.Sun);
                     w.Write(s.Wind.x); w.Write(s.Wind.y);
                     w.Write(s.Skin.HasValue);
                     if (s.Skin.HasValue) w.Write(s.Skin.Value);
-                    w.Write(s.FanAtCut); w.Write(s.Layout.OpenMask);
+                    if (state.LegacyDeviceEncoding) { w.Write(s.FanAtCut); w.Write(s.Layout.OpenMask); }
+                    else s.Commands.Write(w, fanIds, grilleIds);
                     Table(s.Wall);
                     w.Write(s.Canopy != null);
                     if (s.Canopy != null)
@@ -228,8 +268,8 @@ namespace AtmosphereOverhaul.RimWorld
         private PendingEnvironment ReadEnvironment(byte[] bytes, int tick, DuctNetwork graph,
             AffineCycleAdmission.MapKind kind, int? closeId, byte[] offers, byte[] tail, byte[] graphHistory, bool readOwner = false)
         {
-            if (bytes == null || bytes.Length <= DigestBytes || offers == null || tail == null || graphHistory == null ||
-                bytes.Length > 260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size)) return null;
+            if (graph == null || bytes == null || bytes.Length <= DigestBytes || offers == null || tail == null || graphHistory == null ||
+                bytes.Length > EnvironmentByteLimit(graph)) return null;
             int size = bytes.Length - DigestBytes;
             if (!SHA256.HashData(bytes.AsSpan(0, size)).AsSpan().SequenceEqual(bytes.AsSpan(size))) return null;
             try
@@ -237,9 +277,12 @@ namespace AtmosphereOverhaul.RimWorld
                 using (var stream = new MemoryStream(bytes, 0, size, false))
                 using (var r = new BinaryReader(stream, PartialEncoding))
                 {
-                    if (r.ReadInt32() != EnvironmentMagic || r.ReadInt32() != tick) return null;
+                    int magic = r.ReadInt32();
+                    if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic) ||
+                        r.ReadInt32() != tick) return null;
                     var state = new NormalRecovery { Committed = r.ReadInt32(), Observed = r.ReadInt32(),
-                        Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32() };
+                        Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32(),
+                        LegacyDeviceEncoding = magic == EnvironmentMagic };
                     int active = r.ReadInt32(), last = r.ReadInt32();
                     if (state.Committed <= 0 || state.Committed > state.Launch || state.Launch > state.CompletedAt ||
                         state.CompletedAt > tick || state.Observed > tick || tick - (long)state.Observed >= PartialInterval ||
@@ -257,6 +300,8 @@ namespace AtmosphereOverhaul.RimWorld
                         if (closeId.HasValue && (id < 1 || graph.Grilles.Count(g => g.Id == id) != 1)) return null;
                         stream.Position = start;
                     }
+                    bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
+                    if (general != (magic == GeneralEnvironmentMagic)) return null;
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
                     var queue = ReadPendingOffers(offers, NormalRecovery.Limit, state.Committed, state.Observed, state.Generation);
@@ -319,6 +364,7 @@ namespace AtmosphereOverhaul.RimWorld
                     var result = new PendingEnvironment { State = state, CanopyTick = active, Kind = kind, CloseId = closeId,
                         Projection = engine.ReadPendingProjection(r), Canopy = Shade(), Wall = Table() };
                     var ids = graph.Grilles.Select(g => g.Id).ToArray();
+                    var fanIds = graph.Fans.Select(f => f.Id).ToArray();
                     state.LastCanopy = active;
                     foreach (var cut in queue)
                     {
@@ -326,12 +372,17 @@ namespace AtmosphereOverhaul.RimWorld
                         var s = new RecoverySample { Temperature = Finite(), Humidity = Finite(),
                             Pressure = Finite(), Sun = Finite(), Wind = new Vector2 { x = Finite(), y = Finite() } };
                         if (Flag()) s.Skin = Finite();
-                        s.FanAtCut = Finite();
-                        int mask = r.ReadInt32();
-                        if (mask <= 0 || mask > 15) return null;
-                        s.Layout = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, mask);
-                        int count = ids.Count(id => s.Layout.OpeningFor(id) > 0);
-                        if (!ValidRecoveryCommand(kind, closeId, s.Layout, count, s.FanAtCut)) return null;
+                        if (state.LegacyDeviceEncoding)
+                        {
+                            float target = Finite();
+                            int mask = r.ReadInt32();
+                            if (mask <= 0 || mask > 15) return null;
+                            s.Commands = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, mask).ToDeviceCommands(target);
+                        }
+                        else s.Commands = AffineCycleAdmission.DeviceCommands.Read(r, fanIds, ids);
+                        int count = ids.Count(id => s.Commands.OpeningFor(id) > 0);
+                        if (!s.Commands.MatchesDevices(fanIds, ids) ||
+                            !general && !ValidRecoveryCommand(kind, closeId, s.Layout, count, s.FanAtCut)) return null;
 #if AO_B10_RECOVERY
                         if (PendingVents)
                         {
@@ -359,7 +410,8 @@ namespace AtmosphereOverhaul.RimWorld
                     return stream.Position == size && state.LastCanopy == last ? result : null;
                 }
             }
-            catch (Exception error) when (error is IOException || error is InvalidDataException) { return null; }
+            catch (Exception error) when (error is IOException || error is InvalidDataException ||
+                error is ArgumentException || error is InvalidOperationException) { return null; }
         }
     }
 }

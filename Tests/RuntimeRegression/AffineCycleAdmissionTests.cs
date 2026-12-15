@@ -21,8 +21,119 @@ internal static class AffineCycleAdmissionTests
         Check(A.Select(true, true, (A.Eligibility)99) == A.Route.Reject, "invalid eligibility");
     }
 
+    // The command receiver, not admission, is generalized in this increment.
+    private static void DeviceCommandBinding()
+    {
+        var fans = new[] { 31, 32 };
+        var speeds = new[] { .25f, .75f };
+        var grilles = new[] { 41, 42, 43, 44, 45, 46 };
+        var openings = new[] { 0f, .25f, 1f, .5f, .75f, 0f };
+        var command = new A.DeviceCommands(fans, speeds, grilles, openings);
+        // Capture owns the identities and values, not the producer arrays.
+        fans[0] = 99; speeds[0] = 0; grilles[0] = 99; openings[0] = 1;
+        var receivedFans = new[] { 32, 31 };
+        var receivedGrilles = new[] { 46, 43, 45, 41, 44, 42 };
+        var receivedSpeeds = new[] { -1f, -1f };
+        var receivedOpenings = new float[6];
+        command.ApplyTo(receivedFans, receivedSpeeds, receivedGrilles, receivedOpenings);
+        Check(receivedSpeeds[0] == .75f && receivedSpeeds[1] == .25f &&
+            receivedOpenings[0] == 0f && receivedOpenings[1] == 1f && receivedOpenings[2] == .75f &&
+            receivedOpenings[3] == 0f && receivedOpenings[4] == .5f && receivedOpenings[5] == .25f,
+            "general device command identities and immutable capture");
+        command.RequireApplied(receivedFans, receivedSpeeds, receivedGrilles, receivedOpenings);
+        byte[] encoded;
+        using (var stream = new System.IO.MemoryStream())
+        {
+            using (var writer = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, true))
+                command.Write(writer, receivedFans, receivedGrilles);
+            encoded = stream.ToArray();
+        }
+        using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(encoded)))
+        {
+            var decoded = A.DeviceCommands.Read(reader, receivedFans, receivedGrilles);
+            decoded.RequireApplied(receivedFans, receivedSpeeds, receivedGrilles, receivedOpenings);
+            Check(reader.BaseStream.Position == encoded.Length, "device codec exact consumption");
+        }
+        void BadPayload(byte[] payload)
+        {
+            using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(payload)))
+            {
+                try { A.DeviceCommands.Read(reader, receivedFans, receivedGrilles); }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is System.IO.InvalidDataException)
+                { return; }
+                throw new Exception("Malformed device payload accepted.");
+            }
+        }
+        foreach (var edit in new[] { (0, int.MaxValue), (4, 99), (8, BitConverter.SingleToInt32Bits(float.NaN)),
+            (20, -1), (24, 99) })
+        {
+            var badPayload = (byte[])encoded.Clone();
+            BitConverter.GetBytes(edit.Item2).CopyTo(badPayload, edit.Item1);
+            BadPayload(badPayload);
+        }
+        BadPayload(encoded.AsSpan(0, encoded.Length - 1).ToArray());
+        Console.WriteLine("PASS arbitrary-count command codec and malformed payload refusals");
+        // Allocation observation only, not a performance gate or a game-frame measurement.
+        long captureStart = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1024; i++)
+            GC.KeepAlive(new A.DeviceCommands(receivedFans, receivedSpeeds, receivedGrilles, receivedOpenings));
+        long captureBytes = GC.GetAllocatedBytesForCurrentThread() - captureStart;
+        using (var stream = new System.IO.MemoryStream(encoded.Length))
+        using (var writer = new System.IO.BinaryWriter(stream))
+        {
+            long writeStart = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1024; i++) { stream.Position = 0; command.Write(writer, receivedFans, receivedGrilles); }
+            Console.WriteLine($"Device commands 1024x2+6: capture {captureBytes} bytes; codec write {GC.GetAllocatedBytesForCurrentThread() - writeStart} bytes; payload {encoded.Length} bytes");
+        }
+        void Reject(Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException) { return; }
+            throw new Exception("Invalid command receiver accepted.");
+        }
+        receivedSpeeds[0] = .1f;
+        Reject(() => command.RequireApplied(receivedFans, receivedSpeeds, receivedGrilles, receivedOpenings));
+        // A late bad grille must not write an otherwise valid fan receiver.
+        var bad = (int[])receivedGrilles.Clone(); bad[5] = 99;
+        Reject(() => command.ApplyTo(receivedFans, receivedSpeeds, bad, receivedOpenings));
+        Check(receivedSpeeds[0] == .1f && receivedOpenings[5] == .25f, "no partial command write");
+        bad[5] = bad[0];
+        Reject(() => command.ApplyTo(receivedFans, receivedSpeeds, bad, receivedOpenings));
+        Reject(() => command.ApplyTo(new[] { 31, 31 }, receivedSpeeds, receivedGrilles, receivedOpenings));
+        Reject(() => command.ApplyTo(new[] { 31 }, new float[1], receivedGrilles, receivedOpenings));
+        foreach (var value in new[] { -1f, 2f, float.NaN, float.PositiveInfinity })
+        {
+            bool refused = false;
+            try { new A.DeviceCommands(new[] { 1 }, new[] { value }, new int[0], new float[0]); }
+            catch (ArgumentException) { refused = true; }
+            Check(refused, "invalid command rejected");
+        }
+        bool duplicate = false;
+        try { new A.DeviceCommands(new[] { 1 }, new[] { 0f }, new[] { 1 }, new[] { 1f }); }
+        catch (ArgumentException) { duplicate = true; }
+        Check(duplicate, "duplicate cross-kind identity rejected");
+        var projected = command.RebindAfterEdit(receivedFans,receivedGrilles,new[]{32,33},new[]{43,47,41});
+        Check(projected.SpeedFor(32)==.75f && projected.SpeedFor(33)==0f &&
+            projected.OpeningFor(43)==1f && projected.OpeningFor(47)==0f && projected.OpeningFor(41)==0f &&
+            command.SpeedFor(31)==.25f && command.OpeningFor(42)==.25f,"settled command projection retains only surviving IDs");
+        Reject(()=>command.RebindAfterEdit(new[]{31},receivedGrilles,new[]{32},new[]{43}));
+        Reject(()=>command.RebindAfterEdit(receivedFans,receivedGrilles,new[]{43},new[]{41}));
+        var removed=command.RebindAfterEdit(receivedFans,receivedGrilles,new int[0],new int[0]);
+        Check(removed.MatchesDevices(new int[0],new int[0]),"empty historical command projection");
+        var passive = new A.DeviceCommands(new int[0], new float[0], new[] { 1, 2 }, new[] { 0f, 0f });
+        passive.ApplyTo(new int[0], new float[0], new[] { 2, 1 }, new float[2]);
+        var legacy = new A.PoweredLayout(31, new[] { 41, 42, 43, 44 }, 11).ToDeviceCommands(.5f);
+        var oldFan = new float[1]; var oldGrilles = new float[4];
+        legacy.ApplyTo(new[] { 31 }, oldFan, new[] { 44, 43, 42, 41 }, oldGrilles);
+        Check(oldFan[0] == .5f && oldGrilles[0] == 1f && oldGrilles[1] == 0f &&
+            oldGrilles[2] == 1f && oldGrilles[3] == 1f, "historical layout adapter");
+        Reject(() => default(A.PoweredLayout).ToDeviceCommands(0f));
+        Console.WriteLine("PASS arbitrary-count duct command binding (not topology admission)");
+    }
+
     internal static void TopologyPreflight()
     {
+        DeviceCommandBinding();
         A.TopologyDecision Assess(bool opt=true,bool known=true,bool compressible=true,int w=250,int h=250,
             int nodes=8,int grilles=2,int nonFloor=0,int fans=0,int skies=0,
             bool movers=false,bool temporal=false,bool schedule=true,bool allowSky=false,bool allowFan=false,bool allowJet=false,bool allClosed=false)
@@ -97,6 +208,18 @@ internal static class AffineCycleAdmissionTests
             !A.MapSupports(A.MapKind.PassivePair,1,2,0,true,default) &&
             !A.MapSupports(A.MapKind.PassivePair,1,3,1,true,default) &&
             !A.MapSupports(A.MapKind.Off,1,2,1,true,default),"map support exclusions");
+        Check(!A.MapSupportShape(A.MapKind.GeneralDuct,4,3) &&
+            !A.MapSupports(A.MapKind.GeneralDuct,1,4,3,true,prior), "general owner cannot use historical execution");
+        Check(A.GeneralSupportShape(6,0) && A.GeneralSupportShape(6,5) && A.GeneralSupportShape(16,16) &&
+            A.GeneralSupportShape(0,0) && !A.GeneralSupportShape(0,1) && !A.GeneralSupportShape(-1,0) &&
+            !A.GeneralSupportShape(17,1) && !A.GeneralSupportShape(6,17),
+            "general support uses existing resource limits");
+        var general = new A.DeviceCommands(new[]{30,31},new[]{.25f,.75f},new[]{40,41,42},new[]{0f,.5f,1f});
+        var reordered = new A.DeviceCommands(new[]{31,30},new[]{.75f,.25f},new[]{42,40,41},new[]{1f,0f,.5f});
+        var changed = new A.DeviceCommands(new[]{31,30},new[]{.75f,.125f},new[]{42,40,41},new[]{1f,0f,.5f});
+        Check(general.HasActiveGrille && general.SameValues(reordered) && !general.SameValues(changed) &&
+            !new A.DeviceCommands(new int[0],new float[0],new[]{40},new[]{.001f}).HasActiveGrille,
+            "general sealed commands, threshold and order");
         var stoppedMap=A.MapKind.StoppedFan;
         Check(A.MapSupports(stoppedMap,1,4,3,true,default) &&
             !A.MapSupports(stoppedMap,1,4,2,true,default) &&

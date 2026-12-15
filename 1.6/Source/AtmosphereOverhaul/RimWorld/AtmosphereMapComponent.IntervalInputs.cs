@@ -14,13 +14,15 @@ namespace AtmosphereOverhaul.RimWorld
         // The isolated owner supplies the verified map and last represented tick.
         private int partialMapId => map.uniqueID;
         private int partialAnchor = -1;
-        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) && SettledPartialInputs();
-        private bool SettledPartialInputs() => ordinaryCycleFailure == null &&
+        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) &&
+            (SettledPartialInputs() || installingRecovery && SettledPartialInputs(true));
+        private bool SettledPartialInputs(bool general = false) => ordinaryCycleFailure == null &&
             !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
             !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
             simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
             !gasManager.HasPendingDuctGas && !gasManager.PauseHasMoverTransfers && completedAirMoverTransfers.Count == 0 &&
-            CurrentBoundedDomain() == Simulation.AffineCycleAdmission.MapKind.FullFan;
+            CurrentBoundedDomain(general) == (general ? Simulation.AffineCycleAdmission.MapKind.GeneralDuct :
+                Simulation.AffineCycleAdmission.MapKind.FullFan);
 
         const int PartialInterval = 6, PartialMagic = 0x31534F41, CompactPartialMagic = 0x32534F41;
         const int OxygenPartialMagic = 0x33534F41, ReleasePartialMagic = 0x34534F41, OxygenCellBytes = 4 * sizeof(int);

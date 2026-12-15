@@ -28,7 +28,25 @@ class QueuePublication(unittest.TestCase):
         for token in ordered:
             offset = collect.index(token, offset) + len(token)
         drain = (ROOT / 'Gases/AtmosphereGasManager.Ducts.cs').read_text(encoding='utf-8')
-        self.assertLess(drain.index('net.GasAmountRef = step.Amount;'), drain.index('MoveDuctGas(net, gases[i], step, boundedRecovery);'))
+        # Preserve the queue receipt ordering with the explicit general mask.
+        self.assertLess(drain.index('net.GasAmountRef = step.Amount;'), drain.index('MoveDuctGas(net, gases[i], step, boundedRecovery, generalMask);'))
+        self.assertIn('ApplyPendingDuctGas(boundedRecovery: true,generalMask:general?mask:null);', drain)
+        move = drain.split('private void MoveDuctGas(', 1)[1]
+        self.assertLess(move.index('if (generalMask!=null && generalMask[c]==0f) continue;'), move.index('float density = ReadGasDensity(state, c);'))
+        blocked_credit = move.split('if (generalMask!=null && generalMask[c]==0f)', 2)[2]
+        self.assertLess(blocked_credit.index('giveCarry[g]=total;'), blocked_credit.index('float receiver = ReadGasDensity(state, c);'))
+
+    def test_general_stock_save_selects_actual_owner(self):
+        s = (ROOT / 'RimWorld/AtmosphereMapComponent.PendingCheckpoint.cs').read_text(encoding='utf-8-sig')
+        body = s.split('private (string Delivery, string History, string Interval) CaptureRecoverySnapshot(', 1)[1].split('private void PublishPendingCapture(', 1)[0]
+        ordered = ('RequireBoundedSaveSettled();', 'CheckRecoveryDomain();',
+                   'SettledPartialInputs(boundedMapKind == MapKind.GeneralDuct)',
+                   'recovery.Launch != lastSimulationLaunchTick', 'recovery.Launch != lastSynchronizedSimulationTick',
+                   'lastCompletedSimulationElapsedGameTicks != PartialInterval', 'PreviewSettledRecovery(')
+        offset = 0
+        for token in ordered:
+            offset = body.index(token, offset) + len(token)
+        self.assertNotIn('SettledPartialInputs()', body)
 
     def test_marker_retirement_and_audit_identity(self):
         s = (ROOT / 'Regression/PhaseB/LocalAtmosphereEngine.AffineEvidence.cs').read_text(encoding='utf-8')

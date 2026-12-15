@@ -2,7 +2,13 @@
 
 ## Entry
 
-**Started: oxygen entry fix verified; D01–D10 not run.** [0267](../03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14)
+**Oxygen entry fix verified; bounded GeneralDuct integration reviewed;
+D01–D10 not run.** Resume D01–D03 after the integration commit under
+[G-0023](../general-duct-integration/README.md#g-0023--integration-exit-audit).
+Use the actual integrated build identity and opt-in configuration; the
+G-0019 and G-0021b smoke DLLs are historical measured identities, not a
+new D accounting run. Preserve Legacy default and the 0266 activation gate.
+[0267](../03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14)
 hands off `b61e996` with [351](../phase-b-dynamic-topology/351-b10-normal-candidate.md)
 as the common Normal reference and linked post-run door checks.
 Start from [the gate ledger](../01-progress-and-handoff.md#gate-snapshot).
@@ -106,6 +112,9 @@ After D exit review and before [4-A](../../phase4-performance-optimization/00-ma
 measures sustained performance, prepare a separate, reviewable cleanup
 against the accepted D revision. During D retain the checkpoint and receiver
 controls, optional amount tracing and forced R13 comparison needed for D10.
+Retain the compile-gated GeneralSmoke/GeneralTopologySmoke regression
+until this cleanup review; evaluate removal or consolidation against the
+G-0019 and G-0021b evidence.
 
 1. **Classify by use.** Trace callers, build flags, launcher switches,
    linked tests and offline readers. Review the B03b–B09 replay paths,
