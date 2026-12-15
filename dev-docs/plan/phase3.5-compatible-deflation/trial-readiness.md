@@ -18,7 +18,7 @@ decision or change inside that goal. Decisions are recorded in
 | TR-0001 | Tiia enters the trial: a–e cover the diagnostics, coarse cap 96, source channels, warm-up with the fan-rated screen, and the entry envelope wait | Done | `67b28b7` |
 | TR-0002 | Tiia within the Normal per-cut budget. a: exact-count interior direct admission. Worker ~75 ms, queue drained | Done; multicore SOR kept as low-priority backlog | `7d21cfe` |
 | TR-0003 | Recovery trial build requests Recovery at home map init | Done; auto request and activation seen on Tiia | `cd87961` |
-| TR-0004 | Save, autosave, quit and cold-reload lifecycle on Tiia. a: signed-zero source rates refused reloads, plus restore refusal reasons and a stop letter | Current; manual save path passed, autosave fresh-launch load pending. The in-game save-switch crash was in Map Mode Framework, not AO | this commit (TR-0004a) |
+| TR-0004 | Save, autosave, quit and cold-reload lifecycle on Tiia. a: signed-zero source rates refused reloads, plus restore refusal reasons and a stop letter | Done (MVID `ab7488d4`). Manual: save, exit, fresh launch, load; 2,330 cuts, no quarantine, worker ~64 ms. Autosave: fresh launch, load; queue peak 13/24 then 0, lag 4–6, worker ~71 ms after 550 cuts. In-game switch to the manual save loaded without error (closed within a minute, no cut timing). One earlier in-game switch crashed in Map Mode Framework's map-clear hook, not AO; not reproduced | `6debdd2` |
 | TR-0005 | Original symptom: reversals, cooling and wind near the ducts | Planned | — |
 | TR-0006 | Rooms not connected to ducts behave as under Legacy | Planned | — |
 | TR-0007 | Saves that load above the 2,000 Pa entry envelope | Planned; needs an owner decision on the start method | — |
