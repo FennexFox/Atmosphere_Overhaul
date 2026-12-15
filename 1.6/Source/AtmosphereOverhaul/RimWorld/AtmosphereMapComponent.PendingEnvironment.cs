@@ -68,8 +68,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string.IsNullOrEmpty(delivery) || string.IsNullOrEmpty(history)) return null;
             int first = interval.IndexOf('|', 3);
             int second = first < 0 ? -1 : interval.IndexOf('|', first + 1);
-            long maxOffers = 32L + PartialMaskByteCount + DigestBytes +
-                NormalRecovery.Limit * (20L + 36L * engine.Size + 12L * 1024);
+            long maxOffers = PendingOffersByteLimit(NormalRecovery.Limit);
             long maxSamples = 260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size);
             if (first <= 3 || second <= first + 1 || second == interval.Length - 1 ||
                 first - 3 > 4 * ((maxOffers + 2) / 3) || second - first - 1 > 4 * ((750113 + 2) / 3) ||
@@ -100,7 +99,7 @@ namespace AtmosphereOverhaul.RimWorld
                 !SHA256.HashData(tail.AsSpan(8, length - DigestBytes)).AsSpan()
                     .SequenceEqual(tail.AsSpan(8 + length - DigestBytes, DigestBytes))) return false;
             int magic = BitConverter.ToInt32(tail, 8);
-            if (magic != CompactPartialMagic && magic != OxygenPartialMagic && magic != ReleasePartialMagic)
+            if (!IsCompactPartialMagic(magic))
                 return false;
             using (var r = new BinaryReader(new MemoryStream(tail, 12, length - 4, false)))
             {

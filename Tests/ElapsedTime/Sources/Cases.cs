@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-// Detached source accounting. Only additive inputs are active.
+// Detached source accounting, including ordered oxygen replacements.
 partial class Cases
 {
     readonly object incomingDeltasLock = new object(), continuousSourcesLock = new object();
@@ -127,6 +127,8 @@ partial class Cases
         CheckOrderedInputs();
         CheckRecovery();
         CheckOffers();
+        CheckOxygenMix();
+        CheckOxygenSave();
         CheckPendingEnvironment();
         CheckProjectionDebt();
         CheckPlantClock();
@@ -138,7 +140,8 @@ partial class Cases
     {
         public bool OwnsCore(int i) => false;
         public void RecordImpulse(int tick, int i, float temperature = 0, float moisture = 0,
-            float velocityX = 0, float velocityZ = 0) { }
+            float velocityX = 0, float velocityZ = 0, float oxygen = 0, float mist = 0,
+            float pressure = 0, float groundTemperature = 0) { }
         public void RequestExpansion(int i) => throw new NotSupportedException();
         public void ApplyOwnedSource(int i, params float[] values) => throw new NotSupportedException();
         public void TryBlendSample(int i, ref LocalAtmosphereSample sample) { }
@@ -150,13 +153,13 @@ partial class Cases
     {
         public static float Pow(float x, float y) => MathF.Pow(x, y);
         public static float Clamp01(float x) => Math.Clamp(x, 0f, 1f);
+        public static float Clamp(float x, float lo, float hi) => Math.Clamp(x, lo, hi);
         public static float Min(float x, float y) => MathF.Min(x,y);
         public static float Max(float x, float y) => MathF.Max(x, y);
     }
     void EnqueueMistExternalDelta(int i, float v) => Check(v == 0);
     void EnqueueGroundTemperatureExternalDelta(int i, float v) => Check(v == 0);
     void EnqueuePressureExternalDelta(int i, float v) => Check(v == 0);
-    void EnqueueOxygenExternalDelta(int i, float v) => Check(v == 0);
 }
 
 public class Thing
@@ -187,18 +190,21 @@ partial class Engine
         ObstacleMask = new float[Size];
         Array.Fill(ObstacleMask, 1f);
         externalDivergence = new float[Size];
+        FaceOpenX = new float[Size]; FaceOpenZ = new float[Size];
         heat = new float[Size];
         water = new float[Size];
         VelocityX = new Field(Size);
         VelocityZ = new Field(Size);
-        Oxygen = new ByteField { Read = new byte[Size] };
+        Oxygen = new ByteField { Read = new byte[Size], Snapshot = new byte[Size] };
         Array.Fill(Oxygen.Read,(byte)21);
+        Array.Fill(Oxygen.Snapshot,(byte)21);
     }
 
     public int Size => Width * Height;
     public int Width { get; }
     public int Height { get; }
     public float[] ObstacleMask, externalDivergence;
+    public float[] FaceOpenX, FaceOpenZ;
     public float[] heat, water;
     // Intercept before field clamping, thermodynamics or transport.
     public float GetTemperature(int i) => heat[i];
@@ -218,7 +224,7 @@ partial class Engine
     public Field VelocityZ { get; }
     public Field Pressure => null;
     public float[] GroundTemperature => null;
-    public class ByteField { public byte[] Read; }
+    public class ByteField { public byte[] Read, Snapshot; }
     public ByteField Oxygen { get; }
     private float[] oxygenResidual, oxygenResidualWrite;
     static class Mathf
@@ -228,4 +234,8 @@ partial class Engine
     }
     public LocalAtmosphereSample SampleSnapshot(int i) =>
         new LocalAtmosphereSample { VelocityX = VelocityX.Read[i], VelocityZ = VelocityZ.Read[i] };
+    public Action OnConnectivityRead;
+    public int AirMoverComponentOf(int i) { OnConnectivityRead?.Invoke(); return 0; }
+    public bool IsSealedComponent(int i) => false;
+    public int ComponentCellCount(int i) => 1;
 }

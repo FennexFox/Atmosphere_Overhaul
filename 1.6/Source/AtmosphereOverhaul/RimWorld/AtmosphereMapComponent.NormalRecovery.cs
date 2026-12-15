@@ -136,7 +136,7 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedLaunchOwner(boundedMapKind, PartialInterval, tick);
             CheckRecoveryDomain();
             RequireFreshRecoverySave(tick);
-            recovery = new NormalRecovery { Committed = origin, Observed = origin };
+            PublishRecovery(origin, tick);
         }
 
         // Isolated fresh entry. Do not infer the permitted commands from one
@@ -161,10 +161,20 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Recovery preflight at " + stage + ": " + decision.Reason);
             RequireFreshRecoverySave(tick);
             engine.RequireBoundedSupportBudget(ductNetwork, kind, settings);
-            RequireFirstRecoveryInputs(origin, tick);
+            PublishRecovery(origin, tick, kind, closeId);
+        }
+
+        private void PublishRecovery(int origin, int tick, AffineCycleAdmission.MapKind? kind = null, int? closeId = null)
+        {
             var next = new NormalRecovery { Committed = origin, Observed = origin };
-            OptInBoundedMap(kind, closeId);
-            recovery = next;
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                RequireFirstRecoveryInputs(origin, tick);
+                if (kind.HasValue) OptInBoundedMap(kind.Value, closeId);
+                ActivateRecoveryOxygen();
+                recovery = next;
+            }
         }
 
         private void StageRecoveryDevices(int tick, bool due)
@@ -355,11 +365,18 @@ namespace AtmosphereOverhaul.RimWorld
             r.CompletedAt = CurrentGameTick;
             r.Active = false;
             if (r.Rows == null) return;
+            int cells = cut.Cells.Count, oxygen = cut.Cells.Count(c => c.oxygen != 0);
+            if (cut.OxygenOperations != null)
+            {
+                var targets = cut.OxygenOperations.Select(op => op.Cell);
+                cells = cut.Cells.Select(c => c.cell).Union(targets).Count();
+                oxygen = cut.Cells.Where(c => c.oxygen != 0).Select(c => c.cell).Union(targets).Count();
+            }
             r.Rows.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10},{11},{12},{13},{14},{15},{16},{17:R}\n",
                 cut.End, r.Launch, CurrentGameTick, r.Observed, r.Inputs.Count,
-                cut.Cells.Count, cut.Rates.Count, cut.PointCells.Length, sample.Fan,
-                Stopwatch.Frequency, sample.Cost, sample.Bytes, cut.Cells.Count(c => c.oxygen != 0),
+                cells, cut.Rates.Count, cut.PointCells.Length, sample.Fan,
+                Stopwatch.Frequency, sample.Cost, sample.Bytes, oxygen,
                 cut.Cells.Count(c => c.mist != 0), cut.Cells.Count(c => c.weight != 0),
                 cut.Cells.Count(c => c.heat != 0), cut.Cells.Count(c => c.water != 0), sample.FanAtCut);
         }

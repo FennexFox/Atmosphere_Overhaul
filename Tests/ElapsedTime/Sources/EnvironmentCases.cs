@@ -49,10 +49,10 @@ partial class Cases
         Console.WriteLine($"PASS original v5 pending at {tick}, {record.State.Inputs.Count} cuts, cold receiver, complete bytes");
     }
 
-    static void CheckPendingEnvironment()
+    static void CheckPendingEnvironment(bool orderedOxygen = false)
     {
         string archived = Environment.GetEnvironmentVariable("AO_SOURCES_PENDING_V5");
-        if (!string.IsNullOrEmpty(archived)) CheckArchivedPending(archived);
+        if (!orderedOxygen && !string.IsNullOrEmpty(archived)) CheckArchivedPending(archived);
         const int size = 250 * 250, tick = 613, target = 4829;
         const string species = "AO_BlindSmoke";
         var graph = StoppedBranch(false);
@@ -80,12 +80,18 @@ partial class Cases
         var prior = new WallLeakPairs { Count = 1, A = new[] { 511 }, B = new[] { 513 },
             AirConductance = new[] { .5f }, HeatConductance = new[] { .25f } };
         var ids = graph.Grilles.Select(g => g.Id).ToArray();
+        if (orderedOxygen) owner.recovery = state;
         Find.TickManager.Paused = false;
         foreach (int end in new[] { 606, 612 })
         {
             bool first = end == 606;
             Find.TickManager.TicksGame = end;
             Check(owner.TryPair(2323, first ? -.125f : .375f, .5f));
+            if (orderedOxygen)
+            {
+                if (!first) owner.QueueOxygenDeltaLocked(2324, 10, size);
+                owner.MixReleasedGasCore(2324, .5f, 100, 20);
+            }
             Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
             var sample = new RecoverySample { FanAtCut = first ? 1 : 0, Pressure = 90883.65f, Sun = 42,
                 Wind = new Vector2 { x = first ? -3 : .125f, y = -0f }, Temperature = 11, Humidity = .7f,
@@ -97,6 +103,7 @@ partial class Cases
         Find.TickManager.TicksGame = tick;
         Find.TickManager.Paused = true;
         Check(owner.TryPair(2323, .03125f, .5f));
+        if (orderedOxygen) owner.MixReleasedGasCore(2324, .5f, 0, 20);
         Find.TickManager.TicksGame = 612;
         Check(owner.CapturePartialWindow(612, true, true, true) == null);
         var exact = owner.CapturePartialWindow(612, true, true, true, includeBoundary: true);
@@ -243,6 +250,13 @@ partial class Cases
                 Check(receiver.ReserveInputs());
             }
             Check(receiver.StageOldest(0));
+            if (orderedOxygen)
+            {
+                float expected = end == 606 ? 60.5f : end == 612 ? 85.25f : 42.625f;
+                Check(receiver.engine.Oxygen.Read[2324] == Math.Round(expected, MidpointRounding.ToEven) &&
+                    receiver.engine.Oxygen.Read[2324] + receiver.engine.PausedOxygenResidual(2324) == expected &&
+                    receiver.engine.Oxygen.Read[2323] == 21);
+            }
             receiver.Deliver();
             Check(!receiver.TryDeliver() && receiver.committedTick == end);
         }

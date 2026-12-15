@@ -12,6 +12,11 @@ namespace AtmosphereOverhaul.RimWorld
         // Detached input section only. The outer checkpoint owns the physical
         // fields, devices, sampled environment, open tail and publication.
         private const int PendingMagic = 0x31514f41;
+        private const int PendingOxygenOperationsMagic = 0x32514f41;
+        private const int PendingHeaderBytes = 8 * sizeof(int), PendingCutHeaderBytes = 5 * sizeof(int);
+
+        private long PendingOffersByteLimit(int limit) => PendingHeaderBytes + PartialMaskByteCount + DigestBytes +
+            limit * (PendingCutHeaderBytes + 36L * engine.Size + 12L * 1024);
 
         private bool ValidPendingCut(IntervalOffers cut, int start, int generation)
         {
@@ -19,7 +24,8 @@ namespace AtmosphereOverhaul.RimWorld
                 cut.End <= start || cut.End - start != PartialInterval ||
                 cut.Cells.Count > engine.Size || cut.Rates.Count > 1024 ||
                 cut.PointCells == null || cut.PointVolumes?.Length != cut.PointCells.Length ||
-                cut.PointCells.Length > engine.Size) return false;
+                cut.PointCells.Length > engine.Size ||
+                cut.OxygenOperations?.Any(operation => !ValidOxygenOperation(operation)) == true) return false;
             int previous = -1;
             foreach (var item in cut.Cells)
             {
@@ -50,10 +56,13 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (pending == null || committed < 0 || generation < 0 || pending.Count > limit ||
                 observed - (long)committed != (long)pending.Count * PartialInterval) return null;
+            bool hasOperations = pending.Any(cut => cut?.OxygenOperations?.Count > 0);
+            long byteLimit = PendingOffersByteLimit(limit);
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int v in new[] { PendingMagic, partialMapId, engine.Width, engine.Height,
+                int magic = hasOperations ? PendingOxygenOperationsMagic : PendingMagic;
+                foreach (int v in new[] { magic, partialMapId, engine.Width, engine.Height,
                     committed, observed, generation, pending.Count }) w.Write(v);
                 for (int i = 0; i < PartialMaskByteCount; i++)
                 {
@@ -65,6 +74,9 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach (var cut in pending)
                 {
                     if (!ValidPendingCut(cut, start, generation)) return null;
+                    long operationsBytes = hasOperations ? OxygenOperationsBytes(cut.OxygenOperations) : 0;
+                    if (stream.Position + PendingCutHeaderBytes + DigestBytes + 28L * cut.Cells.Count +
+                        12L * cut.Rates.Count + 8L * cut.PointCells.Length + operationsBytes > byteLimit) return null;
                     w.Write(start); w.Write(cut.End);
                     w.Write(cut.Cells.Count); w.Write(cut.Rates.Count); w.Write(cut.PointCells.Length);
                     foreach (var c in cut.Cells)
@@ -76,6 +88,8 @@ namespace AtmosphereOverhaul.RimWorld
                     { w.Write(rate.cell); w.Write(rate.heat); w.Write(rate.water); }
                     for (int i = 0; i < cut.PointCells.Length; i++)
                     { w.Write(cut.PointCells[i]); w.Write(cut.PointVolumes[i]); }
+                    // In the new version every cut has an operation count, even when empty.
+                    if (hasOperations) WriteOxygenOperations(w, cut.OxygenOperations);
                     start = cut.End;
                 }
                 return SealPayload(stream.ToArray());
@@ -87,16 +101,18 @@ namespace AtmosphereOverhaul.RimWorld
             int committed, int observed, int generation)
         {
             if (data == null || limit < 0 || committed < 0 || generation < 0 || observed < committed ||
-                data.Length < 32L + PartialMaskByteCount + DigestBytes ||
-                data.Length > 32L + PartialMaskByteCount + DigestBytes +
-                    limit * (20L + 36L * engine.Size + 12L * 1024)) return null;
+                data.Length < PendingHeaderBytes + PartialMaskByteCount + DigestBytes ||
+                data.Length > PendingOffersByteLimit(limit)) return null;
             var bytes = (byte[])data.Clone();
             int size = bytes.Length - DigestBytes;
             if (!SHA256.HashData(bytes.AsSpan(0, size)).AsSpan().SequenceEqual(bytes.AsSpan(size))) return null;
             using (var stream = new MemoryStream(bytes, 0, size, false))
             using (var r = new BinaryReader(stream, PartialEncoding))
             {
-                foreach (int expected in new[] { PendingMagic, partialMapId, engine.Width, engine.Height,
+                int magic = r.ReadInt32();
+                bool hasOperations = magic == PendingOxygenOperationsMagic;
+                if (magic != PendingMagic && !hasOperations) return null;
+                foreach (int expected in new[] { partialMapId, engine.Width, engine.Height,
                     committed, observed, generation })
                     if (r.ReadInt32() != expected) return null;
                 int count = r.ReadInt32();
@@ -105,9 +121,10 @@ namespace AtmosphereOverhaul.RimWorld
                     if (r.ReadByte() != PartialMaskBits(i * 8)) return null;
                 var pending = new Queue<IntervalOffers>();
                 int start = committed;
+                bool foundOperations = false;
                 for (int k = 0; k < count; k++)
                 {
-                    if (size - stream.Position < 20 || r.ReadInt32() != start) return null;
+                    if (size - stream.Position < PendingCutHeaderBytes || r.ReadInt32() != start) return null;
                     var cut = new IntervalOffers { End = r.ReadInt32(), Generation = generation };
                     int cells = r.ReadInt32(), rates = r.ReadInt32(), points = r.ReadInt32();
                     if ((uint)cells > engine.Size || (uint)rates > 1024 || (uint)points > engine.Size ||
@@ -121,11 +138,17 @@ namespace AtmosphereOverhaul.RimWorld
                     cut.PointVolumes = new float[points];
                     for (int i = 0; i < points; i++)
                     { cut.PointCells[i] = r.ReadInt32(); cut.PointVolumes[i] = r.ReadSingle(); }
+                    if (hasOperations)
+                    {
+                        long available = size - stream.Position - (count - k - 1L) * (PendingCutHeaderBytes + sizeof(int));
+                        if (!ReadOxygenOperations(r, available, out cut.OxygenOperations)) return null;
+                        foundOperations |= cut.OxygenOperations != null;
+                    }
                     if (!ValidPendingCut(cut, start, generation)) return null;
                     pending.Enqueue(cut);
                     start = cut.End;
                 }
-                return stream.Position == size && start == observed ? pending : null;
+                return stream.Position == size && start == observed && (!hasOperations || foundOperations) ? pending : null;
             }
         }
     }

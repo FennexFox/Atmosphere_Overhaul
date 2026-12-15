@@ -97,6 +97,15 @@ partial class Cases
     int nextAirMoverId=1;
     Action beforeScaling, beforeAdmission;
     readonly object engineLock=new();
+    readonly object incomingDeltasLock = new(), continuousSourcesLock = new();
+    bool oxygenActivated;
+
+    void ActivateRecoveryOxygen()
+    {
+        if (!System.Threading.Monitor.IsEntered(incomingDeltasLock) || recovery != null || oxygenActivated)
+            throw new Exception("First oxygen cut changed owner out of order.");
+        oxygenActivated = true;
+    }
     static class AtmosphereTuningManager
     {
         public static void ApplyScaledSettings(Settings settings,int interval,int tick)
@@ -197,7 +206,8 @@ partial class Cases
     void RequireFirstRecoveryInputs(int origin, int tick)
     {
         firstRecoveryInputChecks++;
-        if (boundedMapGraph != null || recovery != null || boundedDuctCycle != null || drains != 0 ||
+        if (!System.Threading.Monitor.IsEntered(continuousSourcesLock) ||
+            !System.Threading.Monitor.IsEntered(incomingDeltasLock) || recovery != null || boundedDuctCycle != null || drains != 0 ||
             origin < 0 || tick - origin != PartialInterval)
             throw new InvalidOperationException("First recovery inputs were requested after ownership changed.");
         beforeFirstRecoveryInputs?.Invoke(origin, tick);
@@ -708,7 +718,7 @@ partial class Cases
             catch (InvalidOperationException)
             {
                 if (c.boundedMapGraph != null || c.recovery != null || c.boundedDuctCycle != null || c.drains != 0 ||
-                    c.boundedMapKind != MapKind.Off || c.firstRecoveryInputChecks != expectedInputs)
+                    c.boundedMapKind != MapKind.Off || c.firstRecoveryInputChecks != expectedInputs || c.oxygenActivated)
                     throw new Exception("Rejected fresh map changed owner or consumed sources.");
                 return;
             }
@@ -728,7 +738,7 @@ partial class Cases
             c.StartMapRecovery(kind, closeId);
             if (c.recovery == null || c.recovery.Committed != 0 || c.recovery.Observed != 0 ||
                 c.boundedMapKind != kind || c.boundedMapGraph != c.ductNetwork || c.boundedDuctCycle != null ||
-                c.drains != 0 || c.firstRecoveryInputChecks != 1 || c.boundedCloseGrilleId != closeId)
+                c.drains != 0 || c.firstRecoveryInputChecks != 1 || !c.oxygenActivated || c.boundedCloseGrilleId != closeId)
                 throw new Exception("Fresh map did not establish the requested recovery origin and pinned owner.");
         }
 

@@ -1913,6 +1913,13 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 EnsureEngine();
+#if AO_B10_RECOVERY
+                if (recovery != null && recovery.Inputs.Peek().OxygenOperations is List<OxygenOperation> operations)
+                {
+                    RequireOxygenReceivers(operations);
+                    engine.EnsureOxygenResiduals();
+                }
+#endif
                 InitializeAmbientFieldsIfNeeded();
                 EnsureTemperatureDeltaBuffer();
                 EnsureMoistureDeltaBuffer();
@@ -2122,6 +2129,9 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedTarget(incomingVelocityZDeltas);
             RequireBoundedTarget(incomingPressureDeltas);
             RequireBoundedTarget(incomingOxygenDeltas);
+#if AO_B10_INTERVAL
+            RequireOxygenReceivers(incomingOxygenOperations);
+#endif
             RequireBoundedTarget(incomingExplosionVelocityX);
             RequireBoundedTarget(incomingExplosionVelocityZ);
             RequireBoundedTarget(incomingExplosionPressureResidue);
@@ -2288,8 +2298,12 @@ namespace AtmosphereOverhaul.RimWorld
             if (size <= 0 || (uint)index >= (uint)size || deltaPercent == 0f) return;
             lock (incomingDeltasLock)
             {
+#if AO_B10_RECOVERY
+                QueueOxygenDeltaLocked(index, deltaPercent, size);
+#else
                 EnsureBufferLocked(ref incomingOxygenDeltas, size);
                 incomingOxygenDeltas[index] += deltaPercent;
+#endif
             }
             temporalPatchManager.RecordImpulse(CurrentGameTick, index, oxygen: deltaPercent);
         }
@@ -2427,6 +2441,13 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 }
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                ApplyOxygenOperations(incomingOxygenOperations);
+                incomingOxygenOperations = null;
+#if AO_B10_RECOVERY
+                firstCutOxygen?.Clear();
+#endif
+#endif
                 DrainIntoPending(incomingExplosionVelocityX, pendingExplosionVelocityX);
                 DrainIntoPending(incomingExplosionVelocityZ, pendingExplosionVelocityZ);
                 if (incomingExplosionPressureResidue != null)
@@ -4696,8 +4717,12 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (deltas.OxygenPercent != 0f)
                 {
+#if AO_B10_RECOVERY
+                    QueueOxygenDeltaLocked(index, deltas.OxygenPercent * scale, size);
+#else
                     EnsureBufferLocked(ref incomingOxygenDeltas, size);
                     incomingOxygenDeltas[index] += deltas.OxygenPercent * scale;
+#endif
                 }
             }
             temporalPatchManager.RecordImpulse(CurrentGameTick, index,

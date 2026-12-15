@@ -154,15 +154,32 @@ namespace AtmosphereOverhaul.RimWorld
                 int i = mixQueue[head++];
                 float fraction = Mathf.Min(1f, budget);
                 budget -= fraction;
+#if AO_B10_RECOVERY
+                float delta = 0f;
+#else
                 float delta = (o2 - oxygen[i]) * fraction;
                 if (delta != 0f) EnqueueOxygenExternalDelta(i, delta);
+#endif
                 lock (incomingDeltasLock)
                 {
+#if AO_B10_RECOVERY
+                    QueueOxygenOperationLocked(i, o2, fraction);
+                    if (recovery == null)
+                    {
+                        delta = (o2 - oxygen[i]) * fraction;
+                        if (delta != 0f)
+                        {
+                            EnsureBufferLocked(ref incomingOxygenDeltas, size);
+                            incomingOxygenDeltas[i] += delta;
+                        }
+                    }
+#endif
                     if (incomingMixWeight == null || incomingMixWeight.Length != size) { incomingMixWeight = new float[size]; incomingMixHeat = new float[size]; }
                     incomingMixWeight[i] += fraction;
                     incomingMixHeat[i] += fraction * gasCelsius;
                 }
 #if AO_B10_RECOVERY
+                if (delta != 0f) temporalPatchManager.RecordImpulse(CurrentGameTick, i, oxygen: delta);
                 if (recovery != null && budget <= 1e-5f) break;
 #endif
                 int x = i % width, z = i / width;

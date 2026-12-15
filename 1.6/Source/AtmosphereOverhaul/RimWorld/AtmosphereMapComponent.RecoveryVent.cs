@@ -213,8 +213,10 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (var cut in recovery.Inputs)
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
                     cut.Cells.Any(v => v.cell == cell) || cut.Rates.Any(v => v.cell == cell) ||
+                    cut.OxygenOperations?.Any(op => op.Cell == cell) == true ||
                     Array.IndexOf(cut.PointCells, cell) >= 0) return true;
-            if (continuousSources.Values.Any(s => s.CellIndex == cell) ||
+            if (incomingOxygenOperations?.Any(op => op.Cell == cell) == true ||
+                continuousSources.Values.Any(s => s.CellIndex == cell) ||
                 pendingPointVolumes.ContainsKey(cell)) return true;
             foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                 incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,

@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · B/C technical exit reviewed · D ready, not started**
+**2026-12-15 · B/C technical exit retained · D oxygen entry fix verified (managed/Scribe)**
 
 ## Current decision
 
@@ -47,14 +47,20 @@ The review changes runtime code after `c31eeea`. Keep the earlier Native
 results pinned to their measured DLL. At D entry identify the actual DLL
 and revisit affected checks before transferring credit.
 
+**D entry increment.** [Oxygen verification 0001](phase-d-physical-accounting/01-queued-oxygen-verification.md)
+records the ordered oxygen implementation, source-linked and installed Scribe
+checks and five build identities. No Native run, support expansion or activation.
+The next D work remains D01–D03 unless the owner approves a different order.
+
 ## Resume
 
 1. Check branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
    and [owner decisions](03-decisions-and-backlog.md#owner-decisions).
-2. The B Goal ends here. At D entry, resolve [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing).
-   Start with the existing pressure,
-   accepted payment and thermal ledgers below. Review [D's contract](phase-d-physical-accounting/README.md)
-   before proposing any new experiment. D, Phase 4 and activation remain unexecuted.
+2. The B Goal ends here. The [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing)
+   entry implementation passed its focused checks. Start D01–D03 with the
+   existing pressure, accepted payment and thermal ledgers below. Review
+   [D's contract](phase-d-physical-accounting/README.md) before proposing new
+   experiments. D accounting, Phase 4 and activation remain unexecuted.
 3. Return a newly unexplained large transient, invalid operator,
    material input loss or unsafe delivery to B. Do not reinterpret
    historical launch plans as authority for further runs.
@@ -172,9 +178,9 @@ linked Transfer suite with Scribe, including independent construction
 and removal, split, pressure finish, advection, cold reload and reconnection.
 MapAdmission, VentMap, NativeDuctPreparation and MapMic cover the adjacent
 gates and existing controls. No new Native run or performance claim.
-Queued oxygen mixing remains open and mandatory at D entry. Large
-absolute-temperature releases can wait for the worker's engine lock.
-Their frame cost is unmeasured.
+The queued oxygen fix now has [D entry evidence](phase-d-physical-accounting/01-queued-oxygen-verification.md).
+Large absolute-temperature releases can still wait for the worker's engine
+lock. Their frame cost is unmeasured.
 
 ## Maintaining this snapshot
 

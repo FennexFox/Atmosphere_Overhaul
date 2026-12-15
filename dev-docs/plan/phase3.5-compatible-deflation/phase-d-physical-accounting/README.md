@@ -2,7 +2,7 @@
 
 ## Entry
 
-**Ready for review, D not run.** [0267](../03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14)
+**Started: oxygen entry fix verified; D01–D10 not run.** [0267](../03-decisions-and-backlog.md#b10-0267-delegated-technical-exit--2026-12-14)
 hands off `b61e996` with [351](../phase-b-dynamic-topology/351-b10-normal-candidate.md)
 as the common Normal reference and linked post-run door checks.
 Start from [the gate ledger](../01-progress-and-handoff.md#gate-snapshot).
@@ -21,10 +21,15 @@ proposing new runs.
 
 ## Required early fix for queued oxygen mixing
 
-Resolve this at D entry before using release scenarios for physical acceptance.
+**Focused implementation and verification complete, 2026-12-15.** See
+[oxygen verification 0001](01-queued-oxygen-verification.md) for the selected
+ordered representation, compatibility, build identities and remaining limits.
+Legacy remains the control; D release trajectories are still unverified.
+
+The following records the original defect and its acceptance contract.
 PR #5 identified a stale reference in `MixReleasedGasCore`. For each cell
-it queues `(releaseO2 - Oxygen.Snapshot[i]) * fraction` as an additive
-external delta. `IntervalOffers.ApplyOffers` later calls `AddOxygenPercent`
+it queued `(releaseO2 - Oxygen.Snapshot[i]) * fraction` as an additive
+external delta. `IntervalOffers.ApplyOffers` later called `AddOxygenPercent`
 on the then-current state. Earlier cuts may already have changed that state.
 For example, ignoring other processes, two successive half replacements
 with 100% oxygen starting at 20% give 60% then 80%. Two deltas computed

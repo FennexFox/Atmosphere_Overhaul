@@ -113,6 +113,7 @@ namespace AtmosphereOverhaul.RimWorld
                 $"inputs={PartialRefusal(checkpointTick) ?? "clear"} points={pendingPointVolumes.Count}";
         }
         private float[] savedOxygenQueue, expectedResidual;
+        private OxygenOperation[] savedOxygenOperations;
         private byte[] expectedPercent;
         private KeyValuePair<int,float>[] pointInputs;
         private float[] expectedWater, expectedHeat, expectedMist;
@@ -150,7 +151,8 @@ namespace AtmosphereOverhaul.RimWorld
                 bool requireEmpty=restore || !branch;
                 if (refusal!=null || (requireEmpty ?
                         incomingTemperatureDeltas.Any(x=>Bits(x)!=0) || incomingMoistureDeltas.Any(x=>Bits(x)!=0) ||
-                        (incomingOxygenDeltas!=null && incomingOxygenDeltas.Any(x=>Bits(x)!=0)) :
+                        (incomingOxygenDeltas!=null && incomingOxygenDeltas.Any(x=>Bits(x)!=0)) ||
+                        incomingOxygenOperations?.Count>0 :
                         Bits(incomingTemperatureDeltas[trialCell])!=0 || Bits(incomingMoistureDeltas[trialCell])!=0))
                 {
                     string Describe(float[] values)
@@ -199,7 +201,11 @@ namespace AtmosphereOverhaul.RimWorld
                     B07bNeed(BitConverter.IsLittleEndian, "incoming byte order");
                     int Count(float[] field) => field.Count(v=>Bits(v)!=0);
                     residualCells=Enumerable.Range(0,engine.Size).Count(i=>engine.PausedOxygenResidual(i)!=0f);
-                    if (restore) savedOxygenQueue=(float[])oxygen.Clone();
+                    if (restore)
+                    {
+                        savedOxygenQueue = (float[])oxygen.Clone();
+                        savedOxygenOperations = incomingOxygenOperations?.ToArray() ?? Array.Empty<OxygenOperation>();
+                    }
                     incomingReceipt=new[] { "schema=ao.b10.incoming.v1",
                         "heatCells="+Count(incomingTemperatureDeltas), "moistureCells="+Count(incomingMoistureDeltas),
                         "oxygenCells="+Count(oxygen), "oxygenSha256="+Convert.ToHexString(
@@ -214,8 +220,7 @@ namespace AtmosphereOverhaul.RimWorld
             // now qualify for compact writing. Always compare the complete bytes.
             var saved=Convert.FromBase64String(intervalSaved);
             int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(saved);
-            bool compact=magic==CompactPartialMagic || magic==OxygenPartialMagic ||
-                magic==ReleasePartialMagic || magic==ResidualMagic;
+            bool compact = IsCompactPartialMagic(magic) || magic == ResidualMagic;
             var bytes=CapturePartialWindow(checkpointTick,compact,BranchGasCheckpoint,magic==ResidualMagic);
             B07bNeed(bytes!=null && Convert.ToBase64String(bytes)==intervalSaved &&
                 incomingTemperatureDeltas[trialCell]==Heat && incomingMoistureDeltas[trialCell]==Water,
@@ -243,7 +248,19 @@ namespace AtmosphereOverhaul.RimWorld
                 expectedMist=new float[engine.Size];
                 expectedPercent=new byte[engine.Size];
                 expectedResidual=new float[engine.Size];
+                B07bNeed((incomingOxygenOperations?.Count ?? 0) == savedOxygenOperations.Length &&
+                    (savedOxygenOperations.Length == 0 || savedOxygenOperations.SequenceEqual(incomingOxygenOperations)),
+                    "ordered oxygen queue changed");
             }
+            else B07bNeed(!(incomingOxygenOperations?.Count > 0), "ordered oxygen queue was not drained");
+
+            void ExpectOxygen(int cell, float value)
+            {
+                float clamped = Math.Clamp(value, 0f, 100f);
+                expectedPercent[cell] = (byte)Math.Round(clamped, MidpointRounding.ToEven);
+                expectedResidual[cell] = clamped - expectedPercent[cell];
+            }
+
             for (int i=0; i<engine.Size; i++)
             {
                 float queued=incomingOxygenDeltas?[i] ?? 0f;
@@ -256,10 +273,9 @@ namespace AtmosphereOverhaul.RimWorld
                     expectedWater[i]=pendingMoistureDeltas[i]+incomingMoistureDeltas[i];
                     expectedHeat[i]=pendingTemperatureDeltas[i]+incomingTemperatureDeltas[i];
                     B07bNeed(Bits(queued)==Bits(savedOxygenQueue[i]) && IsFinite(residual), "oxygen queue changed");
-                    if (queued==0f) { expectedPercent[i]=percent; expectedResidual[i]=residual; continue; }
-                    float value=Math.Clamp(percent+residual+queued,0f,100f);
-                    expectedPercent[i]=(byte)Math.Round(value,MidpointRounding.ToEven);
-                    expectedResidual[i]=value-expectedPercent[i];
+                    expectedPercent[i]=percent;
+                    expectedResidual[i]=residual;
+                    if (queued!=0f) ExpectOxygen(i, percent + residual + queued);
                 }
                 else B07bNeed(queued==0f && percent==expectedPercent[i] && Bits(residual)==Bits(expectedResidual[i]) &&
                     (incomingMistDeltas?[i] ?? 0f)==0f && (incomingMixWeight?[i] ?? 0f)==0f &&
@@ -267,6 +283,15 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingMoistureDeltas[i]==0f && incomingTemperatureDeltas[i]==0f &&
                     pendingMoistureDeltas[i]==expectedWater[i] && pendingTemperatureDeltas[i]==expectedHeat[i],
                     "ambient drain or residual changed");
+            }
+            if (stage != 1) return;
+            foreach (var operation in savedOxygenOperations)
+            {
+                int cell = operation.Cell;
+                float current = expectedPercent[cell] + expectedResidual[cell];
+                if (operation.Fraction == 0f) ExpectOxygen(cell, current + operation.Value);
+                else if (operation.Fraction == 1f) ExpectOxygen(cell, operation.Value);
+                else ExpectOxygen(cell, current + (operation.Value - current) * operation.Fraction);
             }
         }
 
