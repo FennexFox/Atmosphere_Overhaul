@@ -59,7 +59,53 @@ namespace AtmosphereOverhaul.Simulation
                     (z > 1 && Core(c-w)) || (z < a.Height-2 && Core(c+w)))
                     possible.Add(c);
             }
-            return Fits(w,possible.ToArray(),ports,out _,out _);
+            return FitsExact(a,possible.ToArray(),ports,true,out _,out _);
+        }
+
+        // TR-0002a: the exact natural-order symbolic count that the
+        // constructor enforces, with the same port terms as Fits. Fits stays
+        // a valid but loose bound: it assumes fill across every gap of one
+        // map row, so scattered rooms on a wide map were rejected at ~15x
+        // their real cost. With allOpen every face between two listed cells
+        // counts. Natural-order fill of any subset of those cells, with any
+        // subset of those faces, is contained in that count, so a backend
+        // chosen on the envelope cannot be outgrown by a later Choke update.
+        internal static bool FitsExact(GuardedPortBlock.Input a, int[] cells, int ports, bool allOpen,
+            out long fill, out long work)
+        {
+            fill = 0; work = 0;
+            int n = cells.Length, w = a.Width;
+            if (n == 0) return false;
+            var index = new int[a.Mask.Length];
+            Array.Fill(index, -1);
+            for (int i = 0; i < n; i++)
+            {
+                int cell = cells[i];
+                if (cell < w || cell >= a.Mask.Length - w || cell % w == 0 || cell % w == w - 1 ||
+                    (i > 0 && cell <= cells[i - 1]))
+                    throw new InvalidOperationException($"invalid exact factor count row at cell {cell}");
+                index[cell] = i;
+            }
+            var parent = new int[n];
+            var marks = new int[n];
+            var counts = new int[n + 1];
+            Array.Fill(parent, -1);
+            Array.Fill(marks, -1);
+            int entries = 0;
+            long updates = 0;
+            for (int row = 0; row < n; row++)
+            {
+                int cell = cells[row];
+                marks[row] = row;
+                if (allOpen || a.X[cell - 1] > 0)
+                    CountPath(index[cell - 1], row, parent, marks, counts, ref entries, ref updates);
+                if (allOpen || a.Z[cell - w] > 0)
+                    CountPath(index[cell - w], row, parent, marks, counts, ref entries, ref updates);
+                if (entries > MaxLowerEntries || updates > MaxWork) return false;
+            }
+            fill = entries; work = updates;
+            return fill + (long)n * ports <= MaxLowerEntries &&
+                work + ports * (2 * fill + n) <= MaxWork;
         }
 #endif
 

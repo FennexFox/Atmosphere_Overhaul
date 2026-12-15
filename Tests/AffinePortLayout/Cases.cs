@@ -671,6 +671,9 @@ internal static partial class Cases
         JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
         AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
         RecoveryWarmupScreen();Console.WriteLine("TR-0001d fan-rated screen and warm-up PASS");
+#if AO_B10_BOUNDED
+        InteriorExactAdmission();Console.WriteLine("TR-0002a exact interior admission PASS");
+#endif
         Layout();Console.WriteLine("A01 PASS");
         VerifySolve(false,false);Console.WriteLine("A02 PASS");
         VerifySolve(true,false);Console.WriteLine("A03 PASS");

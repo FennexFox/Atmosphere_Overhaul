@@ -550,13 +550,24 @@ namespace AtmosphereOverhaul.Simulation
                     immediateTrace.Stage(10);
                     interiorTicks=immediateTrace.InteriorTicks;
                 }
+                // Diagnostic only (TR-0002): existing packed stage timing sink.
+                else if(bounded && general && immediateTrace==null) interiorTicks=new long[6];
 #endif
                 if(general) cutT2=System.Diagnostics.Stopwatch.GetTimestamp();
-                var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
+                AffineDynamicSolve.Result result;
+#if AO_B10_BOUNDED
+                // Diagnostic only (TR-0002): count interior rebuilds and capture the first.
+                if(bounded && general) GuardedPortBlock.InteriorBuilt=RecoveryTiming.NoteInteriorBuild;
+                try {
+#endif
+                result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,beforeChoke,observeEpoch,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     captureWindows && observeRecord!=null && passiveNoDuctBasis && groups==null && net.Grilles.Length==2 && Width==250 && Height==250,stagedNoCoarse:stagedNoCoarse,immediateTrace:immediateTrace,poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch,interiorTicks:interiorTicks);
 #if AO_B10_BOUNDED
                 immediateTrace?.Stage(11);
+#endif
+#if AO_B10_BOUNDED
+                } finally { GuardedPortBlock.InteriorBuilt=null; }
 #endif
                 if(general) cutT3=System.Diagnostics.Stopwatch.GetTimestamp();
                 double solveMs=0;
@@ -794,6 +805,9 @@ namespace AtmosphereOverhaul.Simulation
                     if(groups!=null) foreach(var group in groups) cutCells+=group.Length;
                     RecoveryTiming.NoteTransaction(cutT0,cutT1,cutT2,cutT3,System.Diagnostics.Stopwatch.GetTimestamp(),
                         cutSweeps,result.Solve.Windows.Count,groups==null?0:groups.Length,cutCells);
+                    var cutWork=result.Solve;
+                    RecoveryTiming.NoteInterior(interiorTicks,cutWork.BoundedRows,cutWork.BoundedNonzeros,cutWork.BoundedBuilds,
+                        cutWork.MicRows,cutWork.MicSteps,cutWork.TriangularVisits,cutWork.LiftVisits,Size);
                 }
 #endif
                 LastIndependentJointGroups=groups==null?0:groups.Length;

@@ -23,6 +23,7 @@ namespace AtmosphereOverhaul.Simulation
             internal readonly bool Skew;
 #if AO_B10_BOUNDED
             internal int PortCount => ports.Length;
+            internal int[] PortCells => ports;
 #endif
 
             internal InteriorSystem(Input input, DynamicOperatorEpoch.Topology topology = null, int seed = 0, bool direct = false, bool boundary = false, bool? bounded = null)
@@ -95,7 +96,8 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_BOUNDED
                 if (boundary && seed == 0 && bounded != false)
                 {
-                    bool fits = InteriorFactor.Fits(a.Width,grid,ports.Length,out long fill,out long work);
+                    // TR-0002a: exact symbolic count; limits unchanged.
+                    bool fits = InteriorFactor.FitsExact(a,grid,ports.Length,false,out long fill,out long work);
                     Need(bounded != true || fits, "direct support changed beyond preflight");
                     if (fits && (bounded.HasValue || InteriorFactor.FitsChokeEnvelope(a,portSlot,ports.Length)))
                     {
@@ -238,6 +240,11 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+#if AO_B10_BOUNDED
+        // Diagnostic only (TR-0002): observer of each interior system build on
+        // the current worker thread. Read-only; set and cleared by the caller.
+        [ThreadStatic] internal static Action<Input,int[][],int[]> InteriorBuilt;
+#endif
         internal sealed class InteriorCache
         {
             private DynamicOperatorEpoch.Lease installed;
@@ -294,6 +301,9 @@ namespace AtmosphereOverhaul.Simulation
                     priorResidual = null;
                     installed = lease;
                     Builds++;
+#if AO_B10_BOUNDED
+                    InteriorBuilt?.Invoke(input, system.Rows, system.PortCells);
+#endif
                 }
                 else
                 {

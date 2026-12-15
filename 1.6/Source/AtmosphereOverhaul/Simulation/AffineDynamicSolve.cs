@@ -243,7 +243,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 Need(scopedUpdate!=null && requirePassive && evaluatePortUnits==null &&
                     timing==null && evaluationTiming==null,"packed scratch ownership");
-                if(packedTiming!=null) timing=(slot,ticks)=>packedTiming[slot]+=ticks;
+                if(packedTiming!=null) timing=(slot,ticks)=>{ if((uint)slot<(uint)packedTiming.Length) packedTiming[slot]+=ticks; };
             }
 #else
             Need(!packedScratch,"packed scratch unavailable");

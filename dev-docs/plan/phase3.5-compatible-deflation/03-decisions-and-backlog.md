@@ -49,6 +49,39 @@ timeout the request is declined with the worst cell and value. MaxPa, the solver
 and the physics are unchanged. The seed flow screen (working limit) is not
 pre-checked; it still quarantines inside the solve.
 
+### TR-0002a owner decision — exact count for the interior direct backend — 2026-12-16
+
+TR-0002 timing on Tiia put 140 of ~270 ms per cut in the interior correction.
+It ran the MIC fallback (4,440 rows, 1,536 steps per cut). A one-shot capture
+of the first interior system showed that the direct factor fits easily. The
+exact natural-order count is F 76,761 and W 1,117,718 including port terms,
+against limits of 1,048,576 and 16,000,000. The admission check instead used
+`InteriorFactor.Fits`, a row-window bandwidth bound (b = 76). That bound gives
+W 17.5 M, or 19.2 M on the Choke envelope, because it assumes fill across the
+gaps between 39 scattered rooms. Offline, the unchanged factor took 0.89 ms to
+build and 0.12 ms per solve, with a relative residual of 5e-13. Rebuilds were
+measured at 1 per cut. The owner approved using the exact count, the same
+count the factor constructor enforces, for backend choice. `FitsExact` counts
+the actual rows and faces. The Choke envelope is counted with every face
+between envelope cells open. Natural-order fill of any subset of those rows
+and faces is contained in that count, so a later Choke update cannot outgrow
+the chosen backend. Limits, solvers, ordering and physics are unchanged.
+`Fits` remains a loose bound used only by older tests. RCM reordering was
+measured (F 56 k, W 0.54 M) and is not needed. Expected interior cost is
+~5–10 ms per cut, for a worker total of ~135 ms; the remaining gap to 100 ms
+is open TR-0002 work. Tests: AffinePortLayout bounded variant (scattered
+325-wide fixture rejected by the old bound, admitted exactly, factor count
+equal, residual < 1e-9; connected roof still iterative; 40 random
+row and face subsets within the envelope count).
+
+Tiia trial (MVID 861024d2, 2026-12-16) used the direct path from the first cut:
+4,438–4,439 rows, ~50.1 k nonzeros, 1 build per cut, 0 MIC steps. The run
+covered 430+ cuts over ~47 s at 1x with no quarantine. The queue peaked at
+13/24 in the first ~9 s, then drained to 0–1 from ~16 s. Cumulative averages
+at the end: worker 74.4 ms (solve 59.4, of which interior ~6.7 and coarse factor
+~8.6; workerRest 10.9) and launch-to-collect 83.8 ms. Both are under the
+~100 ms budget.
+
 ### TR-0001d owner decision — warm-up and fan-rated Record screen — 2026-12-15
 
 Tiia then quarantined at its first Recovery cut: terminal flow exceeded the
@@ -618,6 +651,7 @@ Measure the full pipeline in 4-A before prioritizing a kernel.
 7. **Deferred proposal — reuse duct LDLᵀ for symmetric response assembly.** Independent of PCG and outside the GMRES integration path. In [DuctNetwork.cs](../../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs), use the final post-throttle Factorise result (order, lv, diag). The forward loop of Solve already gives V = L⁻¹CG in key storage for open positive-conductance ports. Compute one triangle of Y = G − VᵀD⁻¹V per component and mirror after unit scaling for bitwise symmetry. Preserve inactive zeros, full Ys layout and full solves for F0s, throttle prediction and FinishStep. No new factorization.
    - Profile response assembly first. For m active ports on n component keys, replacing m global backward traversals and indexed reads with m(m+1)/2 weighted dots of length n costs O(nm²) work and about 8nm scratch bytes for dense V plus a reusable scaled column. Compare against actual sparse fill, zero skips, component slicing overhead and whole-step time. Many ports on sparse networks may lose.
    - Require independent checks of PSD, expected conservation and null modes, structural zeros, diagonal cancellation and flow agreement with direct solves, including shared keys, closed ports and throttled branches. The existing 1e-300 pivot floor makes positive stored pivots insufficient evidence. Keep asymmetry guards until downstream paths are verified. No change to acceptance.
+8. **TR-0002 backlog — bit-identical multicore exterior SOR (low priority, kept by owner request).** Parallelize the Recovery bounded solve's exterior red/black SOR per colour, the observe maxima and the full-array copies, and reuse the per-cut buffers. On Tiia after TR-0002a, these stages take ~15–18 ms of a ~75 ms worker cut (exteriorSor ~5.5, store ~3.4, observe ~2.7, entry ~4.4). The expected saving on 20 logical cores is ~10–12 ms. It is not needed for the current budget, but the owner wants it eventually. Preconditions: a test showing bit-identical pressure and flow to the serial path, rows ordered within each colour, and ordered or deterministic reductions for maxima and flow sums. It must not change coefficients; coefficient precomputation is a separate, non-bit-identical item.
 
 Inherited physical-model changes remain out of scope unless required by an existing gate or separately approved. See original gate contract and simulation model reference.
 
