@@ -1516,6 +1516,63 @@ partial class Cases
         Console.WriteLine("PASS trial queue warning hysteresis, peak and diagnostic-only ownership");
     }
 
+    // TR-0003: the trial build's automatic request uses the ordinary request path.
+    static void CheckAutoRecoveryRequest()
+    {
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        static Cases Fresh()
+        {
+            Find.TickManager.TicksGame=12;
+            var c=new Cases(false,installOwner:false,passiveGrilles:2);
+            c.ductNodes.Clear();
+            c.ductNetwork=c.gasManager.Ducts=null;
+            c.ductGrilleComps=[];
+            c.engine.SupportBudget=(_,_)=>{};
+            c.completedSteps=0;
+            c.lastSimulationLaunchTick=c.lastSynchronizedSimulationTick=-1;
+            return c;
+        }
+        var home=Fresh();
+        home.AutoRequestRecovery(true,"map init");
+        if (!home.requestedRecovery.HasValue || home.requestedRecovery.Value.Kind!=MapKind.GeneralDuct ||
+            home.recoveryRequestTick!=12 || !home.AutoRecoveryState().Contains("issued on map init at 12, waiting"))
+            throw new Exception("Auto request was not issued as an ordinary GeneralDuct request: "+home.AutoRecoveryState());
+        home.ConsumeMapRecoveryRequest();
+        if (!home.requestedRecovery.HasValue || home.recovery!=null)
+            throw new Exception("Auto request was consumed before the first Normal boundary");
+        home.completedSteps=1;
+        home.lastSimulationLaunchTick=home.lastSynchronizedSimulationTick=6;
+        home.lastCompletedSimulationElapsedGameTicks=PartialInterval;
+        home.ConsumeMapRecoveryRequest();
+        if (home.recovery==null || home.boundedMapKind!=MapKind.GeneralDuct || home.engine.RecoveryWarmup.Armed!=1 ||
+            !home.AutoRecoveryState().EndsWith("activated"))
+            throw new Exception("Auto request did not activate at the first paid boundary: "+home.AutoRecoveryState());
+
+        var away=Fresh();
+        away.AutoRequestRecovery(false,"map init");
+        if (away.requestedRecovery.HasValue || !away.AutoRecoveryState().StartsWith("n.a. (not a player home map"))
+            throw new Exception("Non-home map was auto-requested");
+        var restoring=Fresh();
+        restoring.recoveryLoadPending=true;
+        restoring.AutoRequestRecovery(true,"map init");
+        if (restoring.requestedRecovery.HasValue || !restoring.AutoRecoveryState().Contains("checkpoint restores instead"))
+            throw new Exception("Saved Recovery checkpoint was re-requested");
+        var reserved=Fresh();
+        reserved.regressionRun=new object();
+        reserved.AutoRequestRecovery(true,"map init");
+        if (reserved.requestedRecovery.HasValue) throw new Exception("Regression map was auto-requested");
+
+        var expired=Fresh();
+        expired.AutoRequestRecovery(true,"map init");
+        Find.TickManager.TicksGame=12+RecoveryRequestWaitTicks;
+        expired.ConsumeMapRecoveryRequest();
+        if (expired.requestedRecovery.HasValue || expired.recovery!=null || expired.ordinaryCycleFailure!=null ||
+            !expired.AutoRecoveryState().Contains("refused: Missing Normal recovery boundary"))
+            throw new Exception("Refused auto request did not leave Legacy running with its reason: "+expired.AutoRecoveryState());
+        Console.WriteLine("PASS TR-0003 automatic GeneralDuct request on home maps");
+    }
+
     static void CheckDeferredTrialRequest()
     {
         Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
@@ -1603,6 +1660,7 @@ partial class Cases
     {
         CheckTrialQueueDiagnostics();
         CheckDeferredTrialRequest();
+        CheckAutoRecoveryRequest();
         CheckGeneralReceiverMask();
         CheckGeneralFanRotation();
         CheckReviewOxygenOffers();

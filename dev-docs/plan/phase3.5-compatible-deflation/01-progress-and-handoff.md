@@ -4,6 +4,12 @@
 
 ## Current decision
 
+**Trial track (2026-12-16).** Restricted Tiia trial work is listed by goal in
+the [trial work index](trial-readiness.md#trial-work-index). TR-0001 and TR-0002
+are done: Tiia runs within the Normal budget. TR-0003 (automatic request on
+load) is built and waiting for the owner's Tiia run, which also covers TR-0004
+(save/reload lifecycle). Legacy remains the default for the non-trial build.
+
 The owner requested [trial readiness implementation](trial-readiness.md) after
 G-0023 and the PR #6 review merge. A focused diagnostics/guidance patch is
 prepared on `phase35-trial`; its linked tests,
