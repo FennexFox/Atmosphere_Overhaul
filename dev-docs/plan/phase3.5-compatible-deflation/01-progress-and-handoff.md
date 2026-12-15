@@ -1,6 +1,6 @@
 # Phase 3.5 — progress and handoff
 
-**2026-12-14 · B/C technical exit reviewed · D ready, not started**
+**2026-12-15 · B/C exit retained · D oxygen entry fix and bounded GeneralDuct integration reviewed · D01–D03 next**
 
 ## Current decision
 
@@ -47,14 +47,41 @@ The review changes runtime code after `c31eeea`. Keep the earlier Native
 results pinned to their measured DLL. At D entry identify the actual DLL
 and revisit affected checks before transferring credit.
 
+**D entry increment.** [Oxygen verification 0001](phase-d-physical-accounting/01-queued-oxygen-verification.md)
+records the ordered oxygen implementation, source-linked and installed Scribe
+checks and five build identities. No Native run, support expansion or activation.
+The owner approved [general duct integration](general-duct-integration/README.md)
+before further D accounting. The oxygen fix is the separate baseline commit.
+[G-0023](general-duct-integration/README.md#g-0023--integration-exit-audit)
+records the bounded integration technical exit for D. The measured
+G-0019 and G-0021b DLLs remain the Native witnesses; the integration commit
+does not itself represent a new build.
+
+**PR #6 review follow-up (R02b verified).** See [review ledger](general-duct-integration/pr6-review.md).
+All ten review findings have corrections; eight regression commands and
+three Release builds passed on the published R02b source. Combined edits
+are staged before mask publication while retaining the collecting owner.
+Coincident original-cell/species residues are coalesced without a save
+format change. Recovery DLL SHA256:
+`847e600c71b17b1a5a6a23fb9023045f50c771171736fc05e304b9fe0905cf7d`.
+No new Native run; do not transfer Native credit to changed paths without
+an applicable check. G-0023 remains historical evidence. No activation.
+
 ## Resume
 
-1. Check branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
+1. Check the [PR #6 review ledger](general-duct-integration/pr6-review.md),
+   actual branch, HEAD and local changes, then read the [matrix](02-regression-matrix.md)
    and [owner decisions](03-decisions-and-backlog.md#owner-decisions).
-2. The B Goal ends here. At D entry, resolve [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing).
-   Start with the existing pressure,
-   accepted payment and thermal ledgers below. Review [D's contract](phase-d-physical-accounting/README.md)
-   before proposing any new experiment. D, Phase 4 and activation remain unexecuted.
+2. Resume [D01–D03](phase-d-physical-accounting/README.md#reconcile-what-the-game-actually-applied)
+   on the reviewed GeneralDuct candidate after the logical integration commit.
+   Verify the actual revision, build identity, flags and affected evidence.
+   Use G-0019 for the matched published-open symptom and G-0021b for
+   multi-fan/network edits and cold continuation: 198 cuts, peak queue 12/24,
+   drained, zero saved debt. Reuse source-linked controls where applicable;
+   identify the accounting question and missing evidence before any new Native
+   run. No generalized debt-bearing Native save or physical acceptance credit.
+   Preserve physical holds, support limits and the 0266 exceptional saturation
+   gate. D01–D10, Phase 4 and activation remain unexecuted.
 3. Return a newly unexplained large transient, invalid operator,
    material input loss or unsafe delivery to B. Do not reinterpret
    historical launch plans as authority for further runs.
@@ -100,10 +127,12 @@ and revisit affected checks before transferring credit.
   uses distinct stopped, staged and endpoint profiles. A stopped-only
   owner cannot become powered. Supported pipe edits retain all original
   receivers. Unknown hardware, conflicting replacements, unsupported
-  producers and special maps remain guarded. General transition handling,
-  all-map exit and live UI behavior, compatibility and ordinary overload
-  recovery need review before activation. Quarantine protects prior saves
-  but prevents saving further progress. Keep containment separate from
+  producers and special maps remain guarded. GeneralDuct separately covers
+  representative transitions in
+  [G-0021b](general-duct-integration/README.md#g-0021b-executed-result-and-g-0022-exit-audit)
+  and linked controls. All-map exit, wider live UI behavior, compatibility and
+  exceptional overload recovery need review before activation. Quarantine
+  protects prior saves but prevents saving further progress. Keep containment separate from
   rollback. Never rely on the regression issuer, driver or receipts in play.
   No production packaging credit. Keep accelerated optimization and the
   bounded variable step comparison in [Phase 4](../phase4-performance-optimization/00-master-plan.md).
@@ -172,9 +201,9 @@ linked Transfer suite with Scribe, including independent construction
 and removal, split, pressure finish, advection, cold reload and reconnection.
 MapAdmission, VentMap, NativeDuctPreparation and MapMic cover the adjacent
 gates and existing controls. No new Native run or performance claim.
-Queued oxygen mixing remains open and mandatory at D entry. Large
-absolute-temperature releases can wait for the worker's engine lock.
-Their frame cost is unmeasured.
+The queued oxygen fix now has [D entry evidence](phase-d-physical-accounting/01-queued-oxygen-verification.md).
+Large absolute-temperature releases can still wait for the worker's engine
+lock. Their frame cost is unmeasured.
 
 ## Maintaining this snapshot
 

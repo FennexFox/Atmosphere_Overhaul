@@ -43,24 +43,30 @@ namespace AtmosphereOverhaul.RimWorld
                             partialAnchor != -1 || partialRestored || coarseSimulationPending)
                             throw new InvalidOperationException("Invalid recovery load boundary.");
                         RefreshRuntimeSettings();
-                        if (ductTopologyDirty && ductNetwork == null) RebuildDuctNetwork();
-                        if (!SettledPartialInputs() || !RecoveryInputsReady() || preparedDucts != null ||
-                            ductGrilleComps.Length != 4 || ductFanComps.Length != 1 ||
+                        bool general = DuctNetwork.IsGeneralHistory(checkpointHistory);
+                        // Ordinary empty maps have no graph. A saved general owner
+                        // needs the exact (possibly empty) registered geometry to
+                        // authenticate V2 and its pending inputs before installation.
+                        if (ductNetwork == null && (ductTopologyDirty || general)) RebuildDuctNetwork(general);
+                        if (!SettledPartialInputs(general) || !RecoveryInputsReady() || preparedDucts != null ||
+                            (!general && (ductGrilleComps.Length != 4 || ductFanComps.Length != 1)) ||
                             !engine.ProductionAffineScheduleEligible(settings))
                             throw new InvalidOperationException("Unavailable recovery load domain.");
-                        var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, tick, true, checkpointHistory);
+                        var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, tick, true, checkpointHistory,general);
                         gasManager.RequireBoundedCheckpointSpecies(next);
                         var ledger = DuctDeliveries.Restore(map.uniqueID, engine.Width, engine.Height, checkpointLoaded);
                         var grilles = next.Grilles.Select(g => ductGrilleComps.Single(c =>
                             c.parent.thingIDNumber == g.Id)).ToArray();
                         var record = PreviewRestoredInterval(intervalSaved, tick, next, MapKind.Off, null,
                             checkpointLoaded, checkpointHistory, readOwner: true);
-                        if (record == null || record.Kind == MapKind.StoppedFan &&
+                        if (record == null || general != (record.Kind==MapKind.GeneralDuct) || record.Kind == MapKind.StoppedFan &&
                             (next.HasFanMomentum || ductFanComps[0].EffectiveSpeed != 0f))
                             throw new InvalidOperationException("Invalid restored recovery commands.");
                         ventHistory.CheckTimeline(record.State.Committed, record.State.Observed,
                             record.State.Inputs.Select(cut => cut.End));
-                        engine.RequireBoundedSupportBudget(next, record.Kind, settings);
+                        engine.RequireBoundedSupportBudget(next, record.Kind, settings, general
+                            ? (record.State.Environment.Count != 0 ? record.State.Environment.Peek().Commands :
+                                CaptureRecoveryDevices(MapKind.GeneralDuct)) : null);
                         try
                         {
                             installingRecovery = true;
@@ -79,18 +85,26 @@ namespace AtmosphereOverhaul.RimWorld
         private void InstallRecovery(PendingEnvironment record, int tick, DuctNetwork next,
             CompVentGrille[] grilles, DuctDeliveries ledger)
         {
-            if (!BoundedHardwareMatches(next, grilles) || ductGrilles.Count != grilles.Length ||
-                !grilles.All(g => ductGrilles.Contains(g)) || !RecoveryInputsReady() ||
+            bool general = record.Kind==MapKind.GeneralDuct;
+            var fanOrder=next.Fans.Select(f=>Array.FindIndex(ductFanComps,c=>c.parent.thingIDNumber==f.Id)).ToArray();
+            if (!BoundedHardwareMatches(next, grilles,fanOrder) || ductGrilles.Count != grilles.Length ||
+                !grilles.All(g => ductGrilles.Contains(g)) || ductFans.Count != fanOrder.Length ||
+                !fanOrder.All(i=>ductFans.Contains(ductFanComps[i])) || !RecoveryInputsReady() ||
                 engine.CanopyShade?.Length != engine.Size || engine.TranspirationRate?.Length != engine.Size ||
-                grilles.Any(g => g.EffectiveOpening != 1f &&
-                    !(g.parent.thingIDNumber == record.CloseId && g.EffectiveOpening == 0f)))
+                (general ? !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts)
+                 : grilles.Any(g => g.EffectiveOpening != 1f &&
+                    !(g.parent.thingIDNumber == record.CloseId && g.EffectiveOpening == 0f))))
                 throw new InvalidOperationException("Invalid recovery receiver.");
+            if (general) CaptureRecoveryDevices(MapKind.GeneralDuct);
+            var fans=fanOrder.Select(i=>ductFanComps[i]).ToArray();
             partialAnchor = record.State.Observed;
             if (!RestorePendingInputs(record, tick, next, ledger, checkpointLoaded, checkpointHistory))
                 throw new InvalidOperationException("Pending recovery inputs or delivery refused.");
 
             ductGrilleComps = grilles;
             for (int i = 0; i < grilles.Length; i++) ductGrilles[i] = grilles[i];
+            ductFanComps = fans;
+            for (int i = 0; i < fans.Length; i++) ductFans[i] = fans[i];
             gasManager.Ducts = ductNetwork = next;
             boundedDeliveryLedger = ledger;
             OptInBoundedMap(record.Kind, record.CloseId);

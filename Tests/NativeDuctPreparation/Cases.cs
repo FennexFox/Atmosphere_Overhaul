@@ -15,8 +15,11 @@ namespace AtmosphereOverhaul.Simulation
         internal bool[] Open = {true,true};
         internal int ComponentCount=1;
         internal int StoppedComponentCount => ComponentCount == 1 ? 1 : 0;
-        internal int[] Fans=Array.Empty<int>(), Skies=Array.Empty<int>();
-        internal float[] FanSpeed={0f};
+        internal struct FanSpec { internal int Id; }
+        internal FanSpec[] Fans=Array.Empty<FanSpec>();
+        internal int[] Skies=Array.Empty<int>();
+        internal float[] FanSpeed={0f}, GrilleOpening={1f,1f};
+        internal bool GeneralActiveHardware(int maxPorts) => Grilles.Length<=maxPorts && Skies.Length==0;
         internal bool HasFanMomentum;
         internal double[] Ys = {1,-1,-1,1}, F0s = {0,0};
         internal double PaPerUnit=1, FPerQ=1;
@@ -330,6 +333,117 @@ namespace AtmosphereOverhaul.Simulation
                 Check(Prepare(graph),"bounded preparation");
                 AcquireDynamicPreparation(graph); Record(graph); Finish(graph);
             }
+            Array.Fill(ObstacleMask,1f);
+            var multi=new DuctNetwork {
+                Fans=new[]{new DuctNetwork.FanSpec{Id=10},new DuctNetwork.FanSpec{Id=11}},
+                FanSpeed=new[]{.25f,.75f}, GrilleOpening=new[]{1f,.5f},
+                Grilles=new[]{new DuctNetwork.GrilleSpec{Id=1,Port=6,Floor=true},new DuctNetwork.GrilleSpec{Id=2,Port=7,Floor=true}}
+            };
+            var commands=new AffineCycleAdmission.DeviceCommands(new[]{11,10},new[]{.75f,.25f},new[]{2,1},new[]{.5f,1f});
+            var general=CaptureGeneralDuctDispatch(multi,commands);
+            Check(general.Graph==multi && general.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct &&
+                general.FanCandidate && general.RecordLimitQ==4 && general.GeneralCommands==commands,"general bounded authority");
+            using(EnterAffineDispatch(general))
+            {
+                multi.FanSpeed[1]=.125f;
+                Reject(()=>Prepare(multi),"Recovery fan target was not applied");
+                multi.FanSpeed[1]=.75f;
+                Check(Prepare(multi),"general prepared graph and commands");
+                Reject(()=>SolveGeneralClosedAtmosphere<int>(general,()=>throw new Exception("unexpected callback")),"general closed authority");
+                AcquireDynamicPreparation(multi); Record(multi); Finish(multi);
+            }
+            // A connected, commanded-open grille becomes inactive only
+            // because its actual receiving cell is solid at admission.
+            ObstacleMask[6]=ObstacleMask[7]=0f;
+            var blockedGraph=new DuctNetwork {
+                GrilleOpening=new[]{1f,1f}, Open=new[]{false,false}, Ys=new double[4], FanSpeed=new float[0]
+            };
+            var blockedCommands=new AffineCycleAdmission.DeviceCommands(new int[0],new float[0],new[]{1,2},new[]{1f,1f});
+            var blocked=CaptureGeneralDuctDispatch(blockedGraph,blockedCommands);
+            Check(!blocked.GeneralHasCoupling && blocked.GeneralCommands.HasActiveGrille && GeneralPortsMatch(blocked),"blocked commands remain open");
+            using(EnterAffineDispatch(blocked))
+            {
+                Check(Prepare(blockedGraph),"blocked graph preparation");
+                Check(SolveGeneralClosedAtmosphere(blocked,()=>19)==19,"blocked graph zero response");
+                Finish(blockedGraph);
+            }
+            ObstacleMask[6]=1f;
+            Check(!GeneralPortsMatch(blocked),"reopened receiver invalidates old subset");
+            var partiallyBlocked=CaptureGeneralDuctDispatch(blockedGraph,blockedCommands);
+            Check(partiallyBlocked.GeneralHasCoupling && partiallyBlocked.GeneralPortOpen(0) &&
+                !partiallyBlocked.GeneralPortOpen(1),"one reopened port in coupled subset");
+            ObstacleMask[7]=float.NaN;
+            Reject(()=>CaptureGeneralDuctDispatch(blockedGraph,blockedCommands),"invalid general receiver mask");
+            ObstacleMask[7]=1f;
+            Console.WriteLine("PASS general blocked receiver, exact zero response, reopen and stale subset refusal");
+            var closedCommands=new AffineCycleAdmission.DeviceCommands(new[]{10,11},new[]{.25f,.75f},new[]{1,2},new[]{0f,.001f});
+            DuctNetwork ClosedGraph() => new DuctNetwork {
+                Fans=new[]{new DuctNetwork.FanSpec{Id=10},new DuctNetwork.FanSpec{Id=11}},
+                FanSpeed=new[]{.25f,.75f}, GrilleOpening=new[]{0f,.001f}, Open=new[]{false,false},
+                Ys=new double[4], F0s=new double[2]
+            };
+            var closedGraph=ClosedGraph();
+            var closedDispatch=CaptureGeneralDuctDispatch(closedGraph,closedCommands);
+            using(EnterAffineDispatch(closedDispatch))
+            {
+                Check(Prepare(closedGraph),"closed preparation still owns graph");
+                int calls=0;
+                int result=SolveGeneralClosedAtmosphere(closedDispatch,()=>{
+                    Check(Ducts==null && closedGraph.Prepared && !closedGraph.Recorded,"detached atmospheric solve");
+                    Pressure.Read[6]=.25f; Pressure.Read[7]=.5f; calls++; return 42;
+                });
+                Check(result==42 && calls==1 && ReferenceEquals(Ducts,closedGraph) && closedGraph.Recorded &&
+                    closedGraph.FRecorded[0]==0 && closedGraph.FRecorded[1]==0 && closedGraph.PortEvalUnits[0]==.25 &&
+                    closedGraph.PortEvalUnits[1]==.5,"closed zero Record on original graph");
+                Reject(()=>SolveGeneralClosedAtmosphere(closedDispatch,()=>0),"general closed authority");
+                Finish(closedGraph);
+            }
+            foreach(int fault in new[]{0,1,2,3})
+            {
+                closedGraph=ClosedGraph(); closedDispatch=CaptureGeneralDuctDispatch(closedGraph,closedCommands);
+                if(fault==0) closedGraph.Ys[0]=1;
+                if(fault==1) closedGraph.Fs[0]=1;
+                using(EnterAffineDispatch(closedDispatch))
+                {
+                    Check(Prepare(closedGraph),"fault witness prepared");
+                    int calls=0;
+                    corruptRecord=fault==3;
+                    try
+                    {
+                        Reject(()=>SolveGeneralClosedAtmosphere(closedDispatch,()=>{
+                            calls++; if(fault==2)throw new InvalidOperationException("injected closed atmosphere"); return 0;
+                        }),fault==0?"inactive response row/column":fault==1?"general closed response is not zero":
+                            fault==2?"injected closed atmosphere":"general closed Record mismatch");
+                    }
+                    finally { corruptRecord=false; }
+                    Check(calls==(fault<2?0:1) && ReferenceEquals(Ducts,closedGraph) &&
+                        dynamicPreparationLease==null && dynamicPreparationReceipt==null,"closed refusal leaves no Finish receipt");
+                    Reject(()=>Finish(closedGraph),"dynamic Finish without Record receipt");
+                }
+            }
+            foreach(bool empty in new[]{false,true})
+            {
+                var detachedGraph=new DuctNetwork {
+                    Grilles=empty?new DuctNetwork.GrilleSpec[0]:new[]{new DuctNetwork.GrilleSpec{Id=1,Port=6,Floor=true}},
+                    GrilleComponent=empty?new int[0]:new[]{-1}, GrilleOpening=empty?new float[0]:new[]{1f},
+                    Open=empty?new bool[0]:new[]{false}, ComponentGrilles=new int[0], ComponentGrilleCount=new[]{0},
+                    ComponentGrilleStart=new[]{0}, ComponentYOffset=new[]{0}, Ys=new[]{0d},
+                    F0s=new double[empty?0:1], Fs=new double[empty?0:1], FRecorded=new double[empty?0:1],
+                    PortEvalUnits=new double[empty?0:1], FanSpeed=new float[0]
+                };
+                var detachedCommands=new AffineCycleAdmission.DeviceCommands(new int[0],new float[0],
+                    empty?new int[0]:new[]{1},empty?new float[0]:new[]{1f});
+                var detachedDispatch=CaptureGeneralDuctDispatch(detachedGraph,detachedCommands);
+                Check(!detachedDispatch.GeneralHasCoupling && detachedCommands.HasActiveGrille==!empty,"connection versus opening");
+                using(EnterAffineDispatch(detachedDispatch))
+                {
+                    Check(Prepare(detachedGraph),"detached graph preparation");
+                    Check(SolveGeneralClosedAtmosphere(detachedDispatch,()=>17)==17 && detachedGraph.Recorded,
+                        "portless or disconnected zero-response Record");
+                    Finish(detachedGraph);
+                }
+            }
+            Console.WriteLine("PASS general closed/portless/disconnected atmosphere bridge, exact zero response, one receipt, failure containment");
             var stopped=CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,false,backend:bounded);
             Check(BindIndependentPassiveGraph(stopped,fan,graph).Backend==bounded,"bounded stopped fan");
             var stoppedMap=AffineCycleAdmission.MapKind.StoppedFan;
@@ -337,7 +451,7 @@ namespace AtmosphereOverhaul.Simulation
             Reject(()=>CaptureIndependentPassiveDispatch(powered,rhs,2000,40,4,false,backend:bounded,mapOwner:stoppedMap),"map ownership");
             Reject(()=>CaptureIndependentPassiveDispatch(fan,rhs,2000,40,4,true,backend:bounded,mapOwner:stoppedMap),"unobserved WorkingOnly");
             var stoppedGraph=new DuctNetwork {
-                Fans=new[]{10}, Open=new[]{true,true,true,true},
+                Fans=new[]{new DuctNetwork.FanSpec{Id=10}}, Open=new[]{true,true,true,true},
                 Grilles=new[]{new DuctNetwork.GrilleSpec{Id=1,Port=6,Floor=true}, new DuctNetwork.GrilleSpec{Id=2,Port=7,Floor=true},
                     new DuctNetwork.GrilleSpec{Id=3,Port=11,Floor=true}, new DuctNetwork.GrilleSpec{Id=4,Port=12,Floor=true}},
                 GrilleComponent=new[]{0,0,0,0}, ComponentGrilles=new[]{0,1,2,3}, ComponentGrilleCount=new[]{4},

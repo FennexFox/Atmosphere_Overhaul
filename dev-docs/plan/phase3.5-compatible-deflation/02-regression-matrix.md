@@ -96,8 +96,10 @@ Actual nontrivial live affine epoch change remains mandatory by B06.
 
 ## D — staged physical accounting and consolidated regression
 
-**Required at entry.** Resolve and verify [queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing)
-before accepting release trajectories. Include delayed cuts and cold reload.
+**Required at entry.** [Queued oxygen mixing](phase-d-physical-accounting/README.md#required-early-fix-for-queued-oxygen-mixing)
+passed the [focused managed/Scribe verification](phase-d-physical-accounting/01-queued-oxygen-verification.md),
+including delayed cuts and detached cold restore. No Native release trajectory
+or D01–D10 accounting credit follows from this result.
 
 Use the [verification contract](../../simulation-model/13-verification-contract.md)
 and [producer inventory](../../simulation-model/12-local-source-and-ledger-contract.md).

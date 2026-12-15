@@ -158,6 +158,19 @@ namespace AtmosphereOverhaul.Simulation
                 return changes && gain <= 2d*cost;
             }
 
+            private double CoordinateResidual(int c, float[] p)
+            {
+                double r = ResidualAt(c,p);
+                for (int g = 0; g < a.Ports.Length; g++)
+                {
+                    if (a.Ports[g] != c) continue;
+                    r -= a.F0[g];
+                    for (int h = 0; h < a.Ports.Length; h++)
+                        r -= a.Y[g,h]*p[a.Ports[h]];
+                }
+                return r;
+            }
+
             // Minimize each scalar coordinate on the stored grid. The next row
             // consumes this value, so check changed ports before proceeding.
             private void Coordinate(float[] p, Frame frame)
@@ -165,14 +178,7 @@ namespace AtmosphereOverhaul.Simulation
                 for (int i = 0; i < Rows.Length; i++)
                 {
                     int c = Rows[i][0];
-                    double r = ResidualAt(c,p);
-                    for (int g = 0; g < a.Ports.Length; g++)
-                    {
-                        if (a.Ports[g] != c) continue;
-                        r -= a.F0[g];
-                        for (int h = 0; h < a.Ports.Length; h++)
-                            r -= a.Y[g,h]*p[a.Ports[h]];
-                    }
+                    double r = CoordinateResidual(c,p);
                     float before = p[c];
                     p[c] = (float)(before + r/diagonal[i]);
                     Need(Math.Abs((double)p[c])*a.PaPerUnit <= a.PressureLimitPa, "coordinate pressure");
@@ -180,6 +186,32 @@ namespace AtmosphereOverhaul.Simulation
                         Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
                 }
             }
+
+#if AO_B10_BOUNDED
+            // Retry the existing scalar minimizer only after the full stored
+            // proposal has failed its symmetric energy certificate. Each
+            // accepted scalar change has its own certificate against the
+            // already updated state; summing these bounds telescopes.
+            internal double RetryCertifiedCoordinates(float[] p, Frame frame)
+            {
+                var energy = new I(0);
+                var row = new int[1][];
+                for (int i = 0; i < Rows.Length; i++)
+                {
+                    row[0] = Rows[i];
+                    int c = row[0][0];
+                    float before = p[c];
+                    float next = (float)(before + CoordinateResidual(c,p)/diagonal[i]);
+                    double upper = CertifiedInteriorCoordinate(a,row,p,next,out bool retained);
+                    if (retained) frame.InteriorRetainedRows++;
+                    energy = I.Add(energy,new I(upper));
+                    if (portSlot[c] >= 0 && before != p[c])
+                        Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                }
+                Need(Finite(energy.Hi) && energy.Hi <= 0, "interior retry energy sum");
+                return energy.Hi;
+            }
+#endif
 
             internal void Correct(float[] p, double[] flow, Frame frame, bool initial)
             {
@@ -408,6 +440,21 @@ namespace AtmosphereOverhaul.Simulation
                 else
                 {
                     double upper = StoredUpper(a,system.Rows,old,p);
+#if AO_B10_BOUNDED
+                    if (sweep > 0 && Finite(upper) && upper > 0)
+                    {
+                        // Retire the rejected store, not its guards. The retry
+                        // is a new proposal from exactly the pre-correction
+                        // state. Nonfinite and initial-seed failures stay fatal.
+                        frame.InteriorCertifiedRetry = true;
+                        frame.InteriorRejectedEnergyUpper = upper;
+                        Array.Copy(old,p,p.Length);
+                        upper = system.RetryCertifiedCoordinates(p,frame);
+                        frame.InteriorCoordinate = true;
+                        flow = Observe(a,p,ref frame.MaxPressurePa,ref frame.MaxFlowQ);
+                        frame.Flow = flow;
+                    }
+#endif
                     if (!Finite(upper) || upper > 0)
                         throw new InvalidOperationException($"interior energy sweep {sweep}, upper={upper:R}");
                     frame.EnergyUpper = upper;
@@ -431,6 +478,58 @@ namespace AtmosphereOverhaul.Simulation
             return Residual(a,p,flow);
 #endif
         }
+
+#if AO_B10_BOUNDED
+        // One symmetric represented row, with all other coordinates fixed.
+        // Never accept an uncertain or uphill store. A retained coordinate
+        // must have both raw residuals within the existing row-local binary32
+        // store floor; a large unrelated row cannot justify retaining it.
+        internal static double CertifiedInteriorCoordinate(Input a, int[][] row, float[] p,
+            float trial, out bool retained)
+        {
+            Need(row != null && row.Length == 1 && row[0]?.Length == 1,"interior retry singleton");
+            int c = row[0][0];
+            float before = p[c];
+            Need(Finite(trial) && Math.Abs((double)trial)*a.PaPerUnit <= a.PressureLimitPa,
+                "interior retry pressure");
+            retained = false;
+            if (trial != before)
+            {
+                I Mid(int i) => i == c ? I.Mul(new I(.5),I.Add(new I(before),new I(trial))) : new I(p[i]);
+                var v = I.Add(I.Mul(new I(Diag(a,c)),Mid(c)),new I(-a.Rhs[c]));
+                v = I.Add(v,I.Mul(new I(-a.Alpha[c]),new I(a.Pn[c])));
+                for (int k = 0; k < 4; k++)
+                    v = I.Add(v,I.Mul(new I(-Face(a,c,k)),Mid(Neighbour(c,a.Width,k))));
+                for (int g = 0; g < a.Ports.Length; g++)
+                {
+                    if (a.Ports[g] != c) continue;
+                    v = I.Add(v,new I(a.F0[g]));
+                    for (int h = 0; h < a.Ports.Length; h++)
+                        v = I.Add(v,I.Mul(new I(a.Y[g,h]),Mid(a.Ports[h])));
+                }
+                double upper = I.Mul(v,I.Add(new I(trial),new I(-before))).Hi;
+                Need(Finite(upper),"interior retry nonfinite energy");
+                if (upper <= 0)
+                {
+                    p[c] = trial;
+                    return upper;
+                }
+            }
+            double r0 = LocalResidual(a,p,row,out double s0);
+            double r1,s1;
+            try
+            {
+                p[c] = trial;
+                r1 = LocalResidual(a,p,row,out s1);
+            }
+            finally { p[c] = before; }
+            double floor = (8d/16777216d)*Math.Max(s0,s1);
+            if (!Finite(floor) || r0 > floor || r1 > floor)
+                throw new InvalidOperationException($"interior retry unresolved cell {c}, before={before:R}, trial={trial:R}, residual={r0:R}/{r1:R}, floor={floor:R}");
+            retained = true;
+            return 0d; // Exact unchanged store, not an accepted ascent.
+        }
+#endif
 
         // Interval upper bound on d' (B (p + d/2) - b) for symmetric inputs.
         private static double StoredUpper(Input a, int[][] groups, float[] old, float[] p)

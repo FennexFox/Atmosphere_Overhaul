@@ -233,6 +233,94 @@ partial class BoundaryTransfer
             Console.WriteLine($"PASS old drain took 2, map paid 1, retained {due-1:R} with {(keepRetired?"retired":"no")} graph");
         }
 
+        void PayEmptyGeneralMapDebt()
+        {
+            var graph=Ducts=new DuctNetwork(11,5,Array.Empty<int>(),Array.Empty<DuctNetwork.GrilleSpec>(),Array.Empty<DuctNetwork.FanSpec>());
+            ledger=DuctDeliveries.Restore(uniqueID,11,5,"1:7:11:5:1|26:AO_BlindSmoke:2.5");
+            string history=graph.CaptureBoundedHistory(uniqueID,20,true,true);
+            Need(ledger.KeepGeneralDebt(uniqueID,graph,true,history,20),"empty general map debt owner");
+            var step=new DuctGasStep { GrilleQ=Array.Empty<double>(),ChainQ=Array.Empty<double>(),
+                Amount=Array.Empty<double>(),PortAbs=Array.Empty<double>(),Dt=.2,Substeps=1 };
+            graph.PendingGas.Add(step);
+            var mask=Enumerable.Repeat(1f,55).ToArray();
+            packed[Cell]=FreeSmokeWord;
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask,general:true),"empty queued drain");
+            ApplyBoundedDuctGas(graph,mask);
+            Need(graph.PendingGas.Count==0 && graph.GasAmountRef==step.Amount && packed[Cell]==FreeSmokeWord,
+                "empty graph gas receipt");
+            RepayMapDeliveries(ledger,mask,general:true);
+            RepayMapDeliveries(ledger,mask,general:true);
+            Need(packed[Cell]==0xa0b0c0fcu && ledger.Due(Cell,SmokeSpecies)==.5 && dirty==1,
+                "empty general original-cell payment once");
+            Console.WriteLine("PASS empty graph gas receipt and independent map payment");
+        }
+
+        void PayGeneralMapDebt()
+        {
+            var graph=Ducts=SmokeGraph();
+            const int retired=23;
+            var mask=Enumerable.Repeat(1f,55).ToArray();
+            ledger=DuctDeliveries.Restore(uniqueID,Size.x,Size.z,"1:7:11:5:1|23:AO_BlindSmoke:2.5");
+            string history=graph.CaptureBoundedHistory(uniqueID,20,true,true);
+            Need(ledger.KeepGeneralDebt(uniqueID,graph,true,history,20),"verified general map debt");
+            graph.GasGiveCarry[SmokeSpecies]=new[]{0d,0d,.125d};
+            packed[retired]=FreeSmokeWord;
+            RejectPayment(()=>RepayMapDeliveries(ledger,mask),"general debt on historical service path");
+            mask[retired]=0;
+            RepayMapDeliveries(ledger,mask,general:true);
+            Need(packed[retired]==FreeSmokeWord && ledger.Due(retired,SmokeSpecies)==2.5,"blocked retired receiver");
+            mask[retired]=1;
+            RepayMapDeliveries(ledger,mask,general:true);
+            RepayMapDeliveries(ledger,mask,general:true);
+            Need(packed[retired]==0xa0b0c0fcu && ledger.Due(retired,SmokeSpecies)==.5 &&
+                graph.GasGiveCarry[SmokeSpecies][2]==.125d && packed[Cell]==0,
+                "original cell payment independent of live graph gives");
+            Console.WriteLine("PASS general map debt, blocked and repeated retired-cell payment, live graph gives retained");
+        }
+
+        void PayCoincidentGeneralResidue()
+        {
+            var graph=Ducts=SmokeGraph();
+            var mask=Enumerable.Repeat(1f,55).ToArray();
+            const int retired=23;
+            ledger=DuctDeliveries.Restore(uniqueID,Size.x,Size.z,
+                "1:7:11:5:2|23:AO_BlindSmoke:0.5|26:AO_BlindSmoke:0.625");
+            var history=graph.CaptureBoundedHistory(uniqueID,20,true,true);
+            Need(ledger.KeepGeneralDebt(uniqueID,graph,true,history,20),"coincident map owner");
+            // The graph carries have already survived ordinary integer payment.
+            graph.GasConc[SmokeSpecies]=new double[graph.NodeCount];
+            graph.GasGiveCarry[SmokeSpecies]=new[]{.125d,0d,.625d};
+            packed[Cell]=FreeSmokeWord;
+            var saved=graph.PreviewBoundedCheckpoint(uniqueID,20,true,ledger,true);
+            var cold=new Receiver();
+            cold.Ducts=SmokeGraph().RestoreBoundedHistory(uniqueID,20,true,saved.History,true);
+            cold.ledger=DuctDeliveries.Restore(uniqueID,11,5,saved.Delivery);
+            Need(cold.ledger.KeepGeneralDebt(uniqueID,cold.Ducts,true,saved.History,20),
+                "coincident checkpoint map owner");
+            cold.packed[Cell]=FreeSmokeWord;
+            // Both the continuing and restored owner must retain all accepted
+            // units while blocked, then pay precisely one unit on reopening.
+            mask[Cell]=0;
+            RepayMapDeliveries(ledger,mask,general:true);
+            cold.RepayMapDeliveries(cold.ledger,mask,general:true);
+            Need(packed[Cell]==FreeSmokeWord && cold.packed[Cell]==FreeSmokeWord &&
+                ledger.Due(Cell,SmokeSpecies)==1.25d && cold.ledger.Due(Cell,SmokeSpecies)==1.25d &&
+                graph.GasGiveCarry[SmokeSpecies][2]==0d &&
+                graph.GasGiveCarry[SmokeSpecies][0]==.125d && ledger.Due(retired,SmokeSpecies)==.5d,
+                "blocked coalescence conserves accepted original-cell balances");
+            mask[Cell]=1;
+            RepayMapDeliveries(ledger,mask,general:true);
+            cold.RepayMapDeliveries(cold.ledger,mask,general:true);
+            RepayMapDeliveries(ledger,mask,general:true);
+            cold.RepayMapDeliveries(cold.ledger,mask,general:true);
+            Need(packed[Cell]==0xa0b0c0fbu && cold.packed[Cell]==packed[Cell] &&
+                ledger.Due(Cell,SmokeSpecies)==.25d && cold.ledger.Due(Cell,SmokeSpecies)==.25d &&
+                ledger.Due(retired,SmokeSpecies)==.5d && cold.ledger.Due(retired,SmokeSpecies)==.5d &&
+                graph.GasGiveCarry[SmokeSpecies][0]==.125d && cold.ledger.Due(24,SmokeSpecies)==.125d,
+                "coincident live and cold one-unit receipt and no duplicate payment");
+            Console.WriteLine("PASS coincident general bridge residue live/cold, blocked receiver, retired debt");
+        }
+
         void PayMapScalar()
         {
             var mask=new float[55];
@@ -292,6 +380,39 @@ partial class BoundaryTransfer
             Need(store.Count==before.Count && before.All(pair=>store.TryGetValue(pair.Key,out var row) &&
                 ReferenceEquals(row,pair.Value.row) && row.SequenceEqual(pair.Value.values)),
                 "restored gas dictionary has exactly its original rows, references and values");
+        }
+
+        void GeneralBlockedReceiver(bool donorBlocked)
+        {
+            var net=Ducts=SmokeGraph();
+            var step=SmokeStep(net,0,-.625);
+            var mask=Enumerable.Repeat(1f,NumGridCells).ToArray();
+            packed[24]=100u<<8;
+            packed[Cell]=0xa0b00007u;
+            uint priorDonor=packed[24],priorReceiver=packed[Cell];
+            mask[donorBlocked?24:Cell]=0f;
+            net.PendingGas.Add(step);
+            ApplyBoundedDuctGas(net,mask,general:true);
+            Need(net.PendingGas.Count==0 && ReferenceEquals(net.GasAmountRef,step.Amount),"general blocked drain receipt");
+            if(donorBlocked)
+            {
+                Need(packed[24]==priorDonor && packed[Cell]==priorReceiver &&
+                    (!net.GasGiveCarry.TryGetValue("toxic",out var gives) || gives.All(v=>v==0)),
+                    "blocked donor cannot accept new withdrawal");
+            }
+            else
+            {
+                double due=net.GasGiveCarry["toxic"][2];
+                Need(packed[Cell]==priorReceiver && ReadGasDensity(gases[0],24)==98 && due>1.99 && due<2,
+                    "blocked receiver keeps accepted credit at original port");
+                RepaySettledGives(net,mask);
+                Need(packed[Cell]==priorReceiver && net.GasGiveCarry["toxic"][2]==due,"blocked debt cannot be paid");
+                mask[Cell]=1f;
+                RepaySettledGives(net,mask); RepaySettledGives(net,mask);
+                Need(ReadGasDensity(gases[0],Cell)==1 && net.GasGiveCarry["toxic"][2]==due-1 &&
+                    (packed[Cell]&0xffff00ffu)==(priorReceiver&0xffff00ffu),"reopened receiver pays once, preserves siblings and fraction");
+            }
+            Console.WriteLine("PASS general blocked "+(donorBlocked?"donor":"receiver")+" collection and original-cell repayment");
         }
 
         void BoundedDrain(int failAfterWrites=0,bool failRestore=false,bool legacy=false,float? originalReceiverMask=null,bool foreignQueue=false)
@@ -732,12 +853,17 @@ partial class BoundaryTransfer
             new Receiver().DrainAndRemove(false);
             new Receiver().DrainAndRemove(true);
             new Receiver().PayMapScalar();
+            new Receiver().PayGeneralMapDebt();
+            new Receiver().PayCoincidentGeneralResidue();
+            new Receiver().PayEmptyGeneralMapDebt();
             new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
             new Receiver().BoundedManagedGiveThreshold();
             new Receiver().PayIdleCarry();
             new Receiver().RetireR07Carry();
             new Receiver().ReplaceSettledGrille();
+            new Receiver().GeneralBlockedReceiver(false);
+            new Receiver().GeneralBlockedReceiver(true);
             new Receiver().BoundedDrain();
             new Receiver().BoundedDrain(failAfterWrites:1);
             new Receiver().BoundedDrain(failAfterWrites:2);

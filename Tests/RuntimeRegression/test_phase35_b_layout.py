@@ -139,7 +139,19 @@ class Phase35BEvidenceLayoutTests(unittest.TestCase):
         entry = core.split('internal static Result RunPassiveCandidate(', 1)[1].split('internal static Result Run(', 1)[0]
         self.assertIn('requirePassive:true', entry)
         run = core.split('internal static Result Run(', 1)[1]
-        self.assertLess(run.index('RequirePassiveLayout(snapshot,layout,skyComponents)'), run.index('DynamicGuardedSolve.RunAffine('))
+        # GeneralDuct passes an explicit disconnected-layout authority through the
+        # same passive check. Keep the historical before-kernel ordering and
+        # require the new opt-in to be screened before the layout can be used.
+        self.assertIn('allowDisconnected:allowDisconnected', entry)
+        entry_guard = 'Need(!allowDisconnected || (interiorMic && skyComponents==null && !allowOpenBlock && !allowJetBlock)'
+        self.assertLess(entry.index(entry_guard), entry.index('return Run('))
+        run_guard = 'Need(!allowDisconnected || (interiorMic && requirePassive && skyComponents==null)'
+        validate = 'if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents,allowDisconnected);'
+        self.assertLess(run.index(run_guard), run.index(validate))
+        self.assertLess(run.index(validate), run.index('DynamicGuardedSolve.RunAffine('))
+        layout = core.split('private static void RequirePassiveLayout(', 1)[1].split('internal static Result RunPassiveCandidate(', 1)[0]
+        self.assertIn('if(!allowDisconnected) foreach(int c in response.Components) Need(c>=0', layout)
+        self.assertIn('allowDisconnected:RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct', passive)
         self.assertNotIn('detachedHighSeed:', entry)
         self.assertNotIn('initializeCoarse:', entry)
         self.assertIn('seedPolicy:seedPolicy', entry)

@@ -13,7 +13,6 @@ partial class Cases
     readonly object engineLock = new object();
     Task simulationTask;
     bool lockExpectedForRelease;
-    (int cell, float volumes, float oxygen, float temperature) mixedRelease;
 
     void SubmitPointVolume(int cell, float volumes)
     {
@@ -21,29 +20,26 @@ partial class Cases
         pendingPointVolumes.Add(cell, volumes);
     }
 
-    void MixReleasedGasCore(int cell, float volumes, float oxygen, float temperature)
-    {
-        Check(Monitor.IsEntered(engineLock) == lockExpectedForRelease);
-        mixedRelease = (cell, volumes, oxygen, temperature);
-    }
-
     static void CheckReleaseOwnership()
     {
         var c = new Cases { recovery = new NormalRecovery(), simulationTask = Task.CompletedTask };
+        c.engine.OnConnectivityRead = () => Check(Monitor.IsEntered(c.engineLock) == c.lockExpectedForRelease);
         c.SubmitVolumeAtTemperature(0, .5f, 20f, 15f);
-        Check(c.pendingPointVolumes[0] == .5f && c.mixedRelease == (0, .5f, 20f, 15f));
+        Check(c.pendingPointVolumes[0] == .5f && c.incomingOxygenOperations.Count == 1 &&
+            c.incomingOxygenOperations[0].Value == 20f && c.incomingMixHeat[0] == 7.5f);
 
         // A completed task still owns its handle until collection.
         c.lockExpectedForRelease = true;
         c.SubmitVolumeAtTemperature(1, 3f, 80f, 12f);
-        Check(c.pendingPointVolumes[1] == 3f && c.mixedRelease == (1, 3f, 80f, 12f));
+        Check(c.pendingPointVolumes[1] == 3f && c.incomingOxygenOperations.Count == 2 &&
+            c.incomingOxygenOperations[1].Value == 80f && c.incomingMixHeat[1] == 12f);
 
         c.lockExpectedForRelease = false;
         c.simulationTask = null;
         c.pendingPointVolumes.Clear();
         c.SubmitVolumeAtTemperature(1, 3f, 80f, 12f);
-        Check(c.pendingPointVolumes[1] == 3f && c.mixedRelease == (1, 3f, 80f, 12f));
-        Console.WriteLine("PASS large recovery release buffers volume and mix together under worker lock");
+        Check(c.pendingPointVolumes[1] == 3f && c.incomingOxygenOperations.Count == 3);
+        Console.WriteLine("PASS large recovery release queues oxygen operations with point volumes");
     }
 
     static void CheckDoorOfferAdmission()
@@ -205,4 +201,142 @@ partial class Cases
         Console.WriteLine("PASS delayed plant batch, oxygen residual, ordered rate, mix, mist, point order, " +
             "next offers, duplicate and missing receiver");
     }
+
+    static void CheckOxygenMix()
+    {
+        const int cell = 28;
+        Cases Start(bool active, byte initial)
+        {
+            var c = new Cases(width: 11, height: 5);
+            if (active) c.recovery = new NormalRecovery();
+            c.engine.Oxygen.Read[cell] = c.engine.Oxygen.Snapshot[cell] = initial;
+            Find.TickManager.TicksGame = 6;
+            return c;
+        }
+        void Receive(Cases c)
+        {
+            if (c.recovery == null)
+            {
+                c.RequireFirstRecoveryInputs(0, 6);
+                c.ActivateRecoveryOxygen();
+                c.recovery = new NormalRecovery();
+            }
+            Check(c.ReserveInputs());
+            c.ApplyOffers(c.reserved.Peek(), 0, 0);
+        }
+        foreach (bool active in new[] { false, true })
+        {
+            var c = Start(active, 20);
+            c.MixReleasedGasCore(cell, .5f, 100, 10);
+            c.MixReleasedGasCore(cell, .5f, 100, 10);
+            Receive(c);
+            Check(c.engine.Oxygen.Read[cell] == 80 && c.engine.PausedOxygenResidual(cell) == 0);
+
+            var ordered = Start(active, 20);
+            ordered.MixReleasedGasCore(cell, .5f, 100, 10);
+            ordered.EnqueueOxygenExternalDelta(cell, 10);
+            ordered.MixReleasedGasCore(cell, .5f, 100, 10);
+            Receive(ordered);
+            Check(ordered.engine.Oxygen.Read[cell] == 85);
+
+            var clipped = Start(active, 50);
+            clipped.EnqueueOxygenExternalDelta(cell, 80);
+            clipped.EnqueueOxygenExternalDelta(cell, -80);
+            clipped.MixReleasedGasCore(cell, .5f, 100, 10);
+            Receive(clipped);
+            Check(clipped.engine.Oxygen.Read[cell] == 60);
+        }
+
+        var legacy = Start(false, 20);
+        legacy.MixReleasedGasCore(cell, .5f, 100, 10);
+        legacy.MixReleasedGasCore(cell, .5f, 100, 10);
+        legacy.DrainExternalIncomingDeltasUnsafe();
+        Check(legacy.engine.Oxygen.Read[cell] == 100 && legacy.firstCutOxygen.Count == 0);
+
+        // Compare independent replacement arithmetic to one cut per event
+        // and a single cut containing all events. Keep the snapshot frozen.
+        var immediate = Start(true, 20);
+        var grouped = Start(true, 20);
+        double expected = 20;
+        int tick = 0;
+        foreach (var (value, fraction) in new[] { (100f, .5f), (20f, .5f), (-80f, 0f),
+            (3.125f, 1f), (65.25f, .75f), (90f, 0f), (0f, .5f), (-10f, 0f), (20f, .25f) })
+        {
+            expected = fraction == 0 ? Math.Clamp(expected + value, 0, 100) :
+                expected * (1 - fraction) + value * fraction;
+            foreach (var owner in new[] { immediate, grouped })
+                if (fraction == 0) owner.EnqueueOxygenExternalDelta(cell, value);
+                else owner.MixReleasedGasCore(cell, fraction, value, 10);
+            Find.TickManager.TicksGame = tick += 6;
+            Check(immediate.ReserveInputs());
+            immediate.ApplyOffers(immediate.reserved.Dequeue(), immediate.committedTick, 0);
+            immediate.committedTick = tick;
+            Check(immediate.engine.Oxygen.Read[cell] + immediate.engine.PausedOxygenResidual(cell) == expected);
+        }
+        Find.TickManager.TicksGame = 6;
+        Receive(grouped);
+        Check(grouped.engine.Oxygen.Read[cell] + grouped.engine.PausedOxygenResidual(cell) == expected);
+        var refused = Start(false, 20);
+        refused.EnqueueOxygenExternalDelta(cell, 10);
+        refused.EnqueueOxygenExternalDelta(cell, -10);
+        refused.engine.ObstacleMask[cell] = 0;
+        try { refused.RequireFirstRecoveryInputs(0, 6); throw new Exception("Invalid first cut"); }
+        catch (InvalidOperationException) { }
+        Check(refused.firstCutOxygen.Count == 2 && refused.incomingOxygenDeltas[cell] == 0 &&
+            refused.incomingOxygenOperations == null);
+        var spread = Start(true, 20);
+        spread.engine.FaceOpenX[cell] = 1f;
+        spread.MixReleasedGasCore(cell, 1.5f, 80, 10);
+        Receive(spread);
+        Check(spread.engine.Oxygen.Read[cell] == 80 && spread.engine.Oxygen.Read[cell + 1] == 50 &&
+            spread.engine.PausedOxygenResidual(cell + 1) == .5f && spread.engine.Oxygen.Read[cell - 1] == 21);
+        var receipt = Start(true, 20);
+        receipt.engine.Mist = new Engine.Field(55);
+        receipt.EnqueueExternalDeltas(cell, new AtmosphereDeltas { OxygenPercent = 10 }, .5f);
+        var plant = new float[55];
+        plant[cell] = -1;
+        receipt.EnqueuePlantFluxBatch(new List<int> { cell }, plant, new float[55], new float[55]);
+        Check(receipt.ReceivesOffer(cell) && !receipt.ReceivesOffer(cell + 1));
+        Check(!receipt.ReserveOffers(receipt.recovery.Inputs, 0, 0, 0) && receipt.incomingOxygenOperations.Count == 2);
+        Check(receipt.ReserveOffers(receipt.recovery.Inputs, 2, 0, 0) && receipt.ReceivesOffer(cell));
+        var cut = receipt.recovery.Inputs.Dequeue();
+        Check(!receipt.ReceivesOffer(cell));
+        receipt.engine.ObstacleMask[cell] = 0;
+        try { receipt.ApplyOffers(cut, 0, 0); throw new Exception("Blocked oxygen was claimed"); }
+        catch (InvalidOperationException) { }
+        Check(!cut.Claimed && receipt.engine.Oxygen.Read[cell] == 20);
+        receipt.engine.ObstacleMask[cell] = 1;
+        lock (receipt.engineLock)
+        {
+            receipt.PreviewRecoveryAmounts(cut);
+            receipt.ApplyOffers(cut, 0, 0);
+            receipt.VerifyRecoveryAmounts(cut);
+            Check(receipt.engine.Oxygen.Read[cell] == 24);
+            receipt.MixReleasedGasCore(cell, .5f, 100f, 10f);
+            receipt.EnqueueOxygenExternalDelta(cell, 10);
+            receipt.MixReleasedGasCore(cell, .5f, 100f, 10f);
+            Find.TickManager.TicksGame = 12;
+            Check(receipt.ReserveOffers(receipt.reserved, 2, 6, 0));
+            cut = receipt.reserved.Dequeue();
+            receipt.PreviewRecoveryAmounts(cut);
+            receipt.ApplyOffers(cut, 6, 0);
+            receipt.VerifyRecoveryAmounts(cut);
+            Check(receipt.engine.Oxygen.Read[cell] == 86);
+        }
+        Console.WriteLine("PASS first and active cuts 80/85, Legacy 100, clipping, mixed sources, residuals and neighboring cells");
+    }
+
+    static class LocalAtmosphereSettings
+    {
+        public static class Default { public const float MinimumTemperatureCelsius = -273.15f; }
+    }
+}
+
+partial class Engine
+{
+    // This receiver applies the same temperature to all three detached planes.
+    public Engine Temperature => this;
+    public float[] Read => heat;
+    public float[] Write => heat;
+    public float[] Snapshot => heat;
 }

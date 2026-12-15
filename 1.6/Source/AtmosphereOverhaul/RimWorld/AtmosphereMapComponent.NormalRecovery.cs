@@ -20,9 +20,12 @@ namespace AtmosphereOverhaul.RimWorld
         // additive producers. Admission and command checks remain live.
         private sealed class RecoverySample
         {
-            internal float Temperature, Humidity, Pressure, Sun, Fan, FanAtCut;
-            internal AffineCycleAdmission.PoweredLayout Layout;
-            internal float SpeedFor(int id) => Layout.SpeedFor(id, FanAtCut);
+            internal float Temperature, Humidity, Pressure, Sun, Fan;
+            internal AffineCycleAdmission.DeviceCommands Commands;
+            // Existing profile checks and historical diagnostics use projections.
+            internal float FanAtCut => Commands.SingleFanTarget;
+            internal AffineCycleAdmission.PoweredLayout Layout => Commands.ToPoweredLayout();
+            internal float SpeedFor(int id) => Commands.SpeedFor(id);
             internal Vector2 Wind;
             internal float? Skin;
             internal float[] Canopy;
@@ -41,6 +44,20 @@ namespace AtmosphereOverhaul.RimWorld
             internal int Committed, Observed, Launch, CompletedAt, SkinSamples, CanopySamples, Generation;
             internal int LastCanopy = int.MinValue;
             internal bool Active;
+            // Preserve the byte representation of a historical restored owner.
+            internal bool LegacyDeviceEncoding;
+
+            // Stage the entire unclaimed queue before the graph is retired.
+            // No sample is changed by this preview; the map publishes these
+            // commands only after accepting the new graph and ledger.
+            internal AffineCycleAdmission.DeviceCommands[] PreviewDeviceRebind(int[] oldFans,int[] oldGrilles,
+                int[] nextFans,int[] nextGrilles)
+            {
+                if (Active || Inputs.Count != Environment.Count || Inputs.Count > Limit || LegacyDeviceEncoding ||
+                    Inputs.Any(c => c.Claimed || c.Generation != Generation))
+                    throw new InvalidOperationException("Unsettled recovery device rebind.");
+                return Environment.Select(s => s.Commands.RebindAfterEdit(oldFans,oldGrilles,nextFans,nextGrilles)).ToArray();
+            }
 
             internal void RebindWalls(System.Func<int, LocalAtmosphereEngine.WallLeakPairs> atStart)
             {
@@ -104,8 +121,7 @@ namespace AtmosphereOverhaul.RimWorld
         // remain untouched until the dispatch has passed preflight.
         private RecoverySample ReadRecoveryDevices()
         {
-            var sample = new RecoverySample { FanAtCut = ductFanComps[0].EffectiveSpeed };
-            sample.Layout = CaptureRecoveryDevices(sample.FanAtCut);
+            var sample = new RecoverySample { Commands = CaptureRecoveryDevices() };
             return sample;
         }
 
@@ -136,35 +152,94 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedLaunchOwner(boundedMapKind, PartialInterval, tick);
             CheckRecoveryDomain();
             RequireFreshRecoverySave(tick);
-            recovery = new NormalRecovery { Committed = origin, Observed = origin };
+            PublishRecovery(origin, tick);
         }
 
         // Isolated fresh entry. Do not infer the permitted commands from one
         // fan sample. Validate both owners before publishing either of them.
         private void StartMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId)
         {
+            if (kind != AffineCycleAdmission.MapKind.GeneralDuct || ductNetwork != null)
+            {
+                StartMapRecoveryCore(kind, closeId);
+                return;
+            }
+
+            // Legacy represents a never-owned empty map by null. Stage a real
+            // zero-node graph only at the ordinary idle admission boundary.
+            // A declined request must leave the ordinary registry untouched.
+            RecoveryOrigin(CurrentGameTick);
+            if (ductNodes.Count != 0 || gasManager.Ducts != null ||
+                preparedDucts != null || boundedMapGraph != null || boundedDuctCycle != null ||
+                engine == null || !RecoveryInputsReady() || simulationTask != null ||
+                gasManager.HasPendingDuctGas || recoveryLoadPending)
+                throw new InvalidOperationException("Unsettled fresh empty recovery owner.");
+            var candidate = BuildRegisteredDuctGraph(out var receivers, out var fans, out var cowls, general: true);
+            if (candidate == null || candidate.NodeCount != 0)
+                throw new InvalidOperationException("Expected empty registered recovery graph.");
+            bool previousDirty = ductTopologyDirty;
+            var previousReceivers = ductGrilleComps;
+            var previousFans = ductFanComps;
+            var previousCowls = ductCowlComps;
+            ductNetwork = gasManager.Ducts = candidate;
+            ductTopologyDirty = false;
+            ductGrilleComps = receivers;
+            ductFanComps = fans;
+            ductCowlComps = cowls;
+            try { StartMapRecoveryCore(kind, closeId); }
+            finally
+            {
+                // Never restore Legacy ownership after bounded publication.
+                if (recovery == null && boundedMapGraph == null)
+                {
+                    ductNetwork = gasManager.Ducts = null;
+                    ductTopologyDirty = previousDirty;
+                    ductGrilleComps = previousReceivers;
+                    ductFanComps = previousFans;
+                    ductCowlComps = previousCowls;
+                }
+            }
+        }
+
+        private void StartMapRecoveryCore(AffineCycleAdmission.MapKind kind, int? closeId)
+        {
             int tick = CurrentGameTick;
             int origin = RecoveryOrigin(tick);
             bool stopped = kind == AffineCycleAdmission.MapKind.StoppedFan;
             bool endpoint = kind == AffineCycleAdmission.MapKind.EndpointFan;
-            if ((!stopped && !endpoint && kind != AffineCycleAdmission.MapKind.StagedFan) ||
+            bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
+            if ((!stopped && !endpoint && !general && kind != AffineCycleAdmission.MapKind.StagedFan) ||
                 endpoint != closeId.HasValue || boundedMapGraph != null || boundedDuctCycle != null ||
-                engine == null || !SettledPartialInputs() || !RecoveryInputsReady() ||
+                engine == null || !SettledPartialInputs(general) || !RecoveryInputsReady() ||
                 !BoundedHardwareMatches(ductNetwork) || stopped && !StoppedFanCommandsIntact())
                 throw new InvalidOperationException("Unsupported fresh recovery owner.");
 
             var dispatch = engine.CaptureAffineDispatch();
-            var request = AffineRequest.Bounded(true, !stopped, closeId);
-            if (!TrySelectAffineLaunch(request, ref dispatch, out bool inactive, out _, out var decision,
-                out string stage, mapOwner: kind) || inactive || dispatch == null ||
-                dispatch.MapOwner != kind || !MatchesIndependentGraph(dispatch))
+            bool inactive=false;
+            AffineCycleAdmission.TopologyDecision decision;
+            string stage;
+            bool selected=general
+                ? SelectGeneralDuct(ref dispatch,out decision,out stage)
+                : TrySelectAffineLaunch(AffineRequest.Bounded(true,!stopped,closeId),ref dispatch,out inactive,out _,
+                    out decision,out stage,mapOwner:kind);
+            if (!selected || inactive || dispatch == null || dispatch.MapOwner != kind || !MatchesIndependentGraph(dispatch))
                 throw new InvalidOperationException("Recovery preflight at " + stage + ": " + decision.Reason);
-            RequireFreshRecoverySave(tick);
-            engine.RequireBoundedSupportBudget(ductNetwork, kind, settings);
-            RequireFirstRecoveryInputs(origin, tick);
+            RequireFreshRecoverySave(tick,general);
+            engine.RequireBoundedSupportBudget(ductNetwork, kind, settings, dispatch.GeneralCommands);
+            PublishRecovery(origin, tick, kind, closeId);
+        }
+
+        private void PublishRecovery(int origin, int tick, AffineCycleAdmission.MapKind? kind = null, int? closeId = null)
+        {
             var next = new NormalRecovery { Committed = origin, Observed = origin };
-            OptInBoundedMap(kind, closeId);
-            recovery = next;
+            lock (continuousSourcesLock)
+            lock (incomingDeltasLock)
+            {
+                RequireFirstRecoveryInputs(origin, tick);
+                if (kind.HasValue) OptInBoundedMap(kind.Value, closeId);
+                ActivateRecoveryOxygen();
+                recovery = next;
+            }
         }
 
         private void StageRecoveryDevices(int tick, bool due)
@@ -178,23 +253,25 @@ namespace AtmosphereOverhaul.RimWorld
             admittingSample = ReadRecoveryDevices();
         }
 
-        private AffineCycleAdmission.PoweredLayout CaptureRecoveryDevices(float target)
+        private AffineCycleAdmission.DeviceCommands CaptureRecoveryDevices(AffineCycleAdmission.MapKind? requested = null)
         {
-            int mask = 0, count = 0;
-            var ids = new int[4];
-            if (ductGrilleComps.Length != ids.Length || ductFanComps.Length != 1)
-                throw new InvalidOperationException("Changed recovery device count.");
-            for (int i = 0; i < ids.Length; i++)
+            AffineCycleAdmission.DeviceCommands commands;
+            try
             {
-                var grille = ductGrilleComps[i];
-                ids[i] = grille.parent.thingIDNumber;
-                if (grille.EffectiveOpening == 1f) { mask |= 1 << i; count++; }
-                else if (grille.EffectiveOpening != 0f) throw new InvalidOperationException("Invalid opening.");
+                commands = new AffineCycleAdmission.DeviceCommands(
+                    Array.ConvertAll(ductFanComps, f => f.parent.thingIDNumber),
+                    Array.ConvertAll(ductFanComps, f => recoveryDeviceDirty && !ductFans.Contains(f) ? 0f : f.EffectiveSpeed),
+                    Array.ConvertAll(ductGrilleComps, g => g.parent.thingIDNumber),
+                    Array.ConvertAll(ductGrilleComps, g => recoveryDeviceDirty && !ductGrilles.Contains(g) ? 0f : g.EffectiveOpening));
             }
-            var layout = new AffineCycleAdmission.PoweredLayout(ductFanComps[0].parent.thingIDNumber, ids, mask);
-            if (!ValidRecoveryCommand(boundedMapKind, boundedCloseGrilleId, layout, count, target))
+            catch (ArgumentException ex) { throw new InvalidOperationException("Invalid recovery device commands.", ex); }
+            var kind=requested ?? boundedMapKind;
+            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) return commands;
+            var layout = commands.ToPoweredLayout();
+            int count = ductGrilleComps.Count(g => commands.OpeningFor(g.parent.thingIDNumber) > 0f);
+            if (!ValidRecoveryCommand(kind, boundedCloseGrilleId, layout, count, commands.SingleFanTarget))
                 throw new InvalidOperationException("Ineligible recovery device command.");
-            return layout;
+            return commands;
         }
 
         private bool RecoveryInputsReady(bool observing = false) => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
@@ -208,11 +285,15 @@ namespace AtmosphereOverhaul.RimWorld
         private void CheckRecoveryDomain(bool observing = false)
         {
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
-            if ((!endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
+            bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
+            if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
                 boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady(observing) ||
-                !BoundedReceiversIntact() ||
-                Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
-                    !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f)))
+                !BoundedReceiversIntact() || (general
+                    ? !ductNetwork.GeneralActiveHardware(GuardedPortBlock.MaxPorts) ||
+                        Array.Exists(ductFanComps,f=>(!recoveryDeviceDirty || ductFans.Contains(f)) && !(f.EffectiveSpeed>=0f && f.EffectiveSpeed<=1f)) ||
+                        Array.Exists(ductGrilleComps,g=>(!recoveryDeviceDirty || ductGrilles.Contains(g)) && !(g.EffectiveOpening>=0f && g.EffectiveOpening<=1f))
+                    : Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
+                        !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f))))
                 throw new InvalidOperationException(
                     $"Unstable recovery domain {boundedMapKind}, ordinary={OrdinaryScheduler}, listeners={AtmosphereInterface.RecoveryListeners}, " +
                     $"explosion={explosionSimulationRequested}, masks={masksDirty}, receivers={BoundedReceiversIntact()}, " +
@@ -235,6 +316,7 @@ namespace AtmosphereOverhaul.RimWorld
                 r.Inputs.Count != r.Environment.Count || r.Inputs.Count >= NormalRecovery.Limit)
                 throw new InvalidOperationException("Missed or full Normal recovery boundary at " + tick);
             var sample = admittingSample ?? ReadRecoveryDevices();
+            // Closed cuts still reserve inputs and retain their duct owner.
             sample.Temperature = GetOutdoorTemperatureSafe();
             sample.Humidity = GetAmbientRelativeHumidity();
             sample.Pressure = ComputeAmbientSurfacePressure();
@@ -249,7 +331,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
             if ((sample.Skin.HasValue && !IsFinite(sample.Skin.Value)) || !IsFinite(sample.Temperature) || !IsFinite(sample.Humidity) || !IsFinite(sample.Pressure) ||
                 !IsFinite(sample.Sun) || !IsFinite(sample.Wind.x) || !IsFinite(sample.Wind.y) ||
-                !IsFinite(sample.FanAtCut))
+                sample.Commands==null)
                 throw new InvalidOperationException("Nonfinite Normal recovery sample.");
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
@@ -274,10 +356,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (r.Active || boundedDuctCycle == null || r.Inputs.Count == 0 ||
                 r.Inputs.Peek().End != r.Committed + PartialInterval || r.Inputs.Peek().End > tick ||
                 r.Inputs.Peek().Claimed || r.Inputs.Count != r.Environment.Count ||
-                !IsFinite(ductFanComps[0].EffectiveSpeed) || settings.TimeStep != .2f ||
+                Array.Exists(ductFanComps,f=>!(f.EffectiveSpeed>=0f && f.EffectiveSpeed<=1f)) || settings.TimeStep != .2f ||
                 boundedWindInputs != null)
                 throw new InvalidOperationException("Stale Normal recovery launch at " + tick);
-            LaunchSample.Fan = LaunchSample.SpeedFor(ductFanComps[0].parent.thingIDNumber);
+            // Fan is the old scalar regression CSV column, not a command owner.
+            // General maps never project their many fan targets onto that column.
+            if (boundedMapKind != AffineCycleAdmission.MapKind.GeneralDuct)
+                LaunchSample.Fan = LaunchSample.SpeedFor(ductFanComps[0].parent.thingIDNumber);
             r.Launch = tick;
             r.Active = true;
         }
@@ -334,11 +419,10 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_RECOVERY_AMOUNTS
             if (!recoveryPointsApplied) throw new InvalidOperationException("Missing recovery point application.");
 #endif
-            if (ductNetwork.FanSpeed[0] != LaunchSample.FanAtCut)
-                throw new InvalidOperationException("Recovery fan target was not applied.");
-            for (int i = 0; i < ductNetwork.Grilles.Length; i++)
-                if (ductNetwork.GrilleOpening[i] != LaunchSample.Layout.OpeningFor(ductNetwork.Grilles[i].Id))
-                    throw new InvalidOperationException("Recovery grille command was not applied.");
+            var sample = LaunchSample;
+            sample.Commands.RequireApplied(
+                Array.ConvertAll(ductNetwork.Fans, f => f.Id), ductNetwork.FanSpeed,
+                Array.ConvertAll(ductNetwork.Grilles, g => g.Id), ductNetwork.GrilleOpening);
         }
 
         private void SettleRecovery()
@@ -354,12 +438,19 @@ namespace AtmosphereOverhaul.RimWorld
             r.Committed = cut.End;
             r.CompletedAt = CurrentGameTick;
             r.Active = false;
-            if (r.Rows == null) return;
+            if (r.Rows == null || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) return;
+            int cells = cut.Cells.Count, oxygen = cut.Cells.Count(c => c.oxygen != 0);
+            if (cut.OxygenOperations != null)
+            {
+                var targets = cut.OxygenOperations.Select(op => op.Cell);
+                cells = cut.Cells.Select(c => c.cell).Union(targets).Count();
+                oxygen = cut.Cells.Where(c => c.oxygen != 0).Select(c => c.cell).Union(targets).Count();
+            }
             r.Rows.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                 "{0},{1},{2},{3},{4},{5},{6},{7},{8:R},{9},{10},{11},{12},{13},{14},{15},{16},{17:R}\n",
                 cut.End, r.Launch, CurrentGameTick, r.Observed, r.Inputs.Count,
-                cut.Cells.Count, cut.Rates.Count, cut.PointCells.Length, sample.Fan,
-                Stopwatch.Frequency, sample.Cost, sample.Bytes, cut.Cells.Count(c => c.oxygen != 0),
+                cells, cut.Rates.Count, cut.PointCells.Length, sample.Fan,
+                Stopwatch.Frequency, sample.Cost, sample.Bytes, oxygen,
                 cut.Cells.Count(c => c.mist != 0), cut.Cells.Count(c => c.weight != 0),
                 cut.Cells.Count(c => c.heat != 0), cut.Cells.Count(c => c.water != 0), sample.FanAtCut);
         }

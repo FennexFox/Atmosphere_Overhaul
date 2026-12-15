@@ -7,7 +7,9 @@ partial class BoundaryTransfer
 {
     // Stand in only for the map size and ambient sample used to fill new cells.
     sealed class Field { internal float[] Read = new float[55]; }
-    sealed class Engine
+    // Instance fixture for the linked legacy donor sampler. The separate
+    // Simulation.LocalAtmosphereEngine static pressure stub stays unchanged.
+    sealed class LocalAtmosphereEngine
     {
         internal int Size => 55;
         internal int Width => 11;
@@ -15,7 +17,7 @@ partial class BoundaryTransfer
         internal float[] ObstacleMask = Enumerable.Repeat(1f,55).ToArray();
         internal Field Temperature = new Field(), Moisture = new Field(), Oxygen = new Field();
     }
-    readonly Engine engine = new Engine();
+    readonly LocalAtmosphereEngine engine = new LocalAtmosphereEngine();
     readonly (int x,int z) size = (11,5);
     BoundaryTransfer map => this;
     (int x,int z) Size => size;
@@ -108,6 +110,13 @@ partial class BoundaryTransfer
         TransferDuctState(b,c);
         double removed=b.GasConc["tracer"][b.NodeOf(25)]*DuctNetwork.NodeVolume;
         Need(c.ComponentCount==2 && removed>0 && Inventory(c)==Inventory(b)-removed,"removed inventory");
+        // A staged wall edit must sample the prospective geometry, without
+        // changing the live engine used by the historical transfer.
+        var prospective=new LocalAtmosphereEngine();
+        prospective.ObstacleMask[25]=0f;
+        Need(OpenSampleCell(25)==25 && OpenSampleCell(25,prospective)==26 &&
+            engine.ObstacleMask[25]==1f,"prospective donor without live mask mutation");
+        Console.WriteLine("PASS prospective donor geometry and unchanged live mask");
         engine.Temperature.Read[25]=17;
         var d=Line();
         TransferDuctState(c,d);

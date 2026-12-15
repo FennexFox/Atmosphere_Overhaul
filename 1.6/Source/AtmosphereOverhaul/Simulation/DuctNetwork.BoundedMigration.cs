@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.Simulation
         // exclusive edit lock exactly one graph may consume these balances.
         private DuctNetwork boundedPredecessor;
         private bool boundedRetired;
-        private bool boundedReceiverReplaced;
+        private bool boundedReceiverReplaced, boundedGeneralDeviceEdit;
         private int boundedReplacementPort = -1, boundedReplacementOldId, boundedReplacementNewId;
         private double boundedReplacementOldQ, boundedReplacementOldQPrev, boundedReplacementOldThrottle;
         private float boundedReplacementOldOpening, boundedReplacementNewOpening;
@@ -45,9 +45,9 @@ namespace AtmosphereOverhaul.Simulation
 
         // Called after the post-edit registry check, immediately before the
         // no-throw map reference swap. A failed check leaves the old owner live.
-        internal void AcceptBoundedMigrationFrom(DuctNetwork current, bool settled)
+        internal void AcceptBoundedMigrationFrom(DuctNetwork current, bool settled, bool previewOnly = false)
         {
-            RequireBoundedMigration(settled && current != null && ReferenceEquals(current, boundedPredecessor)
+            RequireBoundedMigration(!boundedGeneralDeviceEdit && settled && current != null && ReferenceEquals(current, boundedPredecessor)
                 && current.BoundedOwnsTransport && !boundedRetired && !current.Prepared && !Prepared && !Recorded,
                 "stale or unsettled migration");
             lock (current.GasLock)
@@ -61,6 +61,7 @@ namespace AtmosphereOverhaul.Simulation
                         && SameCarries(current.GasTakeCarry, GasTakeCarry)
                         && SameCarries(current.GasGiveCarry, GasGiveCarry);
                 RequireBoundedMigration(unchanged, "changed devices, queue, history or carry");
+                if (previewOnly) return;
                 current.boundedRetired = true;
                 current.GasTakeCarry.Clear();
                 current.GasGiveCarry.Clear();
@@ -100,11 +101,18 @@ namespace AtmosphereOverhaul.Simulation
         // can coalesce duplicate cells. Keep the old order for every survivor.
         internal DuctNetwork StageStoppedConnection(IList<int> cells, IList<byte> layers,
             Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, HashSet<int> edited)
+            => StageBoundedPipeConnection(cells, layers, initialize, edited, false);
+
+        // Only settled, device-stable pipe changes. General device construction
+        // and retirement need the separate registry/debt boundary at the map.
+        internal DuctNetwork StageBoundedPipeConnection(IList<int> cells, IList<byte> layers,
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, HashSet<int> edited, bool general)
         {
-            RequireBoundedMigration(BoundedOwnsTransport && !Prepared && Fans.Length == 1 &&
-                !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) &&
-                StoppedComponentCount > 0 && cells.Count == layers.Count && cells.Count <= 1024,
-                "invalid stopped connection owner");
+            RequireBoundedMigration(BoundedOwnsTransport && !Prepared && cells != null && layers != null && edited != null &&
+                cells.Count == layers.Count && cells.Count <= 1024 &&
+                (general ? GeneralBoundedHardware() : Fans.Length == 1 &&
+                    !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) && StoppedComponentCount > 0),
+                "invalid pipe connection owner");
             var live = new Dictionary<int, byte>();
             for (int i = 0; i < cells.Count; i++)
             {
@@ -139,8 +147,8 @@ namespace AtmosphereOverhaul.Simulation
             }
             if (!changed) return this;
             var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles);
-            next.RetainDetachedPipes();
-            StageBoundedNodes(next, edited, initialize);
+            next.RetainDetachedPipes(general);
+            StageBoundedNodes(next, edited, initialize, general);
             return next;
         }
 
@@ -166,10 +174,86 @@ namespace AtmosphereOverhaul.Simulation
                 removing ? null : new BoundedResetNode(next, added), counts.nodes, counts.chains);
         }
 
+        // The caller owns a settled edit boundary, and supplies explicit changed
+        // node cells from the registry. A surviving device ID must retain its
+        // cell and grid; only a fan's cardinal direction may change in place.
+        // New devices do not inherit another device's command,
+        // inertia, or withdrawal request. Accepted gives belong to the map.
+        internal void StageGeneralDeviceMigration(DuctNetwork next, HashSet<int> edited,
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, bool settled, int maxPorts)
+        {
+            RequireBoundedMigration(settled && edited != null, "invalid general device edit");
+            RequireGeneralDeviceMigrationIdentity(next, maxPorts);
+            next.RetainDetachedPipes(true);
+            StageBoundedNodes(next, edited, initialize, general: true, deviceEdit: true);
+            next.boundedGeneralDeviceEdit = true;
+        }
+
+        // The registry identity is independently checkable while the old cut
+        // still owns transport. It grants no migration authority.
+        internal void RequireGeneralDeviceMigrationIdentity(DuctNetwork next, int maxPorts)
+        {
+            RequireBoundedMigration(next != null && GeneralActiveHardware(maxPorts) &&
+                next.GeneralActiveHardware(maxPorts), "invalid general device edit");
+            foreach (var g in Grilles)
+            {
+                int at = FindGrilleById(next, g.Id);
+                RequireBoundedMigration(!next.Fans.Any(f => f.Id == g.Id) &&
+                    (at < 0 || g.Equals(next.Grilles[at])), "changed surviving grille identity");
+            }
+            foreach (var f in Fans)
+            {
+                int at = Array.FindIndex(next.Fans, item => item.Id == f.Id);
+                RequireBoundedMigration(!next.Grilles.Any(g => g.Id == f.Id) &&
+                    (at < 0 || f.Cell == next.Fans[at].Cell && f.Hidden == next.Fans[at].Hidden),
+                    "changed surviving fan identity");
+            }
+        }
+
+        // Publication is exclusively via DuctDeliveries.AcceptGeneralDeviceEdit.
+        // Its staged balance map has already validated every old give. No
+        // fallible operation follows the owner retirement in that coordinator.
+        internal void AcceptGeneralDeviceMigrationFrom(DuctNetwork current, bool settled, bool previewOnly = false)
+        {
+            RequireBoundedMigration(settled && boundedGeneralDeviceEdit && current != null &&
+                ReferenceEquals(current, boundedPredecessor) && current.BoundedOwnsTransport &&
+                !boundedRetired && !Prepared && !Recorded && !current.Prepared,
+                "stale general device migration");
+            lock (current.GasLock)
+            lock (GasLock)
+            {
+                RequireBoundedMigration(current.PendingGas.Count == 0 && PendingGas.Count == 0 &&
+                    GasGiveCarry.Count == 0 && SameCarries(current.RemapDeviceTakes(this), GasTakeCarry),
+                    "changed general device carry or queue");
+                if (previewOnly) return;
+                current.boundedRetired = true;
+                current.GasTakeCarry.Clear();
+                current.GasGiveCarry.Clear();
+                boundedPredecessor = null;
+            }
+        }
+
+        private Dictionary<string, double[]> RemapDeviceTakes(DuctNetwork next)
+        {
+            var old = CopyBoundedCarries(GasTakeCarry, 1);
+            var result = new Dictionary<string, double[]>(old.Count);
+            foreach (var pair in old)
+            {
+                var row = new double[next.Grilles.Length];
+                for (int g = 0; g < row.Length; g++)
+                {
+                    int at = FindGrilleById(this, next.Grilles[g].Id);
+                    if (at >= 0) row[g] = pair.Value[at];
+                }
+                result.Add(pair.Key, row);
+            }
+            return result;
+        }
+
         // Jobs finishing during one worker share a single graph rebuild.
         // A touched cell present on both sides is a replacement.
         private (int nodes, int chains) StageBoundedNodes(DuctNetwork next, HashSet<int> edited,
-            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize)
+            Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, bool general=false, bool deviceEdit=false)
         {
             RequireBoundedMigration(BoundedOwnsTransport && next != null && next.BoundedOwnsTransport && !ReferenceEquals(next, this)
                 && !Prepared && !next.Prepared && !next.Recorded && Width == next.Width && Height == next.Height
@@ -178,14 +262,19 @@ namespace AtmosphereOverhaul.Simulation
                 && next.GasGiveCarry.Count == 0, "unsettled or nonfresh graph");
             lock (GasLock) RequireBoundedMigration(PendingGas.Count == 0, "old queue");
             lock (next.GasLock) RequireBoundedMigration(next.PendingGas.Count == 0, "candidate queue");
-            RequireBoundedMigration(Grilles.Length == 4 && Fans.Length == 1
-                && Fans[0].Id > 0 && !Fans[0].Hidden && Skies.Length == 0 && next.Skies.Length == 0
-                && Grilles.Select(g => g.Id).Distinct().Count() == Grilles.Length
-                && Grilles.Select(g => g.Port).Distinct().Count() == Grilles.Length
-                && Grilles.All(g => g.Id > 0 && g.Id != Fans[0].Id && g.Floor && !g.Hidden && !edited.Contains(g.Port) && !edited.Contains(g.Duct))
-                && !edited.Contains(Fans[0].Cell) && Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans)
-                && GrilleKey.All(k => k >= 0) && next.GrilleKey.All(k => k >= 0)
-                && FanChain[0] >= 0 && next.FanChain[0] >= 0,
+            RequireBoundedMigration((deviceEdit && general ||
+                Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans) &&
+                Grilles.All(g => !edited.Contains(g.Port) && !edited.Contains(g.Duct)) &&
+                Fans.All(f => !edited.Contains(f.Cell))) &&
+                (general ? GeneralBoundedHardware() && next.GeneralBoundedHardware() &&
+                    FanSpeed.All(v => v >= 0f && v <= 1f) && GrilleOpening.All(v => v >= 0f && v <= 1f) :
+                    Grilles.Length == 4 && Fans.Length == 1 && Fans[0].Id > 0 && !Fans[0].Hidden &&
+                    Skies.Length == 0 && next.Skies.Length == 0 &&
+                    Grilles.Select(g => g.Id).Distinct().Count() == Grilles.Length &&
+                    Grilles.Select(g => g.Port).Distinct().Count() == Grilles.Length &&
+                    Grilles.All(g => g.Id > 0 && g.Id != Fans[0].Id && g.Floor && !g.Hidden) &&
+                    GrilleKey.All(k => k >= 0) && next.GrilleKey.All(k => k >= 0) &&
+                    FanChain[0] >= 0 && next.FanChain[0] >= 0),
                 "changed or unsupported device identity");
             ValidateBoundedMigrationState();
             next.ValidateBoundedMigrationState();
@@ -196,7 +285,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 if (edited.Contains(next.NodeCell[n]))
                 {
-                    RequireBoundedMigration(next.NodeLayer[n] == LayerCommon && initialize != null,
+                    RequireBoundedMigration((deviceEdit || next.NodeLayer[n] == LayerCommon) && initialize != null,
                         "changed device or missing Legacy initializer");
                     prior[n] = -1;
                     var sample = seeds[n] = initialize(next.NodeCell[n]);
@@ -214,8 +303,11 @@ namespace AtmosphereOverhaul.Simulation
             }
             for (int n = 0; n < NodeCount; n++)
                 RequireBoundedMigration(survivors.Contains(n) ||
-                    edited.Contains(NodeCell[n]) && NodeLayer[n] == LayerCommon, "unexpected removed node");
+                    edited.Contains(NodeCell[n]) && (deviceEdit || NodeLayer[n] == LayerCommon), "unexpected removed node");
 
+            // The directed-chain match includes the full FanSpec and FanSign.
+            // A rotated fan keeps its rotor spin but cannot retain the old
+            // chain's signed flow or throttle in a new direction.
             var chainPrior = new int[next.ChainCount];
             var retainedChains = new HashSet<int>();
             for (int c = 0; c < next.ChainCount; c++)
@@ -234,8 +326,9 @@ namespace AtmosphereOverhaul.Simulation
                     if (prior[n] >= 0) field[n] = species.Value[prior[n]];
                 concentrations.Add(species.Key, field);
             }
-            var take = CopyBoundedCarries(GasTakeCarry, 1);
+            var take = deviceEdit ? RemapDeviceTakes(next) : CopyBoundedCarries(GasTakeCarry, 1);
             var give = CopyBoundedCarries(GasGiveCarry, double.PositiveInfinity);
+            if (deviceEdit) give.Clear(); // authoritative gives remain on the old graph until ledger publication
             var amountReference = GasAmountRef == null ? null : new double[next.NodeCount];
             next.boundedPredecessor = this;
             for (int n = 0; n < prior.Length; n++)
@@ -264,11 +357,45 @@ namespace AtmosphereOverhaul.Simulation
             foreach (var species in give) next.GasGiveCarry.Add(species.Key, species.Value);
             next.GasAmountRef = amountReference;
 
-            // PrepareStep consumes both lagged Q and the prior choke throttle.
-            Array.Copy(GrilleQ, next.GrilleQ, Grilles.Length);
-            Array.Copy(grilleQPrev, next.grilleQPrev, Grilles.Length);
-            Array.Copy(grilleThrottle, next.grilleThrottle, Grilles.Length);
-            next.fanSigma[0] = fanSigma[0];
+            // Device edits remap survivors by identity, never by index or cell.
+            if (deviceEdit)
+            {
+                for (int g = 0; g < next.Grilles.Length; g++)
+                {
+                    int at = FindGrilleById(this, next.Grilles[g].Id);
+                    if (at < 0) continue;
+                    next.GrilleOpening[g] = GrilleOpening[at];
+                    if (GrilleKey[at] < 0 || next.GrilleKey[g] < 0) continue;
+                    next.GrilleQ[g] = GrilleQ[at];
+                    next.grilleQPrev[g] = grilleQPrev[at];
+                    next.grilleThrottle[g] = grilleThrottle[at];
+                }
+                for (int f = 0; f < next.Fans.Length; f++)
+                {
+                    int at = Array.FindIndex(Fans, item => item.Id == next.Fans[f].Id);
+                    if (at < 0) continue;
+                    next.FanSpeed[f] = FanSpeed[at]; next.fanSigma[f] = fanSigma[at];
+                }
+            }
+            else
+            {
+                // PrepareStep consumes both lagged Q and the prior choke throttle.
+                Array.Copy(GrilleQ, next.GrilleQ, Grilles.Length);
+                Array.Copy(grilleQPrev, next.grilleQPrev, Grilles.Length);
+                Array.Copy(grilleThrottle, next.grilleThrottle, Grilles.Length);
+                Array.Copy(fanSigma, next.fanSigma, Fans.Length);
+                if (general)
+                {
+                    Array.Copy(FanSpeed, next.FanSpeed, Fans.Length);
+                    Array.Copy(GrilleOpening, next.GrilleOpening, Grilles.Length);
+                    for (int g=0;g<Grilles.Length;g++)
+                        if (GrilleKey[g]<0 || next.GrilleKey[g]<0)
+                        {
+                            next.GrilleQ[g]=next.grilleQPrev[g]=0d;
+                            next.grilleThrottle[g]=1d;
+                        }
+                }
+            }
             for (int c = 0; c < next.ChainCount; c++)
             {
                 int old = chainPrior[c];
@@ -572,8 +699,7 @@ namespace AtmosphereOverhaul.Simulation
                 int count = ChainCellCount[old];
                 if (count != next.ChainCellCount[chain] || ChainFanCount[old] != next.ChainFanCount[chain]
                     || ChainLength[old] != next.ChainLength[chain] || ChainTurns[old] != next.ChainTurns[chain]
-                    || (FanChain[0] == old) != (next.FanChain[0] == chain)
-                    || (FanChain[0] == old && FanSign[0] != next.FanSign[0])) continue;
+                    || !SameBoundedChainFans(next, old, chain)) continue;
                 int k = 0;
                 while (k < count && ChainCells[ChainCellStart[old] + k] ==
                     prior[next.ChainCells[next.ChainCellStart[chain] + k]]) k++;
@@ -582,6 +708,17 @@ namespace AtmosphereOverhaul.Simulation
                 match = old;
             }
             return match;
+        }
+
+        private bool SameBoundedChainFans(DuctNetwork next,int old,int chain)
+        {
+            for (int i = 0; i < ChainFanCount[old]; i++)
+            {
+                int a = chainFanList[chainFanStart[old] + i];
+                int b = next.chainFanList[next.chainFanStart[chain] + i];
+                if (!Fans[a].Equals(next.Fans[b]) || FanSign[a] != next.FanSign[b]) return false;
+            }
+            return true;
         }
 
         private void ValidateBoundedMigrationState()
@@ -606,7 +743,7 @@ namespace AtmosphereOverhaul.Simulation
             RequireBoundedMigration(GrilleQ.All(double.IsFinite) && grilleQPrev.All(double.IsFinite)
                 && ChainQ.All(double.IsFinite) && chainQPrev.All(double.IsFinite)
                 && grilleThrottle.All(v => v > 0 && v <= 1) && chainThrottle.All(v => v > 0 && v <= 1)
-                && fanSigma[0] >= 0 && fanSigma[0] <= 1, "invalid device history");
+                && fanSigma.All(v => v >= 0 && v <= 1), "invalid device history");
         }
 
         private Dictionary<string, double[]> CopyBoundedCarries(Dictionary<string, double[]> source, double limit)

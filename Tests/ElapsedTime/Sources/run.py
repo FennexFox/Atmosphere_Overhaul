@@ -46,7 +46,8 @@ def main():
     o2 = drain[drain.index("float[] oxygen = incomingOxygenDeltas;"):
                drain.index("DrainIntoPending(incomingExplosionVelocityX,")]
     parts = ["using System; using System.IO; using System.Collections.Generic;",
-             block(api, "public struct AtmosphereSourceRates"), "partial class Cases {", fields,
+             block(api, "public struct AtmosphereSourceRates"), block(api, "public struct AtmosphereDeltas"),
+             "partial class Cases {", fields,
              "void DrainExternalIncomingDeltasUnsafe() { lock (incomingDeltasLock) {" + moist + wind + o2 + "} }"]
     for sig in ("internal int RegisterContinuousSource(", "internal bool UpdateContinuousSource(", "internal bool UnregisterContinuousSource(",
                 "private void ApplyContinuousSourcesUnsafe(", "private void FlushContinuousIntervalToQueues(",
@@ -56,7 +57,8 @@ def main():
                 "private static bool AreSourceRatesFinite(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
                 "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget(",
                 "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
-                "internal void EnqueueVelocityExternalDelta("):
+                "internal void EnqueueVelocityExternalDelta(", "internal void EnqueueOxygenExternalDelta(",
+                "internal void EnqueueExternalDeltas("):
         parts.append(block(component, sig))
     plants = (AO / "Plants/SoilWaterMapComponent.cs").read_text(encoding="utf-8-sig")
     inputs = (AO / "RimWorld/AtmosphereMapComponent.Plants.cs").read_text(encoding="utf-8-sig")
@@ -72,7 +74,9 @@ def main():
     parts.append(projection[projection.index("{")+1:-1])
     partial = (AO / "RimWorld/AtmosphereMapComponent.PartialCheckpoint.cs").read_text(encoding="utf-8-sig")
     parts.append(partial[partial.index("        internal float PausedOxygenResidual"):partial.index("\n    }\n}", partial.index("internal float PausedOxygenResidual"))])
-    for signature in ("public void AddOxygenPercent(", "private static byte QuantizeOxygen(", "private static byte ClampOxygenPercent("):
+    for signature in ("public void AddOxygenPercent(", "internal void MixOxygenPercent(",
+                      "internal void EnsureOxygenResiduals(", "private void StoreOxygenPercent(",
+                      "private static byte QuantizeOxygen(", "private static byte ClampOxygenPercent("):
         parts.append(block(engine, signature))
     for field in ("Temperature", "Moisture", "Divergence"):
         parts.append(block(engine, f"public void Apply{field}Deltas(float[] deltas, float scale)"))
@@ -99,7 +103,6 @@ def main():
   </PropertyGroup>
   {reference}
 </Project>""")
-        (folder / "Legacy.cs").write_text("\n".join(parts), encoding="utf-8")
         # Reuse the same detached gas receipt as the transfer suite.
         transfer = HERE.parent / "Transfer"
         queue = (transfer / "QueueCases.cs").read_text(encoding="utf-8")
@@ -125,6 +128,22 @@ def main():
             (folder / name).write_text("#define AO_B10_BOUNDED\n" + source, encoding="utf-8")
         codec = (AO / "RimWorld/AtmosphereMapComponent.IntervalInputs.cs").read_text(encoding="utf-8-sig")
         offers = (AO / "RimWorld/AtmosphereMapComponent.IntervalOffers.cs").read_text(encoding="utf-8-sig")
+        oxygen_ops = (AO / "RimWorld/AtmosphereMapComponent.OxygenOperations.cs").read_text(encoding="utf-8-sig")
+        parts.append(block(oxygen_ops, "public sealed partial class AtmosphereMapComponent")
+                     .replace("public sealed partial class AtmosphereMapComponent", "partial class Cases"))
+        (folder / "Legacy.cs").write_text("#define AO_B10_RECOVERY\n#define AO_B10_INTERVAL\n" +
+                                         "\n".join(parts), encoding="utf-8")
+        amounts = (AO / "RimWorld/AtmosphereMapComponent.RecoveryAmounts.cs").read_text(encoding="utf-8-sig")
+        vent = (AO / "RimWorld/AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
+        (folder / "Receipts.cs").write_text(
+            "using System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
+            "using System.Text; using System.Threading; partial class Cases {\n" +
+            block(vent, "private bool ReceivesOffer(") +
+            amounts[amounts.index("        private struct RecoveryAmountCell"):
+                    amounts.index("        private StringBuilder recoveryNotifications")] +
+            "bool CollectAmountEvidence => true; StringBuilder recoveryAmountRows = new StringBuilder();\n" +
+            amounts[amounts.index("        private void PreviewRecoveryAmounts("):amounts.rindex("\n    }")] +
+            "\n}", encoding="utf-8")
         pending = (AO / "RimWorld/AtmosphereMapComponent.PendingOffers.cs").read_text(encoding="utf-8-sig")
         (folder / "Pending.cs").write_text(
             pending[pending.index("using System;"):pending.index("namespace AtmosphereOverhaul")] +
@@ -136,6 +155,8 @@ def main():
         (folder / "Offers.cs").write_text(
             "#define AO_B10_RECOVERY\nusing System; using System.Linq; using System.Collections.Generic; partial class Cases {\n" +
             offers[offers.index("        private sealed class IntervalOffers"):offers.rindex("\n    }")] +
+            movers[movers.index("        private int[] mixQueue"):movers.index("        internal void SubmitVolumeAtTemperature")] +
+            block(movers, "private void MixReleasedGasCore(") + block(movers, "private void MixVisit(") +
             block(movers, "private void PreparePointVolumes()") +
             block(movers, "internal void SubmitVolumeAtTemperature(") + "\n}", encoding="utf-8")
         (folder / "Codec.cs").write_text(
@@ -143,7 +164,7 @@ def main():
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",
             encoding="utf-8")
         for name in ("Cases.cs", "SealedCut.cs", "PartialWindow.cs", "IncomingTargets.cs", "BoundedWind.cs", "OrderedInputs.cs",
-                     "Recovery.cs", "OfferCases.cs", "PendingSave.cs", "PlantClock.cs"):
+                     "Recovery.cs", "OfferCases.cs", "PendingSave.cs", "OxygenSave.cs", "PlantClock.cs"):
             (folder / name).write_bytes((HERE / name).read_bytes())
         clock = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
         section = (AO / "RimWorld/AtmosphereMapComponent.PendingEnvironment.cs").read_text(encoding="utf-8-sig")

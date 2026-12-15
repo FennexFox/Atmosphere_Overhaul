@@ -195,12 +195,9 @@ namespace AtmosphereOverhaul.Simulation
         // response. It does not grant an external-flow F0 balance exemption.
         private void RequirePreparedCandidateFan(DuctNetwork net,bool allowFan)
         {
-            PreparationNeed(net!=null && net.Prepared && (allowFan?net.Fans.Length==1 && net.Skies.Length==0:net.Fans.Length==0),
-                "unexpected prepared fan configuration");
-            if(!allowFan)return;
-            int chain=net.FanChain[0]; float speed=net.FanSpeed[0];
-            PreparationNeed(chain>=0 && chain<net.ChainCount && (net.FanSign[0]==1 || net.FanSign[0]==-1)
-                && speed>=0f && speed<=1f,"invalid prepared fan ownership or command");
+            PreparationNeed(net!=null && net.PreparedFanCommandsValid(allowFan,
+                RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct),
+                "invalid prepared fan ownership or command");
         }
 
         // This is a numerical candidate adapter, NOT an execution authority.
@@ -295,7 +292,8 @@ namespace AtmosphereOverhaul.Simulation
             var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
                 initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediateTrace!=null && !interiorMic,
                     poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:packed?null:evaluatePortUnits,scopedUpdate:scoped,
-                    packedScratch:packed,packedTiming:packed?interiorTicks:null);
+                    packedScratch:packed,packedTiming:packed?interiorTicks:null,
+                    allowDisconnected:RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct);
             current(); support(); DynamicCheckChoke(beta);
             return result;
         }
@@ -348,9 +346,11 @@ namespace AtmosphereOverhaul.Simulation
                     && ReferenceEquals(Ducts,net) && ProductionAffineScheduleEligible(settings),
                     "independent affine authority changed");
                 authority();
+                bool general = dispatch.MapOwner == AffineCycleAdmission.MapKind.GeneralDuct;
                 PreparationNeed(iterations==24 && dispatch.Mode==(int)ExperimentalDuctSolverMode.RhsOnly
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
-                    && (dispatch.FanCandidate?net.Fans.Length==1:net.Fans.Length==0) && (dispatch.SkyCandidate==(net.Skies.Length>0))
+                    && (dispatch.FanCandidate ? (general ? net.Fans.Length>0 : net.Fans.Length==1) : net.Fans.Length==0)
+                    && (dispatch.SkyCandidate==(net.Skies.Length>0))
                     && (dispatch.JetCandidate ? !dispatch.ObserveRegression && nozzlePumps.Count>1 : nozzlePumps.Count==0)
                     && physicalX!=null && physicalZ!=null && net.RegressionImpedanceDivisor==1,
                     "independent passive prepared domain");
@@ -374,7 +374,7 @@ namespace AtmosphereOverhaul.Simulation
                 bool openBoundary=basis==null && dispatch.SkyCandidate && skip=="no_eligible_closed_duct_component";
                 bool jetBlock=jets!=null && basis==null && skip=="no_eligible_closed_duct_component";
                 bool passiveNoDuctBasis=basis==null && skip=="no_eligible_closed_duct_component"
-                    && !dispatch.SkyCandidate && !dispatch.FanCandidate && jets==null
+                    && !dispatch.SkyCandidate && (!dispatch.FanCandidate || general) && jets==null
                     && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly;
                 PreparationNeed(jets!=null ? jetBlock : (basis!=null && skip==null) || openBoundary || passiveNoDuctBasis,"independent candidate duct support unavailable: "+skip);
                 var supportScratch=dispatch.Backend==AffineBackend.BoundedInterior && Size<=GuardedPortBlock.MaxCells
@@ -388,9 +388,13 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     bool stopped = dispatch.MapOwner == AffineCycleAdmission.MapKind.StoppedFan;
                     int components = stopped ? net.StoppedComponentCount : net.ComponentCount;
-                    PreparationNeed(bounded && AffineCycleAdmission.MapSupports(dispatch.MapOwner,components,
-                        net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered,stopped && components==2) &&
-                        (immediateTrace==null || immediateTrace.R02Rooms==0), "prepared map domain mismatch");
+                    PreparationNeed(bounded && (general
+                        ? immediateTrace==null && dispatch.GeneralCommands!=null &&
+                          AffineCycleAdmission.GeneralSupportShape(net.Grilles.Length,basis?.Groups.Length??0) &&
+                          (groups!=null || passiveNoDuctBasis)
+                        : AffineCycleAdmission.MapSupports(dispatch.MapOwner,components,
+                            net.Grilles.Length,basis?.Groups.Length??0,groups!=null,powered,stopped && components==2) &&
+                          (immediateTrace==null || immediateTrace.R02Rooms==0)), "prepared map domain mismatch");
                 }
                 bool boundedSeed=dispatch.IsolatedSeedPa!=0;
                 PreparationNeed(!boundedSeed || (bounded && immediateTrace!=null && immediateTrace.InteriorMic &&
@@ -399,7 +403,7 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.MapOwner==AffineCycleAdmission.MapKind.Off), "isolated R01 observer or support");
                 PreparationNeed(!bounded || (!dispatch.ObserveRegression && !stagedNoCoarse && !captureWindows &&
                     !dispatch.SkyCandidate && jets==null && (boundedSeed || dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly) &&
-                    (!dispatch.FanCandidate || net.FanSpeed[0]==powered.Target) &&
+                    (general || !dispatch.FanCandidate || net.FanSpeed[0]==powered.Target) &&
                     (immediateTrace==null || immediateTrace.InteriorMic)), "bounded dispatch mismatch");
                 PreparationNeed((bounded && immediateTrace==null) || (powered.Active==(immediateTrace?.ImmediatePoweredFan==true) &&
                     powered.RampCycle.HasValue==(immediateTrace?.ImmediateFanRamp==true) &&

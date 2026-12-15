@@ -332,8 +332,387 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS stopped branch checkpoint and next flow, nodes=" + source.NodeCount);
     }
 
+    // Use the same history rows, Scribe path and ledger as the old control.
+    // General history is explicit; no historical map can silently opt in.
+    void CheckGeneralHistoryAndPipeEdits()
+    {
+        const int w=20,h=10;
+        var ports=new[]{43,46,49,83,86,89};
+        var cells=Enumerable.Range(43,7).Concat(Enumerable.Range(83,7)).Concat(new[]{63,150,151}).ToArray();
+        foreach(bool powered in new[]{false,true})
+        {
+            var fans=powered?new[]{new DuctNetwork.FanSpec{Id=101,Cell=44,DirX=1},
+                new DuctNetwork.FanSpec{Id=102,Cell=88,DirX=1}}:new DuctNetwork.FanSpec[0];
+            var devices=new HashSet<int>(ports.Concat(fans.Select(f=>f.Cell)));
+            byte Layer(int cell) => devices.Contains(cell)?DuctNetwork.LayerDevice:DuctNetwork.LayerCommon;
+            DuctNetwork Graph(bool reverse=false)
+            {
+                var order=reverse?cells.Reverse().ToArray():cells;
+                return new DuctNetwork(w,h,order,(reverse?ports.Reverse():ports).Select(p=>
+                    new DuctNetwork.GrilleSpec{Id=p,Port=p,Duct=p,Floor=true}).ToArray(),
+                    reverse?fans.Reverse().ToArray():fans,order.Select(Layer).ToArray());
+            }
+            var source=Graph();
+            Need(source.GeneralBoundedHardware() && source.ComponentCount==2,"general graph and plain island");
+            Need(source.GeneralActiveHardware(16) && !source.GeneralActiveHardware(5),
+                "active general hardware and port budget");
+            source.RetainDetachedPipes(true);
+            if(powered) { source.FanSpeed[0]=.25f; source.FanSpeed[1]=.75f; }
+            source.GrilleOpening[1]=.35f; source.GrilleOpening[4]=0f;
+            var stored=new float[w*h]; stored[43]=2;
+            var zero=new float[w*h]; var temp=Enumerable.Repeat(21f,w*h).ToArray();
+            var mask=Enumerable.Repeat(1f,w*h).ToArray();
+            double[] Prepare(DuctNetwork graph)
+            {
+                graph.PrepareStep(stored,101325,temp,zero,zero,mask,.2,8,.2);
+                Need(graph.Prepared,"general checkpoint response prepared");
+                var flow=new double[graph.Grilles.Length];
+                graph.EvaluateFlows(stored.Select(p=>p/8).ToArray(),flow,null);
+                return flow;
+            }
+            void Finish(DuctNetwork graph,double[] flow)
+            {
+                graph.Record(flow,new double[graph.Grilles.Length]); graph.FinishStep(101325);
+            }
+            Finish(source,Prepare(source));
+            if(powered) Need(source.RegressionFanSpin(1)>source.RegressionFanSpin(0) &&
+                source.RegressionFanSpin(0)>0,"distinct real fan history");
+            for(int i=0;i<source.NodeCount;i++)
+            {
+                source.NodeT[i]=19+.125*i; source.NodeVapor[i]=.001+.0001*i;
+                source.NodeMist[i]=.00001*i; source.NodeOxygen[i]=20+.01*i;
+                source.NodePressureAbs[i]=101100+.25*i; source.NodeAmount[i]=.4+.01*i;
+            }
+            source.GasAmountRef=source.NodeAmount.Select(v=>v+1e-10).ToArray();
+            source.GasConc.Add("tracer",source.NodeAmount.Select(v=>v*.75).ToArray());
+            source.GasTakeCarry.Add("tracer",new[]{.125,.25,.375,.5,.625,.75});
+            source.GasGiveCarry.Add("tracer",new[]{0d,.25,0,0,.5,0});
+            var ledger=new DuctDeliveries(CheckpointMap,w,h);
+            var before=UnchangedCheckpointReceiver(source,"general preview");
+            var saved=source.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,ledger,true);
+            before(); Need(ledger.Due(46,"tracer")==0 && BitConverter.ToInt32(Convert.FromBase64String(saved.History),0)==2,
+                "counted history and detached give preview");
+            Need(DuctNetwork.IsGeneralHistory(saved.History) && !DuctNetwork.IsGeneralHistory("garbage") &&
+                !DuctNetwork.IsGeneralHistory(""), "general history version selection");
+            var cold=Graph(true);
+            RejectCheckpoint(cold,()=>cold.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,saved.History),
+                "general history without explicit owner");
+            var wrong=Graph(true); wrong.Grilles[0].Id+=1000;
+            RejectCheckpoint(wrong,()=>wrong.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,saved.History,true),
+                "changed general grille");
+            if(powered)
+            {
+                wrong=Graph(true); wrong.Fans[0].Id+=1000;
+                RejectCheckpoint(wrong,()=>wrong.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,saved.History,true),
+                    "changed second fan");
+            }
+            var corrupt=Convert.FromBase64String(saved.History);
+            BitConverter.GetBytes(int.MaxValue).CopyTo(corrupt,24+5*source.NodeCount);
+            SHA256.HashData(corrupt.AsSpan(0,corrupt.Length-32)).CopyTo(corrupt,corrupt.Length-32);
+            RejectCheckpoint(cold,()=>cold.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,
+                Convert.ToBase64String(corrupt),true),"resealed invalid general count");
+            var restored=cold.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(saved.History),true);
+            var debt=DuctDeliveries.Restore(CheckpointMap,w,h,Persist(saved.Delivery));
+            Need(restored.NodeCell.SequenceEqual(source.NodeCell) && restored.Grilles.SequenceEqual(source.Grilles) &&
+                restored.Fans.SequenceEqual(source.Fans) && restored.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true)==saved.History &&
+                !debt.ReturnToSurvivors(CheckpointMap,restored,true,saved.History,CheckpointTick) &&
+                debt.ReturnToSurvivors(CheckpointMap,restored,true,saved.History,CheckpointTick,true) &&
+                debt.Due(46,"tracer")==0 &&
+                CheckpointHistoryRows(source).Zip(CheckpointHistoryRows(restored),SameCheckpointBits).All(v=>v) &&
+                restored.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,debt,true)==saved,
+                "general cold reload restores all history and original-cell give debt");
+            // Commands belong to the map cut, not the physical history.
+            Array.Copy(source.FanSpeed,restored.FanSpeed,source.Fans.Length);
+            Array.Copy(source.GrilleOpening,restored.GrilleOpening,source.Grilles.Length);
+            double oldIsland=source.NodePressureAbs[source.NodeOf(150)];
+            var a=Prepare(source); var b=Prepare(restored);
+            Need(SameCheckpointBits(a,b) && SameCheckpointBits(source.Ys,restored.Ys) &&
+                SameCheckpointBits(source.F0s,restored.F0s),"general next prepared response exact");
+            Finish(source,a); Finish(restored,b);
+            Need(restored.NodePressureAbs[restored.NodeOf(150)]==oldIsland,"general detached pipe pressure retained");
+            // Remove bridge 63 while fans may still spin; stable device IDs and
+            // carries survive, with a single exclusive publication.
+            var splitCells=restored.NodeCell.Where(cell=>cell!=63).ToArray();
+            var split=restored.StageBoundedPipeConnection(splitCells,splitCells.Select(Layer).ToArray(),null,
+                new HashSet<int>{63},true);
+            Need(split.ComponentCount==3 && !split.BoundedOwnsTransport && restored.BoundedOwnsTransport &&
+                SameCheckpointBits(CheckpointPrivateHistory(restored,"fanSigma"),CheckpointPrivateHistory(split,"fanSigma")) &&
+                SameCheckpointBits(restored.ChainQ,split.ChainQ) && split.FanSpeed.SequenceEqual(restored.FanSpeed) &&
+                split.GrilleOpening.SequenceEqual(restored.GrilleOpening),"general active split retains devices and chain history");
+            foreach(int cell in split.NodeCell)
+            {
+                int i=restored.NodeOf(cell),j=split.NodeOf(cell);
+                Need(Fields(restored).Zip(Fields(split),(old,next)=>old[i]==next[j]).All(v=>v) &&
+                    restored.GasAmountRef[i]==split.GasAmountRef[j] &&
+                    restored.GasConc["tracer"][i]==split.GasConc["tracer"][j],"split surviving cell and species history");
+            }
+            Need(!split.GeneralActiveHardware(16) && split.GeneralActiveHardware(16, requireTransportOwner: false),
+                "staged general geometry is valid without granting transport authority");
+            split.AcceptBoundedMigrationFrom(restored,true);
+            Need(split.GeneralActiveHardware(16), "published general pipe graph is eligible");
+            Need(split.BoundedOwnsTransport && restored.BoundedTransportRetired && restored.GasGiveCarry.Count==0 &&
+                restored.GasTakeCarry.Count==0 && split.GasGiveCarry["tracer"][1]==.25 && split.GasGiveCarry["tracer"][4]==.5,
+                "general split moves debt exactly once");
+            var added=split.NodeCell.Concat(new[]{63,110}).ToArray();
+            int seeded=0;
+            var joined=split.StageBoundedPipeConnection(added,added.Select(Layer).ToArray(),cell=>
+                { Need(cell==63 || cell==110,"unexpected reseed"); seeded++; return (30,.002,18); },
+                new HashSet<int>{63,110},true);
+            joined.AcceptBoundedMigrationFrom(split,true);
+            Need(seeded==2 && joined.ComponentCount==3 && joined.NodeT[joined.NodeOf(110)]==30 &&
+                joined.GasConc["tracer"][joined.NodeOf(63)]==0 && joined.GasTakeCarry["tracer"][5]==.75,
+                "general reconnect and new plain pipe");
+            RejectCheckpoint(joined,()=>joined.StageBoundedPipeConnection(joined.NodeCell,joined.NodeLayer,null,
+                new HashSet<int>{43},true),"device change through plain pipe path");
+            Console.WriteLine("PASS general counted checkpoint, cold next response and pipe edits, fans="+fans.Length);
+        }
+        // No port or fan is also a valid physical history, not a solve grant.
+        var plain=new DuctNetwork(w,h,new[]{150,151},new DuctNetwork.GrilleSpec[0],new DuctNetwork.FanSpec[0]);
+        plain.NodeT[0]=17; plain.NodeT[1]=23;
+        var payload=plain.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        var only=plain.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(payload),true);
+        Need(only.NodeT.SequenceEqual(plain.NodeT) && only.Fans.Length==0 && only.Grilles.Length==0,
+            "plain-only counted history");
+        Need(only.GeneralActiveHardware(16),"plain-only history admits a zero-coupling graph");
+        var emptyPorts=new double[0]; var zeroGrid=new float[w*h];
+        var warm=Enumerable.Repeat(21f,w*h).ToArray(); var openGrid=Enumerable.Repeat(1f,w*h).ToArray();
+        only.RetainDetachedPipes(true);
+        only.PrepareStep(zeroGrid,101325,warm,zeroGrid,zeroGrid,openGrid,.2,8,.2);
+        Need(only.Prepared && only.Ys.Length==1 && only.Ys[0]==0,"portless plain preparation");
+        only.Record(emptyPorts,emptyPorts); only.FinishStep(101325);
+        Need(!only.Prepared && only.Recorded && only.NodeT.SequenceEqual(plain.NodeT),"portless plain Finish");
+        double[] scratch=null;
+        var thermal=new[]{(double[])only.NodeT.Clone()};
+        var amount=only.NodeAmount;
+        only.AdvectWithScratch(thermal,1,new[]{emptyPorts},new[]{emptyPorts},only.ChainQ,
+            only.GrilleQ,amount,.2,1,ref scratch);
+        Need(scratch==null && thermal[0].SequenceEqual(only.NodeT),"retained-only advection does not allocate or alter fields");
+        var portlessFan=new DuctNetwork(w,h,new[]{150,151,152,175},new DuctNetwork.GrilleSpec[0],
+            new[]{new DuctNetwork.FanSpec{Id=801,Cell=151,DirX=1},new DuctNetwork.FanSpec{Id=802,Cell=175,DirX=1}});
+        portlessFan.RetainDetachedPipes(true);
+        Need(portlessFan.GeneralActiveHardware(16) && portlessFan.FanChain[0]>=0 && portlessFan.FanChain[1]==-1,
+            "portless attached and unattached fans");
+        portlessFan.FanSpeed[0]=.75f; portlessFan.FanSpeed[1]=.25f;
+        portlessFan.PrepareStep(zeroGrid,101325,warm,zeroGrid,zeroGrid,openGrid,.2,8,.2);
+        Need(portlessFan.PreparedFanCommandsValid(true,true) && !portlessFan.PreparedFanCommandsValid(true),
+            "only general prepared commands permit unattached fan");
+        portlessFan.Record(emptyPorts,emptyPorts); portlessFan.FinishStep(101325);
+        Need(portlessFan.RegressionFanSpin(0)>portlessFan.RegressionFanSpin(1) && portlessFan.RegressionFanSpin(1)>0,
+            "portless fan targets advance while unattached fan has no chain");
+        portlessFan.AdvectWithScratch(new[]{(double[])portlessFan.NodeT.Clone()},1,new[]{emptyPorts},new[]{emptyPorts},
+            portlessFan.ChainQ,portlessFan.GrilleQ,portlessFan.NodeAmount,.2,1,ref scratch);
+        Need(scratch!=null,"portless powered graph still executes advection");
+        var portlessHistory=portlessFan.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        var portlessCold=new DuctNetwork(w,h,portlessFan.NodeCell,portlessFan.Grilles,portlessFan.Fans)
+            .RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(portlessHistory),true);
+        Need(portlessCold.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true)==portlessHistory,
+            "portless powered graph cold history");
+        Console.WriteLine("PASS general plain-only and portless powered history and Finish");
+    }
+
+    void CheckGeneralDeviceMigration()
+    {
+        const int w=20,h=10;
+        var old = new DuctNetwork(w,h,new[]{43,44,45,46,47,48,49},
+            new[]{new DuctNetwork.GrilleSpec{Id=1,Port=43,Duct=43,Floor=true},
+                  new DuctNetwork.GrilleSpec{Id=2,Port=49,Duct=49,Floor=true}},
+            new[]{new DuctNetwork.FanSpec{Id=11,Cell=44,DirX=1}});
+        old.RetainDetachedPipes(true);
+        old.FanSpeed[0]=.75f; old.GrilleOpening[1]=.35f;
+        var zero=new float[w*h]; var warm=Enumerable.Repeat(21f,w*h).ToArray();
+        var mask=Enumerable.Repeat(1f,w*h).ToArray();
+        old.PrepareStep(zero,101325,warm,zero,zero,mask,.2,8,.2);
+        old.EvaluateFlows(zero,old.Fs,null); old.Record(old.Fs,new double[2]); old.FinishStep(101325);
+        double spin=old.RegressionFanSpin(0);
+        Need(spin>0,"device edit has live fan history");
+        old.NodeT[old.NodeOf(45,false)]=32;
+        old.GasConc.Add("tracer",Enumerable.Repeat(.125,old.NodeCount).ToArray());
+        old.GasTakeCarry.Add("tracer",new[]{.25,.5});
+        old.GasGiveCarry.Add("tracer",new[]{1.25,2.5});
+        DuctNetwork Next() => new DuctNetwork(w,h,new[]{49,48,47,46,45,44,43,63},
+            new[]{old.Grilles[1],new DuctNetwork.GrilleSpec{Id=3,Port=46,Duct=46,Floor=true}},
+            new[]{new DuctNetwork.FanSpec{Id=12,Cell=63,DirX=1},old.Fans[0]});
+        var next=Next(); var touched=new HashSet<int>{43,46,63};
+        var ledger=new DuctDeliveries(CheckpointMap,w,h);
+        var empty=ledger.Capture();
+        old.StageGeneralDeviceMigration(next,touched,_=>(18d,.001d,21d),true,16);
+        Need(old.BoundedOwnsTransport && !next.BoundedOwnsTransport && ledger.Capture()==empty &&
+            old.GasGiveCarry["tracer"][0]==1.25 && next.GasGiveCarry.Count==0,
+            "staging must not move accepted deliveries");
+        Need(next.NodeT[next.NodeOf(45,false)]==32 && next.NodeT[next.NodeOf(46,false)]==18 &&
+            next.GasConc["tracer"][next.NodeOf(45,false)]==.125 &&
+            next.GasConc["tracer"][next.NodeOf(46,false)]==0 &&
+            next.RegressionFanSpin(1)==spin && next.FanSpeed[1]==.75f && next.RegressionFanSpin(0)==0 &&
+            next.GrilleOpening[0]==.35f && next.GrilleQ[1]==0 &&
+            next.GasTakeCarry["tracer"].SequenceEqual(new[]{.5,0d}), "device survivor and new identity history");
+        void RejectEdit(Action action)
+        {
+            bool rejected=false;
+            try { action(); } catch(InvalidOperationException) { rejected=true; }
+            Need(rejected && old.BoundedOwnsTransport && !next.BoundedOwnsTransport &&
+                ledger.Capture()==empty && old.GasGiveCarry["tracer"][0]==1.25,"device edit refusal changed ownership");
+        }
+        RejectEdit(()=>next.AcceptBoundedMigrationFrom(old,true));
+        RejectEdit(()=>ledger.AcceptGeneralDeviceEdit(CheckpointMap+1,old,next,true));
+        RejectEdit(()=>ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,next,false));
+        old.GasTakeCarry["tracer"][1]=.75;
+        RejectEdit(()=>ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,next,true));
+        old.GasTakeCarry["tracer"][1]=.5;
+        ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,next,true);
+        Need(old.BoundedTransportRetired && next.BoundedOwnsTransport && old.GasGiveCarry.Count==0 &&
+            old.GasTakeCarry.Count==0 && ledger.Due(43,"tracer")==1.25 && ledger.Due(49,"tracer")==2.5 && ledger.Due(46,"tracer")==0,
+            "accepted gives belong to original cells, not new device IDs");
+        Need(ledger.CanServiceGeneral(CheckpointMap,next) && !ledger.CanServiceGeneral(CheckpointMap,old) &&
+            !ledger.CanServiceGeneral(CheckpointMap+1,next),"general debt and live owner authority");
+        var saved=ledger.Capture(); bool duplicate=false;
+        try { ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,next,true); }
+        catch(InvalidOperationException) { duplicate=true; }
+        Need(duplicate && ledger.Capture()==saved,"duplicate general edit");
+        var restored=DuctDeliveries.Restore(CheckpointMap,w,h,Persist(saved));
+        Need(restored.Due(43,"tracer")==1.25 && restored.Due(49,"tracer")==2.5,"original-cell debt survives ledger serialization");
+        // New graph gives and retired-cell debt coexist and reserialize as
+        // one canonical original-cell ledger without changing either live store.
+        next.GasGiveCarry["tracer"]=new[]{.125d,.25d};
+        var checkpoint=next.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,ledger,true);
+        Need(ledger.Capture()==saved && next.GasGiveCarry["tracer"][0]==.125d,"checkpoint is a preview");
+        var cold=Next().RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(checkpoint.History),true);
+        var coldDebt=DuctDeliveries.Restore(CheckpointMap,w,h,Persist(checkpoint.Delivery));
+        Need(!coldDebt.KeepGeneralDebt(CheckpointMap,cold,true,checkpoint.History,CheckpointTick+1) &&
+            coldDebt.KeepGeneralDebt(CheckpointMap,cold,true,checkpoint.History,CheckpointTick) &&
+            coldDebt.CanServiceGeneral(CheckpointMap,cold) && cold.GasGiveCarry.Count==0 &&
+            coldDebt.Due(43,"tracer")==1.25 && coldDebt.Due(49,"tracer")==2.625 && coldDebt.Due(46,"tracer")==.25 &&
+            cold.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,coldDebt,true)==checkpoint,
+            "general cold restore retains retired and surviving original cells");
+        float density=0;
+        Need(coldDebt.Pay(CheckpointMap,43,"tracer",true,false,255,()=>density,v=>density=v)==1.25 &&
+            coldDebt.Pay(CheckpointMap,43,"tracer",true,false,255,()=>density,v=>density=v)==0 && density==1.25f,
+            "retired cell paid exactly once after restore");
+        Console.WriteLine("PASS general device migration, new identity reset and original-cell delivery handoff");
+    }
+
+    void CheckGeneralFanRotation()
+    {
+        const int w=20,h=10;
+        foreach (var direction in new[]{(-1,0),(0,1)})
+        {
+            var nodes=new[]{43,44,45,46,47,48,49,83,84,85,86,87,88,89};
+            var grilles=new[]{new DuctNetwork.GrilleSpec{Id=1,Port=43,Duct=43,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=2,Port=49,Duct=49,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=3,Port=83,Duct=83,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=4,Port=89,Duct=89,Floor=true}};
+            var fans=new[]{new DuctNetwork.FanSpec{Id=11,Cell=44,DirX=1},
+                new DuctNetwork.FanSpec{Id=12,Cell=84,DirX=1}};
+            var old=new DuctNetwork(w,h,nodes,grilles,fans);
+            old.RetainDetachedPipes(true);
+            old.FanSpeed[0]=.75f; old.FanSpeed[1]=.25f;
+            var zero=new float[w*h]; var warm=Enumerable.Repeat(21f,w*h).ToArray();
+            var mask=Enumerable.Repeat(1f,w*h).ToArray();
+            old.PrepareStep(zero,101325,warm,zero,zero,mask,.2,8,.2);
+            old.EvaluateFlows(zero,old.Fs,null); old.Record(old.Fs,new double[4]); old.FinishStep(101325);
+            int changed=old.FanChain[0], unchanged=old.FanChain[1];
+            Need(changed>=0 && unchanged>=0 && changed!=unchanged && old.RegressionFanSpin(0)>0,
+                "rotation control has two real powered chains");
+            old.ChainQ[changed]=.125; old.ChainQ[unchanged]=-.25;
+            CheckpointPrivateHistory(old,"chainQPrev")[changed]=.0625;
+            CheckpointPrivateHistory(old,"chainQPrev")[unchanged]=-.125;
+            CheckpointPrivateHistory(old,"chainThrottle")[changed]=.5;
+            CheckpointPrivateHistory(old,"chainThrottle")[unchanged]=.75;
+            old.NodeT[old.NodeOf(44,false)]=32;
+            old.GasConc["tracer"]=Enumerable.Repeat(.125,old.NodeCount).ToArray();
+            old.GasTakeCarry["tracer"]=new[]{.25,0d,.5,0d};
+            old.GasGiveCarry["tracer"]=new[]{0d,1.25,0d,2.5};
+            var before=UnchangedCheckpointReceiver(old,"rotation stage");
+            DuctNetwork Candidate(int cell,int dx,int dz) => new DuctNetwork(w,h,nodes,grilles,
+                new[]{new DuctNetwork.FanSpec{Id=11,Cell=cell,DirX=dx,DirZ=dz},fans[1]});
+            bool rejected=false;
+            try { old.StageGeneralDeviceMigration(Candidate(45,1,0),new HashSet<int>(),_=>null,true,16); }
+            catch(InvalidOperationException) { rejected=true; }
+            Need(rejected,"same ID moved fan must still refuse"); before();
+            var next=Candidate(44,direction.Item1,direction.Item2);
+            old.StageGeneralDeviceMigration(next,new HashSet<int>(),_=>throw new Exception("rotation must not reseed a node"),true,16);
+            before();
+            int rotated=next.FanChain[0], retained=next.FanChain[1];
+            Need((direction.Item1==-1 ? rotated>=0 : rotated==-1) && retained>=0 &&
+                next.RegressionFanSpin(0)==old.RegressionFanSpin(0) && next.RegressionFanSpin(1)==old.RegressionFanSpin(1) &&
+                next.FanSpeed.SequenceEqual(old.FanSpeed) && next.NodeT.SequenceEqual(old.NodeT) &&
+                next.GasConc["tracer"].SequenceEqual(old.GasConc["tracer"]) &&
+                next.GasTakeCarry["tracer"].SequenceEqual(old.GasTakeCarry["tracer"]),
+                "rotation preserves surviving rotor, node and request state");
+            if(rotated>=0) Need(next.ChainQ[rotated]==0 && CheckpointPrivateHistory(next,"chainQPrev")[rotated]==0 &&
+                CheckpointPrivateHistory(next,"chainThrottle")[rotated]==1,"changed directed chain must reset history");
+            Need(next.ChainQ[retained]==-.25 && CheckpointPrivateHistory(next,"chainQPrev")[retained]==-.125 &&
+                CheckpointPrivateHistory(next,"chainThrottle")[retained]==.75,"unrelated chain history preserved");
+            var ledger=new DuctDeliveries(CheckpointMap,w,h);
+            ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,next,true);
+            Need(old.BoundedTransportRetired && next.BoundedOwnsTransport && ledger.Due(49,"tracer")==1.25 &&
+                ledger.Due(89,"tracer")==2.5,"rotation preserves original-cell delivery");
+            string history=next.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,general:true);
+            var restored=Candidate(44,direction.Item1,direction.Item2).RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(history),true);
+            Need(restored.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,general:true)==history,
+                "rotated fan V2 cold graph round trip");
+            next.PrepareStep(zero,101325,warm,zero,zero,mask,.2,8,.2);
+            Need(next.Prepared,"rotated graph preparation");
+            next.EvaluateFlows(zero,next.Fs,null); next.Record(next.Fs,new double[4]); next.FinishStep(101325);
+            Need(next.Recorded && !next.Prepared && next.ChainQ.All(double.IsFinite) && next.GrilleQ.All(double.IsFinite),
+                "rotated graph terminal receipt");
+        }
+        Console.WriteLine("PASS general 180/90-degree fan rotation, directed chain reset, independent chain and V2 history");
+    }
+
+    void CheckGeneralEmptyHistory()
+    {
+        const int w=11,h=5;
+        var grille=new DuctNetwork.GrilleSpec { Id=10,Port=24,Duct=24,Floor=true };
+        var old=new DuctNetwork(w,h,new[]{24},new[]{grille},Array.Empty<DuctNetwork.FanSpec>());
+        var ledger=new DuctDeliveries(CheckpointMap,w,h);
+        old.GasConc["tracer"]=new[]{.125d};
+        old.GasGiveCarry["tracer"]=new[]{1.25d};
+        old.GrilleQ[0]=.25d;
+        old.GrilleOpening[0]=.35f;
+        var touched=new HashSet<int>{24};
+        var unbound=new DuctNetwork(w,h,Array.Empty<int>(),new[]{grille},Array.Empty<DuctNetwork.FanSpec>());
+        old.StageGeneralDeviceMigration(unbound,touched,_=>null,true,16);
+        ledger.AcceptGeneralDeviceEdit(CheckpointMap,old,unbound,true);
+        Need(old.BoundedTransportRetired && unbound.GeneralActiveHardware(16) && unbound.NodeCount==0 &&
+            unbound.GrilleKey[0]==-1 && unbound.GrilleQ[0]==0 && unbound.GrilleOpening[0]==.35f &&
+            ledger.Due(24,"tracer")==1.25,"last pipe preserves original-cell debt and unbound device");
+        var empty=new DuctNetwork(w,h,Array.Empty<int>(),Array.Empty<DuctNetwork.GrilleSpec>(),Array.Empty<DuctNetwork.FanSpec>());
+        unbound.StageGeneralDeviceMigration(empty,new HashSet<int>(),_=>null,true,16);
+        ledger.AcceptGeneralDeviceEdit(CheckpointMap,unbound,empty,true);
+        var zero=new float[w*h]; var temp=Enumerable.Repeat(20f,w*h).ToArray();
+        var mask=Enumerable.Repeat(1f,w*h).ToArray();
+        empty.PrepareStep(zero,101325,temp,zero,zero,mask,.2,8,.125);
+        Need(empty.Prepared && empty.KeyCount==0 && empty.ChainCount==0 && empty.Grilles.Length==0,
+            "zero-node real preparation");
+        empty.EvaluateFlows(zero,empty.Fs,null);
+        empty.Record(empty.Fs,Array.Empty<double>());
+        empty.FinishStep(101325);
+        empty.Advect(new[]{empty.NodeT},1,new[]{Array.Empty<double>()},new[]{Array.Empty<double>()},
+            empty.ChainQ,empty.GrilleQ,empty.NodeAmount,.2,1);
+        Need(empty.Recorded && !empty.Prepared && empty.NodeAmount.Length==0,"zero-node real finish");
+        var saved=empty.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,ledger,true);
+        var cold=new DuctNetwork(w,h,Array.Empty<int>(),Array.Empty<DuctNetwork.GrilleSpec>(),Array.Empty<DuctNetwork.FanSpec>())
+            .RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(saved.History),true);
+        var restored=DuctDeliveries.Restore(CheckpointMap,w,h,Persist(saved.Delivery));
+        Need(restored.KeepGeneralDebt(CheckpointMap,cold,true,saved.History,CheckpointTick) &&
+            restored.Due(24,"tracer")==1.25 && cold.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,restored,true)==saved,
+            "empty V2 and independent debt round trip");
+        RejectCheckpoint(cold,()=>cold.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true),"empty historical owner");
+        var rebuilt=new DuctNetwork(w,h,new[]{24},new[]{grille},Array.Empty<DuctNetwork.FanSpec>());
+        cold.StageGeneralDeviceMigration(rebuilt,touched,_=>(18d,.001d,21d),true,16);
+        restored.AcceptGeneralDeviceEdit(CheckpointMap,cold,rebuilt,true);
+        Need(cold.BoundedTransportRetired && rebuilt.NodeT[0]==18d && rebuilt.GrilleQ[0]==0 &&
+            rebuilt.GasConc["tracer"][0]==0 && restored.Due(24,"tracer")==1.25,
+            "new construction starts fresh without resurrecting retired stores");
+        Console.WriteLine("PASS zero-node graph Prepare/Record/Finish, empty V2 restore and first construction");
+    }
+
     void CheckBoundedHistory()
     {
+        CheckGeneralFanRotation();
+        CheckGeneralEmptyHistory();
+        CheckGeneralDeviceMigration();
+        CheckGeneralHistoryAndPipeEdits();
         CheckStoppedBranchHistory();
         CheckStoppedPlainIsland();
         CheckContinuingCheckpoint();

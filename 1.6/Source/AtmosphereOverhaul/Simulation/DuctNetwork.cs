@@ -83,6 +83,21 @@ namespace AtmosphereOverhaul.Simulation
         internal bool SkyActive(int k) { return skyOpenNow[k]; }
         internal bool GrilleIsOpen(int g) { return grilleOpen[g]; }
 
+        // Prepared command validation is independent of fan count. The map
+        // owner still decides which graph/domain may enter the solver.
+        internal bool PreparedFanCommandsValid(bool allowFan, bool allowDisconnected = false)
+        {
+            if (!Prepared || (allowFan ? Fans.Length == 0 || Skies.Length != 0 : Fans.Length != 0)) return false;
+            for (int f = 0; f < Fans.Length; f++)
+            {
+                int chain = FanChain[f];
+                float speed = FanSpeed[f];
+                if ((chain != -1 || !allowDisconnected) && (uint)chain >= (uint)ChainCount ||
+                    (FanSign[f] != 1 && FanSign[f] != -1) || !(speed >= 0f && speed <= 1f)) return false;
+            }
+            return true;
+        }
+
         internal readonly int ComponentCount;
         internal readonly int[] KeyComponent;
         internal readonly int[] ComponentGrilleStart, ComponentGrilleCount, ComponentGrilles;
@@ -861,16 +876,24 @@ namespace AtmosphereOverhaul.Simulation
         internal bool IsStoppedSplit => StoppedComponentCount == 2;
 
 #if AO_B10_BOUNDED
-        private bool retainDetachedPipes;
-        internal void RetainDetachedPipes()
+        private bool[] retainedPipeComponents;
+        internal void RetainDetachedPipes(bool general = false)
         {
-            int active = StoppedComponentCount;
-            if (active == 0) throw new InvalidOperationException("Unsupported stopped duct layout.");
-            retainDetachedPipes = active < ComponentCount;
+            if (!general && StoppedComponentCount == 0)
+                throw new InvalidOperationException("Unsupported stopped duct layout.");
+            var retained = new bool[ComponentCount];
+            for (int c = 0; c < ComponentCount; c++) retained[c] = ComponentGrilleCount[c] == 0;
+            // A portless powered loop is not a plain-pipe island. Preserve
+            // only components with no devices, including device-layer nodes.
+            for (int c = 0; c < ChainCount; c++) retained[KeyComponent[ChainStart[c]]] = false;
+            for (int n = 0; n < NodeCount; n++)
+                if (NodeKey[n] >= 0 && NodeLayer[n] != LayerCommon)
+                    retained[KeyComponent[NodeKey[n]]] = false;
+            retainedPipeComponents = retained;
         }
 
         private bool DetachedPipeKey(int key) =>
-            retainDetachedPipes && ComponentGrilleCount[KeyComponent[key]] == 0;
+            retainedPipeComponents != null && retainedPipeComponents[KeyComponent[key]];
 #endif
 
         internal bool HasFanMomentum
@@ -966,6 +989,13 @@ namespace AtmosphereOverhaul.Simulation
             {
             int S = KeyCount;
             if (S == 0) return;
+#if AO_B10_BOUNDED
+            // Every retained key is device-free and the existing writeback
+            // deliberately preserves it. Do not allocate or clear a dense
+            // matrix when there is no active component to advect.
+            if (retainedPipeComponents != null && Array.TrueForAll(retainedPipeComponents, retained => retained))
+                return;
+#endif
             int need = S * S + S * (fieldCount + 1);
             if (scratch == null || scratch.Length < need) scratch = new double[need];
             Array.Clear(scratch, 0, need);

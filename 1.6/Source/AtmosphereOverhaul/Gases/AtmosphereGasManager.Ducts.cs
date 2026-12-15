@@ -54,7 +54,7 @@ namespace AtmosphereOverhaul.Gases
             return true;
         }
 
-        private void ApplyPendingDuctGas(bool boundedRecovery = false)
+        private void ApplyPendingDuctGas(bool boundedRecovery = false,float[] generalMask = null)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DuctGasTransport))
             {
@@ -98,7 +98,7 @@ namespace AtmosphereOverhaul.Gases
                     foreach (double[] conc in net.GasConc.Values)
                         for (int n = 0; n < conc.Length; n++) conc[n] *= net.GasAmountRef[n] / step.Amount[n];
                 net.GasAmountRef = step.Amount;
-                for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step, boundedRecovery);
+                for (int i = 0; i < gases.Count; i++) MoveDuctGas(net, gases[i], step, boundedRecovery, generalMask);
 #if AO_B10_BOUNDED
                 delivery?.EndDrain(net, step);
 #endif
@@ -121,7 +121,7 @@ namespace AtmosphereOverhaul.Gases
         // The ordinary collector has already authenticated this one Finish
         // payload. Only the port densities and duct gas stores belong to
         // this transaction. Failure still quarantines the whole cycle.
-        internal void ApplyBoundedDuctGas(DuctNetwork net, float[] mask)
+        internal void ApplyBoundedDuctGas(DuctNetwork net, float[] mask,bool general=false)
         {
             if (net == null || net != Ducts || !net.BoundedOwnsTransport || net.Prepared ||
                 scheduledGasTask != null || map == null || map.gasGrid == null ||
@@ -145,7 +145,8 @@ namespace AtmosphereOverhaul.Gases
                 for (int i = 0; i < count; i++)
                 {
                     int cell = net.Grilles[i].Port;
-                    if ((uint)cell >= (uint)mask.Length || !(mask[cell] > 0) || !float.IsFinite(mask[cell]))
+                    if ((uint)cell >= (uint)mask.Length || !float.IsFinite(mask[cell]) || mask[cell]<0f ||
+                        (!general && !(mask[cell]>0f)))
                         throw new InvalidOperationException("Missing or blocked gas receiver cell.");
                     words[i] = grid.GetDirect(cell);
                     for (int k = 0; k < gases.Count; k++)
@@ -160,7 +161,7 @@ namespace AtmosphereOverhaul.Gases
                 }
                 try
                 {
-                    ApplyPendingDuctGas(boundedRecovery: true);
+                    ApplyPendingDuctGas(boundedRecovery: true,generalMask:general?mask:null);
                     if (Ducts != net || !ReferenceEquals(grid, map.gasGrid) ||
                         net.PendingGas.Count != 0 || net.GasAmountRef != step.Amount)
                         throw new InvalidOperationException("Lost bounded drain receipt.");
@@ -283,18 +284,23 @@ namespace AtmosphereOverhaul.Gases
 
         // The caller owns the settled map boundary after the old duct drain.
         // The ledger's original cell remains the receiver after hardware removal.
-        internal void RepayMapDeliveries(DuctDeliveries ledger,float[] mask)
+        internal void RepayMapDeliveries(DuctDeliveries ledger,float[] mask,bool general=false)
         {
             if(ledger==null || scheduledGasTask!=null || map==null || map.gasGrid==null ||
                 mask==null || mask.Length!=map.cellIndices.NumGridCells || mask.Length!=(long)map.Size.x*map.Size.z)
                 throw new InvalidOperationException("Unsettled map gas receiver.");
             var graph=Ducts;
+            if(general && graph==null) throw new InvalidOperationException("Missing general duct owner.");
             if(graph!=null)
                 lock(graph.GasLock)
-                    if((!graph.BoundedTransportRetired && !ledger.CanServiceAlongside(graph)) ||
-                        graph.Prepared || graph.PendingGas.Count!=0 || graph.GasGiveCarry.Count!=0 ||
+                {
+                    if((general ? !ledger.CanServiceGeneral(map.uniqueID,graph) :
+                            (!graph.BoundedTransportRetired && !ledger.CanServiceAlongside(graph)) || graph.GasGiveCarry.Count!=0) ||
+                        graph.Prepared || graph.PendingGas.Count!=0 ||
                         graph.Width!=map.Size.x || graph.Height!=map.Size.z)
                         throw new InvalidOperationException("Conflicting duct gas owner.");
+                    if(general) ledger.CoalesceGeneralGives(map.uniqueID,graph);
+                }
 
             int owner=map.uniqueID;
             foreach(var entry in ledger.PendingCells(owner,map.Size.x,map.Size.z))
@@ -327,7 +333,8 @@ namespace AtmosphereOverhaul.Gases
         }
 #endif
 
-        private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step, bool boundedRecovery = false)
+        private void MoveDuctGas(DuctNetwork net, AtmosphereGasState state, DuctGasStep step, bool boundedRecovery = false,
+            float[] generalMask = null)
         {
             using (LocalAtmosphereProfiler.Scope profile = LocalAtmosphereProfiler.Begin(LocalAtmosphereProfileEvent.DuctGasTransfer))
             {
@@ -388,6 +395,9 @@ namespace AtmosphereOverhaul.Gases
                 if (q <= 0 || net.GrilleKey[g] < 0) continue;
                 int c = net.Grilles[g].Port;
                 if ((uint)c >= (uint)size) continue;
+                // Collection may follow a world edit. Do not debit a donor
+                // that is now solid; no new withdrawal has been accepted.
+                if (generalMask!=null && generalMask[c]==0f) continue;
                 float density = ReadGasDensity(state, c);
                 if (density <= 0f) continue;
                 double volume = q * step.Dt;
@@ -444,6 +454,14 @@ namespace AtmosphereOverhaul.Gases
                 if (total <= 0) continue;
                 int c = net.Grilles[g].Port;
                 if ((uint)c >= (uint)size) continue;
+                // Already-advected output and previous credit belong to the
+                // original cell, even while it cannot receive a write.
+                if (generalMask!=null && generalMask[c]==0f)
+                {
+                    if (!double.IsFinite(total)) throw new InvalidOperationException("Invalid blocked receiver debt.");
+                    giveCarry[g]=total;
+                    continue;
+                }
                 float receiver = ReadGasDensity(state, c);
                 double room = Math.Max(0, cap - receiver);
                 double give;

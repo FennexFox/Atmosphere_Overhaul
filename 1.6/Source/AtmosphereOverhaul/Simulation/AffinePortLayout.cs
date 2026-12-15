@@ -25,10 +25,12 @@ namespace AtmosphereOverhaul.Simulation
 
         internal static void RequireResponseBudget(DuctPreparationIdentity.Response source)
         {
-            Need(source!=null && source.PortCells!=null && source.PortCells.Length>0,"port bound");
+            Need(source!=null && source.PortCells!=null && (source.PortCells.Length>0 || source.AllowEmpty),"port bound");
             GuardedPortBlock.RequireFullPortBudget(source.PortCells.Length);
             Need(source.Order!=null && source.Y!=null,"response component shape");
-            GuardedPortBlock.RequirePackedResponseBudget(source.PortCells.Length,source.Order.Length,source.Y.Length);
+            if (source.PortCells.Length==0)
+                Need(source.Order.Length==0 && source.Y.Length==1 && source.Y[0]==0d,"invalid empty response sentinel");
+            else GuardedPortBlock.RequirePackedResponseBudget(source.PortCells.Length,source.Order.Length,source.Y.Length);
         }
 
         // Native DuctNetwork stores component-local square blocks, including

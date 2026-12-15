@@ -11,6 +11,29 @@ namespace AtmosphereOverhaul.Simulation
     {
         internal float RecoveryLeak(int cell) => wallLeakVolume?[cell] ?? 0f;
         internal float RecoveryExpansion(int cell) => thermalExpansion?[cell] ?? 0f;
+
+        // Only combined map/duct edits need a detached geometry. Reuse the
+        // actual mask builder and opened-cell initialization, not a second
+        // approximation of walls, vents, or donor fields. The preview is
+        // never a worker, transport owner, or published atmosphere.
+        internal LocalAtmosphereEngine PreviewRecoveryEdit(Action<LocalAtmosphereEngine> rebuild)
+        {
+            var preview = new LocalAtmosphereEngine(Width, Height);
+            Array.Copy(Temperature.Read, preview.Temperature.Read, Size);
+            Array.Copy(Moisture.Read, preview.Moisture.Read, Size);
+            Array.Copy(Mist.Read, preview.Mist.Read, Size);
+            Array.Copy(Oxygen.Read, preview.Oxygen.Read, Size);
+            // Rebuild reads the previous vent conductances and creates a new
+            // VentCells instance. The support predicate only reads choke rows.
+            preview.Vents = Vents;
+            preview.chokeAny = chokeAny;
+            preview.chokeX = chokeX;
+            preview.chokeZ = chokeZ;
+            preview.chokeSky = chokeSky;
+            rebuild(preview);
+            preview.ReconcileOpenedCells(ObstacleMask);
+            return preview;
+        }
     }
 }
 
@@ -20,10 +43,12 @@ namespace AtmosphereOverhaul.RimWorld
     {
         private bool recoveryVentRefresh;
         private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells = new System.Collections.Generic.HashSet<int>();
-        private bool recoveryConnectionDirty => recoveryPipeCells.Count != 0;
+        private bool recoveryDeviceDirty;
+        private bool recoveryConnectionDirty => recoveryDeviceDirty || recoveryPipeCells.Count != 0;
 
         // Worker inputs and the pending gas batch belong to the previous
-        // graph. Only rebuild after the original receivers have been paid.
+        // graph. Only publish a replacement after the original receivers
+        // have been paid.
         private void ReconcileRecoveryEdits()
         {
             if (!masksDirty && !recoveryConnectionDirty) return;
@@ -35,43 +60,158 @@ namespace AtmosphereOverhaul.RimWorld
 
             lock (engineLock)
             {
+                // RefreshRecoveryMap stages the connection against its preview
+                // before publishing the mask, then commits the staged graph.
                 if (masksDirty) RefreshRecoveryMap(false);
-                if (recoveryConnectionDirty)
-                {
-                    CheckRecoveryDomain();
-                    var old = ductNetwork;
-                    if (old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old ||
-                        boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan || !StoppedFanCommandsIntact() ||
-                        !ductGrilleComps.SequenceEqual(ductGrilles) || !ductFanComps.SequenceEqual(ductFans))
-                        throw new InvalidOperationException("Changed recovery connection owner.");
-                    var cells = new int[ductNodes.Count];
-                    var layers = new byte[cells.Length];
-                    for (int i = 0; i < cells.Length; i++)
-                    {
-                        var node = ductNodes[i];
-                        var parent = node.parent;
-                        if (!parent.Spawned || parent.Map != map || !parent.Position.InBounds(map))
-                            throw new InvalidOperationException("Invalid registered recovery duct.");
-                        cells[i] = parent.Position.z * old.Width + parent.Position.x;
-                        layers[i] = node.Layer;
-                    }
-                    var next = old.StageStoppedConnection(cells, layers, cell =>
-                    {
-                        int donor = OpenSampleCell(cell);
-                        if (donor < 0) return null;
-                        return (engine.Temperature.Read[donor], engine.Moisture.Read[donor], engine.Oxygen.Read[donor]);
-                    }, recoveryPipeCells);
-                    if (next != old)
-                    {
-                        engine.RequireBoundedSupportBudget(next, boundedMapKind, settings);
-                        next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts);
-                        preparedDucts = null;
-                        gasManager.Ducts = ductNetwork = boundedMapGraph = next;
-                    }
-                    recoveryPipeCells.Clear();
-                }
+                else if (recoveryConnectionDirty) StageRecoveryConnectionEdit(engine, false)();
             }
             SetOverlayDrawersDirty();
+        }
+
+        // A detached migration uses the same donor ordering as OpenSampleCell,
+        // but samples the prospective mask/air fields rather than the old wall.
+        private (double Temperature, double Vapor, double Oxygen)? RecoveryEditDonor(
+            LocalAtmosphereEngine geometry, int cell)
+        {
+            int donor = OpenSampleCell(cell, geometry);
+            if (donor < 0) return null;
+            return (geometry.Temperature.Read[donor], geometry.Moisture.Read[donor], geometry.Oxygen.Read[donor]);
+        }
+
+        // The return value is a publication step, not a second migration.
+        // All ordinary deterministic checks run before the live mask changes.
+        private Action StageRecoveryConnectionEdit(LocalAtmosphereEngine geometry, bool maskPending)
+        {
+            if (!recoveryConnectionDirty) throw new InvalidOperationException("Missing recovery connection edit.");
+            CheckRecoveryDomain(observing: maskPending);
+            var old = ductNetwork;
+            bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
+            if (recoveryDeviceDirty || general && (old.NodeCount == 0 || ductNodes.Count == 0))
+                return StageGeneralDeviceEdit(geometry);
+            if (old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old ||
+                (!general && (boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan || !StoppedFanCommandsIntact())) ||
+                !ductGrilleComps.SequenceEqual(ductGrilles) || !ductFanComps.SequenceEqual(ductFans))
+                throw new InvalidOperationException("Changed recovery connection owner.");
+            var cells = new int[ductNodes.Count];
+            var layers = new byte[cells.Length];
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var node = ductNodes[i];
+                var parent = node.parent;
+                if (!parent.Spawned || parent.Map != map || !parent.Position.InBounds(map))
+                    throw new InvalidOperationException("Invalid registered recovery duct.");
+                cells[i] = parent.Position.z * old.Width + parent.Position.x;
+                layers[i] = node.Layer;
+            }
+            var next = old.StageBoundedPipeConnection(cells, layers,
+                cell => RecoveryEditDonor(geometry, cell), recoveryPipeCells, general);
+            if (next != old)
+            {
+                if (general && (!next.GeneralActiveHardware(GuardedPortBlock.MaxPorts, requireTransportOwner: false) ||
+                    !BoundedHardwareMatches(next)))
+                    throw new InvalidOperationException("Unsupported staged general pipe geometry.");
+                geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
+                    general ? (LaunchSample?.Commands ?? CaptureRecoveryDevices()) : null);
+                next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts, previewOnly: true);
+            }
+            return () =>
+            {
+                if (next != old)
+                {
+                    next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts);
+                    preparedDucts = null;
+                    gasManager.Ducts = ductNetwork = boundedMapGraph = next;
+                }
+                recoveryPipeCells.Clear();
+            };
+        }
+
+        private Action StageGeneralDeviceEdit(LocalAtmosphereEngine geometry)
+        {
+            var old = ductNetwork;
+            if (boundedMapKind != AffineCycleAdmission.MapKind.GeneralDuct || admittingSample != null ||
+                old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old)
+                throw new InvalidOperationException("Changed general device edit owner.");
+            var next = BuildRegisteredDuctGraph(out var grilles, out var fans, out var cowls, general: true);
+            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts) || cowls.Length != 0)
+                throw new InvalidOperationException("Unsupported general device edit geometry.");
+            var nextFans = Array.ConvertAll(next.Fans, f => f.Id);
+            var nextGrilles = Array.ConvertAll(next.Grilles, g => g.Id);
+            var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans,f=>f.EffectiveSpeed),
+                nextGrilles, Array.ConvertAll(grilles,g=>g.EffectiveOpening));
+            var rebound = recovery.PreviewDeviceRebind(Array.ConvertAll(old.Fans,f=>f.Id),
+                Array.ConvertAll(old.Grilles,g=>g.Id), nextFans, nextGrilles);
+            old.StageGeneralDeviceMigration(next, recoveryPipeCells, cell => RecoveryEditDonor(geometry, cell),
+                BoundedReceiversIntact(), GuardedPortBlock.MaxPorts);
+            geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
+                rebound.Length == 0 ? liveCommands : rebound[0]);
+            gasManager.RequireBoundedCheckpointSpecies(next);
+            var ledger = boundedDeliveryLedger ?? new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
+            ledger.AcceptGeneralDeviceEdit(map.uniqueID, old, next, BoundedReceiversIntact(), previewOnly: true);
+            return () =>
+            {
+                ledger.AcceptGeneralDeviceEdit(map.uniqueID, old, next, BoundedReceiversIntact());
+                int i = 0;
+                foreach (var sample in recovery.Environment) sample.Commands = rebound[i++];
+                ductGrilleComps = grilles;
+                ductFanComps = fans;
+                ductCowlComps = cowls;
+                preparedDucts = null;
+                gasManager.Ducts = ductNetwork = boundedMapGraph = next;
+                boundedDeliveryLedger = ledger;
+                recoveryPipeCells.Clear();
+                recoveryDeviceDirty = false;
+            };
+        }
+
+        // A collecting cut still owns the old graph and its gas queue. Do not
+        // migrate it early. Reject unsupported new registry/geometry before
+        // the mask is installed; the paid old cut is settled normally, and
+        // the next idle boundary stages the transport migration itself.
+        private void PreflightCollectingConnectionEdit(LocalAtmosphereEngine geometry)
+        {
+            if (boundedMapKind != AffineCycleAdmission.MapKind.GeneralDuct) return;
+            CheckRecoveryDomain(observing: true);
+            var old = ductNetwork;
+            var next = BuildRegisteredDuctGraph(out var grilles, out var fans, out var cowls, general: true);
+            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts) || cowls.Length != 0)
+                throw new InvalidOperationException("Unsupported collecting general edit geometry.");
+            old.RequireGeneralDeviceMigrationIdentity(next, GuardedPortBlock.MaxPorts);
+            var oldFans = Array.ConvertAll(old.Fans, f => f.Id);
+            var oldGrilles = Array.ConvertAll(old.Grilles, g => g.Id);
+            var nextFans = Array.ConvertAll(next.Fans, f => f.Id);
+            var nextGrilles = Array.ConvertAll(next.Grilles, g => g.Id);
+            var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans, f => f.EffectiveSpeed),
+                nextGrilles, Array.ConvertAll(grilles, g => g.EffectiveOpening));
+            var queued = recovery.Environment.Skip(1)
+                .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles)).ToArray();
+            geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
+                queued.Length == 0 ? liveCommands : queued[0]);
+            gasManager.RequireBoundedCheckpointSpecies(next);
+            foreach (int cell in recoveryPipeCells)
+            {
+                if (next.NodeOf(cell, false) < 0) continue;
+                var donor = RecoveryEditDonor(geometry, cell);
+                if (donor.HasValue && (!double.IsFinite(donor.Value.Temperature) ||
+                    !double.IsFinite(donor.Value.Vapor) || donor.Value.Vapor < 0 ||
+                    !double.IsFinite(donor.Value.Oxygen) || donor.Value.Oxygen < 0 || donor.Value.Oxygen > 100))
+                    throw new InvalidOperationException("Invalid collecting recovery donor.");
+            }
+        }
+        // A registered general receiver may become solid and later reopen.
+        // Its cell identity is unchanged; accepted debt remains at that cell.
+        // Historical isolated owners still require fully open receiver cells.
+        private static void RequireRecoveryReceiverMasks(DuctNetwork graph,float[] previous,float[] next,bool general)
+        {
+            if (previous==null || next==null || previous.Length!=next.Length || graph==null)
+                throw new InvalidOperationException("Changed original recovery receiver.");
+            foreach (var g in graph.Grilles)
+            {
+                int c=g.Port;
+                if ((uint)c>=(uint)next.Length || !float.IsFinite(previous[c]) || !float.IsFinite(next[c]) ||
+                    previous[c]<0f || next[c]<0f || (!general && (previous[c]!=1f || next[c]!=1f)))
+                    throw new InvalidOperationException("Changed original recovery receiver.");
+            }
         }
         private const string ResetHeader =
             "tick,committed,observed,queued,cell,opening,activeSurvivors,ambient,mask,pressure,temperature,vapor,mist,oxygen,residual,leak,expansion,inactiveMask,inactiveP,inactiveT,inactiveV,inactiveMist,inactiveOxygen,inactiveResidual,inactiveLeak,inactiveExpansion\n";
@@ -127,9 +267,10 @@ namespace AtmosphereOverhaul.RimWorld
                 bool removedOpening = history != ventHistory;
                 var limits = ServedOpeningLimits(history);
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
-                if (mask.Length != engine.Size || ductNetwork.Grilles.Any(g =>
-                    (uint)g.Port >= mask.Length || mask[g.Port] != 1f || engine.ObstacleMask[g.Port] != 1f))
+                if (mask.Length != engine.Size)
                     throw new InvalidOperationException("Changed original recovery receiver.");
+                RequireRecoveryReceiverMasks(ductNetwork,engine.ObstacleMask,mask,
+                    boundedMapKind==AffineCycleAdmission.MapKind.GeneralDuct);
                 var changed = new System.Collections.Generic.List<int>();
                 for (int i = 0; i < mask.Length; i++)
                 {
@@ -137,6 +278,19 @@ namespace AtmosphereOverhaul.RimWorld
                     if (ReceivesOffer(i, collecting))
                         throw new InvalidOperationException("Changed recovery source cell " + i);
                     changed.Add(i);
+                }
+                Action publishConnection = null;
+                if (recoveryConnectionDirty && (!collecting || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct))
+                {
+                    var preview = engine.PreviewRecoveryEdit(candidate =>
+                    {
+                        var builder = new MapObstacleMaskBuilder { ServedVents = limits };
+                        builder.Rebuild(map, candidate);
+                    });
+                    if (!mask.SequenceEqual(preview.ObstacleMask))
+                        throw new InvalidOperationException("Recovery edit preview differs from mask preflight.");
+                    if (collecting) PreflightCollectingConnectionEdit(preview);
+                    else publishConnection = StageRecoveryConnectionEdit(preview, true);
                 }
                 var before = changed.Select(ReadRecoveryCell).ToArray();
                 var verifyGive = WatchRecoveryCarry(ductNetwork.GasGiveCarry);
@@ -182,6 +336,7 @@ namespace AtmosphereOverhaul.RimWorld
                 r.Generation++;
                 foreach (var cut in r.Inputs) cut.Generation = r.Generation;
                 recoveryDirtyTick = -1;
+                publishConnection?.Invoke();
             }
         }
 
@@ -213,8 +368,12 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (var cut in recovery.Inputs)
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
                     cut.Cells.Any(v => v.cell == cell) || cut.Rates.Any(v => v.cell == cell) ||
+                    // The claimed head's oxygen operations were applied at launch.
+                    // Its ownership and every unclaimed operation still need checking.
+                    (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell) == true) ||
                     Array.IndexOf(cut.PointCells, cell) >= 0) return true;
-            if (continuousSources.Values.Any(s => s.CellIndex == cell) ||
+            if (incomingOxygenOperations?.Any(op => op.Cell == cell) == true ||
+                continuousSources.Values.Any(s => s.CellIndex == cell) ||
                 pendingPointVolumes.ContainsKey(cell)) return true;
             foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                 incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,

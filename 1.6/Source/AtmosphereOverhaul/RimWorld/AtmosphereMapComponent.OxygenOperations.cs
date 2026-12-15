@@ -1,0 +1,69 @@
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+using System;
+using System.Collections.Generic;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    public sealed partial class AtmosphereMapComponent
+    {
+        // Under incomingDeltasLock until ownership passes to one sealed cut.
+        // Old saves can have an aggregate additive prefix before this sequence.
+        private List<OxygenOperation> incomingOxygenOperations;
+
+#if AO_B10_RECOVERY
+        // The request can arrive after the producers for the first cut.
+        // Keep the ordinary delta intact until admission succeeds. Even two
+        // additions before the first release can clip in different directions.
+        private List<OxygenOperation> firstCutOxygen;
+
+        private void ActivateRecoveryOxygen()
+        {
+            if (!(firstCutOxygen?.Count > 0)) return;
+            incomingOxygenDeltas = null;
+            incomingOxygenOperations = firstCutOxygen;
+            firstCutOxygen = null;
+        }
+
+        private void QueueOxygenOperationLocked(int cell, float value, float fraction)
+        {
+            ref var operations = ref (recovery == null ? ref firstCutOxygen : ref incomingOxygenOperations);
+            if (operations == null) operations = new List<OxygenOperation>();
+            operations.Add(new OxygenOperation(cell, value, fraction));
+        }
+
+        private void QueueOxygenDeltaLocked(int cell, float delta, int size)
+        {
+            if (delta != 0f) QueueOxygenOperationLocked(cell, delta, 0f);
+            if (recovery != null) return;
+            EnsureBufferLocked(ref incomingOxygenDeltas, size);
+            incomingOxygenDeltas[cell] += delta;
+        }
+#endif
+
+        private bool ValidOxygenOperation(OxygenOperation op) =>
+            ValidPoint(op.Cell, op.Value) && (op.Fraction == 0f ? op.Value != 0f :
+                op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f);
+
+        private void RequireOxygenReceivers(List<OxygenOperation> operations)
+        {
+            if (operations == null) return;
+            if (engine.ObstacleMask?.Length != engine.Size || !engine.PausedOxygenShape())
+                throw new InvalidOperationException("Missing oxygen receiver.");
+            foreach (var op in operations)
+            {
+                if (!ValidOxygenOperation(op) || engine.Oxygen.Read[op.Cell] > 100 ||
+                    !(Math.Abs(engine.PausedOxygenResidual(op.Cell)) <= .5f))
+                    throw new InvalidOperationException("Invalid ordered oxygen input or receiver.");
+            }
+        }
+
+        private void ApplyOxygenOperations(List<OxygenOperation> operations)
+        {
+            if (operations == null) return;
+            foreach (var op in operations)
+                if (op.Fraction == 0f) engine.AddOxygenPercent(op.Cell, op.Value);
+                else engine.MixOxygenPercent(op.Cell, op.Value, op.Fraction);
+        }
+    }
+}
+#endif

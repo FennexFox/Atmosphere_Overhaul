@@ -14,16 +14,20 @@ namespace AtmosphereOverhaul.RimWorld
         // The isolated owner supplies the verified map and last represented tick.
         private int partialMapId => map.uniqueID;
         private int partialAnchor = -1;
-        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) && SettledPartialInputs();
-        private bool SettledPartialInputs() => ordinaryCycleFailure == null &&
+        private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) &&
+            (SettledPartialInputs() || installingRecovery && SettledPartialInputs(true));
+        private bool SettledPartialInputs(bool general = false) => ordinaryCycleFailure == null &&
             !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
             !temporalPatchManager.Active && !temporalPatchManager.UseGlobalSubcycling &&
             simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
             !gasManager.HasPendingDuctGas && !gasManager.PauseHasMoverTransfers && completedAirMoverTransfers.Count == 0 &&
-            CurrentBoundedDomain() == Simulation.AffineCycleAdmission.MapKind.FullFan;
+            CurrentBoundedDomain(general) == (general ? Simulation.AffineCycleAdmission.MapKind.GeneralDuct :
+                Simulation.AffineCycleAdmission.MapKind.FullFan);
 
         const int PartialInterval = 6, PartialMagic = 0x31534F41, CompactPartialMagic = 0x32534F41;
         const int OxygenPartialMagic = 0x33534F41, ReleasePartialMagic = 0x34534F41, OxygenCellBytes = 4 * sizeof(int);
+        const int OxygenOperationsPartialMagic = 0x36534F41, OxygenOperationBytes = sizeof(int) + 2 * sizeof(float);
+        const int PartialHeaderBytes = 7 * sizeof(int);
         const int DigestBytes = 32, MaxKeyBytes = 128, PartialCellBytes = 3 * sizeof(int);
         static readonly Encoding PartialEncoding = new UTF8Encoding(false, true);
         bool partialRestored;
@@ -50,7 +54,8 @@ namespace AtmosphereOverhaul.RimWorld
         // fields, pending deltas, or save authorization are acquired here.
         bool AdditiveInputsReady(int anchor, int tick) => AdditiveRefusal(anchor,tick) == null;
 
-        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool allowMissingBuffers = false)
+        string AdditiveRefusal(int anchor, int tick, bool allowAmbient = false, bool allowMissingBuffers = false,
+            bool replacingLegacyOxygen = false)
         {
             // Restore and first reservation can supply absent channels after
             // validation. An existing buffer must always have the right size.
@@ -87,6 +92,8 @@ namespace AtmosphereOverhaul.RimWorld
             CheckChannel("pressure",incomingPressureDeltas);
             if (!allowAmbient) CheckChannel("oxygen",incomingOxygenDeltas);
             else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
+            if (incomingOxygenOperations?.Count > 0 &&
+                (!allowAmbient || !incomingOxygenOperations.All(ValidOxygenOperation))) return "oxygen operations";
             CheckChannel("explosionX",incomingExplosionVelocityX);
             CheckChannel("explosionZ",incomingExplosionVelocityZ);
             CheckChannel("explosionPressure",incomingExplosionPressureResidue);
@@ -97,7 +104,7 @@ namespace AtmosphereOverhaul.RimWorld
                     !ValidRelease(i,incomingMistDeltas?[i] ?? 0f,incomingMixWeight?[i] ?? 0f,incomingMixHeat?[i] ?? 0f))
                     return "invalid release " + i;
                 float t = incomingTemperatureDeltas?[i] ?? 0f, m = incomingMoistureDeltas?[i] ?? 0f;
-                float o = incomingOxygenDeltas?[i] ?? 0f;
+                float o = replacingLegacyOxygen ? 0f : incomingOxygenDeltas?[i] ?? 0f;
                 if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(engine.ObstacleMask[i]) ||
                     ((t != 0 || m != 0 || o != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
             }
@@ -152,7 +159,7 @@ namespace AtmosphereOverhaul.RimWorld
             public readonly Dictionary<int,float> Points = new Dictionary<int,float>();
         }
 
-        ReleaseInputs ReadReleases(BinaryReader reader)
+        ReleaseInputs ReadReleases(BinaryReader reader, bool allowEmpty)
         {
             int count=reader.ReadInt32();
             if ((uint)count>engine.Size) return null;
@@ -175,7 +182,7 @@ namespace AtmosphereOverhaul.RimWorld
                 previous=cell;
             }
             int points=reader.ReadInt32();
-            if ((uint)points>engine.Size || (count==0 && points==0)) return null;
+            if ((uint)points>engine.Size || (!allowEmpty && count==0 && points==0)) return null;
             for (int k=0;k<points;k++)
             {
                 int cell=reader.ReadInt32();
@@ -184,6 +191,44 @@ namespace AtmosphereOverhaul.RimWorld
             }
             return result;
         }
+
+        static long OxygenOperationsBytes(List<OxygenOperation> operations) =>
+            sizeof(int) + (long)(operations?.Count ?? 0) * OxygenOperationBytes;
+
+        static void WriteOxygenOperations(BinaryWriter writer, List<OxygenOperation> operations)
+        {
+            writer.Write(operations?.Count ?? 0);
+            if (operations == null) return;
+            foreach (var operation in operations)
+            {
+                writer.Write(operation.Cell);
+                writer.Write(operation.Value);
+                writer.Write(operation.Fraction);
+            }
+        }
+
+        bool ReadOxygenOperations(BinaryReader reader, long byteLimit, out List<OxygenOperation> operations)
+        {
+            operations = null;
+            var stream = reader.BaseStream;
+            byteLimit = Math.Min(byteLimit, stream.Length - stream.Position);
+            if (byteLimit < sizeof(int)) return false;
+            int count = reader.ReadInt32();
+            if (count < 0 || sizeof(int) + (long)count * OxygenOperationBytes > byteLimit) return false;
+            if (count == 0) return true;
+            var restored = new List<OxygenOperation>(count);
+            for (int i = 0; i < count; i++)
+            {
+                var operation = new OxygenOperation(reader.ReadInt32(), reader.ReadSingle(), reader.ReadSingle());
+                if (!ValidOxygenOperation(operation)) return false;
+                restored.Add(operation);
+            }
+            operations = restored;
+            return true;
+        }
+
+        static bool IsCompactPartialMagic(int magic) => magic == CompactPartialMagic || magic == OxygenPartialMagic ||
+            magic == ReleasePartialMagic || magic == OxygenOperationsPartialMagic;
 
         static bool ReadSourceKey(BinaryReader reader, string expected)
         {
@@ -286,7 +331,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (length<4 || length>stream.Length-stream.Position-DigestBytes-8) return false;
                 byte[] interval=reader.ReadBytes(length);
                 int magic=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(interval);
-                if ((magic!=CompactPartialMagic && magic!=OxygenPartialMagic && magic!=ReleasePartialMagic) ||
+                if (!IsCompactPartialMagic(magic) ||
                     !reader.ReadBytes(DigestBytes).SequenceEqual(SHA256.HashData(engine.Oxygen.Read))) return false;
                 var live=new float[engine.Size];
                 var scratch=new float[engine.Size];
@@ -327,8 +372,9 @@ namespace AtmosphereOverhaul.RimWorld
         private byte[] EncodePartialWindow(int tick, int anchor, bool compact, bool allowAmbient, bool withResiduals)
         {
             int releases=allowAmbient ? Enumerable.Range(0,engine.Size).Count(ReleaseCell) : 0;
+            bool hasOperations = allowAmbient && incomingOxygenOperations?.Count > 0;
             bool release=releases>0 || pendingPointVolumes.Count>0;
-            bool oxygen = release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
+            bool oxygen = hasOperations || release || (allowAmbient && incomingOxygenDeltas != null && incomingOxygenDeltas.Any(x => Bits(x) != 0));
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, PartialEncoding))
             {
@@ -336,8 +382,9 @@ namespace AtmosphereOverhaul.RimWorld
                 byte[] mask = compact ? PackPartialMask(oxygen, out changedCells) : null;
                 // An oxygen window must fit the existing maximum. Never fall back to a lossy older schema.
                 if ((oxygen || withResiduals) && mask == null) return null;
-                foreach (int value in new[] { release ? ReleasePartialMagic : oxygen ? OxygenPartialMagic :
-                    mask == null ? PartialMagic : CompactPartialMagic,
+                int magic = hasOperations ? OxygenOperationsPartialMagic : release ? ReleasePartialMagic :
+                    oxygen ? OxygenPartialMagic : mask == null ? PartialMagic : CompactPartialMagic;
+                foreach (int value in new[] { magic,
                     partialMapId, engine.Width, engine.Height,
                     tick, anchor, continuousSources.Count }) writer.Write(value);
                 if (mask != null)
@@ -356,9 +403,10 @@ namespace AtmosphereOverhaul.RimWorld
                     writer.Write(m);
                     if (oxygen) writer.Write(o);
                 }
-                if (release)
+                if (release || hasOperations)
                 {
-                    if (stream.Position-7*sizeof(int)+8L+16L*releases+8L*pendingPointVolumes.Count >=
+                    long operationsBytes = hasOperations ? OxygenOperationsBytes(incomingOxygenOperations) : 0;
+                    if (stream.Position - PartialHeaderBytes + 8L + 16L * releases + 8L * pendingPointVolumes.Count + operationsBytes >=
                         engine.Size*(long)PartialCellBytes) return null;
                     writer.Write(releases);
                     for (int i=0;i<engine.Size;i++)
@@ -371,6 +419,8 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     writer.Write(pendingPointVolumes.Count);
                     foreach (var point in pendingPointVolumes) { writer.Write(point.Key); writer.Write(point.Value); }
+                    // The oxygen cell channel remains the historical additive prefix.
+                    if (hasOperations) WriteOxygenOperations(writer, incomingOxygenOperations);
                 }
                 // Preserve registry order since float additions to a shared cell are ordered.
                 foreach (var source in continuousSources.Values)
@@ -432,7 +482,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (partialRestored || PartialRefusal(tick, includeBoundary: includeBoundary, restoring: true) != null || payload == null || payload.Length < DigestBytes) return false;
                 if (allowAmbient && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload)==ResidualMagic)
                     return payload.Length<=750113 && RestoreOxygen((byte[])payload.Clone(),tick,includeBoundary);
-                if (payload.Length > 7L * sizeof(int) + engine.Size * (long)PartialCellBytes +
+                if (payload.Length > PartialHeaderBytes + engine.Size * (long)PartialCellBytes +
                         continuousSources.Count * (10L * sizeof(int) + MaxKeyBytes + 2) + DigestBytes ||
                     (incomingOxygenDeltas != null && incomingOxygenDeltas.Any(v => Bits(v) != 0)) ||
                     incomingTemperatureDeltas?.Any(v => Bits(v) != 0) == true || incomingMoistureDeltas?.Any(v => Bits(v) != 0) == true)
@@ -446,6 +496,7 @@ namespace AtmosphereOverhaul.RimWorld
                 var moisture = new float[engine.Size];
                 float[] oxygen = null;
                 ReleaseInputs releases = null;
+                List<OxygenOperation> operations = null;
                 var cursors = new List<(ContinuousSource Source, int Tick, int Delta)>();
                 try
                 {
@@ -453,7 +504,8 @@ namespace AtmosphereOverhaul.RimWorld
                     using (var reader = new BinaryReader(stream, PartialEncoding))
                     {
                         int magic = reader.ReadInt32();
-                        if (allowAmbient && (magic == OxygenPartialMagic || magic == ReleasePartialMagic))
+                        bool hasOperations = magic == OxygenOperationsPartialMagic;
+                        if (allowAmbient && (magic == OxygenPartialMagic || magic == ReleasePartialMagic || hasOperations))
                             oxygen = new float[engine.Size];
                         if ((magic != PartialMagic && magic != CompactPartialMagic && oxygen == null) ||
                             reader.ReadInt32() != partialMapId ||
@@ -462,10 +514,12 @@ namespace AtmosphereOverhaul.RimWorld
                             reader.ReadInt32() != continuousSources.Count) return false;
                         if (!ReadPartialCells(reader, magic != PartialMagic, temperature, moisture, oxygen) ||
                             (magic == OxygenPartialMagic && !oxygen.Any(v => Bits(v) != 0))) return false;
-                        if (magic == ReleasePartialMagic)
+                        if (magic == ReleasePartialMagic || hasOperations)
                         {
-                            releases=ReadReleases(reader);
-                            if (releases==null || stream.Position-7*sizeof(int)>=engine.Size*(long)PartialCellBytes)
+                            releases = ReadReleases(reader, hasOperations);
+                            long remaining = engine.Size * (long)PartialCellBytes - (stream.Position - PartialHeaderBytes);
+                            if (releases == null || remaining <= 0) return false;
+                            if (hasOperations && (!ReadOxygenOperations(reader, remaining - 1, out operations) || operations == null))
                                 return false;
                         }
                         foreach (var source in continuousSources.Values)
@@ -501,6 +555,7 @@ namespace AtmosphereOverhaul.RimWorld
                 incomingTemperatureDeltas = temperature;
                 incomingMoistureDeltas = moisture;
                 if (oxygen != null) incomingOxygenDeltas = oxygen;
+                incomingOxygenOperations = operations;
                 foreach (var cursor in cursors)
                 {
                     cursor.Source.LastAppliedTick = cursor.Source.PatchLastAppliedTick = cursor.Tick;

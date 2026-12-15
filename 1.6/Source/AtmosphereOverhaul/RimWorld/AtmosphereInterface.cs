@@ -340,6 +340,9 @@ namespace AtmosphereOverhaul.RimWorld
             AtmosphereMapComponent c = Component(map);
             int index;
             if (!ResolveIndex(c, cell, out index)) return false;
+#if AO_B10_RECOVERY
+            if (!c.CanAcceptRecoveryOffer(index)) return false;
+#endif
             c.EnqueueOxygenExternalDelta(index, deltaPercent);
             return true;
         }

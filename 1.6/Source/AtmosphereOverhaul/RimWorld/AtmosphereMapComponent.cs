@@ -850,6 +850,9 @@ namespace AtmosphereOverhaul.RimWorld
             }
             else CollectFinishedTasks();
             if (regressionOwner != null && RegressionAfterSynchronization()) return;
+#if AO_B10_RECOVERY && RW17 && AO_GENERAL_NATIVE_SMOKE
+            if (GeneralQualityPower()) return;
+#endif
 
             int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;
             int currentTick = Find.TickManager != null ? Find.TickManager.TicksGame : 0;
@@ -945,6 +948,9 @@ namespace AtmosphereOverhaul.RimWorld
                         RebuildObstacleMask();
                 }
 #if AO_B10_RECOVERY
+#if RW17 && AO_GENERAL_NATIVE_SMOKE
+                GeneralSmokeRequestAtBoundary(simulationTick);
+#endif
                 if (simulationTick && requestedRecovery.HasValue) ConsumeMapRecoveryRequest();
                 if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
                 {
@@ -1029,7 +1035,7 @@ namespace AtmosphereOverhaul.RimWorld
                             if (ownerAtEntry!=AffineCycleAdmission.MapKind.Off)
                             {
                                 if (masksDirty) throw new InvalidOperationException("Bounded masks changed before source consumption.");
-                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings);
+                                engine.RequireBoundedSupportBudget(affineDispatch.Graph,ownerAtEntry,settings,affineDispatch.GeneralCommands);
                             }
                             boundedDuctCycle=new BoundedDuctCycle(affineDispatch.Graph);
                         }
@@ -1161,6 +1167,9 @@ namespace AtmosphereOverhaul.RimWorld
                             "b10-resume-incomplete.csv"), resumeSeries.Rows.ToString());
                 }
 #endif
+#if AO_B10_RECOVERY && RW17 && AO_GENERAL_NATIVE_SMOKE
+                ReportGeneralSmokeFailure();
+#endif
                 B10FinishOrdinaryFaultIfSettled();
                 return;
             }
@@ -1180,6 +1189,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (checkpointPending) { SaveDeliveryCheckpoint(); return; }
 #endif
             TryAutoRegression();
+#if AO_B10_RECOVERY && RW17 && AO_GENERAL_NATIVE_SMOKE
+            GeneralSmokeUpdate();
+#endif
         }
 
         public override void MapComponentDraw()
@@ -1913,6 +1925,13 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 EnsureEngine();
+#if AO_B10_RECOVERY
+                if (recovery != null && recovery.Inputs.Peek().OxygenOperations is List<OxygenOperation> operations)
+                {
+                    RequireOxygenReceivers(operations);
+                    engine.EnsureOxygenResiduals();
+                }
+#endif
                 InitializeAmbientFieldsIfNeeded();
                 EnsureTemperatureDeltaBuffer();
                 EnsureMoistureDeltaBuffer();
@@ -2122,6 +2141,9 @@ namespace AtmosphereOverhaul.RimWorld
             RequireBoundedTarget(incomingVelocityZDeltas);
             RequireBoundedTarget(incomingPressureDeltas);
             RequireBoundedTarget(incomingOxygenDeltas);
+#if AO_B10_INTERVAL
+            RequireOxygenReceivers(incomingOxygenOperations);
+#endif
             RequireBoundedTarget(incomingExplosionVelocityX);
             RequireBoundedTarget(incomingExplosionVelocityZ);
             RequireBoundedTarget(incomingExplosionPressureResidue);
@@ -2288,8 +2310,12 @@ namespace AtmosphereOverhaul.RimWorld
             if (size <= 0 || (uint)index >= (uint)size || deltaPercent == 0f) return;
             lock (incomingDeltasLock)
             {
+#if AO_B10_RECOVERY
+                QueueOxygenDeltaLocked(index, deltaPercent, size);
+#else
                 EnsureBufferLocked(ref incomingOxygenDeltas, size);
                 incomingOxygenDeltas[index] += deltaPercent;
+#endif
             }
             temporalPatchManager.RecordImpulse(CurrentGameTick, index, oxygen: deltaPercent);
         }
@@ -2427,6 +2453,13 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 }
 
+#if AO_B10_BOUNDED && AO_B10_INTERVAL
+                ApplyOxygenOperations(incomingOxygenOperations);
+                incomingOxygenOperations = null;
+#if AO_B10_RECOVERY
+                firstCutOxygen?.Clear();
+#endif
+#endif
                 DrainIntoPending(incomingExplosionVelocityX, pendingExplosionVelocityX);
                 DrainIntoPending(incomingExplosionVelocityZ, pendingExplosionVelocityZ);
                 if (incomingExplosionPressureResidue != null)
@@ -3379,6 +3412,13 @@ namespace AtmosphereOverhaul.RimWorld
         private bool MatchesIndependentGraph(LocalAtmosphereEngine.AffineDispatch dispatch)
         {
             if (ductTopologyDirty || ductNetwork==null || !ReferenceEquals(dispatch.Graph,ductNetwork))return false;
+#if AO_B10_RECOVERY
+            if (dispatch.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct)
+                return CurrentBoundedDomain(true)==AffineCycleAdmission.MapKind.GeneralDuct &&
+                    engine.ProductionAffineScheduleEligible(settings) && dispatch.GeneralCommands!=null &&
+                    engine.GeneralPortsMatch(dispatch) && dispatch.GeneralCommands.SameValues(
+                        LaunchSample?.Commands ?? CaptureRecoveryDevices(AffineCycleAdmission.MapKind.GeneralDuct));
+#endif
             if (dispatch.Backend==LocalAtmosphereEngine.AffineBackend.BoundedInterior && dispatch.FanCandidate &&
                 !dispatch.Powered.Active && (ductFanComps.Length!=1 || ductFanComps[0]==null ||
                     ductFanComps[0].EffectiveSpeed!=0f || ductNetwork.HasFanMomentum))return false;
@@ -3820,6 +3860,10 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Changed receiver before bounded payment.");
                 if (boundedDuctCycle == null)
                     gasManager.RepaySettledGives(boundedMapGraph,engine.ObstacleMask);
+#if AO_B10_RECOVERY
+                if (recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && boundedDeliveryLedger != null)
+                    gasManager.RepayMapDeliveries(boundedDeliveryLedger,engine.ObstacleMask,general:true);
+#endif
             }
 #endif
             if (OrdinaryScheduler && gasManager.HasPendingDuctGas)
@@ -3851,6 +3895,9 @@ namespace AtmosphereOverhaul.RimWorld
             simulationTask = null;
             simulationException = null;
             SetOverlayDrawersDirty();
+#if AO_B10_RECOVERY && RW17 && AO_GENERAL_NATIVE_SMOKE
+            GeneralQualityRecord();
+#endif
             RaiseStepApplied(previousSynchronizedTick);
 #if AO_B10_INTERIOR
             var micTrace = regressionRun?.LegacyTrace;
@@ -4696,8 +4743,12 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (deltas.OxygenPercent != 0f)
                 {
+#if AO_B10_RECOVERY
+                    QueueOxygenDeltaLocked(index, deltas.OxygenPercent * scale, size);
+#else
                     EnsureBufferLocked(ref incomingOxygenDeltas, size);
                     incomingOxygenDeltas[index] += deltas.OxygenPercent * scale;
+#endif
                 }
             }
             temporalPatchManager.RecordImpulse(CurrentGameTick, index,

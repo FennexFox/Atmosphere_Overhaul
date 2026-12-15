@@ -159,6 +159,28 @@ namespace AtmosphereOverhaul.RimWorld
                 RequireFiniteRecoveryDeltas(cell, expected);
                 preview.Cells.Add(cell, expected);
             }
+            if (cut.OxygenOperations != null)
+            {
+                var oxygenCells = new HashSet<int>();
+                foreach (var item in cut.Cells)
+                    if (item.oxygen != 0f) oxygenCells.Add(item.cell);
+                foreach (var op in cut.OxygenOperations)
+                {
+                    if (!ValidOxygenOperation(op))
+                        throw new InvalidOperationException("Invalid recovery oxygen operation.");
+                    if (!preview.Cells.TryGetValue(op.Cell, out var expected))
+                        expected = ReadRecoveryAmountCell(op.Cell);
+                    float current = expected.Oxygen + expected.OxygenResidual;
+                    float next = op.Fraction == 0f ? current + op.Value :
+                        op.Fraction == 1f ? op.Value : current + (op.Value - current) * op.Fraction;
+                    next = Math.Clamp(next, 0f, 100f);
+                    expected.Oxygen = (byte)Math.Round(next, MidpointRounding.ToEven);
+                    expected.OxygenResidual = next - expected.Oxygen;
+                    preview.Cells[op.Cell] = expected;
+                    oxygenCells.Add(op.Cell);
+                }
+                preview.Oxygen = oxygenCells.Count;
+            }
             foreach (var rate in cut.Rates)
             {
                 if (!preview.Cells.TryGetValue(rate.cell, out var expected))
