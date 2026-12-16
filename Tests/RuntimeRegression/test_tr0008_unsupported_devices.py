@@ -45,6 +45,17 @@ class UnsupportedDeviceTests(unittest.TestCase):
             keyed = (ROOT / version / "Languages/English/Keyed/Ducts.xml").read_text(encoding="utf-8-sig")
             self.assertIn("<AO_RecoveryUnsupportedDevice>{0} ", keyed)
 
+    def test_pending_construction_refuses_request_first(self):
+        text = SOURCE.read_text(encoding="utf-8-sig")
+        self.assertIn("ThingRequestGroup.Blueprint, ThingRequestGroup.BuildingFrame", text)
+        self.assertIn("thing.def.entityDefToBuild", text)
+        recovery = (SOURCE.parent / "AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
+        consume = recovery[recovery.index("private void ConsumeMapRecoveryRequest()"):]
+        # Read-only refusal before the boundary probe, the seed check and activation.
+        self.assertLess(consume.index("PendingUnsupportedConstruction()"), consume.index("RecoveryOrigin(CurrentGameTick)"))
+        self.assertLess(consume.index("PendingUnsupportedConstruction()"), consume.index("StartMapRecovery("))
+
+
 
 if __name__ == "__main__":
     unittest.main()

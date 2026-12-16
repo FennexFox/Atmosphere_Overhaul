@@ -455,6 +455,8 @@ partial class Cases
     int drains;
     int firstRecoveryInputChecks;
     Action<int,int> beforeFirstRecoveryInputs;
+    Func<string> pendingConstruction;
+    string PendingUnsupportedConstruction() => pendingConstruction?.Invoke();
 
     bool SettledPartialInputs(bool general=false) => ordinaryCycleFailure == null &&
         !boundedLaunchActive && !masksDirty && !ductTopologyDirty && !explosionSimulationRequested &&
@@ -1474,6 +1476,13 @@ partial class Cases
             c.engine.SupportBudget=(_,_)=>{};
             c.beforeFirstRecoveryInputs=(_,_)=>throw new InvalidOperationException("input refused"); Refuse();
             c.beforeFirstRecoveryInputs=null;
+            // TR-0008b: an unsupported blueprint or frame refuses the request
+            // with its reason before any boundary or seed read.
+            int seedChecks=c.engine.SeedChecks;
+            c.pendingConstruction=()=>"pending wall vent grille"; Refuse();
+            if (c.trialRequestRefusal!="pending wall vent grille" || c.engine.SeedChecks!=seedChecks)
+                throw new Exception("Pending unsupported construction did not refuse read-only");
+            c.pendingConstruction=null;
             c.RequestMapRecovery(MapKind.GeneralDuct);
             c.ConsumeMapRecoveryRequest();
             if (c.recovery==null || c.boundedMapKind!=MapKind.GeneralDuct || !c.oxygenActivated ||
@@ -1488,7 +1497,7 @@ partial class Cases
                 dispatch.Graph!=c.ductNetwork || !c.MatchesIndependentGraph(dispatch))
                 throw new Exception("Fresh empty request lost normal dispatch");
         }
-        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner");
+        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction");
     }
 
     static void CheckGeneralReceiverMask()

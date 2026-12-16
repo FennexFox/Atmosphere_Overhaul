@@ -165,6 +165,18 @@ namespace AtmosphereOverhaul.RimWorld
             bool general = request.Kind == AffineCycleAdmission.MapKind.GeneralDuct;
             if (general && regressionOwner == null && regressionRun == null)
             {
+                // TR-0008b: blueprints, frames and install blueprints of
+                // devices Recovery does not support yet passed the placement
+                // check before Recovery owned the map. Refuse, read-only.
+                string pending = PendingUnsupportedConstruction();
+                if (pending != null)
+                {
+                    requestedRecovery = null;
+                    trialRequestRefusal = pending;
+                    Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + pending);
+                    NoteRecoveryRequestRefused(request.Kind, pending);
+                    return;
+                }
                 bool waiting = recoveryRequestTick >= 0 &&
                     CurrentGameTick - (long)recoveryRequestTick < RecoveryRequestWaitTicks;
                 bool boundary = false;
