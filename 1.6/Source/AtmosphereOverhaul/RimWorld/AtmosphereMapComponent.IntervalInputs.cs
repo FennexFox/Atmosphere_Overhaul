@@ -12,6 +12,10 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         // The isolated owner supplies the verified map and last represented tick.
+#if !AO_B10_RECOVERY
+        // TR-0008c: only a Recovery map holds explosion inputs.
+        private const bool heldExplosion = false;
+#endif
         private int partialMapId => map.uniqueID;
         private int partialAnchor = -1;
         private bool PartialOwnerReady() => (terminalCheckpoint == this || installingRecovery) &&

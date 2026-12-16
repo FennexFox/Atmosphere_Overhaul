@@ -75,8 +75,8 @@ namespace AtmosphereOverhaul.RimWorld
                 simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
                 !gasManager.HasPendingDuctGas && !boundedLaunchActive && boundedWindInputs == null &&
                 boundedDuctCycle == null && (boundedDeliveryLedger == null || boundedDeliveryLedger.CanPreviewGeneral) &&
-                !ductTopologyDirty &&
-                r.Committed == lastSynchronizedSimulationTick && r.Committed == lastSimulationLaunchTick &&
+                !ductTopologyDirty && !masksDirty && !recoveryConnectionDirty &&
+                lastSynchronizedSimulationTick == lastSimulationLaunchTick &&
                 lastCompletedSimulationElapsedGameTicks == PartialInterval && tick > r.Committed;
             if (!settled)
             {
@@ -104,6 +104,10 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock)
             {
                 recovery = null;
+                // A lagging owner launched its last cut after the cut's end;
+                // the field is synchronized at the committed tick, so Legacy's
+                // first launch pays the whole span from there.
+                lastSimulationLaunchTick = lastSynchronizedSimulationTick = r.Committed;
                 // Edits after the last cut are in the live map; Legacy reads
                 // it directly (masks rebuild if dirty, graph rebuild below).
                 ventHistory = null;
@@ -147,6 +151,17 @@ namespace AtmosphereOverhaul.RimWorld
             if (!requestedRecovery.HasValue) return;
             autoRecoveryIssued = $"re-entry after {cause} at {tick}";
             Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
+        // Saved so a reload neither loses a pending handoff nor skips the
+        // calm wait. Held explosion inputs live in the unsaved incoming
+        // buffers and are lost on a reload during the hold.
+        private void ExposeRecoveryFallback()
+        {
+            Scribe_Values.Look(ref recoveryFallback, "aoRecoveryFallback");
+            Scribe_Values.Look(ref recoveryFallbackTick, "aoRecoveryFallbackTick", -1);
+            Scribe_Values.Look(ref recoveryReentry, "aoRecoveryReentry");
+            Scribe_Values.Look(ref recoveryQuietSince, "aoRecoveryQuietSince", -1);
         }
 
         internal string RecoveryFallbackState()

@@ -256,7 +256,9 @@ namespace AtmosphereOverhaul.RimWorld
                 !BoundedReceiversIntact() || gasManager.Ducts != ductNetwork ||
                 gasManager.B07bPendingTask != null || gasManager.HasPendingDuctGas != collecting ||
                 (boundedDuctCycle != null) != collecting || (simulationTask != null) != collecting ||
-                patchSimulationTask != null || apiRegions.Count != 0 || pendingShipAir.Count != 0 ||
+                patchSimulationTask != null || apiRegions.Count != 0 ||
+                // TR-0008c: hull air held for a pending handoff is seeded by Legacy.
+                (pendingShipAir.Count != 0 && recoveryFallback == null) ||
                 vacuumSeedPending || legacyLoadSeedPending || staleAirSeedPending)
                 throw new InvalidOperationException($"Unsafe refresh at {CurrentGameTick}, first notification {recoveryDirtyTick}, " +
                     $"observed={r.Observed}, active={r.Active}, queued={r.Inputs.Count}, gas={gasManager.B07bPendingTask != null}.");
@@ -431,7 +433,7 @@ namespace AtmosphereOverhaul.RimWorld
                 var r = recovery;
                 if (r.Active || simulationTask != null || boundedDuctCycle != null || gasManager.HasPendingDuctGas ||
                     gasManager.B07bPendingTask != null || recoveryVentRefresh || apiRegions.Count != 0 ||
-                    pendingShipAir.Count != 0 || ventHistory.Changes[0].After != r.Committed)
+                    (pendingShipAir.Count != 0 && recoveryFallback == null) || ventHistory.Changes[0].After != r.Committed)
                     throw new InvalidOperationException("Unsafe recovery vent boundary.");
                 var limits = ServedOpeningLimits(ventHistory);
                 var edited = new System.Collections.Generic.HashSet<int>();

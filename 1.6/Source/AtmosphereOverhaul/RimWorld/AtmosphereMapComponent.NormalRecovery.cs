@@ -147,6 +147,9 @@ namespace AtmosphereOverhaul.RimWorld
             autoRecoverySkipped = AutoRecoverySkip(playerHome, recoveryLoadPending,
                 recovery != null || boundedMapGraph != null || regressionOwner != null || regressionRun != null,
                 requestedRecovery.HasValue);
+            // TR-0008c: a map handed to Legacy waits for its calm hour.
+            if (autoRecoverySkipped == null && recoveryReentry != null)
+                autoRecoverySkipped = $"Legacy after {recoveryReentry}; waiting for a calm hour";
             if (autoRecoverySkipped != null) return;
             RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
             if (requestedRecovery.HasValue) autoRecoveryIssued = $"{origin} at {CurrentGameTick}";

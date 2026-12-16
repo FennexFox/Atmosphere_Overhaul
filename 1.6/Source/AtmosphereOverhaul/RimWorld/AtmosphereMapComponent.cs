@@ -299,6 +299,9 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref ambientWindEast, "ambientWindSpeed", 0f);
             Scribe_Values.Look(ref ambientWindNorth, "ambientWindNorthSpeed", 0f);
             Scribe_Values.Look(ref tornadoDueTick, "tornadoDueTick", -1);
+#if AO_B10_RECOVERY
+            ExposeRecoveryFallback();
+#endif
             ambientWind = new Vector2(ambientWindEast, ambientWindNorth);
             if (Scribe.mode == LoadSaveMode.Saving)
             {
