@@ -1,0 +1,11 @@
+# Project-scoped Codex settings (loaded for trusted projects).
+# Shared, tool-neutral guidance lives in AGENTS.md; role definitions in .codex/agents/.
+
+# Root orchestrator: routine work runs light. Raise to "medium" for integration
+# review and consequential project decisions, "high" for exceptional
+# architectural, acceptance or project-level decisions.
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+
+[agents]
+max_concurrent_threads_per_session = 4
