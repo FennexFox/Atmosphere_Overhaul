@@ -1451,15 +1451,22 @@ partial class Cases
             var original=c.ductGrilleComps;
             var originalFans=c.ductFanComps;
             var originalCowls=c.ductCowlComps;
+            // TR-0008a: placement is refused while GeneralDuct Recovery is
+            // requested, restoring or active, and not after a declined request.
+            if (c.RecoveryOwnsDucts) throw new Exception("Legacy map refused unsupported devices");
+            c.recoveryLoadPending=true;
+            if (!c.RecoveryOwnsDucts) throw new Exception("Restoring map allowed unsupported devices");
+            c.recoveryLoadPending=false;
             void Refuse()
             {
                 c.RequestMapRecovery(MapKind.GeneralDuct);
+                if (!c.RecoveryOwnsDucts) throw new Exception("Requested map allowed unsupported devices");
                 c.ConsumeMapRecoveryRequest();
                 if (c.requestedRecovery.HasValue || c.ductNetwork!=null || c.gasManager.Ducts!=null ||
                     c.boundedMapGraph!=null || c.recovery!=null || c.oxygenActivated || c.drains!=0 ||
                     !ReferenceEquals(c.ductGrilleComps,original) || !ReferenceEquals(c.ductFanComps,originalFans) ||
                     !ReferenceEquals(c.ductCowlComps,originalCowls) || c.ductGrilles.Count!=ports ||
-                    c.ductTopologyDirty!=initiallyDirty)
+                    c.ductTopologyDirty!=initiallyDirty || c.RecoveryOwnsDucts)
                     throw new Exception("Declined empty request changed ordinary ownership");
             }
             c.gasManager.HasPendingDuctGas=true; Refuse(); c.gasManager.HasPendingDuctGas=false;
@@ -1472,7 +1479,8 @@ partial class Cases
             if (c.recovery==null || c.boundedMapKind!=MapKind.GeneralDuct || !c.oxygenActivated ||
                 c.ductNetwork!=c.boundedMapGraph || c.ductNetwork!=c.gasManager.Ducts ||
                 c.ductNetwork.NodeCount!=0 || c.ductNetwork.Grilles.Length!=ports ||
-                c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact())
+                c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact() ||
+                !c.RecoveryOwnsDucts)
                 throw new Exception("Fresh empty request did not publish exact registered graph");
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
@@ -1480,7 +1488,7 @@ partial class Cases
                 dispatch.Graph!=c.ductNetwork || !c.MatchesIndependentGraph(dispatch))
                 throw new Exception("Fresh empty request lost normal dispatch");
         }
-        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry");
+        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner");
     }
 
     static void CheckGeneralReceiverMask()
