@@ -184,6 +184,46 @@ refuses only non-finite inherited pressure. Tests: AffinePortLayout
 non-finite, reset); MapAdmission checks that every fresh activation evaluates
 the warm-up. In-game trial pending.
 
+### TR-0007c — flow limits at the 200 Q cap during the pressure warm-up — 2026-12-16
+
+The first TR-0007b trial on AO_Trial_Tiia_Legacy (owner-made Legacy save,
+duct-coupled 11,037 Pa) stopped at the first cut: the warm-up suspended only the
+pressure screen, and the 11 kPa field seeded 22.85 Q against the 20 Q working
+limit. Owner decision: while the pressure warm-up is active, the seed and Record
+flow limits use `GuardedPortBlock.MaxQ` (200 Q); finite checks stay. When it
+settles below 2,000 Pa it hands off once to the TR-0001d flow warm-up, which arms
+from that cut. Tests: AffinePortLayout (23 Q seed refused at 20 Q, admitted at
+MaxQ, non-finite refused; one handoff after settle, none while active or after
+reset or failure). In game (four autorun trials): pressure warm-up settled at
+cut 4 (1,053 Pa), flow warm-up at cut 1 (5.3 ≤ 6 Q).
+
+### TR-0007d — vector pressure peak with unguarded cells above the envelope — 2026-12-16
+
+After TR-0007a a sealed room outside the duct-coupled domain may exceed 2,000 Pa.
+The vector peak then failed on every observation and each cut fell back to the
+scalar loop over all cells: on AO_Trial_Tiia_Legacy the observe stage rose from
+about 3 to 38 ms per cut when one room passed -2,000 Pa and the queue filled at
+tick 5,228,562. A vector that holds a value above the limit is now checked cell
+by cell; unguarded cells above it are left out of the peak as in the scalar loop,
+and a guarded cell above it still goes to the scalar loop and its refusal.
+Results are unchanged. Performance fix inside the approved TR-0007a scope.
+
+### TR-0006 — rooms away from the ducts compared on Tiia — 2026-12-16
+
+Legacy (LegacyDiag) and Recovery each ran AO_Trial_Tiia for three minutes at 1x
+with the room sampler (roofed rooms of at most 400 cells, not touching the map
+edge, without a port). Owner rule for the comparison set: rooms that do not touch
+a duct and whose Legacy |p| stays below 1,000 Pa. Pass criteria (owner): mean
+temperature within 1 °C and pressure range within 200 Pa or 25 %. The nine rooms
+away from the duct area match: (118,50), (85,201), (86,200), (91,218), (99,218),
+(99,228), (143,305) and (144,306), with (78,218) borderline on pressure only.
+The literal rule also selects one-cell door rooms; seven of them differ by
+2.7–20 °C because they border the rooms Legacy cools (the original symptom),
+so they are recorded here and not counted. The freezer anteroom (85,194) differs
+because its door (89,195) opened at different times in the two runs (Recovery
+794 → 1,250 Pa and 1 → 4.7 °C as cold air warmed; Legacy relaxed from -245 to
+-10 Pa after the door closed), not because of Recovery physics.
+
 ### TR-0003 owner decision — Recovery trial build requests Recovery on load — 2026-12-16
 
 Activating Recovery after Legacy had run for 30 s inherited 3,288 Pa and was
