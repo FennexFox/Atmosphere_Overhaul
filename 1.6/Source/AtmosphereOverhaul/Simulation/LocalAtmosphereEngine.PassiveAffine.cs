@@ -491,6 +491,7 @@ namespace AtmosphereOverhaul.Simulation
                 var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,rhs,omega,groups,extraBlock,
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,immediateTrace?.ImmediatePortFloor==true);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
+                bool pressureWarmupCut=false;
                 // TR-0007a: GeneralDuct screens pressure only on the duct-coupled
                 // domain. Every other owner keeps the whole-map envelope.
 #if AO_B10_BOUNDED
@@ -498,10 +499,18 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     bool[] domain=PressureGuardDomain(net);
                     // TR-0007b: while the pressure warm-up is active the envelope
-                    // is suspended on the domain; finite checks stay.
+                    // is suspended on the domain; finite checks stay. TR-0007c:
+                    // the working-flow limit is MaxQ for those cuts, and the
+                    // settling cut hands over to the TR-0001d flow warm-up.
                     if(RecoveryPressureWarmup.Active &&
                        RecoveryPressureWarmup.Suspend(DomainPressurePeak(domain,out _)))
+                    {
                         domain=NoPressureGuard();
+                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
+                        pressureWarmupCut=true;
+                    }
+                    else if(RecoveryPressureWarmup.TakeHandoff())
+                        RecoveryWarmup.Arm();
                     input.PressureGuardCells=domain;
                 }
 #endif
@@ -714,7 +723,10 @@ namespace AtmosphereOverhaul.Simulation
                         ? RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length)
                         : dispatch.RecordLimitQ;
                     RecoveryWarmup.NoteBasis(normalQ,dispatch.RecordLimitQ);
-                    recordLimitQ=RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
+                    // TR-0007c: a pressure warm-up cut records under MaxQ and
+                    // leaves the TR-0001d warm-up unconsumed.
+                    recordLimitQ=pressureWarmupCut ? GuardedPortBlock.MaxQ
+                        : RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
                 }
 #endif
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(recordLimitQ,true);

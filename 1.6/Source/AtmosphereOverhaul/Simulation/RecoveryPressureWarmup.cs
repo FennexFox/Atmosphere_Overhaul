@@ -7,8 +7,11 @@ namespace AtmosphereOverhaul.Simulation
     // Owner decision TR-0007b. When the duct-coupled domain (TR-0007a) is above
     // the pressure envelope at activation or at a checkpoint restore, Recovery
     // runs with the envelope suspended on that domain until its stored peak
-    // falls below GuardedPortBlock.MaxPa. Finite checks and the transport (Q)
-    // screen stay on. Bounded: at most MaxCuts cuts, and a new minimum at
+    // falls below GuardedPortBlock.MaxPa. Finite checks stay on. TR-0007c
+    // (owner decision): during those cuts the working-flow and Record limits
+    // are GuardedPortBlock.MaxQ, because the flow the high pressure drives is
+    // above the working limit; at settlement the TR-0001d flow warm-up takes
+    // over (TakeHandoff). Bounded: at most MaxCuts cuts, and a new minimum at
     // least every StallCuts cuts; otherwise the cut fails before any write and
     // the ordinary trial stop follows. Session-local: never saved.
     internal sealed class RecoveryPressureWarmup
@@ -19,26 +22,32 @@ namespace AtmosphereOverhaul.Simulation
         private int used = -1; // -1 unarmed, otherwise completed warm-up cuts
         private double best;
         private int sinceBest;
-        private bool settled;
+        private bool settled, handoff;
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { used = -1; settled = false; best = 0; sinceBest = 0; }
+            lock (gate) { used = -1; settled = false; handoff = false; best = 0; sinceBest = 0; }
         }
 
         internal void Arm(double peakPa, string where)
         {
             lock (gate)
             {
-                used = 0; best = peakPa; sinceBest = 0; settled = false;
+                used = 0; best = peakPa; sinceBest = 0; settled = false; handoff = false;
                 log.AppendFormat(CultureInfo.InvariantCulture,
-                    "pressure warm-up armed: duct-coupled max|p| {0:0} Pa at {1} is above {2:0} Pa; envelope suspended on that domain (finite checks and the Q screen stay) for at most {3} cuts, new minimum required every {4}.\n",
-                    peakPa, where, GuardedPortBlock.MaxPa, MaxCuts, StallCuts);
+                    "pressure warm-up armed: duct-coupled max|p| {0:0} Pa at {1} is above {2:0} Pa; envelope suspended on that domain and flow limits at {5:0} Q (finite checks stay) for at most {3} cuts, new minimum required every {4}.\n",
+                    peakPa, where, GuardedPortBlock.MaxPa, MaxCuts, StallCuts, GuardedPortBlock.MaxQ);
             }
         }
 
         internal bool Active { get { lock (gate) return used >= 0; } }
+
+        // Worker, at cut entry: true once, on the cut where the warm-up settled.
+        internal bool TakeHandoff()
+        {
+            lock (gate) { bool h = handoff; handoff = false; return h; }
+        }
 
         internal string State()
         {
@@ -76,10 +85,11 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 if (peakPa < GuardedPortBlock.MaxPa)
                 {
-                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa < {2:0} Pa, settled; envelope restored.\n",
+                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa < {2:0} Pa, settled; envelope restored, flow warm-up (TR-0001d) from this cut.\n",
                         cut, peakPa, GuardedPortBlock.MaxPa);
                     used = -1;
                     settled = true;
+                    handoff = true;
                     return false;
                 }
                 if (peakPa < best) { best = peakPa; sinceBest = 0; } else sinceBest++;

@@ -41,5 +41,17 @@ internal static partial class Cases
         // A duct-coupled cell above the envelope still stops the solve.
         a = Build(0f, 0f); a.PressureGuardCells = domain; a.Rhs[11] = 9000f; // p11 = rhs/(alpha+face) = 3000
         Reject(() => GuardedPortBlock.SolveAffine(a), "pressure envelope cell=11");
+
+        // TR-0007c: an 11 kPa seed whose seed flow is about 23 Q. The suspended
+        // domain (all false) skips the pressure screen; the working-flow limit
+        // 20 Q still stops it, MaxQ admits it. Non-finite pressure still stops.
+        a = Build(11000f, 0f); a.PressureGuardCells = new bool[25];
+        a.InitialFlow[0] = 23d * a.FPerQ;
+        a.FlowLimitQ = 20d;
+        RejectSeed(() => GuardedPortBlock.RequireAffineSeed(a, false), GuardedPortBlock.SeedQuantity.FlowQ, 0, 23, 20);
+        a.FlowLimitQ = GuardedPortBlock.MaxQ;
+        Check(GuardedPortBlock.RequireAffineSeed(a, false) == GuardedPortBlock.SeedDisposition.Working, "pressure warm-up seed admitted under MaxQ");
+        a.Pressure[18] = float.NaN;
+        Reject(() => GuardedPortBlock.RequireAffineSeed(a, false), "nonfinite initial pressure");
     }
 }
