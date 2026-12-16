@@ -1511,13 +1511,22 @@ partial class Cases
                 throw new Exception("Explosion was not held for Legacy");
             c.vortexSources.Clear();
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.heldExplosion=false;
+            // TR-0017: Recovery is 1x only; a faster speed hands the map over
+            // and keeps re-entry waiting until the game is back at 1x.
+            Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=RecoverySpeedCause || c.RecoveryForcingCause()!=RecoverySpeedCause)
+                throw new Exception("Fast speed did not start a handoff");
+            Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+            if (c.RecoveryForcingCause()!=null) throw new Exception("1x is not calm");
+            c.recoveryFallback=null; c.recoveryFallbackTick=-1;
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
             if (!c.SelectBoundedMap(ref dispatch,out bool inactive,out _,out _,out _) || inactive ||
                 dispatch.Graph!=c.ductNetwork || !c.MatchesIndependentGraph(dispatch))
                 throw new Exception("Fresh empty request lost normal dispatch");
         }
-        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction; TR-0008c held forcing");
+        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction; TR-0008c held forcing; TR-0017 speed");
     }
 
     static void CheckGeneralReceiverMask()

@@ -901,6 +901,8 @@ namespace AtmosphereOverhaul.RimWorld
                 // TR-0008c: hold external events for a handoff to Legacy.
                 try
                 {
+                    // TR-0017: Recovery runs again; the re-entry wait is over.
+                    if (recoveryReentry != null && recoveryFallback == null) recoveryReentry = null;
                     HoldRecoveryExplosion();
                     if (recoveryFallback == null)
                     {

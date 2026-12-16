@@ -459,6 +459,15 @@ namespace AtmosphereOverhaul.RimWorld
             long bytes = observe ? GC.GetAllocatedBytesForCurrentThread() : 0;
             CheckRecoveryDomain(observing: true);
             var r = recovery;
+            // TR-0017: a full queue (Recovery fell behind the game) hands the
+            // map to Legacy instead of quarantining it. This interval and
+            // later ones are paid by Legacy.
+            if (r.Inputs.Count >= NormalRecovery.Limit && RecoveryFallbackEligible &&
+                tick == CurrentGameTick && tick - r.Observed == PartialInterval)
+            {
+                NoteRecoveryFallback(RecoveryBehindCause);
+                return;
+            }
             if (tick != CurrentGameTick || tick - r.Observed != PartialInterval ||
                 r.Inputs.Count != r.Environment.Count || r.Inputs.Count >= NormalRecovery.Limit)
                 throw new InvalidOperationException("Missed or full Normal recovery boundary at " + tick);

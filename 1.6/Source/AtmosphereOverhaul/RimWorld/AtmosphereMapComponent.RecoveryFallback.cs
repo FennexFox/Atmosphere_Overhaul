@@ -22,8 +22,14 @@ namespace AtmosphereOverhaul.RimWorld
         private string recoveryFallback;       // cause while Recovery still owns the map
         private int recoveryFallbackTick = -1;
         private bool heldExplosion;            // explosion inputs held for Legacy
-        private string recoveryReentry;        // cause after the handoff, until the request
+        private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
+        // TR-0017: the hold may take longer than 600 ticks when Recovery
+        // drains slowly (fell behind, or faster game speed); only a hold
+        // without progress fails.
+        private int recoveryFallbackCommitted = -1, recoveryFallbackProgressTick = -1;
+        // Repeated "fell behind" handoffs in a session double the calm wait.
+        private int recoveryBehindHandoffs;
 
         private bool RecoveryFallbackEligible =>
             recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct &&
@@ -32,8 +38,16 @@ namespace AtmosphereOverhaul.RimWorld
         // Held external forcings are tolerated only while a handoff is pending.
         private bool RecoveryForcingsHeld => recovery != null && recoveryFallback != null;
 
+        // TR-0017 (owner decision): Recovery is 1x only. A faster game
+        // speed hands the map to Legacy; re-entry waits for 1x and calm.
+        internal const string RecoverySpeedCause = "game speed above 1x";
+        internal const string RecoveryBehindCause = "Recovery fell behind the game";
+        private static bool RecoverySpeedAbove1x =>
+            Find.TickManager != null && Find.TickManager.CurTimeSpeed > TimeSpeed.Normal;
+
         private string RecoveryForcingCause()
         {
+            if (RecoverySpeedAbove1x) return RecoverySpeedCause;
             if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
             if (vortexSources.Count != 0) return "tornado";
             if (beamSources.Count != 0) return "orbital beam";
@@ -48,6 +62,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (!RecoveryFallbackEligible || recoveryFallback != null) return;
             recoveryFallback = cause;
             recoveryFallbackTick = CurrentGameTick;
+            recoveryFallbackCommitted = recovery.Committed;
+            recoveryFallbackProgressTick = CurrentGameTick;
             Log.Message($"[AtmosphereOverhaul] Recovery handoff to Legacy requested on map {map.uniqueID} at {CurrentGameTick}: {cause}; " +
                 $"queue {recovery.Inputs.Count}, committed {recovery.Committed}.");
         }
@@ -78,11 +94,16 @@ namespace AtmosphereOverhaul.RimWorld
                 !ductTopologyDirty && !masksDirty && !recoveryConnectionDirty &&
                 lastSynchronizedSimulationTick == lastSimulationLaunchTick &&
                 lastCompletedSimulationElapsedGameTicks == PartialInterval && tick > r.Committed;
+            if (r.Committed != recoveryFallbackCommitted || recoveryFallbackProgressTick < 0)
+            {
+                recoveryFallbackCommitted = r.Committed;
+                recoveryFallbackProgressTick = tick;
+            }
             if (!settled)
             {
-                if (tick - recoveryFallbackTick > RecoveryHandoffTicks)
+                if (tick - recoveryFallbackProgressTick > RecoveryHandoffTicks)
                     throw new InvalidOperationException(
-                        $"Recovery handoff to Legacy ({recoveryFallback}) found no settled boundary within {RecoveryHandoffTicks} ticks: " +
+                        $"Recovery handoff to Legacy ({recoveryFallback}) made no progress for {RecoveryHandoffTicks} ticks (pending since {recoveryFallbackTick}): " +
                         $"queue {r.Inputs.Count}, active {r.Active}, committed {r.Committed}, sync {lastSynchronizedSimulationTick}, " +
                         $"launch {lastSimulationLaunchTick}, elapsed {lastCompletedSimulationElapsedGameTicks}, admitting {admittingSample != null}, " +
                         $"tasks {simulationTask != null}/{patchSimulationTask != null}/{gasManager.B07bPendingTask != null}, " +
@@ -124,16 +145,21 @@ namespace AtmosphereOverhaul.RimWorld
                 ductTopologyDirty = true;
                 recoveryFallback = null;
                 recoveryFallbackTick = -1;
+                recoveryFallbackCommitted = recoveryFallbackProgressTick = -1;
                 if (heldExplosion) explosionSimulationRequested = true;
                 heldExplosion = false;
             }
             ApplyPendingShipAir();
             recoveryReentry = cause;
             recoveryQuietSince = tick;
+            if (cause == RecoveryBehindCause) recoveryBehindHandoffs++;
             Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}.");
             Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
             return true;
         }
+
+        private int RecoveryReentryWait => recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
+            RecoveryReentryQuietTicks << System.Math.Min(recoveryBehindHandoffs - 1, 4);
 
         private string RecoveryCalmCause() =>
             explosionSimulationRequested || acousticHandoffStarted ? "explosion" : RecoveryForcingCause();
@@ -144,9 +170,11 @@ namespace AtmosphereOverhaul.RimWorld
             if (recoveryReentry == null || recovery != null || requestedRecovery.HasValue || recoveryLoadPending) return;
             if (regressionOwner != null || regressionRun != null) { recoveryReentry = null; return; }
             if (RecoveryCalmCause() != null) { recoveryQuietSince = tick; return; }
-            if (tick - recoveryQuietSince < RecoveryReentryQuietTicks) return;
+            if (tick - recoveryQuietSince < RecoveryReentryWait) return;
+            // Kept until Recovery runs: a refused request (for example after
+            // the speed went up again) restarts the calm wait.
             string cause = recoveryReentry;
-            recoveryReentry = null;
+            recoveryQuietSince = tick;
             RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
             if (!requestedRecovery.HasValue) return;
             autoRecoveryIssued = $"re-entry after {cause} at {tick}";
@@ -162,6 +190,8 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryFallbackTick, "aoRecoveryFallbackTick", -1);
             Scribe_Values.Look(ref recoveryReentry, "aoRecoveryReentry");
             Scribe_Values.Look(ref recoveryQuietSince, "aoRecoveryQuietSince", -1);
+            Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
+            Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
         }
 
         internal string RecoveryFallbackState()
