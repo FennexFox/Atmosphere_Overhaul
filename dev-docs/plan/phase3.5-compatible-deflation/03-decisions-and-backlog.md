@@ -4,6 +4,29 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### Recovery runs at 1x only — 2026-12-16
+
+Owner decision: full support for accelerated speeds is out of scope. Legacy
+also falls behind game time at 2x and above, so players are assumed to run
+Recovery at 1x. State this as a limitation in the upstream README; do not use
+Fast/Superfast as a comparison or acceptance condition. Measured on Tiia
+(`db05c60`): at 2x and 3x the Recovery queue fills (48/48, lag 288) within
+about 380 ticks and the map quarantines. Offered, not approved: hand the map
+to Legacy on queue overflow (the TR-0008c path) instead of quarantining.
+
+### TR-0008c — external events hand the map to Legacy — 2026-12-16
+
+Owner decisions: explosions, tornadoes, orbital beams, other mods' air movers
+or step listeners and gravship hull air on a GeneralDuct Recovery map hand the
+map to Legacy at the next settled boundary instead of quarantining (no save
+block); Recovery re-enters after an in-game hour (2,500 ticks) without such an
+event, with the TR-0007 warm-up. Duct gas the map still owes to cells is
+deposited into those cells at the handoff, like a point input. Commits
+`d702a97`, `1bc851a`, `db05c60`; Tiia runs: handoff within 1 tick at no lag
+and 73 ticks with a 7-cut backlog, re-entry after the calm hour. Limits: held
+explosion inputs are lost on a reload during the hold; another mod's
+persistent step listeners keep the map on Legacy.
+
 ### Upstream contribution scope — stages 1–3 — 2026-12-16
 
 The owner asked whether reproducing every AO buildable under Recovery could be

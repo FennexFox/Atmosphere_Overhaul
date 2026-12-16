@@ -83,6 +83,8 @@ Source audit at baseline:
   mod-removal path has been established for a post-opt-in save.
 - Phase 4 records historical accelerated throughput deficits (310). Do not
   use Fast/Superfast for this trial or impose a programmatic speed cap.
+  Owner decision 2026-12-16: Recovery is 1x only (accelerated speeds out of
+  scope); see [decisions](03-decisions-and-backlog.md#recovery-runs-at-1x-only--2026-12-16).
 
 Decision: disposable Normal gameplay is useful after focused readiness
 verification and explicit tester acceptance of rollback risk. No default
