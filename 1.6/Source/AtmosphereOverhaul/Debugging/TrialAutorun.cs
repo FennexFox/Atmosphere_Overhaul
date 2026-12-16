@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.Debugging
 {
     // Trial builds only (Recovery or PressureDiag), never the default build.
     // Unattended in-game trial with the player's own mod list:
-    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1][;explode=<ticks>][;speed=1|2|3]"
+    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1][;explode=<ticks>][;speed=1|2|3][;normalat=<ticks>]"
     // Loads <name> from the main menu, keeps the game at 1x until <n> game
     // ticks have passed, optionally saves under a NEW name (never overwrites),
     // and quits. Without the variable nothing is patched or scheduled.
@@ -31,6 +31,7 @@ namespace AtmosphereOverhaul.Debugging
         private static bool active, finishing, placeCheck, placeChecked, exploded;
         private static int explodeAt = -1, lastFallbackLog = -1;
         private static TimeSpeed speed = TimeSpeed.Normal;
+        private static int normalAt = -1;
         private static int startTick = -1;
         private static DateTime deadline = DateTime.MaxValue;
 
@@ -52,6 +53,7 @@ namespace AtmosphereOverhaul.Debugging
                     else if (key == "saveas") saveAs = value.Length == 0 ? null : value;
                     else if (key == "ticks") ticks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "timeout") timeoutSeconds = double.Parse(value, CultureInfo.InvariantCulture);
+                    else if (key == "normalat") normalAt = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "speed") speed = value == "3" ? TimeSpeed.Superfast : value == "2" ? TimeSpeed.Fast : TimeSpeed.Normal;
                     else if (key == "explode") explodeAt = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "placecheck") placeCheck = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
@@ -123,10 +125,15 @@ namespace AtmosphereOverhaul.Debugging
                 placeChecked = true;
                 ProbePlacement(Find.CurrentMap);
             }
-            if (explodeAt >= 0 && atmosphere != null)
+            if (normalAt >= 0 && speed != TimeSpeed.Normal && manager.TicksGame - startTick >= normalAt)
+            {
+                speed = TimeSpeed.Normal;
+                Log.Message($"[AtmosphereOverhaul] Trial speed probe: back to Normal at {manager.TicksGame}; {atmosphere?.TrialFallbackSummary}");
+            }
+            if ((explodeAt >= 0 || normalAt >= 0) && atmosphere != null)
             {
                 int run = manager.TicksGame - startTick;
-                if (!exploded && run >= explodeAt && atmosphere.TrialRecoveryRunning)
+                if (explodeAt >= 0 && !exploded && run >= explodeAt && atmosphere.TrialRecoveryRunning)
                 {
                     exploded = true;
                     var map = Find.CurrentMap;
@@ -134,7 +141,7 @@ namespace AtmosphereOverhaul.Debugging
                     Log.Message($"[AtmosphereOverhaul] Trial explosion probe: bomb radius 2.9 at {cell}, tick {manager.TicksGame}; {atmosphere.TrialFallbackSummary}");
                     GenExplosion.DoExplosion(cell, map, 2.9f, DamageDefOf.Bomb, null);
                 }
-                if (exploded && run - lastFallbackLog >= 300)
+                if ((exploded || normalAt >= 0) && run - lastFallbackLog >= 300)
                 {
                     lastFallbackLog = run;
                     Log.Message($"[AtmosphereOverhaul] Trial explosion probe at {manager.TicksGame}: {atmosphere.TrialFallbackSummary}");
