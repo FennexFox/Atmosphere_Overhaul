@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.Debugging
 {
     // Trial builds only (Recovery or PressureDiag), never the default build.
     // Unattended in-game trial with the player's own mod list:
-    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1][;explode=<ticks>]"
+    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1][;explode=<ticks>][;speed=1|2|3]"
     // Loads <name> from the main menu, keeps the game at 1x until <n> game
     // ticks have passed, optionally saves under a NEW name (never overwrites),
     // and quits. Without the variable nothing is patched or scheduled.
@@ -30,6 +30,7 @@ namespace AtmosphereOverhaul.Debugging
         private static double timeoutSeconds = 900;
         private static bool active, finishing, placeCheck, placeChecked, exploded;
         private static int explodeAt = -1, lastFallbackLog = -1;
+        private static TimeSpeed speed = TimeSpeed.Normal;
         private static int startTick = -1;
         private static DateTime deadline = DateTime.MaxValue;
 
@@ -51,6 +52,7 @@ namespace AtmosphereOverhaul.Debugging
                     else if (key == "saveas") saveAs = value.Length == 0 ? null : value;
                     else if (key == "ticks") ticks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "timeout") timeoutSeconds = double.Parse(value, CultureInfo.InvariantCulture);
+                    else if (key == "speed") speed = value == "3" ? TimeSpeed.Superfast : value == "2" ? TimeSpeed.Fast : TimeSpeed.Normal;
                     else if (key == "explode") explodeAt = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "placecheck") placeCheck = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
                 }
@@ -75,7 +77,7 @@ namespace AtmosphereOverhaul.Debugging
                 if (saveAs != null && File.Exists(GenFilePaths.FilePathForSavedGame(saveAs)))
                     throw new IOException("refusing to overwrite existing save: " + saveAs);
                 deadline = DateTime.Now.AddSeconds(timeoutSeconds);
-                Log.Message($"[AtmosphereOverhaul] Trial autorun: loading {save}, {ticks} ticks at 1x, saveas={saveAs ?? "none"}, timeout {timeoutSeconds:0} s");
+                Log.Message($"[AtmosphereOverhaul] Trial autorun: loading {save}, {ticks} ticks at {speed}, saveas={saveAs ?? "none"}, timeout {timeoutSeconds:0} s");
                 GameDataSaveLoader.LoadGame(save);
             }
             catch (Exception e)
@@ -157,7 +159,7 @@ namespace AtmosphereOverhaul.Debugging
                 LongEventHandler.ExecuteWhenFinished(Quit);
                 return;
             }
-            if (manager.CurTimeSpeed != TimeSpeed.Normal) manager.CurTimeSpeed = TimeSpeed.Normal;
+            if (manager.CurTimeSpeed != speed) manager.CurTimeSpeed = speed;
         }
 
 #if AO_B10_RECOVERY
