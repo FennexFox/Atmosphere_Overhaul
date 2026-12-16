@@ -75,7 +75,8 @@ namespace AtmosphereOverhaul.RimWorld
                 $"failure={ordinaryCycleFailure?.Message ?? "none"}.";
         }
 
-        // Threshold crossings only, rearmed at 8 or below. The cut has already been
+        // Threshold crossings only (half and three quarters of the limit),
+        // rearmed at a third of it or below. The cut has already been
         // captured; these notifications never reserve, drop or consume inputs.
         private void ReportRecoveryTrialQueue()
         {

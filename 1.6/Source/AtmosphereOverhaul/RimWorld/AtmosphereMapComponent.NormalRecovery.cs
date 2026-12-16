@@ -35,7 +35,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         private sealed class NormalRecovery
         {
-            internal const int Limit = 24;
+            // TR-0016 (owner decision): 48 cuts (288 ticks, about 5 s at 1x)
+            // so the backlog right after a Legacy save's pressure warm-up can
+            // drain instead of stopping play. Older saves hold at most 24.
+            internal const int Limit = 48;
             internal const string RowHeader =
                 "end,launch,sync,observed,waiting,cells,rates,points,fan,frequency,captureCost,captureBytes,oxygen,mist,mix,heat,water,fanAtCut\n";
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
@@ -50,8 +53,9 @@ namespace AtmosphereOverhaul.RimWorld
             internal int NoteTrialQueue(int count)
             {
                 TrialPeak = Math.Max(TrialPeak, count);
-                int level = count >= 18 ? 2 : count >= 12 ? 1 : 0;
-                if (count <= 8) TrialWarningLevel = 0;
+                // Same fractions of Limit as before TR-0016 (12, 18, 8 of 24).
+                int level = count >= Limit * 3 / 4 ? 2 : count >= Limit / 2 ? 1 : 0;
+                if (count <= Limit / 3) TrialWarningLevel = 0;
                 if (level <= TrialWarningLevel) return 0;
                 TrialWarningLevel = level;
                 return level;

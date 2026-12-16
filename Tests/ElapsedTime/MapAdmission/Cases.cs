@@ -1522,17 +1522,18 @@ partial class Cases
     static void CheckTrialQueueDiagnostics()
     {
         var r = new NormalRecovery { Committed = 60, Observed = 66 };
-        int[] counts = { 0, 11, 12, 13, 18, 24, 17, 18, 12, 11, 12, 8, 12, 18, 0 };
+        // TR-0016: thresholds scale with the limit (24, 36, rearm 16 of 48).
+        int[] counts = { 0, 23, 24, 25, 36, 48, 35, 36, 24, 23, 24, 16, 24, 36, 0 };
         int[] levels = { 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0 };
         for (int i = 0; i < counts.Length; i++)
             if (r.NoteTrialQueue(counts[i]) != levels[i])
                 throw new Exception("Incorrect trial warning crossing/rearm at " + i);
-        if (r.TrialPeak != 24 || r.TrialWarningLevel != 0 || r.Committed != 60 ||
+        if (r.TrialPeak != 48 || r.TrialWarningLevel != 0 || r.Committed != 60 ||
             r.Observed != 66 || r.Active || r.Inputs.Count != 0 || r.Environment.Count != 0 ||
-            NormalRecovery.Limit != 24)
+            NormalRecovery.Limit != 48)
             throw new Exception("Trial diagnostics changed Recovery state or capacity");
         var cold = new NormalRecovery();
-        if (cold.NoteTrialQueue(19) != 2 || cold.TrialPeak != 19 || cold.NoteTrialQueue(19) != 0)
+        if (cold.NoteTrialQueue(37) != 2 || cold.TrialPeak != 37 || cold.NoteTrialQueue(37) != 0)
             throw new Exception("Incorrect cold queue observation");
         Find.TickManager.TicksGame = 6;
         AtmosphereOverhaulSettings.SimulationIntervalTicks = 6;
