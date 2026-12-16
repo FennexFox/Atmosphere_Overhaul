@@ -44,7 +44,7 @@ def main():
     wind = drain[drain.index("float[] vx = incomingVelocityXDeltas;"):
                  drain.index("float[] pr = incomingPressureDeltas;")]
     o2 = drain[drain.index("float[] oxygen = incomingOxygenDeltas;"):
-               drain.index("DrainIntoPending(incomingExplosionVelocityX,")]
+               drain.index("// TR-0008c: held explosion inputs wait")]
     parts = ["using System; using System.IO; using System.Collections.Generic;",
              block(api, "public struct AtmosphereSourceRates"), block(api, "public struct AtmosphereDeltas"),
              "partial class Cases {", fields,
@@ -138,6 +138,7 @@ def main():
         (folder / "Receipts.cs").write_text(
             "using System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
             "using System.Text; using System.Threading; partial class Cases {\n" +
+            "bool heldExplosion; // TR-0008c, owned by AtmosphereMapComponent.RecoveryFallback.cs\n" +
             block(vent, "private bool ReceivesOffer(") +
             amounts[amounts.index("        private struct RecoveryAmountCell"):
                     amounts.index("        private StringBuilder recoveryNotifications")] +

@@ -1,0 +1,150 @@
+#if AO_B10_RECOVERY
+using System;
+using AtmosphereOverhaul.Simulation;
+using RimWorld;
+using Verse;
+
+namespace AtmosphereOverhaul.RimWorld
+{
+    // TR-0008c (owner decision): external events that GeneralDuct Recovery
+    // cannot carry yet (explosions, tornadoes, orbital beams, other mods' air
+    // movers or step listeners, gravship hull air) no longer quarantine the
+    // map. Recovery holds the event, keeps paying its own queue and, at the
+    // first settled boundary (queue empty, no worker, no lag), hands the map to
+    // Legacy, which applies the held event. After a calm period the map asks
+    // for Recovery again; the usual boundary wait, entry envelope and warm-up
+    // apply. Regression-owned maps keep the strict refusal.
+    public sealed partial class AtmosphereMapComponent
+    {
+        internal const int RecoveryHandoffTicks = 600;     // 10 s at 1x to find a settled boundary
+        internal const int RecoveryReentryQuietTicks = 2500; // one in-game hour without a cause
+
+        private string recoveryFallback;       // cause while Recovery still owns the map
+        private int recoveryFallbackTick = -1;
+        private bool heldExplosion;            // explosion inputs held for Legacy
+        private string recoveryReentry;        // cause after the handoff, until the request
+        private int recoveryQuietSince = -1;
+
+        private bool RecoveryFallbackEligible =>
+            recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct &&
+            regressionOwner == null && regressionRun == null;
+
+        // Held external forcings are tolerated only while a handoff is pending.
+        private bool RecoveryForcingsHeld => recovery != null && recoveryFallback != null;
+
+        private string RecoveryForcingCause()
+        {
+            if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
+            if (vortexSources.Count != 0) return "tornado";
+            if (beamSources.Count != 0) return "orbital beam";
+            if (airMovers.Count != 0 || pendingAirMovers.Count != 0 || completedAirMoverTransfers.Count != 0)
+                return "air movers from another mod";
+            if (pendingShipAir.Count != 0) return "gravship hull air";
+            return null;
+        }
+
+        private void NoteRecoveryFallback(string cause)
+        {
+            if (!RecoveryFallbackEligible || recoveryFallback != null) return;
+            recoveryFallback = cause;
+            recoveryFallbackTick = CurrentGameTick;
+            Log.Message($"[AtmosphereOverhaul] Recovery handoff to Legacy requested on map {map.uniqueID} at {CurrentGameTick}: {cause}; " +
+                $"queue {recovery.Inputs.Count}, committed {recovery.Committed}.");
+        }
+
+        // Main thread, before the Recovery tick work. Explosion inputs stay
+        // in the live buffers; Recovery neither captures nor applies them.
+        private void HoldRecoveryExplosion()
+        {
+            if (!explosionSimulationRequested || !RecoveryFallbackEligible) return;
+            NoteRecoveryFallback("explosion");
+            heldExplosion = true;
+            explosionSimulationRequested = false;
+        }
+
+        // Settled exit boundary: Recovery stopped observing new intervals at
+        // the request; every observed interval is paid, nothing is claimed or
+        // running. The next Legacy launch pays the span since the last
+        // committed tick from the live inputs, as after a speed change.
+        // Returns true when Legacy owns the map.
+        private bool TryReleaseRecovery(int tick)
+        {
+            if (recovery == null || recoveryFallback == null) return false;
+            var r = recovery;
+            bool settled = !r.Active && r.Inputs.Count == 0 && r.Environment.Count == 0 && admittingSample == null &&
+                simulationTask == null && patchSimulationTask == null && gasManager.B07bPendingTask == null &&
+                !gasManager.HasPendingDuctGas && !boundedLaunchActive && boundedWindInputs == null &&
+                boundedDuctCycle == null && (boundedDeliveryLedger == null || boundedDeliveryLedger.CanPreviewGeneral) &&
+                !ductTopologyDirty &&
+                r.Committed == lastSynchronizedSimulationTick && r.Committed == lastSimulationLaunchTick &&
+                lastCompletedSimulationElapsedGameTicks == PartialInterval && tick > r.Committed;
+            if (!settled)
+            {
+                if (tick - recoveryFallbackTick > RecoveryHandoffTicks)
+                    throw new InvalidOperationException(
+                        $"Recovery handoff to Legacy ({recoveryFallback}) found no settled boundary within {RecoveryHandoffTicks} ticks: " +
+                        $"queue {r.Inputs.Count}, active {r.Active}, committed {r.Committed}, sync {lastSynchronizedSimulationTick}, " +
+                        $"launch {lastSimulationLaunchTick}, elapsed {lastCompletedSimulationElapsedGameTicks}, admitting {admittingSample != null}, " +
+                        $"tasks {simulationTask != null}/{patchSimulationTask != null}/{gasManager.B07bPendingTask != null}, " +
+                        $"pendingGas {gasManager.HasPendingDuctGas}, launching {boundedLaunchActive}, wind {boundedWindInputs != null}, " +
+                        $"cycle {boundedDuctCycle != null}, ledger {boundedDeliveryLedger != null}, graph {ductTopologyDirty}.");
+                return false;
+            }
+            string cause = recoveryFallback;
+            // The map's settled delivery debt (gas owed to cells after duct
+            // edits) has no Legacy owner; it is logged and dropped.
+            string debt = boundedDeliveryLedger?.OwedSummary() ?? "none";
+            lock (engineLock)
+            {
+                recovery = null;
+                // Edits after the last cut are in the live map; Legacy reads
+                // it directly (masks rebuild if dirty, graph rebuild below).
+                ventHistory = null;
+                recoveryPipeCells.Clear();
+                recoveryDeviceDirty = false;
+                recoveryDirtyTick = -1;
+                boundedMapGraph = null;
+                boundedMapKind = AffineCycleAdmission.MapKind.Off;
+                boundedCloseGrilleId = null;
+                boundedGasGrid = null;
+                boundedDeliveryLedger = null;
+                // Legacy rebuilds its registered graph at the next launch and
+                // transfers duct state by cell and grille, as after any edit.
+                ductTopologyDirty = true;
+                recoveryFallback = null;
+                recoveryFallbackTick = -1;
+                if (heldExplosion) explosionSimulationRequested = true;
+                heldExplosion = false;
+            }
+            ApplyPendingShipAir();
+            recoveryReentry = cause;
+            recoveryQuietSince = tick;
+            Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, dropped delivery debt {debt}.");
+            Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+            return true;
+        }
+
+        private string RecoveryCalmCause() =>
+            explosionSimulationRequested || acousticHandoffStarted ? "explosion" : RecoveryForcingCause();
+
+        // Legacy simulation ticks after a handoff: ask again once calm.
+        private void TickRecoveryReentry(int tick)
+        {
+            if (recoveryReentry == null || recovery != null || requestedRecovery.HasValue || recoveryLoadPending) return;
+            if (regressionOwner != null || regressionRun != null) { recoveryReentry = null; return; }
+            if (RecoveryCalmCause() != null) { recoveryQuietSince = tick; return; }
+            if (tick - recoveryQuietSince < RecoveryReentryQuietTicks) return;
+            string cause = recoveryReentry;
+            recoveryReentry = null;
+            RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
+            if (!requestedRecovery.HasValue) return;
+            autoRecoveryIssued = $"re-entry after {cause} at {tick}";
+            Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
+        internal string RecoveryFallbackState()
+            => recoveryFallback != null ? $"handoff pending since {recoveryFallbackTick} ({recoveryFallback})" :
+               recoveryReentry != null ? $"Legacy after {recoveryReentry}, calm since {recoveryQuietSince}" : "none";
+    }
+}
+#endif

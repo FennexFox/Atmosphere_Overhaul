@@ -78,7 +78,8 @@ namespace AtmosphereOverhaul.RimWorld
         // GeneralDuct Recovery runs, waits for its first boundary or restores.
         internal bool RecoveryOwnsDucts =>
             (recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) ||
-            requestedRecovery?.Kind == AffineCycleAdmission.MapKind.GeneralDuct || recoveryLoadPending;
+            requestedRecovery?.Kind == AffineCycleAdmission.MapKind.GeneralDuct || recoveryLoadPending ||
+            recoveryReentry != null; // TR-0008c: Legacy only until the re-entry request
     }
 }
 

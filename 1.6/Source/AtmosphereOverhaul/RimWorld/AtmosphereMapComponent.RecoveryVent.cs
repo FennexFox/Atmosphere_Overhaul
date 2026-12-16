@@ -385,15 +385,16 @@ namespace AtmosphereOverhaul.RimWorld
             if (incomingOxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true ||
                 continuousSources.Values.Any(s => s.CellIndex == cell) ||
                 pendingPointVolumes.ContainsKey(cell)) return true;
+            // TR-0008c: held explosion inputs are Legacy's after the handoff.
+            float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
+                er = heldExplosion ? null : incomingExplosionPressureResidue;
             foreach (var values in additiveOk
                 ? new[] { incomingMistDeltas, incomingMixWeight, incomingMixHeat,
-                    incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingExplosionVelocityX,
-                    incomingExplosionVelocityZ, incomingExplosionPressureResidue }
+                    incomingPressureDeltas, incomingGroundTemperatureDeltas, ex, ez, er }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
                     incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
-                    incomingVelocityZDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ,
-                    incomingExplosionPressureResidue })
+                    incomingVelocityZDeltas, ex, ez, er })
                 if (values != null && (values.Length != engine.Size || values[cell] != 0)) return true;
             if (additiveOk)
                 foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,

@@ -241,6 +241,11 @@ namespace AtmosphereOverhaul.RimWorld
         private void PrepareAirMovers(int tick)
         {
             PreparePointVolumes();
+#if AO_B10_RECOVERY
+            // TR-0008c: a Recovery cut never runs air movers; Legacy captures
+            // their elapsed span after the handoff.
+            if (recovery != null) { preparedAirMovers = new AirMoverStep[0]; return; }
+#endif
             for (int n = airMovers.Count - 1; n >= 0; n--)
             {
                 RegisteredAirMover mover = airMovers[n];

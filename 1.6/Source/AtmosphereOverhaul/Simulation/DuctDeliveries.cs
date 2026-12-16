@@ -115,6 +115,14 @@ namespace AtmosphereOverhaul.Simulation
         internal bool CanServiceAlongside(DuctNetwork graph) =>
             !generalOwner && graph!=null && graph==replacement && graph.BoundedOwnsTransport && graph.BoundedReceiverReplaced;
 
+        // TR-0008c: what a handoff to Legacy leaves behind (diagnostic only).
+        internal string OwedSummary()
+        {
+            if(owed.Count==0) return "none";
+            return owed.Count+" cell/species, total "+owed.Values.Sum().ToString("G6",CultureInfo.InvariantCulture)+
+                ", max "+owed.Values.Max().ToString("G6",CultureInfo.InvariantCulture);
+        }
+
         internal bool CanPreviewGeneral => !failed && !paying && replacement==null && collected==null;
 
         // Caller has exclusive ownership of the map and its current graph.

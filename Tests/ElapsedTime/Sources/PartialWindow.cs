@@ -643,6 +643,18 @@ partial class Cases
         Check(reason.Contains("windZ count=1 first=1") && reason.Contains("mixHeat count=1 first=1"));
         Check(target.CapturePartialWindow(tick) == null && !target.RestorePartialWindow(valid, tick) && blocked[1] == 1);
         blocked[1] = 0;
+        // TR-0008c: held explosion inputs stay in place for the Legacy
+        // handoff; they no longer refuse the window, other channels still do.
+        var blast = new float[target.engine.Size];
+        blast[1] = 1;
+        target.incomingExplosionVelocityX = target.incomingExplosionVelocityZ = target.incomingExplosionPressureResidue = blast;
+        reason = target.PartialRefusal(tick);
+        Check(reason != null && reason.Contains("explosionPressure count=1 first=1"));
+        target.heldExplosion = true;
+        reason = target.PartialRefusal(tick);
+        Check(reason == null || !reason.Contains("explosion"));
+        target.heldExplosion = false;
+        target.incomingExplosionVelocityX = target.incomingExplosionVelocityZ = target.incomingExplosionPressureResidue = blocked;
         Check(target.TryPair(0, .125f, .25f));
         Refuse(valid, tick);
         target.incomingTemperatureDeltas[0] = target.incomingMoistureDeltas[0] = 0f;

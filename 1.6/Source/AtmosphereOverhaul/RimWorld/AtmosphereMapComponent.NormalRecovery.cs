@@ -405,16 +405,26 @@ namespace AtmosphereOverhaul.RimWorld
             return commands;
         }
 
-        private bool RecoveryInputsReady(bool observing = false) => OrdinaryScheduler && !AtmosphereInterface.RecoveryListeners &&
+        // TR-0008c: while a handoff to Legacy is pending, the held external
+        // forcings are waiting for Legacy and do not make the domain unstable.
+        private bool RecoveryInputsReady(bool observing = false) => OrdinaryScheduler &&
             !explosionSimulationRequested && (observing || !masksDirty) && FixedBoundedInterval() && settings.TimeStep == .2f &&
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
-            beamSources.Count == 0 && shaftSources.Count == 0 && vortexSources.Count == 0 &&
-            installedJets.Count == 0 && airMovers.Count == 0 && pendingAirMovers.Count == 0 &&
-            completedAirMoverTransfers.Count == 0;
+            shaftSources.Count == 0 && installedJets.Count == 0 &&
+            (RecoveryForcingsHeld || !AtmosphereInterface.RecoveryListeners &&
+                beamSources.Count == 0 && vortexSources.Count == 0 &&
+                airMovers.Count == 0 && pendingAirMovers.Count == 0 && completedAirMoverTransfers.Count == 0);
 
         private void CheckRecoveryDomain(bool observing = false)
         {
+            // TR-0008c: an event that arrived since the last tick starts the handoff.
+            if (recoveryFallback == null && RecoveryFallbackEligible)
+            {
+                string forcing = RecoveryForcingCause();
+                if (forcing != null) NoteRecoveryFallback(forcing);
+            }
+            HoldRecoveryExplosion();
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
             if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
@@ -438,6 +448,9 @@ namespace AtmosphereOverhaul.RimWorld
         // of live pending worker arrays or field-dependent source application.
         private void ObserveRecovery(int tick)
         {
+            // TR-0008c: while a handoff is pending Recovery only pays the
+            // intervals it already observed; Legacy pays the rest.
+            if (recoveryFallback != null) return;
             bool observe = recovery?.Rows != null;
             long start = observe ? Stopwatch.GetTimestamp() : 0;
             long bytes = observe ? GC.GetAllocatedBytesForCurrentThread() : 0;

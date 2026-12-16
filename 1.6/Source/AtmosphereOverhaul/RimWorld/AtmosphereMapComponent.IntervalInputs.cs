@@ -106,9 +106,13 @@ namespace AtmosphereOverhaul.RimWorld
             else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
             if (incomingOxygenOperations?.Count > 0 &&
                 (!allowAmbient || !incomingOxygenOperations.All(ValidOxygenOperation))) return "oxygen operations" + OxygenOperationRefusal(allowAmbient);
-            CheckChannel("explosionX",incomingExplosionVelocityX);
-            CheckChannel("explosionZ",incomingExplosionVelocityZ);
-            CheckChannel("explosionPressure",incomingExplosionPressureResidue);
+            // TR-0008c: held explosion inputs belong to the Legacy handoff.
+            if (!heldExplosion)
+            {
+                CheckChannel("explosionX",incomingExplosionVelocityX);
+                CheckChannel("explosionZ",incomingExplosionVelocityZ);
+                CheckChannel("explosionPressure",incomingExplosionPressureResidue);
+            }
             if (pending.Count != 0) return string.Join(", ",pending);
             for (int i = 0; i < engine.Size; i++)
             {

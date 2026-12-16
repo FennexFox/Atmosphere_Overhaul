@@ -895,6 +895,21 @@ namespace AtmosphereOverhaul.RimWorld
 #if AO_B10_RECOVERY
             if (recovery != null)
             {
+                // TR-0008c: hold external events for a handoff to Legacy.
+                try
+                {
+                    HoldRecoveryExplosion();
+                    if (recoveryFallback == null)
+                    {
+                        string forcing = RecoveryFallbackEligible ? RecoveryForcingCause() : null;
+                        if (forcing != null) NoteRecoveryFallback(forcing);
+                    }
+                    TryReleaseRecovery(currentTick);
+                }
+                catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
+            }
+            if (recovery != null)
+            {
                 try
                 {
                     // Speed controls how often the game advances. The same
@@ -930,7 +945,12 @@ namespace AtmosphereOverhaul.RimWorld
             // A task may finish after the synchronization at the top of this
             // tick. Every scheduler must consume it before replacing its handle.
             if ((simulationTick || coarseSimulationPending || explosionSimulationRequested)
-                && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask))
+                && AffineCycleFence.LocalHandlesConsumed(simulationTask, patchSimulationTask)
+#if AO_B10_RECOVERY
+                // TR-0008c: a draining Recovery owner launches only observed cuts.
+                && !(recovery != null && recoveryFallback != null && recovery.Inputs.Count == 0)
+#endif
+                )
             {
 #if AO_B10_BOUNDED && AO_B10_INTERVAL
                 ServiceClock sampleClock = ActiveServiceClock;
@@ -964,6 +984,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if RW17 && AO_GENERAL_NATIVE_SMOKE
                 GeneralSmokeRequestAtBoundary(simulationTick);
 #endif
+                if (simulationTick && recovery == null) TickRecoveryReentry(currentTick);
                 if (simulationTick && requestedRecovery.HasValue) ConsumeMapRecoveryRequest();
                 if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
                 {
@@ -2479,9 +2500,19 @@ namespace AtmosphereOverhaul.RimWorld
                 firstCutOxygen?.Clear();
 #endif
 #endif
+                // TR-0008c: held explosion inputs wait for the Legacy launch.
+#if AO_B10_RECOVERY
+                if (!heldExplosion)
+#endif
+                {
                 DrainIntoPending(incomingExplosionVelocityX, pendingExplosionVelocityX);
                 DrainIntoPending(incomingExplosionVelocityZ, pendingExplosionVelocityZ);
-                if (incomingExplosionPressureResidue != null)
+                }
+                if (incomingExplosionPressureResidue != null
+#if AO_B10_RECOVERY
+                    && !heldExplosion
+#endif
+                    )
                 {
                     temporalPatchManager.RouteExplosionResidueHandoff(
                         incomingExplosionPressureResidue,

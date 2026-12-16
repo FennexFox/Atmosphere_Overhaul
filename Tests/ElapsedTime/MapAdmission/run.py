@@ -28,6 +28,7 @@ def main():
     edits = (world / "AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
     preparation = (AO / "Simulation/LocalAtmosphereEngine.DuctPreparation.cs").read_text(encoding="utf-8-sig")
     unsupported = (world / "AtmosphereMapComponent.UnsupportedDevices.cs").read_text(encoding="utf-8-sig")
+    fallback = (world / "AtmosphereMapComponent.RecoveryFallback.cs").read_text(encoding="utf-8-sig")
     refresh = section(edits, "private void RefreshRecoveryMap(", "private void RecordReset(")
     if not (refresh.index("PreflightCollectingConnectionEdit(preview)") <
             refresh.index("StageRecoveryConnectionEdit(preview, true)") <
@@ -66,6 +67,7 @@ def main():
         section(edits, "private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells", "private const string ResetHeader"),
         section(edits, "private bool ReceivesOffer(", "private (float mask"),
         section(unsupported, "internal bool RecoveryOwnsDucts =>", "\n    }"),
+        section(fallback, "internal const int RecoveryHandoffTicks", "// Settled exit boundary"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
         section(tick, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),

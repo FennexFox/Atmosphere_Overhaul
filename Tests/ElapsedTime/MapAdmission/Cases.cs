@@ -112,7 +112,7 @@ partial class Cases
     bool pauseHasMoverTransfers;
     object boundedWindInputs;
     bool explosionSimulationRequested;
-    readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[];
+    readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[], pendingShipAir=[];
     static bool IsFinite(float x) => float.IsFinite(x);
     partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
     internal sealed class GrilleProps { internal bool floor=true; }
@@ -1483,6 +1483,11 @@ partial class Cases
             if (c.trialRequestRefusal!="pending wall vent grille" || c.engine.SeedChecks!=seedChecks)
                 throw new Exception("Pending unsupported construction did not refuse read-only");
             c.pendingConstruction=null;
+            // TR-0008c: an external forcing still refuses a fresh request.
+            c.vortexSources.Add(1); Refuse(); c.vortexSources.Clear();
+            c.recoveryReentry="tornado";
+            if (!c.RecoveryOwnsDucts) throw new Exception("Re-entry wait allowed unsupported devices");
+            c.recoveryReentry=null;
             c.RequestMapRecovery(MapKind.GeneralDuct);
             c.ConsumeMapRecoveryRequest();
             if (c.recovery==null || c.boundedMapKind!=MapKind.GeneralDuct || !c.oxygenActivated ||
@@ -1491,13 +1496,28 @@ partial class Cases
                 c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact() ||
                 !c.RecoveryOwnsDucts)
                 throw new Exception("Fresh empty request did not publish exact registered graph");
+            // TR-0008c: on an active Recovery map an external forcing starts
+            // a handoff instead of an unstable domain; an explosion is held.
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=null || c.RecoveryForcingsHeld || c.heldExplosion)
+                throw new Exception("Stable Recovery map started a handoff");
+            c.vortexSources.Add(1);
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!="tornado" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
+                throw new Exception("Tornado did not start a held handoff");
+            c.explosionSimulationRequested=true;
+            c.CheckRecoveryDomain();
+            if (!c.heldExplosion || c.explosionSimulationRequested || c.recoveryFallback!="tornado")
+                throw new Exception("Explosion was not held for Legacy");
+            c.vortexSources.Clear();
+            c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.heldExplosion=false;
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
             if (!c.SelectBoundedMap(ref dispatch,out bool inactive,out _,out _,out _) || inactive ||
                 dispatch.Graph!=c.ductNetwork || !c.MatchesIndependentGraph(dispatch))
                 throw new Exception("Fresh empty request lost normal dispatch");
         }
-        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction");
+        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction; TR-0008c held forcing");
     }
 
     static void CheckGeneralReceiverMask()
