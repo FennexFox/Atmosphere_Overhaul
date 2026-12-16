@@ -11,13 +11,16 @@ namespace AtmosphereOverhaul.Debugging
 {
     // Trial builds only (Recovery or PressureDiag), never the default build.
     // Unattended in-game trial with the player's own mod list:
-    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1]"
+    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1][;explode=<ticks>]"
     // Loads <name> from the main menu, keeps the game at 1x until <n> game
     // ticks have passed, optionally saves under a NEW name (never overwrites),
     // and quits. Without the variable nothing is patched or scheduled.
     // placecheck=1 (Recovery build): once Recovery owns the ducts, asks the
     // placement check (GenConstruct.CanPlaceBlueprintAt) for every TR-0008a
     // device and two supported controls, and logs the first answer per def.
+    // explode=<n> (Recovery build): <n> ticks after the start, once Recovery
+    // runs, sets off one small explosion near the map centre to exercise the
+    // TR-0008c handoff to Legacy and the later re-entry; logs the state.
     [StaticConstructorOnStartup]
     internal static class TrialAutorun
     {
@@ -25,7 +28,8 @@ namespace AtmosphereOverhaul.Debugging
         private static string save, saveAs;
         private static int ticks;
         private static double timeoutSeconds = 900;
-        private static bool active, finishing, placeCheck, placeChecked;
+        private static bool active, finishing, placeCheck, placeChecked, exploded;
+        private static int explodeAt = -1, lastFallbackLog = -1;
         private static int startTick = -1;
         private static DateTime deadline = DateTime.MaxValue;
 
@@ -47,6 +51,7 @@ namespace AtmosphereOverhaul.Debugging
                     else if (key == "saveas") saveAs = value.Length == 0 ? null : value;
                     else if (key == "ticks") ticks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "timeout") timeoutSeconds = double.Parse(value, CultureInfo.InvariantCulture);
+                    else if (key == "explode") explodeAt = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "placecheck") placeCheck = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
                 }
                 if (string.IsNullOrEmpty(save) || ticks <= 0) throw new ArgumentException("save and ticks are required");
@@ -115,6 +120,23 @@ namespace AtmosphereOverhaul.Debugging
             {
                 placeChecked = true;
                 ProbePlacement(Find.CurrentMap);
+            }
+            if (explodeAt >= 0 && atmosphere != null)
+            {
+                int run = manager.TicksGame - startTick;
+                if (!exploded && run >= explodeAt && atmosphere.TrialRecoveryRunning)
+                {
+                    exploded = true;
+                    var map = Find.CurrentMap;
+                    IntVec3 cell = CellFinder.StandableCellNear(map.Center, map, 30f);
+                    Log.Message($"[AtmosphereOverhaul] Trial explosion probe: bomb radius 2.9 at {cell}, tick {manager.TicksGame}; {atmosphere.TrialFallbackSummary}");
+                    GenExplosion.DoExplosion(cell, map, 2.9f, DamageDefOf.Bomb, null);
+                }
+                if (exploded && run - lastFallbackLog >= 300)
+                {
+                    lastFallbackLog = run;
+                    Log.Message($"[AtmosphereOverhaul] Trial explosion probe at {manager.TicksGame}: {atmosphere.TrialFallbackSummary}");
+                }
             }
 #endif
             if (manager.TicksGame - startTick >= ticks)
@@ -190,6 +212,11 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         internal bool TrialQuarantined => ordinaryCycleFailure != null;
+#if AO_B10_RECOVERY
+        internal bool TrialRecoveryRunning => recovery != null && boundedMapKind == Simulation.AffineCycleAdmission.MapKind.GeneralDuct;
+        internal string TrialFallbackSummary =>
+            $"recovery={TrialRecoveryRunning}, requested={requestedRecovery.HasValue}, fallback={RecoveryFallbackState()}, auto={AutoRecoveryState()}";
+#endif
     }
 }
 #endif

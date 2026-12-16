@@ -68,7 +68,7 @@ namespace AtmosphereOverhaul.RimWorld
                 $"listeners={AtmosphereInterface.RecoveryListeners}, explosion={explosionSimulationRequested}, patch={patchSimulationTask != null}, " +
                 $"beam/shaft/vortex={beamSources.Count}/{shaftSources.Count}/{vortexSources.Count}, " +
                 $"jet/movers/pending/transfers={installedJets.Count}/{airMovers.Count}/{pendingAirMovers.Count}/{completedAirMoverTransfers.Count}; " +
-                $"autoRequest={AutoRecoveryState()}; lastRequestRefusal={trialRequestRefusal ?? "none"}; " +
+                $"autoRequest={AutoRecoveryState()}; fallback={RecoveryFallbackState()}; lastRequestRefusal={trialRequestRefusal ?? "none"}; " +
                 (requestedRecovery.HasValue ? $"requestWaitingSince={recoveryRequestTick} (limit {RecoveryRequestWaitTicks} ticks){(recoverySeedWait != null ? ", entry envelope: " + recoverySeedWait : "")}; " : "") +
                 (trialCoarseSupport != null ? $"lastCoarse: {trialCoarseSupport}; " : "") +
                 $"recordScreen={engine?.RecoveryWarmup.Basis() ?? "n/a"} (fan rating {DuctNetwork.FanMaxFlow} Q each x{RecoveryWarmup.FanRatedFactor}), warmup={engine?.RecoveryWarmup.State() ?? "n/a"}, pressureWarmup={engine?.RecoveryPressureWarmup.State() ?? "n/a"}; {engine?.RecoveryTiming.Describe() ?? "cutTiming n/a"}; " +
