@@ -208,6 +208,33 @@ by cell; unguarded cells above it are left out of the peak as in the scalar loop
 and a guarded cell above it still goes to the scalar loop and its refusal.
 Results are unchanged. Performance fix inside the approved TR-0007a scope.
 
+### TR-0015 — additive inputs on a cell a door closes follow Legacy — 2026-12-16
+
+On AO_Trial_Tiia_Legacy at tick 5,224,566 a door at (98,207) closed on a
+colonist whose breath, heat and moisture were already queued for that cell.
+Recovery refused the queued oxygen operation, then the temperature/moisture
+input, then the door's mask change, each as a quarantine. Legacy adds such inputs
+to the cell regardless of the mask and scales velocity by it. Owner decision
+(two cards): follow Legacy. Additive temperature, moisture and oxygen (fraction 0)
+are valid on any map cell when finite; velocity impulses stay valid and are
+scaled by the live mask, so they are dropped; a door or vent may change the mask
+of a cell whose only pending inputs are of that kind. Mixing oxygen, releases,
+rates, wind targets, point volumes, continuous sources, pressure, ground
+temperature and explosion inputs still need an open cell. Channels audited: cut
+cells, velocity, oxygen operations, pending-offer restore, partial-window restore,
+interval refusal and both mask-change checks.
+
+### TR-0016 — Recovery queue limit 48 — 2026-12-16
+
+After the TR-0007b/c warm-up on a save switched from Legacy, cuts take 90–120 ms
+against the 100 ms budget at 1x for about 1,000 ticks (solve about 80 ms instead
+of 50). With 24 cuts the queue filled after 708 ticks in one run and peaked at
+20 in another. Owner decision: hold 48 cuts (288 ticks, about 5 s of lag);
+the trial warnings keep their fractions (24, 36, rearm 16). Saves with up to 24
+pending cuts still load. Autorun results: AO_Trial_Tiia_Legacy and AO_Trial_Tiia
+each ran 10,800 ticks without quarantine, peak queue 12 and 14, lag 77 and 89
+ticks. Throughput itself stays a Phase 4 topic.
+
 ### TR-0006 — rooms away from the ducts compared on Tiia — 2026-12-16
 
 Legacy (LegacyDiag) and Recovery each ran AO_Trial_Tiia for three minutes at 1x
