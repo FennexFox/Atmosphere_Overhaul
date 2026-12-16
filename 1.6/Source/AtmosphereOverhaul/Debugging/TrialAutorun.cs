@@ -11,10 +11,13 @@ namespace AtmosphereOverhaul.Debugging
 {
     // Trial builds only (Recovery or PressureDiag), never the default build.
     // Unattended in-game trial with the player's own mod list:
-    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>]"
+    //   AO_TRIAL_AUTORUN="save=<name>;ticks=<n>[;saveas=<new name>][;timeout=<seconds>][;placecheck=1]"
     // Loads <name> from the main menu, keeps the game at 1x until <n> game
     // ticks have passed, optionally saves under a NEW name (never overwrites),
     // and quits. Without the variable nothing is patched or scheduled.
+    // placecheck=1 (Recovery build): once Recovery owns the ducts, asks the
+    // placement check (GenConstruct.CanPlaceBlueprintAt) for every TR-0008a
+    // device and two supported controls, and logs the first answer per def.
     [StaticConstructorOnStartup]
     internal static class TrialAutorun
     {
@@ -22,7 +25,7 @@ namespace AtmosphereOverhaul.Debugging
         private static string save, saveAs;
         private static int ticks;
         private static double timeoutSeconds = 900;
-        private static bool active, finishing;
+        private static bool active, finishing, placeCheck, placeChecked;
         private static int startTick = -1;
         private static DateTime deadline = DateTime.MaxValue;
 
@@ -44,6 +47,7 @@ namespace AtmosphereOverhaul.Debugging
                     else if (key == "saveas") saveAs = value.Length == 0 ? null : value;
                     else if (key == "ticks") ticks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "timeout") timeoutSeconds = double.Parse(value, CultureInfo.InvariantCulture);
+                    else if (key == "placecheck") placeCheck = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
                 }
                 if (string.IsNullOrEmpty(save) || ticks <= 0) throw new ArgumentException("save and ticks are required");
                 active = true;
@@ -105,6 +109,14 @@ namespace AtmosphereOverhaul.Debugging
                 LongEventHandler.ExecuteWhenFinished(Quit);
                 return;
             }
+#if AO_B10_RECOVERY
+            if (placeCheck && !placeChecked && atmosphere != null && atmosphere.RecoveryOwnsDucts &&
+                manager.TicksGame - startTick >= 120)
+            {
+                placeChecked = true;
+                ProbePlacement(Find.CurrentMap);
+            }
+#endif
             if (manager.TicksGame - startTick >= ticks)
             {
                 finishing = true;
@@ -125,6 +137,38 @@ namespace AtmosphereOverhaul.Debugging
             }
             if (manager.CurTimeSpeed != TimeSpeed.Normal) manager.CurTimeSpeed = TimeSpeed.Normal;
         }
+
+#if AO_B10_RECOVERY
+        // Read-only: asks the placement check, places nothing. For each def
+        // scans the map until a cell is accepted or refused by TR-0008a.
+        private static void ProbePlacement(Map map)
+        {
+            var names = new System.Collections.Generic.List<string>(RecoveryUnsupportedDevices.DefNames);
+            foreach (var def in DefDatabase<ThingDef>.AllDefs)
+                if (RecoveryUnsupportedDevices.Unsupported(def) && !names.Contains(def.defName)) names.Add(def.defName);
+            var controls = new[] { "AO_FloorVentGrille", "AO_VentDuct" };
+            names.AddRange(controls);
+            bool pass = true;
+            foreach (string name in names)
+            {
+                var def = DefDatabase<ThingDef>.GetNamedSilentFail(name);
+                if (def == null) { Log.Warning("[AtmosphereOverhaul] Trial placement probe: " + name + " not loaded"); continue; }
+                string refusal = "AO_RecoveryUnsupportedDevice".Translate(def.LabelCap).Resolve();
+                bool control = Array.IndexOf(controls, name) >= 0;
+                string outcome = "no candidate cell";
+                bool ok = false;
+                foreach (var cell in map.AllCells)
+                {
+                    var report = GenConstruct.CanPlaceBlueprintAt(def, cell, def.defaultPlacingRot, map);
+                    if (report.Accepted) { outcome = "accepted at " + cell; ok = control; break; }
+                    if (report.Reason == refusal) { outcome = "refused at " + cell + ": " + report.Reason; ok = !control; break; }
+                }
+                pass &= ok;
+                Log.Message($"[AtmosphereOverhaul] Trial placement probe: {name} ({(control ? "supported" : "TR-0008a")}) {outcome} -> {(ok ? "as expected" : "UNEXPECTED")}");
+            }
+            Log.Message("[AtmosphereOverhaul] Trial placement probe: " + (pass ? "PASS" : "FAIL"));
+        }
+#endif
 
         private static void Quit()
         {
