@@ -301,7 +301,24 @@ namespace AtmosphereOverhaul.Gases
                         throw new InvalidOperationException("Conflicting duct gas owner.");
                     if(general) ledger.CoalesceGeneralGives(map.uniqueID,graph);
                 }
+            PayPendingDeliveries(ledger,mask);
+        }
 
+        // TR-0008c: Recovery hands a settled map to Legacy. No duct graph
+        // receives gas any more (Legacy rebuilds its own), so every owed
+        // balance goes into its original open cell at once, like a point
+        // input. Only what a cell cannot hold (closed cell, density cap,
+        // whole bridge units) stays owed; the caller reports it.
+        internal void DepositHandoffDeliveries(DuctDeliveries ledger,float[] mask)
+        {
+            if(ledger==null || scheduledGasTask!=null || map==null || map.gasGrid==null || HasPendingDuctGas ||
+                mask==null || mask.Length!=map.cellIndices.NumGridCells || mask.Length!=(long)map.Size.x*map.Size.z)
+                throw new InvalidOperationException("Unsettled map gas receiver at Recovery handoff.");
+            PayPendingDeliveries(ledger,mask);
+        }
+
+        private void PayPendingDeliveries(DuctDeliveries ledger,float[] mask)
+        {
             int owner=map.uniqueID;
             foreach(var entry in ledger.PendingCells(owner,map.Size.x,map.Size.z))
             {

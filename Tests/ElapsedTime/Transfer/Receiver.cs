@@ -255,6 +255,33 @@ partial class BoundaryTransfer
             Console.WriteLine("PASS empty graph gas receipt and independent map payment");
         }
 
+        // TR-0008c: a Recovery handoff deposits each settled balance into its
+        // original open cell at once, whatever graph Recovery leaves behind.
+        void DepositAtHandoff()
+        {
+            var graph=Ducts=SmokeGraph();
+            ledger=DuctDeliveries.Restore(uniqueID,11,5,"1:7:11:5:2|23:AO_BlindSmoke:1|26:AO_BlindSmoke:2.5");
+            var mask=Enumerable.Repeat(1f,55).ToArray();
+            mask[23]=0;
+            packed[23]=FreeSmokeWord;
+            packed[Cell]=FreeSmokeWord;
+            graph.PendingGas.Add(new DuctGasStep { GrilleQ=new double[graph.Grilles.Length],ChainQ=new double[graph.ChainCount],
+                Amount=graph.NodeAmount,PortAbs=Enumerable.Repeat(DuctNetwork.Pstd,graph.Grilles.Length).ToArray(),Dt=.2,Substeps=1 });
+            RejectPayment(()=>DepositHandoffDeliveries(ledger,mask),"handoff with queued duct gas");
+            graph.PendingGas.Clear();
+            scheduledGasTask=new object();
+            RejectPayment(()=>DepositHandoffDeliveries(ledger,mask),"handoff with an outstanding gas handle");
+            scheduledGasTask=null;
+            RejectPayment(()=>DepositHandoffDeliveries(ledger,new float[54]),"handoff with a wrong mask");
+            Need(packed[Cell]==FreeSmokeWord && ledger.Due(Cell,SmokeSpecies)==2.5,"rejected handoff pays nothing");
+            DepositHandoffDeliveries(ledger,mask);
+            Need(packed[Cell]==0xa0b0c0fcu && packed[23]==FreeSmokeWord && dirty==1 &&
+                ledger.Due(Cell,SmokeSpecies)==.5 && ledger.Due(23,SmokeSpecies)==1 &&
+                ledger.OwedSummary()=="2 cell/species, total 1.5, max 1",
+                "handoff deposits whole bridge units into the open cell and reports what no cell can hold");
+            Console.WriteLine("PASS Recovery handoff deposit: paid 2, left 1.5 (closed cell and bridge fraction)");
+        }
+
         void PayGeneralMapDebt()
         {
             var graph=Ducts=SmokeGraph();
@@ -856,6 +883,7 @@ partial class BoundaryTransfer
             new Receiver().PayGeneralMapDebt();
             new Receiver().PayCoincidentGeneralResidue();
             new Receiver().PayEmptyGeneralMapDebt();
+            new Receiver().DepositAtHandoff();
             new Receiver().EditedReceiver();
             new Receiver().NativeR07Carry();
             new Receiver().BoundedManagedGiveThreshold();

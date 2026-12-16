@@ -92,8 +92,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
             string cause = recoveryFallback;
             // The map's settled delivery debt (gas owed to cells after duct
-            // edits) has no Legacy owner; it is logged and dropped.
-            string debt = boundedDeliveryLedger?.OwedSummary() ?? "none";
+            // edits) has no Legacy owner: it is deposited into its cells now.
+            // What a cell cannot hold is logged and dropped.
+            string debt = "none", dropped = "none";
+            if (boundedDeliveryLedger != null)
+            {
+                debt = boundedDeliveryLedger.OwedSummary();
+                gasManager.DepositHandoffDeliveries(boundedDeliveryLedger, engine.ObstacleMask);
+                dropped = boundedDeliveryLedger.OwedSummary();
+            }
             lock (engineLock)
             {
                 recovery = null;
@@ -119,7 +126,7 @@ namespace AtmosphereOverhaul.RimWorld
             ApplyPendingShipAir();
             recoveryReentry = cause;
             recoveryQuietSince = tick;
-            Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, dropped delivery debt {debt}.");
+            Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}.");
             Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
             return true;
         }
