@@ -840,3 +840,23 @@ network support must not be inferred from detached controls.
 ## Evidence and commit boundary
 
 Preserve working changes. Record the actual source revision and relevant staged, unstaged and untracked inputs, build identity (DLL SHA-256 and MVID), fixture, request, expected and observed disposition, artifacts and limitations in the topic record. Verify provenance and manifests. Keep large archives and logs outside Git. Distinguish proposed, implemented, managed-tested, Native-tested, reviewed and admitted work. Commit only at a logically validated boundary with owner authorization. The [original discipline](checkpoint-history.md#update-discipline) documents the earlier workflow.
+
+### Commit units for later upstream curation — owner decision 2026-12-16
+
+`phase35-trial` is working history. The upstream PR will be rebuilt on a new
+branch from upstream/main by picking commits, as the Phase 5 plan describes.
+Existing commits are not rewritten. From now on:
+
+- One behavior change per commit: one TR letter step (a, b, …) per commit.
+  Do not combine two TRs or squash steps.
+- Separate commits by kind and prefix: `fix:`/`feat:` for a behavior change
+  with its tests; `diag:` for diagnostics, logging and timing; `trial:` for
+  trial-build-only behavior (such as TR-0003 auto request); `docs:` for
+  dev-docs records and evidence. Only `fix:`/`feat:` are upstream candidates.
+- Each commit builds and its tests pass on its own, so a picked commit stands
+  alone.
+- Build output (obj, DLL, PDB) stays out of commits, as now.
+
+Examples of the old pattern this replaces: `67b28b7` (TR-0001a–e in one commit),
+`314217b` (TR-0005 diagnostics with the TR-0007a behavior change), `7d21cfe`
+(admission change with solve-stage timing).
