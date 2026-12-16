@@ -73,6 +73,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if (lines != null)
                     foreach (string line in lines.Split('\n'))
                         Log.Message($"[AtmosphereOverhaul] {FlowOwner} map {map.uniqueID} " + line);
+                if (roomSampleCalls++ % RecoveryFlowLog.SampleCuts == 0)
+                    Log.Message($"[AtmosphereOverhaul] {FlowOwner} map {map.uniqueID} " + RoomsLine(net, t));
             }
             catch (Exception e)
             {
@@ -103,6 +105,48 @@ namespace AtmosphereOverhaul.RimWorld
             return string.Format(c, " unguarded max|p|={0:0}Pa at {1};", pa, where);
         }
 #endif
+
+        // TR-0006: one line per sample with every roofed, map-edge-free room of
+        // at most RoomSampleMaxCells cells that holds no grille port. Keyed by
+        // the room's lowest cell (x,z) so Legacy and Recovery runs match even
+        // if room ids differ. Same format in both builds. Read-only.
+        private const int RoomSampleMaxCells = 400;
+        private int roomSampleCalls;
+        private string RoomsLine(DuctNetwork net, float[] t)
+        {
+            var c = CultureInfo.InvariantCulture;
+            int width = engine.Width;
+            var portRooms = new HashSet<Room>();
+            foreach (var g in net.Grilles)
+                foreach (int cell in new[] { g.Port, g.Floor ? g.Port : g.Port - g.NormalZ * width - g.NormalX })
+                {
+                    var at = new IntVec3(cell % width, 0, cell / width);
+                    var room = at.InBounds(map) ? at.GetRoom(map) : null;
+                    if (room != null) portRooms.Add(room);
+                }
+            var text = new StringBuilder("rooms at ").Append(CurrentGameTick.ToString(c)).Append(':');
+            var rooms = new List<(int key, string line)>();
+            foreach (Room room in map.regionGrid.AllRooms)
+            {
+                if (room == null || room.TouchesMapEdge || room.OpenRoofCount != 0 || room.CellCount > RoomSampleMaxCells
+                    || portRooms.Contains(room)) continue;
+                int key = int.MaxValue, n = 0;
+                double tSum = 0; float pMin = float.MaxValue, pMax = float.MinValue;
+                foreach (IntVec3 cell in room.Cells)
+                {
+                    int i = cell.z * width + cell.x;
+                    if ((uint)i >= (uint)t.Length || engine.ObstacleMask[i] <= 0f) continue;
+                    key = Math.Min(key, i);
+                    float pa = engine.StoredPressureAt(i);
+                    pMin = Math.Min(pMin, pa); pMax = Math.Max(pMax, pa); tSum += t[i]; n++;
+                }
+                if (n == 0) continue;
+                rooms.Add((key, string.Format(c, " ({0},{1}) n{2} T{3:0.0} p{4:0}/{5:0};", key % width, key / width, n, tSum / n, pMin, pMax)));
+            }
+            rooms.Sort((a, b) => a.key.CompareTo(b.key));
+            foreach (var r in rooms) text.Append(r.line);
+            return text.ToString();
+        }
 
         private (int cell, float pa)[] TopPressure(int count)
         {

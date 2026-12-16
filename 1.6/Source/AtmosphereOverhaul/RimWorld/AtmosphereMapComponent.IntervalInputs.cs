@@ -105,7 +105,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!allowAmbient) CheckChannel("oxygen",incomingOxygenDeltas);
             else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
             if (incomingOxygenOperations?.Count > 0 &&
-                (!allowAmbient || !incomingOxygenOperations.All(ValidOxygenOperation))) return "oxygen operations";
+                (!allowAmbient || !incomingOxygenOperations.All(ValidOxygenOperation))) return "oxygen operations" + OxygenOperationRefusal(allowAmbient);
             CheckChannel("explosionX",incomingExplosionVelocityX);
             CheckChannel("explosionZ",incomingExplosionVelocityZ);
             CheckChannel("explosionPressure",incomingExplosionPressureResidue);

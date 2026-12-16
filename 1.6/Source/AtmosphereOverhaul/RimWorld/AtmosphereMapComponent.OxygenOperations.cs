@@ -40,6 +40,19 @@ namespace AtmosphereOverhaul.RimWorld
         }
 #endif
 
+        // Diagnostics for the refusal message only: the first invalid operation.
+        private string OxygenOperationRefusal(bool allowAmbient)
+        {
+            if (!allowAmbient) return " (ambient channel not allowed, " + incomingOxygenOperations.Count + " ops)";
+            foreach (var op in incomingOxygenOperations)
+                if (!ValidOxygenOperation(op))
+                    return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        " (first invalid of {0}: cell {1} ({2},{3}) value {4:R} fraction {5:R} obstacle {6:R})",
+                        incomingOxygenOperations.Count, op.Cell, op.Cell % engine.Width, op.Cell / engine.Width, op.Value, op.Fraction,
+                        (uint)op.Cell < engine.Size ? engine.ObstacleMask[op.Cell] : float.NaN);
+            return "";
+        }
+
         private bool ValidOxygenOperation(OxygenOperation op) =>
             ValidPoint(op.Cell, op.Value) && (op.Fraction == 0f ? op.Value != 0f :
                 op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f);
