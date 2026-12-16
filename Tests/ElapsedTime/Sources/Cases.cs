@@ -129,6 +129,7 @@ partial class Cases
         CheckOffers();
         CheckSourceChannels();
         CheckOxygenMix();
+        CheckBlockedOxygenOperations();
         CheckOxygenSave();
         CheckPendingEnvironment();
         CheckProjectionDebt();

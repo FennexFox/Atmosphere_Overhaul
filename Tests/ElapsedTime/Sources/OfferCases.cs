@@ -202,6 +202,52 @@ partial class Cases
             "next offers, duplicate and missing receiver");
     }
 
+    // TR-0015: additive oxygen on a blocked cell is accepted and added there
+    // as Legacy does; mixing there and non-finite values stay refused.
+    static void CheckBlockedOxygenOperations()
+    {
+        const int cell = 28;
+        var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+        c.engine.Oxygen.Read[cell] = c.engine.Oxygen.Snapshot[cell] = 20;
+        c.engine.ObstacleMask[cell] = 0;
+        Check(c.ValidOxygenOperation(new OxygenOperation(cell, -0.0145f, 0f)));
+        Check(!c.ValidOxygenOperation(new OxygenOperation(cell, 50f, .5f)));
+        Check(!c.ValidOxygenOperation(new OxygenOperation(cell, float.NaN, 0f)));
+        Check(!c.ValidOxygenOperation(new OxygenOperation(cell, float.PositiveInfinity, 0f)));
+        Check(!c.ValidOxygenOperation(new OxygenOperation(55, -1f, 0f)) && !c.ValidOxygenOperation(new OxygenOperation(-1, -1f, 0f)));
+        Find.TickManager.TicksGame = 6;
+        c.EnqueueOxygenExternalDelta(cell, -2f);
+        Check(c.AdditiveRefusal(0, 6, true) == null || !c.AdditiveRefusal(0, 6, true).Contains("oxygen operations"));
+        Check(c.ReserveInputs());
+        c.ApplyOffers(c.reserved.Dequeue(), 0, 0);
+        Check(c.engine.Oxygen.Read[cell] + c.engine.PausedOxygenResidual(cell) == 18f);
+        c.engine.ObstacleMask[cell] = 1;
+
+        // Temperature and moisture queued on an open cell whose door then
+        // closes are added to that cell; a velocity impulse there is scaled
+        // by the live mask (dropped), all as Legacy.
+        var d = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+        Find.TickManager.TicksGame = 0;
+        d.EnqueueTemperatureExternalDelta(cell, 2f);
+        d.EnqueueMoistureExternalDelta(cell, .5f);
+        d.EnqueueVelocityExternalDelta(cell, 3f, -4f);
+        d.engine.ObstacleMask[cell] = 0;
+        Find.TickManager.TicksGame = 6;
+        Check(d.ReserveInputs());
+        float vx0 = d.engine.VelocityX.Read[cell], vz0 = d.engine.VelocityZ.Read[cell];
+        d.ApplyOffers(d.reserved.Dequeue(), 0, 0);
+        Check(d.pendingTemperatureDeltas[cell] == 2f && d.pendingMoistureDeltas[cell] == .5f);
+        Check(d.engine.VelocityX.Read[cell] == vx0 && d.engine.VelocityZ.Read[cell] == vz0);
+        // Non-finite stays refused.
+        var e = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+        Find.TickManager.TicksGame = 0;
+        e.EnqueueTemperatureExternalDelta(cell, float.NaN);
+        e.engine.ObstacleMask[cell] = 0;
+        Find.TickManager.TicksGame = 6;
+        Check(!e.ReserveInputs());
+        Console.WriteLine("PASS TR-0015 additive oxygen, temperature, moisture and velocity on a blocked cell follow Legacy; mixing and non-finite refused");
+    }
+
     static void CheckOxygenMix()
     {
         const int cell = 28;
@@ -279,6 +325,9 @@ partial class Cases
         var refused = Start(false, 20);
         refused.EnqueueOxygenExternalDelta(cell, 10);
         refused.EnqueueOxygenExternalDelta(cell, -10);
+        // TR-0015: additive operations on a blocked cell are valid; a mixing
+        // operation there still refuses the first cut.
+        lock (refused.incomingDeltasLock) refused.QueueOxygenOperationLocked(cell, 50f, .5f);
         refused.engine.ObstacleMask[cell] = 0;
         try { refused.RequireFirstRecoveryInputs(0, 6); throw new Exception("Invalid first cut"); }
         catch (InvalidOperationException) { }
@@ -295,7 +344,7 @@ partial class Cases
             e.Message.StartsWith("Unsupported first recovery inputs: source identity or channels ") &&
             e.Message.Contains("mist=-0.001") &&
             e.Message.Contains("2 unsupported source(s): Thing=2")) { }
-        Check(refused.firstCutOxygen.Count == 2 && refused.incomingOxygenDeltas[cell] == 0 &&
+        Check(refused.firstCutOxygen.Count == 3 && refused.incomingOxygenDeltas[cell] == 0 &&
             refused.incomingOxygenOperations == null);
         var spread = Start(true, 20);
         spread.engine.FaceOpenX[cell] = 1f;
@@ -314,11 +363,7 @@ partial class Cases
         Check(receipt.ReserveOffers(receipt.recovery.Inputs, 2, 0, 0) && receipt.ReceivesOffer(cell));
         var cut = receipt.recovery.Inputs.Dequeue();
         Check(!receipt.ReceivesOffer(cell));
-        receipt.engine.ObstacleMask[cell] = 0;
-        try { receipt.ApplyOffers(cut, 0, 0); throw new Exception("Blocked oxygen was claimed"); }
-        catch (InvalidOperationException) { }
         Check(!cut.Claimed && receipt.engine.Oxygen.Read[cell] == 20);
-        receipt.engine.ObstacleMask[cell] = 1;
         lock (receipt.engineLock)
         {
             receipt.PreviewRecoveryAmounts(cut);

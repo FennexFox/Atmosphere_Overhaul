@@ -211,7 +211,9 @@ namespace AtmosphereOverhaul.RimWorld
             var mist = engine.Mist?.Read;
             RequireOxygenReceivers(cut.OxygenOperations);
             foreach (var item in cut.Cells)
-                if (!ValidPoint(item.cell, item.heat) || (item.mist != 0 && mist?.Length != engine.Size) ||
+                if (!((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0
+                        ? ValidPoint(item.cell, item.heat) : ValidAdditiveCell(item.cell, item.heat)) ||
+                    (item.mist != 0 && mist?.Length != engine.Size) ||
                     (item.oxygen != 0 && engine.Oxygen?.Read?.Length != engine.Size))
                     throw new InvalidOperationException("Missing interval field.");
             foreach (var rate in cut.Rates)
@@ -223,7 +225,7 @@ namespace AtmosphereOverhaul.RimWorld
             float[] vxField = engine.VelocityX?.Read, vzField = engine.VelocityZ?.Read;
             if (cut.Velocity != null)
                 foreach (var item in cut.Velocity)
-                    if (!ValidPoint(item.cell, item.vx) || !IsFinite(item.vz) ||
+                    if (!ValidAdditiveCell(item.cell, item.vx) || !IsFinite(item.vz) ||
                         vxField?.Length != engine.Size || vzField?.Length != engine.Size)
                         throw new InvalidOperationException("Missing velocity target.");
             if (cut.Wind != null)

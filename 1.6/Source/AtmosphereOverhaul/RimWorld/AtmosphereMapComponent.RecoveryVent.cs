@@ -275,7 +275,7 @@ namespace AtmosphereOverhaul.RimWorld
                 for (int i = 0; i < mask.Length; i++)
                 {
                     if (mask[i] == engine.ObstacleMask[i]) continue;
-                    if (ReceivesOffer(i, collecting))
+                    if (ReceivesOffer(i, collecting, additiveOk: true))
                         throw new InvalidOperationException("Changed recovery source cell " + i);
                     changed.Add(i);
                 }
@@ -363,26 +363,42 @@ namespace AtmosphereOverhaul.RimWorld
                 inactive.mist, inactive.oxygen, inactive.residual, inactive.leak, inactive.expansion);
         }
 
-        private bool ReceivesOffer(int cell, bool collecting = false)
+        // additiveOk (TR-0015, owner decision): a door or vent may change the
+        // mask of a cell that only receives additive point inputs
+        // (temperature, moisture, additive oxygen, velocity impulses). They
+        // stay valid on a blocked cell and are applied there as Legacy does.
+        // Releases, mixing, rates, wind, points and sources still pin the cell.
+        private bool ReceivesOffer(int cell, bool collecting = false, bool additiveOk = false)
         {
+            bool Release((int cell, float heat, float water, float oxygen, float mist, float weight, float mix) v) =>
+                v.cell == cell && (!additiveOk || v.mist != 0 || v.weight != 0 || v.mix != 0);
             foreach (var cut in recovery.Inputs)
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
-                    cut.Cells.Any(v => v.cell == cell) || cut.Rates.Any(v => v.cell == cell) ||
-                    cut.RateOxygen?.Any(v => v.cell == cell) == true || cut.Velocity?.Any(v => v.cell == cell) == true ||
+                    cut.Cells.Any(Release) || cut.Rates.Any(v => v.cell == cell) ||
+                    cut.RateOxygen?.Any(v => v.cell == cell) == true ||
+                    (!additiveOk && cut.Velocity?.Any(v => v.cell == cell) == true) ||
                     cut.Wind?.Any(v => v.cell == cell) == true ||
                     // The claimed head's oxygen operations were applied at launch.
                     // Its ownership and every unclaimed operation still need checking.
-                    (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell) == true) ||
+                    (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true) ||
                     Array.IndexOf(cut.PointCells, cell) >= 0) return true;
-            if (incomingOxygenOperations?.Any(op => op.Cell == cell) == true ||
+            if (incomingOxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true ||
                 continuousSources.Values.Any(s => s.CellIndex == cell) ||
                 pendingPointVolumes.ContainsKey(cell)) return true;
-            foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
-                incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
-                incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
-                incomingVelocityZDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ,
-                incomingExplosionPressureResidue })
+            foreach (var values in additiveOk
+                ? new[] { incomingMistDeltas, incomingMixWeight, incomingMixHeat,
+                    incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingExplosionVelocityX,
+                    incomingExplosionVelocityZ, incomingExplosionPressureResidue }
+                : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
+                    incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
+                    incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
+                    incomingVelocityZDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ,
+                    incomingExplosionPressureResidue })
                 if (values != null && (values.Length != engine.Size || values[cell] != 0)) return true;
+            if (additiveOk)
+                foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
+                    incomingOxygenDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas })
+                    if (values != null && (values.Length != engine.Size || !IsFinite(values[cell]))) return true;
             return false;
         }
 
@@ -429,7 +445,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 for (int i = 0; i < mask.Length; i++)
-                    if (mask[i] != engine.ObstacleMask[i] && (!edited.Contains(i) || ReceivesOffer(i)))
+                    if (mask[i] != engine.ObstacleMask[i] && (!edited.Contains(i) || ReceivesOffer(i, additiveOk: true)))
                         throw new InvalidOperationException("Unowned mask change or vent input at " + i);
                 var verifyGive = WatchRecoveryCarry(ductNetwork.GasGiveCarry);
                 var verifyTake = WatchRecoveryCarry(ductNetwork.GasTakeCarry);

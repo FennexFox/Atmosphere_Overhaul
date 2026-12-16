@@ -120,8 +120,7 @@ namespace AtmosphereOverhaul.RimWorld
                 float vx = allowSources ? incomingVelocityXDeltas?[i] ?? 0f : 0f;
                 float vz = allowSources ? incomingVelocityZDeltas?[i] ?? 0f : 0f;
                 if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) || !IsFinite(vx) || !IsFinite(vz) ||
-                    !IsFinite(engine.ObstacleMask[i]) ||
-                    ((t != 0 || m != 0 || o != 0 || vx != 0 || vz != 0) && !IntervalCellOpen(i))) return "invalid input cell " + i;
+                    !IsFinite(engine.ObstacleMask[i])) return "invalid input cell " + i;
             }
 
             var owners = new Dictionary<int, Thing>();
@@ -214,6 +213,14 @@ namespace AtmosphereOverhaul.RimWorld
             IsFinite(engine.ObstacleMask[cell]) && engine.ObstacleMask[cell] > 0f;
 
         bool ValidPoint(int cell,float volume) => IntervalCellOpen(cell) && IsFinite(volume);
+
+        // TR-0015 (owner decision): an additive point input (temperature,
+        // moisture, additive oxygen, velocity impulse) stays valid when its
+        // cell was blocked after it was queued (a door closed on a pawn).
+        // It is applied as Legacy does: added to the cell, velocity scaled by
+        // the live mask (so dropped). Releases, mixing and device targets
+        // still need an open cell (ValidPoint).
+        bool ValidAdditiveCell(int cell,float value) => (uint)cell < (uint)engine.Size && IsFinite(value);
 
         bool ValidRelease(int cell,float mist,float weight,float heat) =>
             ValidPoint(cell,mist) && IsFinite(weight) && weight>=0f && IsFinite(heat) &&
@@ -550,9 +557,8 @@ namespace AtmosphereOverhaul.RimWorld
                 if (compact && (tBits | mBits | oBits) == 0) return false;
                 float o = BitConverter.Int32BitsToSingle(oBits);
                 float t = BitConverter.Int32BitsToSingle(tBits), m = BitConverter.Int32BitsToSingle(mBits);
-                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o) ||
-                    ((t != 0f || m != 0f || o != 0f) && engine.ObstacleMask[cell] <= 0f))
-                { partialCellRefusal = $"{cell} value on blocked cell or not finite"; return false; }
+                if (!IsFinite(t) || !IsFinite(m) || !IsFinite(o))
+                { partialCellRefusal = $"{cell} value not finite"; return false; }
                 temperature[cell] = t;
                 moisture[cell] = m;
                 if (oxygen != null) oxygen[cell] = o;
@@ -631,7 +637,7 @@ namespace AtmosphereOverhaul.RimWorld
                                     int cell = reader.ReadInt32();
                                     float vx = BitConverter.Int32BitsToSingle(reader.ReadInt32());
                                     float vz = BitConverter.Int32BitsToSingle(reader.ReadInt32());
-                                    if (cell <= previous || cell >= engine.Size || !ValidPoint(cell, vx) || !IsFinite(vz) ||
+                                    if (cell <= previous || cell >= engine.Size || !ValidAdditiveCell(cell, vx) || !IsFinite(vz) ||
                                         (Bits(vx) | Bits(vz)) == 0) { partialWindowRefusal = $"velocity cell {cell} ({vx},{vz}) mask {engine.ObstacleMask[cell]}"; return false; }
                                     velocity.Add((cell, vx, vz));
                                     previous = cell;

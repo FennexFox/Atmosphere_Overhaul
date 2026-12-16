@@ -53,9 +53,14 @@ namespace AtmosphereOverhaul.RimWorld
             return "";
         }
 
+        // TR-0015 (owner decision): an additive operation (fraction 0, e.g.
+        // breathing or plants) is valid on any map cell when finite and is
+        // added to that cell as Legacy does, also when a door closed on it
+        // after it was queued. A mixing operation still needs an open cell.
         private bool ValidOxygenOperation(OxygenOperation op) =>
-            ValidPoint(op.Cell, op.Value) && (op.Fraction == 0f ? op.Value != 0f :
-                op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f);
+            op.Fraction == 0f
+                ? (uint)op.Cell < (uint)engine.Size && IsFinite(op.Value) && op.Value != 0f
+                : ValidPoint(op.Cell, op.Value) && op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f;
 
         private void RequireOxygenReceivers(List<OxygenOperation> operations)
         {

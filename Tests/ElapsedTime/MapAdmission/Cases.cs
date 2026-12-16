@@ -176,7 +176,28 @@ partial class Cases
         if (!c.ReceivesOffer(cell,true)) throw new Exception("Other claimed source guard was relaxed");
         head.Cells.Clear();
         if (c.ReceivesOffer(cell,true)) throw new Exception("Unexpected outstanding source");
-        Console.WriteLine("PASS applied oxygen head versus pending source ownership");
+        // TR-0015: a door may close on a cell that only receives additive inputs.
+        later.Cells.Add((cell,1,.5f,-.01f,0,0,0));
+        (later.Velocity=new List<(int,float,float)>()).Add((cell,3,-4));
+        later.OxygenOperations=[new OxygenOperation(cell,-.01f,0)];
+        c.incomingTemperatureDeltas=new float[c.engine.Size]; c.incomingTemperatureDeltas[cell]=2;
+        c.incomingVelocityXDeltas=new float[c.engine.Size]; c.incomingVelocityXDeltas[cell]=1;
+        if (!c.ReceivesOffer(cell,true) || c.ReceivesOffer(cell,true,additiveOk:true))
+            throw new Exception("Additive inputs did not follow Legacy on a mask change");
+        c.incomingTemperatureDeltas[cell]=float.NaN;
+        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Nonfinite additive input was ignored");
+        c.incomingTemperatureDeltas=c.incomingVelocityXDeltas=null;
+        later.OxygenOperations=[new OxygenOperation(cell,50,.5f)];
+        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Oxygen mix lost its open-cell guard");
+        later.OxygenOperations=null;
+        later.Cells.Add((cell+1,0,0,0,.5f,0,0));
+        if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Release lost its open-cell guard");
+        later.Cells.Clear(); later.Velocity=null;
+        c.incomingMistDeltas=new float[c.engine.Size]; c.incomingMistDeltas[cell]=1;
+        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Incoming mist lost its open-cell guard");
+        c.incomingMistDeltas=null;
+        if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unexpected outstanding source");
+        Console.WriteLine("PASS applied oxygen head versus pending source ownership; TR-0015 additive-only cells may change mask");
     }
 
     void ActivateRecoveryOxygen()

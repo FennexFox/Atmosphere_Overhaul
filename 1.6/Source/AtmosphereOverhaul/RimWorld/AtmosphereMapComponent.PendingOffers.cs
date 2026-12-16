@@ -38,7 +38,7 @@ namespace AtmosphereOverhaul.RimWorld
             int previous = -1;
             foreach (var item in cut.Cells)
             {
-                if (item.cell <= previous || !ValidPoint(item.cell, item.oxygen) ||
+                if (item.cell <= previous || !ValidAdditiveCell(item.cell, item.oxygen) ||
                     !CanReserveTerm(item.heat) || !CanReserveTerm(item.water) ||
                     !CanReserveTerm(item.mist)) return false;
                 if ((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0)
@@ -65,7 +65,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (cut.Velocity != null)
                 foreach (var item in cut.Velocity)
                 {
-                    if (item.cell <= previous || !ValidPoint(item.cell, item.vx) || !IsFinite(item.vz) ||
+                    if (item.cell <= previous || !ValidAdditiveCell(item.cell, item.vx) || !IsFinite(item.vz) ||
                         (Bits(item.vx) | Bits(item.vz)) == 0 || !CanReserveTerm(item.vx) || !CanReserveTerm(item.vz)) return false;
                     previous = item.cell;
                 }

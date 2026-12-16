@@ -355,7 +355,8 @@ partial class Cases
                 target.incomingOxygenDeltas==null && target.incomingTemperatureDeltas[0]==0);
         }
         Refuse((12,Bits(float.NaN)));
-        Refuse((16,2));
+        // TR-0015: moving the record to blocked cell 2 is valid (Legacy parity).
+        Refuse((16,3),(28,Bits(float.NaN)));
         Refuse((16,0));
         Refuse((28,0));
         Refuse((12,0),(20,Bits(1f)),(28,0));
@@ -614,7 +615,8 @@ partial class Cases
             Refuse(Changed(countStart, target.engine.Size + 1), tick);
             Refuse(Changed(firstCell, target.engine.Size), tick);
             Refuse(Changed(firstCell + PartialCellBytes, BitConverter.ToInt32(body, firstCell)), tick);
-            Refuse(Changed(firstCell + PartialCellBytes, 2), tick);
+            // TR-0015: a finite value on a blocked cell is valid (Legacy parity);
+            // the blocked-cell record no longer refuses the window.
             byte[] withEmptyRecord = (byte[])body.Clone();
             Array.Clear(withEmptyRecord, firstCell + sizeof(int), 2 * sizeof(int));
             Refuse(SealPayload(withEmptyRecord), tick);
