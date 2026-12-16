@@ -296,9 +296,9 @@ namespace AtmosphereOverhaul.Simulation
             Need(a.PressureGuardCells==null || a.PressureGuardCells.Length==a.Pressure.Length,"pressure guard domain shape");
 #if AO_B10_STRUCTURE
             peak=0;
-            // With a guard domain the fast path still passes only when every
-            // cell is within the limit; the peak then covers all cells.
-            if(TryObserveMaximum(a.Pressure,a.PaPerUnit,paLimit,ref peak))
+            // With a guard domain the fast path skips unguarded cells above the
+            // limit (TR-0007d); the peak covers every other cell.
+            if(TryObserveMaximum(a.Pressure,a.PaPerUnit,paLimit,ref peak,a.PressureGuardCells))
                 working=peak<=a.PressureLimitPa;
             else
 #endif
@@ -329,21 +329,39 @@ namespace AtmosphereOverhaul.Simulation
         // With positive finite scaling the largest magnitude has the largest
         // converted pressure. Check finiteness before Max can hide a NaN.
         // Fall back to the ordered scan on any violation for the exact witness.
-        private static bool TryObserveMaximum(float[] p,double scale,double limit,ref double maxPa)
+        // TR-0007d: a cell outside the guard domain above the limit (a sealed
+        // room, TR-0007a) no longer drops every observation to the scalar
+        // loop. Only its vector is checked per cell; it is left out of the
+        // peak, as in the scalar loop. Any guarded cell above the limit still
+        // returns false, so the scalar loop reports it.
+        private static bool TryObserveMaximum(float[] p,double scale,double limit,ref double maxPa,bool[] guard=null)
         {
             if(!Vector.IsHardwareAccelerated || !Finite(scale) || scale<=0) return false;
             var largest=Vector<float>.Zero;
             var finite=new Vector<float>(float.MaxValue);
+            float units=(float)(limit/scale);
+            var within=new Vector<float>(guard==null || !(units<float.MaxValue) ? float.MaxValue : units);
+            double peak=0;
             int i=0;
             for(;i<=p.Length-Vector<float>.Count;i+=Vector<float>.Count)
             {
                 var magnitude=Vector.Abs(new Vector<float>(p,i));
                 if(!Vector.LessThanOrEqualAll(magnitude,finite)) return false;
-                largest=Vector.Max(largest,magnitude);
+                if(Vector.LessThanOrEqualAll(magnitude,within)) { largest=Vector.Max(largest,magnitude); continue; }
+                for(int k=i;k<i+Vector<float>.Count;k++)
+                {
+                    double m=Math.Abs((double)p[k]);
+                    if(m*scale>limit && !guard[k]) continue;
+                    peak=Math.Max(peak,m);
+                }
             }
-            double peak=0;
             for(int j=0;j<Vector<float>.Count;j++) peak=Math.Max(peak,largest[j]);
-            for(;i<p.Length;i++) peak=Math.Max(peak,Math.Abs((double)p[i]));
+            for(;i<p.Length;i++)
+            {
+                double m=Math.Abs((double)p[i]);
+                if(guard!=null && m*scale>limit && !guard[i]) continue;
+                peak=Math.Max(peak,m);
+            }
             double pa=peak*scale;
             if(!Finite(pa)||pa>limit) return false;
             maxPa=Math.Max(maxPa,pa);
@@ -355,7 +373,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             ObservationLimits(a,inspectSeed,detachedHighSeed,out double paLimit,out double qLimit);
 #if AO_B10_STRUCTURE
-            if(!TryObserveMaximum(p,a.PaPerUnit,paLimit,ref maxPa))
+            if(!TryObserveMaximum(p,a.PaPerUnit,paLimit,ref maxPa,a.PressureGuardCells))
 #endif
             for(int i=0;i<p.Length;i++)
             {
