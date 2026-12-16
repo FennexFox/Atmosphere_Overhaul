@@ -226,6 +226,21 @@ namespace AtmosphereOverhaul.Simulation
                 timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,packedTiming:packedTiming,allowDisconnected:allowDisconnected);
         }
 
+        // TR-0018: the seed flow (Q) that Run's solver screens for this
+        // atmosphere, built from the same port layout and initial full flow
+        // Run uses. Read-only; a non-finite flow throws (finite checks stay).
+        internal static double EntrySeedFlowPeak(GuardedPortBlock.Input atmosphere,
+            DuctPreparationIdentity.Response snapshot,double[] initialFullFlow)
+        {
+            Need(atmosphere!=null && snapshot!=null && initialFullFlow!=null,"missing entry seed input");
+            var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
+            if(layout.Ports.Length==0) return 0;
+            return GuardedPortBlock.SeedFlowPeak(new GuardedPortBlock.Input {
+                Width=atmosphere.Width,Height=atmosphere.Height,Pressure=atmosphere.Pressure,
+                Ports=layout.Ports,Y=layout.Y,F0=layout.F0,PaPerUnit=layout.PaPerUnit,FPerQ=layout.FPerQ,
+                InitialFlow=layout.ProjectFlows(initialFullFlow)});
+        }
+
         internal static Result Run(GuardedPortBlock.Input atmosphere,long generation,
             Func<DuctPreparationIdentity.Response> capture,Action requireCurrent,double[] initialFullFlow,
             Action<DynamicGuardedSolve.Update> update,Action<float[],double[]> evaluateFull,

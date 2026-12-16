@@ -234,6 +234,8 @@ namespace AtmosphereOverhaul.RimWorld
                         NoteRecoveryOrigin("Recovery activated from Legacy (" +
                             (autoRecoveryIssued != null ? "auto request on " + autoRecoveryIssued : "manual request") + ")");
                         engine.ArmRecoveryPressureWarmup(ductNetwork);
+                        // TR-0018: only a fresh activation inherits Legacy duct flow.
+                        engine.RecoveryFlowWarmup.Arm();
                         LogRecoveryPressureWarmup();
                     }
                 }
@@ -625,8 +627,8 @@ namespace AtmosphereOverhaul.RimWorld
         partial void NoteRecoveryFlow();
         private void LogRecoveryPressureWarmup()
         {
-            string lines = engine?.RecoveryPressureWarmup.TakeLog();
-            if (lines != null)
+            string lines = engine?.RecoveryPressureWarmup.TakeLog() + engine?.RecoveryFlowWarmup.TakeLog();
+            if (!string.IsNullOrEmpty(lines))
                 foreach (string line in lines.TrimEnd().Split('\n'))
                     Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + line);
         }

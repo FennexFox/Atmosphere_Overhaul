@@ -361,6 +361,7 @@ namespace AtmosphereOverhaul.Simulation
         internal string ArmRecoveryPressureWarmup(DuctNetwork net)
         {
             RecoveryPressureWarmup.Reset();
+            RecoveryFlowWarmup.Reset();
             if (net == null) return null;
             EnsureEnclosures();
             double peak = DomainPressurePeak(PressureGuardDomain(net), out int cell);

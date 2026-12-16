@@ -245,6 +245,14 @@ partial class Cases
         internal string TakeLog() => null;
         internal string State() => "none";
     }
+    // TR-0018: only arming is observed here; the rule is tested in AffinePortLayout.
+    internal sealed class RecoveryFlowWarmup
+    {
+        internal int Armed;
+        internal void Arm() => Armed++;
+        internal string TakeLog() => null;
+        internal string State() => Armed>0 ? "armed" : "none";
+    }
     // Diagnostic timing stub: never read by a decision.
     internal sealed class RecoveryCutTiming
     {
@@ -255,6 +263,7 @@ partial class Cases
     {
         internal readonly RecoveryWarmup RecoveryWarmup=new();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup=new();
+        internal readonly RecoveryFlowWarmup RecoveryFlowWarmup=new();
         // TR-0007b stub: counts arming at activation; tests drive the answer.
         internal int PressureWarmupArms;
         internal string PressureWarmupAbove;
@@ -1725,6 +1734,9 @@ partial class Cases
         // TR-0007b: every fresh GeneralDuct activation evaluates the pressure warm-up once.
         if (envelope.engine.PressureWarmupArms!=1)
             throw new Exception("Fresh activation did not evaluate the pressure warm-up: "+envelope.engine.PressureWarmupArms);
+        // TR-0018: every fresh GeneralDuct activation arms the entry flow warm-up once.
+        if (envelope.engine.RecoveryFlowWarmup.Armed!=1)
+            throw new Exception("Fresh activation did not arm the entry flow warm-up: "+envelope.engine.RecoveryFlowWarmup.Armed);
 
         var outside=ColdLoaded();
         outside.completedSteps=1;

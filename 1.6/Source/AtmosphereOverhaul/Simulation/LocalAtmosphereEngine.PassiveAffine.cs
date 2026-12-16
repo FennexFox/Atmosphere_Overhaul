@@ -12,6 +12,7 @@ namespace AtmosphereOverhaul.Simulation
 #if AO_B10_BOUNDED
         internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
+        internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
         internal RecoveryCutTiming RecoveryTiming = new RecoveryCutTiming();
 
         // TR-0001e: read-only pre-activation check of the inherited pressure
@@ -537,6 +538,21 @@ namespace AtmosphereOverhaul.Simulation
                     };
                     input.Rhs=sourceRhs(Pressure.Read);
                 }
+#if AO_B10_BOUNDED
+                // TR-0018: a fresh activation whose inherited seed flow is above
+                // the working limit runs the entry flow warm-up (limits at MaxQ)
+                // until it is within; the settling cut arms TR-0001d.
+                if(general && !pressureWarmupCut && RecoveryFlowWarmup.Active)
+                {
+                    if(RecoveryFlowWarmup.Relax(AffineDynamicSolve.EntrySeedFlowPeak(input,response,net.Fs),input.FlowLimitQ,out bool flowHandoff))
+                    {
+                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
+                        pressureWarmupCut=true;
+                    }
+                    else if(flowHandoff)
+                        RecoveryWarmup.Arm();
+                }
+#endif
                 // Later cycles must already satisfy the working envelope.
                 var entry=immediateR01 && immediateTrace.Completed>0 ? GuardedPortBlock.SeedPolicy.WorkingOnly : dispatch.SeedPolicy;
                 if(r02Rooms==3 && immediateTrace.Completed==0)
@@ -723,8 +739,9 @@ namespace AtmosphereOverhaul.Simulation
                         ? RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length)
                         : dispatch.RecordLimitQ;
                     RecoveryWarmup.NoteBasis(normalQ,dispatch.RecordLimitQ);
-                    // TR-0007c: a pressure warm-up cut records under MaxQ and
-                    // leaves the TR-0001d warm-up unconsumed.
+                    // TR-0007c: a pressure warm-up cut (or a TR-0018 entry flow
+                    // warm-up cut) records under MaxQ and leaves the TR-0001d
+                    // warm-up unconsumed.
                     recordLimitQ=pressureWarmupCut ? GuardedPortBlock.MaxQ
                         : RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
                 }

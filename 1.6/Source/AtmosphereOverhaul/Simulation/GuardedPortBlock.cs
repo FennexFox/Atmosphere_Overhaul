@@ -253,6 +253,20 @@ namespace AtmosphereOverhaul.Simulation
             for(int g=0;g<n;g++) { double v=a.F0[g]; for(int h=0;h<n;h++) v+=a.Y[g,h]*p[a.Ports[h]]; f[g]=v; }
             return f;
         }
+        // TR-0018: the seed flow RequireAffineSeed screens (native and affine
+        // terminal flow, Q), read-only. NaN when any value is not finite.
+        internal static double SeedFlowPeak(Input a)
+        {
+            double peak=0;
+            var f=Affine(a,a.Pressure);
+            for(int g=0;g<f.Length;g++)
+            {
+                double q=Math.Max(Math.Abs(a.InitialFlow[g]),Math.Abs(f[g]))/a.FPerQ;
+                if(!Finite(q))return double.NaN;
+                peak=Math.Max(peak,q);
+            }
+            return peak;
+        }
         private static void ObservationLimits(Input a,bool inspectSeed,bool detachedHighSeed,out double paLimit,out double qLimit)
         {
             // The explicitly authorized witness can inspect a larger unaccepted seed only.
