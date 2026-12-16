@@ -11,8 +11,29 @@ also falls behind game time at 2x and above, so players are assumed to run
 Recovery at 1x. State this as a limitation in the upstream README; do not use
 Fast/Superfast as a comparison or acceptance condition. Measured on Tiia
 (`db05c60`): at 2x and 3x the Recovery queue fills (48/48, lag 288) within
-about 380 ticks and the map quarantines. Offered, not approved: hand the map
-to Legacy on queue overflow (the TR-0008c path) instead of quarantining.
+about 380 ticks and the map quarantines.
+
+### TR-0017 — above 1x or behind: hand the map to Legacy — 2026-12-16
+
+Owner decision: a game speed above 1x or a full Recovery queue starts the
+TR-0008c handoff instead of quarantining. Re-entry waits for 1x and a calm
+hour; repeated "fell behind" handoffs double the wait; the re-entry cause
+stays until Recovery runs, so a refused request restarts the wait. The hold
+fails only when the drain makes no progress for 600 ticks. Commit `dc3b3f4`
+(autorun `normalat` key `6986f66`). Tiia 3x→1x: handoff at once, re-entry
+after the calm hour. The queue-full branch has no in-game witness yet.
+
+### TR-0018 — entry flow warm-up — 2026-12-16
+
+A TR-0017 re-entry on Tiia quarantined on its first cut: inherited seed
+flow 64.7 Q against the 40 Q working limit (the TR-0001e gap: flow was not
+pre-checked). Owner decision: like TR-0007c, cuts whose seed flow is above
+the working limit run with seed and Record flow limits at `MaxQ` until it is
+within, then hand over to the TR-0001d flow warm-up; NaN, 600-cut and
+100-cut stall guards stay. Commit `1a169b7`. Tiia 2x→1x and 1x explosion
+re-entries ran to the end without quarantine; in both the entry flow was
+already within the limit after the pressure warm-up, so the relaxed path is
+covered only by tests so far.
 
 ### TR-0008c — external events hand the map to Legacy — 2026-12-16
 
