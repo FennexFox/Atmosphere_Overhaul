@@ -42,6 +42,32 @@ partial class Cases
         Console.WriteLine("PASS large recovery release queues oxygen operations with point volumes");
     }
 
+    // An acceptance check at emission cannot guarantee a mist receiver
+    // will still be open after an unrelated map edit.
+    static void CheckMistEditBoundary()
+    {
+        const int cell = 28;
+        var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+        c.engine.Mist = new Engine.Field(55);
+        Find.TickManager.TicksGame = 0;
+        Find.TickManager.Paused = false;
+        Check(c.CanAcceptRecoveryOffer(cell));
+        c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = 1 }, 1);
+        Check(c.ReceivesOffer(cell, additiveOk: true));
+        Find.TickManager.TicksGame = 6;
+        Check(c.ReserveOffers(c.recovery.Inputs, 2, 0, 0));
+        Check(c.ReceivesOffer(cell, additiveOk: true));
+        var cut = c.recovery.Inputs.Peek();
+        c.engine.ObstacleMask[cell] = 0;
+        try { c.ApplyOffers(cut, 0, 0); throw new Exception("Closed mist receiver accepted"); }
+        catch (InvalidOperationException) { }
+        Check(!cut.Claimed && c.engine.Mist.Read[cell] == 0);
+        c.engine.ObstacleMask[cell] = 1;
+        c.ApplyOffers(cut, 0, 0);
+        Check(cut.Claimed && c.engine.Mist.Read[cell] == 1);
+        Console.WriteLine("PASS mist pins the receiver before and after reservation; blocked application refuses before claim");
+    }
+
     static void CheckDoorOfferAdmission()
     {
         var c = new Cases { recovery = new NormalRecovery(), ventHistory = new RecoveryVentHistory() };
@@ -109,6 +135,7 @@ partial class Cases
     static void CheckOffers()
     {
         CheckDoorOfferAdmission();
+        CheckMistEditBoundary();
         CheckReleaseOwnership();
         foreach (bool heatOnly in new[] { false, true })
         {
