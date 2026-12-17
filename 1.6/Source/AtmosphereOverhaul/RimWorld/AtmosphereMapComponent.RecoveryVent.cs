@@ -331,34 +331,38 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Nonfinite recovery vent reset.");
         }
 
-        // additiveOk: a door or vent may change the
-        // mask of a cell that only receives additive point inputs
-        // (temperature, moisture, additive oxygen, velocity impulses). They
-        // stay valid on a blocked cell and are applied there as Legacy does.
+        // Mask edits can pass additive inputs and one-shot gas work.
+        // Only the latter loses its local volume and mixing on closure.
         // Pure fan wind checks the live mask after the solve. Other sources
         // keep their receiver pinned through the rate row, even at zero heat.
         private bool ReceivesOffer(int cell, bool collecting = false, bool additiveOk = false)
         {
-            bool Release((int cell, float heat, float water, float oxygen, float mist, float weight, float mix) v) =>
-                v.cell == cell && (!additiveOk || v.mist < 0f || !IsFinite(v.mist) || v.weight != 0 || v.mix != 0);
+            bool BadMix(float weight, float heat) => !IsFinite(weight) || weight < 0 || !IsFinite(heat) ||
+                (weight == 0 ? heat != 0 : !IsFinite(heat / weight));
+            bool PinsOxygen(OxygenOperation op) => op.Cell == cell && (!additiveOk || !IsFinite(op.Value) ||
+                (op.Fraction == 0 ? op.Value == 0 : !(op.Fraction > 0 && op.Fraction <= 1 && op.Value >= 0 && op.Value <= 100)));
             foreach (var cut in recovery.Inputs)
+            {
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
-                    cut.Cells.Any(Release) || cut.Rates.Any(v => v.cell == cell) ||
-                    cut.RateOxygen?.Any(v => v.cell == cell) == true ||
+                    cut.Cells.Any(v => v.cell == cell && (!additiveOk || v.mist < 0f || !IsFinite(v.mist) || BadMix(v.weight, v.mix))) ||
+                    cut.Rates.Any(v => v.cell == cell) || cut.RateOxygen?.Any(v => v.cell == cell) == true ||
                     (!additiveOk && cut.Velocity?.Any(v => v.cell == cell) == true) ||
-                    // The claimed head's oxygen operations were applied at launch.
-                    // Its ownership and every unclaimed operation still need checking.
-                    (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true) ||
-                    Array.IndexOf(cut.PointCells, cell) >= 0) return true;
-            if (incomingOxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true ||
+                    (!cut.Claimed && cut.OxygenOperations?.Any(PinsOxygen) == true)) return true;
+                int index = Array.IndexOf(cut.PointCells, cell);
+                if (index >= 0 && (!additiveOk || cut.PointVolumes?.Length != cut.PointCells.Length ||
+                    !IsFinite(cut.PointVolumes[index]))) return true;
+            }
+            if (incomingOxygenOperations?.Any(PinsOxygen) == true ||
                 continuousSources.Values.Any(s => s.CellIndex == cell && !IsFanWindOnly(s)) ||
-                pendingPointVolumes.ContainsKey(cell)) return true;
+                (pendingPointVolumes.TryGetValue(cell, out float volume) && (!additiveOk || !IsFinite(volume)))) return true;
+            if (additiveOk && (incomingMixWeight != null || incomingMixHeat != null) &&
+                (incomingMixWeight?.Length != engine.Size || incomingMixHeat?.Length != engine.Size ||
+                 BadMix(incomingMixWeight[cell], incomingMixHeat[cell]))) return true;
             // Held explosion inputs are Legacy's after the handoff.
             float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
                 er = heldExplosion ? null : incomingExplosionPressureResidue;
             foreach (var values in additiveOk
-                ? new[] { incomingMixWeight, incomingMixHeat,
-                    incomingPressureDeltas, incomingGroundTemperatureDeltas, ex, ez, er }
+                ? new[] { incomingPressureDeltas, incomingGroundTemperatureDeltas, ex, ez, er }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
                     incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,

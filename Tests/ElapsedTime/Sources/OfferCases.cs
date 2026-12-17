@@ -84,7 +84,7 @@ partial class Cases
             Check(cold.engine.Mist.Read[cell] == (reopen ? 1 : 0));
             Check(!cold.ValidRelease(cell, float.NaN, 0, 0));
             cold.engine.ObstacleMask[cell] = 0;
-            Check(!cold.ValidRelease(cell, -1, 0, 0) && !cold.ValidRelease(cell, 1, 1, 20));
+            Check(!cold.ValidRelease(cell, -1, 0, 0) && cold.ValidRelease(cell, 1, 1, 20) && !cold.ValidRelease(cell, 1, 0, 20));
         }
         Console.WriteLine("PASS queued mist uses application mask through reload, without redistribution or replay");
     }
@@ -92,31 +92,47 @@ partial class Cases
     static void CheckGasEditBoundary()
     {
         const int cell = 28;
-        foreach (float volume in new[] { -.0333333f * 10 / 5, .6f / 5 })
+        Cases Make()
         {
             var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+            c.engine.Oxygen.Read[cell] = c.engine.Oxygen.Snapshot[cell] = 20;
+            c.engine.heat[cell] = 16;
+            return c;
+        }
+        foreach (float volume in new[] { -.0333333f * 10 / 5, .5f, 1.5f })
+        foreach (bool closeEarly in new[] { false, true })
+        foreach (bool reopen in new[] { false, true })
+        {
+            var c = Make();
             Find.TickManager.TicksGame = 6;
             Find.TickManager.Paused = false;
+            c.engine.FaceOpenX[cell] = 1;
+            c.EnqueueOxygenExternalDelta(cell, 2);
             if (volume < 0) c.SubmitPointVolume(cell, volume);
-            else c.SubmitVolumeAtTemperature(cell, volume, 21, 15);
-            Check(c.ReceivesOffer(cell, additiveOk: true));
-            c.engine.ObstacleMask[cell] = 0;
-            Check(!c.ReserveOffers(c.recovery.Inputs, Capacity, 0, 0) &&
-                c.offerRefusal == "invalid point volume " + cell &&
-                c.pendingPointVolumes[cell] == volume && c.recovery.Inputs.Count == 0);
-            c.engine.ObstacleMask[cell] = 1;
+            else c.SubmitVolumeAtTemperature(cell, volume, 80, 10);
+            c.EnqueueOxygenExternalDelta(cell, -1);
+            c.EnqueueTemperatureExternalDelta(cell, 3);
+            Check(c.ReceivesOffer(cell) && !c.ReceivesOffer(cell, additiveOk: true));
+            if (closeEarly) c.engine.ObstacleMask[cell] = 0;
             Check(c.ReserveOffers(c.recovery.Inputs, Capacity, 0, 0));
-            Check(c.ReceivesOffer(cell, additiveOk: true));
-            var cut = c.recovery.Inputs.Peek();
+            Check(c.ReceivesOffer(cell) && !c.ReceivesOffer(cell, additiveOk: true));
             c.engine.ObstacleMask[cell] = 0;
-            try { c.ApplyOffers(cut, 0, 0); throw new Exception("Blocked gas target accepted"); }
-            catch (InvalidOperationException) { }
-            Check(!cut.Claimed);
-            c.engine.ObstacleMask[cell] = 1;
-            c.ApplyOffers(cut, 0, 0);
-            Check(cut.Claimed);
+            var bytes = c.PackPendingOffers(c.recovery.Inputs, Capacity, 0, 6, 0);
+            Check(bytes != null);
+            var cold = Make();
+            cold.engine.ObstacleMask[cell] = 0;
+            var pending = cold.ReadPendingOffers(bytes, Capacity, 0, 6, 0);
+            Check(pending?.Count == 1);
+            if (reopen) cold.engine.ObstacleMask[cell] = 1;
+            var cut = pending.Peek();
+            cold.ApplyOffers(cut, 0, 0);
+            float fraction = reopen ? Math.Clamp(volume, 0, 1) : 0;
+            Check(cut.Claimed && cold.preparedPointVolumes.Single() == volume &&
+                cold.pendingTemperatureDeltas[cell] == 3 && cold.engine.heat[cell] == 16 - 6 * fraction &&
+                cold.engine.Oxygen.Read[cell] + cold.engine.PausedOxygenResidual(cell) == 21 + 58 * fraction);
+            if (volume > 1) Check(cold.engine.Oxygen.Read[cell+1] + cold.engine.PausedOxygenResidual(cell+1) == 50.5f);
         }
-        Console.WriteLine("PASS signed gas volumes pin edits before and after reservation; blocked application refuses before claim");
+        Console.WriteLine("PASS gas mask changes, checkpoint, reopening, ordered additions and surviving burst neighbor");
     }
 
     static void CheckDoorOfferAdmission()
@@ -282,7 +298,7 @@ partial class Cases
     }
 
     // additive oxygen on a blocked cell is accepted and added there
-    // as Legacy does; mixing there and non-finite values stay refused.
+    // as Legacy does; blocked gas mixing expires and non-finite values stay refused.
     static void CheckBlockedOxygenOperations()
     {
         const int cell = 28;
@@ -290,7 +306,7 @@ partial class Cases
         c.engine.Oxygen.Read[cell] = c.engine.Oxygen.Snapshot[cell] = 20;
         c.engine.ObstacleMask[cell] = 0;
         Check(c.ValidOxygenOperation(new OxygenOperation(cell, -0.0145f, 0f)));
-        Check(!c.ValidOxygenOperation(new OxygenOperation(cell, 50f, .5f)));
+        Check(c.ValidOxygenOperation(new OxygenOperation(cell, 50f, .5f)));
         Check(!c.ValidOxygenOperation(new OxygenOperation(cell, float.NaN, 0f)));
         Check(!c.ValidOxygenOperation(new OxygenOperation(cell, float.PositiveInfinity, 0f)));
         Check(!c.ValidOxygenOperation(new OxygenOperation(55, -1f, 0f)) && !c.ValidOxygenOperation(new OxygenOperation(-1, -1f, 0f)));
@@ -324,7 +340,7 @@ partial class Cases
         e.engine.ObstacleMask[cell] = 0;
         Find.TickManager.TicksGame = 6;
         Check(!e.ReserveInputs());
-        Console.WriteLine("PASS additive oxygen, temperature, moisture and velocity on a blocked cell follow Legacy; mixing and non-finite refused");
+        Console.WriteLine("PASS additive oxygen, temperature, moisture and velocity on a blocked cell follow Legacy; non-finite refused");
     }
 
     static void CheckOxygenMix()
@@ -404,9 +420,8 @@ partial class Cases
         var refused = Start(false, 20);
         refused.EnqueueOxygenExternalDelta(cell, 10);
         refused.EnqueueOxygenExternalDelta(cell, -10);
-        // additive operations on a blocked cell are valid; a mixing
-        // operation there still refuses the first cut.
-        lock (refused.incomingDeltasLock) refused.QueueOxygenOperationLocked(cell, 50f, .5f);
+        // Invalid mixing fractions must still refuse the first cut.
+        lock (refused.incomingDeltasLock) refused.QueueOxygenOperationLocked(cell, 50f, 1.5f);
         refused.engine.ObstacleMask[cell] = 0;
         try { refused.RequireFirstRecoveryInputs(0, 6); throw new Exception("Invalid first cut"); }
         catch (InvalidOperationException) { }

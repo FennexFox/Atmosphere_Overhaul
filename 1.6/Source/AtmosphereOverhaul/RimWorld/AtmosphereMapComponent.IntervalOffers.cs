@@ -235,7 +235,7 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach (var item in cut.Wind)
                     if ((uint)item.cell >= engine.Size || !IsFinite(item.blend)) throw new InvalidOperationException("Missing wind target.");
             for (int n = 0; n < cut.PointCells.Length; ++n)
-                if (!ValidPoint(cut.PointCells[n], cut.PointVolumes[n]))
+                if (!ValidGasCell(cut.PointCells[n], cut.PointVolumes[n]))
                     throw new InvalidOperationException("Missing point target.");
 
             if (cut.OxygenOperations != null) engine.EnsureOxygenResiduals();
@@ -244,7 +244,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int i = item.cell;
                 if (item.heat != 0) pendingTemperatureDeltas[i] += item.heat;
-                if (item.weight > 0)
+                if (item.weight > 0 && IntervalCellOpen(i))
                     engine.AddTemperatureDelta(i,
                         (item.mix / item.weight - engine.GetTemperature(i)) * Math.Min(1f, item.weight));
                 if (item.water != 0) pendingMoistureDeltas[i] += item.water;
@@ -264,7 +264,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (item.vx != 0) vxField[item.cell] += item.vx * mask;
                     if (item.vz != 0) vzField[item.cell] += item.vz * mask;
                 }
-            ApplyOxygenOperations(cut.OxygenOperations);
+            ApplyOxygenOperations(cut.OxygenOperations, discardBlockedMix: true);
             foreach (var rate in cut.Rates)
             {
                 if (rate.heat != 0) pendingTemperatureDeltas[rate.cell] += rate.heat;
@@ -273,6 +273,7 @@ namespace AtmosphereOverhaul.RimWorld
             // ApplyContinuousSourcesUnsafe adds source oxygen after the drain.
             if (cut.RateOxygen != null)
                 foreach (var rate in cut.RateOxygen) engine.AddOxygenPercent(rate.cell, rate.oxygen);
+            // AddPointVolume checks this same mask before writing its ledger.
             preparedPointCells = cut.PointCells;
             preparedPointVolumes = cut.PointVolumes;
         }

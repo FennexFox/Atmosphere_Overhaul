@@ -95,7 +95,7 @@ namespace AtmosphereOverhaul.RimWorld
                     (incomingMixWeight!=null && (incomingMixWeight.Length!=engine.Size || incomingMixHeat.Length!=engine.Size)) ||
                     (incomingMistDeltas!=null && incomingMistDeltas.Length!=engine.Size)) return "release shape";
                 foreach (var point in pendingPointVolumes)
-                    if (!ValidPoint(point.Key,point.Value)) return "invalid point volume " + point.Key;
+                    if (!ValidGasCell(point.Key,point.Value)) return "invalid point volume " + point.Key;
             }
             CheckChannel("ground",incomingGroundTemperatureDeltas);
             if (!allowSources)
@@ -223,17 +223,21 @@ namespace AtmosphereOverhaul.RimWorld
 
         bool ValidPoint(int cell,float volume) => IntervalCellOpen(cell) && IsFinite(volume);
 
+        // Gas work is paid at submission. A later closure can discard its
+        // local share, but malformed values and invalid masks still refuse.
+        bool ValidGasCell(int cell, float value) => ValidAdditiveCell(cell, value) &&
+            IsFinite(engine.ObstacleMask[cell]) && engine.ObstacleMask[cell] >= 0f;
+
         // An additive point input (temperature,
         // moisture, additive oxygen, velocity impulse) stays valid when its
         // cell was blocked after it was queued (a door closed on a pawn).
         // It is applied as Legacy does: added to the cell, velocity scaled by
-        // the live mask (so dropped). Withdrawals, mixing and device targets
+        // the live mask (so dropped). Mist withdrawals and rate targets
         // still need an open cell (ValidPoint).
         bool ValidAdditiveCell(int cell,float value) => (uint)cell < (uint)engine.Size && IsFinite(value);
 
         bool ValidRelease(int cell,float mist,float weight,float heat) =>
-            ValidAdditiveCell(cell,mist) && IsFinite(engine.ObstacleMask[cell]) &&
-            (IntervalCellOpen(cell) || (engine.ObstacleMask[cell] == 0f && mist > 0f && weight == 0f)) &&
+            ValidGasCell(cell,mist) && (mist >= 0f || IntervalCellOpen(cell)) &&
             IsFinite(weight) && weight>=0f && IsFinite(heat) &&
             (weight==0f ? heat==0f : IsFinite(heat/weight)) && (Bits(mist)|Bits(weight)|Bits(heat))!=0;
 
@@ -276,7 +280,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int cell=reader.ReadInt32();
                 float volume=reader.ReadSingle();
-                if (!ValidPoint(cell,volume) || !result.Points.TryAdd(cell,volume)) return null;
+                if (!ValidGasCell(cell,volume) || !result.Points.TryAdd(cell,volume)) return null;
             }
             return result;
         }

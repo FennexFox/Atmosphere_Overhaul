@@ -528,7 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 engine.EnsureAirMoverConnectivity();
                 foreach (int i in cut.PointCells)
-                    if (engine.ComponentCellCount(engine.AirMoverComponentOf(i)) <= 0)
+                    if (IntervalCellOpen(i) && engine.ComponentCellCount(engine.AirMoverComponentOf(i)) <= 0)
                         throw new InvalidOperationException("Missing recovery point component at " + i);
             }
             ApplyOffers(cut, r.Committed, r.Generation);

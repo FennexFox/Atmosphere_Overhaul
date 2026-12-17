@@ -188,13 +188,15 @@ partial class Cases
         if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Nonfinite additive input was ignored");
         c.incomingTemperatureDeltas=c.incomingVelocityXDeltas=null;
         later.OxygenOperations=[new OxygenOperation(cell,50,.5f)];
-        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Oxygen mix lost its open-cell guard");
+        if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Oxygen mix pinned an edit");
+        later.OxygenOperations=[new OxygenOperation(cell,50,float.NaN)];
+        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Malformed oxygen mix allowed an edit");
         later.OxygenOperations=null;
         later.Cells.Add((cell+1,0,0,0,.5f,0,0));
         if (c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Queued spray pinned an edit");
         later.Cells.Clear();
         later.Cells.Add((cell+1,0,0,0,.5f,.2f,4));
-        if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Gas mix lost its open-cell guard");
+        if (c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Gas mix pinned an edit");
         later.Cells.Clear();
         later.Cells.Add((cell+1,0,0,0,-.5f,0,0));
         if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Queued withdrawal lost its guard");
@@ -207,6 +209,15 @@ partial class Cases
             if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unsafe mist edit");
         }
         c.incomingMistDeltas=null;
+        c.pendingPointVolumes[cell]=float.NaN;
+        if (!c.ReceivesOffer(cell,true,true)) throw new Exception("Invalid point volume allowed edit");
+        c.pendingPointVolumes.Clear();
+        c.incomingMixWeight=new float[c.engine.Size];
+        if (!c.ReceivesOffer(cell,true,true)) throw new Exception("Missing heat buffer allowed edit");
+        c.incomingMixHeat=new float[c.engine.Size];
+        c.incomingMixHeat[cell]=1;
+        if (!c.ReceivesOffer(cell,true,true)) throw new Exception("Zero weight with heat allowed edit");
+        c.incomingMixWeight[cell]=.5f;
         if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unexpected outstanding source");
         Console.WriteLine("PASS applied oxygen head versus pending source ownership; additive-only cells may change mask");
     }

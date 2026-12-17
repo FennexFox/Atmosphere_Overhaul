@@ -274,6 +274,25 @@ partial class Cases
         Find.TickManager.Paused=true;
         Cases Start() => new Cases(0,size,1) { committedTick=900, incomingTemperatureDeltas=new float[size],
             incomingMoistureDeltas=new float[size] };
+        // Equal capture and release can leave a zero point volume with
+        // nonzero gas mixing. A partial save must retain ordered additions.
+        var gas=Start();
+        gas.recovery=new NormalRecovery();
+        gas.EnqueueOxygenExternalDelta(4,2);
+        gas.SubmitVolumeAtTemperature(4,.5f,80,10);
+        gas.pendingPointVolumes[4]-=.5f;
+        gas.EnqueueOxygenExternalDelta(4,-1);
+        gas.engine.ObstacleMask[4]=0;
+        var gasBytes=gas.CapturePartialWindow(tick,true,true);
+        var copy=Start();
+        copy.engine.ObstacleMask[4]=0;
+        Check(gasBytes!=null && copy.RestorePartialWindow(gasBytes,tick,true) &&
+            copy.pendingPointVolumes[4]==0 && copy.incomingMixWeight[4]==.5f &&
+            copy.incomingOxygenOperations.Count==3 &&
+            copy.CapturePartialWindow(tick,true,true).SequenceEqual(gasBytes));
+        gas.pendingPointVolumes[4]=float.NaN;
+        Check(gas.CapturePartialWindow(tick,true,true)==null);
+        Console.WriteLine("PASS blocked net-zero gas exchange preserves mixing and order in partial save");
         var spray=Start();
         spray.engine.ObstacleMask[4]=0;
         spray.incomingMistDeltas=new float[size];

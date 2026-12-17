@@ -55,7 +55,7 @@ namespace AtmosphereOverhaul.RimWorld
                     !CanReserveTerm(rate.water)) return false;
             var seen = new HashSet<int>();
             for (int i = 0; i < cut.PointCells.Length; i++)
-                if (!ValidPoint(cut.PointCells[i], cut.PointVolumes[i]) ||
+                if (!ValidGasCell(cut.PointCells[i], cut.PointVolumes[i]) ||
                     !seen.Add(cut.PointCells[i])) return false;
             if (cut.RateOxygen?.Count > 1024 || cut.Wind?.Count > 1024 || cut.Velocity?.Count > engine.Size) return false;
             if (cut.RateOxygen != null)

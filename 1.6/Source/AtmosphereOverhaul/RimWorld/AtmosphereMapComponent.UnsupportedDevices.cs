@@ -17,8 +17,6 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 2: signed point volumes.
-            "AO_AirCompressor", "AO_PsaSeparationUnit", "AO_GasReleaseSpot",
             // Stage 3: wall grilles and hidden ducts.
             "AO_WallVentGrille", "AO_HiddenVentDuct",
             // Stage 4: sky boundary, shafts, jets and the ground channel.
