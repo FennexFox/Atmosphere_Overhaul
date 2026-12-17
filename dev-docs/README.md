@@ -12,12 +12,15 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3A adoption pending.** Recommend adopting the common wall
-grille trial d7f4eee from codex/trial-wall-entry for Playtest Alpha.
-The owner authorized the experiment only. Keep wall grilles gated on
-codex/recovery-gas until adoption. Do not extend to hidden ducts, floor-only
-networks or opening outside the existing warm-up. Stage 3B migration is
-the next decision.
+**Stage 3B owner decision pending.** Choose the migration policy for
+overlapping untagged rows below. Keep hidden ducts gated until the
+layer-aware save, edit and delivery paths pass.
+
+**Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
+codex/recovery-gas. The scratch guess applies only during existing
+warm-up. Release, Transfer, MapAdmission and inventory passed after
+integration. a664717 also checks that a closed port and a separate
+flowing component remain unchanged.
 
 ### Stage 3A scratch initialization trial
 
@@ -83,9 +86,11 @@ still exceeded 4,100 Pa near the end. No warm-up completion claim.
 
 ### Stage 3B save migration
 
-**Stage 3B migration proposal (queued).** Approve layer-aware saves and choose
-how to migrate old, untagged Legacy rows when two ducts occupy one cell.
-Keep hidden ducts gated. Prefer an explicit one-time fallback
+AO_Test.rws and its backup each contain 103 hidden duct definitions
+and 108 distinct saved duct cells with no duplicate rows. Use copies for
+non-overlap controls. A synthetic pair is still needed for ambiguity.
+
+For old untagged rows sharing a cell, prefer an explicit one-time fallback
 for ambiguous pairs: assign the first row to common, the second to hidden,
 warn about possible swaps and reset only ambiguous edge flows. This keeps
 each gas sample intact and preserves the sum. The order is a convention,
@@ -180,7 +185,7 @@ Quarantined at 5,179,308 (191 elapsed), before pump removal or fan start.
 This is a seed, not delivered flow. Quit without saving. Wall changes
 and their tests remain outside the branch in wall-trial.patch (also
 move WallVentGrille from blocked to supported in the inventory and
-remove AO_WallVentGrille from DefNames to reproduce). No wall admission.
+remove AO_WallVentGrille from DefNames to reproduce). Wall admission remained blocked until the scratch trial above.
 Pump-only c0171b7 plus diagnostic 0d2eb9d built with walls gated,
 SHA-256 A80A118AC8306853951D0E609EBC1389508F7EEBDD3C70BE59141BA2A3B409E5.
 Inventory (5) and Transfer (43) passed. Native observations above are
@@ -318,7 +323,7 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. See Stages 2 and 3A above. Six AO definitions remain blocked on codex/recovery-gas.
+Stages 4-6 below are fork work. See Stages 2 and 3A above. Five AO definitions remain blocked on codex/recovery-gas.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
@@ -327,7 +332,7 @@ Stages 4-6 below are fork work. See Stages 2 and 3A above. Six AO definitions re
 | 2C (implemented) / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
 | 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
 | 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
-| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch trial passed on Tiia, adoption pending. |
+| 3A implemented / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch initialization passed on Tiia and was adopted. |
 | 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
