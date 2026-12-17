@@ -44,10 +44,13 @@ Legacy unchanged and still the default.
 - Saves: new saves under new names only; never overwrite existing saves; never
   touch ModsConfig.
 
-**Open for the owner (my choice, not yet confirmed):** turning the setting
-off hands any running Recovery map (including one restored from a Recovery
-save) to Legacy through the TR-0008c handoff, with no re-entry until the
-setting is on again. Verified in game (see below).
+- **Setting off (owner decision 2026-12-17):** turning the setting off hands
+  any running Recovery map (including one restored from a Recovery save) to
+  Legacy through the TR-0008c handoff, with no re-entry until the setting is
+  on again. Verified in game (see below).
+- **PR shape (owner decision 2026-12-17):** the three existing stage-1
+  commits go upstream as they are; the PR description gives the review order.
+  Draft: `AO_DevTools\stage1-tools\PR-draft.md`.
 
 ## Layout
 
@@ -193,10 +196,10 @@ errors. Area ③ save/reload: `AO_Trial_Tiia_stage1a3` reloaded with
 
 ## Remaining steps
 
-1. **Owner:** confirm the setting-off behaviour above; decide whether the
-   stage-1 series needs a finer split for upstream review; approve push and
-   PR (PR body must follow the fork's attribution rules). Nothing else blocks
-   the PR.
+1. **Owner:** review the PR draft (`AO_DevTools\stage1-tools\PR-draft.md`)
+   and approve the push of `stage1/duct-recovery` to the fork and the PR to
+   `h7lu/Atmosphere_Overhaul` `main` (keep the fork's attribution lines at the
+   top of the body). Nothing else blocks the PR.
 2. Optional before the PR (small, test-only or wording; none changes
    behaviour):
    - test-only readers left in production: `RecoveryWarmup.NoteBasis`/`Basis()`
@@ -223,6 +226,14 @@ errors. Area ③ save/reload: `AO_Trial_Tiia_stage1a3` reloaded with
   offsets 1..11 equals a continuous run; no runner called it.
 - The freezer pressure oscillation is inherent run-to-run variance, not a
   stage-1 regression; see the envelope criterion above.
+- RimWorld 1.6 is not installed here, so the 1.6 project was never built.
+  Both upstream `ecb798d` and stage-1 `ea61dec` compile with 0 errors when the
+  1.7 project is built without `RW17` (the 1.6 code paths against 1.7
+  references); real 1.6 references remain unverified.
+- Several new files still open with fork-era comments ("detached",
+  "isolated … experiment", "no Native caller yet", "diagnostic contract
+  only") that no longer describe their production role; reword before or
+  during upstream review.
 - `AffineRequest.Direct` is now always true and could be folded later.
 - `Tests/B10NoCoarseSchedule` (does not compile, fork experiment) is left
   out of stage 1; it remains on `phase35-trial`.

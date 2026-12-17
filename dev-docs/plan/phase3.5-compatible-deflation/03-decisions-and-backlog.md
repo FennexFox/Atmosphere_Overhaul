@@ -4,6 +4,21 @@
 
 Use [01](01-progress-and-handoff.md) for status and [02](02-regression-matrix.md) for acceptance. A bounded approval applies only to the recorded fixture, clock, inputs and purpose. An experiment's older “next” actions expire with that checkpoint.
 
+### Stage-1 setting off and PR shape — 2026-12-17
+
+Owner decisions (decision cards, 2026-12-17):
+
+- **Setting off hands the map to Legacy and keeps it there.** Turning the
+  stage-1 setting "Duct Recovery solver (experimental)" off hands any map
+  running Recovery, including one restored from a Recovery save, to Legacy
+  through the TR-0008c handoff; it does not re-enter until the setting is on
+  again. Verified on Tiia (`setting-off-tiia.log`, `setting-off-checkpoint.log`,
+  `final-setting-off-2.log`).
+- **Stage 1 goes upstream as the three existing commits** (`d4337be`,
+  `09753cf`, `ea61dec`) instead of a rebuilt finer series; the PR description
+  gives a file-by-file review order (foundation → Recovery → safety guards →
+  setting → README). Push and PR still wait for the owner's go.
+
 ### Recovery runs at 1x only — 2026-12-16
 
 Owner decision: full support for accelerated speeds is out of scope. Legacy
