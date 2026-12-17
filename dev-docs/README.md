@@ -12,18 +12,48 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3A owner decision pending.** Wall grilles remain blocked.
-Approve a bounded change to solver initialization for excessive entry
-flow, or keep this configuration unsupported. Recommend testing a
-component-local pressure guess on scratch state before the first
-iteration. Reduce only port pressure differences relative to a common
-component reference, using the same operator to recompute both flow
-representations. Preserve the inherited physical state, RHS, 200 Q
-ceiling, final guards and quarantine. No clipping delivered flow or
-retry after mutation. Compare against the unchanged seed on the same
-inputs, including a floor control. Reject if ordinary seeds change,
-the first solution fails independent pressure/flow checks, or subsequent
-cuts fail to settle. No authority to change physics or relax limits.
+**Stage 3A adoption pending.** Recommend adopting the common wall
+grille trial d7f4eee from codex/trial-wall-entry for Playtest Alpha.
+The owner authorized the experiment only. Keep wall grilles gated on
+codex/recovery-gas until adoption. Do not extend to hidden ducts, floor-only
+networks or opening outside the existing warm-up. Stage 3B migration is
+the next decision.
+
+### Stage 3A scratch initialization trial
+
+Over a2ff7ad, copy the pressure grid only when an open wall component
+exceeds the initial 200 Q ceiling during bounded GeneralDuct warm-up.
+Use the mean of that component's active port pressures at those ports
+only. Recompute flow before iteration. Leave storage, RHS, operator,
+working and final screens, Record and failure handling unchanged.
+One additional float grid (422,500 bytes for 325 x 325) on the affected
+cut. No throughput claim. Transfer (44 including installed Scribe),
+MapAdmission and inventory (5) passed. The 4,199 Pa managed wall case
+went from 493.47 Q to near zero at entry. Ordinary seeds and both floor
+controls stayed identical. Final Release D80D3BEA6C61094FEE57CED53CF231C45630DE9B2CEC1559AFFCA608CA3FD903
+adds a nonfinite-flow bypass to preserve rejection, tested in managed
+code only.
+
+External AO_DevTools/artifacts/alpha-3a-guess, three Normal launches.
+Same closed checkpoint and all-open command as below. In first.log
+(Release 3F0D5E83C4087E757F707C62434925C83B0B59B0FA6DD9BC213B5B348EE8DB71)
+the adjustment ran once. Port 4 started at 0.000068 Q instead of
+351.544 Q. Pressure settled on cut 2 at 583 Pa and the flow screen
+resumed at 3.948 Q. Pump removed at elapsed 320, fan forced at 650,
+2,400 ticks completed. In all.log (Release
+10C74AC28FC2EC17787D77092A957AC4CDE08BF3EEEC690EF68D62BB9E98AF64)
+the same screens settled. check.py independently solved the first
+adjusted terminal linear system in double precision (50,994 active
+cells, seven ports, fixed final coefficients). Worst absolute differences
+0.013523 Pa and 0.000233 Q. Port 4 solved to 27.81581 Q against 27.81584 Q.
+This checks the represented solve, not the nonlinear model or conservation.
+Saved AO_Trial_WallOpenGuessA2FF7 after 1,200 ticks.
+reload.log (uninstrumented Release
+8096ABFB490A4715BC169613C16874F0C767AD0D387DA80C54385056CDE8C2D2)
+restored at 5,180,317 with 5,180,316 committed and zero pending cuts.
+Ran 900 ticks without forced commands, all seven ports flowing.
+No quarantine in these three runs. This is a single colony and does
+not establish safety for later high-pressure edits outside warm-up.
 
 ### Stage 3A opening diagnosis
 
@@ -297,7 +327,7 @@ Stages 4-6 below are fork work. See Stages 2 and 3A above. Six AO definitions re
 | 2C (implemented) / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
 | 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
 | 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
-| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Native opening failed, see Stage 3A above. |
+| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch trial passed on Tiia, adoption pending. |
 | 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
