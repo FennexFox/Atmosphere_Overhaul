@@ -458,7 +458,8 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Sun = ComputeCurrentSunPower();
             sample.Skin = SampleGroundSkinExcess();
             sample.Wind = GetAmbientWind();
-            sample.Wall = WallAtCut();
+            var held = ventHistory?.MistClosures(r.Observed, incomingMistDeltas);
+            sample.Wall = WallAtCut(held);
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];
@@ -475,6 +476,7 @@ namespace AtmosphereOverhaul.RimWorld
                         AdditiveRefusal(r.Observed, tick, true));
             r.Environment.Enqueue(sample);
             admittingSample = null;
+            if (held != null) ventHistory.DeferClosures(held, r.Observed, tick);
             r.Observed = tick;
             if (sample.Canopy != null) r.LastCanopy = tick;
             ReportRecoveryQueue();

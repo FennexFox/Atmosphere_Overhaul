@@ -180,8 +180,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Only edits allocate a projected mask. Older sealed wall tables
         // remain immutable even while the live vent has a newer command.
-        private LocalAtmosphereEngine.WallLeakPairs WallAtCut()
+        private LocalAtmosphereEngine.WallLeakPairs WallAtCut(Dictionary<int, float> held)
         {
+            if (held != null)
+                return WallLeakBuilder.Build(map, engine, MapObstacleMaskBuilder.PreviewRecoveryMask(map, held));
             // A queued cut can see an edited wall while the worker still owns
             // the served mask. Sample live conductance at this cut, including
             // same-mask edits and the current opening command boundary.
