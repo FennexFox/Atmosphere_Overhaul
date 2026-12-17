@@ -12,35 +12,69 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Owner decision before enabling Stage 2A: when should a wall or door
-suppress a fan command?** On `feature/recovery-standalone-fans` from
-`f907cc6`, the RW1.7 inventory passed 3/3 and ElapsedTime Sources with
-installed Scribe passed (47 PASS lines). In the two-slot managed fixture,
-one blocked cell refused the whole six-tick cut without advancing either
-cursor. With both cells open, removal and a pending-queue round trip
-preserved both commands (target 4, blend 0.5, result 3.9375 each, no replay).
-No production changes or Native runs. All four fans remain blocked.
+**Stage 2C decision for the owner.** When a door closes or construction
+blocks an accepted mist destination before its cut runs, should Recovery
+finish the old interval against the old geometry before serving the edit,
+or redirect the affected share? Prefer the former to preserve the device
+footprint and prevent delivery through a closed door. It may delay edits.
+Redirection changes distribution and needs a safe destination even if the
+device disappears. Keep the humidity devices blocked pending this decision.
 
-CompSingleFieldFan registers every in-bounds slot. IntervalInputs rejects
-blocked source cells. RecoveryVent pins live sources and queued rates/wind
-during mask edits, so simply removing the placement guard risks a fault.
-Recommend checking openness at application as Legacy does, for pure fan
-target wind only. A delayed command could then reach a newly opened cell.
-Alternatively require openness at both observation and application, which
-drops that command. Preserve all other receiver, mixed-rate and resource
-checks. Do not extend admission before the owner chooses.
+Two different failures need separate checks. The managed Sources fixture
+shows an accepted mist term pins a receiver both before and after reservation.
+A blocked application refuses before claim. In a separate synthetic run of
+the actual device tick bodies, one of five equal cells refused input at
+20 C. With the RW1.7 rates, the humidifier spent 24 g for 19.2 g accepted
+and the dehumidifier credited 18.479 g for 14.783 g accepted. Charging only
+accepted shares and submitting heat and moisture together via AddDeltas
+closed the discrepancy in the same fixture. This was an external prototype
+with stubbed API receipts, not a game measurement or a production fix.
 
-After that decision, test both door transitions with a queued cut, including
-zero heat/water rate entries, partial saves, overlapping edits and map edges.
-Check whether fan spawn refresh mutates restored handles before the saved
-cursor is validated. The queue test does not cover game load ordering.
-Only after managed checks pass, use one supervised 1x session on a disposable
-mixed fan/duct map (3,600 ticks, about 60 s at 60 TPS plus load, timeout 900 s).
-Compare off/on/off, source ticks, affected and remote cells, grille flow and
-Recovery ownership. Stop on missing samples, duplicate delivery, unexplained
-handoff, fault or quarantine. Keep the block if inconclusive.
+Next, test one pending cut with a closing door, wall replacement and reload
+under the selected policy. Stop on loss, duplication, a changed save contract
+or unbounded delay. Keep heat, water and inventory changes together. Check
+the same receiver issue before Stage 2D debits tanks or credits compressors.
 
-### Coverage and reuse audit
+### Fan evidence (Stage 2A and 2B)
+
+The owner chose the application-time mask for pure fan target wind. Other
+owners and mixed rates retain their receiver guards. A previously blocked
+slot now receives 3.9375 for a six-tick command (target 4, blend 0.5) if open
+at application. Closing the other slot suppresses its command. The queue
+round trip includes removal before application. No save format change.
+
+Fork branch `feature/recovery-standalone-fans`, implementation `4198237`,
+mist guard test `64ba2f3`. The Release trial used the corresponding dirty
+sources over `b796d08` before a comment-only edit. Main DLL SHA-256
+`D209B2BF3010FBBEABC40298E2A16A9A0D220152CCA238CD14C86D6880EB746A`.
+Inventory 4/4, Sources 49 PASS lines including the mist guard, Transfer and
+MapAdmission passed. Sources and Transfer used installed Scribe. The older
+VentMap fixture fails to compile against current map methods. The focused
+ReceivesOffer test covers live and queued guards, not the full vent suite.
+
+Three isolated 1x trials on RW1.7.5041 with an external runner, Tiia copies
+and forced power. No quarantine, Recovery handoff or new startup errors.
+The missing WallFan indicator errors disappeared (22 to 20 startup errors).
+
+- 3,600 ticks from 5,212,988. All five devices switched off/on/off/on
+  (4/2/2/35/3 slots). Twelve room and grille samples. The first fixture
+  spawned standalone devices on mud or water, so keep its rotation refusals
+  separate from the placement-checked trial.
+- 900 ticks after restoring tick 5,216,588 (committed 5,216,586, no queued
+  cuts). All five resumed and left zero registered slots after destruction.
+- 1,500 ticks with legal terrain. All four rotatable devices reversed.
+  IndustrialBlower disables easy rotation by design. The Archotech slot
+  stayed registered at zero Z velocity behind a wall, then showed +9 after
+  removal and -9 after reversal. Published velocity still showed +9 at
+  elapsed tick 1,120 after reversal at 900, then -9 by 1,220. This does
+  not establish command latency or immediate settling. No automated pawn
+  construction, real power grid, map-edge or performance qualification.
+
+External fixtures and logs are under `AO_DevTools/artifacts/alpha-2a-b796d08`.
+Run the rated humidity scripts from the repository root against this revision.
+The original control fails its balance assertion. The prototype passes.
+
+### Baseline coverage and reuse audit
 
 Compared develop `b88aa70` with [archive 3799027](https://github.com/FennexFox/Atmosphere_Overhaul/tree/3799027c5ddc3d13b507646a1e7eb750652c1e4f).
 Local Debug obj changes were excluded. RW1.7 Defs and Patches
@@ -67,12 +101,12 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. All additions are pending runtime evidence.
+Stages 4-6 below are fork work. See fan results above. Eleven devices remain blocked on the feature branch.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
-| 2A / TR-0009 IndustrialBlower, HouseholdFan, WindUpFan, ArchotechWindProducer | CompSingleFieldFan, SourceWindCommands, IntervalOffers and PendingOffers | Verify direction, multiple slots, target blending, power, winding and overlapping fans. No stale source after removal or load. |
-| 2B / TR-0010 WallFan | Same fan plus AirVent and mask updates | Isolate the two existing indicator errors (G-0021b). Switch the opening and wind together across a wall, including power loss and removal. |
+| 2A implemented / TR-0009 IndustrialBlower, HouseholdFan, WindUpFan, ArchotechWindProducer | CompSingleFieldFan, SourceWindCommands, IntervalOffers and PendingOffers | Verify direction, multiple slots, target blending, power, winding and overlapping fans. No stale source after removal or load. |
+| 2B implemented / TR-0010 WallFan | Same fan plus AirVent and mask updates | Isolate the two existing indicator errors (G-0021b). Switch the opening and wind together across a wall, including power loss and removal. |
 | 2C / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Reconcile consumed water with accepted changes. |
 | 2D / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
 | 2E conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
