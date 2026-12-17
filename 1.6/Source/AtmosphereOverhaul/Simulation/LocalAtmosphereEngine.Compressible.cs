@@ -204,9 +204,9 @@ namespace AtmosphereOverhaul.Simulation
             const bool interiorMic=false;
 #endif
             // The affine support reuses A's eligibility predicate with the actual pre-vent faces.
-            bool b04JointBasis = affineDispatch!=null && affineDispatch.JointBasis;
-            float[] b04PhysicalX = b04JointBasis ? (float[])FaceOpenX.Clone() : null;
-            float[] b04PhysicalZ = b04JointBasis ? (float[])FaceOpenZ.Clone() : null;
+            bool jointBasis = affineDispatch!=null && affineDispatch.JointBasis;
+            float[] physicalX = jointBasis ? (float[])FaceOpenX.Clone() : null;
+            float[] physicalZ = jointBasis ? (float[])FaceOpenZ.Clone() : null;
             ApplyVentConductance();
             BeginChoke();
             CompressibleSetupPass(VelocityX.Read, VelocityZ.Read, alpha, beta, pn, rhs, stored, alphaBase, sky, toSolver, h);
@@ -233,7 +233,7 @@ namespace AtmosphereOverhaul.Simulation
             else
 #endif
             if (affineDispatch!=null && affineDispatch.IndependentPassive)
-                SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,b04PhysicalX,b04PhysicalZ);
+                SolvePreparedPassiveTransaction(affineDispatch,iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs,physicalX,physicalZ);
             else
                 SolveLegacyCompressibleIterations(iterations, settings, sky, h, dt,
                     toSolver, chokeK, alpha, beta, pn, rhs);

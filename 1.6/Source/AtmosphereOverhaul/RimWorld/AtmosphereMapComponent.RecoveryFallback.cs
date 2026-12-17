@@ -194,10 +194,6 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
         }
-
-        internal string RecoveryFallbackState()
-            => recoveryFallback != null ? $"handoff pending since {recoveryFallbackTick} ({recoveryFallback})" :
-               recoveryReentry != null ? $"Legacy after {recoveryReentry}, calm since {recoveryQuietSince}" : "none";
     }
 }
 #endif

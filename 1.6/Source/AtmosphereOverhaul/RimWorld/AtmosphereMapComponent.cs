@@ -245,7 +245,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
 #if RW17
             if (Scribe.mode == LoadSaveMode.Saving && recovery != null && stockSave == null)
-                throw new InvalidOperationException("Cannot save the isolated Normal recovery trial.");
+                throw new InvalidOperationException("Cannot save the isolated Normal recovery.");
 #endif
             // Isolated paced runs must not use the save path to wait, collect,
             // or serialize an in-flight/failed cycle. Ordinary guard is separate.
@@ -417,7 +417,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (recoveryLoadPending || recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
                 {
                     Find.TickManager?.Pause();
-                    ReportRecoveryTrialFailure();
+                    ReportRecoveryFailure();
                     return;
                 }
 #endif
@@ -912,8 +912,6 @@ namespace AtmosphereOverhaul.RimWorld
                     {
                         if (recovery.Inputs.Count == 0) ObserveRecovery(currentTick);
                         BeginRecovery(currentTick);
-                        if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
-                            trialSelectedBackend = affineDispatch?.Backend;
                     }
 #endif
                     PrepareTemperatureSources();
@@ -3249,18 +3247,8 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new InvalidOperationException("Bounded wind launch mismatch.");
             boundedWindInputs=null;
 #endif
-#if RW17
-            // Diagnostic only (trial): GeneralDuct cut wall time.
-            bool timeCut = recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
-            long cutLaunched = timeCut ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            recoveryCutLaunched = cutLaunched;
-#endif
             simulationTask = Task.Factory.StartNew(() =>
             {
-#if RW17
-                long workerStarted = timeCut ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                if (timeCut) engine.RecoveryTiming.NoteWorkerWait(workerStarted - cutLaunched);
-#endif
                 try
                 {
                     lock (engineLock)
@@ -3332,9 +3320,6 @@ namespace AtmosphereOverhaul.RimWorld
                         engine.PublishSnapshot();
                         temporalPatchManager.AfterGlobalSnapshotPublished();
                     }
-#if RW17
-                    if (timeCut) engine.RecoveryTiming.NoteWorker(System.Diagnostics.Stopwatch.GetTimestamp() - workerStarted);
-#endif
                 }
                 catch (Exception ex)
                 {
@@ -3478,11 +3463,6 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
 #if RW17
-            if (recoveryCutLaunched != 0)
-            {
-                engine.RecoveryTiming.NoteLatency(System.Diagnostics.Stopwatch.GetTimestamp() - recoveryCutLaunched);
-                recoveryCutLaunched = 0;
-            }
             if (recovery != null) SettleRecovery();
 #endif
             completedSteps++;

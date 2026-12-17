@@ -13,7 +13,6 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
-        internal RecoveryCutTiming RecoveryTiming = new RecoveryCutTiming();
 
         // Read-only pre-activation check of the inherited pressure
         // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
@@ -249,7 +248,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> timing,Action<int,long> evaluationTiming,bool allowSky=false,bool allowFan=false,
             NozzlePump[] jets=null,Func<float[],float[]> sourceRhs=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool poweredFloor=false,bool bounded=false,
-            RestrictedAtmosphericSupport.Scratch supportScratch=null,long[] interiorTicks=null)
+            RestrictedAtmosphericSupport.Scratch supportScratch=null)
         {
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
@@ -320,11 +319,10 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                 detached=u=>Advance(u.Rows,u);
             bool packed=scoped!=null && timing==null && evaluationTiming==null;
-            if(!packed && interiorTicks!=null) timing=(slot,ticks)=>interiorTicks[slot]+=ticks;
             var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
                 initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,
                     poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:packed?null:evaluatePortUnits,scopedUpdate:scoped,
-                    packedScratch:packed,packedTiming:packed?interiorTicks:null,
+                    packedScratch:packed,
                     allowDisconnected:RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct);
             current(); support(); DynamicCheckChoke(beta);
             return result;
@@ -375,8 +373,6 @@ namespace AtmosphereOverhaul.Simulation
                     "independent affine authority changed");
                 authority();
                 bool general = dispatch.MapOwner == AffineCycleAdmission.MapKind.GeneralDuct;
-                // Diagnostic only (trial): phase wall time for GeneralDuct cuts.
-                long cutT0=general?System.Diagnostics.Stopwatch.GetTimestamp():0, cutT1=0, cutT2=0, cutT3=0;
                 PreparationNeed(iterations==24 && dispatch.Mode==(int)ExperimentalDuctSolverMode.RhsOnly
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
                     && (dispatch.FanCandidate ? (general ? net.Fans.Length>0 : net.Fans.Length==1) : net.Fans.Length==0)
@@ -401,7 +397,6 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 string skip;
                 var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip);
-                if(general) cutT1=System.Diagnostics.Stopwatch.GetTimestamp();
                 bool openBoundary=basis==null && dispatch.SkyCandidate && skip=="no_eligible_closed_duct_component";
                 bool jetBlock=jets!=null && basis==null && skip=="no_eligible_closed_duct_component";
                 bool passiveNoDuctBasis=basis==null && skip=="no_eligible_closed_duct_component"
@@ -507,25 +502,9 @@ namespace AtmosphereOverhaul.Simulation
                     input.DiscardPortStoreFloorTrial=true;
                 }
 #endif
-                long[] interiorTicks=null;
-#if RW17
-                // Diagnostic only: existing packed stage timing sink.
-                if(bounded && general) interiorTicks=new long[6];
-#endif
-                if(general) cutT2=System.Diagnostics.Stopwatch.GetTimestamp();
-                AffineDynamicSolve.Result result;
-#if RW17
-                // Diagnostic only: count interior rebuilds and capture the first.
-                if(bounded && general) GuardedPortBlock.InteriorBuilt=RecoveryTiming.NoteInteriorBuild;
-                try {
-#endif
-                result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
+                var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,null,null,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
-                    poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch,interiorTicks:interiorTicks);
-#if RW17
-                } finally { GuardedPortBlock.InteriorBuilt=null; }
-#endif
-                if(general) cutT3=System.Diagnostics.Stopwatch.GetTimestamp();
+                    poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
                 require();
                 int recordSweeps=iterations;
 #if RW17
@@ -619,19 +598,6 @@ namespace AtmosphereOverhaul.Simulation
                         string.Join(",",Array.ConvertAll(exact,f=>(f/net.FPerQ).ToString("R",culture)))),error);
                 }
                 LastIndependentDuctGroups=basis==null?0:basis.Groups.Length;
-#if RW17
-                if(general)
-                {
-                    int cutSweeps=0, cutCells=0;
-                    foreach(var window in result.Solve.Windows) cutSweeps+=window.Solve.Frames.Count;
-                    if(groups!=null) foreach(var group in groups) cutCells+=group.Length;
-                    RecoveryTiming.NoteTransaction(cutT0,cutT1,cutT2,cutT3,System.Diagnostics.Stopwatch.GetTimestamp(),
-                        cutSweeps,result.Solve.Windows.Count,groups==null?0:groups.Length,cutCells);
-                    var cutWork=result.Solve;
-                    RecoveryTiming.NoteInterior(interiorTicks,cutWork.BoundedRows,cutWork.BoundedNonzeros,cutWork.BoundedBuilds,
-                        cutWork.MicRows,cutWork.MicSteps,cutWork.TriangularVisits,cutWork.LiftVisits,Size);
-                }
-#endif
                 LastIndependentJointGroups=groups==null?0:groups.Length;
                 LastIndependentCoarseCorrections=corrections;
                 LastIndependentInitialCoarse=result.Solve.Windows[0].Solve.InitialCoarseApplied;

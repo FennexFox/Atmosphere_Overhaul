@@ -89,7 +89,7 @@ def main():
         "beforeScaling?.Invoke();",
         section(tick, "RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);", "                if (masksDirty)\n"),
         "beforeAdmission?.Invoke();",
-        "#if RW17", drop_block(body, "trialSelectedBackend = affineDispatch?.Backend;"), "drains++; } finally { boundedLaunchActive=false; } }",
+        "#if RW17", drop_block(body, "BeginRecovery(currentTick);"), "drains++; } finally { boundedLaunchActive=false; } }",
         section(tick, "private void RefreshRuntimeSettings(out int interval, out int currentTick)",
                 "                Vector2 currentAmbientWind = GetAmbientWind();"), "} }",
         "internal partial class CompPairedJet : BaseJet {",

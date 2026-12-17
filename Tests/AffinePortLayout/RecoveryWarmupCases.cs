@@ -47,32 +47,5 @@ internal static partial class Cases
         double q=30;
         for(int i=0;i<RecoveryWarmup.Cuts;i++) { Check(w.Limit(new[]{q-1},new[]{q},1,4,40)==40,"warm-up cut "+i); q-=1; }
         ExpectWarmupFailure(()=>w.Limit(new[]{q-1},new[]{q},1,4,40),"within 10 cuts");
-
-        // Diagnostic timing: phases add up, worker rest is the remainder, no decision reads it.
-        var t=new RecoveryCutTiming();
-        long f=System.Diagnostics.Stopwatch.Frequency/1000; // 1 ms
-        t.NoteWorkerWait(2*f);
-        t.NoteTransaction(0,10*f,15*f,215*f,220*f,96,4,81,1973);
-        t.NoteInterior(null,0,0,0,0,0,0,0,105625);
-        t.NoteWorker(250*f);
-        t.NoteLatency(300*f);
-        string d=t.Describe();
-        Check(t.Cuts==1 && d.Contains("groups=81") && d.Contains("coarseCells=1973") && d.Contains("sweeps/cut=96")
-            && d.Contains("coarseBasis 10/10") && d.Contains("solve 200/200") && d.Contains("workerRest 30/30")
-            && d.Contains("solve stages avg ms factor 0") && d.Contains("last work")
-            && d.Contains("worker wait avg/max 2/2") && d.Contains("launch-to-collect avg/max 300/300") && d.Contains("wall="),"cut timing: "+d);
-
-        // Interior build counter and one-time capture (diagnostic only).
-        var cap=new RecoveryCutTiming();
-        string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"ao-capture-test-"+Guid.NewGuid().ToString("N"));
-        var input=new GuardedPortBlock.Input{Width=3,Height=3,Pressure=new float[9],Mask=new float[9],Ports=new[]{4},Y=new double[1,1],F0=new double[1],InitialFlow=new double[1],PaPerUnit=1,FPerQ=1};
-        string path=RecoveryInteriorCapture.Write(input,new[]{new[]{3,4,5}},new[]{4},dir);
-        using(var r=new System.IO.BinaryReader(System.IO.File.OpenRead(path)))
-            Check(r.ReadInt32()==RecoveryInteriorCapture.Magic && r.ReadInt32()==1 && r.ReadString().StartsWith("mvid=") && r.ReadInt32()==3,"capture header");
-        System.IO.Directory.Delete(dir,true);
-        cap.CapturePath="test";
-        cap.NoteTransaction(0,0,0,0,0,24,7,0,0);
-        cap.NoteWorker(0);
-        Check(cap.Describe().Contains("interior builds total=0"),"interior build count: "+cap.Describe());
     }
 }

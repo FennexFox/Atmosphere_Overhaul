@@ -103,7 +103,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (recovery != null && simulationTask != null && cellVolumes > 1f)
             {
                 if (recovery.MainThread != Environment.CurrentManagedThreadId)
-                    throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+                    throw new InvalidOperationException("Unowned volume release in isolated recovery.");
                 // A large release reads connectivity beyond its origin. Buffer
                 // the whole release together after the worker yields the engine.
                 lock (engineLock) Submit();
@@ -131,7 +131,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
 #if RW17
             if (recovery != null && recovery.MainThread != System.Threading.Thread.CurrentThread.ManagedThreadId)
-                throw new InvalidOperationException("Concurrent release in isolated recovery trial.");
+                throw new InvalidOperationException("Concurrent release in isolated recovery.");
 #endif
             if (engine == null || cellVolumes <= 0f || (uint)index >= (uint)engine.Size) return;
             int size = engine.Size, width = engine.Width;
@@ -201,7 +201,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
 #if RW17
             if (recovery != null && recovery.MainThread != Environment.CurrentManagedThreadId)
-                throw new InvalidOperationException("Unowned volume release in isolated recovery trial.");
+                throw new InvalidOperationException("Unowned volume release in isolated recovery.");
 #endif
             if ((uint)index >= (uint)(map.Size.x * map.Size.z) || float.IsNaN(cellVolumes) || cellVolumes == 0f) return;
             float old;

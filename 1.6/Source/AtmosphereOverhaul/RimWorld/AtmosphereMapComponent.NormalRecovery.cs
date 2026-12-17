@@ -44,16 +44,16 @@ namespace AtmosphereOverhaul.RimWorld
             internal int LastCanopy = int.MinValue;
             internal bool Active;
 
-            // Session-only diagnostics. These are not checkpoint data or admission limits.
-            internal int TrialPeak, TrialWarningLevel;
-            internal int NoteTrialQueue(int count)
+            // Session-only queue notice state. Not checkpoint data or an admission limit.
+            internal int QueueWarningLevel;
+            // The newly crossed notice level (1 at half, 2 at three quarters
+            // of Limit) or 0; rearmed at a third of Limit or below.
+            internal int NoteQueueLevel(int count)
             {
-                TrialPeak = Math.Max(TrialPeak, count);
-                // The same fractions of Limit as the former 24-cut queue (12, 18, 8 of 24).
                 int level = count >= Limit * 3 / 4 ? 2 : count >= Limit / 2 ? 1 : 0;
-                if (count <= Limit / 3) TrialWarningLevel = 0;
-                if (level <= TrialWarningLevel) return 0;
-                TrialWarningLevel = level;
+                if (count <= Limit / 3) QueueWarningLevel = 0;
+                if (level <= QueueWarningLevel) return 0;
+                QueueWarningLevel = level;
                 return level;
             }
 
@@ -95,16 +95,15 @@ namespace AtmosphereOverhaul.RimWorld
             ? recovery.Environment.Peek() : admittingSample;
 
         private (AffineCycleAdmission.MapKind Kind, int? CloseId)? requestedRecovery;
-        private string trialRequestRefusal;
+        private string recoveryRequestRefusal;
         // A general request made before the first paid Normal boundary (for
         // example straight after a cold load) waits for that boundary. The wait
         // is bounded; the boundary rules themselves are unchanged.
         internal const int RecoveryRequestWaitTicks = 600;
         private int recoveryRequestTick = -1;
-        private long recoveryCutLaunched; // diagnostic only (trial cut timing)
         private string recoverySeedWait; // last envelope refusal while waiting
 
-        // Trial notification hook; implemented beside the status report.
+        // Player notice; implemented in RecoveryNotices.cs.
         partial void NoteRecoveryRequestRefused(AffineCycleAdmission.MapKind kind, string reason);
 
         internal void RequestMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId = null)
@@ -114,7 +113,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Warning("[AtmosphereOverhaul] Map already has a recovery request or owner.");
                 return;
             }
-            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) trialRequestRefusal = null;
+            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) recoveryRequestRefusal = null;
             requestedRecovery = (kind, closeId);
             recoveryRequestTick = CurrentGameTick;
             recoverySeedWait = null;
@@ -155,7 +154,7 @@ namespace AtmosphereOverhaul.RimWorld
             => autoRecoveryIssued == null ? "n.a." + (autoRecoverySkipped != null ? " (" + autoRecoverySkipped + ")" : "") :
                requestedRecovery.HasValue ? $"issued on {autoRecoveryIssued}, waiting" :
                recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct ? $"issued on {autoRecoveryIssued}, activated" :
-               trialRequestRefusal != null ? $"issued on {autoRecoveryIssued}, refused: {trialRequestRefusal}" :
+               recoveryRequestRefusal != null ? $"issued on {autoRecoveryIssued}, refused: {recoveryRequestRefusal}" :
                $"issued on {autoRecoveryIssued}";
 
         private void ConsumeMapRecoveryRequest()
@@ -171,7 +170,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (pending != null)
                 {
                     requestedRecovery = null;
-                    trialRequestRefusal = pending;
+                    recoveryRequestRefusal = pending;
                     Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + pending);
                     NoteRecoveryRequestRefused(request.Kind, pending);
                     return;
@@ -199,7 +198,7 @@ namespace AtmosphereOverhaul.RimWorld
                     requestedRecovery = null;
                     string declined = "Inherited state outside the solver entry envelope: " + seed +
                         $" (waited {CurrentGameTick - recoveryRequestTick} ticks)";
-                    trialRequestRefusal = declined;
+                    recoveryRequestRefusal = declined;
                     Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + declined);
                     NoteRecoveryRequestRefused(request.Kind, declined);
                     return;
@@ -220,7 +219,6 @@ namespace AtmosphereOverhaul.RimWorld
                     if (general)
                     {
                         engine.RecoveryWarmup.Arm();
-                        engine.RecoveryTiming = new RecoveryCutTiming();
                         NoteRecoveryOrigin("Recovery activated from Legacy (" +
                             (autoRecoveryIssued != null ? "auto request on " + autoRecoveryIssued : "manual request") + ")");
                         engine.ArmRecoveryPressureWarmup(ductNetwork);
@@ -235,7 +233,7 @@ namespace AtmosphereOverhaul.RimWorld
                 string message = reason.Message;
                 if (general && recoveryRequestTick >= 0 && CurrentGameTick - (long)recoveryRequestTick >= RecoveryRequestWaitTicks)
                     message += $" (waited {CurrentGameTick - recoveryRequestTick} ticks for a Normal recovery boundary)";
-                if (general) trialRequestRefusal = message;
+                if (general) recoveryRequestRefusal = message;
                 Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + message);
                 NoteRecoveryRequestRefused(request.Kind, message);
                 return;
@@ -487,7 +485,7 @@ namespace AtmosphereOverhaul.RimWorld
             admittingSample = null;
             r.Observed = tick;
             if (sample.Canopy != null) r.LastCanopy = tick;
-            ReportRecoveryTrialQueue();
+            ReportRecoveryQueue();
         }
 
         private void BeginRecovery(int tick)
@@ -571,15 +569,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (warmup != null)
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
             LogRecoveryPressureWarmup();
-            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && engine.RecoveryTiming.Cuts > 0 && engine.RecoveryTiming.Cuts % 10 == 0)
-                Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick} queue {r.Inputs.Count}/{NormalRecovery.Limit} lag {CurrentGameTick - r.Committed}: " + engine.RecoveryTiming.Describe());
-            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) NoteRecoveryFlow();
             r.Active = false;
-            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteTrialQueue(r.Inputs.Count);
+            if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteQueueLevel(r.Inputs.Count);
         }
 
-        // Flow diagnostics (RecoveryFlowLog.cs); no-ops where not implemented.
-        partial void NoteRecoveryFlow();
         private void LogRecoveryPressureWarmup()
         {
             string lines = engine?.RecoveryPressureWarmup.TakeLog() + engine?.RecoveryFlowWarmup.TakeLog();

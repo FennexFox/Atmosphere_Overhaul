@@ -12,10 +12,10 @@ namespace AtmosphereOverhaul.Simulation
     // above the working limit; at settlement the flow warm-up takes
     // over (TakeHandoff). Bounded: at most MaxCuts cuts, and a new minimum at
     // least every StallCuts cuts; otherwise the cut fails before any write and
-    // the ordinary trial stop follows. Session-local: never saved.
+    // the ordinary quarantine follows. Session-local: never saved.
     internal sealed class RecoveryPressureWarmup
     {
-        internal const int MaxCuts = 600, StallCuts = 100, ProgressEvery = 60;
+        internal const int MaxCuts = 600, StallCuts = 100;
 
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise completed warm-up cuts
@@ -55,7 +55,7 @@ namespace AtmosphereOverhaul.Simulation
                     : string.Format(CultureInfo.InvariantCulture, "active {0}/{1} best {2:0} Pa", used, MaxCuts, best);
         }
 
-        // Main thread: the lines since the last call.
+        // Main thread: the start, settle or failure lines since the last call.
         internal string TakeLog()
         {
             lock (gate)
@@ -84,7 +84,7 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 if (peakPa < GuardedPortBlock.MaxPa)
                 {
-                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa < {2:0} Pa, settled; envelope restored, flow warm-up (TR-0001d) from this cut.\n",
+                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa < {2:0} Pa, settled; envelope restored, flow warm-up from this cut.\n",
                         cut, peakPa, GuardedPortBlock.MaxPa);
                     used = -1;
                     settled = true;
@@ -94,11 +94,10 @@ namespace AtmosphereOverhaul.Simulation
                 if (peakPa < best) { best = peakPa; sinceBest = 0; } else sinceBest++;
                 string failure = cut > MaxCuts ? "did not fall below " + GuardedPortBlock.MaxPa.ToString("0", culture) + " Pa within " + MaxCuts + " cuts"
                     : sinceBest >= StallCuts ? "no new minimum in " + StallCuts + " cuts" : null;
-                if (failure != null || cut == 1 || cut % ProgressEvery == 0)
-                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa, best {2:0} Pa{3}\n",
-                        cut, peakPa, best, failure == null ? "" : "; FAILED: " + failure);
                 if (failure != null)
                 {
+                    log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa, best {2:0} Pa; FAILED: {3}\n",
+                        cut, peakPa, best, failure);
                     used = -1;
                     throw new InvalidOperationException(string.Format(culture,
                         "AffineDynamicSolve: recovery pressure warm-up {0} (cut {1}, max|p| {2:0} Pa, best {3:0} Pa)",

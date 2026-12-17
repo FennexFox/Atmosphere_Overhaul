@@ -383,7 +383,7 @@ namespace AtmosphereOverhaul.Simulation
             try { policy.RequirePublish(exact,net.FPerQ); }
             catch(InvalidOperationException error) when(error.Message.EndsWith("transport screen",StringComparison.Ordinal))
             {
-                // Diagnostic only (trial): name the terminals and the inherited flow. Nothing is written yet.
+                // Diagnostic only: name the terminals and the inherited flow. Nothing is written yet.
                 var culture=System.Globalization.CultureInfo.InvariantCulture;
                 var terminals=new System.Text.StringBuilder();
                 for(int g=0;g<exact.Length;g++)

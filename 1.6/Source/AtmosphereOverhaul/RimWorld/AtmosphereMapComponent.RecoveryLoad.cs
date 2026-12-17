@@ -135,7 +135,7 @@ namespace AtmosphereOverhaul.RimWorld
                         checkpointLoaded = checkpointHistory = intervalSaved = null;
                         restoredOxygenHash = null;
                     }
-                    ReportRecoveryTrialQueue();
+                    ReportRecoveryQueue();
                 }
                 catch (Exception failure) { LatchOrdinaryCycleFailure(failure); }
             });

@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.Simulation
     // before any write. Session-local: never saved, never armed by a restore.
     internal sealed class RecoveryFlowWarmup
     {
-        internal const int MaxCuts = 600, StallCuts = 100, ProgressEvery = 60;
+        internal const int MaxCuts = 600, StallCuts = 100;
 
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise completed relaxed cuts
@@ -44,7 +44,7 @@ namespace AtmosphereOverhaul.Simulation
                     : string.Format(CultureInfo.InvariantCulture, "active {0}/{1} best {2:0.###} Q", used, MaxCuts, best);
         }
 
-        // Main thread: the lines since the last call.
+        // Main thread: the start, settle or failure lines since the last call.
         internal string TakeLog()
         {
             lock (gate)
@@ -76,7 +76,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (seedQ <= workingQ)
                 {
                     if (used > 0)
-                        log.AppendFormat(culture, "entry flow warm-up cut {0}: seed max|Q| {1:0.###} <= {2:R} Q, settled; working limit restored, flow warm-up (TR-0001d) from this cut.\n",
+                        log.AppendFormat(culture, "entry flow warm-up cut {0}: seed max|Q| {1:0.###} <= {2:R} Q, settled; working limit restored, flow warm-up from this cut.\n",
                             cut, seedQ, workingQ);
                     handoff = used > 0;
                     used = -1;
@@ -89,11 +89,10 @@ namespace AtmosphereOverhaul.Simulation
                 if (seedQ < best) { best = seedQ; sinceBest = 0; } else sinceBest++;
                 string failure = cut > MaxCuts ? "did not fall to the working limit within " + MaxCuts + " cuts"
                     : sinceBest >= StallCuts ? "no new minimum in " + StallCuts + " cuts" : null;
-                if (failure != null || cut == 1 || cut % ProgressEvery == 0)
-                    log.AppendFormat(culture, "entry flow warm-up cut {0}: seed max|Q| {1:0.###}, best {2:0.###} Q{3}\n",
-                        cut, seedQ, best, failure == null ? "" : "; FAILED: " + failure);
                 if (failure != null)
                 {
+                    log.AppendFormat(culture, "entry flow warm-up cut {0}: seed max|Q| {1:0.###}, best {2:0.###} Q; FAILED: {3}\n",
+                        cut, seedQ, best, failure);
                     used = -1;
                     throw new InvalidOperationException(string.Format(culture,
                         "AffineDynamicSolve: recovery entry flow warm-up {0} (cut {1}, seed max|Q| {2:0.###}, best {3:0.###} Q)",

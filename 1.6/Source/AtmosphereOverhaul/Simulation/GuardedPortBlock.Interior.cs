@@ -225,11 +225,6 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-#if RW17
-        // Diagnostic only: observer of each interior system build on
-        // the current worker thread. Read-only; set and cleared by the caller.
-        [ThreadStatic] internal static Action<Input,int[][],int[]> InteriorBuilt;
-#endif
         internal sealed class InteriorCache
         {
             private DynamicOperatorEpoch.Lease installed;
@@ -281,9 +276,6 @@ namespace AtmosphereOverhaul.Simulation
                     priorResidual = null;
                     installed = lease;
                     Builds++;
-#if RW17
-                    InteriorBuilt?.Invoke(input, system.Rows, system.PortCells);
-#endif
                 }
                 else
                 {

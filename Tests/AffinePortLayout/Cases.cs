@@ -671,7 +671,6 @@ internal static partial class Cases
         JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
         AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
         RecoveryWarmupScreen();Console.WriteLine("TR-0001d fan-rated screen and warm-up PASS");
-        RecoveryFlowLogCounts();Console.WriteLine("TR-0005 recovery flow log counts PASS");
         PressureGuardDomain();Console.WriteLine("TR-0007a pressure guard domain PASS");
         RecoveryPressureWarmupBounds();Console.WriteLine("TR-0007b pressure warm-up bounds PASS");
         RecoveryFlowWarmupBounds();Console.WriteLine("TR-0018 entry flow warm-up bounds PASS");

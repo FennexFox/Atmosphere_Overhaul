@@ -371,24 +371,6 @@ namespace AtmosphereOverhaul.Simulation
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "duct-coupled max|p| {0:0} Pa at {1}", peak, where);
         }
-
-        // Read-only diagnostics: the largest stored |p| (signed Pa) outside the
-        // guard domain. The stored field seeds every cut's solver pressure
-        // (pn), so it is what the next cut's envelope screen sees; the solver
-        // buffer itself is not current outside a solve. -1 when no domain.
-        internal int UnguardedPressurePeak(DuctNetwork net, out double pa)
-        {
-            pa = 0; int worst = -1;
-            bool[] domain = PressureGuardDomain(net);
-            if (domain == null || domain.Length != Size) return -1;
-            for (int i = 0; i < Size; i++)
-            {
-                if (domain[i]) continue;
-                double v = StoredPressureAt(i);
-                if (Math.Abs(v) > Math.Abs(pa)) { pa = v; worst = i; }
-            }
-            return worst;
-        }
 #endif
 
         private int[] aggregateOf;
