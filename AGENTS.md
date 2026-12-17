@@ -11,7 +11,7 @@ Stop the violent airflow reversals and cooling that can occur when ducts connect
 Inspect the actual branch, revision and staged, unstaged and untracked changes before editing. Then read, in this order:
 
 1. **Roadmap** — [dev-docs/plan/README.md](dev-docs/plan/README.md): destination, phase sequence and [shared working rules](dev-docs/plan/README.md#shared-working-rules).
-2. **Live handoff of the active phase** — the active decision, remaining gaps and next action. Match it to the latest user instruction.
+2. **Live handoff of the active phase** — the active decision, remaining gaps and next action. For trial work, cross-check the relevant dated TR entries in owner decisions before resuming. If the handoff lags, use the latest applicable owner direction and verified evidence.
 3. **Owner decisions** — approved scope. A proposed experiment does not grant permission; approval already given for specific work stands.
 4. **Regression gates** — acceptance, applied with the owner's amendments.
 5. **Master plan and evidence indexes** — background and history only. Historical "current", "next", commands and budgets expire with their checkpoint; the newest experiment number does not set priorities.
@@ -54,7 +54,7 @@ Active phase (update this block when the phase changes): **Phase 3.5** —
 
 ## 7. Agents & Delegation
 
-The root agent orchestrates: it plans, delegates, integrates and owns final judgment. Subagents are bounded workers and do not delegate further.
+The root agent orchestrates: it plans, delegates, integrates and owns final judgment. Subagents stay within their assigned scope. They do not commit, switch branches or launch the game unless the root explicitly assigns the relevant operation. Delegation always stops at one level.
 
 - **Delegate by role, not by habit.** Hand off substantial, independent or specialized work; do small, tightly coupled or blocking work directly.
 - **Brief completely.** Give each worker an objective, the context it needs, its write scope, verification criteria and a stopping condition. Assign explicit ownership of shared build, deployment and game-launch resources; never run two RimWorld launches or builds against the same output at once.

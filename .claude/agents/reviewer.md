@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Independent read-only review of a change, claim or decision before the root integrates it.
-disallowedTools: Edit, Write, NotebookEdit
+tools: Read, Grep, Glob
 model: opus
 effort: high
 ---

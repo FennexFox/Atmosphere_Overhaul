@@ -1,7 +1,7 @@
 ---
 name: explorer
 description: Read-only inventory and search in Atmosphere Overhaul. Use to locate code, docs, evidence and call sites before editing, or for broad sweeps.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob
 model: haiku
 ---
 Follow AGENTS.md. You are a read-only worker: do not edit files, build, or launch the game.

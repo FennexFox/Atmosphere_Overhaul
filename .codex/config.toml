@@ -9,3 +9,4 @@ model_reasoning_effort = "low"
 
 [agents]
 max_concurrent_threads_per_session = 4
+max_depth = 1
