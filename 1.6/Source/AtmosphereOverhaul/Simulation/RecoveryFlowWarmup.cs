@@ -14,7 +14,7 @@ namespace AtmosphereOverhaul.Simulation
     // ends it without relaxing anything. Bounded: at most MaxCuts cuts, and a
     // new minimum at least every StallCuts cuts; otherwise the cut fails
     // before any write. Session-local: never saved, never armed by a restore.
-    internal sealed class RecoveryFlowWarmup
+    internal sealed partial class RecoveryFlowWarmup
     {
         internal const int MaxCuts = 600, StallCuts = 100;
 
@@ -22,27 +22,20 @@ namespace AtmosphereOverhaul.Simulation
         private int used = -1; // -1 unarmed, otherwise completed relaxed cuts
         private double best;
         private int sinceBest;
-        private bool settled;
+        partial void NoteSettled(bool value);
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { used = -1; settled = false; best = 0; sinceBest = 0; log.Clear(); }
+            lock (gate) { used = -1; NoteSettled(false); best = 0; sinceBest = 0; log.Clear(); }
         }
 
         internal void Arm()
         {
-            lock (gate) { used = 0; best = double.PositiveInfinity; sinceBest = 0; settled = false; log.Clear(); }
+            lock (gate) { used = 0; best = double.PositiveInfinity; sinceBest = 0; NoteSettled(false); log.Clear(); }
         }
 
         internal bool Active { get { lock (gate) return used >= 0; } }
-
-        internal string State()
-        {
-            lock (gate)
-                return used < 0 ? (settled ? "settled" : "none")
-                    : string.Format(CultureInfo.InvariantCulture, "active {0}/{1} best {2:0.###} Q", used, MaxCuts, best);
-        }
 
         // Main thread: the start, settle or failure lines since the last call.
         internal string TakeLog()
@@ -80,7 +73,7 @@ namespace AtmosphereOverhaul.Simulation
                             cut, seedQ, workingQ);
                     handoff = used > 0;
                     used = -1;
-                    settled = true;
+                    NoteSettled(true);
                     return false;
                 }
                 if (used == 0)

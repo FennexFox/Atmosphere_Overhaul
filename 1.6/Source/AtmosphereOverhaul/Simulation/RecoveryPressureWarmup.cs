@@ -13,7 +13,7 @@ namespace AtmosphereOverhaul.Simulation
     // over (TakeHandoff). Bounded: at most MaxCuts cuts, and a new minimum at
     // least every StallCuts cuts; otherwise the cut fails before any write and
     // the ordinary quarantine follows. Session-local: never saved.
-    internal sealed class RecoveryPressureWarmup
+    internal sealed partial class RecoveryPressureWarmup
     {
         internal const int MaxCuts = 600, StallCuts = 100;
 
@@ -21,19 +21,20 @@ namespace AtmosphereOverhaul.Simulation
         private int used = -1; // -1 unarmed, otherwise completed warm-up cuts
         private double best;
         private int sinceBest;
-        private bool settled, handoff;
+        private bool handoff;
+        partial void NoteSettled(bool value);
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { used = -1; settled = false; handoff = false; best = 0; sinceBest = 0; }
+            lock (gate) { used = -1; NoteSettled(false); handoff = false; best = 0; sinceBest = 0; }
         }
 
         internal void Arm(double peakPa, string where)
         {
             lock (gate)
             {
-                used = 0; best = peakPa; sinceBest = 0; settled = false; handoff = false;
+                used = 0; best = peakPa; sinceBest = 0; NoteSettled(false); handoff = false;
                 log.AppendFormat(CultureInfo.InvariantCulture,
                     "pressure warm-up armed: duct-coupled max|p| {0:0} Pa at {1} is above {2:0} Pa; envelope suspended on that domain and flow limits at {5:0} Q (finite checks stay) for at most {3} cuts, new minimum required every {4}.\n",
                     peakPa, where, GuardedPortBlock.MaxPa, MaxCuts, StallCuts, GuardedPortBlock.MaxQ);
@@ -46,13 +47,6 @@ namespace AtmosphereOverhaul.Simulation
         internal bool TakeHandoff()
         {
             lock (gate) { bool h = handoff; handoff = false; return h; }
-        }
-
-        internal string State()
-        {
-            lock (gate)
-                return used < 0 ? (settled ? "settled" : "none")
-                    : string.Format(CultureInfo.InvariantCulture, "active {0}/{1} best {2:0} Pa", used, MaxCuts, best);
         }
 
         // Main thread: the start, settle or failure lines since the last call.
@@ -87,7 +81,7 @@ namespace AtmosphereOverhaul.Simulation
                     log.AppendFormat(culture, "pressure warm-up cut {0}: duct-coupled max|p| {1:0} Pa < {2:0} Pa, settled; envelope restored, flow warm-up from this cut.\n",
                         cut, peakPa, GuardedPortBlock.MaxPa);
                     used = -1;
-                    settled = true;
+                    NoteSettled(true);
                     handoff = true;
                     return false;
                 }

@@ -577,7 +577,6 @@ namespace AtmosphereOverhaul.Simulation
                     double normalQ=dispatch.FanCandidate
                         ? RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length)
                         : dispatch.RecordLimitQ;
-                    RecoveryWarmup.NoteBasis(normalQ,dispatch.RecordLimitQ);
                     // A pressure warm-up cut (or an entry flow
                     // warm-up cut) records under MaxQ and leaves the
                     // flow warm-up unconsumed.

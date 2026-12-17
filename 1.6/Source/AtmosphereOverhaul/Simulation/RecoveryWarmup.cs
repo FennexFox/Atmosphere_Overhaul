@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.Simulation
     // working-set limit while the largest terminal flow strictly falls; it
     // ends for the session once a cut is within the normal screen.
     // Session-local: never saved, never armed by a cold load.
-    internal sealed class RecoveryWarmup
+    internal sealed partial class RecoveryWarmup
     {
         internal const int Cuts = 10;
 
@@ -26,21 +26,14 @@ namespace AtmosphereOverhaul.Simulation
             return Math.Max(defaultQ, Math.Min(Math.Min(workingQ, GuardedPortBlock.MaxQ), rated));
         }
 
-        private string basis = "default";
-        internal void NoteBasis(double limitQ, double defaultQ)
-        {
-            lock (gate) basis = limitQ > defaultQ ? "fan-rated " + limitQ.ToString("R", CultureInfo.InvariantCulture) + " Q"
-                : "default " + defaultQ.ToString("R", CultureInfo.InvariantCulture) + " Q";
-        }
-        internal string Basis() { lock (gate) return basis; }
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise completed warm-up cuts
-        private bool settled;
+        partial void NoteSettled(bool value);
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Arm()
         {
-            lock (gate) { used = 0; settled = false; log.Clear(); }
+            lock (gate) { used = 0; NoteSettled(false); log.Clear(); }
         }
 
         // Main thread: the settle or failure line since the last call.
@@ -53,12 +46,6 @@ namespace AtmosphereOverhaul.Simulation
                 log.Clear();
                 return text;
             }
-        }
-
-        internal string State()
-        {
-            lock (gate)
-                return used < 0 ? (settled ? "settled" : "none") : "active " + used + "/" + Cuts;
         }
 
         // Worker, before Record. Returns the screen for this cut, or throws
@@ -76,7 +63,7 @@ namespace AtmosphereOverhaul.Simulation
                     log.AppendFormat(culture, "warm-up cut {0}: max|Q| {1:0.###} <= {2:R} Q, settled; normal screen from now on.\n",
                         cut, now, normalQ);
                     used = -1;
-                    settled = true;
+                    NoteSettled(true);
                     return normalQ;
                 }
                 string failure = cut > Cuts ? "did not settle within " + Cuts + " cuts"
