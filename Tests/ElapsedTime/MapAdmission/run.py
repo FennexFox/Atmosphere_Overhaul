@@ -24,7 +24,11 @@ def drop_block(text, marker):
 def main():
     world = AO / "RimWorld"
     owner = (world / "AtmosphereMapComponent.BoundedMap.cs").read_text(encoding="utf-8-sig")
-    tick = (world / "AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+    tick = (world / "AtmosphereMapComponent.Lifecycle.cs").read_text(encoding="utf-8-sig")
+    component = (world / "AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+    admission = (world / "AtmosphereMapComponent.AffineAdmission.cs").read_text(encoding="utf-8-sig")
+    data = (world / "AtmosphereMapComponent.MapData.cs").read_text(encoding="utf-8-sig")
+    settings = (world / "AtmosphereMapComponent.Environment.cs").read_text(encoding="utf-8-sig")
     jets = (AO / "Buildings/CompPairedJet.cs").read_text(encoding="utf-8-sig")
     movers = (world / "AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
     enclosures = (AO / "Simulation/LocalAtmosphereEngine.Enclosures.cs").read_text(encoding="utf-8-sig")
@@ -54,7 +58,7 @@ def main():
         "using System.Diagnostics; using System.Numerics;",
         "using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;",
         "using AtmosphereMapComponent = Cases; using AtmosphereOverhaul.Simulation; partial class Cases {",
-        section(tick, "private static int CurrentGameTick", "private void ApplyPatchTargetWindAfterSolverUnsafe("),
+        section(component, "private static int CurrentGameTick", "\n\n"),
         section(offers, "private sealed class IntervalOffers", "// The ambient base"),
         section(recovery, "private sealed class RecoverySample", "// Main thread, before the next producer"),
         "void CheckTick(int currentTick, int simulationIntervalTicks, bool simulationTick) {",
@@ -64,7 +68,7 @@ def main():
         recovery[recovery.index("private void SettleRecovery("):recovery.rindex("\n    }")],
         section(environment, "private static bool ValidRecoveryCommand(", "private static int[] PendingDeviceIdentity("),
         "int WorkerDuration() {",
-        section(tick, "int synchronizationTick = lastSimulationLaunchTick;", "EnsureLatitudeCached();")
+        section(admission, "int synchronizationTick = lastSimulationLaunchTick;", "EnsureLatitudeCached();")
         .replace("#if RW17", "").replace("#endif", ""),
         "return elapsedTicksForCycle; }",
         section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif")
@@ -78,10 +82,10 @@ def main():
         section(fallback, "internal const int RecoveryHandoffTicks", "// Settled exit boundary"),
         section(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(", "internal bool UpdateAirMover("),
         section(tick, "private void RequireOrdinarySaveEntry()", "private void RequireOrdinarySaveBoundary()"),
-        drop_block(section(tick, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),
+        drop_block(section(data, "public void MarkCachedMapDataDirty()", "public void ClearFlow()"),
                    "!recoveryVentRefresh) recoveryDirtyTick"),
-        section(tick, "private readonly struct AffineRequest", "public override void MapComponentTick()"),
-        section(tick, "private bool MatchesIndependentGraph(", "private void StartSimulationTask(")
+        section(admission, "private readonly struct AffineRequest", "private bool MatchesIndependentGraph("),
+        section(admission, "private bool MatchesIndependentGraph(", "private void StartSimulationTask(")
             .replace("#if RW17", "#if RW17"),
         "void Prepare(LocalAtmosphereEngine.AffineDispatch affineDispatch, bool inactiveSelection, DuctNetwork inactiveGraph=null) { try {",
         section(tick, "int simulationIntervalTicks = AtmosphereOverhaulSettings.SimulationIntervalTicks;",
@@ -90,7 +94,7 @@ def main():
         section(tick, "RefreshRuntimeSettings(out int scaledInterval, out int scaledTick);", "                if (masksDirty)\n"),
         "beforeAdmission?.Invoke();",
         "#if RW17", drop_block(body, "BeginRecovery(currentTick);"), "drains++; } finally { boundedLaunchActive=false; } }",
-        section(tick, "private void RefreshRuntimeSettings(out int interval, out int currentTick)",
+        section(settings, "private void RefreshRuntimeSettings(out int interval, out int currentTick)",
                 "                Vector2 currentAmbientWind = GetAmbientWind();"), "} }",
         "internal partial class CompPairedJet : BaseJet {",
         section(jets, "public override void PostSpawnSetup(", "public override void CompTick()"),

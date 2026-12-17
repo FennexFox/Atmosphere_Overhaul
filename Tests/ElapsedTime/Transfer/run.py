@@ -104,7 +104,7 @@ def main():
             callers = (AO / "RimWorld/AtmosphereMapComponent.RecoveryCallers.cs").read_text(encoding="utf-8-sig")
             recovery_class = "\n".join([
                 "[ThreadStatic] private static RecoverySave stockSave;",
-                extract_class((AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig"),
+                extract_class((AO / "RimWorld/AtmosphereMapComponent.Lifecycle.cs").read_text(encoding="utf-8-sig"),
                               "private void RequireOrdinarySaveEntry()"),
                 extract_class(recovery_source, "private sealed class RecoverySave"),
                 extract_class(recovery_source, "[HarmonyPatch(typeof(GameDataSaveLoader)"),
@@ -153,7 +153,7 @@ def main():
             "using System; using System.Threading.Tasks;\n"
             "namespace AtmosphereOverhaul.Simulation { static class AffineCycleFence {\n"
             + worker_status + "}}\n", encoding="utf-8")
-        component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
+        component = (AO / "RimWorld/AtmosphereMapComponent.Lifecycle.cs").read_text(encoding="utf-8-sig")
         guards = extract(component, "private void RequireOrdinaryWorkersHealthy(",
                          "private void RequireOrdinarySaveBoundary(")
         if game:
@@ -176,7 +176,7 @@ def main():
         (folder / "CheckpointCases.cs").write_bytes((HERE / "CheckpointCases.cs").read_bytes())
         (folder / "SaveCases.cs").write_bytes((HERE / "SaveCases.cs").read_bytes())
         opened = (AO / "Simulation/LocalAtmosphereEngine.Dissipation.cs").read_text(encoding="utf-8-sig")
-        engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
+        engine = (AO / "Simulation/LocalAtmosphereEngine.Fields.cs").read_text(encoding="utf-8-sig")
         blocked = extract(engine, "public void SetBlockedCellsToAmbient(", "public float GetTemperature(")
         (folder / "Mask.cs").write_text(
             "using System; partial class Mask {\n" + opened[opened.index("internal void ReconcileOpenedCells("):

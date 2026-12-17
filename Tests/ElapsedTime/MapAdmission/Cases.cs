@@ -236,14 +236,11 @@ partial class Cases
         internal int Armed;
         internal void Arm() => Armed++;
         internal string TakeLog() => null;
-        internal string State() => Armed>0 ? "armed" : "none";
-        internal string Basis() => "default 4 Q";
     }
     // only arming is observed here; the rule is tested in AffinePortLayout.
     internal sealed class RecoveryPressureWarmup
     {
         internal string TakeLog() => null;
-        internal string State() => "none";
     }
     // only arming is observed here; the rule is tested in AffinePortLayout.
     internal sealed class RecoveryFlowWarmup
@@ -251,7 +248,6 @@ partial class Cases
         internal int Armed;
         internal void Arm() => Armed++;
         internal string TakeLog() => null;
-        internal string State() => Armed>0 ? "armed" : "none";
     }
     internal partial class LocalAtmosphereEngine
     {
@@ -1777,4 +1773,21 @@ partial class Cases
         CheckFreshMapRecovery();
         Console.WriteLine("PASS bounded registry, graph, opt-in, callback and support budget checks");
     }
+}
+
+partial class Cases
+{
+    private string recoveryRequestRefusal;
+    partial void NoteGeneralRecoveryRequested() => recoveryRequestRefusal = null;
+    partial void NoteRecoveryRequestRefused(Admission.MapKind kind, string reason)
+    {
+        if (kind == Admission.MapKind.GeneralDuct) recoveryRequestRefusal = reason;
+    }
+
+    private string AutoRecoveryState()
+        => autoRecoveryIssued == null ? "n.a." + (autoRecoverySkipped != null ? " (" + autoRecoverySkipped + ")" : "") :
+           requestedRecovery.HasValue ? $"issued on {autoRecoveryIssued}, waiting" :
+           recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct ? $"issued on {autoRecoveryIssued}, activated" :
+           recoveryRequestRefusal != null ? $"issued on {autoRecoveryIssued}, refused: {recoveryRequestRefusal}" :
+           $"issued on {autoRecoveryIssued}";
 }

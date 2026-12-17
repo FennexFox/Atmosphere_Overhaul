@@ -198,7 +198,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> timing=null,Action<int,long> evaluationTiming=null,int[] skyComponents=null,bool allowOpenBlock=false,bool allowJetBlock=false,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool poweredFloor=false,bool interiorMic=false,
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
-            bool packedScratch=false,long[] packedTiming=null,bool allowDisconnected=false)
+            bool packedScratch=false,bool allowDisconnected=false)
         {
             Need(!allowDisconnected || (interiorMic && skyComponents==null && !allowOpenBlock && !allowJetBlock),
                 "disconnected response requires bounded closed-domain policy");
@@ -223,7 +223,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowOpenBlock && !allowJetBlock && skyComponents==null),
                 "initial seed policy requires passive closed response");
             return Run(atmosphere,generation,capture,requireCurrent,initialFullFlow,update,evaluateFull,
-                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,packedTiming:packedTiming,allowDisconnected:allowDisconnected);
+                timing:timing,evaluationTiming:evaluationTiming,requirePassive:true,skyComponents:skyComponents,seedPolicy:seedPolicy,captureWindows:captureWindows,stagedNoCoarse:stagedNoCoarse,immediate:immediate,poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:evaluatePortUnits,scopedUpdate:scopedUpdate,packedScratch:packedScratch,allowDisconnected:allowDisconnected);
         }
 
         // The seed flow (Q) that Run's solver screens for this
@@ -248,17 +248,15 @@ namespace AtmosphereOverhaul.Simulation
             Action<int,long> evaluationTiming=null,bool initializeCoarse=false,bool detachedHighSeed=false,bool requirePassive=false,int[] skyComponents=null,
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool captureWindows=false,bool stagedNoCoarse=false,bool immediate=false,bool captureImmediateInputs=false,bool poweredFloor=false,bool interiorMic=false,
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
-            bool packedScratch=false,long[] packedTiming=null,bool allowDisconnected=false)
+            bool packedScratch=false,bool allowDisconnected=false)
         {
             Need(!allowDisconnected || (interiorMic && requirePassive && skyComponents==null),"invalid disconnected response authority");
             Need(scopedUpdate==null || (interiorMic && update==null && !captureWindows),"scoped update conflict");
-            Need(packedTiming==null || (packedScratch && packedTiming.Length==6),"packed timing shape");
 #if RW17
             if(packedScratch)
             {
                 Need(scopedUpdate!=null && requirePassive && evaluatePortUnits==null &&
                     timing==null && evaluationTiming==null,"packed scratch ownership");
-                if(packedTiming!=null) timing=(slot,ticks)=>{ if((uint)slot<(uint)packedTiming.Length) packedTiming[slot]+=ticks; };
             }
 #else
             Need(!packedScratch,"packed scratch unavailable");

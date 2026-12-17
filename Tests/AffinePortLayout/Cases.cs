@@ -555,11 +555,10 @@ internal static partial class Cases
         Unchanged();
 
         ResetCalls();
-        var stageTicks=new long[6];
         AffineDynamicSolve.Result Packed(Action<int,long> timing=null,DynamicGuardedSolve.ScopedStep change=null) =>
             AffineDynamicSolve.RunPassiveCandidate(a,prep.Lease.Generation,Capture,RequireCurrent,initialFlow,
                 null,EvaluateFull,timing:timing,allowNoCoarse:!powered,interiorMic:true,
-                scopedUpdate:change??ScopedUpdate,packedScratch:true,packedTiming:stageTicks);
+                scopedUpdate:change??ScopedUpdate,packedScratch:true);
         var packed=Packed();
         Check(updates==6 && observations==34 && fullCalls==1 && portCalls==0 &&
             packed.FullFlow.SequenceEqual(result.FullFlow) && packed.PortUnits.SequenceEqual(result.PortUnits) &&

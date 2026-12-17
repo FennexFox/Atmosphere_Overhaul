@@ -95,13 +95,14 @@ namespace AtmosphereOverhaul.RimWorld
             ? recovery.Environment.Peek() : admittingSample;
 
         private (AffineCycleAdmission.MapKind Kind, int? CloseId)? requestedRecovery;
-        private string recoveryRequestRefusal;
         // A general request made before the first paid Normal boundary (for
         // example straight after a cold load) waits for that boundary. The wait
         // is bounded; the boundary rules themselves are unchanged.
         internal const int RecoveryRequestWaitTicks = 600;
         private int recoveryRequestTick = -1;
         private string recoverySeedWait; // last envelope refusal while waiting
+
+        partial void NoteGeneralRecoveryRequested();
 
         // Player notice; implemented in RecoveryNotices.cs.
         partial void NoteRecoveryRequestRefused(AffineCycleAdmission.MapKind kind, string reason);
@@ -113,7 +114,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Warning("[AtmosphereOverhaul] Map already has a recovery request or owner.");
                 return;
             }
-            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) recoveryRequestRefusal = null;
+            if (kind == AffineCycleAdmission.MapKind.GeneralDuct) NoteGeneralRecoveryRequested();
             requestedRecovery = (kind, closeId);
             recoveryRequestTick = CurrentGameTick;
             recoverySeedWait = null;
@@ -150,13 +151,6 @@ namespace AtmosphereOverhaul.RimWorld
             if (requestedRecovery.HasValue) autoRecoveryIssued = $"{origin} at {CurrentGameTick}";
         }
 
-        internal string AutoRecoveryState()
-            => autoRecoveryIssued == null ? "n.a." + (autoRecoverySkipped != null ? " (" + autoRecoverySkipped + ")" : "") :
-               requestedRecovery.HasValue ? $"issued on {autoRecoveryIssued}, waiting" :
-               recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct ? $"issued on {autoRecoveryIssued}, activated" :
-               recoveryRequestRefusal != null ? $"issued on {autoRecoveryIssued}, refused: {recoveryRequestRefusal}" :
-               $"issued on {autoRecoveryIssued}";
-
         private void ConsumeMapRecoveryRequest()
         {
             var request = requestedRecovery.Value;
@@ -170,7 +164,6 @@ namespace AtmosphereOverhaul.RimWorld
                 if (pending != null)
                 {
                     requestedRecovery = null;
-                    recoveryRequestRefusal = pending;
                     Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + pending);
                     NoteRecoveryRequestRefused(request.Kind, pending);
                     return;
@@ -198,7 +191,6 @@ namespace AtmosphereOverhaul.RimWorld
                     requestedRecovery = null;
                     string declined = "Inherited state outside the solver entry envelope: " + seed +
                         $" (waited {CurrentGameTick - recoveryRequestTick} ticks)";
-                    recoveryRequestRefusal = declined;
                     Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + declined);
                     NoteRecoveryRequestRefused(request.Kind, declined);
                     return;
@@ -233,7 +225,6 @@ namespace AtmosphereOverhaul.RimWorld
                 string message = reason.Message;
                 if (general && recoveryRequestTick >= 0 && CurrentGameTick - (long)recoveryRequestTick >= RecoveryRequestWaitTicks)
                     message += $" (waited {CurrentGameTick - recoveryRequestTick} ticks for a Normal recovery boundary)";
-                if (general) recoveryRequestRefusal = message;
                 Log.Warning($"[AtmosphereOverhaul] Recovery request declined before activation on map {map.uniqueID} at {CurrentGameTick}. " + message);
                 NoteRecoveryRequestRefused(request.Kind, message);
                 return;

@@ -61,4 +61,11 @@
   <AO_RecoveryUnsupportedDevice>{0} is not supported yet while duct Recovery runs on this map.</AO_RecoveryUnsupportedDevice>
   <AO_RecoveryHandoff>Duct Recovery handed this map back to the standard atmosphere model ({CAUSE}). It resumes after an hour without such events.</AO_RecoveryHandoff>
   <AO_RecoveryReentry>The map is calm again: duct Recovery resumes at the next boundary.</AO_RecoveryReentry>
+  <AO_RecoveryDeclined>Duct Recovery request declined on map {MAPID}: {REASON}</AO_RecoveryDeclined>
+  <AO_RecoveryQueueElevated>Duct Recovery on map {MAPID} is behind: queue {COUNT}/{LIMIT}. Backlog elevated.</AO_RecoveryQueueElevated>
+  <AO_RecoveryQueueNearCapacity>Duct Recovery on map {MAPID} is behind: queue {COUNT}/{LIMIT}. Near capacity: if it fills, the map hands over to Legacy.</AO_RecoveryQueueNearCapacity>
+  <AO_RecoveryStopped>Duct Recovery stopped</AO_RecoveryStopped>
+  <AO_RecoveryStoppedGuidance>Experimental Duct Recovery stopped: saving is blocked. Reload the last known-good save with this mod version. Progress since that save may be lost. Do not resume, force-save or switch solvers.</AO_RecoveryStoppedGuidance>
+  <AO_RecoveryReason>Reason: {REASON}</AO_RecoveryReason>
+  <AO_RecoveryUnknown>unknown</AO_RecoveryUnknown>
 </LanguageData>

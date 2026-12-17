@@ -10,23 +10,46 @@ Include the evidence needed to review a submitted change in its PR.
    changes on stage1/duct-recovery and bring accepted fixes back through
    upstream-ready. Exclude fork default commit `c8931bd` from submissions.
 2. Fork setup (steps 3 and 4) enables Recovery for missing settings, preserves
-   explicit settings and restores an isolated [trial runner](../Tests/TrialAutorun/README.md).
-   The RW1.7 Release build and AffinePortLayout passed. The runner compiled
-   separately. Deployment, in-game measurements and full parity remain open.
-   Leave the historical runtime harness and experimental build flags archived.
-3. **Next, step 5.** Record baseline build and managed suite counts on develop.
-   Split AtmosphereMapComponent by responsibility first, then LocalAtmosphereEngine.
-   Isolate test readers, simplify the always-direct request and localize notices
-   separately. Build and compare tests after each change. Stop on changes to
-   behavior, save format or test counts. Preserve 1x Recovery and Legacy at
-   higher speeds. No solver changes.
-4. **Step 6.** Repeat the full managed matrix and the 3,600-tick 1x comparison
-   with matched room and grille samples. Verify the WebGPU path and startup
-   log on the test install before attributing differences to code.
+   explicit settings and provides a separate [trial runner](../Tests/TrialAutorun/README.md).
+   Legacy remains the path above 1x. Leave historical build flags archived.
+3. **Step 5 complete on refactor/duct-maintenance.** From develop at
+   `21d8f98`, split the map component (`480e6dd`) and local engine (`115addc`),
+   isolated diagnostic readers (`49a60a2`), folded the always-direct request
+   (`b6d9f69`) and keyed the notices (`261546d`). No layout or save changes.
+4. **Step 6 verification, 2026-12-17.** RW1.7 Release built at baseline, after
+   each step and on repeat. All 12 managed results matched throughout.
+   AffinePortLayout 79 and NativeDuctPreparation 17 (case-insensitive
+   pass lines, including group summaries), CoupledPressure 3 groups,
+   GuardedPortBlock 29, DynamicGuardedSolve 15, DuctPreparationIdentity 8,
+   DynamicOperatorEpoch 6, DynamicNativeTransaction 4, AtmosphericSupport
+   51 assertions, ElapsedTime Sources 46, MapAdmission 14 and Transfer 43.
+   Sources and Transfer used the game Scribe assemblies.
+
+The final stage-1 smoke log has no room or grille samples. For a matched
+comparison, we ran the same external sampler on `21d8f98` and `261546d` with
+copies of AO_Trial_Tiia. Both loaded WebGPU/FP32 from root `Native/WebGpu`
+and restored Recovery at tick 5,212,987 with no pending cuts.
+
+Both 1x runs advanced from 5,212,988 to 5,216,588 without Recovery faults or
+quarantine. All 12 observation ticks matched (252 room and 84 grille
+samples, identical keys and room cell counts). Using parity.py, the maximum
+difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
+Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
+inside the historical -1,155 to 1,608 Pa span. The largest individual
+differences were 1,273 Pa and 4.1 °C in the freezer, and 0.933 Q at a grille.
+Neither run recorded cut counts or worker timings, so the historical
+590-cut and performance checks remain unverified. Both logs contained the
+same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under
+`AO_DevTools/artifacts/duct-maintenance-261546d`.
+
+**Next decision for the owner.** Review the sampled comparison before
+integration into develop. If cut or worker parity is required, first establish
+an external measurement path. Stop if it needs production instrumentation.
+Keep the archive and submission branches unchanged.
 
 Neither [PR #5](https://github.com/h7lu/Atmosphere_Overhaul/pull/5) nor
 [PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) needs to merge
-before step 5. Keep the current folder layout. Handle the RW1.7 consolidation
+for this refactor. Keep the current folder layout. Handle the RW1.7 consolidation
 and WebGPU move separately. Reassess if PR #10 changes substantially or closes.
 See the [original plan](archive/phase1-3.5/plan/phase3.5-compatible-deflation/07-post-pr-plan.md)
 for the verification matrix. Current branch names and this handoff take precedence.
