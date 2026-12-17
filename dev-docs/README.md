@@ -12,18 +12,33 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next decision: can standalone fans use the existing target-wind path?**
-The implementer starts with 2A on a topic from develop. Adapt the archived
-inventory check, then exercise registration, changes, removal and a queued
-reload against the current source-linked wind tests. Budget one managed pass
-plus a targeted rerun after fixes. If green, use one isolated 1x session
-(3,600 ticks, about 60 s at 60 TPS plus loading, 900 s runner timeout) on a
-disposable mixed fan/duct map. Use supervised toggles and external sampling.
-Compare fan off/on/off, source ticks, affected and remote cells, grille flow
-and Recovery ownership. Stop on missing samples, double delivery, unexplained
-handoff, fault or quarantine. Keep the block if inconclusive. Bring changes to
-physics, save contracts, limits or admission beyond the approved device scope
-to the owner with evidence. No broad benchmark or solver change in this step.
+**Owner decision before enabling Stage 2A: when should a wall or door
+suppress a fan command?** On `feature/recovery-standalone-fans` from
+`f907cc6`, the RW1.7 inventory passed 3/3 and ElapsedTime Sources with
+installed Scribe passed (47 PASS lines). In the two-slot managed fixture,
+one blocked cell refused the whole six-tick cut without advancing either
+cursor. With both cells open, removal and a pending-queue round trip
+preserved both commands (target 4, blend 0.5, result 3.9375 each, no replay).
+No production changes or Native runs. All four fans remain blocked.
+
+CompSingleFieldFan registers every in-bounds slot. IntervalInputs rejects
+blocked source cells. RecoveryVent pins live sources and queued rates/wind
+during mask edits, so simply removing the placement guard risks a fault.
+Recommend checking openness at application as Legacy does, for pure fan
+target wind only. A delayed command could then reach a newly opened cell.
+Alternatively require openness at both observation and application, which
+drops that command. Preserve all other receiver, mixed-rate and resource
+checks. Do not extend admission before the owner chooses.
+
+After that decision, test both door transitions with a queued cut, including
+zero heat/water rate entries, partial saves, overlapping edits and map edges.
+Check whether fan spawn refresh mutates restored handles before the saved
+cursor is validated. The queue test does not cover game load ordering.
+Only after managed checks pass, use one supervised 1x session on a disposable
+mixed fan/duct map (3,600 ticks, about 60 s at 60 TPS plus load, timeout 900 s).
+Compare off/on/off, source ticks, affected and remote cells, grille flow and
+Recovery ownership. Stop on missing samples, duplicate delivery, unexplained
+handoff, fault or quarantine. Keep the block if inconclusive.
 
 ### Coverage and reuse audit
 
