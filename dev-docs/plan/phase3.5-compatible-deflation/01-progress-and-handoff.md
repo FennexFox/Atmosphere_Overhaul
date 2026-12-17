@@ -4,7 +4,7 @@
 
 ## Current decision
 
-**Stage-1 upstream PR (2026-12-17).** The active track is the first upstream PR of the Duct Recovery solver. Its live handoff is [06-stage1-pr-handoff.md](06-stage1-pr-handoff.md): branch `stage1/duct-recovery` holds the committed, unpushed series; the owner decides push and PR. The entries below are history for that track.
+**Stage-1 upstream PR (2026-12-17).** The active track is the first upstream PR of the Duct Recovery solver. Its live handoff is [06-stage1-pr-handoff.md](06-stage1-pr-handoff.md): branch `stage1/duct-recovery` was pushed and opened upstream as [h7lu/Atmosphere_Overhaul#10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) on 2026-12-17. The next track, rebuilding the dev branch from it and refactoring, is planned in [07-post-pr-plan.md](07-post-pr-plan.md) and starts on the owner's go. The entries below are history for that track.
 
 **Trial track (2026-12-16).** Restricted Tiia trial work is listed by goal in
 the [trial work index](trial-readiness.md#trial-work-index). TR-0001 and TR-0002

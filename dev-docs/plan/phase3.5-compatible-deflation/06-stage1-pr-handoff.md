@@ -216,8 +216,10 @@ errors. Area ③ save/reload: `AO_Trial_Tiia_stage1a3` reloaded with
      summary lines still name fork ids such as "B04c" or "B03a" in counts;
    - player notices in `RecoveryNotices.cs` are hard-coded English (not
      Keyed) and the refusal notice shows raw solver reasons.
-4. After the PR: rebase `phase35-trial` onto the cleaned branch, refactor,
-   archive fork docs (see decisions above).
+4. After the PR: rebuild the dev branch from the cleaned branch, refactor and
+   archive the fork docs: steps, verification and risks in
+   [07-post-pr-plan.md](07-post-pr-plan.md). PR opened 2026-12-17 as
+   [h7lu/Atmosphere_Overhaul#10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10).
 
 ## Known risks and limits
 
