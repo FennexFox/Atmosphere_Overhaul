@@ -191,10 +191,21 @@ partial class Cases
         if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Oxygen mix lost its open-cell guard");
         later.OxygenOperations=null;
         later.Cells.Add((cell+1,0,0,0,.5f,0,0));
-        if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Release lost its open-cell guard");
+        if (c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Queued spray pinned an edit");
+        later.Cells.Clear();
+        later.Cells.Add((cell+1,0,0,0,.5f,.2f,4));
+        if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Gas mix lost its open-cell guard");
+        later.Cells.Clear();
+        later.Cells.Add((cell+1,0,0,0,-.5f,0,0));
+        if (!c.ReceivesOffer(cell+1,true,additiveOk:true)) throw new Exception("Queued withdrawal lost its guard");
         later.Cells.Clear(); later.Velocity=null;
         c.incomingMistDeltas=new float[c.engine.Size]; c.incomingMistDeltas[cell]=1;
-        if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Incoming mist lost its open-cell guard");
+        if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Incoming spray pinned an edit");
+        foreach (float invalid in new[] { -1f, float.NaN, float.PositiveInfinity })
+        {
+            c.incomingMistDeltas[cell]=invalid;
+            if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unsafe mist edit");
+        }
         c.incomingMistDeltas=null;
         if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unexpected outstanding source");
         Console.WriteLine("PASS applied oxygen head versus pending source ownership; additive-only cells may change mask");
