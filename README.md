@@ -18,7 +18,8 @@ duct fans, closable floor grilles) together, which keeps duct flow and room
 pressure steady.
 
 **Enabling it.** Mod settings → *Duct Recovery solver (experimental)*. It is
-off by default; with it off, every map uses the Legacy solver exactly as
+on by default in fork development builds. Explicit settings are preserved.
+With it off, every map uses the Legacy solver exactly as
 before. When it is on, the player's home map requests Recovery when it loads.
 
 **Limits.**

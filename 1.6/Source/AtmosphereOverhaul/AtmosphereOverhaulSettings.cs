@@ -33,7 +33,7 @@ namespace AtmosphereOverhaul
         public bool naturalTornadoes = false;
         // Experimental duct Recovery solver (RimWorld 1.7 only). Off: every
         // map uses the Legacy solver.
-        public bool ductRecovery = false;
+        public bool ductRecovery = true;
 
         public static bool DuctRecovery => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.ductRecovery;
         public static bool NaturalTornadoes => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.naturalTornadoes;
@@ -103,7 +103,7 @@ namespace AtmosphereOverhaul
             windCarriesScale = UnityEngine.Mathf.Clamp(windCarriesScale, 0f, MaxScale);
             dampAirScale = UnityEngine.Mathf.Clamp(dampAirScale, 0f, MaxScale);
             Scribe_Values.Look(ref compactReadout, "compactReadoutV1", false);
-            Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", false);
+            Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", true);
             Scribe_Values.Look(ref weatherEngine, "weatherEngineV1", 0);
             if (weatherEngine < 0 || weatherEngine > 1) weatherEngine = 0;
             Scribe_Values.Look(ref globalEngineOverride, "globalEngineOverride", 2);
