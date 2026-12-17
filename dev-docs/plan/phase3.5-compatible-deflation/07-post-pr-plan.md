@@ -19,6 +19,10 @@ The stage-1 work itself is described in
 - Recovery runs at 1x only (TR-0017); Legacy at other speeds.
 - No solver, physics, acceptance or production-behaviour change in this work.
   It is restructuring only. Anything else goes to the owner (AGENTS.md §3).
+- **Folder layout stays the same as upstream (owner decision 2026-12-17).**
+  The dev refactor splits and cleans up files only. Merging the 1.6/1.7
+  split and tidying the Native/WebGPU locations is a separate layout step
+  proposed upstream first (see "Layout step" below).
 
 ## Starting point (measured 2026-12-17)
 
@@ -98,6 +102,29 @@ conflict on almost every step and reintroduce the trial tooling. Instead:
    documented run-to-run envelope). Then make `dev` the branch new work
    starts from and retire `phase35-trial` (branch deleted, tag kept), on the
    owner's go.
+
+## Layout step (upstream first)
+
+Owner decision 2026-12-17: the 1.6/1.7 unification and the Native/WebGPU
+location cleanup are proposed to upstream as their own PR before `dev`
+changes its layout.
+
+- Scope: unify the split between `1.6/` and `1.7/` (today the 1.7 project
+  compiles `1.6/Source/**` with `RW17`; `Native`, `Compat`, `Defs` and
+  `Languages` are split per version folder, see `LoadFolders.xml`) and move
+  native libraries such as WebGPU to one location. Package it together with,
+  or alongside, the open WebGPU move PR
+  [h7lu/Atmosphere_Overhaul#5](https://github.com/h7lu/Atmosphere_Overhaul/pull/5)
+  (`webgpu_reloc`).
+- Order: after the dev rebuild (steps 1–6 above) or in parallel with it, but
+  never inside the dev refactor commits. Prepare it on its own branch from
+  upstream `main`; push and PR only on the owner's go.
+- Once the maintainer accepts it, `dev` follows the merged layout.
+- If the maintainer does not respond or declines, stop and re-decide with the
+  owner whether to apply the layout change in `dev` only.
+- This revises the 2026-12-09 platform decision ("do not relocate shared
+  sources") only through this upstream path; it does not authorize moving
+  shared sources in `dev` on its own.
 
 ## Install and environment notes
 
