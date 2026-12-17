@@ -4,7 +4,7 @@ Start with the [contribution guide](../CONTRIBUTING.md). Keep new research notes
 develop. Record the tested revision, scenario, result, limitations and next decision.
 Include the evidence needed to review a submitted change in its PR.
 
-## Playtest Alpha - active fork goal (2026-12-17)
+## Playtest Alpha - active fork goal (2026-12-18)
 
 Build on [Stage 1 / PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10)
 to let players build an ordinary RW1.7 colony, fight, save and report problems
@@ -12,13 +12,51 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 2D owner decision pending.** If construction blocks a previously
-accepted compressor intake or gas outlet before application, may Alpha
-discard the affected cell's gas work and retain the device accounting?
-Recommend this bounded loss policy for Alpha, with preflight before new
-debits on already blocked cells. Keep unrelated oxygen and heat operations
-intact. Actual settlement would require tracking each device and its share
-through application, removal and reload. Keep all three devices gated.
+**Stage 3A owner decision pending.** Keep wall grilles blocked. Decide
+whether to prioritize one bounded investigation of high initial flow
+before Stage 3B. Recommended: compare closed, single-open and all-open
+commands from the same checkpoint, measuring the pressure contribution,
+ram term, working seed and committed state at the first affected cut.
+Stop at attribution or three launches. Keep the 200 Q ceiling, the
+existing equations and the quarantine policy. Changing initialization,
+admission or physical limits requires a separate decision.
+
+**Stage 3B migration proposal (queued).** Approve layer-aware saves and choose
+how to migrate old, untagged Legacy rows when two ducts occupy one cell.
+Keep hidden ducts gated. Prefer an explicit one-time fallback
+for ambiguous pairs: assign the first row to common, the second to hidden,
+warn about possible swaps and reset only ambiguous edge flows. This keeps
+each gas sample intact and preserves the sum. The order is a convention,
+not proof of original ownership. An alternative is to average equal-volume
+samples, mixing the contents of independent lines. Legacy last-row behavior
+duplicates one row and loses the other.
+
+BuildRegisteredDuctGraph uses registration order. The source-linked Transfer fixture CheckLayers captures two states with
+opposite layer owners and identical ordered Legacy rows (tracer 2, 6).
+TransferDuctState restores 6 to both nodes, or 2 to both in reversed order.
+At 0.5 volume per node, inventory 4 becomes 6 or 2. The in-memory remap
+control keeps 4. This uses capture and null-predecessor restore without XML.
+For new saves key nodes, edge flow and edits by cell and layer. Include
+grid choice in device identity, history and queued commands. Keep v1/v2
+readers and prove old non-overlap round trips before adding a version for
+layered history. Test transitions to Legacy, removal and reconnection.
+
+### Stage 2D gas devices and conservation backlog
+
+Owner approved the Alpha loss policy. At 7541dad Recovery excludes blocked
+intakes before averaging and prorates credits by eligible share. A blocked
+outlet cannot debit a tank. After acceptance, discard a blocked receiver's
+signed volume and local oxygen and thermal mixing at application, without
+reversing device accounting. Other cells, additive inputs and their order
+survive. Gas channels are grouped by receiver across producers. Legacy
+and its unsealed handoff path retain their own drain behavior.
+
+**Future conservation work.** Reconcile compressor and PSA gas, vapor and
+oxygen credits, release buffer and destroyed tank debits against applied
+volume, heat and oxygen through blockage, spill, owner removal and reload.
+Include pump exchanges and the humidity cases below. API acceptance alone
+does not settle inventory. Keep original forced-refusal controls separate
+from post-acceptance edits.
 
 At 5861f76 the source-linked Gas fixture runs rated device blocks with
 stub receipts and the engine point-volume method at standard pressure.
@@ -26,10 +64,65 @@ A compressor credits 0.3333 m3 and a release spot consumes 0.6 m3 from a
 2.5 m3 tank even if the receiver subsequently blocks. Open-cell volume
 entries are -0.066535 and +0.12 respectively, both zero on blocked cells.
 API success only means submitted. The separate forced-refusal control
-is synthetic. Sources demonstrates that Recovery pins signed volumes
-before and after reservation and refuses blocked application before claim.
-Test mixed intake/release, PSA, oxygen, cooling, burst and reload after
-the decision. Stop if coupled effects cannot be isolated safely.
+is synthetic.
+
+RW1.7 Release DLL 3C0E6808CC79F838A567C43203C7186468B327969D779EB7759DDE4A0C777C3A
+built over 6ef5292 with the 7541dad source changes. Managed Sources (52),
+Transfer (43), VentMap (3), MapAdmission (14), inventory (4) and gas
+controls passed, including blocked net-zero partial save, ordered oxygen,
+reopening and neighboring burst shares. External runner and logs in
+AO_DevTools/artifacts/alpha-2d-6ef5292. Discard the first 1,500-tick
+placement control: a wall overlapped the 2x2 compressor. With legal
+placement, 1,500 ticks from 5,212,988 and 800 after reload at 1x.
+Adjacent wall closed and reopened, forced power cycled, devices resumed
+and were removed. Save had no queued cuts on restore. Release retained
+one tank and 0.6600043 m3, PSA retained both pools. Compressor ran before
+the first reload sample. Peak sampled backlog 12 cuts, no quarantine.
+Tank bursts tested as managed inputs, no Native explosion qualification.
+
+### Stages 2E and 3A - Odyssey pump and common wall grilles
+
+Candidate over 7541dad, RW1.7.5041 Release SHA-256
+DF1614CC559E58FDC9CC69344F93BF44311298DB636940DA9ED796326659F0BC.
+Odyssey and DBH loaded, no Vanilla Gravship Expanded. Only the AO-owned
+normal-ticking OxygenPump is admitted among CompGasPump devices. No claim
+for alternative integrations, real hauling or a real power grid. Managed
+inventory (5), MapAdmission (14) and Transfer (44, installed Scribe)
+cover patch routing, four normals, opposite flows, shared duct with
+distinct delivery cells, rotation mismatch, disconnection and restore.
+General history v2 already binds both cells and the normal. Keep historical
+solver gates unchanged.
+
+External logs in AO_DevTools/artifacts/alpha-2e-pump. Current Tiia has
+seven floor grilles. The previous backup (SHA-256 prefix 85D25382) has
+seven wall grilles, 50 pipes and one fan. Tested a copy with permadeath
+disabled and a unique name. Old mod references including VBE definitions
+were missing on load. First 1,500 ticks at 1x from 5,177,616, grilles and
+fan initially off. Forced pump power, release, capture, enrichment and
+off/on. Stored oxygen fell from 9.075 to 7.483538 m3, sampled oxygen rose
+from 21 to 23%. Saved closed grilles and restored at 5,179,116.
+
+
+resume.log FAIL. Opening all seven grilles after 90 ticks reached a
+floor-only solver guard and quarantined the cycle at elapsed 162. No
+save or in-process retry. The corrected adapter relies on the validated
+GeneralActiveHardware geometry only for bounded GeneralDuct. Other
+candidates retain the floor check. No pressure or flow equations changed.
+Fixed Release SHA-256
+43D58D7B9D55A2FC25297EB24C48D974A550ACADAE544EEC3B03CC8687483AC9.
+fixed.log FAIL. Fresh process, same checkpoint, zero pending cuts,
+pressure warm-up armed at 4,198 Pa (ordinary limit 2,000). The pump
+resumed with 7.460437 m3 oxygen at elapsed 2. All seven grilles opened
+at 90. Initial working flow at port 4 reached 351.5441 Q against 200 Q.
+Quarantined at 5,179,308 (191 elapsed), before pump removal or fan start.
+This is a seed, not delivered flow. Quit without saving. Wall changes
+and their tests remain outside the branch in wall-trial.patch (also
+move WallVentGrille from blocked to supported in the inventory and
+remove AO_WallVentGrille from DefNames to reproduce). No wall admission.
+Pump-only c0171b7 plus diagnostic 0d2eb9d built with walls gated,
+SHA-256 A80A118AC8306853951D0E609EBC1389508F7EEBDD3C70BE59141BA2A3B409E5.
+Inventory (5) and Transfer (43) passed. Native observations above are
+from combined candidates. No final gameplay or performance qualification.
 
 ### Stage 2C evidence and conservation backlog
 
@@ -40,7 +133,7 @@ one-shot mist. Discard blocked shares once, without refund, redistribution,
 replay or delaying construction. Deliver if reopened before application.
 This accepts Legacy-like loss explicitly. Legacy drains into the field
 without a mask check and can clear mist during a blocked-cell reset.
-Keep withdrawal, gas mixing, point volume and continuous source guards.
+Keep humidity withdrawal and continuous source guards. See Stage 2D for gas inputs.
 
 **Future conservation work.** Separate refused spray (no debit), accepted
 spray discarded at application (water spent), and stored mist cleared by
@@ -163,16 +256,16 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. See fan and humidity results above. Nine devices remain blocked on the feature branch.
+Stages 4-6 below are fork work. See Stages 2 and 3A above. Six AO definitions remain blocked on codex/recovery-gas.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
 | 2A implemented / TR-0009 IndustrialBlower, HouseholdFan, WindUpFan, ArchotechWindProducer | CompSingleFieldFan, SourceWindCommands, IntervalOffers and PendingOffers | Verify direction, multiple slots, target blending, power, winding and overlapping fans. No stale source after removal or load. |
 | 2B implemented / TR-0010 WallFan | Same fan plus AirVent and mask updates | Isolate the two existing indicator errors (G-0021b). Switch the opening and wind together across a wall, including power loss and removal. |
-| 2C / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
-| 2D / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
-| 2E conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
-| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use a copy of original Tiia with seven wall grilles, verify the fixture first. |
+| 2C (implemented) / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
+| 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
+| 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
+| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Native opening failed, see Stage 3A above. |
 | 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
