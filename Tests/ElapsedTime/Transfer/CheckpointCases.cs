@@ -339,8 +339,94 @@ partial class BoundaryTransfer
 
     // Use the same history rows, Scribe path and ledger as the old control.
     // General history is explicit; no historical map can silently opt in.
+    void CheckWallGrilleHistory()
+    {
+        const int w=20,h=10;
+        var cells=new[]{44,64,84};
+        var layers=cells.Select(_=>DuctNetwork.LayerCommon).ToArray();
+        DuctNetwork.GrilleSpec Wall(int id,int port,int duct,int x,int z) =>
+            new DuctNetwork.GrilleSpec{Id=id,Port=port,Duct=duct,NormalX=x,NormalZ=z};
+        var ports=new[]{Wall(1,43,44,1,0),Wall(2,45,44,-1,0),Wall(3,104,84,0,-1),Wall(4,24,44,0,1)};
+        DuctNetwork Graph(params DuctNetwork.GrilleSpec[] specs) =>
+            new DuctNetwork(w,h,cells,specs,new DuctNetwork.FanSpec[0],layers);
+        foreach(bool floor in new[]{false,true})
+        {
+            var n=floor ? Graph(cells.Select((c,i)=>new DuctNetwork.GrilleSpec{Id=i+1,Port=c,Duct=c,Floor=true}).ToArray()) : Graph(ports);
+            var zero=new float[w*h];
+            n.PrepareStep(zero,101325,Enumerable.Repeat(21f,w*h).ToArray(),zero,zero,Enumerable.Repeat(1f,w*h).ToArray(),.2,8,.2);
+            foreach(float head in new[]{10f,4199f})
+            {
+                var p=new float[w*h];
+                p[n.Grilles[0].Port]=head/8;
+                var before=(float[])p.Clone();
+                var f=new double[n.Grilles.Length];
+                n.EvaluateFlows(p,f,null);
+                var peak=f.Max(v=>Math.Abs(v)/n.FPerQ);
+                var invalid=(double[])f.Clone();
+                invalid[0]=double.PositiveInfinity;
+                Need(ReferenceEquals(p,n.WallEntryGuess(p,invalid,200)) && double.IsPositiveInfinity(invalid[0]),
+                    "nonfinite initial flow cannot be masked");
+                var guess=n.WallEntryGuess(p,f,200);
+                Console.WriteLine($"entry floor={floor} head={head} Q={peak} after={f.Max(v=>Math.Abs(v)/n.FPerQ)}");
+                Need(p.SequenceEqual(before) && (peak>200)==(head>200) &&
+                    (ReferenceEquals(p,guess)==(floor || head<200)) &&
+                    (floor || head<200 || f.All(v=>Math.Abs(v)<1e-8)), "scratch wall guess");
+            }
+        }
+        double[] Wind(float speed)
+        {
+            var g=Graph(ports);
+            var zero=new float[w*h];
+            var vx=new float[w*h];
+            vx[43]=vx[45]=speed;
+            var mask=Enumerable.Repeat(1f,w*h).ToArray();
+            foreach (var cell in cells) mask[cell]=0;
+            g.PrepareStep(zero,101325,Enumerable.Repeat(21f,w*h).ToArray(),vx,zero,mask,.2,8,.2);
+            var flow=new double[ports.Length];
+            g.EvaluateFlows(zero,flow,null);
+            g.Record(flow,new double[ports.Length]);
+            g.FinishStep(101325);
+            return flow;
+        }
+        var east=Wind(2);
+        var west=Wind(-2);
+        Need(east[0]>0 && east[1]<0 && west[0]<0 && west[1]>0 &&
+            Math.Abs(east[0]+west[0])<1e-9 && Math.Abs(east[1]+west[1])<1e-9,
+            "wall flow follows room-side normal wind while duct cells are solid");
+        var graph=Graph(ports);
+        graph.RetainDetachedPipes(true);
+        Need(graph.GeneralActiveHardware(16) && graph.GrilleKey[0]==graph.GrilleKey[1] &&
+            graph.GrilleKey[0]>=0,"opposite rooms share one duct key");
+        foreach(var invalid in new[]{Wall(5,39,40,1,0),Wall(5,43,44,-1,0),Wall(5,43,64,1,1),Wall(5,44,44,0,0)})
+            Need(!Graph(invalid).GeneralBoundedHardware(),"invalid wall geometry");
+        var history=graph.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        var cold=Graph(ports.Reverse().ToArray());
+        var restored=cold.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(history),true);
+        Need(restored.Grilles.SequenceEqual(ports),"wall checkpoint identity");
+        var rotated=Graph(Wall(1,43,63,0,1),ports[1],ports[2],ports[3]);
+        RejectCheckpoint(rotated,()=>rotated.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,history,true),
+            "rotated wall must not inherit stale history");
+        // Sharing the duct must not merge distinct room-side deliveries.
+        graph.GasConc["tracer"]=new double[graph.NodeCount];
+        graph.GasGiveCarry["tracer"]=new[]{.125,.75,0,0};
+        var preview=graph.PreviewBoundedCheckpoint(CheckpointMap,CheckpointTick,true,
+            new DuctDeliveries(CheckpointMap,w,h),true);
+        var debt=DuctDeliveries.Restore(CheckpointMap,w,h,Persist(preview.Delivery));
+        Need(debt.Due(43,"tracer")==.125 && debt.Due(45,"tracer")==.75 &&
+            debt.Due(44,"tracer")==0,"delivery belongs to room port, not shared duct");
+        var touched=new HashSet<int>{44};
+        var detached=graph.StageBoundedPipeConnection(cells.Skip(1).ToArray(),layers.Skip(1).ToArray(),null,touched,true);
+        detached.AcceptBoundedMigrationFrom(graph,true);
+        Need(detached.GrilleKey[0]<0 && detached.GrilleKey[1]<0 && detached.GrilleKey[2]>=0,"wall pipe detached");
+        var attached=detached.StageBoundedPipeConnection(cells,layers,_=>(20d,.01d,21d),touched,true);
+        attached.AcceptBoundedMigrationFrom(detached,true);
+        Need(attached.GrilleKey[0]>=0 && attached.GrilleKey[0]==attached.GrilleKey[1],"wall pipe restored");
+        Console.WriteLine("PASS wall grille orientation, shared duct, checkpoint, pipe removal and reconnection");
+    }
+
     void CheckGeneralHistoryAndPipeEdits()
     {
+        CheckWallGrilleHistory();
         const int w=20,h=10;
         var ports=new[]{43,46,49,83,86,89};
         var cells=Enumerable.Range(43,7).Concat(Enumerable.Range(83,7)).Concat(new[]{63,150,151}).ToArray();
