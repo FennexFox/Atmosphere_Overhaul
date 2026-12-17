@@ -34,7 +34,7 @@ research notes on develop. Never merge develop into a submission branch.
 ## 5. Implementation Guardrails
 
 - Prioritize RW1.7. Verify [project links](1.7/Source/AtmosphereOverhaul.csproj) before editing shared C# under `1.6/Source`. Preserve unrelated changes, inactive dispatch and existing saves. Keep generated files, binaries, logs, saves and archives out of commits.
-- Preserve the physical model and current admission policy. Legacy stays default until explicitly changed. Use the same current operator for pressure and flow, and check the actual stored pressure through `Record`, `FinishStep`, queue and synchronization.
+- Preserve the physical model and current admission policy. On develop, RW1.7 Duct Recovery defaults to on for new or missing settings. Preserve explicit settings and use Legacy above 1x. Keep Recovery off by default on the Stage 1 submission branch and exclude the fork default from upstream submissions. Use the same current operator for pressure and flow, and check the actual stored pressure through `Record`, `FinishStep`, queue and synchronization.
 - Establish eligibility and resources before mutation. **Never retry or switch solvers on partially mutated state.** Distinguish safe rejection, solve-local restoration, containment and whole-cycle recovery. Keep production execution independent of regression probes and test-only decisions. Retire temporary structures once their evidence is preserved.
 
 ## 6. Handoff & Commits

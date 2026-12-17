@@ -7,8 +7,8 @@ Include the evidence needed to review a submitted change in its PR.
 ## Handoff (2026-12-17)
 
 [Fork PR #7](https://github.com/FennexFox/Atmosphere_Overhaul/pull/7) merged
-into develop at `7d4a5ff`. Steps 5 and 6 are complete. Only this index and
-`.graphifyignore` changed since the sampled build at `261546d`. Cut counts
+into develop at `7d4a5ff`. Steps 5 and 6 are complete. From the sampled build at
+`261546d` to the merge, only this index and `.graphifyignore` changed. Cut counts
 and worker timings remain unverified. If required later, check external
 measurement first and stop before adding production instrumentation.
 
@@ -19,10 +19,14 @@ is open at `33bfabd` and already proposes both the WebGPU move and a
 if both versions must remain supported. Develop already loads WebGPU from
 the mod root and still builds 1.7 from 1.6 sources.
 
+The owner expects the upstream maintainer back in January 2027. Plan
+independent fork work in the meantime. Recheck both PRs on feedback or
+at the end of January. Silence during the absence is expected.
+
 Keep the split layout until upstream merges a layout change. Then compare
 the merged tree with develop, checking project and test paths, version
 metadata, conditional Compat loading and native library lookup before
-porting. If upstream declines or leaves the proposal unanswered, return
+porting. If upstream declines or the proposal is still open at that review, return
 any fork-only change to the owner. Reassess if
 [PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) closes or
 changes substantially. It remains open at `1831b72`.
@@ -67,7 +71,8 @@ same 22 startup error lines, including two existing AO_WallFan indicator errors.
 
 ## Historical research
 
-The [local snapshot](archive/phase1-3.5/README.md) preserves Phase 1–3.5
-evidence and scripts. Its resume instructions are historical. Use the
-[pinned research index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md)
-for links that require the original checkout.
+Use the [Phase 1-3.5 research index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md)
+on `archive/phase35-trial-final` for historical decisions, evidence and
+scripts. All 450 archived Markdown files matched that revision by relative
+path and Git blob ID before removal from develop. Historical instructions
+apply only to that checkout.
