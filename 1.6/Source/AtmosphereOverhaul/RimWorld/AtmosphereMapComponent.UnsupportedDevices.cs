@@ -17,8 +17,6 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 2: humidity devices.
-            "AO_Humidifier", "AO_Dehumidifier",
             // Stage 2: signed point volumes.
             "AO_AirCompressor", "AO_PsaSeparationUnit", "AO_GasReleaseSpot",
             // Stage 3: wall grilles and hidden ducts.

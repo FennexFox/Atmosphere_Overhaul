@@ -31,6 +31,31 @@ using System.Collections.Generic;
 using System.Linq;
 struct IntVec3 { public int id; }
 class Map { public T GetComponent<T>() where T:new() => new T(); }
+class ThingDef {}
+class AO_WaterDefOf { public static ThingDef AO_Water=new(); }
+class Thing {
+ public bool Destroyed;
+ public void Destroy(){ Destroyed=true; }
+}
+class ThingMaker {
+ public static Thing last;
+ public static Thing MakeThing(ThingDef def)=>last=new Thing();
+}
+enum ThingPlaceMode { Near }
+class GenPlace {
+ public static bool full=true;
+ public static int placed;
+ public static bool TryPlaceThing(Thing t,IntVec3 cells,Map map,ThingPlaceMode mode){
+    if(full)return false;
+    placed++;
+    return true;
+ }
+}
+class HydrationHooks {
+ public static Func<Parent,float,float> PipeWaterOut;
+ public static Action<Thing,Map,IntVec3,Parent> WaterMade;
+ public static Action<Thing> CondensateMade;
+}
 class Parent {
  public bool Spawned=true; public Map Map=new Map(); public IntVec3 Position;
  public float AmbientTemperature=20; public CompRefuelable water=new CompRefuelable();
@@ -50,7 +75,7 @@ class WaterMath {
  public static float HpaCellPerKg(float t)=>461.5f*(t+273.15f)/500f;
  public static void RefreshCells(Parent p,List<IntVec3> cells){ for(int i=0;i<AtmosphereInterface.footprint;i++) cells.Add(new IntVec3{id=i}); }
  public static float MeanRelativeHumidity(Map m,List<IntVec3> c)=>.7f;
- public static bool EmitWater(Parent p,ref float pool)=>true;
+ EMIT_WATER
 }
 class AtmosphereThermodynamicKernel { public static float VaporCapacity(float t,object s)=>10; }
 class LocalAtmosphereSettings { public float LatentHeatPerUnit=2.5f; }
@@ -100,6 +125,17 @@ class Receiver {
 }
 class Program {
  static void Main(){
+ var parent=new Parent();
+ float residual=.625f;
+ HydrationHooks.PipeWaterOut=(owner,kg)=>kg-.125f;
+ if(WaterMath.EmitWater(parent,ref residual) || residual!=.5f || !ThingMaker.last.Destroyed || GenPlace.placed!=0)
+    throw new Exception("Lost residual on full output");
+ HydrationHooks.PipeWaterOut=null;
+ GenPlace.full=false;
+ if(!WaterMath.EmitWater(parent,ref residual) || residual!=0 || GenPlace.placed!=2 ||
+    !WaterMath.EmitWater(parent,ref residual) || GenPlace.placed!=2)
+    throw new Exception("Output retry lost or duplicated water");
+ Console.WriteLine("PASS partial pipe receipt, full drop area and exactly-once retry");
  foreach(bool active in new[]{false,true}) foreach(int n in new[]{0,4,5}) {
  AtmosphereInterface.recovery=active;
  AtmosphereInterface.slots=n;
@@ -150,6 +186,9 @@ if __name__ == "__main__":
                    engine_method("", "private static float ClampNonNegative(float value)")]
         for signature in ("public float GetMoisture(", "public void SetMoisture(", "public void AddMoistureDelta("):
             methods.append(engine_method(".Fields", signature))
-        linked = STUB.replace("ENGINE_METHODS", "\n".join(methods))
+        source = SOURCE.read_text(encoding="utf8")
+        start = source.index("public static bool EmitWater(")
+        emit = source[start:source.index("\n        }",start)+10].replace("Thing parent", "Parent parent")
+        linked = STUB.replace("EMIT_WATER",emit).replace("ENGINE_METHODS", "\n".join(methods))
         (p/"Program.cs").write_text(linked.replace("METHOD_H",tick("CompHumidifier")).replace("METHOD_D",tick("CompDehumidifier")),encoding="utf8")
         subprocess.run(["dotnet","run","--project",tmp],check=True)

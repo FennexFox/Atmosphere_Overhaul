@@ -6,12 +6,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs"
 SUPPORTED = {
+    "Humidifier", "Dehumidifier",
     "VentDuct", "FloorVentGrille", "DuctFan",
     "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
 }
 NO_INPUT = {"DopplerWeatherRadar", "RainCollector", "WaterFetchSpot", "Irrigator"}
 BLOCKED = {
-    "Humidifier", "Dehumidifier", "AirCompressor", "PsaSeparationUnit", "GasReleaseSpot",
+    "AirCompressor", "PsaSeparationUnit", "GasReleaseSpot",
     "WallVentGrille", "HiddenVentDuct", "RoofVentCowl", "VentilationShaft", "Turbojet", "HeatedFloorMat",
 }
 
