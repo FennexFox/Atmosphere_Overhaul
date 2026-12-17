@@ -748,6 +748,39 @@ namespace AtmosphereOverhaul.Simulation
         }
 
 #if RW17
+        // Trial only. Do not change pn, stored pressure, or the prepared flow.
+        internal float[] WallEntryGuess(float[] pressure, double[] flow, double limitQ)
+        {
+            // Leave malformed input to the existing rejection path.
+            foreach (double value in flow)
+                if (double.IsNaN(value) || double.IsInfinity(value)) return pressure;
+            float[] guess = null;
+            for (int c = 0; c < ComponentCount; c++)
+            {
+                int first = ComponentGrilleStart[c], end = first + ComponentGrilleCount[c], count = 0;
+                double sum = 0;
+                bool high = false, wall = false;
+                for (int i = first; i < end; i++)
+                {
+                    int g = ComponentGrilles[i];
+                    if (!grilleOpen[g]) continue;
+                    high |= Math.Abs(flow[g]) / FPerQ > limitQ;
+                    wall |= !Grilles[g].Floor;
+                    sum += pressure[Grilles[g].Port];
+                    count++;
+                }
+                if (!high || !wall || count < 2) continue;
+                if (guess == null) guess = (float[])pressure.Clone();
+                for (int i = first; i < end; i++)
+                {
+                    int g = ComponentGrilles[i];
+                    if (grilleOpen[g]) guess[Grilles[g].Port] = (float)(sum / count);
+                }
+            }
+            if (guess != null) EvaluateFlows(guess, flow, null);
+            return guess ?? pressure;
+        }
+
         internal void EvaluateFlows(float[] p, double[] outFlows, double[] portShift)
             => EvaluateFlowsCore(p, outFlows, portShift, pressureByGrille: false);
 

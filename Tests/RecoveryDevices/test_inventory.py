@@ -8,12 +8,12 @@ SOURCE = ROOT / "1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.U
 SUPPORTED = {
     "AirCompressor", "PsaSeparationUnit", "GasReleaseSpot",
     "Humidifier", "Dehumidifier",
-    "VentDuct", "FloorVentGrille", "DuctFan",
+    "WallVentGrille", "VentDuct", "FloorVentGrille", "DuctFan",
     "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
 }
 NO_INPUT = {"DopplerWeatherRadar", "RainCollector", "WaterFetchSpot", "Irrigator"}
 BLOCKED = {
-    "WallVentGrille", "HiddenVentDuct", "RoofVentCowl", "VentilationShaft", "Turbojet", "HeatedFloorMat",
+    "HiddenVentDuct", "RoofVentCowl", "VentilationShaft", "Turbojet", "HeatedFloorMat",
 }
 
 

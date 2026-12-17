@@ -263,7 +263,9 @@ namespace AtmosphereOverhaul.Simulation
             lock (next.GasLock) RequireBoundedMigration(next.PendingGas.Count == 0, "candidate queue");
             RequireBoundedMigration((deviceEdit && general ||
                 Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans) &&
-                Grilles.All(g => !edited.Contains(g.Port) && !edited.Contains(g.Duct)) &&
+                // A wall grille owns neither the pipe behind the wall nor
+                // an independent common pipe passing under its room cell.
+                Grilles.All(g => (general && !g.Floor) || (!edited.Contains(g.Port) && !edited.Contains(g.Duct))) &&
                 Fans.All(f => !edited.Contains(f.Cell))) &&
                 (general ? GeneralBoundedHardware() && next.GeneralBoundedHardware() &&
                     FanSpeed.All(v => v >= 0f && v <= 1f) && GrilleOpening.All(v => v >= 0f && v <= 1f) :

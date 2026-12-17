@@ -39,15 +39,25 @@ namespace AtmosphereOverhaul.Simulation
             var ports = new HashSet<int>();
             var fanCells = new HashSet<int>();
             foreach (var g in Grilles)
-                if (g.Id <= 0 || !ids.Add(g.Id) || !g.Floor || g.Hidden ||
+                if (g.Id <= 0 || !ids.Add(g.Id) || g.Hidden ||
                     (uint)g.Port >= (long)Width * Height || (uint)g.Duct >= (long)Width * Height ||
-                    !ports.Add(g.Port)) return false;
+                    !ports.Add(g.Port) || !GeneralGrilleGeometry(g)) return false;
             foreach (var f in Fans)
                 if (f.Id <= 0 || !ids.Add(f.Id) || f.Hidden ||
                     (uint)f.Cell >= (long)Width * Height || !fanCells.Add(f.Cell) ||
                     !((f.DirX == 0 && (f.DirZ == -1 || f.DirZ == 1)) ||
                       (f.DirZ == 0 && (f.DirX == -1 || f.DirX == 1)))) return false;
             return true;
+        }
+
+        // History v2 already binds port, duct and normal. Those fields must
+        // identify exactly one geometry, including at horizontal map edges.
+        private bool GeneralGrilleGeometry(GrilleSpec g)
+        {
+            if (g.Floor) return g.Port == g.Duct && g.NormalX == 0 && g.NormalZ == 0;
+            int dx = g.Duct % Width - g.Port % Width;
+            int dz = g.Duct / Width - g.Port / Width;
+            return Math.Abs(dx) + Math.Abs(dz) == 1 && g.NormalX == dx && g.NormalZ == dz;
         }
 
         internal bool GeneralActiveHardware(int maxPorts, bool requireTransportOwner = true)
