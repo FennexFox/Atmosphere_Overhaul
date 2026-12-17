@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (kind != AffineCycleAdmission.MapKind.GeneralDuct) return;
             try
             {
-                Messages.Message($"Duct Recovery request declined on map {map.uniqueID}: {reason}",
+                Messages.Message("AO_RecoveryDeclined".Translate(map.uniqueID.Named("MAPID"), reason.Named("REASON")).Resolve(),
                     MessageTypeDefOf.RejectInput, historical: false);
             }
             catch (Exception noticeFailure)
@@ -42,8 +42,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (level == 0) return;
             try
             {
-                string message = $"Duct Recovery on map {map.uniqueID} is behind: queue {r.Inputs.Count}/{NormalRecovery.Limit}. " +
-                    (level == 2 ? "Near capacity: if it fills, the map hands over to Legacy." : "Backlog elevated.");
+                string key = level == 2 ? "AO_RecoveryQueueNearCapacity" : "AO_RecoveryQueueElevated";
+                string message = key.Translate(map.uniqueID.Named("MAPID"), r.Inputs.Count.Named("COUNT"),
+                    NormalRecovery.Limit.Named("LIMIT")).Resolve();
                 Log.Warning("[AtmosphereOverhaul] " + message);
                 Messages.Message(message, MessageTypeDefOf.RejectInput, historical: false);
             }
@@ -59,13 +60,13 @@ namespace AtmosphereOverhaul.RimWorld
         {
             try
             {
-                const string guidance = "Experimental Duct Recovery stopped: saving is blocked. Reload the last known-good save with this mod version. " +
-                    "Progress since that save may be lost. Do not resume, force-save or switch solvers.";
+                string guidance = "AO_RecoveryStoppedGuidance".Translate().Resolve();
                 Messages.Message(guidance, MessageTypeDefOf.RejectInput, historical: false);
                 // A transient message can be missed while a save is still
                 // loading; a letter stays until it is read.
-                Find.LetterStack?.ReceiveLetter("Duct Recovery stopped",
-                    guidance + "\n\nReason: " + (ordinaryCycleFailure?.Message ?? "unknown"), LetterDefOf.NegativeEvent);
+                Find.LetterStack?.ReceiveLetter("AO_RecoveryStopped".Translate().Resolve(),
+                    guidance + "\n\n" + "AO_RecoveryReason".Translate(
+                        (ordinaryCycleFailure?.Message ?? "AO_RecoveryUnknown".Translate().Resolve()).Named("REASON")).Resolve(), LetterDefOf.NegativeEvent);
                 // Warm-up lines of the failing cut, which SettleRecovery never logged.
                 string warmup = engine?.RecoveryWarmup.TakeLog();
                 if (warmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + warmup.TrimEnd());
