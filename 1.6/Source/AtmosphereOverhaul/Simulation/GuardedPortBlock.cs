@@ -7,7 +7,7 @@ using System.Globalization;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Managed reference candidate. No Unity/native state writes.
+    // Managed guarded port block solve used by Recovery. No Unity/native state writes.
     // A is the native float-rounded diagonal and shared face coefficients.
     // A block is grouped by cell, not grille. No lagged RHS or coarse basis.
     internal static partial class GuardedPortBlock

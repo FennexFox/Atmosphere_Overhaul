@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // Detached input section only. The outer checkpoint owns the physical
+        // Saved input section of a pending cut only. The outer checkpoint owns the physical
         // fields, devices, sampled environment, open tail and publication.
         private const int PendingMagic = 0x31514f41;
         private const int PendingOxygenOperationsMagic = 0x32514f41;

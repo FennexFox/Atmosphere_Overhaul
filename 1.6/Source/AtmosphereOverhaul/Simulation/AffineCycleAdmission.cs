@@ -1,7 +1,7 @@
 namespace AtmosphereOverhaul.Simulation
 {
-    // Candidate decision contract. Topology assessment is now used on live
-    // isolated launch selection; it never grants production execution rights.
+    // Decides whether a map's duct topology and devices can run Recovery and
+    // which route a cut takes. Assessment alone never starts a solve.
     internal static class AffineCycleAdmission
     {
         internal enum Eligibility { Unknown, Supported, UnsupportedTopology, ResourceLimit, InvalidOperator }

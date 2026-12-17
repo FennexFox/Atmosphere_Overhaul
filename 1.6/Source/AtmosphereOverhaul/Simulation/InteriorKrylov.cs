@@ -4,7 +4,7 @@ using System;
 namespace AtmosphereOverhaul.Simulation
 {
 
-    // Detached correction. The caller forms the raw residual on the stored
+    // Interior correction on copied arrays. The caller forms the raw residual on the stored
     // pressure, then checks the rounded result and exact raw flow.
     internal sealed class InteriorKrylov
     {

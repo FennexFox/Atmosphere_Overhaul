@@ -3,7 +3,7 @@ using AtmosphereOverhaul.Simulation;
 
 internal static partial class Cases
 {
-    // TR-0007b: the pressure warm-up suspends the envelope until the
+    // the pressure warm-up suspends the envelope until the
     // duct-coupled peak is below MaxPa, bounded by MaxCuts and StallCuts.
     private static void RecoveryPressureWarmupBounds()
     {
@@ -43,7 +43,7 @@ internal static partial class Cases
         Reject(() => w.Suspend(double.NaN), "non-finite");
         Check(!w.TakeHandoff(), "failure does not hand over");
 
-        // TR-0007c handoff: a TR-0001d warm-up armed at the settling cut starts
+        // handoff: a flow warm-up armed at the settling cut starts
         // from that cut (strictly falling flow within the working limit).
         var flow = new RecoveryWarmup(); flow.Arm();
         Check(flow.Limit(new[] { 12d }, new[] { 15d }, 1d, 4d, 20d) == 20d && flow.State() == "active 1/" + RecoveryWarmup.Cuts, "flow warm-up runs after the handoff");

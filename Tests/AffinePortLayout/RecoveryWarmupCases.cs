@@ -9,7 +9,7 @@ internal static partial class Cases
         throw new Exception("warm-up accepted: "+reason);
     }
 
-    // TR-0001d: fan-rated GeneralDuct screen and the session-local warm-up.
+    // fan-rated GeneralDuct screen and the session-local warm-up.
     private static void RecoveryWarmupScreen()
     {
         // Rating is 1.5 Q per fan at full speed, factor 1.5: one fan stays at 4 Q.

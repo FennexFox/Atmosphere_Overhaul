@@ -3,8 +3,9 @@ using System.Collections.Generic;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Detached, passive coefficient-transition adapter. Not a Native
-    // dispatch path. Keep the closed C implementation and its guards unchanged.
+    // Guarded solve across a coefficient transition on copied operands; it
+    // never writes live engine state. Keep the closed C implementation and its
+    // guards unchanged.
     internal static class DynamicGuardedSolve
     {
 #if RW17
@@ -223,15 +224,14 @@ namespace AtmosphereOverhaul.Simulation
             }
             return RunCore(source,topology,update,evaluate,fault,true,timing,initializeCoarse,detachedHighSeed,captureWindows);
         }
-        // Detached entry for the archived witness test. The isolated
-        // Native route shares the bounded kernel through RunAffine.
-        // This detached entry itself grants no Record or Native authority.
+        // Entry used by the managed tests. The production route shares the
+        // bounded kernel through RunAffine. This entry grants no Record authority.
         internal static Result RunDetachedNoCoarseSchedule(GuardedPortBlock.Input source,
             DynamicOperatorEpoch.Topology topology, Action<Update> update,
             Action<float[],double[]> evaluate, Fault fault=Fault.None)
             => RunBoundedNoCoarseSchedule(source,topology,update,evaluate,fault,null,true);
 
-        // Same detached numerical kernel for the explicitly admitted isolated Native witness.
+        // The bounded numerical kernel shared by the production and test entries.
         private static Result RunBoundedNoCoarseSchedule(GuardedPortBlock.Input source,
             DynamicOperatorEpoch.Topology topology, Action<Update> update, Action<float[],double[]> evaluate,
             Fault fault,Action<int,long> timing,bool captureWindows)

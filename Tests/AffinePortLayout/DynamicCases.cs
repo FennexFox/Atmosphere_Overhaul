@@ -481,7 +481,7 @@ internal static partial class Cases
         a.DiscardPortStoreFloorTrial=false;
         Reject(()=>epoch.RequireCurrent(lease,a,topology),"unobserved operator change");
         Check(epoch.Observe(a,topology)==Change.Configuration,"port floor policy epoch");
-        Console.WriteLine("B08 ordinary port store-floor policy PASS");
+        Console.WriteLine("ordinary port store-floor policy PASS");
     }
     // A large-scale row must not lend its float store tolerance to a small
     // independent row. A real positive rounded energy on the first two rows
@@ -652,7 +652,7 @@ internal static partial class Cases
         long before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<4;i++)epoch.RequireCurrent(lease,a,t);
         long bytes=GC.GetAllocatedBytesForCurrentThread()-before;
-        Console.WriteLine("B07c epoch capture allocated bytes / 4 checks: "+bytes);
+        Console.WriteLine("epoch capture allocated bytes / 4 checks: "+bytes);
         Check(bytes<=1024L*1024,"epoch read-only check unexpectedly clones full arrays");
         // Confirm that a newly installed snapshot is detached even after
         // the read-only check path has run repeatedly.
@@ -678,7 +678,7 @@ internal static partial class Cases
         long before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<4;i++)DynamicOperatorEpoch.RequireChokeRepresentation(basis,multiplier,represented);
         long bytes=GC.GetAllocatedBytesForCurrentThread()-before;
-        Console.WriteLine("B07c choke representation allocated bytes / 4 checks: "+bytes);
+        Console.WriteLine("choke representation allocated bytes / 4 checks: "+bytes);
         Check(bytes<=1024L*1024,"choke success path allocates indexed diagnostics");
         Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(null,multiplier,represented),"choke shape");
         Reject(()=>DynamicOperatorEpoch.RequireChokeRepresentation(basis,new float[n-1],represented),"choke shape");
@@ -742,9 +742,9 @@ internal static partial class Cases
     }
     private static void DynamicCases()
     {
-        ImmediateSpecialBoundaryExclusions();Console.WriteLine("B10 Immediate special boundary exclusions PASS");
-        ImmediateR08MappingAndStalePreparation();Console.WriteLine("B10 R08 Immediate split/reconnect mapping and stale lease PASS");
-        DetachedFourPortSeedPolicy();Console.WriteLine("B10 detached four-port seed policy PASS");
+        ImmediateSpecialBoundaryExclusions();Console.WriteLine("Immediate special boundary exclusions PASS");
+        ImmediateR08MappingAndStalePreparation();Console.WriteLine("R08 Immediate split/reconnect mapping and stale lease PASS");
+        DetachedFourPortSeedPolicy();Console.WriteLine("detached four-port seed policy PASS");
         DynamicWindows(false,false);Console.WriteLine("D01 PASS");
         DynamicWindows(false,true);Console.WriteLine("D02 PASS");
         DynamicWindows(true,false);Console.WriteLine("D03 PASS");
@@ -755,17 +755,17 @@ internal static partial class Cases
         DynamicEvaluatorGuards();Console.WriteLine("D08 PASS");
         DynamicPolicy();Console.WriteLine("D09 PASS");
         Console.WriteLine("9/9 B04c affine dynamic cases passed");
-        DynamicPortUnitEvaluator();Console.WriteLine("B10 detached port evaluator equivalence and guards PASS");
-        EpochFiniteScan();Console.WriteLine("B07c epoch read-only capture and allocation PASS");
-        ChokeRepresentationAllocation();Console.WriteLine("B07c choke representation allocation and guards PASS");
-        AdditionalBlockSupport();Console.WriteLine("B05 extended block support PASS");
-        ExtendedBlockStoreFloor();Console.WriteLine("B05 extended block store-floor no-op PASS");
-        ImmediateStoreWitness();Console.WriteLine("B10 generation 35 four-port store rejection and exact no-op PASS");
+        DynamicPortUnitEvaluator();Console.WriteLine("detached port evaluator equivalence and guards PASS");
+        EpochFiniteScan();Console.WriteLine("epoch read-only capture and allocation PASS");
+        ChokeRepresentationAllocation();Console.WriteLine("choke representation allocation and guards PASS");
+        AdditionalBlockSupport();Console.WriteLine("extended block support PASS");
+        ExtendedBlockStoreFloor();Console.WriteLine("extended block store-floor no-op PASS");
+        ImmediateStoreWitness();Console.WriteLine("generation 35 four-port store rejection and exact no-op PASS");
         RowLocalStoreFloor();Console.WriteLine("PR4 row-local store-floor mixed-scale cases PASS");
-        SharedInletCompliance();Console.WriteLine("B05 shared inlet compliance PASS");
-        AggregateBasisPartition();Console.WriteLine("B06 aggregate partition PASS");
-        AggregateBasisBounds();Console.WriteLine("B06 aggregate caps PASS");
-        AggregateBasisInvalid();Console.WriteLine("B06 invalid aggregate rejection PASS");
-        JointAggregatePolicy();Console.WriteLine("B06 joint aggregate policy PASS");
+        SharedInletCompliance();Console.WriteLine("shared inlet compliance PASS");
+        AggregateBasisPartition();Console.WriteLine("aggregate partition PASS");
+        AggregateBasisBounds();Console.WriteLine("aggregate caps PASS");
+        AggregateBasisInvalid();Console.WriteLine("invalid aggregate rejection PASS");
+        JointAggregatePolicy();Console.WriteLine("joint aggregate policy PASS");
     }
 }

@@ -5,8 +5,8 @@ using System.Numerics;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Diagnostic contract only. No native dispatch, mutation or cache yet.
-    // Ownership is per solve/transaction. A lease refers to the exact captured
+    // Captured operator rows, response, support and topology of one solve,
+    // validated before use. No dispatch, mutation or cache. Ownership is per solve/transaction. A lease refers to the exact captured
     // represented rows, response, support and topology, not to pressure itself.
     internal sealed class DynamicOperatorEpoch
     {

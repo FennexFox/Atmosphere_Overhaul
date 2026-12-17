@@ -2,8 +2,8 @@ using System;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Detached adapter for one immutable preparation. Native callers
-    // must supply a live lease check and response capture under engine ownership.
+    // Runs one Recovery solve on an immutable preparation (copied arrays).
+    // Callers supply a live lease check and response capture under engine ownership.
     // This returns Record inputs only; no pressure write, Record, Finish or fallback.
     internal static class AffineDynamicSolve
     {

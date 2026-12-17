@@ -2,8 +2,9 @@ using System;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Detached contract. One owner (eventually one engine), serialized
-    // by the caller. No Native caller yet; this is not a numerical certificate.
+    // Identity of one duct preparation, so a result applies only to the
+    // inputs it was computed for. One owner, serialized by the caller. It
+    // identifies inputs; it does not certify a numerical result.
     internal sealed class DuctPreparationIdentity
     {
         internal enum Stage { Empty, Preparing, Prepared, Solving, Recorded }

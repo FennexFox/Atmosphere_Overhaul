@@ -8,7 +8,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // Isolated fixed-generation experiment. Capture only producer-owned data.
+        // Per-cut producer offers for Recovery. Capture only producer-owned data.
         // Field-dependent operations wait for the preceding gas and local result.
         private sealed class IntervalOffers
         {

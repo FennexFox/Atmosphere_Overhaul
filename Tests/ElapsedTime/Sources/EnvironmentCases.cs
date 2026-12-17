@@ -41,7 +41,7 @@ partial class Cases
         Check(!live.RestorePendingInputs(record, tick, graph, ledger, delivery, history) &&
             live.incomingTemperatureDeltas[2323] == .125f && live.incomingMoistureDeltas == null &&
             live.engine.CanReceiveProjection() && !live.partialRestored);
-        // TR-0004 diagnostic: the refusal names the gate that failed.
+        // diagnostic: the refusal names the gate that failed.
         Check(live.pendingRestoreRefusal != null && live.pendingRestoreRefusal.StartsWith("partial window restore refused"));
         live.incomingTemperatureDeltas = null;
         Check(live.RestorePendingInputs(record, tick, graph, ledger, delivery, history) && live.pendingRestoreRefusal == null);

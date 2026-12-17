@@ -176,7 +176,7 @@ partial class Cases
         if (!c.ReceivesOffer(cell,true)) throw new Exception("Other claimed source guard was relaxed");
         head.Cells.Clear();
         if (c.ReceivesOffer(cell,true)) throw new Exception("Unexpected outstanding source");
-        // TR-0015: a door may close on a cell that only receives additive inputs.
+        // a door may close on a cell that only receives additive inputs.
         later.Cells.Add((cell,1,.5f,-.01f,0,0,0));
         (later.Velocity=new List<(int,float,float)>()).Add((cell,3,-4));
         later.OxygenOperations=[new OxygenOperation(cell,-.01f,0)];
@@ -197,7 +197,7 @@ partial class Cases
         if (!c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Incoming mist lost its open-cell guard");
         c.incomingMistDeltas=null;
         if (c.ReceivesOffer(cell,true,additiveOk:true)) throw new Exception("Unexpected outstanding source");
-        Console.WriteLine("PASS applied oxygen head versus pending source ownership; TR-0015 additive-only cells may change mask");
+        Console.WriteLine("PASS applied oxygen head versus pending source ownership; additive-only cells may change mask");
     }
 
     void ActivateRecoveryOxygen()
@@ -230,7 +230,7 @@ partial class Cases
         internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
-    // TR-0001d: only arming is observed here; the rule is tested in AffinePortLayout.
+    // only arming is observed here; the rule is tested in AffinePortLayout.
     internal sealed class RecoveryWarmup
     {
         internal int Armed;
@@ -239,13 +239,13 @@ partial class Cases
         internal string State() => Armed>0 ? "armed" : "none";
         internal string Basis() => "default 4 Q";
     }
-    // TR-0007b: only arming is observed here; the rule is tested in AffinePortLayout.
+    // only arming is observed here; the rule is tested in AffinePortLayout.
     internal sealed class RecoveryPressureWarmup
     {
         internal string TakeLog() => null;
         internal string State() => "none";
     }
-    // TR-0018: only arming is observed here; the rule is tested in AffinePortLayout.
+    // only arming is observed here; the rule is tested in AffinePortLayout.
     internal sealed class RecoveryFlowWarmup
     {
         internal int Armed;
@@ -258,11 +258,11 @@ partial class Cases
         internal readonly RecoveryWarmup RecoveryWarmup=new();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup=new();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup=new();
-        // TR-0007b stub: counts arming at activation; tests drive the answer.
+        // stub: counts arming at activation; tests drive the answer.
         internal int PressureWarmupArms;
         internal string PressureWarmupAbove;
         internal string ArmRecoveryPressureWarmup(DuctNetwork net) { PressureWarmupArms++; return PressureWarmupAbove; }
-        // TR-0001e stub: the predicate is a read-only scan; tests drive its answer.
+        // stub: the predicate is a read-only scan; tests drive its answer.
         internal string SeedRefusal;
         internal int SeedChecks;
         internal string RecoverySeedRefusal(Settings settings, DuctNetwork net = null) { SeedChecks++; SeedDomainNet = net; return SeedRefusal; }
@@ -1444,7 +1444,7 @@ partial class Cases
             var original=c.ductGrilleComps;
             var originalFans=c.ductFanComps;
             var originalCowls=c.ductCowlComps;
-            // TR-0008a: placement is refused while GeneralDuct Recovery is
+            // placement is refused while GeneralDuct Recovery is
             // requested, restoring or active, and not after a declined request.
             if (c.RecoveryOwnsDucts) throw new Exception("Legacy map refused unsupported devices");
             c.recoveryLoadPending=true;
@@ -1467,14 +1467,14 @@ partial class Cases
             c.engine.SupportBudget=(_,_)=>{};
             c.beforeFirstRecoveryInputs=(_,_)=>throw new InvalidOperationException("input refused"); Refuse();
             c.beforeFirstRecoveryInputs=null;
-            // TR-0008b: an unsupported blueprint or frame refuses the request
+            // an unsupported blueprint or frame refuses the request
             // with its reason before any boundary or seed read.
             int seedChecks=c.engine.SeedChecks;
             c.pendingConstruction=()=>"pending wall vent grille"; Refuse();
             if (c.recoveryRequestRefusal!="pending wall vent grille" || c.engine.SeedChecks!=seedChecks)
                 throw new Exception("Pending unsupported construction did not refuse read-only");
             c.pendingConstruction=null;
-            // TR-0008c: an external forcing still refuses a fresh request.
+            // an external forcing still refuses a fresh request.
             c.vortexSources.Add(1); Refuse(); c.vortexSources.Clear();
             c.recoveryReentry="tornado";
             if (!c.RecoveryOwnsDucts) throw new Exception("Re-entry wait allowed unsupported devices");
@@ -1487,7 +1487,7 @@ partial class Cases
                 c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact() ||
                 !c.RecoveryOwnsDucts)
                 throw new Exception("Fresh empty request did not publish exact registered graph");
-            // TR-0008c: on an active Recovery map an external forcing starts
+            // on an active Recovery map an external forcing starts
             // a handoff instead of an unstable domain; an explosion is held.
             c.CheckRecoveryDomain();
             if (c.recoveryFallback!=null || c.RecoveryForcingsHeld || c.heldExplosion)
@@ -1502,7 +1502,7 @@ partial class Cases
                 throw new Exception("Explosion was not held for Legacy");
             c.vortexSources.Clear();
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.heldExplosion=false;
-            // TR-0017: Recovery is 1x only; a faster speed hands the map over
+            // Recovery is 1x only; a faster speed hands the map over
             // and keeps re-entry waiting until the game is back at 1x.
             Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
             c.CheckRecoveryDomain();
@@ -1517,7 +1517,7 @@ partial class Cases
                 dispatch.Graph!=c.ductNetwork || !c.MatchesIndependentGraph(dispatch))
                 throw new Exception("Fresh empty request lost normal dispatch");
         }
-        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; TR-0008a placement owner; TR-0008b pending construction; TR-0008c held forcing; TR-0017 speed");
+        Console.WriteLine("PASS fresh graphless general request, rollback on refusal and unbound registry; placement owner; pending construction; held forcing; speed");
     }
 
     static void CheckGeneralReceiverMask()
@@ -1556,10 +1556,10 @@ partial class Cases
         Console.WriteLine("PASS general receiver mask transitions and stale subset refusal");
     }
 
-    static void CheckTrialQueueDiagnostics()
+    static void CheckRecoveryQueueNotices()
     {
         var r = new NormalRecovery { Committed = 60, Observed = 66 };
-        // TR-0016: thresholds scale with the limit (24, 36, rearm 16 of 48).
+        // thresholds scale with the limit (24, 36, rearm 16 of 48).
         int[] counts = { 0, 23, 24, 25, 36, 48, 35, 36, 24, 23, 24, 16, 24, 36, 0 };
         int[] levels = { 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0 };
         for (int i = 0; i < counts.Length; i++)
@@ -1587,7 +1587,7 @@ partial class Cases
         Console.WriteLine("PASS recovery queue notice hysteresis and notice-only ownership");
     }
 
-    // TR-0003: the trial build's automatic request uses the ordinary request path.
+    // the automatic request (Duct Recovery setting on) uses the ordinary request path.
     static void CheckAutoRecoveryRequest()
     {
         Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
@@ -1638,10 +1638,10 @@ partial class Cases
         if (expired.requestedRecovery.HasValue || expired.recovery!=null || expired.ordinaryCycleFailure!=null ||
             !expired.AutoRecoveryState().Contains("refused: Missing Normal recovery boundary"))
             throw new Exception("Refused auto request did not leave Legacy running with its reason: "+expired.AutoRecoveryState());
-        Console.WriteLine("PASS TR-0003 automatic GeneralDuct request on home maps");
+        Console.WriteLine("PASS automatic GeneralDuct request on home maps");
     }
 
-    static void CheckDeferredTrialRequest()
+    static void CheckDeferredAutoRequest()
     {
         Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
         AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
@@ -1691,7 +1691,7 @@ partial class Cases
             !expired.recoveryRequestRefusal.Contains("waited " + RecoveryRequestWaitTicks) ||
             expired.engine.RecoveryWarmup.Armed!=0)
             throw new Exception("Expired request was not declined with its boundary reason");
-        // TR-0001e: an inherited state outside the entry envelope keeps the
+        // an inherited state outside the entry envelope keeps the
         // request waiting at paid boundaries, activates once it is inside,
         // and declines with the worst cell after the wait.
         var envelope=ColdLoaded();
@@ -1703,17 +1703,17 @@ partial class Cases
         if (!envelope.requestedRecovery.HasValue || envelope.recovery!=null || envelope.engine.SeedChecks!=1 ||
             envelope.recoveryRequestRefusal!=null || envelope.engine.RecoveryWarmup.Armed!=0 || envelope.drains!=0)
             throw new Exception("Envelope refusal did not keep the request waiting without mutation");
-        // TR-0007a: a GeneralDuct request screens only the duct-coupled domain.
+        // a GeneralDuct request screens only the duct-coupled domain.
         if (!ReferenceEquals(envelope.engine.SeedDomainNet,envelope.ductNetwork))
             throw new Exception("GeneralDuct entry screen did not receive the duct network for its domain");
         envelope.engine.SeedRefusal=null;
         envelope.ConsumeMapRecoveryRequest();
         if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.engine.RecoveryWarmup.Armed!=1)
             throw new Exception("Request did not activate once the inherited state was inside the envelope");
-        // TR-0007b: every fresh GeneralDuct activation evaluates the pressure warm-up once.
+        // every fresh GeneralDuct activation evaluates the pressure warm-up once.
         if (envelope.engine.PressureWarmupArms!=1)
             throw new Exception("Fresh activation did not evaluate the pressure warm-up: "+envelope.engine.PressureWarmupArms);
-        // TR-0018: every fresh GeneralDuct activation arms the entry flow warm-up once.
+        // every fresh GeneralDuct activation arms the entry flow warm-up once.
         if (envelope.engine.RecoveryFlowWarmup.Armed!=1)
             throw new Exception("Fresh activation did not arm the entry flow warm-up: "+envelope.engine.RecoveryFlowWarmup.Armed);
 
@@ -1735,8 +1735,8 @@ partial class Cases
 
     static void Main()
     {
-        CheckTrialQueueDiagnostics();
-        CheckDeferredTrialRequest();
+        CheckRecoveryQueueNotices();
+        CheckDeferredAutoRequest();
         CheckAutoRecoveryRequest();
         CheckGeneralReceiverMask();
         CheckGeneralFanRotation();

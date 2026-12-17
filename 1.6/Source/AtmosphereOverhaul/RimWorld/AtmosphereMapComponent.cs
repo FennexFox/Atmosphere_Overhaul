@@ -441,10 +441,10 @@ namespace AtmosphereOverhaul.RimWorld
             catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
         }
 
-        // A read-only candidate preflight. Use actual spawned map components,
-        // not fixture IDs, pressure seeds, environment or diagnostic flags.
-        // A positive result is not yet a production execution grant.
-        // The issuer owns opt-in. Selection receives only the requested capabilities.
+        // A read-only preflight of a Recovery request. Use actual spawned map
+        // components, not fixture IDs, pressure seeds, environment or flags.
+        // A positive result alone does not start a solve. The issuer owns the
+        // request; selection receives only the requested capabilities.
         private readonly struct AffineRequest
         {
             internal readonly bool Direct, Sky, Fan, Jet, Powered;

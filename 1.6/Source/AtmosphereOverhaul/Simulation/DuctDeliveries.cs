@@ -115,7 +115,7 @@ namespace AtmosphereOverhaul.Simulation
         internal bool CanServiceAlongside(DuctNetwork graph) =>
             !generalOwner && graph!=null && graph==replacement && graph.BoundedOwnsTransport && graph.BoundedReceiverReplaced;
 
-        // What a handoff to Legacy leaves behind (diagnostic only).
+        // What a handoff to Legacy leaves behind, for its log line.
         internal string OwedSummary()
         {
             if(owed.Count==0) return "none";

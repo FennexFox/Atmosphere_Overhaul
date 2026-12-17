@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 
-// TR-0001c: Recovery cuts carry source oxygen, queued velocity impulses and
+// Recovery cuts carry source oxygen, queued velocity impulses and
 // source target wind. Compare each cut with the bounded launch for the same
 // producer history, then round-trip the pending and open-tail codecs.
 partial class Cases

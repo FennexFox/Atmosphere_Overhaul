@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (Scribe.mode == LoadSaveMode.LoadingVars) ReadRecoverySave();
         }
 
-        // Only an opt-in build reads R2. Legacy maps have none of these tags.
+        // Only the 1.7 build reads Recovery saves. Legacy maps have none of these tags.
         private void ReadRecoverySave()
         {
             Scribe_Values.Look(ref checkpointLoaded, CheckpointTag);

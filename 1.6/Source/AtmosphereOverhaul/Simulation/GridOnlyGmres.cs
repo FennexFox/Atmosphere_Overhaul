@@ -9,8 +9,7 @@ using Floats = System.Numerics.Vector<float>;
 
 namespace AtmosphereOverhaul.Simulation
 {
-// Shared Immediate correction and detached entry for the opt-in
-// bounded solver. PCG comparison methods live in the managed tests.
+// Shared Immediate correction and the entry used by the Recovery solver. PCG comparison methods live in the managed tests.
 internal sealed partial class GridOnlyGmres
 {
     // One synchronous solve lane may share these buffers across factor rebuilds.

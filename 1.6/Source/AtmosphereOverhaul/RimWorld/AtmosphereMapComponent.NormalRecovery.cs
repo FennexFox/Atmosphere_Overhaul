@@ -15,7 +15,7 @@ namespace AtmosphereOverhaul.RimWorld
 
     public sealed partial class AtmosphereMapComponent
     {
-        // Isolated Normal experiment. Only fixed hardware, verified edits and
+        // Recovery at Normal speed. Only supported hardware, verified edits and
         // additive producers. Admission and command checks remain live.
         private sealed class RecoverySample
         {
@@ -249,7 +249,7 @@ namespace AtmosphereOverhaul.RimWorld
             return sample;
         }
 
-        // Explicit isolated opt-in on a due tick, before the first input claim.
+        // A Recovery request is consumed on a due tick, before the first input claim.
         // An existing map must have paid the preceding interval. A new map may
         // start at zero only when this is the first full boundary.
         private int RecoveryOrigin(int tick)
@@ -279,7 +279,7 @@ namespace AtmosphereOverhaul.RimWorld
             PublishRecovery(origin, tick);
         }
 
-        // Isolated fresh entry. Do not infer the permitted commands from one
+        // Fresh Recovery entry. Do not infer the permitted commands from one
         // fan sample. Validate both owners before publishing either of them.
         private void StartMapRecovery(AffineCycleAdmission.MapKind kind, int? closeId)
         {

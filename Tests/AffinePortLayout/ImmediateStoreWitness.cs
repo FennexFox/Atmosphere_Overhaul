@@ -268,7 +268,7 @@ internal static partial class Cases
         };
         Reject(() => DynamicGuardedSolve.RequireVentFloorScope(scope, topology, GuardedPortBlock.SeedPolicy.WorkingOnly),
             "Immediate port floor requires B v4 VentCycle");
-        Console.WriteLine("B10 powered R06 generation 19 strict rejection and kernel-only exact no-op PASS");
+        Console.WriteLine("powered R06 generation 19 strict rejection and kernel-only exact no-op PASS");
     }
 
     private static void CheckStoredProposal(Input input, double[][] rows, double[] before, double[] trial,

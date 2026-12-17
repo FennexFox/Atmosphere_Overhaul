@@ -27,7 +27,7 @@ internal static partial class Cases
         return a;
     }
 
-    // TR-0002a: backend admission by the exact symbolic count.
+    // backend admission by the exact symbolic count.
     private static void InteriorExactAdmission()
     {
         // Tiia-shaped: 49 scattered 12x12 rooms on a 325-wide map. The row-window

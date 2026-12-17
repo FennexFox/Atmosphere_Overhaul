@@ -82,7 +82,7 @@ partial class Cases
         CheckSignedZeroRates();
     }
 
-    // TR-0004: the registry reloads rates from XML, which drops the sign of
+    // the registry reloads rates from XML, which drops the sign of
     // zero, while the window stores raw bits. A cooler that stopped at -0 made
     // every reload refuse its own save.
     static void CheckSignedZeroRates()
@@ -355,7 +355,7 @@ partial class Cases
                 target.incomingOxygenDeltas==null && target.incomingTemperatureDeltas[0]==0);
         }
         Refuse((12,Bits(float.NaN)));
-        // TR-0015: moving the record to blocked cell 2 is valid (Legacy parity).
+        // moving the record to blocked cell 2 is valid (Legacy parity).
         Refuse((16,3),(28,Bits(float.NaN)));
         Refuse((16,0));
         Refuse((28,0));
@@ -615,7 +615,7 @@ partial class Cases
             Refuse(Changed(countStart, target.engine.Size + 1), tick);
             Refuse(Changed(firstCell, target.engine.Size), tick);
             Refuse(Changed(firstCell + PartialCellBytes, BitConverter.ToInt32(body, firstCell)), tick);
-            // TR-0015: a finite value on a blocked cell is valid (Legacy parity);
+            // a finite value on a blocked cell is valid (Legacy parity);
             // the blocked-cell record no longer refuses the window.
             byte[] withEmptyRecord = (byte[])body.Clone();
             Array.Clear(withEmptyRecord, firstCell + sizeof(int), 2 * sizeof(int));
@@ -643,7 +643,7 @@ partial class Cases
         Check(reason.Contains("windZ count=1 first=1") && reason.Contains("mixHeat count=1 first=1"));
         Check(target.CapturePartialWindow(tick) == null && !target.RestorePartialWindow(valid, tick) && blocked[1] == 1);
         blocked[1] = 0;
-        // TR-0008c: held explosion inputs stay in place for the Legacy
+        // held explosion inputs stay in place for the Legacy
         // handoff; they no longer refuse the window, other channels still do.
         var blast = new float[target.engine.Size];
         blast[1] = 1;

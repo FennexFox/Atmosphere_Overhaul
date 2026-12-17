@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // Isolated, nonserialized, map-local opt-in. Selection depends on
+        // Map-local Recovery ownership of the duct graph (not serialized). Selection depends on
         // the registered devices and settled graph, never on a solve ordinal.
         private DuctNetwork boundedMapGraph;
         private int boundedMapId;
@@ -146,7 +146,7 @@ namespace AtmosphereOverhaul.RimWorld
             kind==MapKind.OpenFan || kind==MapKind.StagedFan || kind==MapKind.EndpointFan || kind==MapKind.StoppedFan
                 ? MapKind.FullFan : kind;
 
-        // Explicit isolated opt-in at a settled main-thread boundary.
+        // Explicit Recovery request at a settled main-thread boundary.
         // The caller supplies no solver, seed exception or fixture identity.
         // Staged targets and a designated closable endpoint require distinct
         // contracts and cannot be inferred from a single command snapshot.

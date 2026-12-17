@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace AtmosphereOverhaul.Simulation
 {
-    // Detached represented-response adapter. No Native dispatch, graph
+    // Maps duct grilles to solver ports for one preparation. No dispatch, graph
     // mutation, pressure storage or transport. The caller owns a preparation
     // lease and must validate it separately at every Native boundary.
     internal sealed class AffinePortLayout

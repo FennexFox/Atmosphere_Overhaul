@@ -663,19 +663,19 @@ internal static partial class Cases
     }
     public static void Main()
     {
-        CertifiedExtendedBacktrack();Console.WriteLine("B10 certified extended backtrack PASS");
-        PassiveCandidateKernel();Console.WriteLine("B10 passive candidate kernel PASS");
-        AffineResourceBounds();Console.WriteLine("B10 affine resource bounds PASS");
-        AffineSeedAdmission();Console.WriteLine("B10 affine seed admission PASS");
-        StateSelectedInitialCoarse();Console.WriteLine("B10 state-selected initial coarse PASS");
-        JointResourcePreflight();Console.WriteLine("B10 joint support preflight PASS");
-        AffineRecordEnvelope();Console.WriteLine("B10 affine Record envelope PASS");
-        RecoveryWarmupScreen();Console.WriteLine("TR-0001d fan-rated screen and warm-up PASS");
-        PressureGuardDomain();Console.WriteLine("TR-0007a pressure guard domain PASS");
-        RecoveryPressureWarmupBounds();Console.WriteLine("TR-0007b pressure warm-up bounds PASS");
-        RecoveryFlowWarmupBounds();Console.WriteLine("TR-0018 entry flow warm-up bounds PASS");
+        CertifiedExtendedBacktrack();Console.WriteLine("certified extended backtrack PASS");
+        PassiveCandidateKernel();Console.WriteLine("passive candidate kernel PASS");
+        AffineResourceBounds();Console.WriteLine("affine resource bounds PASS");
+        AffineSeedAdmission();Console.WriteLine("affine seed admission PASS");
+        StateSelectedInitialCoarse();Console.WriteLine("state-selected initial coarse PASS");
+        JointResourcePreflight();Console.WriteLine("joint support preflight PASS");
+        AffineRecordEnvelope();Console.WriteLine("affine Record envelope PASS");
+        RecoveryWarmupScreen();Console.WriteLine("fan-rated screen and warm-up PASS");
+        PressureGuardDomain();Console.WriteLine("pressure guard domain PASS");
+        RecoveryPressureWarmupBounds();Console.WriteLine("pressure warm-up bounds PASS");
+        RecoveryFlowWarmupBounds();Console.WriteLine("entry flow warm-up bounds PASS");
 #if RW17
-        InteriorExactAdmission();Console.WriteLine("TR-0002a exact interior admission PASS");
+        InteriorExactAdmission();Console.WriteLine("exact interior admission PASS");
 #endif
         Layout();Console.WriteLine("A01 PASS");
         VerifySolve(false,false);Console.WriteLine("A02 PASS");
@@ -691,7 +691,7 @@ internal static partial class Cases
         SkewCases();
 #if RW17
         BoundedDispatch(false);BoundedDispatch(true);
-        Console.WriteLine("B10 bounded trace-free passive and powered dispatch, scoped equivalence and rejection PASS");
+        Console.WriteLine("bounded trace-free passive and powered dispatch, scoped equivalence and rejection PASS");
         GeneralDuctPreparedResponse();
 #endif
     }

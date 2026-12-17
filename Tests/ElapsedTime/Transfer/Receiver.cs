@@ -331,7 +331,7 @@ partial class BoundaryTransfer
             Console.WriteLine("PASS empty graph gas receipt and independent map payment");
         }
 
-        // TR-0008c: a Recovery handoff deposits each settled balance into its
+        // a Recovery handoff deposits each settled balance into its
         // original open cell at once, whatever graph Recovery leaves behind.
         void DepositAtHandoff()
         {

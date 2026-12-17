@@ -7,7 +7,7 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class DuctNetwork
     {
-        // Copies on a staged split are evidence only. Under the map's
+        // Copies on a staged split are never consumed directly. Under the map's
         // exclusive edit lock exactly one graph may consume these balances.
         private DuctNetwork boundedPredecessor;
         private bool boundedRetired;

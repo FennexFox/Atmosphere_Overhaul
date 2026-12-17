@@ -5,7 +5,7 @@ using Change = AtmosphereOverhaul.Simulation.DynamicOperatorEpoch.Change;
 using Input = AtmosphereOverhaul.Simulation.GuardedPortBlock.Input;
 using Topology = AtmosphereOverhaul.Simulation.DynamicOperatorEpoch.Topology;
 
-// B02 only: independent dense checks against source-linked frozen C solves
+// only: independent dense checks against source-linked frozen C solves
 // on either side of a synthetic update. Not a native dynamic scheduler test.
 internal static class Cases
 {

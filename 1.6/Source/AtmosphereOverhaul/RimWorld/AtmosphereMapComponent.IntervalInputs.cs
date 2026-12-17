@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     public sealed partial class AtmosphereMapComponent
     {
-        // The isolated owner supplies the verified map and last represented tick.
+        // The Recovery owner supplies the verified map and last represented tick.
 #if !RW17
         // Only a Recovery map holds explosion inputs.
         private const bool heldExplosion = false;

@@ -3,9 +3,9 @@ using AtmosphereOverhaul.Simulation;
 
 internal static partial class Cases
 {
-    // TR-0018: an entry seed flow above the working limit relaxes the flow
+    // an entry seed flow above the working limit relaxes the flow
     // limits until it is within, bounded by MaxCuts and StallCuts; settling
-    // after a relaxed cut hands over to TR-0001d once.
+    // after a relaxed cut hands over to the flow warm-up once.
     private static void RecoveryFlowWarmupBounds()
     {
         var w = new RecoveryFlowWarmup();

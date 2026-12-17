@@ -138,7 +138,7 @@ partial class Cases
         var source = invalid.continuousSources[1];
         var heat = invalid.incomingTemperatureDeltas.Select(Bits).ToArray();
         var water = invalid.incomingMoistureDeltas.Select(Bits).ToArray();
-        // Source target wind and oxygen are carried since TR-0001c; mist,
+        // Source target wind and oxygen are carried; mist,
         // pressure, ground and direct wind rates remain outside the cut.
         foreach (var unsupported in new[] { new AtmosphereSourceRates { MistPerTick = 1 },
             new AtmosphereSourceRates { WindPerTick = new Vector2 { x = 1 } }, WindowRates(float.MaxValue, 0) })

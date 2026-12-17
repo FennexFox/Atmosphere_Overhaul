@@ -202,7 +202,7 @@ partial class Cases
             "next offers, duplicate and missing receiver");
     }
 
-    // TR-0015: additive oxygen on a blocked cell is accepted and added there
+    // additive oxygen on a blocked cell is accepted and added there
     // as Legacy does; mixing there and non-finite values stay refused.
     static void CheckBlockedOxygenOperations()
     {
@@ -245,7 +245,7 @@ partial class Cases
         e.engine.ObstacleMask[cell] = 0;
         Find.TickManager.TicksGame = 6;
         Check(!e.ReserveInputs());
-        Console.WriteLine("PASS TR-0015 additive oxygen, temperature, moisture and velocity on a blocked cell follow Legacy; mixing and non-finite refused");
+        Console.WriteLine("PASS additive oxygen, temperature, moisture and velocity on a blocked cell follow Legacy; mixing and non-finite refused");
     }
 
     static void CheckOxygenMix()
@@ -325,7 +325,7 @@ partial class Cases
         var refused = Start(false, 20);
         refused.EnqueueOxygenExternalDelta(cell, 10);
         refused.EnqueueOxygenExternalDelta(cell, -10);
-        // TR-0015: additive operations on a blocked cell are valid; a mixing
+        // additive operations on a blocked cell are valid; a mixing
         // operation there still refuses the first cut.
         lock (refused.incomingDeltasLock) refused.QueueOxygenOperationLocked(cell, 50f, .5f);
         refused.engine.ObstacleMask[cell] = 0;

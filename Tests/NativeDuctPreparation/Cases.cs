@@ -788,7 +788,7 @@ namespace AtmosphereOverhaul.Simulation
                     fy[i]=fx[i];dy[i]=dx[i];
                 }
             }
-            Console.WriteLine("B07c checkpoint bitwise equality and restoration PASS");
+            Console.WriteLine("checkpoint bitwise equality and restoration PASS");
         }
         private static bool PreviousValueEqual<T>(T[] a,T[] b)
         {
@@ -835,21 +835,21 @@ namespace AtmosphereOverhaul.Simulation
                 double before,after;
                 if(i%2==0){before=measure(oldCheck);after=measure(newCheck);}
                 else{after=measure(newCheck);before=measure(oldCheck);}
-                Console.WriteLine("B07c topology comparison 166 pairs old/new ms: "+before.ToString("F4",System.Globalization.CultureInfo.InvariantCulture)+" / "+after.ToString("F4",System.Globalization.CultureInfo.InvariantCulture));
+                Console.WriteLine("topology comparison 166 pairs old/new ms: "+before.ToString("F4",System.Globalization.CultureInfo.InvariantCulture)+" / "+after.ToString("F4",System.Globalization.CultureInfo.InvariantCulture));
             }
-            Console.WriteLine("B07c checkpoint topology value equality and restoration PASS");
+            Console.WriteLine("checkpoint topology value equality and restoration PASS");
         }
         internal static void Run()
         {
             Action<LocalAtmosphereEngine>[] tests={e=>e.Normal(),e=>e.PrepareFailure(),e=>e.IdentityChange(),e=>e.ActiveAndRecord(),e=>e.FinishMismatch(),e=>e.LegacyNoop()};
             for(int i=0;i<tests.Length;i++){tests[i](new LocalAtmosphereEngine());Console.WriteLine("W"+(i+1).ToString("D2")+" PASS");}
             Console.WriteLine("6/6 B04b source-linked bridge cases passed");
-            new LocalAtmosphereEngine().ResourcePreflight();Console.WriteLine("B10 native preparation resource preflight PASS");
-            new LocalAtmosphereEngine().DispatchScope();Console.WriteLine("B10 affine dispatch scope PASS");
-            new LocalAtmosphereEngine().BoundedDispatchScope();Console.WriteLine("B10 bounded backend dispatch PASS");
-            new LocalAtmosphereEngine().R09InactiveDispatch();Console.WriteLine("B10 R09 inactive dispatch and lease boundary PASS");
-            new LocalAtmosphereEngine().AffineRecordBridge();Console.WriteLine("B10 affine Record bridge PASS");
-            new LocalAtmosphereEngine().AffineOperatorBridge();Console.WriteLine("B10 affine operator bridge PASS");
+            new LocalAtmosphereEngine().ResourcePreflight();Console.WriteLine("native preparation resource preflight PASS");
+            new LocalAtmosphereEngine().DispatchScope();Console.WriteLine("affine dispatch scope PASS");
+            new LocalAtmosphereEngine().BoundedDispatchScope();Console.WriteLine("bounded backend dispatch PASS");
+            new LocalAtmosphereEngine().R09InactiveDispatch();Console.WriteLine("R09 inactive dispatch and lease boundary PASS");
+            new LocalAtmosphereEngine().AffineRecordBridge();Console.WriteLine("affine Record bridge PASS");
+            new LocalAtmosphereEngine().AffineOperatorBridge();Console.WriteLine("affine operator bridge PASS");
             CheckpointEquality();
             CheckpointTopologyEquality();
         }

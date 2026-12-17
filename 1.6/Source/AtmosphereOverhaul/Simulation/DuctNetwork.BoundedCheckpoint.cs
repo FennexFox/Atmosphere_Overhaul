@@ -10,8 +10,9 @@ namespace AtmosphereOverhaul.Simulation
 {
     public sealed partial class DuctNetwork
     {
-        // Isolated settled-graph prototype. Original-cell deliveries have
-        // their own map owner. Never serialize a second copy on the graph.
+        // Saved duct contents and delivery history of a settled graph while
+        // Recovery owns the ducts. Original-cell deliveries have their own map
+        // owner. Never serialize a second copy on the graph.
         private const int HistoryMaxBytes=1024*1024;
         private const int HistoryMaxSpecies=64;
         private const int HistoryVersion=1, GeneralHistoryVersion=2;

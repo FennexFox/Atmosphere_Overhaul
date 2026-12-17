@@ -4,7 +4,7 @@ using AtmosphereOverhaul.Simulation;
 
 internal static partial class Cases
 {
-    // TR-0007a: with a guard domain, a sealed cell outside it may exceed the
+    // with a guard domain, a sealed cell outside it may exceed the
     // pressure envelope at entry and during the solve; a cell inside it still
     // stops the solve. Non-finite pressure stops it anywhere.
     private static void PressureGuardDomain()
@@ -42,7 +42,7 @@ internal static partial class Cases
         a = Build(0f, 0f); a.PressureGuardCells = domain; a.Rhs[11] = 9000f; // p11 = rhs/(alpha+face) = 3000
         Reject(() => GuardedPortBlock.SolveAffine(a), "pressure envelope cell=11");
 
-        // TR-0007c: an 11 kPa seed whose seed flow is about 23 Q. The suspended
+        // an 11 kPa seed whose seed flow is about 23 Q. The suspended
         // domain (all false) skips the pressure screen; the working-flow limit
         // 20 Q still stops it, MaxQ admits it. Non-finite pressure still stops.
         a = Build(11000f, 0f); a.PressureGuardCells = new bool[25];
