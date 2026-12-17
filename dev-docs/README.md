@@ -4,7 +4,30 @@ Start with the [contribution guide](../CONTRIBUTING.md). Keep new research notes
 develop. Record the tested revision, scenario, result, limitations and next decision.
 Include the evidence needed to review a submitted change in its PR.
 
-## Current roadmap and handoff
+## Handoff (2026-12-17)
+
+[Fork PR #7](https://github.com/FennexFox/Atmosphere_Overhaul/pull/7) merged
+into develop at `7d4a5ff`. Steps 5 and 6 are complete. Only this index and
+`.graphifyignore` changed since the sampled build at `261546d`. Cut counts
+and worker timings remain unverified. If required later, check external
+measurement first and stop before adding production instrumentation.
+
+**Next decision: upstream support for RimWorld 1.6.**
+[Upstream PR #5](https://github.com/h7lu/Atmosphere_Overhaul/pull/5)
+is open at `33bfabd` and already proposes both the WebGPU move and a
+1.7-only layout. Its first commit (`8cf4e0a`) separates the WebGPU move
+if both versions must remain supported. Develop already loads WebGPU from
+the mod root and still builds 1.7 from 1.6 sources.
+
+Keep the split layout until upstream merges a layout change. Then compare
+the merged tree with develop, checking project and test paths, version
+metadata, conditional Compat loading and native library lookup before
+porting. If upstream declines or leaves the proposal unanswered, return
+any fork-only change to the owner. Reassess if
+[PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) closes or
+changes substantially. It remains open at `1831b72`.
+
+## Fork setup and PR #7 evidence
 
 1. Stage 1 provides the source baseline at `1831b72`. Keep PR #10 review
    changes on stage1/duct-recovery and bring accepted fixes back through
@@ -42,33 +65,9 @@ Neither run recorded cut counts or worker timings, so the historical
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under
 `AO_DevTools/artifacts/duct-maintenance-261546d`.
 
-**Next decision for the owner.** Review the sampled comparison before
-integration into develop. If cut or worker parity is required, first establish
-an external measurement path. Stop if it needs production instrumentation.
-Keep the archive and submission branches unchanged.
+## Historical research
 
-Neither [PR #5](https://github.com/h7lu/Atmosphere_Overhaul/pull/5) nor
-[PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) needs to merge
-for this refactor. Keep the current folder layout. Handle the RW1.7 consolidation
-and WebGPU move separately. Reassess if PR #10 changes substantially or closes.
-See the [original plan](archive/phase1-3.5/plan/phase3.5-compatible-deflation/07-post-pr-plan.md)
-for the verification matrix. Current branch names and this handoff take precedence.
-
-## Phase 3.5 archive
-
-[Local research snapshot](archive/phase1-3.5/README.md) contains the original
-documents and scripts. Historical relative paths may require the original checkout.
-
-
-These links point to revision 3799027 on archive/phase35-trial-final. Its handoff, commands and
-results apply to that checkout. Verify relevant findings on the submission branch.
-
-- [Research index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md)
-- [dev-docs/plan/README.md](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/README.md)
-- [shared working rules](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/README.md#shared-working-rules)
-- [handoff](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/01-progress-and-handoff.md)
-- [playability review](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/05-playability-review.md)
-- [owner decisions](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md#owner-decisions)
-- [regression matrix](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/02-regression-matrix.md)
-- [master plan](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/00-master-plan.md)
-- [trial readiness](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
+The [local snapshot](archive/phase1-3.5/README.md) preserves Phase 1–3.5
+evidence and scripts. Its resume instructions are historical. Use the
+[pinned research index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md)
+for links that require the original checkout.
