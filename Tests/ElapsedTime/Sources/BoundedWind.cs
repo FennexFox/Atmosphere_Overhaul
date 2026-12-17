@@ -166,11 +166,71 @@ partial class Cases
         return result;
     }
 
+    void CheckFanSlots()
+    {
+        Find.TickManager.TicksGame = 0;
+        var fan = new Thing { Map = map };
+        var other = new Thing { Map = map };
+        int a = RegisterContinuousSource(fan, "slot 0", 0, TargetWind(4, 0, .5f));
+        int b = RegisterContinuousSource(fan, "slot 1", 1, TargetWind(0, 4, .5f));
+        int c = RegisterContinuousSource(other, "overlap", 0, TargetWind(-4, 0, .5f));
+        Check(a > 0 && b > 0 && c > 0 && a != b && b != c);
+        var vx = new float[2];
+        var vz = new float[2];
+        LaunchWind(1).Apply(vx, vz);
+        Check(vx[0] == -1 && vz[0] == 0 && vx[1] == 0 && vz[1] == 2);
+        Check(UpdateContinuousSource(fan, b, 0, TargetWind(0, -4, .5f)));
+        Check(UnregisterContinuousSource(other, c));
+        Check(UnregisterContinuousSource(fan, a));
+        LaunchWind(2).Apply(vx, vz);
+        Check(!continuousSources.ContainsKey(a) && !continuousSources.ContainsKey(c));
+        Check(vx[0] == -.5f && vz[0] == -2 && vx[1] == 0 && vz[1] == 2);
+    }
+
+    // A fan registers every in-bounds slot, even if a wall occupies one.
+    // Keep this refusal witness until the blocked-slot policy is decided.
+    static void CheckFanCut()
+    {
+        Find.TickManager.Paused = false;
+        Find.TickManager.TicksGame = 900;
+        var live = new Cases(width: 11, height: 5) { committedTick = 900, recovery = new NormalRecovery() };
+        var owner = new Thing { Map = live.map, thingIDNumber = 17, Position = (4, 2) };
+        var rates = TargetWind(0, 4, .5f);
+        int a = live.RegisterContinuousSource(owner, "singleFieldFan:0", 26, rates);
+        int b = live.RegisterContinuousSource(owner, "singleFieldFan:1", 37, rates);
+        Check(a > 0 && b > 0 && a != b);
+        Find.TickManager.TicksGame = 906;
+        live.engine.ObstacleMask[37] = 0;
+        Check(!live.ReserveInputs() && live.offerRefusal.Contains("source owner or cursor") &&
+            live.reserved.Count == 0 && live.continuousSources[a].LastAppliedTick == 900 &&
+            live.continuousSources[b].LastAppliedTick == 900);
+
+        live.engine.ObstacleMask[37] = 1;
+        Check(live.ReserveInputs() && live.reserved.Peek().Wind.Count == 2);
+        Check(live.UnregisterContinuousSource(owner, a) && live.UnregisterContinuousSource(owner, b));
+        var bytes = live.PackPendingOffers(live.reserved, Capacity, 900, 906, 0);
+        Check(bytes != null);
+        var cold = new Cases(width: 11, height: 5) { committedTick = 900, recovery = new NormalRecovery() };
+        var pending = cold.ReadPendingOffers(bytes, Capacity, 900, 906, 0);
+        Check(pending != null && pending.Count == 1);
+        var cut = pending.Dequeue();
+        cold.ApplyOffers(cut, 900, 0);
+        var wind = new BoundedWindInputs(cold.engine.Size, cut.Wind);
+        var vx = cold.engine.VelocityX.Read;
+        var vz = cold.engine.VelocityZ.Read;
+        wind.Apply(vx, vz);
+        Check(vz[26] == 3.9375f && vz[37] == 3.9375f && vz[27] == 0);
+        RejectWind(() => wind.Apply(vx, vz));
+        Console.WriteLine("PASS two fan slots: blocked footprint refuses atomically; open queued commands survive removal and reload");
+    }
+
     static void CheckBoundedWind()
     {
         new Cases().CheckWindHandoff();
         new Cases().CheckQueuedWind();
         new Cases().CheckWindOrder();
+        new Cases().CheckFanSlots();
+        CheckFanCut();
         new Cases().CheckExpiredWind();
         Check(new Cases().WindAfterStop(true) == 3.984375f);
         Check(new Cases().WindAfterStop(false) == 6.9375f);
