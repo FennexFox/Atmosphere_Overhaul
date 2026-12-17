@@ -143,7 +143,9 @@ namespace AtmosphereOverhaul.RimWorld
                         offerRefusal = $"unbounded source term {src.Id} at {src.CellIndex}: heat={h:R} water={w:R}";
                         return false;
                     }
-                    cut.Rates.Add((src.CellIndex, h, w));
+                    // Fan slots have no heat or water receiver to pin across
+                    // edits. Their wind command checks the live mask at use.
+                    if (!IsFanWindOnly(src)) cut.Rates.Add((src.CellIndex, h, w));
                     float o = src.RatesPerTick.OxygenPercentPerTick * dt;
                     if (o == 0f) continue;
                     if (!CanReserveTerm(o))
@@ -230,7 +232,7 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Missing velocity target.");
             if (cut.Wind != null)
                 foreach (var item in cut.Wind)
-                    if (!ValidPoint(item.cell, item.blend)) throw new InvalidOperationException("Missing wind target.");
+                    if ((uint)item.cell >= engine.Size || !IsFinite(item.blend)) throw new InvalidOperationException("Missing wind target.");
             for (int n = 0; n < cut.PointCells.Length; ++n)
                 if (!ValidPoint(cut.PointCells[n], cut.PointVolumes[n]))
                     throw new InvalidOperationException("Missing point target.");

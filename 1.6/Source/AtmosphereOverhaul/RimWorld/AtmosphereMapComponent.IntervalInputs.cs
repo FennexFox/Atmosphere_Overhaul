@@ -152,7 +152,8 @@ namespace AtmosphereOverhaul.RimWorld
                 int cell = source.CellIndex;
                 if (owner == null || owner.Destroyed || !owner.Spawned || owner.Map != map ||
                     !AreSourceRatesFinite(source.RatesPerTick) || source.LastAppliedTick < anchor ||
-                    source.LastAppliedTick > tick || (uint)cell >= engine.Size || engine.ObstacleMask[cell] <= 0 ||
+                    source.LastAppliedTick > tick || (uint)cell >= engine.Size ||
+                    (engine.ObstacleMask[cell] <= 0 && !IsFanWindOnly(source)) ||
                     (long)owner.Position.x + source.OwnerOffsetX != cell % engine.Width ||
                     (long)owner.Position.z + source.OwnerOffsetZ != cell / engine.Width ||
                     (source.LastAppliedTick > anchor &&

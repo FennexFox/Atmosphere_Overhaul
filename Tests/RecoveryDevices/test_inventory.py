@@ -5,10 +5,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs"
-SUPPORTED = {"VentDuct", "FloorVentGrille", "DuctFan"}
+SUPPORTED = {
+    "VentDuct", "FloorVentGrille", "DuctFan",
+    "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
+}
 NO_INPUT = {"DopplerWeatherRadar", "RainCollector", "WaterFetchSpot", "Irrigator"}
 BLOCKED = {
-    "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
     "Humidifier", "Dehumidifier", "AirCompressor", "PsaSeparationUnit", "GasReleaseSpot",
     "WallVentGrille", "HiddenVentDuct", "RoofVentCowl", "VentilationShaft", "Turbojet", "HeatedFloorMat",
 }
@@ -33,6 +35,19 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(set(buildings), SUPPORTED | NO_INPUT | BLOCKED)
         self.assertEqual({n for n, designated in buildings.items() if not designated},
                          {"ArchotechWindProducer"})
+
+    def test_fan_indicators(self):
+        defs = ET.parse(ROOT / "1.7/Defs/Buildings_Fans.xml")
+        seen = set()
+        for thing in defs.findall("ThingDef"):
+            comps = thing.findall("comps/li")
+            if not any(c.get("Class", "").endswith(".CompProperties_SingleFieldFan") for c in comps):
+                continue
+            name = thing.findtext("defName")[3:]
+            seen.add(name)
+            self.assertEqual(sum(c.findtext("compClass") == "AtmosphereOverhaul.Buildings.CompFanIndicator"
+                                 for c in comps), 1, name)
+        self.assertEqual(seen, {"IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan"})
 
     def test_block_list(self):
         text = SOURCE.read_text(encoding="utf8")

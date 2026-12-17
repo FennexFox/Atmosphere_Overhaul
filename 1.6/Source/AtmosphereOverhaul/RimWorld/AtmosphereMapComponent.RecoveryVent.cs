@@ -335,7 +335,8 @@ namespace AtmosphereOverhaul.RimWorld
         // mask of a cell that only receives additive point inputs
         // (temperature, moisture, additive oxygen, velocity impulses). They
         // stay valid on a blocked cell and are applied there as Legacy does.
-        // Releases, mixing, rates, wind, points and sources still pin the cell.
+        // Pure fan wind checks the live mask after the solve. Other sources
+        // keep their receiver pinned through the rate row, even at zero heat.
         private bool ReceivesOffer(int cell, bool collecting = false, bool additiveOk = false)
         {
             bool Release((int cell, float heat, float water, float oxygen, float mist, float weight, float mix) v) =>
@@ -345,13 +346,12 @@ namespace AtmosphereOverhaul.RimWorld
                     cut.Cells.Any(Release) || cut.Rates.Any(v => v.cell == cell) ||
                     cut.RateOxygen?.Any(v => v.cell == cell) == true ||
                     (!additiveOk && cut.Velocity?.Any(v => v.cell == cell) == true) ||
-                    cut.Wind?.Any(v => v.cell == cell) == true ||
                     // The claimed head's oxygen operations were applied at launch.
                     // Its ownership and every unclaimed operation still need checking.
                     (!cut.Claimed && cut.OxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true) ||
                     Array.IndexOf(cut.PointCells, cell) >= 0) return true;
             if (incomingOxygenOperations?.Any(op => op.Cell == cell && (!additiveOk || op.Fraction != 0f)) == true ||
-                continuousSources.Values.Any(s => s.CellIndex == cell) ||
+                continuousSources.Values.Any(s => s.CellIndex == cell && !IsFanWindOnly(s)) ||
                 pendingPointVolumes.ContainsKey(cell)) return true;
             // Held explosion inputs are Legacy's after the handoff.
             float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,

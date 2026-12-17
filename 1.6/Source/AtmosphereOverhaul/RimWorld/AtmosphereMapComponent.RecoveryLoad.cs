@@ -12,6 +12,7 @@ namespace AtmosphereOverhaul.RimWorld
     public sealed partial class AtmosphereMapComponent
     {
         private bool recoveryLoadPending;
+        internal bool RecoveryLoadPending => recoveryLoadPending;
         private DuctDeliveries boundedDeliveryLedger;
         private const string CheckpointTag = "aoDuctDelivery";
         private const string HistoryTag = "aoDuctHistory";

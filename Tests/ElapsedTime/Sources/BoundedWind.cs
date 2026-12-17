@@ -187,30 +187,41 @@ partial class Cases
         Check(vx[0] == -.5f && vz[0] == -2 && vx[1] == 0 && vz[1] == 2);
     }
 
-    // A fan registers every in-bounds slot, even if a wall occupies one.
-    // Keep this refusal witness until the blocked-slot policy is decided.
+    // Fan commands check the live receiver after the solve. The queued
+    // command survives removal and save, including an initially blocked slot.
     static void CheckFanCut()
     {
         Find.TickManager.Paused = false;
         Find.TickManager.TicksGame = 900;
         var live = new Cases(width: 11, height: 5) { committedTick = 900, recovery = new NormalRecovery() };
-        var owner = new Thing { Map = live.map, thingIDNumber = 17, Position = (4, 2) };
+        var owner = new Thing { Map = live.map, thingIDNumber = 17, Position = (4, 2), def = new FanDef { fan = true } };
         var rates = TargetWind(0, 4, .5f);
         int a = live.RegisterContinuousSource(owner, "singleFieldFan:0", 26, rates);
         int b = live.RegisterContinuousSource(owner, "singleFieldFan:1", 37, rates);
         Check(a > 0 && b > 0 && a != b);
+        var guarded = new Cases(width: 11, height: 5) { committedTick = 900, recovery = new NormalRecovery() };
+        var impostor = new Thing { Map = guarded.map, thingIDNumber = 18, Position = (4, 2) };
+        int other = guarded.RegisterContinuousSource(impostor, "singleFieldFan:0", 37, rates);
+        var mixed = new Thing { Map = guarded.map, thingIDNumber = 19, Position = (4, 2), def = new FanDef { fan = true } };
+        var mixedRates = rates;
+        mixedRates.TemperaturePerTick = 1;
+        int mixedId = guarded.RegisterContinuousSource(mixed, "singleFieldFan:1", 37, mixedRates);
+        Check(other > 0 && mixedId > 0);
         Find.TickManager.TicksGame = 906;
+        guarded.engine.ObstacleMask[37] = 0;
+        Check(!guarded.ReserveInputs() && guarded.reserved.Count == 0);
+        guarded.engine.ObstacleMask[37] = 1;
+        Check(guarded.UnregisterContinuousSource(impostor, other));
+        guarded.engine.ObstacleMask[37] = 0;
+        Check(!guarded.ReserveInputs() && guarded.reserved.Count == 0);
         live.engine.ObstacleMask[37] = 0;
-        Check(!live.ReserveInputs() && live.offerRefusal.Contains("source owner or cursor") &&
-            live.reserved.Count == 0 && live.continuousSources[a].LastAppliedTick == 900 &&
-            live.continuousSources[b].LastAppliedTick == 900);
-
-        live.engine.ObstacleMask[37] = 1;
         Check(live.ReserveInputs() && live.reserved.Peek().Wind.Count == 2);
+        Check(live.reserved.Peek().Rates.Count == 0);
         Check(live.UnregisterContinuousSource(owner, a) && live.UnregisterContinuousSource(owner, b));
         var bytes = live.PackPendingOffers(live.reserved, Capacity, 900, 906, 0);
         Check(bytes != null);
         var cold = new Cases(width: 11, height: 5) { committedTick = 900, recovery = new NormalRecovery() };
+        cold.engine.ObstacleMask[37] = 0;
         var pending = cold.ReadPendingOffers(bytes, Capacity, 900, 906, 0);
         Check(pending != null && pending.Count == 1);
         var cut = pending.Dequeue();
@@ -218,14 +229,17 @@ partial class Cases
         var wind = new BoundedWindInputs(cold.engine.Size, cut.Wind);
         var vx = cold.engine.VelocityX.Read;
         var vz = cold.engine.VelocityZ.Read;
-        wind.Apply(vx, vz);
-        Check(vz[26] == 3.9375f && vz[37] == 3.9375f && vz[27] == 0);
+        cold.engine.ObstacleMask[26] = 0;
+        cold.engine.ObstacleMask[37] = 1;
+        wind.Apply(vx, vz, cold.engine.ObstacleMask);
+        Check(vz[26] == 0 && vz[37] == 3.9375f && vz[27] == 0);
         RejectWind(() => wind.Apply(vx, vz));
-        Console.WriteLine("PASS two fan slots: blocked footprint refuses atomically; open queued commands survive removal and reload");
+        Console.WriteLine("PASS fan slots: live mask after queued removal and reload");
     }
 
     static void CheckBoundedWind()
     {
+        CheckFanMaskReceivers();
         new Cases().CheckWindHandoff();
         new Cases().CheckQueuedWind();
         new Cases().CheckWindOrder();
@@ -239,5 +253,29 @@ partial class Cases
         Console.WriteLine("Witness: stop at tick 8, early/late publication gives 3.984375 / 6.9375, " +
             "with second target -.46875 / 5.4375");
         Console.WriteLine("PASS bounded wind elapsed ownership, post-cut edits, same-tick without replay, expiry, clamping and registry order");
+    }
+
+    static void CheckFanMaskReceivers()
+    {
+        foreach (int kind in new[] { 0, 1, 2 })
+        {
+            Find.TickManager.Paused = false;
+            Find.TickManager.TicksGame = 0;
+            var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+            var owner = new Thing { Map = c.map, thingIDNumber = 22,
+                def = new FanDef { fan = kind != 1 } };
+            var rates = TargetWind(4, 0, .5f);
+            if (kind == 2) rates.TemperaturePerTick = 1;
+            int id = c.RegisterContinuousSource(owner, "singleFieldFan:0", 1, rates);
+            Check(id > 0 && c.ReceivesOffer(1, additiveOk: true) == (kind != 0));
+            Find.TickManager.TicksGame = 6;
+            Check(c.ReserveOffers(c.recovery.Inputs, 2, 0, 0));
+            Check(c.UnregisterContinuousSource(owner, id));
+            // Queued fan wind checks the live mask at application. Other
+            // sources retain the rate row that pins the receiver.
+            Check(c.ReceivesOffer(1, additiveOk: true) == (kind != 0));
+            Check(!c.ReceivesOffer(0, additiveOk: true));
+        }
+        Console.WriteLine("PASS fan mask edits: live and queued fan only; foreign and mixed sources remain pinned");
     }
 }

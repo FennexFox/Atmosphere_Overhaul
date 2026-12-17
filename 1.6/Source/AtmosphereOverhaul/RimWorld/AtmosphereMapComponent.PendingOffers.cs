@@ -71,7 +71,7 @@ namespace AtmosphereOverhaul.RimWorld
                 }
             if (cut.Wind != null)
                 foreach (var item in cut.Wind)
-                    if (!ValidPoint(item.cell, item.target.x) || !IsFinite(item.target.y) ||
+                    if ((uint)item.cell >= engine.Size || !IsFinite(item.target.x) || !IsFinite(item.target.y) ||
                         !(item.blend > 0f && item.blend <= 1f)) return false;
             return true;
         }
