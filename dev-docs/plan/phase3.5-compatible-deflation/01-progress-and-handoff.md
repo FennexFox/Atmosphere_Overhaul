@@ -4,6 +4,8 @@
 
 ## Current decision
 
+**Stage-1 upstream PR (2026-12-17).** The active track is the first upstream PR of the Duct Recovery solver. Its live handoff is [06-stage1-pr-handoff.md](06-stage1-pr-handoff.md): branch `stage1/duct-recovery` holds the committed, unpushed series; the owner decides push and PR. The entries below are history for that track.
+
 **Trial track (2026-12-16).** Restricted Tiia trial work is listed by goal in
 the [trial work index](trial-readiness.md#trial-work-index). TR-0001 and TR-0002
 are done: Tiia runs within the Normal budget. TR-0003 (automatic request on
