@@ -125,6 +125,10 @@ namespace AtmosphereOverhaul.Buildings
             if (FacilityMath.Atmosphere(parent) == null) return;
             Map map = parent.Map;
             IntVec3 cell = parent.Position;
+#if RW17
+            var atmosphere = map.GetComponent<AtmosphereMapComponent>();
+            if (atmosphere?.RecoveryActive == true && !GasTankMath.CanUseCell(atmosphere, map, cell)) return;
+#endif
             CompPowerTrader power = parent.GetComp<CompPowerTrader>();
             float p = GasTankMath.StoredKPa(map, cell);
             byte o;

@@ -23,12 +23,15 @@ namespace AtmosphereOverhaul.RimWorld
             "AO_RoofVentCowl", "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
         };
 
-        // Other mods' buildings that AO turns into point-volume pumps
-        // (for example Odyssey's oxygen pump) belong with stage 2.
+        // Only the AO-owned Odyssey patch has a verified pump contract.
         internal static bool Unsupported(BuildableDef def)
         {
             var thing = def as ThingDef;
-            return thing != null && (DefNames.Contains(thing.defName) || thing.HasComp(typeof(CompGasPump)));
+            if (thing == null) return false;
+            if (DefNames.Contains(thing.defName)) return true;
+            return thing.HasComp(typeof(CompGasPump)) &&
+                (thing.defName != "OxygenPump" || !ModsConfig.OdysseyActive ||
+                 ModsConfig.IsActive("vanillaexpanded.gravship") || thing.tickerType != TickerType.Normal);
         }
 
         // Null when placing def on map is allowed.

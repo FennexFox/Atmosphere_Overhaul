@@ -56,6 +56,17 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r'"AO_(\w+)"', body)), BLOCKED)
         self.assertIn("HasComp(typeof(CompGasPump))", text)
 
+    def test_oxygen_pump_scope(self):
+        folders = ET.parse(ROOT / "LoadFolders.xml")
+        own = next(n for n in folders.iter("li") if n.text == "1.7/Compat/OxygenPumpOwn")
+        self.assertEqual(own.get("IfModNotActive"), "vanillaexpanded.gravship")
+        patch = ET.parse(ROOT / own.text / "Patches/OxygenPump.xml")
+        self.assertIsNotNone(patch.find(".//li[@Class='AtmosphereOverhaul.Buildings.CompProperties_GasPump']"))
+        self.assertEqual(patch.findtext(".//tickerType"), "Normal")
+        guard = SOURCE.read_text(encoding="utf8")
+        self.assertIn('thing.defName != "OxygenPump"', guard)
+        self.assertIn('ModsConfig.IsActive("vanillaexpanded.gravship")', guard)
+
     def test_placement_and_pending(self):
         text = SOURCE.read_text(encoding="utf8")
         self.assertIn("GenConstruct.CanPlaceBlueprintAt", text)
