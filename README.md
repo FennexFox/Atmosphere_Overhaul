@@ -7,8 +7,10 @@ Yeah, what a time to be alive.
 
 ## Experimental: Duct Recovery solver (RimWorld 1.7)
 
-Floor ducts that join several rooms can make the regular (Legacy) solver
-reverse airflow violently and cool rooms that should hold their temperature.
+When a floor duct connects indoor rooms to the outdoors and those rooms are
+joined by an ordinary vent, opening the vent can make the regular (Legacy)
+solver flip the duct airflow back and forth violently, even with the duct
+fan off, and cool rooms that should hold their temperature.
 The Duct Recovery solver computes the rooms and the duct network (grilles,
 duct fans, closable floor grilles) together, which keeps duct flow and room
 pressure steady.
