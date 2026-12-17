@@ -176,7 +176,7 @@ def main():
         (folder / "CheckpointCases.cs").write_bytes((HERE / "CheckpointCases.cs").read_bytes())
         (folder / "SaveCases.cs").write_bytes((HERE / "SaveCases.cs").read_bytes())
         opened = (AO / "Simulation/LocalAtmosphereEngine.Dissipation.cs").read_text(encoding="utf-8-sig")
-        engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
+        engine = (AO / "Simulation/LocalAtmosphereEngine.Fields.cs").read_text(encoding="utf-8-sig")
         blocked = extract(engine, "public void SetBlockedCellsToAmbient(", "public float GetTemperature(")
         (folder / "Mask.cs").write_text(
             "using System; partial class Mask {\n" + opened[opened.index("internal void ReconcileOpenedCells("):

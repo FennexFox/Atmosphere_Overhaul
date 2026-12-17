@@ -40,6 +40,8 @@ def main():
     component = (AO / "RimWorld/AtmosphereMapComponent.cs").read_text(encoding="utf-8-sig")
     component += (AO / "RimWorld/AtmosphereMapComponent.SourceInputs.cs").read_text(encoding="utf-8-sig")
     engine = (AO / "Simulation/LocalAtmosphereEngine.cs").read_text(encoding="utf-8-sig")
+    engine += (AO / "Simulation/LocalAtmosphereEngine.Inputs.cs").read_text(encoding="utf-8-sig")
+    engine += (AO / "Simulation/LocalAtmosphereEngine.Oxygen.cs").read_text(encoding="utf-8-sig")
     api = (AO / "RimWorld/AtmosphereInterface.cs").read_text(encoding="utf-8-sig")
     source = block(component, "public sealed class ContinuousSource : IExposable")
     fields = source[:source.index("public void ExposeData()")].replace(" : IExposable", "") + "}"
