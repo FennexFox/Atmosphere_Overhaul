@@ -12,12 +12,24 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 2C owner decision pending.** Should Alpha retain Legacy's
-dehumidifier credit on acceptance or require settlement on actual removal?
-Recommend actual removal before enabling the dehumidifier. This changes
-when inventory and latent heat accrue and may require persistent ownership
-of pending withdrawals. A snapshot cap alone cannot cover later edits or
-transport. Keep both placement gates until their individual checks pass.
+**Stage 2D owner decision pending.** If construction blocks a previously
+accepted compressor intake or gas outlet before application, may Alpha
+discard the affected cell's gas work and retain the device accounting?
+Recommend this bounded loss policy for Alpha, with preflight before new
+debits on already blocked cells. Keep unrelated oxygen and heat operations
+intact. Actual settlement would require tracking each device and its share
+through application, removal and reload. Keep all three devices gated.
+
+At 5861f76 the source-linked Gas fixture runs rated device blocks with
+stub receipts and the engine point-volume method at standard pressure.
+A compressor credits 0.3333 m3 and a release spot consumes 0.6 m3 from a
+2.5 m3 tank even if the receiver subsequently blocks. Open-cell volume
+entries are -0.066535 and +0.12 respectively, both zero on blocked cells.
+API success only means submitted. The separate forced-refusal control
+is synthetic. Sources demonstrates that Recovery pins signed volumes
+before and after reservation and refuses blocked application before claim.
+Test mixed intake/release, PSA, oxygen, cooling, burst and reload after
+the decision. Stop if coupled effects cannot be isolated safely.
 
 ### Stage 2C evidence and conservation backlog
 
@@ -37,11 +49,12 @@ discarded spray. Compare against device fuel and surviving mist, including
 save/load and reopening. Revisit the loss policy with the owner before
 adding compensation. No new save fields for this policy.
 
-RW1.7 Release built with isolated outputs. Managed Sources (50 PASS lines)
-and VentMap (3) cover partial and sealed saves, mask mismatch rejection,
-door and wall edits, reopening, sibling shares and no replay. No Native
-qualification yet. Next test fuel, power, removal and edits through reload
-on an isolated candidate before admitting the humidifier.
+**Dehumidifier decision.** For Alpha the owner accepts credit on accepted
+input and the corresponding requested latent heat, including Legacy's
+over-credit. Reconcile water and heat against actual removal in the same
+conservation work as spray losses. Cover competing withdrawals, later
+edits, transport, full storage, destroyed owners and pending reloads.
+Do not count this allowance as a conservation pass.
 
 At 314ba64, Tests/RecoveryDevices/Humidity/run.py links device tick and
 engine moisture methods with stubbed API receipts, fixed temperature,
@@ -49,10 +62,28 @@ capacity 10, published vapor 9 and default 40% goal. Each device sees a
 cell at target and the same shared cell. In vapor units, one device credits
 and removes 2.5. Four simultaneous devices credit 10 but remove 9. One
 device followed by a wall credits 2.5 but removes zero. Both modes show
-the discrepancy. These are isolated controls without transport. Check
-actual removal, latent heat, full output, owner destruction and pending
-reload before closing this gate. Apply the same comparison to Stage 2D
-compressor credits and gas release debits.
+the discrepancy. These are isolated controls without transport.
+
+At ac52327 both devices are admitted on the fork. RW1.7.5041 Release
+DLL SHA-256 61EB886C65FC8A5DF0BCFBCBDE240A92FF6C113DE2C234CBD037F2224090E619
+used the placement change over 1313303, isolated outputs and a separate
+runner in AO_DevTools/artifacts/alpha-2c-1313303. Sources (51 PASS lines
+including Stage 2D), VentMap (3), MapAdmission (14) and inventory (4)
+passed. Updated the old mist pin expectation while retaining withdrawal
+and mixed-gas guards. Managed EmitWater covers partial pipe acceptance,
+blocked placement and retry via stubs.
+
+Two 1x Tiia trials with DBH loaded, legal placements and forced power.
+No Recovery quarantine or handoff. First run 1,201 ticks from 5,212,988,
+empty then refilled tank, wall placement/removal and power cycle. Sampled
+backlog peaked at 29 of 48 cuts. Fuel use fell from 24 to 19.2 g per
+interval while one of five cells was blocked. Restored 16 pending cuts
+at 5,214,189 (committed 5,214,090), fuel 3.905599 units and water pool
+0.2808655 kg matching the last sample. Both resumed, then were removed
+during the 601-tick run. No performance, real grid or plumbing qualification.
+Additional log errors versus the fan trial were a duplicate Alias.Doormats
+package and Map Mode Framework asynchronous cache access after the second
+quit request. Causality unverified.
 
 ### Stage 2C follow-up approved separately - condensate
 
@@ -62,8 +93,9 @@ balance using existing behavior, including disconnected and full networks.
 Preserve Air cooling pipes and water quality policy. Outdoor collection
 is deferred. DbhHeat.Condense (shared with DCH) and VanillaFacilities.Dehumidify
 currently drop directly. DbhPipes.PipeWaterOut requires a Sewage component
-on the device. Investigate DBH 1.7 HygienePipeMapComp.IDAt and
-PlumbingNet.PushWater by cell. Verify NetID mapping, rounding, quality,
+on the device. DBH 1.7 inspection suggests HygienePipeMapComp.IDAt,
+matching NetID and NetType, then PlumbingNet.PushWater. Preserve fractions
+below its 0.001 rounding unit. Verify mapping, returned balance, quality,
 actual moisture removal against accepted and residual water, save/load,
 DCH, Lite and DBH absent before enabling.
 
@@ -131,7 +163,7 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. See fan results above. Eleven devices remain blocked on the feature branch.
+Stages 4-6 below are fork work. See fan and humidity results above. Nine devices remain blocked on the feature branch.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
