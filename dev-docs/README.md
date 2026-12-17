@@ -6,7 +6,7 @@ Include the evidence needed to review a submitted change in its PR.
 
 ## Phase 3.5 archive
 
-These links point to revision 3799027 on phase35-trial. Its handoff, commands and
+These links point to revision 3799027 on archive/phase35-trial-final. Its handoff, commands and
 results apply to that checkout. Verify relevant findings on the submission branch.
 
 - [Research index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md)

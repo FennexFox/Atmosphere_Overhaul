@@ -11,7 +11,10 @@ and upstream means h7lu/Atmosphere_Overhaul.
 | feature/*, fix/*, experiment/* | Scoped changes and trials | Branch from and return to develop |
 | upstream-ready | Reviewed changes for upstream submission | Integrate selected stage branches |
 | stageN/* | One reviewable submission | Start from upstream-ready and target upstream-ready for fork review |
-| phase35-trial | Historical research and evidence | Preserve separately |
+| archive/phase35-trial-final | Historical research and evidence | Preserve separately |
+
+The former phase35-trial branch is now `archive/phase35-trial-final` at `3799027`.
+The older `archive/phase35-trial` tag preserves `823b920`. Use the branch for the final snapshot.
 
 ## Start a fork change
 
@@ -32,7 +35,7 @@ Describe the problem, reproduction steps, verification and remaining limits in t
    branch from upstream/main for an independent PR.
 2. Create a stage branch from origin/upstream-ready. Cherry-pick the reviewed
    implementation and test commits in dependency order with git cherry-pick -x.
-   Split mixed changes before submission. Never merge develop or phase35-trial
+   Split mixed changes before submission. Never merge develop or archive/phase35-trial-final
    into a stage or upstream-ready.
 3. Run the relevant tests on the submission branch. Review the full upstream
    diff and check whitespace. The final command should print nothing.
