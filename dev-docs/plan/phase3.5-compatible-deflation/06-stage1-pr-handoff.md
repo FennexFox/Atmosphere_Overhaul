@@ -1,6 +1,6 @@
 # Stage-1 upstream PR — handoff
 
-**2026-12-17 · stage-1 series committed locally (`d4337be`, `09753cf`, `ea61dec`; not pushed) · next: owner review, then push and PR on the owner's go**
+**2026-12-17 · stage-1 series committed locally (`d4337be`, `09753cf`, `ea61dec`, `76e213c`, `1831b72`; not pushed) · Legacy comparison against `main` done · next: owner review, then push and PR on the owner's go**
 
 This is the live handoff for preparing the first upstream PR ("stage 1") of
 the Duct Recovery solver. It supersedes the "Current decision" in
@@ -78,6 +78,8 @@ the owner's `daf9be8`, `5e9a334`, and this handoff.
 | `d4337be` feat: experimental Duct Recovery solver for RimWorld 1.7 | solver, guards (TR-0008/0017/0018), setting, tests; still carries the trial autorun and logs | build 0 errors; APL 80, NDP 17, Sources 46, MapAdmission 14, Transfer 43, CoupledPressure 3/3; Tiia runs in the table below |
 | `09753cf` chore: remove the in-game trial tooling | autorun, status, flow/cut-timing logs, interior capture, per-cut warm-up lines; notices renamed into `RecoveryNotices.cs` | build 0 errors; APL 79 (flow-log test removed with the log), others unchanged; reviewer: no behaviour change; smoke runs below |
 | `ea61dec` docs: README section | what it fixes, enabling, limits incl. 1x only | — |
+| `76e213c` chore: production-role headers, fork ids out of tests | header comments only in 19 production files; test labels lose B0x/B10/TR-xxxx; `Tests/ElapsedTime/CostProbe` removed (drove the excluded B10NoCoarseSchedule project) | build 0 errors; test output identical to `ea61dec` apart from labels and timings (APL 79, NDP 17 pass lines); CoupledPressure 3/3, GuardedPortBlock 29/29, DynamicGuardedSolve 15/15, DuctPreparationIdentity 8/8, DynamicOperatorEpoch 6/6, DynamicNativeTransaction 4/4, AtmosphericSupport 51; Sources 46, MapAdmission 14, Transfer 43 |
+| `1831b72` docs: README reproducing layout | indoor–outdoor ducts plus two rooms joined by an ordinary vent, fan off | — |
 
 The original plan split stage 1 into foundation → Recovery → safety guards
 (TR-0008/0017/0018) → setting → README. The stage-1 tree was produced by
@@ -200,20 +202,21 @@ errors. Area ③ save/reload: `AO_Trial_Tiia_stage1a3` reloaded with
    and approve the push of `stage1/duct-recovery` to the fork and the PR to
    `h7lu/Atmosphere_Overhaul` `main` (keep the fork's attribution lines at the
    top of the body). Nothing else blocks the PR.
-2. Optional before the PR (small, test-only or wording; none changes
+2. Done on 2026-12-17: Legacy comparison against `main` (below), header
+   comments and fork test names (`76e213c`), PR draft Problem rewritten from
+   the owner's correction (indoor–outdoor ducts plus two rooms joined by an
+   ordinary vent, fan off; no exact fixture layout).
+3. Optional before the PR (small, test-only or wording; none changes
    behaviour):
    - test-only readers left in production: `RecoveryWarmup.NoteBasis`/`Basis()`
      (still called every cut, never read), the warm-ups' `State()`,
      `AffineDynamicSolve` `packedTiming` (production passes null),
      `AutoRecoveryState()` and `recoveryRequestRefusal` (read only by it);
-   - fork names in tests: `CheckTrialQueueDiagnostics`,
-     `CheckDeferredTrialRequest`, a "TR-0003" comment in
-     `Tests/ElapsedTime/MapAdmission/Cases.cs`, "B10"/"TR-00xx" PASS lines in
-     `Tests/AffinePortLayout/Cases.cs`; `Tests/ElapsedTime/CostProbe` and
-     `Trial.cs` may be fork-only tooling;
+   - `Tests/ElapsedTime/Trial.cs` may be fork-only tooling; some test
+     summary lines still name fork ids such as "B04c" or "B03a" in counts;
    - player notices in `RecoveryNotices.cs` are hard-coded English (not
      Keyed) and the refusal notice shows raw solver reasons.
-3. After the PR: rebase `phase35-trial` onto the cleaned branch, refactor,
+4. After the PR: rebase `phase35-trial` onto the cleaned branch, refactor,
    archive fork docs (see decisions above).
 
 ## Known risks and limits
@@ -230,10 +233,20 @@ errors. Area ③ save/reload: `AO_Trial_Tiia_stage1a3` reloaded with
   Both upstream `ecb798d` and stage-1 `ea61dec` compile with 0 errors when the
   1.7 project is built without `RW17` (the 1.6 code paths against 1.7
   references); real 1.6 references remain unverified.
-- Several new files still open with fork-era comments ("detached",
-  "isolated … experiment", "no Native caller yet", "diagnostic contract
-  only") that no longer describe their production role; reword before or
-  during upstream review.
+- Legacy equality with the setting off is not proven. Equal-input in-game
+  comparison (scratch builds `legcmp-ecb798d` / `legcmp-ea61dec`, each with
+  the throwaway `LegacyCompareShim.cs` sampler, `AO_Trial_Tiia_Legacy`,
+  3,600 ticks at 1x, two runs each, logs `legcmp-*-{1,2}.log` in
+  `AO_DevTools\artifacts\trial-logs`): 0 AO faults; Legacy on Tiia is not
+  repeatable on one build, so cross-build differences (room |dp| 17.7–26.1 kPa,
+  grille |dQ| 148–185) only stay within `main`'s own run-to-run spread
+  (20.0–20.2 kPa, 165–169). A first attempt ran with WebGPU missing (the
+  upstream loader reads `1.6/Native/WebGpu`; the fork install has it at the
+  root) and was discarded as `legcmp-ecb798d-1-nowebgpu.log`; the rerun used a
+  temporary `1.6\Native\WebGpu` copy in the installed mod, removed afterwards.
+  Upstream ships WebGPU under `1.6/Native`, so stage 1 does not need the
+  fork's WebGPU move commit. A bit-level managed check of a Legacy step was
+  not run (upstream has no test harness for the full engine).
 - `AffineRequest.Direct` is now always true and could be folded later.
 - `Tests/B10NoCoarseSchedule` (does not compile, fork experiment) is left
   out of stage 1; it remains on `phase35-trial`.
