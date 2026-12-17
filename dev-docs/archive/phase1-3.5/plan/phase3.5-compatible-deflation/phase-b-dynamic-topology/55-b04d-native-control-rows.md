@@ -1,0 +1,15 @@
+# B04d Native control rows (0009)
+
+> Historical B04 experiment record. Status, limits and commands below belong to their recorded trial, not the current next action. See [B04 closure and B05 entry](59-b04-closure-and-b05-handoff.md). Preserve all FAIL/HOLD/NOT RUN evidence.
+
+2026-12-08. [54 bounded response roundoff](54-b04d-bounded-response-roundoff.md) is accepted for managed/build scope: 93/93 managed, 148/148 Python, RW17 build/deploy PASS, MVID `1f7f2bb7-17d9-4134-90b3-44f0b2032dad`. Evidence `AO-phase35-b04d-0008a-20261208T075647Z-17c2ea96.zip`, HEAD `1b68cd63b3cc05604f18223beb977214dd61d4ca`. 0008's CRLF-only comparison failure was corrected without changing the numerical patch. Native candidate NOT RUN.
+
+## Narrow prerequisite to Native integration
+
+0006 already provides the 18-arm physical control matrix. It does not contain the full represented atmospheric rows; do not infer a reference error limit from the small coarse projected matrix alone. Collect only the four existing CoupledCoarse SOR24 B-v4 controls R05--R08 (40 cycles each, same save and schedules as 0006). Select solves 1, 10, 11, 30, 31, 40 (1-based) at setup and after Record. Reuse matrix trace, the diagnostic session and existing validators; no separate solver or proof framework. Optional `b04ControlRows` captures actual float arrays, raw packed Y/F0, mapping, open mask, scales and air stamp. Selected corrections include exact coarse group cell IDs. Terminal Record is pre-gradient, not transport. Capture setup and terminal independently. No production flags, coefficients, equations or transport changed. Explicit isolated observation only; no candidate and no new mathematical certification.
+
+The wrapper checks the existing 0006 B save SHA256, HEAD, patch/pinned source identities, existing managed/Python regressions, fresh RW17 build and staging identity, then runs the four arms. The packaged Python checker verifies selected sample coverage, raw array dimensions and finiteness, packed response layout, exact affine evaluator/Record consistency (tolerance only for independent binary64 summation comparison), and support membership. Preserve original trace and physical outputs. If any capture fails, stop and preserve evidence, not a candidate fallback. This is an evidence collection prerequisite, not an acceptance test of the new solver.
+
+## Next
+
+Use selected actual A, b, Y and F0 for independent sparse/dense reference at the represented fixed linearization. Freeze scenario-specific pressure/flow/intermediate and physical comparison limits using this and 0006 before enabling candidate. Then wire `AffineDynamicSolve` to actual prepare/solve/Record/Finish under a new explicit isolated B04 request, preserve inactive Legacy dispatch, and run actual R05--R09 SOR first. Do not introduce generalized nonsymmetric research, new physics, a new pressure codec or repeated full control matrices. 0007--0009 remain uncommitted pending logical Native integration. B04/B05/B06/D and A integrated acceptance remain open.

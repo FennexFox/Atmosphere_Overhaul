@@ -1,0 +1,28 @@
+# B07b-0004 — matched observations and selected source/transport follow-up
+
+Status: 0003 clock pilot collected, pacing PASS; selected physical accounting OPEN. Read [82](82-b06-bounded-engineering-checkpoint.md), [84](84-b07b-matched-physical-comparison.md), [85](85-b07b-scheduler-and-pacing-contract.md). No new thresholds, no production promotion, no Phase 4 entry.
+
+## Accepted evidence
+
+`AO-phase35-b07b-0003-20261209T065904Z-9ded63e1.zip`, SHA256 `fd4840f261f3e718efac7dff25ebd20410b2bf1cc11afd6f9680cc764b2361c9`, CRC and 315 manifest entries independently verified. All four managed suites, Python 781 tests (779 pass, 2 skip), RW17 build/deploy and three Native arms PASS for pacing. Assembly SHA256 `5675835BDA860BAB1DD388E06EC2D5DBFA47EB064594AE0B973C314274B345D8`, MVID `5bda1b61-890a-4b55-a430-e7ff6b98ebae`. Same fixture and DLL across arms, 40 cycles each, 240 producer ticks each; arm tick 1, launches 6..240 by six, syncs 7..241 by six. Recorded launch settings match. No scheduled gas task completions observed in any arm; pending duct gas seen before each sync and empty afterward. These flags do not establish actual gas species transfer or conservation. Wall seconds 49.850 / 54.691 / 59.971; total 202.301 s. Hold seconds 1.418 / 2.825 / 7.526. Affine reported numerical and bounded physical screens PASS, no independent re-solve in this increment.
+
+## All 41 observed samples, not only endpoints
+
+| Region / reference | Max abs mean gauge difference Pa | Max abs mean T difference C | Final gauge difference Pa (Affine minus reference) |
+| --- | ---: | ---: | ---: |
+| A / Legacy | 1.371867 | 0.000228087 | -1.371867 |
+| B / Legacy | 1.371351 | 0.000225067 | -1.371351 |
+| corridor / Legacy | 1.371155 | 0.000041538 | -1.371155 |
+| ductRoom / CoupledCoarse | 0.013518 | 0.000036567 | 0.000008171 |
+
+At tick 241 A/B/corridor gauge means Legacy -286.197/-286.198/-286.208 Pa, CoupledCoarse -7.035/-3.352/-5.476 Pa, Affine -287.569/-287.569/-287.579 Pa. Final mean T in uncoupled regions differs by at most 0.000006 C. Final dry-mass proxy difference versus Legacy in A is -0.011726 kg, not actual mass accounting. Affine minimum observed temperature 19.429005 C, Legacy 19.428942 C; max instantaneous grille absolute flow Affine 1.500948 Q, CoupledCoarse 1.501024 Q. No integrated flow inferred. CoupledCoarse is a descriptive duct control, not ground truth. Legacy is an uncoupled reference only. Numerical reference checks remain separate. These results support the intended combined behavior at matched clocks in R10, not general acceptance.
+
+`inspect_b07b_matched.py` checks pinned archive digest, complete manifest, raw pacing/trajectory/thermo/flow/scenario rows against original inspector and stored reports, exact sample alignment, common DLL and fixture, and reported numerical/physical disposition. Emits per-sample signed differences, max absolute, RMS, peak and final for both references. No interpolation, no gate based on these descriptive differences. Unit tests cover identity, peak/final, absent/misaligned samples, nonfinite values and wrong digest. This increment replays the archive offline, verifies worktree and normal managed/Python/build/deploy, pins identical assembly, snapshots source for the next implementation. Zero Native runs, no commit.
+
+## Next bounded increment: selected source/transport evidence
+
+Do not repeat unchanged pacing arms. Inspect actual local source snapshots (MapComponent scheduler, Ducts, AirMovers, gas manager and engine transport) from this increment before adding instrumentation. Keep PreTickV1, existing numerical gates and production behavior. Add read-only regression-only observations at application boundaries, not only launch: per-cycle actual prepared and applied temperature/moisture/divergence arrays (shape, finite status, deterministic bit digest and named-region totals, separate pre-ground/forcing and post-exclusion where relevant); actual ambient/pressure settings and dt at use; distinguish exogenous command schedule from state-dependent amounts. Capture wall leakage accepted amounts if existing representation exposes them; distinguish proposed from applied. For duct transport capture actual LastDt, substeps, flows, accepted thermal/moisture quantities when available, queue enqueue/drain identity and selected actual gas transfer (not inferred from Q or empty queue). Record coverage/units and sampling stage. If unavailable, explicitly retain HOLD with concrete missing quantity; do not build full Phase D conservation machinery. No altered operator, cap, forcing or scheduler; no extra physics feature. Same-tick callback visibility remains a limitation. Use fixed-input independent reference if endogenous histories differ. Preserve exact source pins and numerical validation.
+
+Tentative next experiment: up to 3 paced R10 arms x40 cycles, 240 producer ticks/arm, about 3.5–5 min local including build/tests based on measured 49.850/54.691/59.971 s per arm plus 37.789 s overhead; instrumentation cost not measured. No new Native run in 0004. Once selected R10 accounting is sufficient, adapt method to actual Jet, then resolve FanLong, generalized R01 and integrated B/A/D obligations. Do not expand scope solely to achieve exact all-state agreement.
+
+**B07b-0004 review / 0005 next:** 0004 source pins, matched-observation replay, four managed suites, 787 Python tests (2 skip) and identical RW17 assembly PASS; zero Native runs. [87 — SelectedV1 accounting](87-b07b-selected-accounting.md) defines a separate opt-in on PreTickV1, three paced R10 arms x40, NOT RUN. Selected source/transport evidence only; wall accepted flux and full exogenous/physical ledger remain OPEN, no physical HOLD release, no Phase 4 entry or commit.
