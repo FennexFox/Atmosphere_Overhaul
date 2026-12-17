@@ -274,6 +274,18 @@ partial class Cases
         Find.TickManager.Paused=true;
         Cases Start() => new Cases(0,size,1) { committedTick=900, incomingTemperatureDeltas=new float[size],
             incomingMoistureDeltas=new float[size] };
+        var spray=Start();
+        spray.engine.ObstacleMask[4]=0;
+        spray.incomingMistDeltas=new float[size];
+        spray.incomingMistDeltas[4]=1;
+        var blocked=spray.CapturePartialWindow(tick,true,true);
+        var resumed=Start();
+        resumed.engine.ObstacleMask[4]=0;
+        Check(blocked!=null && resumed.RestorePartialWindow(blocked,tick,true) &&
+            resumed.incomingMistDeltas[4]==1 && !resumed.RestorePartialWindow(blocked,tick,true));
+        spray.incomingMistDeltas[4]=-1;
+        Check(spray.CapturePartialWindow(tick,true,true)==null);
+        Console.WriteLine("PASS blocked spray survives partial save once; withdrawal remains guarded");
         var c=Start();
         var target=Start();
         c.incomingMoistureDeltas[4]=64.75417f;

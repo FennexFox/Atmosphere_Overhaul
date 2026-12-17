@@ -227,12 +227,14 @@ namespace AtmosphereOverhaul.RimWorld
         // moisture, additive oxygen, velocity impulse) stays valid when its
         // cell was blocked after it was queued (a door closed on a pawn).
         // It is applied as Legacy does: added to the cell, velocity scaled by
-        // the live mask (so dropped). Releases, mixing and device targets
+        // the live mask (so dropped). Withdrawals, mixing and device targets
         // still need an open cell (ValidPoint).
         bool ValidAdditiveCell(int cell,float value) => (uint)cell < (uint)engine.Size && IsFinite(value);
 
         bool ValidRelease(int cell,float mist,float weight,float heat) =>
-            ValidPoint(cell,mist) && IsFinite(weight) && weight>=0f && IsFinite(heat) &&
+            ValidAdditiveCell(cell,mist) && IsFinite(engine.ObstacleMask[cell]) &&
+            (IntervalCellOpen(cell) || (engine.ObstacleMask[cell] == 0f && mist > 0f && weight == 0f)) &&
+            IsFinite(weight) && weight>=0f && IsFinite(heat) &&
             (weight==0f ? heat==0f : IsFinite(heat/weight)) && (Bits(mist)|Bits(weight)|Bits(heat))!=0;
 
         bool ReleaseCell(int i) => (Bits(incomingMistDeltas?[i] ?? 0f) | Bits(incomingMixWeight?[i] ?? 0f) |

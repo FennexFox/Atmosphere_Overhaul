@@ -42,60 +42,51 @@ partial class Cases
         Console.WriteLine("PASS large recovery release queues oxygen operations with point volumes");
     }
 
-    // An acceptance check at emission cannot guarantee a mist receiver
-    // will still be open after an unrelated map edit.
     static void CheckMistEditBoundary()
     {
         const int cell = 28;
-        var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
-        c.engine.Mist = new Engine.Field(55);
-        Find.TickManager.TicksGame = 0;
-        Find.TickManager.Paused = false;
-        Check(c.CanAcceptRecoveryOffer(cell));
-        c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = 1 }, 1);
-        Check(c.ReceivesOffer(cell, additiveOk: true));
-        var history = c.ventHistory = new RecoveryVentHistory();
-        history.Record(2, 0, 17, cell, false, 0, true);
-        history.Record(3, 0, 18, cell + 1, false, 0, true);
-        Check(!c.CanAcceptRecoveryOffer(cell));
-        const string interval = "R2|AQ==|Ag==|Aw==";
-        var saved = history.Wrap(interval, 55, 4, 0, 0);
-        history = c.ventHistory = RecoveryVentHistory.Unwrap(ref saved, 55, 4);
-        history.CheckTimeline(0, 0, Array.Empty<int>());
-        var held = history.MistClosures(0, c.incomingMistDeltas);
-        Check(held.Count == 1 && held[17] == 1);
-        Find.TickManager.TicksGame = 6;
-        Check(c.ReserveOffers(c.recovery.Inputs, 2, 0, 0));
-        history.DeferClosures(held, 0, 6);
-        saved = history.Wrap(interval, 55, 6, 0, 6);
-        history = RecoveryVentHistory.Unwrap(ref saved, 55, 6);
-        history.CheckTimeline(0, 6, new[] { 6 });
-        Check(history.Changes[0].Id == 18 && history.Changes[0].After == 0 &&
-            history.Changes[1].Id == 17 && history.Changes[1].After == 6);
-        history.Record(7, 6, 17, cell, false, 1, false);
-        Check(history.Changes.Count == 2 && history.Changes[1].DoorBefore == true && history.Changes[1].Limit == 1);
-        Check(c.ReceivesOffer(cell, additiveOk: true));
-        var bytes = c.PackPendingOffers(c.recovery.Inputs, Capacity, 0, 6, 0);
-        Check(bytes != null);
-        var cold = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
-        cold.engine.Mist = new Engine.Field(55);
-        cold.engine.ObstacleMask[cell] = 0;
-        Check(cold.ReadPendingOffers(bytes, Capacity, 0, 6, 0) == null);
-        cold.engine.ObstacleMask[cell] = 1;
-        var restored = cold.ReadPendingOffers(bytes, Capacity, 0, 6, 0);
-        Check(restored?.Count == 1);
-        cold.ApplyOffers(restored.Peek(), 0, 0);
-        Check(restored.Peek().Claimed && cold.engine.Mist.Read[cell] == 1);
-        Console.WriteLine("PASS mist checkpoint rejects replacement wall and restores on served mask");
-        var cut = c.recovery.Inputs.Peek();
-        c.engine.ObstacleMask[cell] = 0;
-        try { c.ApplyOffers(cut, 0, 0); throw new Exception("Closed mist receiver accepted"); }
-        catch (InvalidOperationException) { }
-        Check(!cut.Claimed && c.engine.Mist.Read[cell] == 0);
-        c.engine.ObstacleMask[cell] = 1;
-        c.ApplyOffers(cut, 0, 0);
-        Check(cut.Claimed && c.engine.Mist.Read[cell] == 1);
-        Console.WriteLine("PASS mist pins the receiver before and after reservation; blocked application refuses before claim");
+        Cases Make()
+        {
+            var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+            c.engine.Mist = new Engine.Field(55);
+            return c;
+        }
+        foreach (bool closeBeforeReservation in new[] { false, true })
+        foreach (bool reopen in new[] { false, true })
+        {
+            var c = Make();
+            Find.TickManager.TicksGame = 0;
+            Find.TickManager.Paused = false;
+            Check(c.CanAcceptRecoveryOffer(cell));
+            c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = 1, Temperature = 2 }, 1);
+            c.EnqueueExternalDeltas(cell+1, new AtmosphereDeltas { Mist = 3 }, 1);
+            Check(!c.ReceivesOffer(cell, additiveOk: true) && c.ReceivesOffer(cell));
+            if (closeBeforeReservation) c.engine.ObstacleMask[cell] = 0;
+            Find.TickManager.TicksGame = 6;
+            Check(c.ReserveOffers(c.recovery.Inputs, Capacity, 0, 0));
+            Check(!c.ReceivesOffer(cell, additiveOk: true) && c.ReceivesOffer(cell));
+            c.engine.ObstacleMask[cell] = 0;
+            var bytes = c.PackPendingOffers(c.recovery.Inputs, Capacity, 0, 6, 0);
+            Check(bytes != null);
+            var cold = Make();
+            Check(cold.ReadPendingOffers(bytes, Capacity, 0, 6, 0) == null);
+            cold.engine.ObstacleMask[cell] = 0;
+            var restored = cold.ReadPendingOffers(bytes, Capacity, 0, 6, 0);
+            Check(restored?.Count == 1);
+            if (reopen) cold.engine.ObstacleMask[cell] = 1;
+            var cut = restored.Peek();
+            cold.ApplyOffers(cut, 0, 0);
+            Check(cut.Claimed && cold.engine.Mist.Read[cell] == (reopen ? 1 : 0) &&
+                cold.engine.Mist.Read[cell+1] == 3 && cold.pendingTemperatureDeltas[cell] == 2);
+            cold.engine.ObstacleMask[cell] = 1;
+            try { cold.ApplyOffers(cut, 0, 0); throw new Exception("Replayed spray"); }
+            catch (InvalidOperationException) { }
+            Check(cold.engine.Mist.Read[cell] == (reopen ? 1 : 0));
+            Check(!cold.ValidRelease(cell, float.NaN, 0, 0));
+            cold.engine.ObstacleMask[cell] = 0;
+            Check(!cold.ValidRelease(cell, -1, 0, 0) && !cold.ValidRelease(cell, 1, 1, 20));
+        }
+        Console.WriteLine("PASS queued mist uses application mask through reload, without redistribution or replay");
     }
 
     static void CheckDoorOfferAdmission()

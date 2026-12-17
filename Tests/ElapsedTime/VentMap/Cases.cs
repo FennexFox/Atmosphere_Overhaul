@@ -117,7 +117,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool BoundedReceiversIntact() => true;
         internal float[] incomingMistDeltas;
         private bool ReceivesOffer(int cell, bool collecting=false, bool additiveOk=false) =>
-            cell==OfferedCell || (incomingMistDeltas?[cell] ?? 0f)!=0f;
+            cell==OfferedCell || (!additiveOk && (incomingMistDeltas?[cell] ?? 0f)!=0f);
         private object recoveryFallback=null;
         private bool recoveryConnectionDirty => false;
         private static class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
@@ -262,10 +262,9 @@ static class Program
         map.Edifices[6]=new Verse.Building {Map=map,Position=new Verse.IntVec3(6)};
         map.Edifices[6].def.vent=false;
         c.masksDirty=true;
-        try { c.Refresh(); throw new Exception("wall displaced pending mist"); }
-        catch (InvalidOperationException ex) when (ex.Message=="Changed recovery source cell 6") {}
-        Need(c.engine.ObstacleMask[6]==1 && c.incomingMistDeltas[6]==1 && c.masksDirty,"mutated rejected wall");
-        Console.WriteLine("PASS replacement wall refuses before mutation while mist is pending");
+        c.Refresh();
+        Need(c.engine.ObstacleMask[6]==0 && c.incomingMistDeltas[6]==1 && !c.masksDirty,"premature consumption");
+        Console.WriteLine("PASS replacement wall installs before mist application");
     }
 
     static void MistClosure()
@@ -282,16 +281,8 @@ static class Program
         door.Open=false;
         Need(c.RecordRecoveryDoor(door,true),"missing close");
         c.ServeRecoveryVents();
-        Need(c.PendingVents && c.engine.ObstacleMask[6]==1,"premature closure");
-        var held=c.History.MistClosures(0,c.incomingMistDeltas);
-        Need(MapObstacleMaskBuilder.PreviewRecoveryMask(map,held)[6]==1,"wrong sampled geometry");
-        c.WallAtCut(held);
-        c.History.DeferClosures(held,0,6);
-        c.incomingMistDeltas=null;
-        c.CurrentGameTick=c.recovery.Observed=c.recovery.Committed=6;
-        c.ServeRecoveryVents();
-        Need(!c.PendingVents && c.engine.ObstacleMask[6]==0,"unserved close");
-        Console.WriteLine("PASS mist defers door mask through the accepting cut");
+        Need(!c.PendingVents && c.engine.ObstacleMask[6]==0 && c.incomingMistDeltas[6]==1,"deferred close");
+        Console.WriteLine("PASS door closes before mist application");
     }
 
     static void RefreshOpenings()
@@ -376,10 +367,10 @@ static class Program
         c.engine.Size=21;
         c.engine.ObstacleMask=MapObstacleMaskBuilder.PreviewRecoveryMask(map);
         c.engine.WallLeak=WallLeakBuilder.Build(map,c.engine);
-        var active=c.WallAtCut(null);
+        var active=c.WallAtCut();
         wall.HitPoints/=2;
         c.masksDirty=true;
-        var queued=c.WallAtCut(null);
+        var queued=c.WallAtCut();
         c.recovery.Active=true;
         c.recovery.Observed=c.CurrentGameTick;
         c.recovery.Inputs.Enqueue(new RecoveryState.Cut {Claimed=true, End=5});

@@ -340,7 +340,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool ReceivesOffer(int cell, bool collecting = false, bool additiveOk = false)
         {
             bool Release((int cell, float heat, float water, float oxygen, float mist, float weight, float mix) v) =>
-                v.cell == cell && (!additiveOk || v.mist != 0 || v.weight != 0 || v.mix != 0);
+                v.cell == cell && (!additiveOk || v.mist < 0f || !IsFinite(v.mist) || v.weight != 0 || v.mix != 0);
             foreach (var cut in recovery.Inputs)
                 if (cut.Claimed != (collecting && cut == recovery.Inputs.Peek()) || cut.Generation != recovery.Generation ||
                     cut.Cells.Any(Release) || cut.Rates.Any(v => v.cell == cell) ||
@@ -357,13 +357,16 @@ namespace AtmosphereOverhaul.RimWorld
             float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
                 er = heldExplosion ? null : incomingExplosionPressureResidue;
             foreach (var values in additiveOk
-                ? new[] { incomingMistDeltas, incomingMixWeight, incomingMixHeat,
+                ? new[] { incomingMixWeight, incomingMixHeat,
                     incomingPressureDeltas, incomingGroundTemperatureDeltas, ex, ez, er }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
                     incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
                     incomingVelocityZDeltas, ex, ez, er })
                 if (values != null && (values.Length != engine.Size || values[cell] != 0)) return true;
+            // Positive spray may expire on a blocked cell. Withdrawals still need a receiver.
+            if (additiveOk && incomingMistDeltas != null && (incomingMistDeltas.Length != engine.Size ||
+                !IsFinite(incomingMistDeltas[cell]) || incomingMistDeltas[cell] < 0f)) return true;
             if (additiveOk)
                 foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingOxygenDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas })
@@ -402,18 +405,16 @@ namespace AtmosphereOverhaul.RimWorld
                     (pendingShipAir.Count != 0 && recoveryFallback == null) || ventHistory.Changes[0].After != r.Committed)
                     throw new InvalidOperationException("Unsafe recovery vent boundary.");
                 var limits = ServedOpeningLimits(ventHistory);
-                var held = r.Observed == r.Committed ? ventHistory.MistClosures(r.Observed, incomingMistDeltas) : null;
                 var edited = new System.Collections.Generic.HashSet<int>();
                 foreach (var command in ventHistory.Changes)
                 {
-                    if (command.After == r.Committed && held?.ContainsKey(command.Id) != true)
+                    if (command.After == r.Committed)
                     {
                         if (ductNetwork.Grilles.Any(g => g.Port == command.Cell) || !edited.Add(command.Cell))
                             throw new InvalidOperationException("Changed delivery or duplicate vent cell.");
                         limits[command.Id] = command.Limit;
                     }
                 }
-                if (edited.Count == 0) return;
                 var mask = MapObstacleMaskBuilder.PreviewRecoveryMask(map, limits);
                 for (int i = 0; i < mask.Length; i++)
                     if (mask[i] != engine.ObstacleMask[i] && (!edited.Contains(i) || ReceivesOffer(i, additiveOk: true)))
@@ -446,7 +447,6 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (command.After != r.Committed) break;
                     int cell = command.Cell;
-                    if (!edited.Contains(cell)) continue;
                     float served = command.DoorBefore.HasValue ? mask[cell] : ServedLimit(cell, command.X);
                     if (served != command.Limit)
                         throw new InvalidOperationException("Opening command was not installed.");
@@ -457,7 +457,7 @@ namespace AtmosphereOverhaul.RimWorld
                 // already belongs to its own observation and is never retimed.
                 r.Generation++;
                 foreach (var cut in r.Inputs) cut.Generation = r.Generation;
-                ventHistory.Changes.RemoveAll(e => e.After == r.Committed && edited.Contains(e.Cell));
+                ventHistory.Changes.RemoveAll(e => e.After == r.Committed);
                 SetOverlayDrawersDirty();
             }
         }

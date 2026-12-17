@@ -56,35 +56,6 @@ namespace AtmosphereOverhaul.Simulation
             Changes.Add((tick, after, id, cell, x, limit, doorBefore));
         }
 
-        // Only an unsealed offer can change the effective boundary. Sealed
-        // offers already precede any command recorded at their end tick.
-        internal Dictionary<int, float> MistClosures(int observed, float[] mist)
-        {
-            if (mist == null) return null;
-            Dictionary<int, float> held = null;
-            foreach (var e in Changes)
-                if (e.After == observed && e.DoorBefore == true && e.Limit == 0f && mist[e.Cell] != 0f)
-                {
-                    if (held == null) held = new Dictionary<int, float>();
-                    held.Add(e.Id, 1f);
-                }
-            return held;
-        }
-
-        internal void DeferClosures(Dictionary<int, float> held, int observed, int end)
-        {
-            // Move to the new boundary only after reservation succeeds.
-            // Keep earlier commands for the same door in their original group.
-            for (int i = Changes.Count - 1; i >= 0; i--)
-            {
-                var e = Changes[i];
-                if (e.After != observed) break;
-                if (!held.ContainsKey(e.Id)) continue;
-                Changes.RemoveAt(i);
-                Changes.Add((end, end, e.Id, e.Cell, e.X, e.Limit, e.DoorBefore));
-            }
-        }
-
         private int savedStart = -1, savedEnd;
 
         internal void CheckTimeline(int committed, int observed, IEnumerable<int> ends)

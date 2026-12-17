@@ -213,8 +213,9 @@ namespace AtmosphereOverhaul.RimWorld
             var mist = engine.Mist?.Read;
             RequireOxygenReceivers(cut.OxygenOperations);
             foreach (var item in cut.Cells)
-                if (!((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0
-                        ? ValidPoint(item.cell, item.heat) : ValidAdditiveCell(item.cell, item.heat)) ||
+                if (!ValidAdditiveCell(item.cell, item.heat) ||
+                    ((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0 &&
+                        !ValidRelease(item.cell, item.mist, item.weight, item.mix)) ||
                     (item.mist != 0 && mist?.Length != engine.Size) ||
                     (item.oxygen != 0 && engine.Oxygen?.Read?.Length != engine.Size))
                     throw new InvalidOperationException("Missing interval field.");
@@ -247,7 +248,8 @@ namespace AtmosphereOverhaul.RimWorld
                     engine.AddTemperatureDelta(i,
                         (item.mix / item.weight - engine.GetTemperature(i)) * Math.Min(1f, item.weight));
                 if (item.water != 0) pendingMoistureDeltas[i] += item.water;
-                if (item.mist != 0)
+                // A blocked spray share is spent. Never redistribute it or replay on reopening.
+                if (item.mist != 0 && IntervalCellOpen(i))
                 {
                     float next = mist[i] + item.mist;
                     mist[i] = next < 0 ? 0 : next;
