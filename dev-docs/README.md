@@ -12,14 +12,46 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3A owner decision pending.** Keep wall grilles blocked. Decide
-whether to prioritize one bounded investigation of high initial flow
-before Stage 3B. Recommended: compare closed, single-open and all-open
-commands from the same checkpoint, measuring the pressure contribution,
-ram term, working seed and committed state at the first affected cut.
-Stop at attribution or three launches. Keep the 200 Q ceiling, the
-existing equations and the quarantine policy. Changing initialization,
-admission or physical limits requires a separate decision.
+**Stage 3A owner decision pending.** Wall grilles remain blocked.
+Approve a bounded change to solver initialization for excessive entry
+flow, or keep this configuration unsupported. Recommend testing a
+component-local pressure guess on scratch state before the first
+iteration. Reduce only port pressure differences relative to a common
+component reference, using the same operator to recompute both flow
+representations. Preserve the inherited physical state, RHS, 200 Q
+ceiling, final guards and quarantine. No clipping delivered flow or
+retry after mutation. Compare against the unchanged seed on the same
+inputs, including a floor control. Reject if ordinary seeds change,
+the first solution fails independent pressure/flow checks, or subsequent
+cuts fail to settle. No authority to change physics or relax limits.
+
+### Stage 3A opening diagnosis
+
+Owner chose wall investigation first. Three fresh RW1.7 Normal runs,
+300 ticks maximum each, no saves, same checkpoint at 5,179,116 (zero
+pending), command at elapsed 90, fan off. External alpha-3a-seed under
+AO_DevTools/artifacts holds probe.patch over aadc7fa, runner, logs and
+per-port traces. Release SHA-256
+5D38EF52CF655EBC806F59291B157CE04194B76DF55524A77E2C8D216CDAE963,
+AO_Trial_WallPumpResume85D253 SHA-256
+B98D20E644AB4C7E36C1CC12D46CF46B3F490713B1C7DAB6B719BE01F588F864.
+
+| Open grilles | First working seed at cell 68649 | Outcome |
+| --- | --- | --- |
+| None | No active port | 300 ticks, last sampled commit 5,179,410 |
+| Only 68649 | 1.66e-23 Q | 300 ticks, last sampled commit 5,179,398 |
+| All seven | 351.544102 Q | Quarantine at elapsed 108, last sampled commit 5,179,206 |
+
+Both open cases had 4,198.94458 Pa at this port and zero previous
+flow. With one open port its pressure coefficient vanished. With seven,
+local pressure contributed +371.978701 Q, other ports -20.434667 Q
+and the constant term +0.000068 Q. Local ram head was -7.98e-7 Pa.
+Native and affine seeds agreed. The failure precedes delivery and
+reproduces the earlier 191-tick failure at a different observation
+tick. Compare by input and cut, not wall time. The single-open control
+still exceeded 4,100 Pa near the end. No warm-up completion claim.
+
+### Stage 3B save migration
 
 **Stage 3B migration proposal (queued).** Approve layer-aware saves and choose
 how to migrate old, untagged Legacy rows when two ducts occupy one cell.
