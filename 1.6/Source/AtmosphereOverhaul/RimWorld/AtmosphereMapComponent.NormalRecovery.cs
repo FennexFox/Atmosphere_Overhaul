@@ -90,6 +90,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private NormalRecovery recovery;
+        internal bool RecoveryActive => recovery != null;
         private RecoverySample admittingSample;
         private RecoverySample LaunchSample => recovery != null && recovery.Environment.Count != 0
             ? recovery.Environment.Peek() : admittingSample;
