@@ -1,5 +1,6 @@
 # Tool state and generated indexes
 /.git/
+/.claude/
 /.serena/
 /graphify-out/
 
