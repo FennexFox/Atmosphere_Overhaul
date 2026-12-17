@@ -748,7 +748,8 @@ namespace AtmosphereOverhaul.Simulation
         }
 
 #if RW17
-        // Trial only. Do not change pn, stored pressure, or the prepared flow.
+        // Warm-up only. Change the solver's private starting guess and its
+        // matching flow copy, leaving storage and the prepared response intact.
         internal float[] WallEntryGuess(float[] pressure, double[] flow, double limitQ)
         {
             // Leave malformed input to the existing rejection path.

@@ -373,6 +373,25 @@ partial class BoundaryTransfer
                     (floor || head<200 || f.All(v=>Math.Abs(v)<1e-8)), "scratch wall guess");
             }
         }
+        {
+            var mixed=new DuctNetwork(w,h,new[]{44,84},new[]{ports[0],ports[1],ports[3],
+                Wall(5,83,84,1,0),Wall(6,85,84,-1,0)},new DuctNetwork.FanSpec[0],
+                new[]{DuctNetwork.LayerCommon,DuctNetwork.LayerCommon});
+            mixed.GrilleOpening[2]=0;
+            var zero=new float[w*h];
+            mixed.PrepareStep(zero,101325,Enumerable.Repeat(21f,w*h).ToArray(),zero,zero,
+                Enumerable.Repeat(1f,w*h).ToArray(),.2,8,.2);
+            var p=new float[w*h];
+            p[43]=525; p[24]=123; p[83]=1;
+            var f=new double[5];
+            mixed.EvaluateFlows(p,f,null);
+            var original=(double[])f.Clone();
+            var guess=mixed.WallEntryGuess(p,f,200);
+            Need(guess[43]==262.5f && guess[45]==262.5f && guess[24]==123 &&
+                guess[83]==1 && guess[85]==0 && original[3]!=0 &&
+                f.Skip(2).SequenceEqual(original.Skip(2)) && p[43]==525,
+                "warm-up excludes closed ports and unrelated components");
+        }
         double[] Wind(float speed)
         {
             var g=Graph(ports);
