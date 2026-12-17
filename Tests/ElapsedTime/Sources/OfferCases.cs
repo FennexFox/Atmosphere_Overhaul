@@ -89,6 +89,36 @@ partial class Cases
         Console.WriteLine("PASS queued mist uses application mask through reload, without redistribution or replay");
     }
 
+    static void CheckGasEditBoundary()
+    {
+        const int cell = 28;
+        foreach (float volume in new[] { -.0333333f * 10 / 5, .6f / 5 })
+        {
+            var c = new Cases(width: 11, height: 5) { recovery = new NormalRecovery() };
+            Find.TickManager.TicksGame = 6;
+            Find.TickManager.Paused = false;
+            if (volume < 0) c.SubmitPointVolume(cell, volume);
+            else c.SubmitVolumeAtTemperature(cell, volume, 21, 15);
+            Check(c.ReceivesOffer(cell, additiveOk: true));
+            c.engine.ObstacleMask[cell] = 0;
+            Check(!c.ReserveOffers(c.recovery.Inputs, Capacity, 0, 0) &&
+                c.offerRefusal == "invalid point volume " + cell &&
+                c.pendingPointVolumes[cell] == volume && c.recovery.Inputs.Count == 0);
+            c.engine.ObstacleMask[cell] = 1;
+            Check(c.ReserveOffers(c.recovery.Inputs, Capacity, 0, 0));
+            Check(c.ReceivesOffer(cell, additiveOk: true));
+            var cut = c.recovery.Inputs.Peek();
+            c.engine.ObstacleMask[cell] = 0;
+            try { c.ApplyOffers(cut, 0, 0); throw new Exception("Blocked gas target accepted"); }
+            catch (InvalidOperationException) { }
+            Check(!cut.Claimed);
+            c.engine.ObstacleMask[cell] = 1;
+            c.ApplyOffers(cut, 0, 0);
+            Check(cut.Claimed);
+        }
+        Console.WriteLine("PASS signed gas volumes pin edits before and after reservation; blocked application refuses before claim");
+    }
+
     static void CheckDoorOfferAdmission()
     {
         var c = new Cases { recovery = new NormalRecovery(), ventHistory = new RecoveryVentHistory() };
@@ -157,6 +187,7 @@ partial class Cases
     {
         CheckDoorOfferAdmission();
         CheckMistEditBoundary();
+        CheckGasEditBoundary();
         CheckReleaseOwnership();
         foreach (bool heatOnly in new[] { false, true })
         {
