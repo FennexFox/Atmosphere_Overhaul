@@ -22,24 +22,24 @@ namespace AtmosphereOverhaul.RimWorld
         // request; selection receives only the requested capabilities.
         private readonly struct AffineRequest
         {
-            internal readonly bool Direct, Sky, Fan, Jet, Powered;
+            internal readonly bool Sky, Fan, Jet, Powered;
             internal readonly int? Ramp, CloseGrilleId;
             internal readonly int IsolatedSeedPa;
             internal readonly GuardedPortBlock.SeedPolicy Seed;
             internal readonly LocalAtmosphereEngine.AffineBackend Backend;
             internal readonly double Scratch, Record;
 
-            internal AffineRequest(bool direct,bool sky,bool fan,bool jet,bool powered,int? ramp,
+            internal AffineRequest(bool sky,bool fan,bool jet,bool powered,int? ramp,
                 GuardedPortBlock.SeedPolicy seed,double scratch,double record,
                 LocalAtmosphereEngine.AffineBackend backend=LocalAtmosphereEngine.AffineBackend.Existing, int? closeGrilleId=null, int isolatedSeedPa=0)
             {
-                Direct=direct; Sky=sky; Fan=fan; Jet=jet; Powered=powered; Ramp=ramp;
+                Sky=sky; Fan=fan; Jet=jet; Powered=powered; Ramp=ramp;
                 Seed=seed; Scratch=scratch; Record=record; Backend=backend; CloseGrilleId=closeGrilleId; IsolatedSeedPa=isolatedSeedPa;
             }
 
 #if RW17
             internal static AffineRequest Bounded(bool fan,bool powered,int? closeGrilleId=null) =>
-                new AffineRequest(true,false,fan,false,powered,null,GuardedPortBlock.SeedPolicy.WorkingOnly,
+                new AffineRequest(false,fan,false,powered,null,GuardedPortBlock.SeedPolicy.WorkingOnly,
                     fan?40d:20d,fan?4d:6d,LocalAtmosphereEngine.AffineBackend.BoundedInterior,closeGrilleId);
 #endif
         }
@@ -50,7 +50,7 @@ namespace AtmosphereOverhaul.RimWorld
             AffineCycleAdmission.MapKind mapOwner=AffineCycleAdmission.MapKind.Off)
         {
             inactiveGraph=null;
-            if (request.Direct && affineDispatch!=null)
+            if (affineDispatch!=null)
                 throw new InvalidOperationException("Independent selection conflicts with an affine protocol.");
             stage="registry";
             decision=AssessAffineTopology(true,false,request.Sky,request.Fan,request.Jet,request.Powered,request.Ramp,request.CloseGrilleId,
@@ -67,7 +67,7 @@ namespace AtmosphereOverhaul.RimWorld
                 !AffineCycleAdmission.MapFanCommand(mapOwner,decision.Powered))
                 throw new InvalidOperationException("Live fan command outside the opted-in map domain.");
             observe?.Invoke(stage,decision);
-            inactiveSelection=request.Direct && decision.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
+            inactiveSelection=decision.SelectedRoute==AffineCycleAdmission.Route.ExistingSelection
                 && decision.Reason==AffineCycleAdmission.TopologyReason.NoCoupling;
             if (!inactiveSelection && decision.SelectedRoute!=AffineCycleAdmission.Route.AffineCandidate) return false;
             if (!inactiveSelection) affineDispatch=engine.CaptureIndependentPassiveDispatch(decision,
