@@ -1,8 +1,12 @@
 # Tool state and generated indexes
 /.git/
 /.claude/
+/.codex/
 /.serena/
 /graphify-out/
+
+# Archived research and historical scripts
+/dev-docs/archive/
 
 # Build output and language-tool caches
 **/bin/
