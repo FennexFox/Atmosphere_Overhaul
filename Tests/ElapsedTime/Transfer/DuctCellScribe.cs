@@ -21,7 +21,7 @@ partial class BoundaryTransfer
             Scribe_Collections.Look(ref loaded,"ductCells",LookMode.Deep);
             Need(loaded.Count==rows.Count,"duct row count");
             for(int i=0;i<rows.Count;i++)
-                Need(loaded[i].cell==rows[i].cell && loaded[i].layer==rows[i].layer &&
+                Need(loaded[i].cell==rows[i].cell && loaded[i].layer==rows[i].layer && loaded[i].deviceId==rows[i].deviceId &&
                     loaded[i].qx==rows[i].qx && loaded[i].qz==rows[i].qz,"duct cell Scribe identity");
             return loaded;
         }
