@@ -142,6 +142,28 @@ partial class BoundaryTransfer
         var reverse=new DuctNetwork(11,5,new[]{24,24},new DuctNetwork.GrilleSpec[0],
             new DuctNetwork.FanSpec[0],new[]{DuctNetwork.LayerHidden,DuctNetwork.LayerCommon});
         Need(!SameLayout(a,reverse),"changed layer ordering");
+        // Two different physical states can produce identical ordered Legacy
+        // rows. The first row cannot tell us which layer owned its gas.
+        var swapped=new DuctNetwork(11,5,new[]{24,24},new DuctNetwork.GrilleSpec[0],
+            new DuctNetwork.FanSpec[0],new[]{DuctNetwork.LayerHidden,DuctNetwork.LayerCommon});
+        swapped.GasConc["tracer"]=new[]{2d,6d};
+        var rows=CaptureDuctCells(a);
+        var other=CaptureDuctCells(swapped);
+        Need(a.GasConc["tracer"][a.NodeOf(24,false)]==2 &&
+            swapped.GasConc["tracer"][swapped.NodeOf(24,false)]==6 &&
+            rows.Count==2 && other.Count==2 && rows.Zip(other,(x,y)=>
+                x.cell==y.cell && x.t==y.t && x.e==y.e && x.m==y.m && x.o==y.o &&
+                x.qx==y.qx && x.qz==y.qz && x.gas.SequenceEqual(y.gas) &&
+                x.gasConc.SequenceEqual(y.gasConc)).All(equal=>equal),"ambiguous historical layer owners");
+        ductSaved=rows;
+        var loaded=Both();
+        TransferDuctState(null,loaded);
+        Need(loaded.GasConc["tracer"].SequenceEqual(new[]{6d,6d}),"Legacy reload duplicated last layer");
+        ductSaved=other.AsEnumerable().Reverse().ToList();
+        var reversedLoad=Both();
+        TransferDuctState(null,reversedLoad);
+        Need(reversedLoad.GasConc["tracer"].SequenceEqual(new[]{2d,2d}),"Legacy row order affects both layers");
+        Console.WriteLine($"Legacy untagged layer records: same rows, opposite owners; inventory {Inventory(a)} -> {Inventory(loaded)} or {Inventory(reversedLoad)}");
         var migrated=a;
         Need(Migrate(ref migrated,reverse,true,out var reset) && reset.removed.Length==0 &&
             reset.added.Length==0,"layer identity");

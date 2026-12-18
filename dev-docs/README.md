@@ -12,9 +12,131 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 2 review.** Review device admission and queued input handling
-before integrating wall grilles and hidden ducts. Both remain gated here.
-Keep the DBH condensate follow-up separate from this review.
+**Stage 3A review.** Keep hidden ducts gated here. The approved row-order migration and layered checks follow in Stage 3B.
+
+**Placement checks.** Recovery reserves the 16 grille slots across
+floor and wall grilles, including disconnected devices, blueprints and
+frames. Refuse edge ports before placement. Check pending construction
+again before activation. Ordinary Legacy placement remains unrestricted
+by this guard. A temporary Legacy handoff protects placement while
+Recovery is enabled. After explicit disable, the saved re-entry marker
+alone cannot restrict placement. Active drains and restores stay guarded. Run
+`python Tests/RecoveryDevices/grille_placement.py` for the source-linked
+placement and activation checks. This does not exercise the game UI.
+
+**Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
+gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
+The initial diagnostic failed because it assumed both crossed 200 Q.
+The test now checks their opposite sides of the ceiling and retains
+the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
+guess. This probe does not reproduce a live opening after warm-up.
+Keep working and final limits unchanged. A late opening under a large
+pressure differential remains unverified.
+
+**Native follow-up.** RW1.7 Release 797188D1CFA9 (SHA-256 prefix),
+3c2423d plus the placement guard. One 1x launch from a copy of Tiia
+(AO_Trial_WallOpenGuessA2FF7) with zero pending cuts. At elapsed 300
+close all seven wall grilles, at 1,000 reopen them. Both pressure and
+entry flow warm-ups were inactive at each command. Two closed samples
+had zero flow on all seven grilles. The first post-open sample at
+5,181,600 had max |Q| 0.581. Recovery completed 1,800 ticks without
+handoff or quarantine. No artificial pressure load. The runner invoked
+the placement postfix directly on accepted reports for both grille
+types. It rejected x=0 with the edge message and allowed x=10. This
+does not test UI placement or the 17th slot in game. No save written.
+See AO_DevTools/artifacts/pr-stage3a-review/late.log.
+
+**Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
+codex/recovery-gas. The scratch guess applies only during existing
+warm-up. Release, Transfer, MapAdmission and inventory passed after
+integration. a664717 also checks that a closed port and a separate
+flowing component remain unchanged.
+
+### Stage 3A scratch initialization trial
+
+Over a2ff7ad, copy the pressure grid only when an open wall component
+exceeds the initial 200 Q ceiling during bounded GeneralDuct warm-up.
+Use the mean of that component's active port pressures at those ports
+only. Recompute flow before iteration. Leave storage, RHS, operator,
+working and final screens, Record and failure handling unchanged.
+One additional float grid (422,500 bytes for 325 x 325) on the affected
+cut. No throughput claim. Transfer (44 including installed Scribe),
+MapAdmission and inventory (5) passed. The 4,199 Pa managed wall case
+went from 493.47 Q to near zero at entry. Ordinary seeds and both floor
+controls stayed identical. Final Release D80D3BEA6C61094FEE57CED53CF231C45630DE9B2CEC1559AFFCA608CA3FD903
+adds a nonfinite-flow bypass to preserve rejection, tested in managed
+code only.
+
+External AO_DevTools/artifacts/alpha-3a-guess, three Normal launches.
+Same closed checkpoint and all-open command as below. In first.log
+(Release 3F0D5E83C4087E757F707C62434925C83B0B59B0FA6DD9BC213B5B348EE8DB71)
+the adjustment ran once. Port 4 started at 0.000068 Q instead of
+351.544 Q. Pressure settled on cut 2 at 583 Pa and the flow screen
+resumed at 3.948 Q. Pump removed at elapsed 320, fan forced at 650,
+2,400 ticks completed. In all.log (Release
+10C74AC28FC2EC17787D77092A957AC4CDE08BF3EEEC690EF68D62BB9E98AF64)
+the same screens settled. check.py independently solved the first
+adjusted terminal linear system in double precision (50,994 active
+cells, seven ports, fixed final coefficients). Worst absolute differences
+0.013523 Pa and 0.000233 Q. Port 4 solved to 27.81581 Q against 27.81584 Q.
+This checks the represented solve, not the nonlinear model or conservation.
+Saved AO_Trial_WallOpenGuessA2FF7 after 1,200 ticks.
+reload.log (uninstrumented Release
+8096ABFB490A4715BC169613C16874F0C767AD0D387DA80C54385056CDE8C2D2)
+restored at 5,180,317 with 5,180,316 committed and zero pending cuts.
+Ran 900 ticks without forced commands, all seven ports flowing.
+No quarantine in these three runs. This is a single colony and does
+not establish safety for later high-pressure edits outside warm-up.
+
+### Stage 3A opening diagnosis
+
+Owner chose wall investigation first. Three fresh RW1.7 Normal runs,
+300 ticks maximum each, no saves, same checkpoint at 5,179,116 (zero
+pending), command at elapsed 90, fan off. External alpha-3a-seed under
+AO_DevTools/artifacts holds probe.patch over aadc7fa, runner, logs and
+per-port traces. Release SHA-256
+5D38EF52CF655EBC806F59291B157CE04194B76DF55524A77E2C8D216CDAE963,
+AO_Trial_WallPumpResume85D253 SHA-256
+B98D20E644AB4C7E36C1CC12D46CF46B3F490713B1C7DAB6B719BE01F588F864.
+
+| Open grilles | First working seed at cell 68649 | Outcome |
+| --- | --- | --- |
+| None | No active port | 300 ticks, last sampled commit 5,179,410 |
+| Only 68649 | 1.66e-23 Q | 300 ticks, last sampled commit 5,179,398 |
+| All seven | 351.544102 Q | Quarantine at elapsed 108, last sampled commit 5,179,206 |
+
+Both open cases had 4,198.94458 Pa at this port and zero previous
+flow. With one open port its pressure coefficient vanished. With seven,
+local pressure contributed +371.978701 Q, other ports -20.434667 Q
+and the constant term +0.000068 Q. Local ram head was -7.98e-7 Pa.
+Native and affine seeds agreed. The failure precedes delivery and
+reproduces the earlier 191-tick failure at a different observation
+tick. Compare by input and cut, not wall time. The single-open control
+still exceeded 4,100 Pa near the end. No warm-up completion claim.
+
+### Stage 3B save migration
+
+AO_Test.rws and its backup each contain 103 hidden duct definitions
+and 108 distinct saved duct cells with no duplicate rows. Use copies for
+non-overlap controls. A synthetic pair is still needed for ambiguity.
+
+For old untagged rows sharing a cell, use the approved one-time fallback
+for ambiguous pairs: assign the first row to common, the second to hidden,
+warn about possible swaps and reset only ambiguous edge flows. This keeps
+each gas sample intact and preserves the sum. The order is a convention,
+not proof of original ownership. An alternative is to average equal-volume
+samples, mixing the contents of independent lines. Legacy last-row behavior
+duplicates one row and loses the other.
+
+BuildRegisteredDuctGraph uses registration order. The source-linked Transfer fixture CheckLayers captures two states with
+opposite layer owners and identical ordered Legacy rows (tracer 2, 6).
+TransferDuctState restores 6 to both nodes, or 2 to both in reversed order.
+At 0.5 volume per node, inventory 4 becomes 6 or 2. The in-memory remap
+control keeps 4. This uses capture and null-predecessor restore without XML.
+For new saves key nodes, edge flow and edits by cell and layer. Include
+grid choice in device identity, history and queued commands. Keep v1/v2
+readers and prove old non-overlap round trips before adding a version for
+layered history. Test transitions to Legacy, removal and reconnection.
 
 ### Stage 2D gas devices and conservation backlog
 
@@ -55,16 +177,51 @@ one tank and 0.6600043 m3, PSA retained both pools. Compressor ran before
 the first reload sample. Peak sampled backlog 12 cuts, no quarantine.
 Tank bursts tested as managed inputs, no Native explosion qualification.
 
-### Stage 2E - Odyssey pump
+### Stages 2E and 3A - Odyssey pump and common wall grilles
 
-Only the AO-owned normal-ticking Odyssey OxygenPump is admitted among
-CompGasPump devices. Keep Vanilla Gravship Expanded and unverified pumps
-guarded. A separate wall-grille trial with Odyssey and DBH loaded and
-Vanilla Gravship Expanded absent exercised forced pump power, release,
-capture and enrichment with grilles closed. Stored oxygen fell from
-9.075 to 7.483538 m3 and sampled oxygen rose from 21 to 23%. This was
-a combined candidate over 7541dad, not a standalone Native qualification
-of c0171b7. See AO_DevTools/artifacts/alpha-2e-pump.
+Candidate over 7541dad, RW1.7.5041 Release SHA-256
+DF1614CC559E58FDC9CC69344F93BF44311298DB636940DA9ED796326659F0BC.
+Odyssey and DBH loaded, no Vanilla Gravship Expanded. Only the AO-owned
+normal-ticking OxygenPump was tested. The CompGasPump placement check
+does not cover the separate VGE CompResourceTrader_OxygenPusher bridge
+or prove refusal of already installed third-party pumps. Verify both
+before widening pump coverage. No claim for real hauling or power. Managed
+inventory (5), MapAdmission (14) and Transfer (44, installed Scribe)
+cover patch routing, four normals, opposite flows, shared duct with
+distinct delivery cells, rotation mismatch, disconnection and restore.
+General history v2 already binds both cells and the normal. Keep historical
+solver gates unchanged.
+
+External logs in AO_DevTools/artifacts/alpha-2e-pump. Current Tiia has
+seven floor grilles. The previous backup (SHA-256 prefix 85D25382) has
+seven wall grilles, 50 pipes and one fan. Tested a copy with permadeath
+disabled and a unique name. Old mod references including VBE definitions
+were missing on load. First 1,500 ticks at 1x from 5,177,616, grilles and
+fan initially off. Forced pump power, release, capture, enrichment and
+off/on. Stored oxygen fell from 9.075 to 7.483538 m3, sampled oxygen rose
+from 21 to 23%. Saved closed grilles and restored at 5,179,116.
+
+
+resume.log FAIL. Opening all seven grilles after 90 ticks reached a
+floor-only solver guard and quarantined the cycle at elapsed 162. No
+save or in-process retry. The corrected adapter relies on the validated
+GeneralActiveHardware geometry only for bounded GeneralDuct. Other
+candidates retain the floor check. No pressure or flow equations changed.
+Fixed Release SHA-256
+43D58D7B9D55A2FC25297EB24C48D974A550ACADAE544EEC3B03CC8687483AC9.
+fixed.log FAIL. Fresh process, same checkpoint, zero pending cuts,
+pressure warm-up armed at 4,198 Pa (ordinary limit 2,000). The pump
+resumed with 7.460437 m3 oxygen at elapsed 2. All seven grilles opened
+at 90. Initial working flow at port 4 reached 351.5441 Q against 200 Q.
+Quarantined at 5,179,308 (191 elapsed), before pump removal or fan start.
+This is a seed, not delivered flow. Quit without saving. Wall changes
+and their tests remain outside the branch in wall-trial.patch (also
+move WallVentGrille from blocked to supported in the inventory and
+remove AO_WallVentGrille from DefNames to reproduce). Wall admission remained blocked until the scratch trial above.
+Pump-only c0171b7 plus diagnostic 0d2eb9d built with walls gated,
+SHA-256 A80A118AC8306853951D0E609EBC1389508F7EEBDD3C70BE59141BA2A3B409E5.
+Inventory (5) and Transfer (43) passed. Native observations above are
+from combined candidates. No final gameplay or performance qualification.
 
 ### Stage 2C evidence and conservation backlog
 
@@ -206,7 +363,7 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. Six AO definitions remain blocked after Stage 2.
+Stages 4-6 below are fork work. See Stages 2 and 3A above. Five AO definitions remain blocked on codex/recovery-gas.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
@@ -215,7 +372,7 @@ Stages 4-6 below are fork work. Six AO definitions remain blocked after Stage 2.
 | 2C (implemented) / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
 | 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
 | 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
-| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Keep gated until the failed opening trial is resolved in Stage 3A. |
+| 3A implemented / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch initialization passed on Tiia and was adopted. |
 | 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
@@ -229,8 +386,10 @@ match the archive byte for byte. Use these in place. Recovery scheduling,
 migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
-currently requires unique node cells, common/device layers, floor ports,
-visible fans and no sky branches. NormalRecovery excludes shafts and jets.
+requires unique node cells, common/device layers, visible fans and no
+sky branches. Floor grilles share one port and duct cell with a zero
+normal. Wall grilles require orthogonally adjacent cells with a normal
+pointing from the port to the duct. NormalRecovery excludes shafts and jets.
 Before Stage 3 changes a save representation, prove an old checkpoint round
 trip or bring a versioning and migration proposal to the owner.
 
@@ -346,7 +505,7 @@ samples, identical keys and room cell counts). Using parity.py, the maximum
 difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
 Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
 inside the historical -1,155 to 1,608 Pa span. The largest individual
-differences were 1,273 Pa and 4.1 째C in the freezer, and 0.933 Q at a grille.
+differences were 1,273 Pa and 4.1 °C in the freezer, and 0.933 Q at a grille.
 Neither run recorded cut counts or worker timings, so the historical
 590-cut and performance checks remain unverified. Both logs contained the
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under

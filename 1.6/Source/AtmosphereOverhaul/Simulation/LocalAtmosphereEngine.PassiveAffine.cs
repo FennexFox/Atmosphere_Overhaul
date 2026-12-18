@@ -256,7 +256,8 @@ namespace AtmosphereOverhaul.Simulation
                 && (seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowFan && !allowSky && jets==null))
                 && physicalX!=null && physicalZ!=null
                 && (jets!=null || ReferenceEquals(input.Rhs,rhs)),"unsupported prepared passive candidate");
-            foreach(var grille in net.Grilles) PreparationNeed(grille.Floor,"non-floor passive candidate");
+            if (!bounded || RequireAffineDispatch()?.MapOwner != AffineCycleAdmission.MapKind.GeneralDuct)
+                foreach(var grille in net.Grilles) PreparationNeed(grille.Floor,"non-floor passive candidate");
             RequirePreparedCandidateFan(net,allowFan);
             var skyComponents=PreparedPassiveSkyComponents(net,allowSky);
             Action current=()=>{
@@ -502,8 +503,13 @@ namespace AtmosphereOverhaul.Simulation
                     input.DiscardPortStoreFloorTrial=true;
                 }
 #endif
+                var initialFlow=(double[])net.Fs.Clone();
+#if RW17
+                if (bounded && general && pressureWarmupCut)
+                    input.Pressure=net.WallEntryGuess(input.Pressure,initialFlow,input.FlowLimitQ);
+#endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
-                    beta,rhs,h,dt,toSolver,k,require,(double[])net.Fs.Clone(),null,null,null,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
+                    beta,rhs,h,dt,toSolver,k,require,initialFlow,null,null,null,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
                 require();
                 int recordSweeps=iterations;
