@@ -75,7 +75,15 @@ one-shot mist. Discard blocked shares once, without refund, redistribution,
 replay or delaying construction. Deliver if reopened before application.
 This accepts Legacy-like loss explicitly. Legacy drains into the field
 without a mask check and can clear mist during a blocked-cell reset.
-Keep humidity withdrawal and continuous source guards. See Stage 2D for gas inputs.
+Keep net withdrawal and continuous source guards. See Stage 2D for gas inputs.
+
+**Mixed mist in one cut.** Alpha uses the signed total per cell. A spray
+of +1 and cooler withdrawal of -0.5 leave +0.5. A closing door may
+discard that balance without reversing cooler credit. Zero also permits
+closure. A negative total still guards the receiver. Pending saves retain
+the net amount only. During conservation work, trace gross spray, actual
+removal, latent heat and water credited to storage or plumbing separately
+through edits and reload. Test both producer orders and exact cancellation.
 
 **Future conservation work.** Separate refused spray (no debit), accepted
 spray discarded at application (water spent), and stored mist cleared by
@@ -104,7 +112,7 @@ DLL SHA-256 61EB886C65FC8A5DF0BCFBCBDE240A92FF6C113DE2C234CBD037F2224090E619
 used the placement change over 1313303, isolated outputs and a separate
 runner in AO_DevTools/artifacts/alpha-2c-1313303. Sources (51 PASS lines
 including Stage 2D), VentMap (3), MapAdmission (14) and inventory (4)
-passed. Updated the old mist pin expectation while retaining withdrawal
+passed. Updated the old mist pin expectation while retaining net withdrawal
 and mixed-gas guards. Managed EmitWater covers partial pipe acceptance,
 blocked placement and retry via stubs.
 
@@ -338,7 +346,7 @@ samples, identical keys and room cell counts). Using parity.py, the maximum
 difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
 Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
 inside the historical -1,155 to 1,608 Pa span. The largest individual
-differences were 1,273 Pa and 4.1 °C in the freezer, and 0.933 Q at a grille.
+differences were 1,273 Pa and 4.1 째C in the freezer, and 0.933 Q at a grille.
 Neither run recorded cut counts or worker timings, so the historical
 590-cut and performance checks remain unverified. Both logs contained the
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under
