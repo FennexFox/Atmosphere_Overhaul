@@ -58,6 +58,7 @@ def main():
         "using System.Diagnostics; using System.Numerics;",
         "using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;",
         "using AtmosphereMapComponent = Cases; using AtmosphereOverhaul.Simulation; partial class Cases {",
+        "static bool IsFanWindOnly(OfferSource source) => false; // Fan slots are covered in Sources.",
         section(component, "private static int CurrentGameTick", "\n\n"),
         section(offers, "private sealed class IntervalOffers", "// The ambient base"),
         section(recovery, "private sealed class RecoverySample", "// Main thread, before the next producer"),

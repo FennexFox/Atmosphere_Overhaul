@@ -64,7 +64,7 @@ def main():
                 "private void EnsureIncomingTemperatureDeltaBufferLocked(", "private static bool IsFinite(",
                 "private static bool AreSourceRatesFinite(", "private static AtmosphereSourceRates CanonicalZeroRates(", "private int DrainBoundedIncoming(", "private void RequireBoundedRateTargets(",
                 "private void RequireBoundedIncomingTargets(", "private void RequireBoundedTarget(",
-                "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
+                "private static bool IsFanWindOnly(", "private sealed class BoundedWindInputs", "private BoundedWindInputs CaptureBoundedWind(",
                 "internal void EnqueueVelocityExternalDelta(", "internal void EnqueueOxygenExternalDelta(",
                 "internal void EnqueueExternalDeltas("):
         parts.append(block(component, sig))

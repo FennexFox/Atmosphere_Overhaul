@@ -90,6 +90,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private NormalRecovery recovery;
+        internal bool RecoveryActive => recovery != null;
         private RecoverySample admittingSample;
         private RecoverySample LaunchSample => recovery != null && recovery.Environment.Count != 0
             ? recovery.Environment.Peek() : admittingSample;
@@ -527,7 +528,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 engine.EnsureAirMoverConnectivity();
                 foreach (int i in cut.PointCells)
-                    if (engine.ComponentCellCount(engine.AirMoverComponentOf(i)) <= 0)
+                    if (IntervalCellOpen(i) && engine.ComponentCellCount(engine.AirMoverComponentOf(i)) <= 0)
                         throw new InvalidOperationException("Missing recovery point component at " + i);
             }
             ApplyOffers(cut, r.Committed, r.Generation);

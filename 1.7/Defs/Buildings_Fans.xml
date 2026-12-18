@@ -199,6 +199,9 @@
         <maxSpeedLimit>20</maxSpeedLimit>
         <defaultSpeedLimit>20</defaultSpeedLimit>
       </li>
+      <li Class="CompProperties_Glower">
+        <compClass>AtmosphereOverhaul.Buildings.CompFanIndicator</compClass>
+      </li>
     </comps>
   </ThingDef>
 

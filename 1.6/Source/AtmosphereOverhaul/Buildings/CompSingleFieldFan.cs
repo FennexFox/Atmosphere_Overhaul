@@ -15,6 +15,9 @@ namespace AtmosphereOverhaul.Buildings
         private int registeredSlotCount;
         private static Texture2D reverseIcon;
         private bool running;
+#if RW17
+        private bool restoringWind;
+#endif
         private int nextSourceCheckTick;
         private Rot4 lastRotation = Rot4.Invalid;
         private IntVec3 lastPosition = IntVec3.Invalid;
@@ -61,6 +64,11 @@ namespace AtmosphereOverhaul.Buildings
             CacheComps();
             lastEnergyTick = CurrentTick;
             RecoverHandles();
+#if RW17
+            restoringWind = respawningAfterLoad && parent.Map.GetComponent<AtmosphereMapComponent>()?.RecoveryLoadPending == true;
+            // The vent history checks the saved opening before power is reconciled.
+            if (restoringWind) running = registeredSlotCount > 0;
+#endif
             Refresh(true);
         }
 
@@ -118,6 +126,16 @@ namespace AtmosphereOverhaul.Buildings
 
         private void Refresh(bool force)
         {
+#if RW17
+            // The saved source cursors belong to the pending Recovery checkpoint.
+            // Map initialization can refresh power before that checkpoint is bound.
+            if (restoringWind)
+            {
+                if (parent.Spawned && parent.Map.GetComponent<AtmosphereMapComponent>()?.RecoveryLoadPending == true) return;
+                restoringWind = false;
+                force = true;
+            }
+#endif
             SettleStoredEnergy();
             if (!parent.Spawned) { running = false; return; }
             if (Props.powerSource == FanPowerSource.Electricity && power != null && power.PowerOutput != -OutputPowerWatts)
@@ -150,15 +168,25 @@ namespace AtmosphereOverhaul.Buildings
         private bool WindRegistrationIsCurrent()
         {
             if (handles.Count == 0) return false;
-            for (int i = 0; i < handles.Count; i++)
+            CellRect rect = SingleFieldFanMath.FieldRect(parent.Position, parent.Rotation, Props.windFieldSize, Props.windFieldOffset);
+            int i = 0;
+            foreach (IntVec3 cell in rect)
             {
+                if (i >= handles.Count) return false;
+                if (!cell.InBounds(parent.Map))
+                {
+                    if (handles[i].IsValid) return false;
+                    i++;
+                    continue;
+                }
                 AtmosphereSourceHandle actual;
                 if (!handles[i].IsValid || !AtmosphereInterface.TryGetContinuousSourceHandle(
                     parent.Map, parent, SourceKey(i), out actual)
                     || actual.MapId != handles[i].MapId || actual.SourceId != handles[i].SourceId)
                     return false;
+                i++;
             }
-            return true;
+            return i == handles.Count;
         }
 
         private void RecoverHandles()

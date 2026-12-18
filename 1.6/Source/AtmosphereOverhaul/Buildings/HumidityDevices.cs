@@ -112,13 +112,23 @@ namespace AtmosphereOverhaul.Buildings
             float kg = Mathf.Min(Mathf.Max(0f, Props.maxKgPerHour) * 60f / GasTankMath.TicksPerHour, water.Fuel * WaterMath.KgPerUnit);
             if (kg <= 0f) return;
             float perCell = kg / cells.Count;
+#if RW17
+            bool recovery = map.GetComponent<AtmosphereMapComponent>()?.RecoveryActive == true;
+            int accepted = 0;
+#endif
             for (int i = 0; i < cells.Count; i++)
             {
                 float celsius;
                 if (!AtmosphereInterface.TryGetTemperature(map, cells[i], out celsius)) celsius = parent.AmbientTemperature;
-                AtmosphereInterface.AddMistDelta(map, cells[i], perCell * WaterMath.HpaCellPerKg(celsius));
+                bool delivered = AtmosphereInterface.AddMistDelta(map, cells[i], perCell * WaterMath.HpaCellPerKg(celsius));
+#if RW17
+                if (delivered) accepted++;
+#endif
             }
-            water.ConsumeFuel(kg / WaterMath.KgPerUnit);
+#if RW17
+            if (recovery && accepted != cells.Count) kg = perCell * accepted;
+#endif
+            if (kg > 0f) water.ConsumeFuel(kg / WaterMath.KgPerUnit);
         }
 
         public override string CompInspectStringExtra()
@@ -193,8 +203,20 @@ namespace AtmosphereOverhaul.Buildings
                 float target = goal * AtmosphereThermodynamicKernel.VaporCapacity(celsius, settings);
                 float removed = Mathf.Max(0f, vapor - target) * share;
                 if (removed <= 0f) continue;
-                AtmosphereInterface.AddMoistureDelta(map, cells[i], -removed);
-                AtmosphereInterface.AddTemperatureDelta(map, cells[i], removed * latent);
+#if RW17
+                if (atmosphere?.RecoveryActive == true)
+                {
+                    if (!AtmosphereInterface.AddDeltas(map, cells[i], new AtmosphereDeltas
+                    {
+                        Moisture = -removed, Temperature = removed * latent
+                    })) continue;
+                }
+                else
+#endif
+                {
+                    AtmosphereInterface.AddMoistureDelta(map, cells[i], -removed);
+                    AtmosphereInterface.AddTemperatureDelta(map, cells[i], removed * latent);
+                }
                 kg += removed / WaterMath.HpaCellPerKg(celsius);
             }
             waterPoolKg += kg;

@@ -166,11 +166,18 @@ partial class Cases
 
 public class Thing
 {
+    public FanDef def;
     public int thingIDNumber;
     public object Map;
     public bool Destroyed, Spawned = true;
     public (int x, int z) Position;
 }
+public class FanDef
+{
+    public bool fan;
+    public bool HasComp(Type type) => fan && type == typeof(AtmosphereOverhaul.Buildings.CompSingleFieldFan);
+}
+namespace AtmosphereOverhaul.Buildings { public class CompSingleFieldFan {} }
 
 public struct Vector2
 {

@@ -17,24 +17,21 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 2: standalone and wall fans.
-            "AO_IndustrialBlower", "AO_HouseholdFan", "AO_WindUpFan", "AO_ArchotechWindProducer", "AO_WallFan",
-            // Stage 2: humidity devices.
-            "AO_Humidifier", "AO_Dehumidifier",
-            // Stage 2: signed point volumes.
-            "AO_AirCompressor", "AO_PsaSeparationUnit", "AO_GasReleaseSpot",
             // Stage 3: wall grilles and hidden ducts.
             "AO_WallVentGrille", "AO_HiddenVentDuct",
             // Stage 4: sky boundary, shafts, jets and the ground channel.
             "AO_RoofVentCowl", "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
         };
 
-        // Other mods' buildings that AO turns into point-volume pumps
-        // (for example Odyssey's oxygen pump) belong with stage 2.
+        // Only the AO-owned Odyssey patch has a verified pump contract.
         internal static bool Unsupported(BuildableDef def)
         {
             var thing = def as ThingDef;
-            return thing != null && (DefNames.Contains(thing.defName) || thing.HasComp(typeof(CompGasPump)));
+            if (thing == null) return false;
+            if (DefNames.Contains(thing.defName)) return true;
+            return thing.HasComp(typeof(CompGasPump)) &&
+                (thing.defName != "OxygenPump" || !ModsConfig.OdysseyActive ||
+                 ModsConfig.IsActive("vanillaexpanded.gravship") || thing.tickerType != TickerType.Normal);
         }
 
         // Null when placing def on map is allowed.

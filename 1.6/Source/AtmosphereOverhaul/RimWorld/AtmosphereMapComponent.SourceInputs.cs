@@ -161,6 +161,18 @@ namespace AtmosphereOverhaul.RimWorld
 
         private BoundedWindInputs boundedWindInputs;
 
+        // Standalone fan slots only carry target wind. Other channels retain
+        // their normal receiver and edit guards.
+        private static bool IsFanWindOnly(ContinuousSource source)
+        {
+            if (source?.SourceKey == null || !source.SourceKey.StartsWith("singleFieldFan:", StringComparison.Ordinal) ||
+                source.Owner?.def == null || !source.Owner.def.HasComp(typeof(AtmosphereOverhaul.Buildings.CompSingleFieldFan))) return false;
+            var r = source.RatesPerTick;
+            return r.MaintainTargetWind && r.TemperaturePerTick == 0 && r.GroundTemperaturePerTick == 0 &&
+                r.MoisturePerTick == 0 && r.MistPerTick == 0 && r.WindPerTick.x == 0 && r.WindPerTick.y == 0 &&
+                r.PressurePerTick == 0 && r.OxygenPercentPerTick == 0;
+        }
+
         // Command order matters when several owners target the same cell.
         // Nothing in the worker references a mutable registration or owner.
         private sealed class BoundedWindInputs
@@ -175,15 +187,17 @@ namespace AtmosphereOverhaul.RimWorld
                 this.inputs=inputs;
             }
 
-            internal void Apply(float[] vx,float[] vz)
+            internal void Apply(float[] vx,float[] vz,float[] mask = null)
             {
-                if (applied || vx?.Length!=size || vz?.Length!=size || ReferenceEquals(vx,vz))
+                if (applied || vx?.Length!=size || vz?.Length!=size || ReferenceEquals(vx,vz) ||
+                    (mask != null && mask.Length != size))
                     throw new InvalidOperationException("Invalid bounded wind receiver.");
                 applied=true;
                 if (inputs==null) return;
                 foreach (var item in inputs)
                 {
                     int i=item.cell;
+                    if (mask != null && mask[i] <= 0f) continue;
                     vx[i]+=(item.target.x-vx[i])*item.blend;
                     vz[i]+=(item.target.y-vz[i])*item.blend;
                 }

@@ -4,7 +4,7 @@ Start with the [contribution guide](../CONTRIBUTING.md). Keep new research notes
 develop. Record the tested revision, scenario, result, limitations and next decision.
 Include the evidence needed to review a submitted change in its PR.
 
-## Playtest Alpha - active fork goal (2026-12-17)
+## Playtest Alpha - active fork goal (2026-12-18)
 
 Build on [Stage 1 / PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10)
 to let players build an ordinary RW1.7 colony, fight, save and report problems
@@ -12,28 +12,135 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 2C decision for the owner.** When a door closes or construction
-blocks an accepted mist destination before its cut runs, should Recovery
-finish the old interval against the old geometry before serving the edit,
-or redirect the affected share? Prefer the former to preserve the device
-footprint and prevent delivery through a closed door. It may delay edits.
-Redirection changes distribution and needs a safe destination even if the
-device disappears. Keep the humidity devices blocked pending this decision.
+**Stage 2 review.** Review device admission and queued input handling
+before integrating wall grilles and hidden ducts. Both remain gated here.
+Keep the DBH condensate follow-up separate from this review.
 
-Two different failures need separate checks. The managed Sources fixture
-shows an accepted mist term pins a receiver both before and after reservation.
-A blocked application refuses before claim. In a separate synthetic run of
-the actual device tick bodies, one of five equal cells refused input at
-20 C. With the RW1.7 rates, the humidifier spent 24 g for 19.2 g accepted
-and the dehumidifier credited 18.479 g for 14.783 g accepted. Charging only
-accepted shares and submitting heat and moisture together via AddDeltas
-closed the discrepancy in the same fixture. This was an external prototype
-with stubbed API receipts, not a game measurement or a production fix.
+### Stage 2D gas devices and conservation backlog
 
-Next, test one pending cut with a closing door, wall replacement and reload
-under the selected policy. Stop on loss, duplication, a changed save contract
-or unbounded delay. Keep heat, water and inventory changes together. Check
-the same receiver issue before Stage 2D debits tanks or credits compressors.
+Owner approved the Alpha loss policy. At 7541dad Recovery excludes blocked
+intakes before averaging and prorates credits by eligible share. A blocked
+outlet cannot debit a tank. After acceptance, discard a blocked receiver's
+signed volume and local oxygen and thermal mixing at application, without
+reversing device accounting. Other cells, additive inputs and their order
+survive. Gas channels are grouped by receiver across producers. Legacy
+and its unsealed handoff path retain their own drain behavior.
+
+**Future conservation work.** Reconcile compressor and PSA gas, vapor and
+oxygen credits, release buffer and destroyed tank debits against applied
+volume, heat and oxygen through blockage, spill, owner removal and reload.
+Include pump exchanges and the humidity cases below. API acceptance alone
+does not settle inventory. Keep original forced-refusal controls separate
+from post-acceptance edits.
+
+At 5861f76 the source-linked Gas fixture runs rated device blocks with
+stub receipts and the engine point-volume method at standard pressure.
+A compressor credits 0.3333 m3 and a release spot consumes 0.6 m3 from a
+2.5 m3 tank even if the receiver subsequently blocks. Open-cell volume
+entries are -0.066535 and +0.12 respectively, both zero on blocked cells.
+API success only means submitted. The separate forced-refusal control
+is synthetic.
+
+RW1.7 Release DLL 3C0E6808CC79F838A567C43203C7186468B327969D779EB7759DDE4A0C777C3A
+built over 6ef5292 with the 7541dad source changes. Managed Sources (52),
+Transfer (43), VentMap (3), MapAdmission (14), inventory (4) and gas
+controls passed, including blocked net-zero partial save, ordered oxygen,
+reopening and neighboring burst shares. External runner and logs in
+AO_DevTools/artifacts/alpha-2d-6ef5292. Discard the first 1,500-tick
+placement control: a wall overlapped the 2x2 compressor. With legal
+placement, 1,500 ticks from 5,212,988 and 800 after reload at 1x.
+Adjacent wall closed and reopened, forced power cycled, devices resumed
+and were removed. Save had no queued cuts on restore. Release retained
+one tank and 0.6600043 m3, PSA retained both pools. Compressor ran before
+the first reload sample. Peak sampled backlog 12 cuts, no quarantine.
+Tank bursts tested as managed inputs, no Native explosion qualification.
+
+### Stage 2E - Odyssey pump
+
+Only the AO-owned normal-ticking Odyssey OxygenPump is admitted among
+CompGasPump devices. Keep Vanilla Gravship Expanded and unverified pumps
+guarded. A separate wall-grille trial with Odyssey and DBH loaded and
+Vanilla Gravship Expanded absent exercised forced pump power, release,
+capture and enrichment with grilles closed. Stored oxygen fell from
+9.075 to 7.483538 m3 and sampled oxygen rose from 21 to 23%. This was
+a combined candidate over 7541dad, not a standalone Native qualification
+of c0171b7. See AO_DevTools/artifacts/alpha-2e-pump.
+
+### Stage 2C evidence and conservation backlog
+
+On feature/recovery-humidity, 08425c5 charges accepted spray shares and
+submits Recovery dehumidification and heat together. At f70c86e the owner
+superseded door deferral. Use the served mask when applying positive
+one-shot mist. Discard blocked shares once, without refund, redistribution,
+replay or delaying construction. Deliver if reopened before application.
+This accepts Legacy-like loss explicitly. Legacy drains into the field
+without a mask check and can clear mist during a blocked-cell reset.
+Keep net withdrawal and continuous source guards. See Stage 2D for gas inputs.
+
+**Mixed mist in one cut.** Alpha uses the signed total per cell. A spray
+of +1 and cooler withdrawal of -0.5 leave +0.5. A closing door may
+discard that balance without reversing cooler credit. Zero also permits
+closure. A negative total still guards the receiver. Pending saves retain
+the net amount only. During conservation work, trace gross spray, actual
+removal, latent heat and water credited to storage or plumbing separately
+through edits and reload. Test both producer orders and exact cancellation.
+
+**Future conservation work.** Separate refused spray (no debit), accepted
+spray discarded at application (water spent), and stored mist cleared by
+a later mask reset. Track each in kg using the emission conversion for
+discarded spray. Compare against device fuel and surviving mist, including
+save/load and reopening. Revisit the loss policy with the owner before
+adding compensation. No new save fields for this policy.
+
+**Dehumidifier decision.** For Alpha the owner accepts credit on accepted
+input and the corresponding requested latent heat, including Legacy's
+over-credit. Reconcile water and heat against actual removal in the same
+conservation work as spray losses. Cover competing withdrawals, later
+edits, transport, full storage, destroyed owners and pending reloads.
+Do not count this allowance as a conservation pass.
+
+At 314ba64, Tests/RecoveryDevices/Humidity/run.py links device tick and
+engine moisture methods with stubbed API receipts, fixed temperature,
+capacity 10, published vapor 9 and default 40% goal. Each device sees a
+cell at target and the same shared cell. In vapor units, one device credits
+and removes 2.5. Four simultaneous devices credit 10 but remove 9. One
+device followed by a wall credits 2.5 but removes zero. Both modes show
+the discrepancy. These are isolated controls without transport.
+
+At ac52327 both devices are admitted on the fork. RW1.7.5041 Release
+DLL SHA-256 61EB886C65FC8A5DF0BCFBCBDE240A92FF6C113DE2C234CBD037F2224090E619
+used the placement change over 1313303, isolated outputs and a separate
+runner in AO_DevTools/artifacts/alpha-2c-1313303. Sources (51 PASS lines
+including Stage 2D), VentMap (3), MapAdmission (14) and inventory (4)
+passed. Updated the old mist pin expectation while retaining net withdrawal
+and mixed-gas guards. Managed EmitWater covers partial pipe acceptance,
+blocked placement and retry via stubs.
+
+Two 1x Tiia trials with DBH loaded, legal placements and forced power.
+No Recovery quarantine or handoff. First run 1,201 ticks from 5,212,988,
+empty then refilled tank, wall placement/removal and power cycle. Sampled
+backlog peaked at 29 of 48 cuts. Fuel use fell from 24 to 19.2 g per
+interval while one of five cells was blocked. Restored 16 pending cuts
+at 5,214,189 (committed 5,214,090), fuel 3.905599 units and water pool
+0.2808655 kg matching the last sample. Both resumed, then were removed
+during the 601-tick run. No performance, real grid or plumbing qualification.
+Additional log errors versus the fan trial were a duplicate Alias.Doormats
+package and Map Mode Framework asynchronous cache access after the second
+quit request. Causality unverified.
+
+### Stage 2C follow-up approved separately - condensate
+
+Return condensate first to DBH water plumbing (PipeType.Sewage) at each
+DBH indoor AC or freezer unit and vanilla cooler. Drop only the unaccepted
+balance using existing behavior, including disconnected and full networks.
+Preserve Air cooling pipes and water quality policy. Outdoor collection
+is deferred. DbhHeat.Condense (shared with DCH) and VanillaFacilities.Dehumidify
+currently drop directly. DbhPipes.PipeWaterOut requires a Sewage component
+on the device. DBH 1.7 inspection suggests HygienePipeMapComp.IDAt,
+matching NetID and NetType, then PlumbingNet.PushWater. Preserve fractions
+below its 0.001 rounding unit. Verify mapping, returned balance, quality,
+actual moisture removal against accepted and residual water, save/load,
+DCH, Lite and DBH absent before enabling.
 
 ### Fan evidence (Stage 2A and 2B)
 
@@ -71,8 +178,6 @@ The missing WallFan indicator errors disappeared (22 to 20 startup errors).
   construction, real power grid, map-edge or performance qualification.
 
 External fixtures and logs are under `AO_DevTools/artifacts/alpha-2a-b796d08`.
-Run the rated humidity scripts from the repository root against this revision.
-The original control fails its balance assertion. The prototype passes.
 
 ### Baseline coverage and reuse audit
 
@@ -101,16 +206,16 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. See fan results above. Eleven devices remain blocked on the feature branch.
+Stages 4-6 below are fork work. Six AO definitions remain blocked after Stage 2.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
 | 2A implemented / TR-0009 IndustrialBlower, HouseholdFan, WindUpFan, ArchotechWindProducer | CompSingleFieldFan, SourceWindCommands, IntervalOffers and PendingOffers | Verify direction, multiple slots, target blending, power, winding and overlapping fans. No stale source after removal or load. |
 | 2B implemented / TR-0010 WallFan | Same fan plus AirVent and mask updates | Isolate the two existing indicator errors (G-0021b). Switch the opening and wind together across a wall, including power loss and removal. |
-| 2C / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Reconcile consumed water with accepted changes. |
-| 2D / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
-| 2E conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
-| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use a copy of original Tiia with seven wall grilles, verify the fixture first. |
+| 2C (implemented) / TR-0011 Humidifier, Dehumidifier | HumidityDevices, mist release, moisture and heat deltas | Check water supply, condensation heat, full storage and DBH water patches. Track accepted spray, blocked losses and actual vapor removal separately. |
+| 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
+| 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
+| 3A / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Keep gated until the failed opening trial is resolved in Stage 3A. |
 | 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
@@ -241,7 +346,7 @@ samples, identical keys and room cell counts). Using parity.py, the maximum
 difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
 Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
 inside the historical -1,155 to 1,608 Pa span. The largest individual
-differences were 1,273 Pa and 4.1 °C in the freezer, and 0.933 Q at a grille.
+differences were 1,273 Pa and 4.1 째C in the freezer, and 0.933 Q at a grille.
 Neither run recorded cut counts or worker timings, so the historical
 590-cut and performance checks remain unverified. Both logs contained the
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under

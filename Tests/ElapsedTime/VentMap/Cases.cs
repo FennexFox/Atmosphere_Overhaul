@@ -53,6 +53,8 @@ namespace AtmosphereOverhaul.Simulation
     }
     public sealed class LocalAtmosphereEngine
     {
+        public void EnsureAirMoverConnectivity() {}
+        public LocalAtmosphereEngine PreviewRecoveryEdit(Action<LocalAtmosphereEngine> build) => throw new NotSupportedException();
         public int Size=8, Width=4, Height=2;
         public float[] ObstacleMask=new float[8];
         public VentCells Vents;
@@ -104,7 +106,7 @@ namespace AtmosphereOverhaul.RimWorld
             public (int Port, int Id)[] Grilles=Array.Empty<(int,int)>();
             public object GasGiveCarry=new(), GasTakeCarry=new();
         }
-        private sealed class GasManager { public DuctNetwork Ducts; public object PendingGasTask=null; public bool HasPendingDuctGas; }
+        private sealed class GasManager { public void NotifyMapDataDirty() {} public DuctNetwork Ducts; public object PendingGasTask=null; public bool HasPendingDuctGas; }
         internal void Refresh(bool collecting=false)
         {
             gasManager.Ducts=ductNetwork;
@@ -113,10 +115,21 @@ namespace AtmosphereOverhaul.RimWorld
             lock (engineLock) RefreshRecoveryMap(collecting);
         }
         private bool BoundedReceiversIntact() => true;
-        private bool ReceivesOffer(int cell, bool collecting) => cell==OfferedCell;
-        private float ReadRecoveryCell(int cell) => engine.ObstacleMask[cell];
+        internal float[] incomingMistDeltas;
+        private bool ReceivesOffer(int cell, bool collecting=false, bool additiveOk=false) =>
+            cell==OfferedCell || (!additiveOk && (incomingMistDeltas?[cell] ?? 0f)!=0f);
+        private object recoveryFallback=null;
+        private bool recoveryConnectionDirty => false;
+        private static class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
+        private AffineCycleAdmission.MapKind boundedMapKind => AffineCycleAdmission.MapKind.GeneralDuct;
+        private void PreflightCollectingConnectionEdit(LocalAtmosphereEngine e) => throw new NotSupportedException();
+        private Action StageRecoveryConnectionEdit(LocalAtmosphereEngine e,bool pending) => throw new NotSupportedException();
+        private void CheckRecoveryDomain() {}
+        private void SetOverlayDrawersDirty() {}
+        private record struct Cell(float mask);
+        private Cell ReadRecoveryCell(int cell) => new Cell(engine.ObstacleMask[cell]);
         private static Action WatchRecoveryCarry(object carry) => () => {};
-        private static void RequireFiniteRecoveryReset(int cell,bool open,float before) {}
+        private static void RequireFiniteRecoveryReset(int cell,bool open,Cell before) {}
         private void RefreshWallLeak()
         {
             engine.WallLeak=WallLeakBuilder.Build(map,engine);
@@ -142,6 +155,7 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal Dictionary<int,float> ServedVents;
         public static bool AirCanMoveThrough(Building b)=>b==null || b.def.Fillage!=FillCategory.Full || (b.vent?.IsOpen ?? false) || b is global::RimWorld.Building_Door d && d.Open;
+        public void Rebuild(Map map, LocalAtmosphereEngine e) => throw new NotSupportedException();
         // MAP_METHODS
         public void Apply(Map map, LocalAtmosphereEngine e)
         {
@@ -167,6 +181,8 @@ static class Program
     }
     static void Main()
     {
+        MistClosure();
+        MistWall();
         Verse.Building served, closed; var map=NewMap(out served,out closed);
         var c=new AtmosphereOverhaul.RimWorld.AtmosphereMapComponent{map=map};
         map.Component=c;
@@ -232,6 +248,41 @@ static class Program
         var door=new Building_Door {Map=map, thingIDNumber=id, Position=new Verse.IntVec3(cell), Open=open};
         door.def.vent=false;
         return door;
+    }
+
+    static void MistWall()
+    {
+        var map=NewMap(out _,out _);
+        var c=map.Component=new AtmosphereMapComponent {map=map};
+        c.recovery.Observed=0;
+        c.engine.ObstacleMask=MapObstacleMaskBuilder.PreviewRecoveryMask(map);
+        new MapObstacleMaskBuilder().Apply(map,c.engine);
+        c.incomingMistDeltas=new float[8];
+        c.incomingMistDeltas[6]=1;
+        map.Edifices[6]=new Verse.Building {Map=map,Position=new Verse.IntVec3(6)};
+        map.Edifices[6].def.vent=false;
+        c.masksDirty=true;
+        c.Refresh();
+        Need(c.engine.ObstacleMask[6]==0 && c.incomingMistDeltas[6]==1 && !c.masksDirty,"premature consumption");
+        Console.WriteLine("PASS replacement wall installs before mist application");
+    }
+
+    static void MistClosure()
+    {
+        var map=NewMap(out _,out _);
+        var c=map.Component=new AtmosphereMapComponent {map=map, CurrentGameTick=2};
+        c.recovery.Observed=0;
+        var door=Door(map,77,6,true);
+        map.Edifices[6]=door;
+        c.engine.ObstacleMask=MapObstacleMaskBuilder.PreviewRecoveryMask(map);
+        new MapObstacleMaskBuilder().Apply(map,c.engine);
+        c.incomingMistDeltas=new float[8];
+        c.incomingMistDeltas[6]=1;
+        door.Open=false;
+        Need(c.RecordRecoveryDoor(door,true),"missing close");
+        c.ServeRecoveryVents();
+        Need(!c.PendingVents && c.engine.ObstacleMask[6]==0 && c.incomingMistDeltas[6]==1,"deferred close");
+        Console.WriteLine("PASS door closes before mist application");
     }
 
     static void RefreshOpenings()

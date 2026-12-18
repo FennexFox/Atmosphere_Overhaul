@@ -143,7 +143,9 @@ namespace AtmosphereOverhaul.RimWorld
                         offerRefusal = $"unbounded source term {src.Id} at {src.CellIndex}: heat={h:R} water={w:R}";
                         return false;
                     }
-                    cut.Rates.Add((src.CellIndex, h, w));
+                    // Fan slots have no heat or water receiver to pin across
+                    // edits. Their wind command checks the live mask at use.
+                    if (!IsFanWindOnly(src)) cut.Rates.Add((src.CellIndex, h, w));
                     float o = src.RatesPerTick.OxygenPercentPerTick * dt;
                     if (o == 0f) continue;
                     if (!CanReserveTerm(o))
@@ -211,8 +213,9 @@ namespace AtmosphereOverhaul.RimWorld
             var mist = engine.Mist?.Read;
             RequireOxygenReceivers(cut.OxygenOperations);
             foreach (var item in cut.Cells)
-                if (!((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0
-                        ? ValidPoint(item.cell, item.heat) : ValidAdditiveCell(item.cell, item.heat)) ||
+                if (!ValidAdditiveCell(item.cell, item.heat) ||
+                    ((Bits(item.mist) | Bits(item.weight) | Bits(item.mix)) != 0 &&
+                        !ValidRelease(item.cell, item.mist, item.weight, item.mix)) ||
                     (item.mist != 0 && mist?.Length != engine.Size) ||
                     (item.oxygen != 0 && engine.Oxygen?.Read?.Length != engine.Size))
                     throw new InvalidOperationException("Missing interval field.");
@@ -230,9 +233,9 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Missing velocity target.");
             if (cut.Wind != null)
                 foreach (var item in cut.Wind)
-                    if (!ValidPoint(item.cell, item.blend)) throw new InvalidOperationException("Missing wind target.");
+                    if ((uint)item.cell >= engine.Size || !IsFinite(item.blend)) throw new InvalidOperationException("Missing wind target.");
             for (int n = 0; n < cut.PointCells.Length; ++n)
-                if (!ValidPoint(cut.PointCells[n], cut.PointVolumes[n]))
+                if (!ValidGasCell(cut.PointCells[n], cut.PointVolumes[n]))
                     throw new InvalidOperationException("Missing point target.");
 
             if (cut.OxygenOperations != null) engine.EnsureOxygenResiduals();
@@ -241,11 +244,12 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 int i = item.cell;
                 if (item.heat != 0) pendingTemperatureDeltas[i] += item.heat;
-                if (item.weight > 0)
+                if (item.weight > 0 && IntervalCellOpen(i))
                     engine.AddTemperatureDelta(i,
                         (item.mix / item.weight - engine.GetTemperature(i)) * Math.Min(1f, item.weight));
                 if (item.water != 0) pendingMoistureDeltas[i] += item.water;
-                if (item.mist != 0)
+                // A blocked spray share is spent. Never redistribute it or replay on reopening.
+                if (item.mist != 0 && IntervalCellOpen(i))
                 {
                     float next = mist[i] + item.mist;
                     mist[i] = next < 0 ? 0 : next;
@@ -260,7 +264,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (item.vx != 0) vxField[item.cell] += item.vx * mask;
                     if (item.vz != 0) vzField[item.cell] += item.vz * mask;
                 }
-            ApplyOxygenOperations(cut.OxygenOperations);
+            ApplyOxygenOperations(cut.OxygenOperations, discardBlockedMix: true);
             foreach (var rate in cut.Rates)
             {
                 if (rate.heat != 0) pendingTemperatureDeltas[rate.cell] += rate.heat;
@@ -269,6 +273,7 @@ namespace AtmosphereOverhaul.RimWorld
             // ApplyContinuousSourcesUnsafe adds source oxygen after the drain.
             if (cut.RateOxygen != null)
                 foreach (var rate in cut.RateOxygen) engine.AddOxygenPercent(rate.cell, rate.oxygen);
+            // AddPointVolume checks this same mask before writing its ledger.
             preparedPointCells = cut.PointCells;
             preparedPointVolumes = cut.PointVolumes;
         }

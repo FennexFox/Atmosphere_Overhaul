@@ -29,6 +29,8 @@ def main():
     comp_methods = [symbol(component, "internal bool RecordRecoveryVent("),
               symbol(component, "private RecoveryVentHistory StageLiveOpeningHistory("),
               symbol(refresh, "private void RefreshRecoveryMap("),
+              symbol(refresh, "private static void RequireRecoveryReceiverMasks("),
+              symbol(refresh, "private void ServeRecoveryVents(").replace("private ", "internal ", 1),
               symbol(component, "private float ServedLimit("),
               symbol(component, "private LocalAtmosphereEngine.WallLeakPairs WallAtCut(").replace("private ", "internal ", 1),
               symbol(component, "private Dictionary<int, float> ServedOpeningLimits(").replace("private ", "internal "),
@@ -56,9 +58,9 @@ def main():
         template = template.replace("// REBIND", symbol(recovery, "internal void RebindWalls("))
         template = template.replace("// VENT_METHODS", "\n".join(vent_methods))
         template = template.replace("// MAP_METHODS", "\n".join(map_methods))
-        (d / "History.cs").write_text("#define AO_B10_RECOVERY\n" + history)
+        (d / "History.cs").write_text("#define RW17\n" + history)
         (d / "WallLeakBuilder.cs").write_bytes((AO / "RimWorld/WallLeakBuilder.cs").read_bytes())
-        (d / "Linked.cs").write_text("#define AO_B10_RECOVERY\n" + template)
+        (d / "Linked.cs").write_text("#define RW17\n" + template)
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(d)], check=True, cwd=d)
 
 

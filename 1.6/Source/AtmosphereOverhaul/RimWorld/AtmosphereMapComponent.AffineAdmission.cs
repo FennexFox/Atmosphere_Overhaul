@@ -423,7 +423,7 @@ namespace AtmosphereOverhaul.RimWorld
                             pendingExplosionVelocityZ,
                             settings.MaxWindSpeed);
 #if RW17
-                        if (windInputs!=null) windInputs.Apply(engine.VelocityX.Read,engine.VelocityZ.Read);
+                        if (windInputs!=null) windInputs.Apply(engine.VelocityX.Read,engine.VelocityZ.Read,engine.ObstacleMask);
                         else
 #endif
                             ApplyTargetWindSourcesAfterSolverUnsafe();

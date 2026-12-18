@@ -56,11 +56,11 @@ namespace AtmosphereOverhaul.RimWorld
         // An additive operation (fraction 0, e.g.
         // breathing or plants) is valid on any map cell when finite and is
         // added to that cell as Legacy does, also when a door closed on it
-        // after it was queued. A mixing operation still needs an open cell.
+        // after it was queued. Gas mixing follows the served mask at application.
         private bool ValidOxygenOperation(OxygenOperation op) =>
             op.Fraction == 0f
                 ? (uint)op.Cell < (uint)engine.Size && IsFinite(op.Value) && op.Value != 0f
-                : ValidPoint(op.Cell, op.Value) && op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f;
+                : ValidGasCell(op.Cell, op.Value) && op.Fraction > 0f && op.Fraction <= 1f && op.Value >= 0f && op.Value <= 100f;
 
         private void RequireOxygenReceivers(List<OxygenOperation> operations)
         {
@@ -75,12 +75,13 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private void ApplyOxygenOperations(List<OxygenOperation> operations)
+        private void ApplyOxygenOperations(List<OxygenOperation> operations, bool discardBlockedMix = false)
         {
             if (operations == null) return;
             foreach (var op in operations)
                 if (op.Fraction == 0f) engine.AddOxygenPercent(op.Cell, op.Value);
-                else engine.MixOxygenPercent(op.Cell, op.Value, op.Fraction);
+                else if (!discardBlockedMix || IntervalCellOpen(op.Cell))
+                    engine.MixOxygenPercent(op.Cell, op.Value, op.Fraction);
         }
     }
 }

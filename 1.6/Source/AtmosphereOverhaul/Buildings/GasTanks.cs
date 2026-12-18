@@ -12,6 +12,12 @@ namespace AtmosphereOverhaul.Buildings
     {
                 public const float CellColumnMetres = 5f;
                 public const float UnitCubicMetres = 2.5f;
+#if RW17
+        // A newly built wall may precede the next served obstacle mask.
+        internal static bool CanUseCell(AtmosphereMapComponent atmosphere, Map map, IntVec3 cell) =>
+            cell.InBounds(map) && !cell.Impassable(map) &&
+            atmosphere.CanAcceptRecoveryOffer(map.cellIndices.CellToIndex(cell));
+#endif
                 public const float StackOxygenTolerance = 5f;
         public const int TicksPerHour = 2500;
         public const float StandardKPa = 101.325f;
@@ -130,6 +136,11 @@ namespace AtmosphereOverhaul.Buildings
 
             if (mode != DestroyMode.KillFinalize || previousMap == null) return;
 
+#if RW17
+            var atmosphere = previousMap.GetComponent<AtmosphereMapComponent>();
+            if (atmosphere?.RecoveryActive == true &&
+                !GasTankMath.CanUseCell(atmosphere, previousMap, parent.Position)) return;
+#endif
             int units = parent.stackCount > 0 ? parent.stackCount : knownCount;
             float kPa = Mathf.Max(1f, GasTankMath.StoredKPa(previousMap, parent.Position));
             float volumes = units * GasTankMath.UnitCubicMetres * GasTankMath.StandardKPa / kPa / GasTankMath.CellColumnMetres;
@@ -188,15 +199,26 @@ namespace AtmosphereOverhaul.Buildings
             if (power != null) power.PowerOutput = -(running ? Props.runningWatts : Props.idleWatts);
             if (!running) return;
 
+#if RW17
+            var atmosphere = map.GetComponent<AtmosphereMapComponent>();
+            bool recovery = atmosphere?.RecoveryActive == true;
+            int eligible = 0;
+#endif
             float swept = Mathf.Max(0f, Props.intakeCubicMetresPerTick) * 10f;
             float captured = swept * lastKPa / GasTankMath.StandardKPa;
             float perCell = swept / GasTankMath.CellColumnMetres / intake.Count;
             for (int n = 0; n < intake.Count; n++)
             {
 
+#if RW17
+                if (recovery && !GasTankMath.CanUseCell(atmosphere, map, intake[n])) continue;
+#endif
                 float vapor, celsius;
                 if (!AtmosphereInterface.TryGetAbsoluteVapor(map, intake[n], out vapor) || vapor < 0f) vapor = 0f;
                 float vaporShare = Mathf.Clamp01(vapor * 100f / Mathf.Max(1000f, lastKPa * 1000f));
+#if RW17
+                if (recovery) eligible++;
+#endif
                 AtmosphereInterface.AddVolumeSource(map, intake[n], -perCell * (1f - vaporShare), lastOxygen, 0f);
                 if (vapor <= 0f) continue;
                 if (!AtmosphereInterface.TryGetTemperature(map, intake[n], out celsius)) celsius = parent.AmbientTemperature;
@@ -204,6 +226,9 @@ namespace AtmosphereOverhaul.Buildings
                 AtmosphereInterface.AddMoistureDelta(map, intake[n], -removed);
                 waterPoolKg += removed / WaterMath.HpaCellPerKg(celsius);
             }
+#if RW17
+            if (recovery) captured *= (float)eligible / intake.Count;
+#endif
             WaterMath.EmitWater(parent, ref waterPoolKg);
             float oxygenShare = Mathf.Clamp01(lastOxygen / 100f);
             if (Props.separateOxygen)
@@ -271,14 +296,29 @@ namespace AtmosphereOverhaul.Buildings
             Map map = parent.Map;
             if (intake.Count == 0) { reason = "AO_CompressorIntakeBlocked".Translate(); return false; }
             float kPa = 0f, oxygen = 0f;
+#if RW17
+            var atmosphere = map.GetComponent<AtmosphereMapComponent>();
+            int count = 0;
+#endif
             for (int n = 0; n < intake.Count; n++)
             {
+#if RW17
+                if (atmosphere?.RecoveryActive == true &&
+                    !GasTankMath.CanUseCell(atmosphere, map, intake[n])) continue;
+                count++;
+#endif
                 kPa += GasTankMath.StoredKPa(map, intake[n]);
                 byte o;
                 oxygen += AtmosphereInterface.TryGetOxygenPercent(map, intake[n], out o) ? o : 21f;
             }
+#if RW17
+            if (count == 0) { reason = "AO_CompressorIntakeBlocked".Translate(); return false; }
+            lastKPa = kPa / count;
+            lastOxygen = oxygen / count;
+#else
             lastKPa = kPa / intake.Count;
             lastOxygen = oxygen / intake.Count;
+#endif
             if (lastKPa <= goalKPa) { reason = "AO_CompressorGoalReached".Translate(GasTankMath.Hpa(lastKPa), GasTankMath.Hpa(goalKPa)); return false; }
             return true;
         }
@@ -333,6 +373,11 @@ namespace AtmosphereOverhaul.Buildings
         {
             base.Tick();
             if (!Spawned || !releasing || !this.IsHashIntervalTick(10)) return;
+#if RW17
+            var atmosphere = Map.GetComponent<AtmosphereMapComponent>();
+            if (atmosphere?.RecoveryActive == true &&
+                !GasTankMath.CanUseCell(atmosphere, Map, Position)) return;
+#endif
             float want = Mathf.Clamp(unitsPerHour, 0f, MaxRate) * GasTankMath.UnitCubicMetres * 10f / GasTankMath.TicksPerHour;
             if (want <= 0f) return;
 
