@@ -14,6 +14,24 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 
 **Stage 3A review.** Keep hidden ducts gated here. The approved row-order migration and layered checks follow in Stage 3B.
 
+**Placement checks.** Recovery reserves the 16 grille slots across
+floor and wall grilles, including disconnected devices, blueprints and
+frames. Refuse edge ports before placement. Check pending construction
+again before activation. Ordinary Legacy placement remains unrestricted
+by this guard. The existing Recovery ownership rule includes temporary
+Legacy operation while re-entry is pending. Run
+`python Tests/RecoveryDevices/grille_placement.py` for the source-linked
+placement and activation checks. This does not exercise the game UI.
+
+**Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
+gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
+The initial diagnostic failed because it assumed both crossed 200 Q.
+The test now checks their opposite sides of the ceiling and retains
+the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
+guess. This probe does not reproduce a live opening after warm-up.
+Before wider testing, check a delayed opening after the entry guards
+have settled. Keep working and final limits unchanged.
+
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
 warm-up. Release, Transfer, MapAdmission and inventory passed after
@@ -150,8 +168,10 @@ Tank bursts tested as managed inputs, no Native explosion qualification.
 Candidate over 7541dad, RW1.7.5041 Release SHA-256
 DF1614CC559E58FDC9CC69344F93BF44311298DB636940DA9ED796326659F0BC.
 Odyssey and DBH loaded, no Vanilla Gravship Expanded. Only the AO-owned
-normal-ticking OxygenPump is admitted among CompGasPump devices. No claim
-for alternative integrations, real hauling or a real power grid. Managed
+normal-ticking OxygenPump was tested. The CompGasPump placement check
+does not cover the separate VGE CompResourceTrader_OxygenPusher bridge
+or prove refusal of already installed third-party pumps. Verify both
+before widening pump coverage. No claim for real hauling or power. Managed
 inventory (5), MapAdmission (14) and Transfer (44, installed Scribe)
 cover patch routing, four normals, opposite flows, shared duct with
 distinct delivery cells, rotation mismatch, disconnection and restore.
@@ -469,7 +489,7 @@ samples, identical keys and room cell counts). Using parity.py, the maximum
 difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
 Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
 inside the historical -1,155 to 1,608 Pa span. The largest individual
-differences were 1,273 Pa and 4.1 째C in the freezer, and 0.933 Q at a grille.
+differences were 1,273 Pa and 4.1 筌욏뇭 in the freezer, and 0.933 Q at a grille.
 Neither run recorded cut counts or worker timings, so the historical
 590-cut and performance checks remain unverified. Both logs contained the
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under

@@ -354,7 +354,7 @@ partial class BoundaryTransfer
             var n=floor ? Graph(cells.Select((c,i)=>new DuctNetwork.GrilleSpec{Id=i+1,Port=c,Duct=c,Floor=true}).ToArray()) : Graph(ports);
             var zero=new float[w*h];
             n.PrepareStep(zero,101325,Enumerable.Repeat(21f,w*h).ToArray(),zero,zero,Enumerable.Repeat(1f,w*h).ToArray(),.2,8,.2);
-            foreach(float head in new[]{10f,4199f})
+            foreach(float head in new[]{10f,1900f,4199f})
             {
                 var p=new float[w*h];
                 p[n.Grilles[0].Port]=head/8;
@@ -368,9 +368,12 @@ partial class BoundaryTransfer
                     "nonfinite initial flow cannot be masked");
                 var guess=n.WallEntryGuess(p,f,200);
                 Console.WriteLine($"entry floor={floor} head={head} Q={peak} after={f.Max(v=>Math.Abs(v)/n.FPerQ)}");
-                Need(p.SequenceEqual(before) && (peak>200)==(head>200) &&
-                    (ReferenceEquals(p,guess)==(floor || head<200)) &&
-                    (floor || head<200 || f.All(v=>Math.Abs(v)<1e-8)), "scratch wall guess");
+                // At 1,900 Pa these two layouts straddle the 200 Q entry ceiling.
+                // The original low and high controls must still bracket it on both.
+                bool over = head == 4199f || (head == 1900f && !floor);
+                Need(p.SequenceEqual(before) && (peak>200)==over &&
+                    (ReferenceEquals(p,guess)==(floor || !over)) &&
+                    (floor || !over || f.All(v=>Math.Abs(v)<1e-8)), "scratch wall guess");
             }
         }
         {
