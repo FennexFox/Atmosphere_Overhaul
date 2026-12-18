@@ -151,9 +151,14 @@ namespace AtmosphereOverhaul.RimWorld
                 if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
                 {
                     bool hidden = layer == DuctNetwork.LayerHidden || layer == DuctNetwork.LayerDeviceHidden;
-                    recoveryPipeCells.Add(hidden ? ~cell : cell);
+                    bool device = layer == DuctNetwork.LayerDevice || layer == DuctNetwork.LayerDeviceHidden;
+                    // A registered pipe under a device has no separate volume.
+                    // Still check Auto selection even if the node is unchanged.
+                    int existing = ductNetwork?.NodeOf(cell, hidden) ?? -1;
+                    if (device || existing < 0 || ductNetwork.NodeLayer[existing] < DuctNetwork.LayerDevice)
+                        recoveryPipeCells.Add(hidden ? ~cell : cell);
                     // Auto grid selection can change when a neighboring pipe is edited.
-                    if (layer == DuctNetwork.LayerDevice || layer == DuctNetwork.LayerDeviceHidden ||
+                    if (device ||
                         (ductNetwork != null && !BoundedHardwareMatches(ductNetwork)))
                         recoveryDeviceDirty = true;
                     return;

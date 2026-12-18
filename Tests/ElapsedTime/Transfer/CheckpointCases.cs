@@ -860,12 +860,26 @@ partial class BoundaryTransfer
         before.GasConc["tracer"]=new double[before.NodeCount];
         before.GasConc["tracer"][before.NodeOf(44,false)]=2;
         before.GasConc["tracer"][before.NodeOf(44,true)]=6;
+        foreach (bool deviceFirst in new[]{true,false})
+        {
+            var registry=new byte[]{0,0,0,1,1,2};
+            if (deviceFirst) (registry[1],registry[5])=(registry[5],registry[1]);
+            var unchanged=before.StageBoundedPipeConnection(new[]{43,44,45,44,64,44},registry,
+                null,new HashSet<int>(),true);
+            Need(ReferenceEquals(before,unchanged),"covered pipe must not create a second volume");
+        }
+        RejectCheckpoint(before,()=>before.StageBoundedPipeConnection(
+            new[]{43,44,45,44,64,44,44},new byte[]{0,2,0,1,1,0,0},null,new HashSet<int>(),true),
+            "two pipes behind one device");
         var after=Switch(true);
         before.StageGeneralDeviceMigration(after,new HashSet<int>(),_=>(18d,.001d,21d),true,16);
         Need(after.NodeT[after.NodeOf(44,true)]==37 &&
             after.NodeT[after.NodeOf(44,false)]==18 &&
             after.GasConc["tracer"][after.NodeOf(44,true)]==2,
             "same device retains contents on grid switch");
+        // Alpha retires the displaced pipe as a construction loss.
+        Need(Inventory(before)==4 && Inventory(after)==1 &&
+            after.GasConc["tracer"][after.NodeOf(44,false)]==0,"displaced pipe is not duplicated");
         Console.WriteLine($"switched occupied grid inventory {Inventory(before)} -> {Inventory(after)}");
         DuctNetwork FanGrid(bool hidden) => new DuctNetwork(w,h,new[]{43,45,43,45,44},
             Array.Empty<DuctNetwork.GrilleSpec>(),new[]{new DuctNetwork.FanSpec{Id=11,Cell=44,DirX=1,Hidden=hidden}},

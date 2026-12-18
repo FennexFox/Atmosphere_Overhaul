@@ -116,12 +116,21 @@ namespace AtmosphereOverhaul.Simulation
                     !HasFanMomentum && FanSpeed[0] == 0 && GrilleOpening.All(value => value == 1) && StoppedComponentCount > 0),
                 "invalid pipe connection owner");
             var live = new Dictionary<int, byte>();
+            var shadowed = new HashSet<int>();
             for (int i = 0; i < cells.Count; i++)
             {
                 int key = GridEditKey(cells[i], layers[i]);
-                RequireBoundedMigration((uint)cells[i] < (long)Width * Height &&
-                    !live.ContainsKey(key), "invalid or duplicate registered cell");
-                live.Add(key, layers[i]);
+                RequireBoundedMigration((uint)cells[i] < (long)Width * Height && layers[i] <= LayerDeviceHidden,
+                    "invalid registered cell");
+                if (live.TryGetValue(key, out var existing))
+                {
+                    // Match the graph constructor. A device can cover one pipe
+                    // on its own grid without creating a second volume.
+                    RequireBoundedMigration(general && IsDeviceLayer(existing) != IsDeviceLayer(layers[i]) &&
+                        shadowed.Add(key), "duplicate registered cell");
+                    if (IsDeviceLayer(layers[i])) live[key] = layers[i];
+                }
+                else live.Add(key, layers[i]);
             }
             var ordered = new List<int>(cells.Count);
             var roles = new List<byte>(cells.Count);
@@ -328,6 +337,8 @@ namespace AtmosphereOverhaul.Simulation
                     continue;
                 }
                 int old = NodeOf(next.NodeCell[n], IsHiddenLayer(next.NodeLayer[n]));
+                // A newly exposed pipe uses the ordinary donor. A displaced
+                // destination pipe is retired without mixing into the device.
                 bool revealed = deviceEdit && switchedCells.Contains(next.NodeCell[n]) &&
                     (old < 0 || NodeLayer[old] != next.NodeLayer[n]);
                 if (edited.Contains(GridEditKey(next.NodeCell[n], next.NodeLayer[n])) || revealed)

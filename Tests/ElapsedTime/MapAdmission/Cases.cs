@@ -54,6 +54,7 @@ partial class Cases
             if (!GeneralActiveHardware(maxPorts) || !next.GeneralActiveHardware(maxPorts))
                 throw new InvalidOperationException("Unsupported collecting registry");
         }
+        internal readonly byte[] NodeLayer = { LayerCommon };
         internal int NodeOf(int cell,bool hidden) => NodeCount==0?-1:0;
         internal bool GeneralActiveHardware(int maxPorts,bool requireTransportOwner=true) =>
             (!requireTransportOwner || TransportOwner) && !InvalidStagedGeometry && Grilles.Length<=maxPorts &&

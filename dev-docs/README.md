@@ -12,14 +12,27 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3B owner decision pending.** When a device switches onto an
-occupied pipe, should Alpha retire that pipe's displaced contents as
-a construction loss or retain a separate dormant inventory until the
-pipe is exposed again? The latter needs ownership through destruction,
-save/load and Legacy handoff. Recommend the existing removal and donor
-rules for Alpha with explicit loss accounting in future conservation
-work. Keep hidden grid placement and map admission blocked until this
-is resolved and verified. The device's own contents are already decided.
+**Next decision before wider playtesting.** Keep the current 1x lag
+handoff or investigate retaining Recovery under sustained backlog with
+a possible TPS cost. First isolate launch and reload overhead from
+sustained throughput on the same 35-cut checkpoint. Preserve the queue
+limit, guard thresholds and ordinary speed policy until reviewed.
+Stage 4A is the next hardware step. Keep it separate from any timing change.
+
+**Stage 3B settlement approved.** A fan or floor grille moving to a
+grid that already has a pipe keeps its own contents. For Alpha, retire
+the displaced pipe as a construction loss and initialize a newly exposed
+pipe from the ordinary donor. No dormant storage or compensation. Revisit
+this alongside strict isolation and the other conservation cases below.
+
+**Upstream coordination.** Existing issues cover [pressure instability](https://github.com/h7lu/Atmosphere_Overhaul/issues/2)
+and [elapsed ticks](https://github.com/h7lu/Atmosphere_Overhaul/issues/8).
+Added ambiguous saves and displacement to [the topology discussion](https://github.com/h7lu/Atmosphere_Overhaul/issues/9#issuecomment-7828362919).
+Asked about [device accounting](https://github.com/h7lu/Atmosphere_Overhaul/issues/11),
+[wall fan configuration](https://github.com/h7lu/Atmosphere_Overhaul/issues/12)
+and [oxygen mixing order](https://github.com/h7lu/Atmosphere_Overhaul/issues/13).
+The 4 to 1 displacement example is from the fork candidate. Upstream
+behavior and maintainer intent are separate from fork decisions.
 
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
@@ -126,7 +139,7 @@ hidden graph. Temperature, vapor, mist, oxygen and both oriented flows
 matched after load and a tagged Scribe round trip with reversed node
 order. This tested the Legacy XML path through LoadingVars.
 
-### Stage 3B layered Recovery candidate
+### Stage 3B layered Recovery
 
 Over 0d46d88, general checkpoint v3 binds each device's grid and
 restores overlapping nodes by cell and grid. V1 and ordinary v2 retain
@@ -142,17 +155,49 @@ at cell 44 over two pipes. The graph constructor represents a device and
 its underlying same-grid pipe as one node. The 0.5-volume device carries
 tracer concentration 2. The target pipe at concentration 6 disappears
 and the newly exposed source pipe takes the ambient donor with no tracer.
-Total tracer falls from 4 to 1. This is a measured loss in a detached
-candidate, not an accepted conservation result. An unoccupied fan switch
+Total tracer falls from 4 to 1. The fixture now requires this approved
+Alpha behavior. Physical conservation remains open. An unoccupied fan switch
 preserves all tracer and clears the old chain flow.
 
 RW1.7 Release and managed Transfer (45), Sources (54), MapAdmission
 (14), VentMap (3) and inventory (5) passed, with installed Scribe for
 Transfer and Sources. These cover overlapping grid reordering, changed
 wall grid rejection, pending checkpoint replay and hidden pipe reconnection.
-No Native hidden-grid activation or playability claim. After settlement
-policy is resolved, test automatic and manual switching, saves, speed
-handoff and reconnect on a copy of AO_Test before enabling placement.
+
+### Stage 3B Native checks
+
+RW1.7 Release F7FB97EDDCDB411872A9CDFF3B9F96B28D4C495C36C39225E76C90B1753B8959
+over b75eceb with the Stage 3B admission and shadowed pipe changes.
+External runner and logs in AO_DevTools/artifacts/alpha-3b-restore.
+The runner used a renamed AO_Test copy with permadeath disabled. Older
+VBE references were missing. Transfer (45, installed Scribe), MapAdmission
+(14) and inventory (5) passed. The first change ignored too many edits
+and failed the device-edit rejection test. A subsequent check based on
+grille geometry failed last-pipe removal. Both controls now pass using
+the actual node layer. Reject duplicate pipes behind a device.
+
+- grid.log, 1,200 ticks at 1x from 5,366,466. Forced the fan at cell
+  66072 to common then Auto through the field and layout notification,
+  without UI interaction. The graph changed from 108 to 109 nodes and
+  back. Saved 102 hidden pipes and six hidden device rows.
+- reload.log restored at 5,367,666 with 35 pending cuts, committed
+  5,367,456. A temporary common pipe at (97,204) caused automatic
+  reselection. Removed it at elapsed 560. At 1x the backlog reached
+  48 cuts and requested fallback. Recovery handed off at 5,368,323
+  with 5,368,002 committed and no delivery debt left. The runner
+  incorrectly expected uninterrupted ownership and stopped without
+  saving. This is a fallback observation and a performance limitation.
+- speed.log, same checkpoint, 4,400 ticks. Allowed Legacy in the runner,
+  moved the common pipe edit to elapsed 80/200 and requested Fast from
+  300 to 653. Lag triggered the handoff request at 5,367,864, before
+  Fast. At 5,368,435 Legacy took over with no unpaid delivery. Recovery
+  resumed at 5,370,936 and settled on cut 2 at 1.678 Q. No quarantine.
+  This exercised a speed change during draining, not a speed-triggered
+  handoff. Grille 1177414 sampled +0.028 Q before handoff, +44.239 and
+  -44.152 Q under Legacy, then +0.084 Q on the first post-return sample.
+  The samples are not matched forcing or continuous extrema. Treat the
+  1x fallback as an unresolved playability risk. The fork trial alone
+  does not establish a new upstream defect.
 
 ### Stage 2D gas devices and conservation backlog
 
@@ -353,7 +398,7 @@ construction order). This was a static audit with zero game launches.
 Replace the fixed count of 16 with explicit reviewed sets as coverage grows.
 
 RW1.7 defines 23 AO buildings, 22 with a designation category. Names below
-omit `AO_`. The extra building is ArchotechWindProducer. The current split is
+omit `AO_`. The extra building is ArchotechWindProducer. The baseline split was
 
 - **3 in Stage 1** - VentDuct, FloorVentGrille, DuctFan on the common grid.
   Keep existing limits, including 16 grilles, no edge ports and 1,024 nodes.
@@ -369,7 +414,7 @@ omit `AO_`. The extra building is ArchotechWindProducer. The current split is
 The [archived trial index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/trial-readiness.md)
 lists TR-0009 through TR-0014 as planned. Use the following order and keep each
 change independently reviewable. The original upstream sequence ends at Stage 3.
-Stages 4-6 below are fork work. See Stages 2 and 3A above. Five AO definitions remain blocked on codex/recovery-gas.
+Stages 4-6 below are fork work. See Stages 2 and 3 above. Four AO definitions remain blocked on codex/recovery-gas.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
@@ -379,7 +424,7 @@ Stages 4-6 below are fork work. See Stages 2 and 3A above. Five AO definitions r
 | 2D (implemented) / TR-0012 AirCompressor, PsaSeparationUnit, GasReleaseSpot | GasTanks, signed point volumes, ordered oxygen operations and temperature-aware release | Exercise extraction and release in the same cell, PSA composition, cooling, tank destruction, empty/full tanks and reload. Compare actual receiver changes with tank inventory. |
 | 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
 | 3A implemented / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch initialization passed on Tiia and was adopted. |
-| 3B / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
+| 3B implemented / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
 | 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
 | 4C Turbojet | CompPairedJet, AirMoverTransport, JetTransport, NozzleJetRates and gas transfer | Distinguish owned jets from external movers. Verify fuel, inlet/outlet footprints, blocked lanes, multiple jets and cancellation without double pumping. |
@@ -393,9 +438,8 @@ migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
-geometry and no sky branches. Map admission still excludes hidden grids. NormalRecovery excludes shafts and jets.
-Before Stage 3 changes a save representation, prove an old checkpoint round
-trip or bring a versioning and migration proposal to the owner.
+geometry and no sky branches. NormalRecovery excludes shafts and jets.
+Preserve the v1/v2 readers and layered v3 compatibility when adding sky branches.
 
 The archive-only `Simulation/LocalAtmosphereEngine.B05RealJet.cs` assumes
 two open grilles, eight nodes and a fixed footprint. Extract negative cases

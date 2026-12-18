@@ -86,9 +86,7 @@ namespace AtmosphereOverhaul.RimWorld
             var receivers = ordered ?? ductGrilleComps;
             if (fanOrder != null && (fanOrder.Length != ductFanComps.Length ||
                 new HashSet<int>(fanOrder).Count != fanOrder.Length)) return false;
-            // Layered storage can be tested before map admission. A grid
-            // switch onto an occupied pipe still needs a settlement policy.
-            if(net==null || net.HasHiddenGrid || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
+            if(net==null || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
                 receivers.Length!=net.Grilles.Length) return false;
             for(int i=0;i<ductFanComps.Length;i++)
             {
