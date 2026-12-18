@@ -12,9 +12,14 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3B owner decision pending.** Choose the migration policy for
-overlapping untagged rows below. Keep hidden ducts gated until the
-layer-aware save, edit and delivery paths pass.
+**Stage 3B owner decision pending.** For a surviving fan or floor
+grille switching grids, should its own gas move with the device? Prefer
+Legacy continuity when the same device is the unique owner, including
+automatic changes after pipe edits. This carries a finite gas sample
+between grids. Strict isolation instead needs settlement on the old grid
+and a new sample on the destination, including a rule for a detached
+source. Keep hidden ducts gated while this is unresolved. Never move
+unrelated pipe contents or apply pending work to a different owner.
 
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
@@ -86,27 +91,35 @@ still exceeded 4,100 Pa near the end. No warm-up completion claim.
 
 ### Stage 3B save migration
 
-AO_Test.rws and its backup each contain 103 hidden duct definitions
-and 108 distinct saved duct cells with no duplicate rows. Use copies for
-non-overlap controls. A synthetic pair is still needed for ambiguity.
+Owner approved common-first migration at 94b63ea on codex/recovery-gas.
+Legacy used the last row for both nodes and keyed edge flow by cell and
+axis alone. With two untagged rows in one cell, use the first for common
+and the second for hidden, warn about possible swaps and clear ambiguous
+parallel edge flows. Registration order cannot establish the original
+owner. A unique old row follows its sole grid. New ductCells rows store
+the full pipe or device layer, including explicit layer zero. Match by
+cell and layer regardless of order. Key oriented edge flows by grid too.
+Legacy single-owner live edits retain cell contents. This exception
+does not apply to tagged loads or overlapping cells.
 
-For old untagged rows sharing a cell, prefer an explicit one-time fallback
-for ambiguous pairs: assign the first row to common, the second to hidden,
-warn about possible swaps and reset only ambiguous edge flows. This keeps
-each gas sample intact and preserves the sum. The order is a convention,
-not proof of original ownership. An alternative is to average equal-volume
-samples, mixing the contents of independent lines. Legacy last-row behavior
-duplicates one row and loses the other.
+Transfer CheckLayers reproduces identical untagged samples (2 and 6)
+with opposite owners. At volume 0.5 each the former 4 to 6 or 2 failure
+now preserves 4 in either order. A single floor grille switched from
+common to hidden retains tracer inventory 4 during a Legacy live edit.
+Recovery currently rejects a changed surviving grid in
+RequireGeneralDeviceMigrationIdentity. Grid selection can change through
+the gizmo or automatically when only hidden pipes touch the device.
 
-BuildRegisteredDuctGraph uses registration order. The source-linked Transfer fixture CheckLayers captures two states with
-opposite layer owners and identical ordered Legacy rows (tracer 2, 6).
-TransferDuctState restores 6 to both nodes, or 2 to both in reversed order.
-At 0.5 volume per node, inventory 4 becomes 6 or 2. The in-memory remap
-control keeps 4. This uses capture and null-predecessor restore without XML.
-For new saves key nodes, edge flow and edits by cell and layer. Include
-grid choice in device identity, history and queued commands. Keep v1/v2
-readers and prove old non-overlap round trips before adding a version for
-layered history. Test transitions to Legacy, removal and reconnection.
+RW1.7 Release built. Transfer passed offline (18) and with installed
+Scribe (44), including real XML through LoadingVars, reversed order,
+parallel fan chains and unique hidden flow. External alpha-3b-restore
+under AO_DevTools/artifacts also replayed the 108 untagged rows from
+each of AO_Test.rws (75fdd53f) and its backup (b929cbf6) on a reconstructed
+hidden graph. Temperature, vapor, mist, oxygen and both oriented flows
+matched after load and a tagged Scribe round trip with reversed node
+order. No full game load or Recovery checkpoint change in this step.
+Keep v1/v2 readers. Bind device grid choice in layered history and
+commands, then test edits, disconnection, reconnection and Legacy handoff.
 
 ### Stage 2D gas devices and conservation backlog
 
