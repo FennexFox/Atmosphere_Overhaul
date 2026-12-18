@@ -125,6 +125,18 @@ namespace AtmosphereOverhaul.RimWorld
             };
         }
 
+        // The gas volume follows a surviving device. A command observed
+        // on the old grid must not drive the newly connected network.
+        private static System.Collections.Generic.HashSet<int> SwitchedDevices(DuctNetwork old, DuctNetwork next)
+        {
+            var ids = new System.Collections.Generic.HashSet<int>();
+            foreach (var f in next.Fans)
+                if (Array.Exists(old.Fans, prior => prior.Id == f.Id && prior.Hidden != f.Hidden)) ids.Add(f.Id);
+            foreach (var g in next.Grilles)
+                if (Array.Exists(old.Grilles, prior => prior.Id == g.Id && prior.Hidden != g.Hidden)) ids.Add(g.Id);
+            return ids;
+        }
+
         private Action StageGeneralDeviceEdit(LocalAtmosphereEngine geometry)
         {
             var old = ductNetwork;
@@ -139,7 +151,7 @@ namespace AtmosphereOverhaul.RimWorld
             var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans,f=>f.EffectiveSpeed),
                 nextGrilles, Array.ConvertAll(grilles,g=>g.EffectiveOpening));
             var rebound = recovery.PreviewDeviceRebind(Array.ConvertAll(old.Fans,f=>f.Id),
-                Array.ConvertAll(old.Grilles,g=>g.Id), nextFans, nextGrilles);
+                Array.ConvertAll(old.Grilles,g=>g.Id), nextFans, nextGrilles, SwitchedDevices(old, next));
             old.StageGeneralDeviceMigration(next, recoveryPipeCells, cell => RecoveryEditDonor(geometry, cell),
                 BoundedReceiversIntact(), GuardedPortBlock.MaxPorts);
             geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
@@ -182,14 +194,16 @@ namespace AtmosphereOverhaul.RimWorld
             var nextGrilles = Array.ConvertAll(next.Grilles, g => g.Id);
             var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans, f => f.EffectiveSpeed),
                 nextGrilles, Array.ConvertAll(grilles, g => g.EffectiveOpening));
+            var switched = SwitchedDevices(old, next);
             var queued = recovery.Environment.Skip(1)
-                .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles)).ToArray();
+                .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles, switched)).ToArray();
             geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
                 queued.Length == 0 ? liveCommands : queued[0]);
             gasManager.RequireBoundedCheckpointSpecies(next);
-            foreach (int cell in recoveryPipeCells)
+            foreach (int key in recoveryPipeCells)
             {
-                if (next.NodeOf(cell, false) < 0) continue;
+                int cell = key < 0 ? ~key : key;
+                if (next.NodeOf(cell, key < 0) < 0) continue;
                 var donor = RecoveryEditDonor(geometry, cell);
                 if (donor.HasValue && (!double.IsFinite(donor.Value.Temperature) ||
                     !double.IsFinite(donor.Value.Vapor) || donor.Value.Vapor < 0 ||

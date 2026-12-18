@@ -15,7 +15,8 @@ partial class Cases
         internal int StoppedComponentCount => ComponentCount == 1 ? 1 : StoppedComponents;
         internal void RetainDetachedPipes(bool general=false) { if (!general && StoppedComponentCount == 0) throw new InvalidOperationException(); }
         // Stub geometry; actual chain/key/storage checks have linked graph tests.
-        internal const byte LayerCommon=0, LayerDevice=1;
+        internal const byte LayerCommon=0, LayerHidden=1, LayerDevice=2, LayerDeviceHidden=3;
+        internal bool HasHiddenGrid => Fans.Any(f=>f.Hidden) || Grilles.Any(g=>g.Hidden);
         internal bool Retired, TransportOwner=true, InvalidStagedGeometry, RefuseNextGeometry;
         internal DuctNetwork Staged;
         internal int StageCalls, MigrationCalls;

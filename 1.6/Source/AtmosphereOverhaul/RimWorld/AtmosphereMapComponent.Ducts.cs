@@ -144,23 +144,25 @@ namespace AtmosphereOverhaul.RimWorld
         {
             ductIndexDirty = true;
 #if RW17
-            if (recovery != null && !boundedLaunchActive && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct &&
-                node.Layer == DuctNetwork.LayerDevice && node.parent.Position.InBounds(map))
-            {
-                recoveryDeviceDirty = true;
-                recoveryPipeCells.Add(node.parent.Position.z * map.Size.x + node.parent.Position.x);
-                return;
-            }
-            // An in-flight worker still owns its graph and original grilles.
-            // A plain pipe edit cannot redirect that payment.
-            if (recovery != null && !boundedLaunchActive && node.Layer == DuctNetwork.LayerCommon &&
-                node.parent.Position.InBounds(map) &&
-                (boundedMapKind == AffineCycleAdmission.MapKind.StoppedFan ||
-                 boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct))
+            if (recovery != null && !boundedLaunchActive && node.parent.Position.InBounds(map))
             {
                 int cell = node.parent.Position.z * map.Size.x + node.parent.Position.x;
-                recoveryPipeCells.Add(cell);
-                return;
+                byte layer = node.Layer;
+                if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct)
+                {
+                    bool hidden = layer == DuctNetwork.LayerHidden || layer == DuctNetwork.LayerDeviceHidden;
+                    recoveryPipeCells.Add(hidden ? ~cell : cell);
+                    // Auto grid selection can change when a neighboring pipe is edited.
+                    if (layer == DuctNetwork.LayerDevice || layer == DuctNetwork.LayerDeviceHidden ||
+                        (ductNetwork != null && !BoundedHardwareMatches(ductNetwork)))
+                        recoveryDeviceDirty = true;
+                    return;
+                }
+                if (boundedMapKind == AffineCycleAdmission.MapKind.StoppedFan && layer == DuctNetwork.LayerCommon)
+                {
+                    recoveryPipeCells.Add(cell);
+                    return;
+                }
             }
 #endif
             ductTopologyDirty = true;

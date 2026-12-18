@@ -12,14 +12,14 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3B owner decision pending.** For a surviving fan or floor
-grille switching grids, should its own gas move with the device? Prefer
-Legacy continuity when the same device is the unique owner, including
-automatic changes after pipe edits. This carries a finite gas sample
-between grids. Strict isolation instead needs settlement on the old grid
-and a new sample on the destination, including a rule for a detached
-source. Keep hidden ducts gated while this is unresolved. Never move
-unrelated pipe contents or apply pending work to a different owner.
+**Stage 3B owner decision pending.** When a device switches onto an
+occupied pipe, should Alpha retire that pipe's displaced contents as
+a construction loss or retain a separate dormant inventory until the
+pipe is exposed again? The latter needs ownership through destruction,
+save/load and Legacy handoff. Recommend the existing removal and donor
+rules for Alpha with explicit loss accounting in future conservation
+work. Keep hidden grid placement and map admission blocked until this
+is resolved and verified. The device's own contents are already decided.
 
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
@@ -106,9 +106,16 @@ Transfer CheckLayers reproduces identical untagged samples (2 and 6)
 with opposite owners. At volume 0.5 each the former 4 to 6 or 2 failure
 now preserves 4 in either order. A single floor grille switched from
 common to hidden retains tracer inventory 4 during a Legacy live edit.
-Recovery currently rejects a changed surviving grid in
-RequireGeneralDeviceMigrationIdentity. Grid selection can change through
-the gizmo or automatically when only hidden pipes touch the device.
+The owner approved carrying a surviving floor grille or fan's internal
+gas with the device, including automatic changes after neighboring pipe
+edits. A wall grille has no device volume. Its connection alone changes.
+
+**Future conservation work.** Review strict grid isolation alongside the
+other Alpha conservation cases. Account for gas species, oxygen, vapor,
+mist, mass and energy at the source and destination, including a detached
+source. Compare carrying the device volume with returning it to the old
+grid and charging the new grid for a replacement. Include displaced
+pipes, newly exposed nodes, queued work, repeated switches and reloads.
 
 RW1.7 Release built. Transfer passed offline (18) and with installed
 Scribe (44), including real XML through LoadingVars, reversed order,
@@ -117,9 +124,35 @@ under AO_DevTools/artifacts also replayed the 108 untagged rows from
 each of AO_Test.rws (75fdd53f) and its backup (b929cbf6) on a reconstructed
 hidden graph. Temperature, vapor, mist, oxygen and both oriented flows
 matched after load and a tagged Scribe round trip with reversed node
-order. No full game load or Recovery checkpoint change in this step.
-Keep v1/v2 readers. Bind device grid choice in layered history and
-commands, then test edits, disconnection, reconnection and Legacy handoff.
+order. This tested the Legacy XML path through LoadingVars.
+
+### Stage 3B layered Recovery candidate
+
+Over 0d46d88, general checkpoint v3 binds each device's grid and
+restores overlapping nodes by cell and grid. V1 and ordinary v2 retain
+their encoding. Pending device identity uses negative IDs for hidden
+connections in the identity header only. Rebinding unclaimed commands
+clears switched targets and openings. Pay the old active cut first.
+Preserve device contents and rotor spin, reset changed flow paths.
+Common pipe edit keys remain cell indices. Hidden keys use their bitwise
+complement. Editing one grid preserves the other at the same cell.
+
+The managed CheckLayeredDeviceHistory fixture switches a floor grille
+at cell 44 over two pipes. The graph constructor represents a device and
+its underlying same-grid pipe as one node. The 0.5-volume device carries
+tracer concentration 2. The target pipe at concentration 6 disappears
+and the newly exposed source pipe takes the ambient donor with no tracer.
+Total tracer falls from 4 to 1. This is a measured loss in a detached
+candidate, not an accepted conservation result. An unoccupied fan switch
+preserves all tracer and clears the old chain flow.
+
+RW1.7 Release and managed Transfer (45), Sources (54), MapAdmission
+(14), VentMap (3) and inventory (5) passed, with installed Scribe for
+Transfer and Sources. These cover overlapping grid reordering, changed
+wall grid rejection, pending checkpoint replay and hidden pipe reconnection.
+No Native hidden-grid activation or playability claim. After settlement
+policy is resolved, test automatic and manual switching, saves, speed
+handoff and reconnect on a copy of AO_Test before enabling placement.
 
 ### Stage 2D gas devices and conservation backlog
 
@@ -359,8 +392,8 @@ match the archive byte for byte. Use these in place. Recovery scheduling,
 migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
-currently requires unique node cells, common/device layers, floor ports,
-visible fans and no sky branches. NormalRecovery excludes shafts and jets.
+checks unique nodes per grid, distinct room ports, floor or cardinal wall
+geometry and no sky branches. Map admission still excludes hidden grids. NormalRecovery excludes shafts and jets.
 Before Stage 3 changes a save representation, prove an old checkpoint round
 trip or bring a versioning and migration proposal to the owner.
 

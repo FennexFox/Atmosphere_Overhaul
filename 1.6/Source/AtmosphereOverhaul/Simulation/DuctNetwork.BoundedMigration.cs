@@ -97,8 +97,10 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        // Compare against the actual registry before the graph constructor
-        // can coalesce duplicate cells. Keep the old order for every survivor.
+        // Keep existing nonnegative edit keys for ordinary pipes. Hidden
+        // edits occupy a disjoint negative range, including cell zero.
+        private static int GridEditKey(int cell, byte layer) => IsHiddenLayer(layer) ? ~cell : cell;
+
         internal DuctNetwork StageStoppedConnection(IList<int> cells, IList<byte> layers,
             Func<int, (double Temperature, double Vapor, double Oxygen)?> initialize, HashSet<int> edited)
             => StageBoundedPipeConnection(cells, layers, initialize, edited, false);
@@ -116,9 +118,10 @@ namespace AtmosphereOverhaul.Simulation
             var live = new Dictionary<int, byte>();
             for (int i = 0; i < cells.Count; i++)
             {
+                int key = GridEditKey(cells[i], layers[i]);
                 RequireBoundedMigration((uint)cells[i] < (long)Width * Height &&
-                    !live.ContainsKey(cells[i]), "invalid or duplicate registered cell");
-                live.Add(cells[i], layers[i]);
+                    !live.ContainsKey(key), "invalid or duplicate registered cell");
+                live.Add(key, layers[i]);
             }
             var ordered = new List<int>(cells.Count);
             var roles = new List<byte>(cells.Count);
@@ -126,23 +129,24 @@ namespace AtmosphereOverhaul.Simulation
             for (int i = 0; i < NodeCount; i++)
             {
                 int cell = NodeCell[i];
-                if (!live.TryGetValue(cell, out var layer))
+                int key = GridEditKey(cell, NodeLayer[i]);
+                if (!live.TryGetValue(key, out var layer))
                 {
-                    RequireBoundedMigration(edited.Contains(cell) && NodeLayer[i] == LayerCommon, "unregistered or device removal");
+                    RequireBoundedMigration(edited.Contains(key) && !IsDeviceLayer(NodeLayer[i]), "unregistered or device removal");
                     changed = true;
                     continue;
                 }
                 RequireBoundedMigration(layer == NodeLayer[i], "changed node layer");
-                changed |= edited.Contains(cell);
+                changed |= edited.Contains(key);
                 ordered.Add(cell);
                 roles.Add(layer);
-                live.Remove(cell);
+                live.Remove(key);
             }
             foreach (var pair in live)
             {
-                RequireBoundedMigration(edited.Contains(pair.Key) && pair.Value == LayerCommon, "unregistered or device addition");
+                RequireBoundedMigration(edited.Contains(pair.Key) && !IsDeviceLayer(pair.Value), "unregistered or device addition");
                 changed = true;
-                ordered.Add(pair.Key);
+                ordered.Add(IsHiddenLayer(pair.Value) ? ~pair.Key : pair.Key);
                 roles.Add(pair.Value);
             }
             if (!changed) return this;
@@ -198,14 +202,17 @@ namespace AtmosphereOverhaul.Simulation
             foreach (var g in Grilles)
             {
                 int at = FindGrilleById(next, g.Id);
+                var comparable = g;
+                if (at >= 0) comparable.Hidden = next.Grilles[at].Hidden;
                 RequireBoundedMigration(!next.Fans.Any(f => f.Id == g.Id) &&
-                    (at < 0 || g.Equals(next.Grilles[at])), "changed surviving grille identity");
+                    (at < 0 || comparable.Equals(next.Grilles[at])),
+                    "changed surviving grille identity");
             }
             foreach (var f in Fans)
             {
                 int at = Array.FindIndex(next.Fans, item => item.Id == f.Id);
                 RequireBoundedMigration(!next.Grilles.Any(g => g.Id == f.Id) &&
-                    (at < 0 || f.Cell == next.Fans[at].Cell && f.Hidden == next.Fans[at].Hidden),
+                    (at < 0 || f.Cell == next.Fans[at].Cell),
                     "changed surviving fan identity");
             }
         }
@@ -265,8 +272,9 @@ namespace AtmosphereOverhaul.Simulation
                 Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans) &&
                 // A wall grille owns neither the pipe behind the wall nor
                 // an independent common pipe passing under its room cell.
-                Grilles.All(g => (general && !g.Floor) || (!edited.Contains(g.Port) && !edited.Contains(g.Duct))) &&
-                Fans.All(f => !edited.Contains(f.Cell))) &&
+                Grilles.All(g => (general && !g.Floor) || (!edited.Contains(GridEditKey(g.Port,g.Hidden?LayerHidden:LayerCommon)) &&
+                    !edited.Contains(GridEditKey(g.Duct,g.Hidden?LayerHidden:LayerCommon)))) &&
+                Fans.All(f => !edited.Contains(GridEditKey(f.Cell,f.Hidden?LayerHidden:LayerCommon)))) &&
                 (general ? GeneralBoundedHardware() && next.GeneralBoundedHardware() &&
                     FanSpeed.All(v => v >= 0f && v <= 1f) && GrilleOpening.All(v => v >= 0f && v <= 1f) :
                     Grilles.Length == 4 && Fans.Length == 1 && Fans[0].Id > 0 && !Fans[0].Hidden &&
@@ -282,11 +290,49 @@ namespace AtmosphereOverhaul.Simulation
             var prior = new int[next.NodeCount];
             var survivors = new HashSet<int>();
             var seeds = new (double Temperature, double Vapor, double Oxygen)?[next.NodeCount];
+            // A surviving device owns its node volume when it switches grids.
+            // Other nodes at the same cell retain their own grid identity.
+            var switched = new Dictionary<int, int>();
+            var switchedCells = new HashSet<int>();
+            if (deviceEdit)
+            {
+                foreach (var g in next.Grilles)
+                {
+                    int at = FindGrilleById(this, g.Id);
+                    if (at < 0 || !g.Floor || !Grilles[at].Floor || g.Hidden == Grilles[at].Hidden) continue;
+                    int before = NodeOf(g.Duct, Grilles[at].Hidden);
+                    int after = next.NodeOf(g.Duct, g.Hidden);
+                    RequireBoundedMigration(before >= 0 && after >= 0 &&
+                        IsDeviceLayer(NodeLayer[before]) && IsDeviceLayer(next.NodeLayer[after]) &&
+                        switched.TryAdd(after, before), "ambiguous switched grille");
+                    switchedCells.Add(g.Duct);
+                }
+                foreach (var f in next.Fans)
+                {
+                    int at = Array.FindIndex(Fans, item => item.Id == f.Id);
+                    if (at < 0 || f.Hidden == Fans[at].Hidden) continue;
+                    int before = NodeOf(f.Cell, Fans[at].Hidden);
+                    int after = next.NodeOf(f.Cell, f.Hidden);
+                    RequireBoundedMigration(before >= 0 && after >= 0 &&
+                        IsDeviceLayer(NodeLayer[before]) && IsDeviceLayer(next.NodeLayer[after]) &&
+                        switched.TryAdd(after, before), "ambiguous switched fan");
+                    switchedCells.Add(f.Cell);
+                }
+            }
             for (int n = 0; n < next.NodeCount; n++)
             {
-                if (edited.Contains(next.NodeCell[n]))
+                if (switched.TryGetValue(n, out int deviceNode))
                 {
-                    RequireBoundedMigration((deviceEdit || next.NodeLayer[n] == LayerCommon) && initialize != null,
+                    RequireBoundedMigration(survivors.Add(deviceNode), "duplicate switched device");
+                    prior[n] = deviceNode;
+                    continue;
+                }
+                int old = NodeOf(next.NodeCell[n], IsHiddenLayer(next.NodeLayer[n]));
+                bool revealed = deviceEdit && switchedCells.Contains(next.NodeCell[n]) &&
+                    (old < 0 || NodeLayer[old] != next.NodeLayer[n]);
+                if (edited.Contains(GridEditKey(next.NodeCell[n], next.NodeLayer[n])) || revealed)
+                {
+                    RequireBoundedMigration((deviceEdit || !IsDeviceLayer(next.NodeLayer[n])) && initialize != null,
                         "changed device or missing Legacy initializer");
                     prior[n] = -1;
                     var sample = seeds[n] = initialize(next.NodeCell[n]);
@@ -297,14 +343,14 @@ namespace AtmosphereOverhaul.Simulation
                             "nonfinite or invalid Legacy sample");
                     continue;
                 }
-                int old = NodeOf(next.NodeCell[n], false);
                 RequireBoundedMigration(old >= 0 && NodeLayer[old] == next.NodeLayer[n]
                     && survivors.Add(old), "changed survivor cell or layer");
                 prior[n] = old;
             }
             for (int n = 0; n < NodeCount; n++)
                 RequireBoundedMigration(survivors.Contains(n) ||
-                    edited.Contains(NodeCell[n]) && (deviceEdit || NodeLayer[n] == LayerCommon), "unexpected removed node");
+                    (edited.Contains(GridEditKey(NodeCell[n],NodeLayer[n])) || deviceEdit && switchedCells.Contains(NodeCell[n]))
+                    && (deviceEdit || !IsDeviceLayer(NodeLayer[n])), "unexpected removed node");
 
             // The directed-chain match includes the full FanSpec and FanSign.
             // A rotated fan keeps its rotor spin but cannot retain the old
@@ -314,6 +360,12 @@ namespace AtmosphereOverhaul.Simulation
             for (int c = 0; c < next.ChainCount; c++)
             {
                 chainPrior[c] = FindBoundedSurvivingChain(next, c, prior);
+                if (chainPrior[c] >= 0)
+                {
+                    int first = next.ChainCells[next.ChainCellStart[c]];
+                    if (IsHiddenLayer(NodeLayer[prior[first]]) != IsHiddenLayer(next.NodeLayer[first]))
+                        chainPrior[c] = -1;
+                }
                 if (chainPrior[c] >= 0)
                     RequireBoundedMigration(retainedChains.Add(chainPrior[c]), "ambiguous chain identity");
             }
@@ -366,7 +418,7 @@ namespace AtmosphereOverhaul.Simulation
                     int at = FindGrilleById(this, next.Grilles[g].Id);
                     if (at < 0) continue;
                     next.GrilleOpening[g] = GrilleOpening[at];
-                    if (GrilleKey[at] < 0 || next.GrilleKey[g] < 0) continue;
+                    if (Grilles[at].Hidden != next.Grilles[g].Hidden || GrilleKey[at] < 0 || next.GrilleKey[g] < 0) continue;
                     next.GrilleQ[g] = GrilleQ[at];
                     next.grilleQPrev[g] = grilleQPrev[at];
                     next.grilleThrottle[g] = grilleThrottle[at];
@@ -724,8 +776,8 @@ namespace AtmosphereOverhaul.Simulation
         private void ValidateBoundedMigrationState()
         {
             for (int n = 0; n < NodeCount; n++)
-                RequireBoundedMigration((uint)NodeCell[n] < (long)Width * Height && NodeOf(NodeCell[n], false) == n
-                    && (NodeLayer[n] == LayerCommon || NodeLayer[n] == LayerDevice)
+                RequireBoundedMigration((uint)NodeCell[n] < (long)Width * Height && NodeOf(NodeCell[n], IsHiddenLayer(NodeLayer[n])) == n
+                    && NodeLayer[n] <= LayerDeviceHidden
                     && double.IsFinite(NodeT[n]) && double.IsFinite(NodeVapor[n]) && double.IsFinite(NodeMist[n])
                     && double.IsFinite(NodeOxygen[n]) && double.IsFinite(NodePressureAbs[n]) && NodePressureAbs[n] >= 0
                     && double.IsFinite(NodeAmount[n]) && NodeAmount[n] > 0, "invalid node state");

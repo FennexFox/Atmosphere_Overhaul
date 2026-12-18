@@ -15,7 +15,7 @@ namespace AtmosphereOverhaul.Simulation
         // owner. Never serialize a second copy on the graph.
         private const int HistoryMaxBytes=1024*1024;
         private const int HistoryMaxSpecies=64;
-        private const int HistoryVersion=1, GeneralHistoryVersion=2;
+        private const int HistoryVersion=1, GeneralHistoryVersion=2, LayeredHistoryVersion=3;
         private static readonly Encoding HistoryText=new UTF8Encoding(false,true);
 
         private static void HistoryNeed(bool ok,string reason)
@@ -32,18 +32,18 @@ namespace AtmosphereOverhaul.Simulation
             // V1 and historical owners retain their nonempty hardware requirement.
             if (Width <= 0 || Height <= 0 || NodeCount > 1024 ||
                 Fans.Length > 1024 || Grilles.Length > 1024 || Skies.Length != 0 ||
-                NodeCell.Distinct().Count() != NodeCount ||
-                NodeLayer.Any(l => l != LayerCommon && l != LayerDevice) ||
+                NodeCell.Select((cell,i)=>CellNodeKey(cell,IsHiddenLayer(NodeLayer[i]))).Distinct().Count() != NodeCount ||
+                NodeLayer.Any(l => l > LayerDeviceHidden) ||
                 NodeCell.Any(cell => (uint)cell >= (long)Width * Height)) return false;
             var ids = new HashSet<int>();
             var ports = new HashSet<int>();
             var fanCells = new HashSet<int>();
             foreach (var g in Grilles)
-                if (g.Id <= 0 || !ids.Add(g.Id) || g.Hidden ||
+                if (g.Id <= 0 || !ids.Add(g.Id) ||
                     (uint)g.Port >= (long)Width * Height || (uint)g.Duct >= (long)Width * Height ||
                     !ports.Add(g.Port) || !GeneralGrilleGeometry(g)) return false;
             foreach (var f in Fans)
-                if (f.Id <= 0 || !ids.Add(f.Id) || f.Hidden ||
+                if (f.Id <= 0 || !ids.Add(f.Id) ||
                     (uint)f.Cell >= (long)Width * Height || !fanCells.Add(f.Cell) ||
                     !((f.DirX == 0 && (f.DirZ == -1 || f.DirZ == 1)) ||
                       (f.DirZ == 0 && (f.DirX == -1 || f.DirX == 1)))) return false;
@@ -90,8 +90,9 @@ namespace AtmosphereOverhaul.Simulation
             if (string.IsNullOrEmpty(payload) || payload.Length < 8 ||
                 payload.Length > 4*((HistoryMaxBytes+2)/3)) return false;
             Span<byte> prefix = stackalloc byte[6];
-            return Convert.TryFromBase64Chars(payload.AsSpan(0,8),prefix,out int count) && count >= 4 &&
-                System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(prefix) == GeneralHistoryVersion;
+            if (!Convert.TryFromBase64Chars(payload.AsSpan(0,8),prefix,out int count) || count < 4) return false;
+            int version=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(prefix);
+            return version==GeneralHistoryVersion || version==LayeredHistoryVersion;
         }
 
         private void HistoryDomain(int mapId,int tick,bool settled,bool previewGives=false,bool general=false)
@@ -198,6 +199,9 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        internal bool HasHiddenGrid => NodeLayer.Any(IsHiddenLayer) ||
+            Grilles.Any(g=>g.Hidden) || Fans.Any(f=>f.Hidden);
+
         private string EncodeBoundedHistory(int mapId,int tick,bool general)
         {
             ValidateBoundedMigrationState();
@@ -205,17 +209,18 @@ namespace AtmosphereOverhaul.Simulation
             using(var bytes=new MemoryStream())
             using(var w=new BinaryWriter(bytes,HistoryText,true))
             {
-                w.Write(general?GeneralHistoryVersion:HistoryVersion); w.Write(mapId); w.Write(tick); w.Write(Width); w.Write(Height);
+                bool layered=general && HasHiddenGrid;
+                w.Write(layered?LayeredHistoryVersion:general?GeneralHistoryVersion:HistoryVersion); w.Write(mapId); w.Write(tick); w.Write(Width); w.Write(Height);
                 w.Write(NodeCount);
                 for(int i=0;i<NodeCount;i++) { w.Write(NodeCell[i]); w.Write(NodeLayer[i]); }
                 if (general) { w.Write(Grilles.Length); w.Write(Fans.Length); }
                 foreach(var g in Grilles)
                 {
-                    w.Write(g.Id); w.Write(g.Port); w.Write(g.Duct); w.Write(g.NormalX); w.Write(g.NormalZ);
+                    w.Write(g.Id); w.Write(g.Port); w.Write(g.Duct); w.Write(g.NormalX); w.Write(g.NormalZ); if(layered) w.Write(g.Hidden);
                 }
                 foreach(var f in Fans)
                 {
-                    w.Write(f.Id); w.Write(f.Cell); w.Write(f.DirX); w.Write(f.DirZ);
+                    w.Write(f.Id); w.Write(f.Cell); w.Write(f.DirX); w.Write(f.DirZ); if(layered) w.Write(f.Hidden);
                 }
                 w.Write(ChainCount);
                 for(int i=0;i<ChainCount;i++)
@@ -263,15 +268,17 @@ namespace AtmosphereOverhaul.Simulation
                     SHA256.HashData(data.AsSpan(0,length)).AsSpan().SequenceEqual(data.AsSpan(length)),"checksum");
                 using(var r=new BinaryReader(new MemoryStream(data,0,length,false),HistoryText))
                 {
-                    HistoryNeed(r.ReadInt32()==(general?GeneralHistoryVersion:HistoryVersion) && r.ReadInt32()==mapId && r.ReadInt32()==tick &&
+                    int version=r.ReadInt32();
+                    bool layered=version==LayeredHistoryVersion;
+                    HistoryNeed(version==(general?(HasHiddenGrid?LayeredHistoryVersion:GeneralHistoryVersion):HistoryVersion) && r.ReadInt32()==mapId && r.ReadInt32()==tick &&
                         r.ReadInt32()==Width && r.ReadInt32()==Height && r.ReadInt32()==NodeCount,"map, clock or size");
                     var cells=new int[NodeCount]; var layers=new byte[NodeCount];
-                    var pending=new HashSet<int>(NodeCell);
+                    var pending=new HashSet<int>(Enumerable.Range(0,NodeCount).Select(n=>CellNodeKey(NodeCell[n],IsHiddenLayer(NodeLayer[n]))));
                     for(int i=0;i<cells.Length;i++)
                     {
                         cells[i]=r.ReadInt32(); layers[i]=r.ReadByte();
-                        int node=NodeOf(cells[i],false);
-                        HistoryNeed(node>=0 && pending.Remove(cells[i]) && NodeLayer[node]==layers[i],"changed cell or layer");
+                        int node=NodeOf(cells[i],IsHiddenLayer(layers[i]));
+                        HistoryNeed(node>=0 && pending.Remove(CellNodeKey(cells[i],IsHiddenLayer(layers[i]))) && NodeLayer[node]==layers[i],"changed cell or layer");
                     }
                     if (general)
                         HistoryNeed(r.ReadInt32()==Grilles.Length && r.ReadInt32()==Fans.Length,"changed device count");
@@ -282,7 +289,8 @@ namespace AtmosphereOverhaul.Simulation
                         int id=r.ReadInt32();
                         HistoryNeed(live.TryGetValue(id,out var g) && live.Remove(id) &&
                             r.ReadInt32()==g.Port && r.ReadInt32()==g.Duct &&
-                            r.ReadInt32()==g.NormalX && r.ReadInt32()==g.NormalZ,"changed grille");
+                            r.ReadInt32()==g.NormalX && r.ReadInt32()==g.NormalZ &&
+                            (!layered || r.ReadBoolean()==g.Hidden),"changed grille");
                         specs[i]=g;
                     }
                     var fanSpecs=new FanSpec[Fans.Length];
@@ -291,7 +299,8 @@ namespace AtmosphereOverhaul.Simulation
                     {
                         int id=r.ReadInt32();
                         HistoryNeed(liveFans.TryGetValue(id,out var fan) && liveFans.Remove(id) &&
-                            r.ReadInt32()==fan.Cell && r.ReadInt32()==fan.DirX && r.ReadInt32()==fan.DirZ,"changed fan");
+                            r.ReadInt32()==fan.Cell && r.ReadInt32()==fan.DirX && r.ReadInt32()==fan.DirZ &&
+                            (!layered || r.ReadBoolean()==fan.Hidden),"changed fan");
                         fanSpecs[i]=fan;
                     }
                     var next=new DuctNetwork(Width,Height,cells,specs,fanSpecs,layers);

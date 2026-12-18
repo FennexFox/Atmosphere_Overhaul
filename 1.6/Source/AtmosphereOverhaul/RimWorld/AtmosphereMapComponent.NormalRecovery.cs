@@ -64,12 +64,12 @@ namespace AtmosphereOverhaul.RimWorld
             // No sample is changed by this preview; the map publishes these
             // commands only after accepting the new graph and ledger.
             internal AffineCycleAdmission.DeviceCommands[] PreviewDeviceRebind(int[] oldFans,int[] oldGrilles,
-                int[] nextFans,int[] nextGrilles)
+                int[] nextFans,int[] nextGrilles,System.Collections.Generic.HashSet<int> switched=null)
             {
                 if (Active || Inputs.Count != Environment.Count || Inputs.Count > Limit || LegacyDeviceEncoding ||
                     Inputs.Any(c => c.Claimed || c.Generation != Generation))
                     throw new InvalidOperationException("Unsettled recovery device rebind.");
-                return Environment.Select(s => s.Commands.RebindAfterEdit(oldFans,oldGrilles,nextFans,nextGrilles)).ToArray();
+                return Environment.Select(s => s.Commands.RebindAfterEdit(oldFans,oldGrilles,nextFans,nextGrilles,switched)).ToArray();
             }
 
             internal void RebindWalls(System.Func<int, LocalAtmosphereEngine.WallLeakPairs> atStart)
