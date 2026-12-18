@@ -130,7 +130,7 @@ partial class BoundaryTransfer
 
     void CheckLayers()
     {
-        // Two separate layers can share a map cell. TransferDuctState keys only by cell.
+        // Two separate layers can share a map cell. Tagged saves survive reversed graph order.
         DuctNetwork Both() => new DuctNetwork(11,5,new[]{24,24},new DuctNetwork.GrilleSpec[0],
             new DuctNetwork.FanSpec[0],new[]{DuctNetwork.LayerCommon,DuctNetwork.LayerHidden});
         var a=Both();
@@ -149,6 +149,17 @@ partial class BoundaryTransfer
         swapped.GasConc["tracer"]=new[]{2d,6d};
         var rows=CaptureDuctCells(a);
         var other=CaptureDuctCells(swapped);
+#if RW17_SCRIBE
+        rows=PersistCells(rows);
+#endif
+        ductSaved=rows.AsEnumerable().Reverse().ToList();
+        var tagged=Both();
+        TransferDuctState(null,tagged);
+        Need(tagged.GasConc["tracer"].SequenceEqual(new[]{2d,6d}),"tagged rows ignore order");
+        foreach(var r in rows.Concat(other)) r.layer=-1;
+#if RW17_SCRIBE
+        rows=PersistCells(rows);
+#endif
         Need(a.GasConc["tracer"][a.NodeOf(24,false)]==2 &&
             swapped.GasConc["tracer"][swapped.NodeOf(24,false)]==6 &&
             rows.Count==2 && other.Count==2 && rows.Zip(other,(x,y)=>
@@ -158,11 +169,11 @@ partial class BoundaryTransfer
         ductSaved=rows;
         var loaded=Both();
         TransferDuctState(null,loaded);
-        Need(loaded.GasConc["tracer"].SequenceEqual(new[]{6d,6d}),"Legacy reload duplicated last layer");
+        Need(loaded.GasConc["tracer"].SequenceEqual(new[]{2d,6d}),"Legacy first common then hidden");
         ductSaved=other.AsEnumerable().Reverse().ToList();
         var reversedLoad=Both();
         TransferDuctState(null,reversedLoad);
-        Need(reversedLoad.GasConc["tracer"].SequenceEqual(new[]{2d,2d}),"Legacy row order affects both layers");
+        Need(reversedLoad.GasConc["tracer"].SequenceEqual(new[]{6d,2d}),"Legacy reversed rows preserve both samples");
         Console.WriteLine($"Legacy untagged layer records: same rows, opposite owners; inventory {Inventory(a)} -> {Inventory(loaded)} or {Inventory(reversedLoad)}");
         var migrated=a;
         Need(Migrate(ref migrated,reverse,true,out var reset) && reset.removed.Length==0 &&
@@ -175,7 +186,55 @@ partial class BoundaryTransfer
             reset.added.Single()==0 && migrated.GasConc["tracer"].SequenceEqual(new[]{0d,6d}),
             "new device volume at existing cell");
         TransferDuctState(a,b);
-        Need(b.GasConc["tracer"].SequenceEqual(new[]{6d,6d}),"layer collision witness");
+        Need(b.GasConc["tracer"].SequenceEqual(new[]{2d,6d}),"live layer transfer");
+        DuctNetwork Parallel(bool reverseOrder) {
+            var grid=reverseOrder?new byte[]{1,3,1,0,2,0}:new byte[]{0,2,0,1,3,1};
+            return new DuctNetwork(11,5,new[]{24,25,26,24,25,26},Array.Empty<DuctNetwork.GrilleSpec>(),
+                new[]{new DuctNetwork.FanSpec{Id=1,Cell=25,DirX=1},
+                    new DuctNetwork.FanSpec{Id=2,Cell=25,DirX=1,Hidden=true}},grid);
+        }
+        var line=Parallel(false);
+        line.ChainQ[0]=1.5; line.ChainQ[1]=-2.75;
+        var saved=CaptureDuctCells(line);
+#if RW17_SCRIBE
+        saved=PersistCells(saved);
+#endif
+        var expected=new Dictionary<long,float>();
+        CaptureDuctFlows(line,expected);
+        Need(expected.Count==4,"parallel edges");
+        foreach(bool live in new[]{true,false}) {
+            var target=Parallel(true);
+            if(!live) ductSaved=saved.AsEnumerable().Reverse().ToList();
+            TransferDuctState(live?line:null,target);
+            var restored=new Dictionary<long,float>();
+            CaptureDuctFlows(target,restored);
+            Need(expected.All(e=>restored[e.Key]==e.Value),"parallel flow identity");
+        }
+        foreach(var r in saved) { r.layer=-1; r.qx=7; }
+#if RW17_SCRIBE
+        saved=PersistCells(saved);
+#endif
+        ductSaved=saved;
+        var legacy=Parallel(true);
+        TransferDuctState(null,legacy);
+        Need(legacy.ChainQ.All(q=>q==0),"ambiguous parallel Legacy edges reset");
+        var hiddenLine=new DuctNetwork(11,5,new[]{24,25,26},Array.Empty<DuctNetwork.GrilleSpec>(),
+            new[]{new DuctNetwork.FanSpec{Id=2,Cell=25,DirX=1,Hidden=true}},new byte[]{1,3,1});
+        ductSaved=saved.Take(3).ToList();
+        TransferDuctState(null,hiddenLine);
+        Need(Math.Abs(hiddenLine.ChainQ.Single())==7,"unique Legacy hidden edge retained");
+        DuctNetwork Device(bool hidden) => new DuctNetwork(11,5,new[]{24},
+            new[]{new DuctNetwork.GrilleSpec{Id=9,Port=24,Duct=24,Floor=true,Hidden=hidden}},
+            Array.Empty<DuctNetwork.FanSpec>(),new[]{hidden?DuctNetwork.LayerDeviceHidden:DuctNetwork.LayerDevice});
+        var plainDevice=Device(false);
+        plainDevice.GasConc["tracer"]=new[]{8d};
+        var switched=Device(true);
+        TransferDuctState(plainDevice,switched);
+        Need(Inventory(switched)==4,"Legacy single-owner device carries its contents on grid switch");
+        ductSaved=CaptureDuctCells(plainDevice);
+        var otherGrid=Device(true);
+        TransferDuctState(null,otherGrid);
+        Need(!otherGrid.GasConc.ContainsKey("tracer"),"tagged save cannot switch grids");
         Console.WriteLine($"two-layer tracer {Inventory(a)} -> {Inventory(b)}");
     }
 

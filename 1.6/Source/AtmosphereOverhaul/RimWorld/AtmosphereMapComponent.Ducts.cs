@@ -309,35 +309,69 @@ namespace AtmosphereOverhaul.RimWorld
             gasManager.Ducts = net;
         }
 
-                private void TransferDuctState(DuctNetwork old, DuctNetwork net)
+        private void TransferDuctState(DuctNetwork old, DuctNetwork net)
         {
             int width = map.Size.x;
             var flowByEdge = new Dictionary<long, float>();
             var grilleFlow = new Dictionary<int, float>();
-            var cellState = new Dictionary<int, DuctCellSave>();
+            var cellState = new DuctCellSave[net.NodeCount];
+            var rows = old != null ? CaptureDuctCells(old) : ductSaved;
+            if (rows != null)
+            {
+                // Legacy emitted rows in registration order without a grid tag.
+                // Assign each row once, even if the new graph has a different order.
+                var seen = new HashSet<int>();
+                var paired = new HashSet<int>();
+                foreach (var s in rows)
+                    if (s != null && s.layer == -1 && !seen.Add(s.cell)) paired.Add(s.cell);
+                if (paired.Count != 0)
+                    Log.Warning("[AtmosphereOverhaul] Migrating " + paired.Count +
+                        " overlapping Legacy duct cells in common-then-hidden order. Contents may be swapped. Ambiguous edge flows reset.");
+                seen.Clear();
+                foreach (var s in rows)
+                {
+                    if (s == null || s.layer < -1 || s.layer > DuctNetwork.LayerDeviceHidden) continue;
+                    bool legacy = s.layer == -1;
+                    int node;
+                    if (legacy)
+                        node = paired.Contains(s.cell) ? net.NodeOf(s.cell, !seen.Add(s.cell)) : net.NodeOf(s.cell);
+                    else
+                    {
+                        node = net.NodeOf(s.cell, DuctNetwork.IsHiddenLayer((byte)s.layer));
+                        // Preserve Legacy's single-owner live edits. Never use
+                        // this fallback for a tagged load or an overlapping cell.
+                        if (old != null && !HasBothGrids(old, s.cell) && !HasBothGrids(net, s.cell))
+                            node = net.NodeOf(s.cell);
+                        else if (node >= 0 && net.NodeLayer[node] != s.layer) continue;
+                    }
+                    if (node < 0 || cellState[node] != null) continue;
+                    cellState[node] = s;
+                    if (old != null) continue;
+                    bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[node]);
+                    // Legacy wrote the same oriented edge value to both rows.
+                    // Only parallel edges with two possible owners are ambiguous.
+                    bool overlap = legacy && paired.Contains(s.cell);
+                    if (s.qx != 0f && (!overlap || !paired.Contains(s.cell + 1)))
+                        flowByEdge[EdgeKey(s.cell, 0, hidden)] = s.qx;
+                    if (s.qz != 0f && (!overlap || !paired.Contains(s.cell + width)))
+                        flowByEdge[EdgeKey(s.cell, 1, hidden)] = s.qz;
+                }
+            }
             if (old != null)
             {
-                foreach (DuctCellSave s in CaptureDuctCells(old)) cellState[s.cell] = s;
                 CaptureDuctFlows(old, flowByEdge);
                 for (int g = 0; g < old.Grilles.Length; g++) grilleFlow[old.Grilles[g].Id] = (float)old.GrilleQ[g];
             }
             else if (ductSaved != null)
             {
-                foreach (DuctCellSave s in ductSaved)
-                {
-                    if (s == null) continue;
-                    cellState[s.cell] = s;
-                    if (s.qx != 0f) flowByEdge[EdgeKey(s.cell, 0)] = s.qx;
-                    if (s.qz != 0f) flowByEdge[EdgeKey(s.cell, 1)] = s.qz;
-                }
                 if (ductGrilleFlowSaved != null) foreach (var pair in ductGrilleFlowSaved) grilleFlow[pair.Key] = pair.Value;
                 ductSaved = null; ductGrilleFlowSaved = null;
             }
             for (int n = 0; n < net.NodeCount; n++)
             {
                 int cell = net.NodeCell[n];
-                DuctCellSave s;
-                if (cellState.TryGetValue(cell, out s))
+                DuctCellSave s = cellState[n];
+                if (s != null)
                 {
                     net.NodeT[n] = s.t; net.NodeVapor[n] = s.e; net.NodeMist[n] = s.m; net.NodeOxygen[n] = s.o;
                     if (s.gas != null && s.gasConc != null)
@@ -363,7 +397,9 @@ namespace AtmosphereOverhaul.RimWorld
                 int a = net.ChainCells[net.ChainCellStart[c]], b = net.ChainCells[net.ChainCellStart[c] + 1];
                 float q;
                 int ca = net.NodeCell[a], cb = net.NodeCell[b];
-                if (flowByEdge.TryGetValue(EdgeKeyBetween(ca, cb, width, out int sign), out q)) net.ChainQ[c] = q * sign;
+                bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[a]);
+                if (flowByEdge.TryGetValue(EdgeKeyBetween(ca, cb, width, hidden, out int sign), out q))
+                    net.ChainQ[c] = q * sign;
             }
             for (int g = 0; g < net.Grilles.Length; g++)
             {
@@ -388,15 +424,19 @@ namespace AtmosphereOverhaul.RimWorld
             return -1;
         }
 
-        private static long EdgeKey(int cell, int axis) { return (long)cell * 2 + axis; }
+        private static bool HasBothGrids(DuctNetwork net, int cell) =>
+            net.NodeOf(cell, false) >= 0 && net.NodeOf(cell, true) >= 0;
 
-                private static long EdgeKeyBetween(int a, int b, int width, out int sign)
+        private static long EdgeKey(int cell, int axis, bool hidden) =>
+            (long)DuctNetwork.CellNodeKey(cell, hidden) * 2 + axis;
+
+        private static long EdgeKeyBetween(int a, int b, int width, bool hidden, out int sign)
         {
             int d = b - a;
-            if (d == 1) { sign = 1; return EdgeKey(a, 0); }
-            if (d == -1) { sign = -1; return EdgeKey(b, 0); }
-            if (d == width) { sign = 1; return EdgeKey(a, 1); }
-            sign = -1; return EdgeKey(b, 1);
+            if (d == 1) { sign = 1; return EdgeKey(a, 0, hidden); }
+            if (d == -1) { sign = -1; return EdgeKey(b, 0, hidden); }
+            if (d == width) { sign = 1; return EdgeKey(a, 1, hidden); }
+            sign = -1; return EdgeKey(b, 1, hidden);
         }
 
         private void CaptureDuctFlows(DuctNetwork net, Dictionary<long, float> flowByEdge)
@@ -405,8 +445,11 @@ namespace AtmosphereOverhaul.RimWorld
             for (int c = 0; c < net.ChainCount; c++)
                 for (int j = 0; j + 1 < net.ChainCellCount[c]; j++)
                 {
-                    int a = net.NodeCell[net.ChainCells[net.ChainCellStart[c] + j]], b = net.NodeCell[net.ChainCells[net.ChainCellStart[c] + j + 1]];
-                    long key = EdgeKeyBetween(a, b, width, out int sign);
+                    int index = net.ChainCellStart[c] + j;
+                    int node = net.ChainCells[index];
+                    int a = net.NodeCell[node], b = net.NodeCell[net.ChainCells[index + 1]];
+                    bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[node]);
+                    long key = EdgeKeyBetween(a, b, width, hidden, out int sign);
                     flowByEdge[key] = (float)net.ChainQ[c] * sign;
                 }
         }
@@ -419,10 +462,11 @@ namespace AtmosphereOverhaul.RimWorld
             for (int n = 0; n < net.NodeCount; n++)
             {
                 int cell = net.NodeCell[n];
-                var s = new DuctCellSave { cell = cell, t = (float)net.NodeT[n], e = (float)net.NodeVapor[n], m = (float)net.NodeMist[n], o = (float)net.NodeOxygen[n] };
+                bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[n]);
+                var s = new DuctCellSave { cell = cell, layer = net.NodeLayer[n], t = (float)net.NodeT[n], e = (float)net.NodeVapor[n], m = (float)net.NodeMist[n], o = (float)net.NodeOxygen[n] };
                 float q;
-                if (flows.TryGetValue(EdgeKey(cell, 0), out q)) s.qx = q;
-                if (flows.TryGetValue(EdgeKey(cell, 1), out q)) s.qz = q;
+                if (flows.TryGetValue(EdgeKey(cell, 0, hidden), out q)) s.qx = q;
+                if (flows.TryGetValue(EdgeKey(cell, 1, hidden), out q)) s.qz = q;
                 foreach (var pair in net.GasConc)
                 {
                     double v = pair.Value[n];
@@ -577,6 +621,7 @@ namespace AtmosphereOverhaul.RimWorld
         public sealed class DuctCellSave : IExposable
     {
         public int cell;
+        public int layer = -1;
         public float t = 20f, e, m, o = 21f, qx, qz;
         public List<string> gas;
         public List<float> gasConc;
@@ -584,6 +629,7 @@ namespace AtmosphereOverhaul.RimWorld
         public void ExposeData()
         {
             Scribe_Values.Look(ref cell, "c");
+            Scribe_Values.Look(ref layer, "layer", -1);
             Scribe_Values.Look(ref t, "t", 20f);
             Scribe_Values.Look(ref e, "e");
             Scribe_Values.Look(ref m, "m");

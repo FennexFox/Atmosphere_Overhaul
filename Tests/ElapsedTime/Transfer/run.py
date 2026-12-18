@@ -165,10 +165,14 @@ def main():
             "using System; using AtmosphereOverhaul.Simulation;\n"
             "partial class BoundaryTransfer { sealed partial class OrdinaryQueueOwner {\n"
             + guards + "}}\n", encoding="utf-8")
+        save_class = extract_class(legacy, "public sealed class DuctCellSave : IExposable") if game else fields.replace(" : IExposable", "") + "}\n"
         (folder / "Legacy.cs").write_text(
             "using System; using System.Collections.Generic; using AtmosphereOverhaul.Simulation;\n" +
-            "partial class BoundaryTransfer {\n" +
-            fields.replace(" : IExposable", "") + "}\n" + methods + "}\n", encoding="utf-8")
+            ("using Verse;\n" if game else "") +
+            "partial class BoundaryTransfer { static class Log { public static void Warning(string s) { Console.WriteLine(s); } }\n" +
+            save_class + "\n" + methods + "}\n", encoding="utf-8")
+        if game:
+            (folder / "DuctCellScribe.cs").write_bytes((HERE / "DuctCellScribe.cs").read_bytes())
         (folder / "Cases.cs").write_bytes((HERE / "Cases.cs").read_bytes())
         (folder / "SplitCases.cs").write_bytes((HERE / "SplitCases.cs").read_bytes())
         (folder / "Migration.cs").write_bytes((HERE / "Migration.cs").read_bytes())
