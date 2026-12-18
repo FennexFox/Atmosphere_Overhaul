@@ -365,19 +365,37 @@ Additional log errors versus the fan trial were a duplicate Alias.Doormats
 package and Map Mode Framework asynchronous cache access after the second
 quit request. Causality unverified.
 
-### Stage 2C follow-up approved separately - condensate
+### Stage 2C follow-up - cooler condensate (implemented on the working branch)
 
-Return condensate first to DBH water plumbing (PipeType.Sewage) at each
-DBH indoor AC or freezer unit and vanilla cooler. Drop only the unaccepted
-balance using existing behavior, including disconnected and full networks.
-Preserve Air cooling pipes and water quality policy. Outdoor collection
-is deferred. DbhHeat.Condense (shared with DCH) and VanillaFacilities.Dehumidify
-currently drop directly. DbhPipes.PipeWaterOut requires a Sewage component
-on the device. DBH 1.7 inspection suggests HygienePipeMapComp.IDAt,
-matching NetID and NetType, then PlumbingNet.PushWater. Preserve fractions
-below its 0.001 rounding unit. Verify mapping, returned balance, quality,
-actual moisture removal against accepted and residual water, save/load,
-DCH, Lite and DBH absent before enabling.
+RW1.7 routes DBH indoor AC, freezer and vanilla cooler water through the
+Sewage network at the device origin. Air components remain in place.
+Only working storage counts. Empty receiving tanks start Treated and
+existing water keeps its quality. Unaccepted whole units drop near the
+cold outlet, with residual kg saved on the device. Lite, absent DBH and
+DCH use the drop path. Outdoor collection remains deferred.
+
+Two isolated 1x Tiia launches on b7de1bb plus the cooler changes, RW
+1.7.5041, DBH full, Recovery, Release core E9511F26ADC2 and DBH DCCD784D05AB
+(SHA-256 prefixes). At 160 ticks the fixture saved to a new slot after
+direct hook offers of 0.12375 kg per device. All three resolved the tank's
+network and added 0.123 kg each. Both DBH devices retained Air. A tank
+with 0.125 kg free returned 0.25075 of 0.37575 kg and stayed contaminated.
+A full tank returned the entire offer. The 60-tick reload restored both
+0.0007499978 kg pools and the 2000 kg tank. After emptying the test tank,
+forced active condensation calls delivered 0.121 kg from vanilla (0.1211821
+credited) and 0.038 kg each from the DBH units. These are controlled calls,
+not ordinary thermostat operation or proof of field removal under transport.
+
+Run `python Tests/RecoveryDevices/Humidity/condensate.py` for the isolated
+receiver, competing withdrawals within one input cut, refusal, DBH contract
+double, quality, save field and placement retry checks. Final Release core
+64246D0BEFBE and DBH 8A68A03E0154 add managed-tested accounting for a
+partial stack merge before failed placement. No repeat Native run for that
+case. The cooler caps requests against the snapshot and outstanding input.
+Reconciliation across cuts, later edits and transport remains open with
+the conservation backlog above. Before deployment verify Lite and DBH
+absent in game and build DCH with its missing external assemblies.
+The dev installation was restored after both launches.
 
 ### Fan evidence (Stage 2A and 2B)
 

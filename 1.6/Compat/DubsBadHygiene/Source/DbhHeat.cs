@@ -33,13 +33,16 @@ namespace AtmosphereOverhaul.DBH
                         public float rate;
                         public PlumbingNet net;
             public bool active;
-                        public float poolKg, condensationRate;
+            public float condensationRate;
+#if !RW17 || DCH
+            public float poolKg;
+#endif
         }
 
         public const float HotSideFactor = 1.25f;
 
-        private const float DryGoal = 0.3f, SweptShare = 0.9f;
-        private const int MaxUnitsPerRun = 20;
+        private const float SweptShare = 0.9f;
+
                 private const float IdleFreezerWind = 0.4f;
 
         [System.ThreadStatic] private static Thing device;
@@ -214,33 +217,21 @@ namespace AtmosphereOverhaul.DBH
             if (settings == null) return;
             float share = Mathf.Clamp01(SweptShare * c.interval / 250f);
             float latent = FacilityMath.Latent(atmosphere);
-            float heat = CondenseCell(map, a, settings, share, latent, ref c.poolKg);
-            if (b.IsValid) heat += CondenseCell(map, b, settings, share, latent, ref c.poolKg);
+#if RW17 && !DCH
+            var storage = d.TryGetComp<CompCoolerWater>();
+            if (storage == null) return;
+            ref float pool = ref storage.poolKg;
+#else
+            ref float pool = ref c.poolKg;
+#endif
+            float heat = WaterMath.CondenseCell(map, a, settings, share, latent, ref pool);
+            if (b.IsValid) heat += WaterMath.CondenseCell(map, b, settings, share, latent, ref pool);
             c.condensationRate = heat / c.interval;
-            ThingDef water = AO_WaterDefOf.AO_Water;
-            if (water == null) { c.poolKg = 0f; return; }
-            int units = Mathf.Min(MaxUnitsPerRun, Mathf.FloorToInt(c.poolKg / WaterMath.KgPerUnit));
-            if (units < 1) return;
-            c.poolKg = Mathf.Max(0f, c.poolKg - units * WaterMath.KgPerUnit);
-            Thing drop = ThingMaker.MakeThing(water);
-            drop.stackCount = units;
-            HydrationHooks.CondensateMade?.Invoke(drop);
-            if (!GenPlace.TryPlaceThing(drop, a, map, ThingPlaceMode.Near)) drop.Destroy();
-        }
-
-                private static float CondenseCell(Map map, IntVec3 cell, LocalAtmosphereSettings settings, float share, float latent, ref float poolKg)
-        {
-            float celsius, vapor, mist;
-            if (!AtmosphereInterface.TryGetTemperature(map, cell, out celsius)) return 0f;
-            float removedVapor = 0f, removedMist = 0f;
-            if (AtmosphereInterface.TryGetAbsoluteVapor(map, cell, out vapor))
-                removedVapor = Mathf.Max(0f, vapor - DryGoal * AtmosphereThermodynamicKernel.VaporCapacity(celsius, settings)) * share;
-            if (AtmosphereInterface.TryGetMist(map, cell, out mist)) removedMist = Mathf.Max(0f, mist) * share;
-            if (removedVapor <= 0f && removedMist <= 0f) return 0f;
-            if (removedVapor > 0f) AtmosphereInterface.AddMoistureDelta(map, cell, -removedVapor);
-            if (removedMist > 0f) AtmosphereInterface.AddMistDelta(map, cell, -removedMist);
-            poolKg += (removedVapor + removedMist) / WaterMath.HpaCellPerKg(celsius);
-            return removedVapor * latent;
+#if DCH
+            WaterMath.EmitCoolerWater(d, a, ref pool, false);
+#else
+            WaterMath.EmitCoolerWater(d, a, ref pool, true);
+#endif
         }
 
                 public static void SetRoomTemperature(Room room, float value)
