@@ -12,9 +12,7 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Stage 3B owner decision pending.** Choose the migration policy for
-overlapping untagged rows below. Keep hidden ducts gated until the
-layer-aware save, edit and delivery paths pass.
+**Stage 3A review.** Keep hidden ducts gated here. The approved row-order migration and layered checks follow in Stage 3B.
 
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
@@ -90,7 +88,7 @@ AO_Test.rws and its backup each contain 103 hidden duct definitions
 and 108 distinct saved duct cells with no duplicate rows. Use copies for
 non-overlap controls. A synthetic pair is still needed for ambiguity.
 
-For old untagged rows sharing a cell, prefer an explicit one-time fallback
+For old untagged rows sharing a cell, use the approved one-time fallback
 for ambiguous pairs: assign the first row to common, the second to hidden,
 warn about possible swaps and reset only ambiguous edge flows. This keeps
 each gas sample intact and preserves the sum. The order is a convention,
