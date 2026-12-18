@@ -32,6 +32,38 @@ and [oxygen mixing order](https://github.com/h7lu/Atmosphere_Overhaul/issues/13)
 The 4 to 1 displacement example is from the fork candidate. Upstream
 behavior and maintainer intent are separate from fork decisions.
 
+**Placement checks.** Recovery reserves the 16 grille slots across
+floor and wall grilles, including disconnected devices, blueprints and
+frames. Refuse edge ports before placement. Check pending construction
+again before activation. Ordinary Legacy placement remains unrestricted
+by this guard. A temporary Legacy handoff protects placement while
+Recovery is enabled. After explicit disable, the saved re-entry marker
+alone cannot restrict placement. Active drains and restores stay guarded. Run
+`python Tests/RecoveryDevices/grille_placement.py` for the source-linked
+placement and activation checks. This does not exercise the game UI.
+
+**Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
+gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
+The initial diagnostic failed because it assumed both crossed 200 Q.
+The test now checks their opposite sides of the ceiling and retains
+the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
+guess. This probe does not reproduce a live opening after warm-up.
+Keep working and final limits unchanged. A late opening under a large
+pressure differential remains unverified.
+
+**Native follow-up.** RW1.7 Release 797188D1CFA9 (SHA-256 prefix),
+3c2423d plus the placement guard. One 1x launch from a copy of Tiia
+(AO_Trial_WallOpenGuessA2FF7) with zero pending cuts. At elapsed 300
+close all seven wall grilles, at 1,000 reopen them. Both pressure and
+entry flow warm-ups were inactive at each command. Two closed samples
+had zero flow on all seven grilles. The first post-open sample at
+5,181,600 had max |Q| 0.581. Recovery completed 1,800 ticks without
+handoff or quarantine. No artificial pressure load. The runner invoked
+the placement postfix directly on accepted reports for both grille
+types. It rejected x=0 with the edge message and allowed x=10. This
+does not test UI placement or the 17th slot in game. No save written.
+See AO_DevTools/artifacts/pr-stage3a-review/late.log.
+
 **Stage 3A adopted for Alpha.** Merged d7f4eee in 46fa095 on
 codex/recovery-gas. The scratch guess applies only during existing
 warm-up. Release, Transfer, MapAdmission and inventory passed after
@@ -272,8 +304,10 @@ Tank bursts tested as managed inputs, no Native explosion qualification.
 Candidate over 7541dad, RW1.7.5041 Release SHA-256
 DF1614CC559E58FDC9CC69344F93BF44311298DB636940DA9ED796326659F0BC.
 Odyssey and DBH loaded, no Vanilla Gravship Expanded. Only the AO-owned
-normal-ticking OxygenPump is admitted among CompGasPump devices. No claim
-for alternative integrations, real hauling or a real power grid. Managed
+normal-ticking OxygenPump was tested. The CompGasPump placement check
+does not cover the separate VGE CompResourceTrader_OxygenPusher bridge
+or prove refusal of already installed third-party pumps. Verify both
+before widening pump coverage. No claim for real hauling or power. Managed
 inventory (5), MapAdmission (14) and Transfer (44, installed Scribe)
 cover patch routing, four normals, opposite flows, shared duct with
 distinct delivery cells, rotation mismatch, disconnection and restore.
@@ -608,7 +642,7 @@ samples, identical keys and room cell counts). Using parity.py, the maximum
 difference in mean pressure outside the freezer was 4.5 Pa (guide ~45 Pa).
 Freezer pressure min/mean/max went from -324/661/1,457 to -219/475/1,386 Pa,
 inside the historical -1,155 to 1,608 Pa span. The largest individual
-differences were 1,273 Pa and 4.1 째C in the freezer, and 0.933 Q at a grille.
+differences were 1,273 Pa and 4.1 °C in the freezer, and 0.933 Q at a grille.
 Neither run recorded cut counts or worker timings, so the historical
 590-cut and performance checks remain unverified. Both logs contained the
 same 22 startup error lines, including two existing AO_WallFan indicator errors. No new error lines appeared. Local evidence is under
