@@ -51,6 +51,7 @@ partial class Cases
             c.engine.Mist = new Engine.Field(55);
             return c;
         }
+        foreach (var (withdrawal, first) in new[] { (0f, false), (-.5f, false), (-.5f, true), (-1f, false), (-1f, true) })
         foreach (bool closeBeforeReservation in new[] { false, true })
         foreach (bool reopen in new[] { false, true })
         {
@@ -58,7 +59,11 @@ partial class Cases
             Find.TickManager.TicksGame = 0;
             Find.TickManager.Paused = false;
             Check(c.CanAcceptRecoveryOffer(cell));
+            if (first) c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = withdrawal }, 1);
             c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = 1, Temperature = 2 }, 1);
+            if (!first && withdrawal != 0)
+                c.EnqueueExternalDeltas(cell, new AtmosphereDeltas { Mist = withdrawal }, 1);
+            float expected = reopen ? 1 + withdrawal : 0;
             c.EnqueueExternalDeltas(cell+1, new AtmosphereDeltas { Mist = 3 }, 1);
             Check(!c.ReceivesOffer(cell, additiveOk: true) && c.ReceivesOffer(cell));
             if (closeBeforeReservation) c.engine.ObstacleMask[cell] = 0;
@@ -76,12 +81,12 @@ partial class Cases
             if (reopen) cold.engine.ObstacleMask[cell] = 1;
             var cut = restored.Peek();
             cold.ApplyOffers(cut, 0, 0);
-            Check(cut.Claimed && cold.engine.Mist.Read[cell] == (reopen ? 1 : 0) &&
+            Check(cut.Claimed && cold.engine.Mist.Read[cell] == expected &&
                 cold.engine.Mist.Read[cell+1] == 3 && cold.pendingTemperatureDeltas[cell] == 2);
             cold.engine.ObstacleMask[cell] = 1;
             try { cold.ApplyOffers(cut, 0, 0); throw new Exception("Replayed spray"); }
             catch (InvalidOperationException) { }
-            Check(cold.engine.Mist.Read[cell] == (reopen ? 1 : 0));
+            Check(cold.engine.Mist.Read[cell] == expected);
             Check(!cold.ValidRelease(cell, float.NaN, 0, 0));
             cold.engine.ObstacleMask[cell] = 0;
             Check(!cold.ValidRelease(cell, -1, 0, 0) && cold.ValidRelease(cell, 1, 1, 20) && !cold.ValidRelease(cell, 1, 0, 20));
