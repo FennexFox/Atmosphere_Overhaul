@@ -33,8 +33,8 @@ before. When it is on, the player's home map requests Recovery when it loads.
   way. A map with AO devices that Recovery does not support stays on Legacy.
 - Recovery supports up to 16 floor and wall grilles combined per map.
   Blueprints and construction frames reserve slots. Keep the grille tile
-  at least one cell from the map edge. Turn Recovery off to build beyond
-  these limits on Legacy.
+  at least one cell from the map edge. To build beyond these limits,
+  turn Recovery off and wait for the map to finish switching to Legacy.
 - Only the player's home map uses it; other maps stay on Legacy.
 - A save made while Recovery runs needs this mod version to load the
   Recovery state. Keep a separate save before updating. Older builds can

@@ -104,7 +104,8 @@ namespace AtmosphereOverhaul.RimWorld
         internal bool RecoveryOwnsDucts =>
             (recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) ||
             requestedRecovery?.Kind == AffineCycleAdmission.MapKind.GeneralDuct || recoveryLoadPending ||
-            recoveryReentry != null; // Legacy only until the re-entry request
+            // The saved marker survives explicit disable, even after Legacy takes over.
+            (recoveryReentry != null && AtmosphereOverhaulSettings.DuctRecovery);
     }
 }
 

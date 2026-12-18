@@ -71,6 +71,7 @@ namespace AtmosphereOverhaul.Simulation {
  public class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
 }
 namespace AtmosphereOverhaul.RimWorld {
+ public static class AtmosphereOverhaulSettings { public static bool DuctRecovery=true; }
  public sealed partial class AtmosphereMapComponent {
   public Map map; public object recovery, recoveryReentry;
   public class Request { public AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind Kind; }
@@ -120,6 +121,24 @@ class Program {
   c.recoveryLoadPending=false;
   c.requestedRecovery=new();
   Check(!Place(m,floor),"requested Recovery protects remaining capacity");
+  c.requestedRecovery=null;
+  c.recoveryReentry="disabled";
+  AtmosphereOverhaulSettings.DuctRecovery=false;
+  Check(Place(m,wall) && Place(m,floor,0,2),"disabled Legacy retained placement restrictions");
+  Check(c.LegacyPending,"activation still checks over-budget construction");
+  c.recovery=new object();
+  Check(!Place(m,wall),"disable must wait for active drain");
+  c.recovery=null;
+  c.recoveryLoadPending=true;
+  Check(!Place(m,floor),"disable must wait for restoration");
+  c.recoveryLoadPending=false;
+  AtmosphereOverhaulSettings.DuctRecovery=true;
+  Check(!Place(m,wall),"re-enabled Recovery lost its re-entry guard");
+  m.listerThings.frames.Clear();
+  m.listerThings.blueprints.Clear();
+  Check(Place(m,wall) && !Place(m,floor,0,2),"temporary Legacy lost edge guard");
+  AtmosphereOverhaulSettings.DuctRecovery=false;
+  Check(Place(m,floor,0,2),"disabled Legacy retained edge restriction");
   Console.WriteLine("PASS grille placement and pending construction");
  }
 }

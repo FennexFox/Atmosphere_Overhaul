@@ -18,8 +18,9 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 floor and wall grilles, including disconnected devices, blueprints and
 frames. Refuse edge ports before placement. Check pending construction
 again before activation. Ordinary Legacy placement remains unrestricted
-by this guard. The existing Recovery ownership rule includes temporary
-Legacy operation while re-entry is pending. Run
+by this guard. A temporary Legacy handoff protects placement while
+Recovery is enabled. After explicit disable, the saved re-entry marker
+alone cannot restrict placement. Active drains and restores stay guarded. Run
 `python Tests/RecoveryDevices/grille_placement.py` for the source-linked
 placement and activation checks. This does not exercise the game UI.
 
@@ -385,8 +386,10 @@ match the archive byte for byte. Use these in place. Recovery scheduling,
 migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
-currently requires unique node cells, common/device layers, floor ports,
-visible fans and no sky branches. NormalRecovery excludes shafts and jets.
+requires unique node cells, common/device layers, visible fans and no
+sky branches. Floor grilles share one port and duct cell with a zero
+normal. Wall grilles require orthogonally adjacent cells with a normal
+pointing from the port to the duct. NormalRecovery excludes shafts and jets.
 Before Stage 3 changes a save representation, prove an old checkpoint round
 trip or bring a versioning and migration proposal to the owner.
 
