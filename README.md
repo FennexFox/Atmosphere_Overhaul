@@ -14,7 +14,7 @@ joined by an ordinary vent, opening the vent can make the regular (Legacy)
 solver flip the duct airflow back and forth violently, even with the duct
 fan off, and cool rooms that should hold their temperature.
 The Duct Recovery solver computes the rooms and the duct network (grilles,
-duct fans, closable floor grilles) together, which keeps duct flow and room
+duct fans, closable floor and wall grilles) together, which keeps duct flow and room
 pressure steady.
 
 **Enabling it.** Mod settings → *Duct Recovery solver (experimental)*. It is
@@ -31,10 +31,14 @@ before. When it is on, the player's home map requests Recovery when it loads.
 - Explosions, tornadoes, orbital beams, gravship hull air, and air movers or
   atmosphere listeners from other mods hand the map over to Legacy the same
   way. A map with AO devices that Recovery does not support stays on Legacy.
+- Recovery supports up to 16 floor and wall grilles combined per map.
+  Blueprints and construction frames reserve slots. Keep the grille tile
+  at least one cell from the map edge. Turn Recovery off to build beyond
+  these limits on Legacy.
 - Only the player's home map uses it; other maps stay on Legacy.
 - A save made while Recovery runs needs this mod version to load the
   Recovery state. Keep a separate save before updating. Older builds can
-  reject pending fan or gas inputs on blocked cells even when the save
+  reject pending fan, mist or gas inputs on blocked cells even when the save
   uses the same R2 format. Reopen that save with the build that wrote it
   or restore the earlier copy before downgrading.
 - Turning the setting off hands any running map back to

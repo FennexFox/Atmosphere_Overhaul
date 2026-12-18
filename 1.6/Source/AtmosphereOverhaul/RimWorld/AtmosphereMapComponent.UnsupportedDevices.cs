@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 3: wall grilles and hidden ducts.
+            // Stage 3B: hidden ducts.
             "AO_HiddenVentDuct",
             // Stage 4: sky boundary, shafts, jets and the ground channel.
             "AO_RoofVentCowl", "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
@@ -34,7 +34,8 @@ namespace AtmosphereOverhaul.RimWorld
                  ModsConfig.IsActive("vanillaexpanded.gravship") || thing.tickerType != TickerType.Normal);
         }
 
-        // Null when placing def on map is allowed.
+        internal static bool IsGrille(BuildableDef def) =>
+            def?.defName == "AO_FloorVentGrille" || def?.defName == "AO_WallVentGrille";
         internal static string PendingRefusal(IDictionary<string, int> counts)
         {
             if (counts == null || counts.Count == 0) return null;
@@ -44,17 +45,44 @@ namespace AtmosphereOverhaul.RimWorld
                 ". Cancel them, or build them while the map stays on Legacy.";
         }
 
-        internal static string PlacementRefusal(BuildableDef def, Map map)
+        internal static string PlacementRefusal(BuildableDef def, IntVec3 center, Map map, Thing ignore, Thing candidate)
         {
-            if (map == null || !Unsupported(def)) return null;
+            bool grille = IsGrille(def);
+            if (map == null || (!grille && !Unsupported(def))) return null;
             var component = map.GetComponent<AtmosphereMapComponent>();
             if (component == null || !component.RecoveryOwnsDucts) return null;
+            if (grille) return component.GrilleRefusal(center, ignore, candidate);
             return "AO_RecoveryUnsupportedDevice".Translate(def.LabelCap).Resolve();
         }
     }
 
     public sealed partial class AtmosphereMapComponent
     {
+        // The graph counts all grilles, including closed and disconnected ports.
+        // Reserve a slot for the proposed placement. Rechecking a blueprint or
+        // moving a grille must not count the same object twice.
+        internal string GrilleRefusal(IntVec3? center, Thing ignore, Thing candidate)
+        {
+            bool Edge(IntVec3 c) => c.x <= 0 || c.z <= 0 || c.x >= map.Size.x - 1 || c.z >= map.Size.z - 1;
+            if (center.HasValue && Edge(center.Value)) return "AO_RecoveryGrilleEdge".Translate().Resolve();
+            int count = center.HasValue ? 1 : 0;
+            foreach (var grille in ductGrilles)
+            {
+                var owner = grille.parent;
+                if (owner != ignore && owner != candidate && owner.Spawned && owner.Map == map) count++;
+            }
+            foreach (var group in new[] { ThingRequestGroup.Blueprint, ThingRequestGroup.BuildingFrame })
+                foreach (Thing thing in map.listerThings.ThingsInGroup(group))
+                {
+                    if (thing == ignore || thing == candidate ||
+                        !RecoveryUnsupportedDevices.IsGrille(thing.def.entityDefToBuild)) continue;
+                    if (Edge(thing.Position)) return "AO_RecoveryGrilleEdge".Translate().Resolve();
+                    count++;
+                }
+            return count > GuardedPortBlock.MaxPorts
+                ? "AO_RecoveryGrilleLimit".Translate(GuardedPortBlock.MaxPorts).Resolve() : null;
+        }
+
         // Unsupported devices still waiting as blueprints, frames
         // or install blueprints. Null when there are none.
         private string PendingUnsupportedConstruction()
@@ -69,7 +97,7 @@ namespace AtmosphereOverhaul.RimWorld
                     counts.TryGetValue(label, out int n);
                     counts[label] = n + 1;
                 }
-            return RecoveryUnsupportedDevices.PendingRefusal(counts);
+            return RecoveryUnsupportedDevices.PendingRefusal(counts) ?? GrilleRefusal(null, null, null);
         }
 
         // GeneralDuct Recovery runs, waits for its first boundary or restores.
@@ -86,10 +114,11 @@ namespace AtmosphereOverhaul.Patches
     [HarmonyPatch(typeof(GenConstruct), nameof(GenConstruct.CanPlaceBlueprintAt))]
     public static class RecoveryUnsupportedPlacementPatch
     {
-        public static void Postfix(ref AcceptanceReport __result, BuildableDef entDef, Map map)
+        public static void Postfix(ref AcceptanceReport __result, BuildableDef entDef, IntVec3 center, Map map,
+            Thing thingToIgnore, Thing thing)
         {
             if (!__result.Accepted) return;
-            string refusal = AtmosphereOverhaul.RimWorld.RecoveryUnsupportedDevices.PlacementRefusal(entDef, map);
+            string refusal = AtmosphereOverhaul.RimWorld.RecoveryUnsupportedDevices.PlacementRefusal(entDef, center, map, thingToIgnore, thing);
             if (refusal != null) __result = new AcceptanceReport(refusal);
         }
     }
