@@ -142,8 +142,20 @@ parallel edge flows. Registration order cannot establish the original
 owner. A unique old row follows its sole grid. New ductCells rows store
 the full pipe or device layer, including explicit layer zero. Match by
 cell and layer regardless of order. Key oriented edge flows by grid too.
-Legacy single-owner live edits retain cell contents. This exception
-does not apply to tagged loads or overlapping cells.
+Legacy single-owner live edits retain the cell fallback. Tagged loads
+and overlaps do not use that fallback. Fan and floor-grille rows now
+also store an optional deviceId from the captured graph. A matching ID
+at the same cell on the opposite grid carries the device volume across
+a live rebuild or a save taken before that rebuild. Clear affected
+chain and floor-grille flow. Older tagged rows without an ID cannot
+establish a switch. Keep their layer binding.
+
+Transfer checks both directions, with and without overlapping pipes,
+live and through installed Scribe. A replacement on another grid does
+not inherit the volume. A separate mixed-network control verifies
+that detached plain hidden pipes retain distinct pressures and advected
+fields while a connected grille remains active. These are managed tests,
+not a Native save during a player edit.
 
 Transfer CheckLayers reproduces identical untagged samples (2 and 6)
 with opposite owners. At volume 0.5 each the former 4 to 6 or 2 failure

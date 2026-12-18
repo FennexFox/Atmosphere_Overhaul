@@ -322,6 +322,8 @@ namespace AtmosphereOverhaul.RimWorld
             var flowByEdge = new Dictionary<long, float>();
             var grilleFlow = new Dictionary<int, float>();
             var cellState = new DuctCellSave[net.NodeCount];
+            var owners = DuctDeviceOwners(net);
+            var switched = new HashSet<int>();
             var rows = old != null ? CaptureDuctCells(old) : ductSaved;
             if (rows != null)
             {
@@ -344,7 +346,20 @@ namespace AtmosphereOverhaul.RimWorld
                         node = paired.Contains(s.cell) ? net.NodeOf(s.cell, !seen.Add(s.cell)) : net.NodeOf(s.cell);
                     else
                     {
-                        node = net.NodeOf(s.cell, DuctNetwork.IsHiddenLayer((byte)s.layer));
+                        bool priorHidden = DuctNetwork.IsHiddenLayer((byte)s.layer);
+                        node = net.NodeOf(s.cell, priorHidden);
+                        // A grid choice can be saved before the dirty Legacy graph
+                        // rebuilds. Follow the surviving owner, never the pipe it covered.
+                        if (s.deviceId > 0 && DuctNetwork.IsDeviceLayer((byte)s.layer))
+                        {
+                            int other = net.NodeOf(s.cell, !priorHidden);
+                            if (other >= 0 && owners[other] == s.deviceId)
+                            {
+                                cellState[other] = s;
+                                switched.Add(s.cell);
+                                continue;
+                            }
+                        }
                         // Preserve Legacy's single-owner live edits. Never use
                         // this fallback for a tagged load or an overlapping cell.
                         if (old != null && !HasBothGrids(old, s.cell) && !HasBothGrids(net, s.cell))
@@ -401,7 +416,15 @@ namespace AtmosphereOverhaul.RimWorld
             }
             for (int c = 0; c < net.ChainCount; c++)
             {
-                int a = net.ChainCells[net.ChainCellStart[c]], b = net.ChainCells[net.ChainCellStart[c] + 1];
+                int start = net.ChainCellStart[c];
+                if (switched.Count != 0)
+                {
+                    bool changed = false;
+                    for (int j = 0; j < net.ChainCellCount[c]; j++)
+                        if (switched.Contains(net.NodeCell[net.ChainCells[start + j]])) { changed = true; break; }
+                    if (changed) continue;
+                }
+                int a = net.ChainCells[start], b = net.ChainCells[start + 1];
                 float q;
                 int ca = net.NodeCell[a], cb = net.NodeCell[b];
                 bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[a]);
@@ -411,6 +434,7 @@ namespace AtmosphereOverhaul.RimWorld
             for (int g = 0; g < net.Grilles.Length; g++)
             {
                 float q;
+                if (net.Grilles[g].Floor && switched.Contains(net.Grilles[g].Duct)) continue;
                 if (grilleFlow.TryGetValue(net.Grilles[g].Id, out q)) net.GrilleQ[g] = q;
             }
             if (old != null)
@@ -461,16 +485,30 @@ namespace AtmosphereOverhaul.RimWorld
                 }
         }
 
+        private static int[] DuctDeviceOwners(DuctNetwork net)
+        {
+            var owners = new int[net.NodeCount];
+            void Bind(int cell, bool hidden, int id)
+            {
+                int node = net.NodeOf(cell, hidden);
+                if (node >= 0 && DuctNetwork.IsDeviceLayer(net.NodeLayer[node])) owners[node] = id;
+            }
+            foreach (var g in net.Grilles) if (g.Floor) Bind(g.Duct, g.Hidden, g.Id);
+            foreach (var f in net.Fans) Bind(f.Cell, f.Hidden, f.Id);
+            return owners;
+        }
+
         private List<DuctCellSave> CaptureDuctCells(DuctNetwork net)
         {
             var list = new List<DuctCellSave>(net.NodeCount);
+            var owners = DuctDeviceOwners(net);
             var flows = new Dictionary<long, float>();
             CaptureDuctFlows(net, flows);
             for (int n = 0; n < net.NodeCount; n++)
             {
                 int cell = net.NodeCell[n];
                 bool hidden = DuctNetwork.IsHiddenLayer(net.NodeLayer[n]);
-                var s = new DuctCellSave { cell = cell, layer = net.NodeLayer[n], t = (float)net.NodeT[n], e = (float)net.NodeVapor[n], m = (float)net.NodeMist[n], o = (float)net.NodeOxygen[n] };
+                var s = new DuctCellSave { cell = cell, layer = net.NodeLayer[n], deviceId = owners[n], t = (float)net.NodeT[n], e = (float)net.NodeVapor[n], m = (float)net.NodeMist[n], o = (float)net.NodeOxygen[n] };
                 float q;
                 if (flows.TryGetValue(EdgeKey(cell, 0, hidden), out q)) s.qx = q;
                 if (flows.TryGetValue(EdgeKey(cell, 1, hidden), out q)) s.qz = q;
@@ -629,6 +667,7 @@ namespace AtmosphereOverhaul.RimWorld
     {
         public int cell;
         public int layer = -1;
+        public int deviceId;
         public float t = 20f, e, m, o = 21f, qx, qz;
         public List<string> gas;
         public List<float> gasConc;
@@ -637,6 +676,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             Scribe_Values.Look(ref cell, "c");
             Scribe_Values.Look(ref layer, "layer", -1);
+            Scribe_Values.Look(ref deviceId, "deviceId");
             Scribe_Values.Look(ref t, "t", 20f);
             Scribe_Values.Look(ref e, "e");
             Scribe_Values.Look(ref m, "m");

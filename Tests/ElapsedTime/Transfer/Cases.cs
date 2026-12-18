@@ -231,10 +231,49 @@ partial class BoundaryTransfer
         var switched=Device(true);
         TransferDuctState(plainDevice,switched);
         Need(Inventory(switched)==4,"Legacy single-owner device carries its contents on grid switch");
+        // A save before the dirty graph is rebuilt contains the previous grid.
+        // Only the same device can carry its contents across the change.
+        foreach(bool fan in new[]{false,true})
+        foreach(bool overlap in new[]{false,true})
+        foreach(bool hidden in new[]{false,true})
+        foreach(bool reload in new[]{false,true})
+        {
+            DuctNetwork Layout(bool h,int id=9) => new DuctNetwork(11,5,
+                overlap ? new[]{24,24,24} : new[]{24},
+                fan ? Array.Empty<DuctNetwork.GrilleSpec>() : new[]{new DuctNetwork.GrilleSpec{Id=id,Port=24,Duct=24,Floor=true,Hidden=h}},
+                fan ? new[]{new DuctNetwork.FanSpec{Id=id,Cell=24,DirX=1,Hidden=h}} : Array.Empty<DuctNetwork.FanSpec>(),
+                overlap ? new byte[]{0,1,(byte)(h?3:2)} : new byte[]{(byte)(h?3:2)});
+            var source=Layout(hidden);
+            int from=source.NodeOf(24,hidden);
+            source.NodeT[from]=31; source.NodeVapor[from]=7; source.NodeMist[from]=3; source.NodeOxygen[from]=42;
+            source.GasConc["tracer"]=Enumerable.Repeat(6d,source.NodeCount).ToArray();
+            source.GasConc["tracer"][from]=2;
+            if(!fan) source.GrilleQ[0]=5;
+            var target=Layout(!hidden);
+            if(reload)
+            {
+                ductSaved=CaptureDuctCells(source).AsEnumerable().Reverse().ToList();
+#if RW17_SCRIBE
+                ductSaved=PersistCells(ductSaved);
+#endif
+                ductGrilleFlowSaved=new Dictionary<int,float>{{9,5}};
+            }
+            TransferDuctState(reload?null:source,target);
+            int to=target.NodeOf(24,!hidden);
+            Need(target.GasConc.TryGetValue("tracer",out var gas) && gas[to]==2 && gas.Sum()==2 &&
+                target.NodeT[to]==31 && target.NodeVapor[to]==7 && target.NodeMist[to]==3 && target.NodeOxygen[to]==42 &&
+                (fan || target.GrilleQ[0]==0), $"Legacy switch fan={fan} overlap={overlap} hidden={hidden} reload={reload}");
+        }
+        ductSaved=CaptureDuctCells(plainDevice);
+        ductSaved[0].deviceId=0;
+        var noOwner=Device(true);
+        TransferDuctState(null,noOwner);
+        Need(!noOwner.GasConc.ContainsKey("tracer"),"old tagged rows cannot prove a grid switch");
         ductSaved=CaptureDuctCells(plainDevice);
         var otherGrid=Device(true);
+        otherGrid.Grilles[0].Id=10;
         TransferDuctState(null,otherGrid);
-        Need(!otherGrid.GasConc.ContainsKey("tracer"),"tagged save cannot switch grids");
+        Need(!otherGrid.GasConc.ContainsKey("tracer"),"tagged save cannot give contents to a replacement on another grid");
         Console.WriteLine($"two-layer tracer {Inventory(a)} -> {Inventory(b)}");
     }
 
