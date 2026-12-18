@@ -99,7 +99,9 @@ class PlumbingNet {
     public float PushWater(float kg){
         calls++;
         if(Math.Abs(kg*1000-Math.Round(kg*1000))>.0001) throw new Exception("rounding");
-        var t=WaterTowers[0];
+        // Mirror the installed DBH recipient filter for a single eligible tank.
+        var t=WaterTowers.Find(x=>x.WorkingNow && x.space>.001f);
+        if(t==null) return kg;
         if(kg>t.space) return kg;
         float add=Math.Min(limit,kg);
         t.WaterStorage+=add;
@@ -159,7 +161,8 @@ class Test {
         Check(heat,removed*2);
         Check(kg,(removed+mistRemoved)/10);
         var tank=new CompWaterStorage{capacity=.333f};
-        var net=new PlumbingNet{WaterTowers={tank}};
+        var offline=new CompWaterStorage{capacity=5,WorkingNow=false};
+        var net=new PlumbingNet{WaterTowers={offline,tank}};
         var air=new PlumbingNet{NetType=0};
         m.pipes.PipeNets=new[]{air,net};
         HydrationHooks.CoolerWaterOut=CoolerWaterOut;
@@ -168,6 +171,7 @@ class Test {
         EmitCoolerWater(unit,outlet,ref kg,true);
         Check(tank.WaterStorage,.333f); Check(GenPlace.placed,3); Check(treated,3);
         Check(kg,.017f); Check(air.calls,0);
+        Check(offline.WaterStorage,0); Check((int)offline.WaterQuality,1);
         Check((int)tank.WaterQuality,0);
         var saved=new SavedPool{poolKg=kg};
         saved.PostExposeData(); Scribe_Values.load=true;
