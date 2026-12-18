@@ -176,6 +176,44 @@ partial class BoundaryTransfer
 
     void CheckStoppedPlainIsland()
     {
+        // Hidden pipes are plain pipes too. A separate active grille ensures
+        // the mixed-component solve and advection paths execute.
+        var hidden = new DuctNetwork(20, 10, new[] { 43, 44, 72, 73 },
+            new[] { new DuctNetwork.GrilleSpec { Id = 43, Port = 43, Duct = 43, Floor = true } },
+            Array.Empty<DuctNetwork.FanSpec>(), new byte[] { 0, 0, 1, 1 });
+        hidden.RetainDetachedPipes(true);
+        Array.Fill(hidden.GrilleOpening, 1f);
+        for (int n = 0; n < hidden.NodeCount; n++)
+        {
+            hidden.NodePressureAbs[n] = 101100 + 13 * n;
+            hidden.NodeT[n] = 18 + 3 * n;
+            hidden.NodeOxygen[n] = 19 + .25 * n;
+        }
+        var pressures = (double[])hidden.NodePressureAbs.Clone();
+        var fieldsHidden = new[] { (double[])hidden.NodeT.Clone(), (double[])hidden.NodeOxygen.Clone() };
+        var originalFields = fieldsHidden.Select(row => (double[])row.Clone()).ToArray();
+        var grid = new float[200]; grid[43] = 2;
+        var zeroGrid = new float[200];
+        hidden.PrepareStep(grid, 101325, Enumerable.Repeat(21f, 200).ToArray(), zeroGrid, zeroGrid,
+            Enumerable.Repeat(1f, 200).ToArray(), .2, 8, .2);
+        var flows = new double[hidden.Grilles.Length];
+        hidden.EvaluateFlows(grid.Select(p => p / 8).ToArray(), flows, null);
+        hidden.Record(flows, new double[flows.Length]);
+        hidden.FinishStep(101325);
+        Need(hidden.Recorded && !hidden.Prepared, "hidden island real solve finished");
+        var sourcesHidden = new[] { new[] { 40d }, new[] { 90d } };
+        var outputsHidden = new[] { new double[1], new double[1] };
+        hidden.Advect(fieldsHidden, 2, sourcesHidden, outputsHidden, hidden.ChainQ, new[] { .01 },
+            hidden.NodeAmount, .5, 1);
+        foreach (int cell in new[] { 72, 73 })
+        {
+            int n = hidden.NodeOf(cell, true);
+            Need(hidden.NodePressureAbs[n] == pressures[n] && fieldsHidden[0][n] == originalFields[0][n]
+                && fieldsHidden[1][n] == originalFields[1][n], "hidden island keeps distinct pressure and fields");
+        }
+        Need(fieldsHidden[0][hidden.NodeOf(43)] != originalFields[0][hidden.NodeOf(43)],
+            "active component participates in advection");
+
         var connected = StoppedPlainIslandGraph(seed: true);
         Need(connected.ComponentCount == 1 && connected.NodeOf(72) >= 0 && connected.NodeOf(73) >= 0,
             "plain island starts connected to stopped fan graph");
