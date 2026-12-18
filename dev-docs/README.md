@@ -12,10 +12,11 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next step before Stage 4A.** Review Stage 3B with the existing 1x
-handoff and queue limit. The two load checks below show transient
-backlog on this colony. Keep the DBH condensate follow-up separate.
-Track Legacy oscillation during fallback in wider playtests.
+**Next step before Stage 4A.** Complete the separate cooler condensate
+review. Fork PRs #8 through #10 integrated devices, wall grilles and
+hidden ducts. Keep the 1x handoff and queue limit. Track Legacy
+oscillation during fallback in wider playtests. After condensate
+review, start the roof cowl checks below.
 
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
@@ -419,7 +420,7 @@ Additional log errors versus the fan trial were a duplicate Alias.Doormats
 package and Map Mode Framework asynchronous cache access after the second
 quit request. Causality unverified.
 
-### Stage 2C follow-up - cooler condensate (implemented on the working branch)
+### Stage 2C follow-up - cooler condensate
 
 RW1.7 routes DBH indoor AC, freezer and vanilla cooler water through the
 Sewage network at the device origin. Air components remain in place.
