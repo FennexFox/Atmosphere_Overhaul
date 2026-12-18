@@ -12,12 +12,10 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next decision before wider playtesting.** Keep the current 1x lag
-handoff or investigate retaining Recovery under sustained backlog with
-a possible TPS cost. First isolate launch and reload overhead from
-sustained throughput on the same 35-cut checkpoint. Preserve the queue
-limit, guard thresholds and ordinary speed policy until reviewed.
-Stage 4A is the next hardware step. Keep it separate from any timing change.
+**Next step before Stage 4A.** Review Stage 3B with the existing 1x
+handoff and queue limit. The two load checks below show transient
+backlog on this colony. Keep the DBH condensate follow-up separate.
+Track Legacy oscillation during fallback in wider playtests.
 
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
@@ -198,6 +196,37 @@ the actual node layer. Reject duplicate pipes behind a device.
   The samples are not matched forcing or continuous extrema. Treat the
   1x fallback as an unresolved playability risk. The fork trial alone
   does not establish a new upstream defect.
+
+### Stage 3B load timing follow-up
+
+Two 4,400-tick Native runs at Normal on the same F7FB97EDDCDB Release
+above, without edits, speed changes or saves. External Harmony timings
+and logs in AO_DevTools/artifacts/alpha-3b-lag. Samples roughly every
+30 ticks measure game tick minus committed tick, including active and
+partial work. This is not the pending cut count. Times below measure
+BeginRecovery to SettleRecovery by cut start, excluding idle gaps.
+
+- cold.log (AO_Trial_Grid75FD, no pending cuts). Over ticks 0–600,
+  600–1,200, 1,200–2,400 and 2,400–4,400, mean cut times were 169,
+  114, 89 and 90 ms at 50.3, 58.8, 59.8 and 59.8 TPS. Mean worker
+  times were 152, 104, 80 and 80 ms, including 107, 94, 72 and 73 ms
+  in SolvePreparedPassiveTransaction. Sampled lag peaked at 283 ticks
+  at elapsed 961 and fell to 8 by 4,382 without fallback.
+- loaded.log (AO_Trial_GridReload75FD, 35 restored cuts). Exclude the
+  first pre-play launch spanning loading. The next 21 cuts starting
+  before elapsed 210 averaged 222 ms (198 worker, 3 dispatch, 22
+  after worker, rounded) at about 43 TPS. The queue reached 48 at
+  5,367,876. Legacy took over at 5,368,247 with no delivery debt.
+  Recovery returned at 5,370,750. From elapsed 3,150 onward, 206
+  completed cuts averaged 87 ms at 59.6 TPS with sampled lag at most
+  16 ticks. Neither run quarantined.
+
+Early worker time exceeded the six-tick budget even at reduced game
+TPS. Later throughput caught up at nearly 60 TPS (100 ms per cut).
+The saved backlog left only 13 spare slots. Keep fallback as designed.
+These runs cannot isolate runtime warm-up from changing simulation
+cost or quantify a Stage 3B regression. Stage 3A rejects hidden ducts
+on this map. No claim of general sustained performance or Legacy safety.
 
 ### Stage 2D gas devices and conservation backlog
 
