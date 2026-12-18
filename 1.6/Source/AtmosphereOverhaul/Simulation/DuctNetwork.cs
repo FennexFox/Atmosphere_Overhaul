@@ -883,7 +883,7 @@ namespace AtmosphereOverhaul.Simulation
             // only components with no devices, including device-layer nodes.
             for (int c = 0; c < ChainCount; c++) retained[KeyComponent[ChainStart[c]]] = false;
             for (int n = 0; n < NodeCount; n++)
-                if (NodeKey[n] >= 0 && NodeLayer[n] != LayerCommon)
+                if (NodeKey[n] >= 0 && IsDeviceLayer(NodeLayer[n]))
                     retained[KeyComponent[NodeKey[n]]] = false;
             retainedPipeComponents = retained;
         }

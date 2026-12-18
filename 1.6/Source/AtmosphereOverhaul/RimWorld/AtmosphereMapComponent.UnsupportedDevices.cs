@@ -17,8 +17,6 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 3B: hidden ducts.
-            "AO_HiddenVentDuct",
             // Stage 4: sky boundary, shafts, jets and the ground channel.
             "AO_RoofVentCowl", "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
         };

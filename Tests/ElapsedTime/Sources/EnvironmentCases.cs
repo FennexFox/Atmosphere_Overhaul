@@ -55,17 +55,19 @@ partial class Cases
     {
         const int size = 250 * 250, tick = 613, cell = 2324;
         const string species = "AO_BlindSmoke";
-        foreach (int fanCount in new[] { 0, 2, -1 })
+        foreach (int fanCount in new[] { 0, 2, -1, 3 })
         {
             DuctNetwork Graph(bool reverse = false)
             {
                 var cells = Enumerable.Range(2323, 5).Concat(Enumerable.Range(2823, 5)).ToArray();
                 var ports = fanCount < 0 ? Array.Empty<int>() : new[] {2323,2324,2327,2823,2824,2827};
-                var fans = fanCount == 2 ? new[] {2325,2825} : Array.Empty<int>();
+                bool layered = fanCount == 3;
+                var fans = fanCount >= 2 ? new[] {2325,2825} : Array.Empty<int>();
                 if (reverse) { Array.Reverse(cells); Array.Reverse(ports); Array.Reverse(fans); }
                 return new DuctNetwork(250, 250, cells,
-                    ports.Select(c => new DuctNetwork.GrilleSpec { Id = c, Port = c, Duct = c, Floor = true }).ToArray(),
-                    fans.Select(c => new DuctNetwork.FanSpec { Id = c, Cell = c, DirX = 1 }).ToArray());
+                    ports.Select(c => new DuctNetwork.GrilleSpec { Id = c, Port = c, Duct = c, Floor = true, Hidden = layered && c < 2800 }).ToArray(),
+                    fans.Select(c => new DuctNetwork.FanSpec { Id = c, Cell = c, DirX = 1, Hidden = layered && c < 2800 }).ToArray(),
+                    cells.Select(c=>layered && c < 2800 ? DuctNetwork.LayerHidden : DuctNetwork.LayerCommon).ToArray());
             }
             var graph = Graph();
             var fanIds = graph.Fans.Select(f => f.Id).ToArray();
@@ -103,6 +105,14 @@ partial class Cases
             // Retired receiver 2350 is not a grille of any fixture. AOE4
             // must keep this independent debt even in the portless case.
             var retiredLedger=DuctDeliveries.Restore(0,250,250,"1:0:250:250:1|2350:AO_BlindSmoke:0.375");
+            if (fanCount == 3)
+            {
+                var changed=state.PreviewDeviceRebind(fanIds,ids,fanIds,ids,
+                    new System.Collections.Generic.HashSet<int>{fanIds[0],ids[0]});
+                Check(changed.All(c=>c.SpeedFor(fanIds[0])==0 && c.OpeningFor(ids[0])==0) &&
+                    changed[0].SpeedFor(fanIds[1])==.75f && changed[0].OpeningFor(ids[1])==1f &&
+                    state.Environment.First().Commands.SpeedFor(fanIds[0])==.25f);
+            }
             var preview=state.PreviewDeviceRebind(fanIds,ids,new[]{99991},new[]{99992});
             Check(preview.Length==2 && preview.All(c=>c.SpeedFor(99991)==0f && c.OpeningFor(99992)==0f) &&
                 state.Environment.First().Commands.MatchesDevices(fanIds,ids));
@@ -118,7 +128,7 @@ partial class Cases
             var parts = interval.Split('|');
             var env = Convert.FromBase64String(parts[3]);
             Check(BitConverter.ToInt32(env, 0) == GeneralEnvironmentMagic &&
-                BitConverter.ToInt32(Convert.FromBase64String(history), 0) == 2);
+                BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 3 ? 3 : 2));
             Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
             // Correct digest but incompatible owner format or device identity.
             string Alter(int offset, int word)

@@ -166,7 +166,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (kind == AffineCycleAdmission.MapKind.GeneralDuct)
             {
-                // The graph-history V2 owns the physical rows and directed
+                // The graph history owns the physical rows and directed
                 // paths. Bind the same ordered full device identity here.
                 // This is storage eligibility only, not a solve certificate.
                 if (graph == null || closeId.HasValue || !graph.GeneralBoundedHardware())
@@ -174,11 +174,11 @@ namespace AtmosphereOverhaul.RimWorld
                 var general = new List<int> { (int)kind, 0, graph.Fans.Length, graph.Grilles.Length };
                 foreach (var f in graph.Fans)
                 {
-                    general.Add(f.Id); general.Add(f.Cell); general.Add(f.DirX); general.Add(f.DirZ);
+                    general.Add(f.Hidden ? -f.Id : f.Id); general.Add(f.Cell); general.Add(f.DirX); general.Add(f.DirZ);
                 }
                 foreach (var g in graph.Grilles)
                 {
-                    general.Add(g.Id); general.Add(g.Port); general.Add(g.Duct);
+                    general.Add(g.Hidden ? -g.Id : g.Id); general.Add(g.Port); general.Add(g.Duct);
                     general.Add(g.NormalX); general.Add(g.NormalZ);
                 }
                 return general.ToArray();

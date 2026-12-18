@@ -176,6 +176,44 @@ partial class BoundaryTransfer
 
     void CheckStoppedPlainIsland()
     {
+        // Hidden pipes are plain pipes too. A separate active grille ensures
+        // the mixed-component solve and advection paths execute.
+        var hidden = new DuctNetwork(20, 10, new[] { 43, 44, 72, 73 },
+            new[] { new DuctNetwork.GrilleSpec { Id = 43, Port = 43, Duct = 43, Floor = true } },
+            Array.Empty<DuctNetwork.FanSpec>(), new byte[] { 0, 0, 1, 1 });
+        hidden.RetainDetachedPipes(true);
+        Array.Fill(hidden.GrilleOpening, 1f);
+        for (int n = 0; n < hidden.NodeCount; n++)
+        {
+            hidden.NodePressureAbs[n] = 101100 + 13 * n;
+            hidden.NodeT[n] = 18 + 3 * n;
+            hidden.NodeOxygen[n] = 19 + .25 * n;
+        }
+        var pressures = (double[])hidden.NodePressureAbs.Clone();
+        var fieldsHidden = new[] { (double[])hidden.NodeT.Clone(), (double[])hidden.NodeOxygen.Clone() };
+        var originalFields = fieldsHidden.Select(row => (double[])row.Clone()).ToArray();
+        var grid = new float[200]; grid[43] = 2;
+        var zeroGrid = new float[200];
+        hidden.PrepareStep(grid, 101325, Enumerable.Repeat(21f, 200).ToArray(), zeroGrid, zeroGrid,
+            Enumerable.Repeat(1f, 200).ToArray(), .2, 8, .2);
+        var flows = new double[hidden.Grilles.Length];
+        hidden.EvaluateFlows(grid.Select(p => p / 8).ToArray(), flows, null);
+        hidden.Record(flows, new double[flows.Length]);
+        hidden.FinishStep(101325);
+        Need(hidden.Recorded && !hidden.Prepared, "hidden island real solve finished");
+        var sourcesHidden = new[] { new[] { 40d }, new[] { 90d } };
+        var outputsHidden = new[] { new double[1], new double[1] };
+        hidden.Advect(fieldsHidden, 2, sourcesHidden, outputsHidden, hidden.ChainQ, new[] { .01 },
+            hidden.NodeAmount, .5, 1);
+        foreach (int cell in new[] { 72, 73 })
+        {
+            int n = hidden.NodeOf(cell, true);
+            Need(hidden.NodePressureAbs[n] == pressures[n] && fieldsHidden[0][n] == originalFields[0][n]
+                && fieldsHidden[1][n] == originalFields[1][n], "hidden island keeps distinct pressure and fields");
+        }
+        Need(fieldsHidden[0][hidden.NodeOf(43)] != originalFields[0][hidden.NodeOf(43)],
+            "active component participates in advection");
+
         var connected = StoppedPlainIslandGraph(seed: true);
         Need(connected.ComponentCount == 1 && connected.NodeOf(72) >= 0 && connected.NodeOf(73) >= 0,
             "plain island starts connected to stopped fan graph");
@@ -820,8 +858,100 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS zero-node graph Prepare/Record/Finish, empty V2 restore and first construction");
     }
 
+    void CheckLayeredDeviceHistory()
+    {
+        const int w=20,h=10;
+        DuctNetwork Graph(bool reverse=false,bool switched=false)
+        {
+            var cells=new[]{43,44,45,43,44,45};
+            var layers=new byte[]{0,2,0,1,1,1};
+            if(reverse) { Array.Reverse(cells); Array.Reverse(layers); }
+            return new DuctNetwork(w,h,cells,new[]{
+                new DuctNetwork.GrilleSpec{Id=1,Port=44,Duct=44,Floor=true},
+                new DuctNetwork.GrilleSpec{Id=2,Port=45,Duct=44,NormalX=-1,Hidden=!switched}},
+                Array.Empty<DuctNetwork.FanSpec>(),layers);
+        }
+        var source=Graph();
+        source.RetainDetachedPipes(true);
+        source.NodeT[source.NodeOf(44,false)]=32;
+        source.NodeT[source.NodeOf(44,true)]=61;
+        source.NodeT[source.NodeOf(43,true)]=78;
+        var payload=source.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        Need(DuctNetwork.IsGeneralHistory(payload),"layered history dispatch");
+        var cold=Graph(true).RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(payload),true);
+        Need(cold.NodeT[cold.NodeOf(44,false)]==32 && cold.NodeT[cold.NodeOf(44,true)]==61 &&
+            cold.NodeT[cold.NodeOf(43,true)]==78,"layered history preserves overlapping nodes");
+        var changed=Graph(false,true);
+        RejectCheckpoint(changed,()=>changed.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,payload,true),
+            "changed device grid rejects old history");
+        Need(BitConverter.ToInt32(Convert.FromBase64String(payload),0)==3,"layered history version");
+        // A device shadows a same-grid pipe. The old grid now exposes a pipe
+        // and the destination no longer has a distinct pipe node.
+        DuctNetwork Switch(bool hidden)
+        {
+            return new DuctNetwork(w,h,new[]{43,44,45,44,64,44},
+                new[]{new DuctNetwork.GrilleSpec{Id=7,Port=44,Duct=44,Floor=true,Hidden=hidden}},
+                Array.Empty<DuctNetwork.FanSpec>(),
+                new byte[]{0,0,0,1,1,hidden?(byte)3:(byte)2});
+        }
+        var before=Switch(false);
+        before.RetainDetachedPipes(true);
+        before.NodeT[before.NodeOf(44,false)]=37;
+        before.NodeT[before.NodeOf(44,true)]=72;
+        before.GasConc["tracer"]=new double[before.NodeCount];
+        before.GasConc["tracer"][before.NodeOf(44,false)]=2;
+        before.GasConc["tracer"][before.NodeOf(44,true)]=6;
+        foreach (bool deviceFirst in new[]{true,false})
+        {
+            var registry=new byte[]{0,0,0,1,1,2};
+            if (deviceFirst) (registry[1],registry[5])=(registry[5],registry[1]);
+            var unchanged=before.StageBoundedPipeConnection(new[]{43,44,45,44,64,44},registry,
+                null,new HashSet<int>(),true);
+            Need(ReferenceEquals(before,unchanged),"covered pipe must not create a second volume");
+        }
+        RejectCheckpoint(before,()=>before.StageBoundedPipeConnection(
+            new[]{43,44,45,44,64,44,44},new byte[]{0,2,0,1,1,0,0},null,new HashSet<int>(),true),
+            "two pipes behind one device");
+        var after=Switch(true);
+        before.StageGeneralDeviceMigration(after,new HashSet<int>(),_=>(18d,.001d,21d),true,16);
+        Need(after.NodeT[after.NodeOf(44,true)]==37 &&
+            after.NodeT[after.NodeOf(44,false)]==18 &&
+            after.GasConc["tracer"][after.NodeOf(44,true)]==2,
+            "same device retains contents on grid switch");
+        // Alpha retires the displaced pipe as a construction loss.
+        Need(Inventory(before)==4 && Inventory(after)==1 &&
+            after.GasConc["tracer"][after.NodeOf(44,false)]==0,"displaced pipe is not duplicated");
+        Console.WriteLine($"switched occupied grid inventory {Inventory(before)} -> {Inventory(after)}");
+        DuctNetwork FanGrid(bool hidden) => new DuctNetwork(w,h,new[]{43,45,43,45,44},
+            Array.Empty<DuctNetwork.GrilleSpec>(),new[]{new DuctNetwork.FanSpec{Id=11,Cell=44,DirX=1,Hidden=hidden}},
+            new byte[]{0,0,1,1,hidden?(byte)3:(byte)2});
+        var fan=FanGrid(false);
+        fan.RetainDetachedPipes(true);
+        fan.GasConc["tracer"]=new[]{1d,2d,3d,4d,5d};
+        fan.ChainQ[0]=.25;
+        var moved=FanGrid(true);
+        fan.StageGeneralDeviceMigration(moved,new HashSet<int>(),_=>throw new Exception("no new volume"),true,16);
+        Need(moved.GasConc["tracer"].SequenceEqual(fan.GasConc["tracer"]) &&
+            moved.ChainQ.Length==1 && moved.ChainQ[0]==0,"fan carries gas without redirecting flow");
+        var pipes = new DuctNetwork(w,h,new[]{43,44,43,44},Array.Empty<DuctNetwork.GrilleSpec>(),
+            Array.Empty<DuctNetwork.FanSpec>(),new byte[]{0,0,1,1});
+        pipes.RetainDetachedPipes(true);
+        pipes.NodeT[pipes.NodeOf(44,false)]=35;
+        pipes.NodeT[pipes.NodeOf(43,true)]=72;
+        var detached=pipes.StageBoundedPipeConnection(new[]{43,44,43},new byte[]{0,0,1},
+            null,new HashSet<int>{~44},true);
+        detached.AcceptBoundedMigrationFrom(pipes,true);
+        var joined=detached.StageBoundedPipeConnection(new[]{43,44,43,44},new byte[]{0,0,1,1},
+            _=>(18d,.001d,21d),new HashSet<int>{~44},true);
+        joined.AcceptBoundedMigrationFrom(detached,true);
+        Need(joined.NodeT[joined.NodeOf(44,false)]==35 && joined.NodeT[joined.NodeOf(43,true)]==72 &&
+            joined.NodeT[joined.NodeOf(44,true)]==18,"hidden reconnect keeps co-cell common pipe");
+        Console.WriteLine("PASS layered history, reordered nodes and changed grid rejection");
+    }
+
     void CheckBoundedHistory()
     {
+        CheckLayeredDeviceHistory();
         CheckGeneralFanRotation();
         CheckGeneralEmptyHistory();
         CheckGeneralDeviceMigration();

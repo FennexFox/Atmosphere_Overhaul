@@ -126,7 +126,8 @@ namespace AtmosphereOverhaul.Simulation
             // At a settled general device edit, old cuts retain commands for
             // surviving identities. New devices did not own those cuts, so
             // their target/opening is zero until a later observed cut.
-            internal DeviceCommands RebindAfterEdit(int[] oldFans,int[] oldGrilles,int[] nextFans,int[] nextGrilles)
+            internal DeviceCommands RebindAfterEdit(int[] oldFans,int[] oldGrilles,int[] nextFans,int[] nextGrilles,
+                System.Collections.Generic.HashSet<int> switched=null)
             {
                 if (!MatchesDevices(oldFans,oldGrilles) || nextFans==null || nextGrilles==null)
                     throw new System.InvalidOperationException("Invalid old or next device identities.");
@@ -134,12 +135,12 @@ namespace AtmosphereOverhaul.Simulation
                 for(int i=0;i<nextFans.Length;i++)
                 {
                     if(grilles.ContainsKey(nextFans[i])) throw new System.InvalidOperationException("Changed device kind.");
-                    fans.TryGetValue(nextFans[i],out speeds[i]);
+                    if (switched?.Contains(nextFans[i]) != true) fans.TryGetValue(nextFans[i],out speeds[i]);
                 }
                 for(int i=0;i<nextGrilles.Length;i++)
                 {
                     if(fans.ContainsKey(nextGrilles[i])) throw new System.InvalidOperationException("Changed device kind.");
-                    grilles.TryGetValue(nextGrilles[i],out openings[i]);
+                    if (switched?.Contains(nextGrilles[i]) != true) grilles.TryGetValue(nextGrilles[i],out openings[i]);
                 }
                 return new DeviceCommands(nextFans,speeds,nextGrilles,openings);
             }
