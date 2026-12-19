@@ -32,6 +32,11 @@ grille flow. Limits: only exhaust was seen in Native. The trial replaced
 rock roof over one cell. On the first reading after the load, cowl flow was
 1.08 Q against 1.44 Q saved, then 1.50 Q after 900 ticks. Cause not
 checked. Logs: AO_DevTools/artifacts/roof-cowl.
+Rollback: builds before Stage 4A cannot read v4. Loading such a save there
+stops Recovery, pauses the game and refuses to save; the file itself is not
+changed. Keep a save from before the first cowl if you may go back. By code,
+removing every cowl on a 4A build and saving again writes v2/v3. This path
+has not been tried in game.
 
 **Open: joining rooms at different pressures.** In the same trial a plain
 FloorVentGrille at (91, 213) quarantined Recovery on opening: 8.2 Q against
@@ -607,8 +612,9 @@ migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
-geometry and no sky branches. NormalRecovery excludes shafts and jets.
-Preserve the v1/v2 readers and layered v3 compatibility when adding sky branches.
+geometry. Each cowl must match its own grille by id, grid and key.
+NormalRecovery excludes shafts and jets. Preserve the v1 to v4 readers when
+adding device kinds.
 
 The archive-only `Simulation/LocalAtmosphereEngine.B05RealJet.cs` assumes
 two open grilles, eight nodes and a fixed footprint. Extract negative cases
