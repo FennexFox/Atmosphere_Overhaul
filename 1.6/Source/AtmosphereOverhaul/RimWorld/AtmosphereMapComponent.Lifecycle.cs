@@ -146,6 +146,7 @@ namespace AtmosphereOverhaul.RimWorld
                 engine != null ? engine.StoredPressurePa : null, "engineCompressiblePressure", -303975f, 303975f);
 #if RW17
             ExposeCondensation();
+            ExposeHeldExplosion();
             ExposeDeliveryCheckpoint();
 #if RW17
             if (Scribe.mode == LoadSaveMode.Saving) stockSave?.Write(this);
@@ -186,6 +187,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if RW17
                 if (checkpointFields) CheckSavedAirFields(restoredTemperature);
                 RestoreCondensation(recoveryLoadPending);
+                RestoreHeldExplosion(recoveryLoadPending);
 #endif
                 temporalPatchManager.RestoreAfterMapReady(engine, settings);
                 engine.PublishSnapshot();

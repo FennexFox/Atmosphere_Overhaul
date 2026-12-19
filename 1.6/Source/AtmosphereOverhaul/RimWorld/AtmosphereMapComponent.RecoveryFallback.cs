@@ -1,5 +1,6 @@
 #if RW17
 using System;
+using System.Collections.Generic;
 using AtmosphereOverhaul.Simulation;
 using RimWorld;
 using Verse;
@@ -22,6 +23,8 @@ namespace AtmosphereOverhaul.RimWorld
         private string recoveryFallback;       // cause while Recovery still owns the map
         private int recoveryFallbackTick = -1;
         private bool heldExplosion;            // explosion inputs held for Legacy
+        private List<int> savedBlastCells;     // not null: the save held an explosion
+        private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
         // The hold may take longer than 600 ticks when Recovery
@@ -183,8 +186,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         // Saved so a reload neither loses a pending handoff nor skips the
-        // calm wait. Held explosion inputs live in the unsaved incoming
-        // buffers and are lost on a reload during the hold.
+        // calm wait. Held explosion inputs are saved separately below.
         private void ExposeRecoveryFallback()
         {
             Scribe_Values.Look(ref recoveryFallback, "aoRecoveryFallback");
@@ -193,6 +195,80 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryQuietSince, "aoRecoveryQuietSince", -1);
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
+        }
+
+        // Blast wind and pressure wait in the live buffers for Legacy, outside
+        // the Recovery checkpoint. The checkpoint already carries blast heat.
+        // A moving acoustic wave is not saved, as in Legacy.
+        private void ExposeHeldExplosion()
+        {
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                if (!heldExplosion) return;
+                savedBlastCells = new List<int>();
+                savedBlastX = new List<float>();
+                savedBlastZ = new List<float>();
+                savedBlastPressure = new List<float>();
+                lock (incomingDeltasLock)
+                    for (int i = 0; i < engine.Size; i++)
+                    {
+                        float x = incomingExplosionVelocityX?[i] ?? 0f;
+                        float z = incomingExplosionVelocityZ?[i] ?? 0f;
+                        float pressure = incomingExplosionPressureResidue?[i] ?? 0f;
+                        if (x == 0f && z == 0f && pressure == 0f) continue;
+                        savedBlastCells.Add(i);
+                        savedBlastX.Add(x);
+                        savedBlastZ.Add(z);
+                        savedBlastPressure.Add(pressure);
+                    }
+            }
+            else if (Scribe.mode != LoadSaveMode.LoadingVars) return;
+            Scribe_Collections.Look(ref savedBlastCells, "aoHeldBlastCells", LookMode.Value);
+            Scribe_Collections.Look(ref savedBlastX, "aoHeldBlastX", LookMode.Value);
+            Scribe_Collections.Look(ref savedBlastZ, "aoHeldBlastZ", LookMode.Value);
+            Scribe_Collections.Look(ref savedBlastPressure, "aoHeldBlastPressure", LookMode.Value);
+            if (Scribe.mode == LoadSaveMode.Saving) ClearSavedExplosion();
+        }
+
+        private void ClearSavedExplosion()
+        {
+            savedBlastCells = null;
+            savedBlastX = savedBlastZ = savedBlastPressure = null;
+        }
+
+        // Before the checkpoint installs, so its input checks see a held blast.
+        // The handoff then releases it to Legacy once, as without a reload.
+        private void RestoreHeldExplosion(bool recoveryPending)
+        {
+            var cells = savedBlastCells;
+            var xs = savedBlastX;
+            var zs = savedBlastZ;
+            var pressures = savedBlastPressure;
+            ClearSavedExplosion();
+            if (cells == null) return;
+            bool valid = recoveryPending && recoveryFallback != null &&
+                xs?.Count == cells.Count && zs?.Count == cells.Count && pressures?.Count == cells.Count;
+            for (int i = 0; valid && i < cells.Count; i++)
+                valid = (uint)cells[i] < (uint)engine.Size && (i == 0 || cells[i] > cells[i - 1]) &&
+                    IsFinite(xs[i]) && IsFinite(zs[i]) && IsFinite(pressures[i]);
+            if (!valid)
+            {
+                Log.Warning("[AtmosphereOverhaul] Ignored a damaged held explosion record.");
+                return;
+            }
+            lock (incomingDeltasLock)
+            {
+                EnsureBufferLocked(ref incomingExplosionVelocityX, engine.Size);
+                EnsureBufferLocked(ref incomingExplosionVelocityZ, engine.Size);
+                EnsureBufferLocked(ref incomingExplosionPressureResidue, engine.Size);
+                for (int i = 0; i < cells.Count; i++)
+                {
+                    incomingExplosionVelocityX[cells[i]] = xs[i];
+                    incomingExplosionVelocityZ[cells[i]] = zs[i];
+                    incomingExplosionPressureResidue[cells[i]] = pressures[i];
+                }
+                heldExplosion = true;
+            }
         }
     }
 }
