@@ -20,8 +20,10 @@ review, start the roof cowl checks below.
 
 **Condensate review status.** Fork PR #11 addresses both review findings:
 the withdrawal cap and the unpaid debt across a Legacy save. See the Stage
-2C follow-up. Open before merge: a Native save and reload with an unpaid
-debt, then the review reply. Wider moisture conservation stays in the backlog.
+2C follow-up. Native save and reload with an unpaid debt passed in both
+modes. Open before merge: the review reply. Separate and older than this
+PR: an in-game reload under Recovery can quarantine (see the follow-up).
+Wider moisture conservation stays in the backlog.
 
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
@@ -458,10 +460,33 @@ queued Recovery cuts. A Legacy save keeps the unpaid cooler share in
 again after loading. Recovery checkpoints already carry that input. Saves
 without these tags load with nothing owed. The script also covers delayed
 steps, queued cuts, save before payment and the Recovery to Legacy handoff.
-These are managed checks (Release core 3F14D22F9B4C, DBH 83071CFEE736). The
-save tags have not been run in game. Later mask edits, transport before
-payment and explosion patches remain open with the conservation backlog above. Before deployment verify Lite and DBH
-absent in game and build DCH with its missing external assemblies.
+Later mask edits, transport before payment and explosion patches remain
+open with the conservation backlog above. Before deployment verify Lite and
+DBH absent in game and build DCH with its missing external assemblies.
+
+Native checks at 97e5316 (Release core 3F14D22F9B4C, DBH 83071CFEE736,
+RW 1.7.5041, 1x Tiia copies). Two DBH units and a vanilla cooler were called
+directly on two indoor cells at 100% humidity, then the game saved before
+payment. Units are vapor (hPa) summed over both cells.
+
+- Legacy, two runs: 37.54 owed, saved, restored and debited once. The
+  control without reload debited the same amount. Water did not change.
+- Recovery: the checkpoint restored 37.54 and debited it once. The same save
+  loaded in a fresh process ran 420 ticks on both f831959 and 97e5316.
+- Repeated calls during delayed steps: 43.25 (Legacy) and 54.04 (Recovery)
+  credited and debited, with no clamping.
+- Saves without the tags loaded. Reload error stayed within field rounding.
+
+In-process reload of these Recovery saves quarantined in all four attempts
+("terminal flow exceeds transport screen", limit 4 Q), once on f831959 and
+three times on 97e5316, including a lighter withdrawal. Cause unknown and not
+introduced here. The no-withdrawal control timed out before its reload.
+
+`TemporalPatchManager.TryGetMist` returns zero where no blast patch exists,
+so coolers do not collect mist in ordinary play. This predates the fork. The
+trial supplied the true mist for its two cells. Probe, logs and launcher are
+in AO_DevTools/artifacts/condensate-debt-97e5316.
+
 The dev installation was restored after both launches.
 
 ### Fan evidence (Stage 2A and 2B)
