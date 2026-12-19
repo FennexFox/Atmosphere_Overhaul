@@ -89,7 +89,8 @@ namespace AtmosphereOverhaul.RimWorld
                 return StageGeneralDeviceEdit(geometry);
             if (old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old ||
                 (!general && (boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan || !StoppedFanCommandsIntact())) ||
-                !ductGrilleComps.SequenceEqual(ductGrilles) || !ductFanComps.SequenceEqual(ductFans))
+                !ductGrilleComps.SequenceEqual(ductGrilles) || !ductFanComps.SequenceEqual(ductFans) ||
+                !ductCowlComps.SequenceEqual(ductCowls))
                 throw new InvalidOperationException("Changed recovery connection owner.");
             var cells = new int[ductNodes.Count];
             var layers = new byte[cells.Length];
@@ -144,14 +145,17 @@ namespace AtmosphereOverhaul.RimWorld
                 old != gasManager.Ducts || old.Prepared || preparedDucts != null && preparedDucts != old)
                 throw new InvalidOperationException("Changed general device edit owner.");
             var next = BuildRegisteredDuctGraph(out var grilles, out var fans, out var cowls, general: true);
-            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts) || cowls.Length != 0)
+            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts))
                 throw new InvalidOperationException("Unsupported general device edit geometry.");
             var nextFans = Array.ConvertAll(next.Fans, f => f.Id);
             var nextGrilles = Array.ConvertAll(next.Grilles, g => g.Id);
+            var nextSkies = Array.ConvertAll(next.Skies, s => s.Id);
             var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans,f=>f.EffectiveSpeed),
-                nextGrilles, Array.ConvertAll(grilles,g=>g.EffectiveOpening));
+                nextGrilles, Array.ConvertAll(grilles,g=>g.EffectiveOpening),
+                nextSkies, Array.ConvertAll(cowls,c=>c.UnderConstructedRoof ? 1f : 0f));
             var rebound = recovery.PreviewDeviceRebind(Array.ConvertAll(old.Fans,f=>f.Id),
-                Array.ConvertAll(old.Grilles,g=>g.Id), nextFans, nextGrilles, SwitchedDevices(old, next));
+                Array.ConvertAll(old.Grilles,g=>g.Id), nextFans, nextGrilles, SwitchedDevices(old, next),
+                Array.ConvertAll(old.Skies,s=>s.Id), nextSkies);
             old.StageGeneralDeviceMigration(next, recoveryPipeCells, cell => RecoveryEditDonor(geometry, cell),
                 BoundedReceiversIntact(), GuardedPortBlock.MaxPorts);
             geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
@@ -185,18 +189,21 @@ namespace AtmosphereOverhaul.RimWorld
             CheckRecoveryDomain(observing: true);
             var old = ductNetwork;
             var next = BuildRegisteredDuctGraph(out var grilles, out var fans, out var cowls, general: true);
-            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts) || cowls.Length != 0)
+            if (next == null || !next.GeneralActiveHardware(GuardedPortBlock.MaxPorts))
                 throw new InvalidOperationException("Unsupported collecting general edit geometry.");
             old.RequireGeneralDeviceMigrationIdentity(next, GuardedPortBlock.MaxPorts);
             var oldFans = Array.ConvertAll(old.Fans, f => f.Id);
             var oldGrilles = Array.ConvertAll(old.Grilles, g => g.Id);
             var nextFans = Array.ConvertAll(next.Fans, f => f.Id);
             var nextGrilles = Array.ConvertAll(next.Grilles, g => g.Id);
+            var oldSkies = Array.ConvertAll(old.Skies, s => s.Id);
+            var nextSkies = Array.ConvertAll(next.Skies, s => s.Id);
             var liveCommands = new AffineCycleAdmission.DeviceCommands(nextFans, Array.ConvertAll(fans, f => f.EffectiveSpeed),
-                nextGrilles, Array.ConvertAll(grilles, g => g.EffectiveOpening));
+                nextGrilles, Array.ConvertAll(grilles, g => g.EffectiveOpening),
+                nextSkies, Array.ConvertAll(cowls, c => c.UnderConstructedRoof ? 1f : 0f));
             var switched = SwitchedDevices(old, next);
             var queued = recovery.Environment.Skip(1)
-                .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles, switched)).ToArray();
+                .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles, switched, oldSkies, nextSkies)).ToArray();
             geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
                 queued.Length == 0 ? liveCommands : queued[0]);
             gasManager.RequireBoundedCheckpointSpecies(next);

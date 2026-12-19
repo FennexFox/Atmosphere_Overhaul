@@ -181,6 +181,12 @@ namespace AtmosphereOverhaul.RimWorld
                     general.Add(g.Hidden ? -g.Id : g.Id); general.Add(g.Port); general.Add(g.Duct);
                     general.Add(g.NormalX); general.Add(g.NormalZ);
                 }
+                // Maps without a cowl keep the earlier byte layout.
+                if (graph.Skies.Length != 0)
+                {
+                    general.Add(graph.Skies.Length);
+                    foreach (var s in graph.Skies) general.Add(s.Id);
+                }
                 return general.ToArray();
             }
             if ((kind != AffineCycleAdmission.MapKind.EndpointFan && kind != AffineCycleAdmission.MapKind.StagedFan &&
@@ -203,7 +209,8 @@ namespace AtmosphereOverhaul.RimWorld
         private long EnvironmentByteLimit(DuctNetwork graph) =>
             260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size) +
             NormalRecovery.Limit * (8L + 8L * ((long)(graph?.Fans.Length ?? 0) + (graph?.Grilles.Length ?? 0))) +
-            8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0);
+            8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0) +
+            (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0));
 
         private byte[] PackEnvironment(NormalRecovery state, int tick, int activeCanopyTick, float[] canopy,
             LocalAtmosphereEngine.WallLeakPairs wall, DuctNetwork graph, AffineCycleAdmission.MapKind kind,
@@ -240,11 +247,12 @@ namespace AtmosphereOverhaul.RimWorld
                 Table(wall);
                 var fanIds = graph.Fans.Select(f => f.Id).ToArray();
                 var grilleIds = graph.Grilles.Select(g => g.Id).ToArray();
+                var skyIds = graph.Skies.Select(s => s.Id).ToArray();
                 using (var positions = state.Inputs.GetEnumerator())
                 foreach (var s in state.Environment)
                 {
                     if (!positions.MoveNext() || s.Commands == null ||
-                        !s.Commands.MatchesDevices(fanIds, grilleIds) ||
+                        !s.Commands.MatchesDevices(fanIds, grilleIds, skyIds) ||
                         !general && !s.Layout.MatchesDevices(graph.Fans[0].Id, graph.Grilles[0].Id,
                         graph.Grilles[1].Id, graph.Grilles[2].Id, graph.Grilles[3].Id)) return null;
                     w.Write(positions.Current.End);
@@ -253,7 +261,7 @@ namespace AtmosphereOverhaul.RimWorld
                     w.Write(s.Skin.HasValue);
                     if (s.Skin.HasValue) w.Write(s.Skin.Value);
                     if (state.LegacyDeviceEncoding) { w.Write(s.FanAtCut); w.Write(s.Layout.OpenMask); }
-                    else s.Commands.Write(w, fanIds, grilleIds);
+                    else s.Commands.Write(w, fanIds, grilleIds, skyIds);
                     Table(s.Wall);
                     w.Write(s.Canopy != null);
                     if (s.Canopy != null)
@@ -378,6 +386,7 @@ namespace AtmosphereOverhaul.RimWorld
                         Projection = engine.ReadPendingProjection(r), Canopy = Shade(), Wall = Table() };
                     var ids = graph.Grilles.Select(g => g.Id).ToArray();
                     var fanIds = graph.Fans.Select(f => f.Id).ToArray();
+                    var skyIds = graph.Skies.Select(s => s.Id).ToArray();
                     state.LastCanopy = active;
                     foreach (var cut in queue)
                     {
@@ -392,9 +401,9 @@ namespace AtmosphereOverhaul.RimWorld
                             if (mask <= 0 || mask > 15) return null;
                             s.Commands = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, mask).ToDeviceCommands(target);
                         }
-                        else s.Commands = AffineCycleAdmission.DeviceCommands.Read(r, fanIds, ids);
+                        else s.Commands = AffineCycleAdmission.DeviceCommands.Read(r, fanIds, ids, skyIds);
                         int count = ids.Count(id => s.Commands.OpeningFor(id) > 0);
-                        if (!s.Commands.MatchesDevices(fanIds, ids) ||
+                        if (!s.Commands.MatchesDevices(fanIds, ids, skyIds) ||
                             !general && !ValidRecoveryCommand(kind, closeId, s.Layout, count, s.FanAtCut)) return null;
 #if RW17
                         if (PendingVents)

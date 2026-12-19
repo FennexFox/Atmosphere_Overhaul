@@ -142,7 +142,8 @@ namespace AtmosphereOverhaul.Simulation
             if (general)
             {
                 if (generalCommands == null || !generalCommands.MatchesDevices(
-                    Array.ConvertAll(net.Fans, f => f.Id), Array.ConvertAll(net.Grilles, g => g.Id)))
+                    Array.ConvertAll(net.Fans, f => f.Id), Array.ConvertAll(net.Grilles, g => g.Id),
+                    Array.ConvertAll(net.Skies, s => s.Id)))
                     throw new InvalidOperationException("Missing bounded general support commands.");
                 active = new bool[net.Grilles.Length];
                 for (int g = 0; g < active.Length; g++)

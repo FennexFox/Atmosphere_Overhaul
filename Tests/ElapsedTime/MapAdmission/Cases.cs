@@ -58,10 +58,11 @@ partial class Cases
         internal int NodeOf(int cell,bool hidden) => NodeCount==0?-1:0;
         internal bool GeneralActiveHardware(int maxPorts,bool requireTransportOwner=true) =>
             (!requireTransportOwner || TransportOwner) && !InvalidStagedGeometry && Grilles.Length<=maxPorts &&
-            Skies.Length==0 && Grilles.All(g=>g.Floor && !g.Hidden) && Fans.All(f=>!f.Hidden) &&
+            Skies.All(s=>Grilles.Any(g=>g.Id==s.Id && g.Duct==s.Duct)) && Grilles.All(g=>g.Floor && !g.Hidden) && Fans.All(f=>!f.Hidden) &&
             GrilleKey.All(k=>k>=-1 && k<KeyCount) && FanChain.All(c=>c>=-1 && c<ChainCount);
         internal (int Id, int Cell, int DirX, int DirZ, bool Hidden)[] Fans = [];
-        internal record struct SkySpec(int Duct);
+        internal record struct SkySpec(int Duct,int Id=0);
+        internal float[] SkyOpen = [];
         internal SkySpec[] Skies = [];
         internal int[] FanChain = [], FanSign = [], GrilleKey = [], GrilleComponent = [];
         internal int[] SkyGrille = [], SkyKey = [], KeyComponent = [0];
@@ -127,7 +128,7 @@ partial class Cases
     }
     internal record Fan(Thing parent) { internal float EffectiveSpeed; internal bool UsesHiddenGrid; }
     internal record Node(Thing parent) { internal byte Layer=DuctNetwork.LayerCommon; }
-    record Cowl(Thing parent,bool Open);
+    internal record CompRoofCowl(Thing parent,bool UnderConstructedRoof);
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
     internal record struct AtmosphereAirMoverSettings(float Rate,bool ConditionExhaust=false);
     record struct AirMoverStep(AtmosphereAirMoverSettings Settings);
@@ -242,7 +243,7 @@ partial class Cases
         throw new Exception("Unexpected mover update");
     readonly List<RegisteredAirMover> airMovers = [];
     readonly List<AirMoverStep> pendingAirMovers = [];
-    readonly List<Cowl> ductCowls = [];
+    readonly List<CompRoofCowl> ductCowls = [];
     AirMoverStep[] preparedAirMovers = [];
     internal enum ExperimentalDuctSolverMode { RhsOnly=1 }
     static class AtmosphereOverhaulSettings { internal static int SimulationIntervalTicks=6; internal static bool DuctRecovery=true; }
@@ -391,7 +392,7 @@ partial class Cases
         {
             RequireBoundedReceiverCells(net,kind==MapKind.GeneralDuct);
             if (kind==MapKind.GeneralDuct && (generalCommands==null || !generalCommands.MatchesDevices(
-                net.Fans.Select(f=>f.Id).ToArray(),net.Grilles.Select(g=>g.Id).ToArray())))
+                net.Fans.Select(f=>f.Id).ToArray(),net.Grilles.Select(g=>g.Id).ToArray(),net.Skies.Select(s=>s.Id).ToArray())))
                 throw new Exception("Missing general support commands");
             SupportBudget(net,kind);
         }
@@ -414,8 +415,8 @@ partial class Cases
         }
     }
     DuctDeliveries boundedDeliveryLedger;
-    Cowl[] ductCowlComps=[];
-    DuctNetwork BuildRegisteredDuctGraph(out CompVentGrille[] grilles,out Fan[] fans,out Cowl[] cowls,bool general=false)
+    CompRoofCowl[] ductCowlComps=[];
+    DuctNetwork BuildRegisteredDuctGraph(out CompVentGrille[] grilles,out Fan[] fans,out CompRoofCowl[] cowls,bool general=false)
     {
         if (!general) throw new InvalidOperationException();
         grilles=ductGrilles.ToArray(); fans=ductFans.ToArray(); cowls=ductCowls.ToArray();
@@ -427,6 +428,8 @@ partial class Cases
             Fans=fans.Select(f=>(f.parent.thingIDNumber,Cell(f.parent.Position),f.parent.Rotation.FacingCell.x,f.parent.Rotation.FacingCell.z,f.UsesHiddenGrid)).ToArray(),
             GrilleKey=Enumerable.Repeat(empty?-1:0,grilles.Length).ToArray(),
             GrilleComponent=Enumerable.Repeat(empty?-1:0,grilles.Length).ToArray(),
+            Skies=cowls.Select(c=>new DuctNetwork.SkySpec(Cell(c.parent.Position),c.parent.thingIDNumber)).ToArray(),
+            SkyOpen=new float[cowls.Length],
             FanChain=Enumerable.Repeat(-1,fans.Length).ToArray(),FanSign=Enumerable.Repeat(1,fans.Length).ToArray() };
     }
     BoundedDuctCycle boundedDuctCycle;
@@ -552,7 +555,7 @@ partial class Cases
              ()=>other.PostDeSpawn(map));
         foreach (int open in new[]{0,1})
         {
-            Late(()=>ductCowls.Add(new Cowl(jet.parent,open!=0)), ductCowls.Clear);
+            Late(()=>ductCowls.Add(new CompRoofCowl(jet.parent,open!=0)), ductCowls.Clear);
             Late(()=>ductNetwork.Skies=[new(open)], ()=>ductNetwork.Skies=[]);
             Late(()=>RegisterAirMover(jet.parent,"nozzle",new(1,2),new(1,3),new(open)),airMovers.Clear);
         }
@@ -1289,6 +1292,36 @@ partial class Cases
             sample.Commands.OpeningFor(123)!=0f || c.ReadRecoveryDevices().Commands.OpeningFor(123)!=1f ||
             sample.Commands.SpeedFor(124)!=0f || c.ReadRecoveryDevices().Commands.SpeedFor(124)!=.5f)
             throw new Exception("Settled device edit lost owner or command projection");
+        // A new cowl is one building with a floor grille and an outdoor branch.
+        var cowlBuilding=new Thing(c.map,125){Position=new IntVec3(42,40)};
+        var cowl=new CompRoofCowl(cowlBuilding,true);
+        var previous=c.ductNetwork;
+        c.engine.SupportBudget=(_,_)=>{};
+        c.RegisterDuctNode(new Node(cowlBuilding){Layer=DuctNetwork.LayerDevice});
+        c.RegisterDuctGrille(new CompVentGrille(cowlBuilding));
+        c.RegisterDuctCowl(cowl);
+        if (!c.BoundedReceiversIntact() || !c.recoveryConnectionDirty || c.ductTopologyDirty)
+            throw new Exception("Cowl registration escaped the staged edit");
+        c.ReconcileRecoveryEdits();
+        bool Sky(Admission.DeviceCommands commands,float open)
+        {
+            var fans=c.ductNetwork.Fans.Select(f=>f.Id).ToArray(); var grilles=c.ductNetwork.Grilles.Select(g=>g.Id).ToArray();
+            return commands.SameValues(new Admission.DeviceCommands(fans,fans.Select(commands.SpeedFor).ToArray(),
+                grilles,grilles.Select(commands.OpeningFor).ToArray(),new[]{125},new[]{open}));
+        }
+        if (!previous.Retired || c.ductNetwork.Skies.Length!=1 || c.ductCowlComps.Single()!=cowl || !c.BoundedReceiversIntact() ||
+            !Sky(sample.Commands,0f) || !Sky(c.ReadRecoveryDevices().Commands,1f))
+            throw new Exception("Settled cowl edit lost its outdoor branch or rewrote a sealed cut");
+        // The roof is a command, not a registry edit.
+        var bare=new CompRoofCowl(cowlBuilding,false);
+        c.ductCowlComps[0]=bare; c.ductCowls[0]=bare;
+        if (!c.BoundedReceiversIntact() || c.recoveryConnectionDirty || !Sky(c.ReadRecoveryDevices().Commands,0f))
+            throw new Exception("Roof change was not sampled");
+        c.ductCowlComps[0]=null;
+        if (c.BoundedReceiversIntact()) throw new Exception("Missing cowl accepted");
+        c.ductCowlComps[0]=bare;
+        cowlBuilding.Position=new IntVec3(43,40);
+        if (c.BoundedReceiversIntact()) throw new Exception("Moved cowl accepted");
         Console.WriteLine("PASS general device registry busy/refused and settled graph/command publication");
     }
 

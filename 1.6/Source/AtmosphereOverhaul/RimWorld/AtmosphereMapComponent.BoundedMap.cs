@@ -39,7 +39,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             var net=ductNetwork;
             if (net==null || !FixedBoundedInterval() || !(settings.CompressiblePressure>0f) ||
-                float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || ductCowls.Count!=0 ||
+                float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || !general && ductCowls.Count!=0 ||
                 airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
                 return MapKind.Off;
             bool settled = !ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
@@ -68,11 +68,13 @@ namespace AtmosphereOverhaul.RimWorld
                 // worker and gas batch settle. Despawned Things are not live
                 // receivers: the graph's original cell identities are.
                 if (ductNetwork!=gasManager.Ducts || ductNetwork.Grilles.Length!=ductGrilleComps.Length ||
-                    ductNetwork.Fans.Length!=ductFanComps.Length) return false;
+                    ductNetwork.Fans.Length!=ductFanComps.Length || ductNetwork.Skies.Length!=ductCowlComps.Length) return false;
                 for (int g=0;g<ductGrilleComps.Length;g++)
                     if (ductGrilleComps[g]?.parent?.thingIDNumber!=ductNetwork.Grilles[g].Id) return false;
                 for (int f=0;f<ductFanComps.Length;f++)
                     if (ductFanComps[f]?.parent?.thingIDNumber!=ductNetwork.Fans[f].Id) return false;
+                for (int k=0;k<ductCowlComps.Length;k++)
+                    if (ductCowlComps[k]?.parent?.thingIDNumber!=ductNetwork.Skies[k].Id) return false;
                 return true;
             }
 #endif
@@ -81,13 +83,22 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Match the actual registry bindings used to build the settled graph.
         // Commands may change while a worker is running, hardware may not.
-        private bool BoundedHardwareMatches(DuctNetwork net, CompVentGrille[] ordered = null, int[] fanOrder = null)
+        private bool BoundedHardwareMatches(DuctNetwork net, CompVentGrille[] ordered = null, int[] fanOrder = null,
+            CompRoofCowl[] orderedCowls = null)
         {
             var receivers = ordered ?? ductGrilleComps;
+            var cowls = orderedCowls ?? ductCowlComps;
             if (fanOrder != null && (fanOrder.Length != ductFanComps.Length ||
                 new HashSet<int>(fanOrder).Count != fanOrder.Length)) return false;
             if(net==null || net.Width!=map.Size.x || ductFanComps.Length!=net.Fans.Length ||
-                receivers.Length!=net.Grilles.Length) return false;
+                receivers.Length!=net.Grilles.Length || cowls.Length!=net.Skies.Length) return false;
+            for(int k=0;k<cowls.Length;k++)
+            {
+                // The shared floor grille below checks grid and registration.
+                var parent=cowls[k]?.parent;
+                if(parent==null || !parent.Spawned || parent.Map!=map || parent.thingIDNumber!=net.Skies[k].Id ||
+                    parent.Position.z*net.Width+parent.Position.x!=net.Skies[k].Duct) return false;
+            }
             for(int i=0;i<ductFanComps.Length;i++)
             {
                 int index=fanOrder == null ? i : fanOrder[i];
@@ -221,7 +232,7 @@ namespace AtmosphereOverhaul.RimWorld
             var commands=LaunchSample?.Commands ?? CaptureRecoveryDevices(MapKind.GeneralDuct);
             stage="general commands";
             if (!commands.MatchesDevices(Array.ConvertAll(ductNetwork.Fans,f=>f.Id),
-                Array.ConvertAll(ductNetwork.Grilles,g=>g.Id))) return false;
+                Array.ConvertAll(ductNetwork.Grilles,g=>g.Id),Array.ConvertAll(ductNetwork.Skies,s=>s.Id))) return false;
             dispatch=engine.CaptureGeneralDuctDispatch(ductNetwork,commands);
             decision=new AffineCycleAdmission.TopologyDecision(true,true,AffineCycleAdmission.Eligibility.Supported,
                 ductNetwork.Fans.Length>0?AffineCycleAdmission.TopologyReason.FanCandidate:AffineCycleAdmission.TopologyReason.PassiveCandidate);

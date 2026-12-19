@@ -12,11 +12,37 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next step: Stage 4A.** Start the roof cowl checks below. Fork PRs #8
+**Next step: review Stage 4A.** See the roof cowl note below. Fork PRs #8
 through #12 integrated devices, wall grilles, hidden ducts, the cooler
 condensate fixes and the DBH reload fix. Keep the 1x handoff and queue
 limit. Track Legacy oscillation during fallback in wider playtests.
 Wider moisture conservation stays in the backlog.
+
+**Stage 4A roof cowl (2026-12-20).** Recovery accepts RoofVentCowl. Each
+cut seals the roof state by building and uses that cut's outdoor state.
+Only a network with an open cowl and an open port skips the zero net flow
+check. Maps without a cowl keep the v2/v3 history bytes; maps with one use
+v4. A cowl counts as a grille for the 16-port and edge limits. The Record
+screen adds the flow the cowl's own head can drive, capped at the working
+limit. Source-linked checks cover both flow signs, fans, edits, restore and
+the gas batch. Native, DLL SHA-256 717CBC605E3F, a copy of Tiia: one cowl,
+600 ticks, roof removed and restored, saved, removed. A new process loaded
+the save and ran 900 ticks. No quarantine, and outdoor flow matched the net
+grille flow. Limits: only exhaust was seen in Native. The trial replaced
+rock roof over one cell. On the first reading after the load, cowl flow was
+1.08 Q against 1.44 Q saved, then 1.50 Q after 900 ticks. Cause not
+checked. Logs: AO_DevTools/artifacts/roof-cowl.
+Rollback: builds before Stage 4A cannot read v4. Loading such a save there
+stops Recovery, pauses the game and refuses to save; the file itself is not
+changed. Keep a save from before the first cowl if you may go back. By code,
+removing every cowl on a 4A build and saving again writes v2/v3. This path
+has not been tried in game.
+
+**Open: joining rooms at different pressures.** In the same trial a plain
+FloorVentGrille at (91, 213) quarantined Recovery on opening: 8.2 Q against
+the 4 Q Record screen. A cowl there did the same. The warm-up covers fresh
+activation, not a later device edit. Changing the screen needs an owner
+decision.
 
 **Saves during a Legacy handoff (2026-12-20).** 71487b7 saves held blast
 wind and pressure. 4d19cfc accepts a save six or more ticks after the
@@ -573,7 +599,7 @@ Stages 4-6 below are fork work. See Stages 2 and 3 above. Four AO definitions re
 | 2E (implemented) conditional pump coverage | GasPump and the OxygenPumpOwn patch | Check Odyssey OxygenPump, DBH and the alternate VanillaGravshipExpanded load path separately. Keep unknown CompGasPump implementations guarded until verified. |
 | 3A implemented / TR-0013 WallVentGrille | VentDucts, separate Port and Duct fields, RecoveryVent, RecoveryVentHistory | Preserve distinct room and duct cells through rotation, receiver selection, edits and checkpoint restore. Use the verified Tiia backup. Original opening failed. Scratch initialization passed on Tiia and was adopted. |
 | 3B implemented / TR-0014 HiddenVentDuct and hidden grille/fan modes | Existing grid selection, DuctNetwork.BoundedMigration and BoundedCheckpoint | Key by cell and layer across graph, commands, history and saves. Test coincident common/hidden runs, detach/reconnect and no cross-layer delivery. |
-| 4A RoofVentCowl | DuctNetwork sky branches and NativeDuctPreparation sky candidate check | General hardware and RecoveryVent exclude cowls. Bind the correct port and outdoor state, verify both flow signs, roof edits and accepted exchange. |
+| 4A implemented RoofVentCowl | CompRoofCowl, DuctNetwork sky branches, DeviceCommands and v4 history | Check intake, several cowls, hidden-grid cowls and storm wind in Native. |
 | 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
 | 4C Turbojet | CompPairedJet, AirMoverTransport, JetTransport, NozzleJetRates and gas transfer | Distinguish owned jets from external movers. Verify fuel, inlet/outlet footprints, blocked lanes, multiple jets and cancellation without double pumping. |
 | 4D HeatedFloorMat | HeatedFloorMat, AddGroundTemperatureDelta and AtmosphereGroundEnergyKernel | IntervalInputs rejects ground deltas. Carry the ground channel through queued work and restore. Compare ground and air heat with power off/on. |
@@ -586,8 +612,9 @@ migration and save code have changed or moved. Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
-geometry and no sky branches. NormalRecovery excludes shafts and jets.
-Preserve the v1/v2 readers and layered v3 compatibility when adding sky branches.
+geometry. Each cowl must match its own grille by id, grid and key.
+NormalRecovery excludes shafts and jets. Preserve the v1 to v4 readers when
+adding device kinds.
 
 The archive-only `Simulation/LocalAtmosphereEngine.B05RealJet.cs` assumes
 two open grilles, eight nodes and a fixed footprint. Extract negative cases

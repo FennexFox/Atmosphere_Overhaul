@@ -13,6 +13,7 @@
     <Compile Include="Cases.cs" />
     <Compile Include="WarmupReaders.cs" />
     <Compile Include="GeneralDuctCases.cs" />
+<Compile Include="GeneralCowlCases.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs" Link="Native/DuctNetwork.cs" />
     <Compile Include="DynamicCases.cs" />
     <Compile Include="SkewCases.cs" />

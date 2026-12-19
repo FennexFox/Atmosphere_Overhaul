@@ -949,9 +949,89 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS layered history, reordered nodes and changed grid rejection");
     }
 
+    void CheckRoofCowlHistory()
+    {
+        const int w=20,h=10;
+        DuctNetwork Graph(bool reverse=false,int[] cowls=null,int extra=-1,bool hidden=false)
+        {
+            var cells=new[]{43,44,45,46,47,48}.Concat(extra<0 ? Array.Empty<int>() : new[]{extra}).ToArray();
+            var layers=cells.Select(c=>hidden ? DuctNetwork.LayerHidden : DuctNetwork.LayerCommon).ToArray();
+            var ports=new[]{43,45,48};
+            var ids=(cowls ?? new[]{45,48}).ToArray();
+            if(reverse) { Array.Reverse(cells); Array.Reverse(ports); Array.Reverse(ids); }
+            return new DuctNetwork(w,h,cells,ports.Select(c=>new DuctNetwork.GrilleSpec{Id=c,Port=c,Duct=c,Floor=true,Hidden=hidden}).ToArray(),
+                Array.Empty<DuctNetwork.FanSpec>(),layers,ids.Select(c=>new DuctNetwork.SkySpec{Id=c,Duct=c,Hidden=hidden}).ToArray());
+        }
+        var zero=new float[w*h]; var warm=Enumerable.Repeat(21f,w*h).ToArray();
+        var mask=Enumerable.Repeat(1f,w*h).ToArray();
+        void Step(DuctNetwork n)
+        {
+            for(int k=0;k<n.Skies.Length;k++) { n.SkyOpen[k]=1f; n.SkyWindHeadPa[k]=n.Skies[k].Id; }
+            n.PrepareStep(zero,101325,warm,zero,zero,mask,.2,8,.2,-10f);
+            n.EvaluateFlows(zero,n.Fs,null); n.Record(n.Fs,new double[n.Grilles.Length]); n.FinishStep(101325);
+        }
+        var source=Graph();
+        source.RetainDetachedPipes(true);
+        Need(source.GeneralActiveHardware(16),"cowls are general hardware");
+        Step(source); Step(source);
+        Need(source.SkyQ[0]<0 && source.SkyQ[1]<0 && source.SkyQ[0]!=source.SkyQ[1],"distinct live cowl flows");
+        string history=source.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        Need(BitConverter.ToInt32(Convert.FromBase64String(history),0)==4 && DuctNetwork.IsGeneralHistory(history),"cowl history version");
+        var cold=Graph(true).RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,Persist(history),true);
+        Need(cold.Skies.SequenceEqual(source.Skies) && cold.SkyQ.SequenceEqual(source.SkyQ) &&
+            cold.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true)==history,"cowl history round trip");
+        Step(source); Step(cold);
+        Need(cold.SkyQ.SequenceEqual(source.SkyQ) && cold.GrilleQ.SequenceEqual(source.GrilleQ),"next cowl step after a reload");
+        foreach(var changed in new[]{Graph(cowls:new int[0]),Graph(cowls:new[]{45}),Graph(cowls:new[]{43,48}),Graph(hidden:true)})
+            RejectCheckpoint(changed,()=>changed.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,history,true),"changed cowls");
+        var plain=Graph(cowls:new int[0]); plain.RetainDetachedPipes(true);
+        string old=plain.CaptureBoundedHistory(CheckpointMap,CheckpointTick,true,true);
+        Need(BitConverter.ToInt32(Convert.FromBase64String(old),0)==2,"maps without a cowl keep the earlier version");
+        var added=Graph(); RejectCheckpoint(added,()=>added.RestoreBoundedHistory(CheckpointMap,CheckpointTick,true,old,true),"old history on a cowl map");
+        // A cowl without its own floor grille, or on another grid, is refused.
+        var orphan=new DuctNetwork(w,h,new[]{43,44},new[]{new DuctNetwork.GrilleSpec{Id=43,Port=43,Duct=43,Floor=true}},
+            Array.Empty<DuctNetwork.FanSpec>(),null,new[]{new DuctNetwork.SkySpec{Id=44,Duct=44}});
+        var foreign=new DuctNetwork(w,h,new[]{43,44},new[]{new DuctNetwork.GrilleSpec{Id=43,Port=43,Duct=43,Floor=true}},
+            Array.Empty<DuctNetwork.FanSpec>(),null,new[]{new DuctNetwork.SkySpec{Id=9,Duct=43}});
+        Need(!orphan.GeneralActiveHardware(16) && !foreign.GeneralActiveHardware(16),"cowl without its own grille");
+
+        // A pipe edit keeps both flows.
+        double[] live=(double[])source.SkyQ.Clone();
+        var piped=source.StageBoundedPipeConnection(new[]{43,44,45,46,47,48,63},Enumerable.Repeat(DuctNetwork.LayerCommon,7).ToArray(),
+            _=>(18d,.001d,21d),new HashSet<int>{63},true);
+        Need(piped.Skies.SequenceEqual(source.Skies) && piped.SkyQ.SequenceEqual(live) && piped.SkyOpen.All(v=>v==1f),"pipe edit keeps cowl flow");
+        // Removing one building and adding another keeps the survivor only.
+        DuctNetwork Ports(int[] ports,int[] cowls) => new DuctNetwork(w,h,new[]{43,44,45,46,47,48},
+            ports.Select(c=>new DuctNetwork.GrilleSpec{Id=c,Port=c,Duct=c,Floor=true}).ToArray(),
+            Array.Empty<DuctNetwork.FanSpec>(),null,cowls.Select(c=>new DuctNetwork.SkySpec{Id=c,Duct=c}).ToArray());
+        var next=Ports(new[]{46,48,43},new[]{46,48});
+        source.StageGeneralDeviceMigration(next,new HashSet<int>{45,46},_=>(18d,.001d,21d),true,16);
+        Need(next.SkyQ[1]==live[1] && next.SkyOpen[1]==1f && next.SkyQ[0]==0,"device edit keeps the surviving cowl");
+        bool refused=false;
+        try { source.StageGeneralDeviceMigration(Ports(new[]{43,45,48},new[]{48}),new HashSet<int>(),_=>(18d,.001d,21d),true,16); }
+        catch(InvalidOperationException) { refused=true; }
+        Need(refused,"a surviving grille cannot lose its cowl");
+
+        // The gas batch must carry the same outdoor flow as the graph.
+        Step(source);
+        source.GasAmountRef=(double[])source.NodeAmount.Clone();
+        foreach(int wrong in new[]{0,1})
+        {
+            var bad=SnapshotGasStep(source);
+            if(wrong==1) { bad.SkyQ=(double[])source.SkyQ.Clone(); bad.SkyQ[0]+=.5; }
+            RejectQueueAction(()=>new BoundedDuctCycle(source).Enqueue(source,bad),"missing or changed cowl flow",source);
+        }
+        var good=SnapshotGasStep(source); good.SkyQ=(double[])source.SkyQ.Clone();
+        var cycle=new BoundedDuctCycle(source);
+        cycle.Enqueue(source,good); cycle.RequireQueued(source,source,true);
+        DrainQueue(source,good); cycle.Complete(source,source);
+        Console.WriteLine("PASS roof cowl history, reordered restore, edits and gas batch");
+    }
+
     void CheckBoundedHistory()
     {
         CheckLayeredDeviceHistory();
+        CheckRoofCowlHistory();
         CheckGeneralFanRotation();
         CheckGeneralEmptyHistory();
         CheckGeneralDeviceMigration();

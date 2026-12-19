@@ -17,7 +17,9 @@ namespace AtmosphereOverhaul.Simulation
         internal int StoppedComponentCount => ComponentCount == 1 ? 1 : 0;
         internal struct FanSpec { internal int Id; }
         internal FanSpec[] Fans=Array.Empty<FanSpec>();
-        internal int[] Skies=Array.Empty<int>();
+        internal struct SkySpec { internal int Id; }
+        internal SkySpec[] Skies=Array.Empty<SkySpec>();
+        internal float[] SkyOpen=Array.Empty<float>();
         internal float[] FanSpeed={0f}, GrilleOpening={1f,1f};
         internal bool GeneralActiveHardware(int maxPorts) => Grilles.Length<=maxPorts && Skies.Length==0;
         internal bool HasFanMomentum;

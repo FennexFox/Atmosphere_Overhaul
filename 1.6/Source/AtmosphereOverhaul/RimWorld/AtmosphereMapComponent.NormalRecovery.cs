@@ -64,12 +64,13 @@ namespace AtmosphereOverhaul.RimWorld
             // No sample is changed by this preview; the map publishes these
             // commands only after accepting the new graph and ledger.
             internal AffineCycleAdmission.DeviceCommands[] PreviewDeviceRebind(int[] oldFans,int[] oldGrilles,
-                int[] nextFans,int[] nextGrilles,System.Collections.Generic.HashSet<int> switched=null)
+                int[] nextFans,int[] nextGrilles,System.Collections.Generic.HashSet<int> switched=null,
+                int[] oldSkies=null,int[] nextSkies=null)
             {
                 if (Active || Inputs.Count != Environment.Count || Inputs.Count > Limit || LegacyDeviceEncoding ||
                     Inputs.Any(c => c.Claimed || c.Generation != Generation))
                     throw new InvalidOperationException("Unsettled recovery device rebind.");
-                return Environment.Select(s => s.Commands.RebindAfterEdit(oldFans,oldGrilles,nextFans,nextGrilles,switched)).ToArray();
+                return Environment.Select(s => s.Commands.RebindAfterEdit(oldFans,oldGrilles,nextFans,nextGrilles,switched,oldSkies,nextSkies)).ToArray();
             }
 
             internal void RebindWalls(System.Func<int, LocalAtmosphereEngine.WallLeakPairs> atStart)
@@ -378,7 +379,10 @@ namespace AtmosphereOverhaul.RimWorld
                     Array.ConvertAll(ductFanComps, f => f.parent.thingIDNumber),
                     Array.ConvertAll(ductFanComps, f => recoveryDeviceDirty && !ductFans.Contains(f) ? 0f : f.EffectiveSpeed),
                     Array.ConvertAll(ductGrilleComps, g => g.parent.thingIDNumber),
-                    Array.ConvertAll(ductGrilleComps, g => recoveryDeviceDirty && !ductGrilles.Contains(g) ? 0f : g.EffectiveOpening));
+                    Array.ConvertAll(ductGrilleComps, g => recoveryDeviceDirty && !ductGrilles.Contains(g) ? 0f : g.EffectiveOpening),
+                    Array.ConvertAll(ductCowlComps, c => c.parent.thingIDNumber),
+                    Array.ConvertAll(ductCowlComps, c => recoveryDeviceDirty && !ductCowls.Contains(c) ||
+                        !c.UnderConstructedRoof ? 0f : 1f));
             }
             catch (ArgumentException ex) { throw new InvalidOperationException("Invalid recovery device commands.", ex); }
             var kind=requested ?? boundedMapKind;
@@ -545,7 +549,8 @@ namespace AtmosphereOverhaul.RimWorld
             var sample = LaunchSample;
             sample.Commands.RequireApplied(
                 Array.ConvertAll(ductNetwork.Fans, f => f.Id), ductNetwork.FanSpeed,
-                Array.ConvertAll(ductNetwork.Grilles, g => g.Id), ductNetwork.GrilleOpening);
+                Array.ConvertAll(ductNetwork.Grilles, g => g.Id), ductNetwork.GrilleOpening,
+                Array.ConvertAll(ductNetwork.Skies, s => s.Id), ductNetwork.SkyOpen);
         }
 
         private void SettleRecovery()

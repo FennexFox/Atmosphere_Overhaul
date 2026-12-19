@@ -17,8 +17,8 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 4: sky boundary, shafts, jets and the ground channel.
-            "AO_RoofVentCowl", "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
+            // Stage 4: shafts, jets and the ground channel.
+            "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
         };
 
         // Only the AO-owned Odyssey patch has a verified pump contract.
@@ -32,8 +32,9 @@ namespace AtmosphereOverhaul.RimWorld
                  ModsConfig.IsActive("vanillaexpanded.gravship") || thing.tickerType != TickerType.Normal);
         }
 
+        // A roof cowl registers its own floor grille and uses a port.
         internal static bool IsGrille(BuildableDef def) =>
-            def?.defName == "AO_FloorVentGrille" || def?.defName == "AO_WallVentGrille";
+            def?.defName == "AO_RoofVentCowl" || def?.defName == "AO_FloorVentGrille" || def?.defName == "AO_WallVentGrille";
         internal static string PendingRefusal(IDictionary<string, int> counts)
         {
             if (counts == null || counts.Count == 0) return null;

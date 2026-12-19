@@ -55,23 +55,26 @@ partial class Cases
     {
         const int size = 250 * 250, tick = 613, cell = 2324;
         const string species = "AO_BlindSmoke";
-        foreach (int fanCount in new[] { 0, 2, -1, 3 })
+        foreach (int fanCount in new[] { 0, 2, -1, 3, 4 })
         {
             DuctNetwork Graph(bool reverse = false)
             {
                 var cells = Enumerable.Range(2323, 5).Concat(Enumerable.Range(2823, 5)).ToArray();
                 var ports = fanCount < 0 ? Array.Empty<int>() : new[] {2323,2324,2327,2823,2824,2827};
                 bool layered = fanCount == 3;
+                var cowls = fanCount == 4 ? new[] {2323,2824} : Array.Empty<int>();
                 var fans = fanCount >= 2 ? new[] {2325,2825} : Array.Empty<int>();
-                if (reverse) { Array.Reverse(cells); Array.Reverse(ports); Array.Reverse(fans); }
+                if (reverse) { Array.Reverse(cells); Array.Reverse(ports); Array.Reverse(fans); Array.Reverse(cowls); }
                 return new DuctNetwork(250, 250, cells,
                     ports.Select(c => new DuctNetwork.GrilleSpec { Id = c, Port = c, Duct = c, Floor = true, Hidden = layered && c < 2800 }).ToArray(),
                     fans.Select(c => new DuctNetwork.FanSpec { Id = c, Cell = c, DirX = 1, Hidden = layered && c < 2800 }).ToArray(),
-                    cells.Select(c=>layered && c < 2800 ? DuctNetwork.LayerHidden : DuctNetwork.LayerCommon).ToArray());
+                    cells.Select(c=>layered && c < 2800 ? DuctNetwork.LayerHidden : DuctNetwork.LayerCommon).ToArray(),
+                    cowls.Select(c => new DuctNetwork.SkySpec { Id = c, Duct = c }).ToArray());
             }
             var graph = Graph();
             var fanIds = graph.Fans.Select(f => f.Id).ToArray();
             var ids = graph.Grilles.Select(g => g.Id).ToArray();
+            var skyIds = graph.Skies.Select(s => s.Id).ToArray();
             graph.GasConc.Add(species, new double[graph.NodeCount]);
             if (ids.Length != 0) graph.GasGiveCarry.Add(species,
                 Enumerable.Range(1, ids.Length).Select(i => .125d * i).ToArray());
@@ -84,7 +87,9 @@ partial class Cases
             AffineCycleAdmission.DeviceCommands Commands(bool first) => new AffineCycleAdmission.DeviceCommands(
                 // Closed pending cuts can retain a nonzero fan command.
                 fanIds, fanIds.Select((id,i) => first ? .25f + .5f*i : .125f + .25f*i).ToArray(),
-                ids, ids.Select((id,i) => first ? (i%2 == 0 ? .5f : 1f) : 0f).ToArray());
+                ids, ids.Select((id,i) => first ? (i%2 == 0 ? .5f : 1f) : 0f).ToArray(),
+                // Each cut has a different cowl open, also with every grille shut.
+                skyIds, skyIds.Select((id,i) => first == (i == 0) ? 1f : 0f).ToArray());
             Find.TickManager.Paused = false;
             foreach (int end in new[] {606,612})
             {
@@ -113,12 +118,28 @@ partial class Cases
                     changed[0].SpeedFor(fanIds[1])==.75f && changed[0].OpeningFor(ids[1])==1f &&
                     state.Environment.First().Commands.SpeedFor(fanIds[0])==.25f);
             }
-            var preview=state.PreviewDeviceRebind(fanIds,ids,new[]{99991},new[]{99992});
+            var preview=state.PreviewDeviceRebind(fanIds,ids,new[]{99991},new[]{99992},null,skyIds);
             Check(preview.Length==2 && preview.All(c=>c.SpeedFor(99991)==0f && c.OpeningFor(99992)==0f) &&
-                state.Environment.First().Commands.MatchesDevices(fanIds,ids));
+                state.Environment.First().Commands.MatchesDevices(fanIds,ids,skyIds));
+            if (fanCount == 4)
+            {
+                // A surviving cowl keeps its sealed state; a new one starts shut.
+                var kept=state.PreviewDeviceRebind(fanIds,ids,fanIds,ids,null,skyIds,new[]{2323,2324});
+                Check(kept[0].SameValues(new AffineCycleAdmission.DeviceCommands(fanIds,fanIds.Select(Commands(true).SpeedFor).ToArray(),
+                    ids,ids.Select(Commands(true).OpeningFor).ToArray(),new[]{2323,2324},new[]{1f,0f})));
+                Check(!Commands(true).SameValues(new AffineCycleAdmission.DeviceCommands(fanIds,fanIds.Select(Commands(true).SpeedFor).ToArray(),
+                    ids,ids.Select(Commands(true).OpeningFor).ToArray())) && !Commands(true).MatchesDevices(fanIds,ids));
+                foreach (var (badId,badOpen) in new[]{(99999,1f),(2323,.5f),(2323,float.NaN)})
+                {
+                    bool bad=false;
+                    try { new AffineCycleAdmission.DeviceCommands(fanIds,new float[fanIds.Length],ids,new float[ids.Length],new[]{badId},new[]{badOpen}); }
+                    catch(ArgumentException) { bad=true; }
+                    Check(bad);
+                }
+            }
             state.Active=true;
             bool refused=false;
-            try { state.PreviewDeviceRebind(fanIds,ids,fanIds,ids); }
+            try { state.PreviewDeviceRebind(fanIds,ids,fanIds,ids,null,skyIds,skyIds); }
             catch(InvalidOperationException) { refused=true; }
             state.Active=false;
             Check(refused);
@@ -128,7 +149,7 @@ partial class Cases
             var parts = interval.Split('|');
             var env = Convert.FromBase64String(parts[3]);
             Check(BitConverter.ToInt32(env, 0) == GeneralEnvironmentMagic &&
-                BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 3 ? 3 : 2));
+                BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 4 ? 4 : fanCount == 3 ? 3 : 2));
             Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
             // Correct digest but incompatible owner format or device identity.
             string Alter(int offset, int word)
@@ -168,7 +189,7 @@ partial class Cases
             foreach (var command in record.State.Environment)
             {
                 var expected = Commands(index++ == 0);
-                Check(command.Commands.MatchesDevices(fanIds, ids));
+                Check(command.Commands.MatchesDevices(fanIds, ids, skyIds) && command.Commands.SameValues(expected));
                 foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
                 foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));
             }

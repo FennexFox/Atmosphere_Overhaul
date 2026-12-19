@@ -692,6 +692,7 @@ internal static partial class Cases
         BoundedDispatch(false);BoundedDispatch(true);
         Console.WriteLine("bounded trace-free passive and powered dispatch, scoped equivalence and rejection PASS");
         GeneralDuctPreparedResponse();
+        GeneralRoofCowlResponse();
 #endif
     }
 }
