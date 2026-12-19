@@ -196,6 +196,80 @@ partial class Cases
         }
     }
 
+    // A pending handoff stops new cuts, so a save can be many ticks past the
+    // last one. The reload must leave Legacy the same unpaid inputs and cursors.
+    static void CheckHandoffWindow()
+    {
+        const int size = 250 * 250, anchor = 612;
+        var graph = StoppedBranch(true);
+        int target = graph.Grilles[2].Id;
+        foreach (int tick in new[] { anchor + 6, anchor + 40, anchor + 571 })
+        {
+            Cases Map() => new Cases(0, 250, 250) { committedTick = anchor, incomingTemperatureDeltas = new float[size],
+                incomingMoistureDeltas = new float[size] };
+            var owner = Map();
+            Find.TickManager.Paused = false;
+            Find.TickManager.TicksGame = anchor;
+            Check(owner.RegisterContinuousSource(new Thing { Map = owner.map, thingIDNumber = 101 }, "changed", 2323, WindowRates(.13f, .07f)) == 1);
+            Check(owner.RegisterContinuousSource(new Thing { Map = owner.map, thingIDNumber = 102 }, "steady", 2324, WindowRates(-.017f, .021f)) == 2);
+            // The rate change pays a span longer than one cut into the queue.
+            Find.TickManager.TicksGame = tick - 1;
+            Check(owner.UpdateContinuousSource(owner.continuousSources[1].Owner, 1, null, WindowRates(-.27f, .031f)));
+            Find.TickManager.TicksGame = tick;
+            Check(owner.TryPair(2325, .42f, -.16f));
+            Find.TickManager.Paused = true;
+            var state = new NormalRecovery { Committed = anchor, Observed = anchor, Launch = anchor, CompletedAt = anchor + 1,
+                Generation = 1, LastCanopy = 606 };
+            (string Delivery, string History, string Interval) Save() => owner.PreviewSettledRecovery(state, tick, 606,
+                new float[size], null, graph, Kind.EndpointFan, target, null);
+            void Refuse()
+            {
+                try { Save(); }
+                catch (InvalidOperationException) { return; }
+                throw new Exception("Accepted an unexplained missing cut");
+            }
+            Refuse();
+            owner.recoveryFallback = "explosion";
+            foreach (int wrong in new[] { -1, anchor - 1, anchor + 7, tick + 1 })
+            { owner.recoveryFallbackTick = wrong; Refuse(); }
+            foreach (int start in new[] { anchor, anchor + 6 })
+            {
+                owner.recoveryFallbackTick = start;
+                var saved = Save();
+                var next = Map();
+                foreach (var source in owner.continuousSources.Values)
+                    next.continuousSources.Add(source.Id, new ContinuousSource { Id = source.Id, SourceKey = source.SourceKey,
+                        Owner = new Thing { Map = next.map, thingIDNumber = source.Owner.thingIDNumber }, CellIndex = source.CellIndex,
+                        OwnerOffsetX = source.OwnerOffsetX, OwnerOffsetZ = source.OwnerOffsetZ, RatesPerTick = source.RatesPerTick,
+                        LastAppliedTick = source.LastAppliedTick, PatchLastAppliedTick = source.PatchLastAppliedTick });
+                var net = StoppedBranch(true).RestoreBoundedHistory(0, tick, true, saved.History);
+                var debt = DuctDeliveries.Restore(0, 250, 250, saved.Delivery);
+                PendingEnvironment Read() => next.PreviewRestoredInterval(saved.Interval, tick, net, Kind.Off, null,
+                    saved.Delivery, saved.History, readOwner: true);
+                Check(Read() == null);
+                next.recoveryFallback = owner.recoveryFallback;
+                next.recoveryFallbackTick = start;
+                var record = Read();
+                Check(record != null && record.State.Observed == anchor && record.State.Inputs.Count == 0);
+                Check(next.RestorePendingInputs(record, tick, net, debt, saved.Delivery, saved.History) &&
+                    !next.RestorePendingInputs(record, tick, net, debt, saved.Delivery, saved.History));
+                Check(next.incomingTemperatureDeltas.SequenceEqual(owner.incomingTemperatureDeltas) &&
+                    next.incomingMoistureDeltas.SequenceEqual(owner.incomingMoistureDeltas) &&
+                    next.incomingTemperatureDeltas[2323] != 0f && next.incomingTemperatureDeltas[2325] == .42f);
+                foreach (var source in owner.continuousSources.Values)
+                {
+                    var other = next.continuousSources[source.Id];
+                    Check(other.LastAppliedTick == source.LastAppliedTick && other.PatchLastAppliedTick == source.PatchLastAppliedTick &&
+                        other.LastApplicationDeltaTicks == source.LastApplicationDeltaTicks);
+                }
+                // A second save in the same hold writes the same record.
+                Check(next.PreviewSettledRecovery(record.State, tick, record.CanopyTick, record.Canopy, record.Wall, net,
+                    Kind.EndpointFan, target, null) == saved);
+            }
+        }
+        Console.WriteLine("PASS handoff window: 6, 40 and 571 ticks past the last cut, long source span, repeated save, wrong hold refused");
+    }
+
     static void CheckPendingEnvironment(bool orderedOxygen = false)
     {
         if (!orderedOxygen) CheckGeneralPendingEnvironment();

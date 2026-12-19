@@ -145,6 +145,7 @@ def main():
             "using System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
             "using System.Text; using System.Threading; partial class Cases {\n" +
             "bool heldExplosion; // owned by AtmosphereMapComponent.RecoveryFallback.cs\n" +
+            "string recoveryFallback; int recoveryFallbackTick = -1; // same owner\n" +
             block(vent, "private bool ReceivesOffer(") +
             "\n}", encoding="utf-8")
         pending = (AO / "RimWorld/AtmosphereMapComponent.PendingOffers.cs").read_text(encoding="utf-8-sig")

@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (state == null || state.Active || state.MainThread != Environment.CurrentManagedThreadId ||
                 !Find.TickManager.Paused || CurrentGameTick != tick || state.CompletedAt > tick ||
-                state.Committed <= 0 || state.Observed > tick || tick - (long)state.Observed >= PartialInterval)
+                state.Committed <= 0 || state.Observed > tick || !OpenWindowFits(state.Observed, tick))
                 throw new InvalidOperationException("Unsettled recovery save clock.");
 
             lock (continuousSourcesLock)
@@ -298,7 +298,7 @@ namespace AtmosphereOverhaul.RimWorld
                         LegacyDeviceEncoding = magic == EnvironmentMagic };
                     int active = r.ReadInt32(), last = r.ReadInt32();
                     if (state.Committed <= 0 || state.Committed > state.Launch || state.Launch > state.CompletedAt ||
-                        state.CompletedAt > tick || state.Observed > tick || tick - (long)state.Observed >= PartialInterval ||
+                        state.CompletedAt > tick || state.Observed > tick || !OpenWindowFits(state.Observed, tick) ||
                         active <= 0 || active > state.Committed || state.Committed - active >= PlantStatsRebuildIntervalTicks ||
                         (state.Committed - active) % PartialInterval != 0 || !FollowsObserved(tail, tick, state.Observed))
                         return null;

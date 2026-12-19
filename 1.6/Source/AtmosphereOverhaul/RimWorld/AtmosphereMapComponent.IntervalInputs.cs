@@ -40,6 +40,12 @@ namespace AtmosphereOverhaul.RimWorld
         bool partialRestored;
         bool installingRecovery;
 
+        // Recovery stops cutting while a handoff is pending, so the window after
+        // its last cut grows until Legacy takes over. Otherwise it stays below one cut.
+        bool OpenWindowFits(int anchor, int tick) => tick - (long)anchor < PartialInterval ||
+            recoveryFallback != null && recoveryFallbackTick >= anchor && recoveryFallbackTick <= tick &&
+            recoveryFallbackTick - (long)anchor <= PartialInterval;
+
         static int Bits(float value) => BitConverter.SingleToInt32Bits(value);
 
         static bool ValidSourceKey(string key)
@@ -53,7 +59,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool ambientSources = false)
         {
             if ((!Find.TickManager.Paused && !(restoring && installingRecovery)) || tick != CurrentGameTick || partialAnchor < 0 ||
-                tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || tick - partialAnchor >= PartialInterval) return "clock";
+                tick < partialAnchor || (!includeBoundary && tick == partialAnchor) || !OpenWindowFits(partialAnchor, tick)) return "clock";
             if (!PartialOwnerReady()) return "owner";
             return AdditiveRefusal(partialAnchor, tick, allowAmbient, restoring, allowSources: allowAmbient || ambientSources);
         }
@@ -169,7 +175,7 @@ namespace AtmosphereOverhaul.RimWorld
                     !keys.Add((owner.thingIDNumber, source.SourceKey)) ||
                     (owners.TryGetValue(owner.thingIDNumber, out var prior) && prior != owner) ||
                     source.PatchLastAppliedTick != source.LastAppliedTick || source.LastApplicationDeltaTicks < 0 ||
-                    source.LastApplicationDeltaTicks > PartialInterval;
+                    source.LastApplicationDeltaTicks > Math.Max(PartialInterval, source.LastAppliedTick - anchor);
                 string channels = UnsupportedSourceChannels(rates, allowSources);
                 if (identity || channels != null)
                 {
@@ -671,7 +677,7 @@ namespace AtmosphereOverhaul.RimWorld
                                 Rate(reader.ReadInt32()) != Rate(Bits(source.RatesPerTick.TemperaturePerTick)) ||
                                 Rate(reader.ReadInt32()) != Rate(Bits(source.RatesPerTick.MoisturePerTick))) { partialWindowRefusal = $"continuous source identity or rate: id {source.Id} owner {source.Owner?.thingIDNumber} cell {source.CellIndex} rates {source.RatesPerTick.TemperaturePerTick}/{source.RatesPerTick.MoisturePerTick}"; return false; }
                             int last = reader.ReadInt32(), patch = reader.ReadInt32(), delta = reader.ReadInt32();
-                            if (last < partialAnchor || last > tick || patch != last || delta < 0 || delta > PartialInterval ||
+                            if (last < partialAnchor || last > tick || patch != last || delta < 0 || delta > Math.Max(PartialInterval, last - partialAnchor) ||
                                 (last > partialAnchor && delta > last - partialAnchor) ||
                                 (source.LastAppliedTick != partialAnchor && source.LastAppliedTick != last) ||
                                 !ReadSourceKey(reader, source.SourceKey)) { partialWindowRefusal = $"continuous source cursor or key: id {source.Id} last {last} patch {patch} delta {delta} applied {source.LastAppliedTick} anchor {partialAnchor} tick {tick}"; return false; }

@@ -132,6 +132,7 @@ partial class Cases
         CheckBlockedOxygenOperations();
         CheckOxygenSave();
         CheckPendingEnvironment();
+        CheckHandoffWindow();
         CheckProjectionDebt();
         CheckPlantClock();
     }
