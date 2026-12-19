@@ -40,6 +40,7 @@ research notes on develop. Never merge develop into a submission branch.
 ## 6. Handoff & Commits
 
 - Replace the live handoff at a verified logical boundary: what changed, what remains open, who owns the decision, the next bounded action and when to stop. Record detailed evidence once, in its owning document.
+- Keep `dev-docs` small. Edit only the page for your topic. In `dev-docs/README.md`, change only your own status or risk line and keep the page within 60 lines. Append finished evidence to its stage file in `dev-docs/archive/alpha`. Do not add a file per experiment.
 - Commit only at verified logical boundaries: one logical step per commit, each building and passing its tests. Use a type prefix (`feat:`, `fix:`, `diag:`, `trial:`, `docs:`, `chore:`). Do not squash, amend or rewrite existing commits unless the owner asks.
 - Before closing a phase or opening a PR, audit document consistency, obsolete instructions, duplicate structures, temporary code and regression-only dependencies.
 
