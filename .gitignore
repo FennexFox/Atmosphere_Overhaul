@@ -1,2 +1,8 @@
 # Graphify-generated local artifacts
 /graphify-out/
+
+# Build intermediates and local IDE files
+**/bin/
+**/obj/
+.vs/
+*.user
