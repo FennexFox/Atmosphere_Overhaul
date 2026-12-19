@@ -80,3 +80,21 @@ remaining limits for the owner before inviting testers.
   speed, last action, expected and observed behavior, Recovery status and log.
   Triage reproducible failures before resuming formal phases. Distribution,
   upstream submission and release require separate decisions.
+
+## Replacing Legacy (after Alpha)
+
+Owner decision, 2026-12-20. Recovery does not have to keep up at every game
+speed to replace Legacy. Alpha still uses Legacy above 1x.
+
+| Condition | Requirement |
+| --- | --- |
+| 1x | The simulation always keeps up with the game. |
+| 2x and faster | No worse than Legacy under matched play. Falling behind may only delay the response. Mass and heat stay accounted for, with no sustained oscillation and no quarantine. |
+| Backlog | Bounded. Saving, loading and switching solver are safe at any point. |
+
+Falling behind delays the effect of doors, heaters and coolers, and lets
+thermostats act on old temperatures. Measure that delay next to Legacy. Do not
+catch up by dropping inputs or by taking larger steps that have not been
+checked. Today a full queue hands the map to Legacy, so a replacement needs
+another answer for a full queue. Missing building and event support above
+still has to land first.
