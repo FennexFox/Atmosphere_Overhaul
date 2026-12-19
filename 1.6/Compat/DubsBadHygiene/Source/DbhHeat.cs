@@ -25,11 +25,12 @@ namespace AtmosphereOverhaul.DBH
         public const float BandK = 1f;
         public const float OutletWind = 15f;
         private const int DefaultInterval = 250;
+        private const string SlotPrefix = "AO.DBH.TempControl.";
 
         internal sealed class Controller
         {
             public Thing device;
-            public readonly SourceSlots slots = new SourceSlots("AO.DBH.TempControl.");
+            public readonly SourceSlots slots = new SourceSlots(SlotPrefix);
             public int lastTick = -1, interval = DefaultInterval;
             public float outlet = float.NaN, aim, u;
                         public float rate;
@@ -113,6 +114,8 @@ namespace AtmosphereOverhaul.DBH
             {
                 c = new Controller { device = d };
                 controllers[d] = c;
+                // A save restores every slot the device had. This run may write fewer.
+                AtmosphereInterface.ZeroContinuousSourcesWithPrefix(d.Map, d, SlotPrefix);
             }
             int now = Find.TickManager.TicksGame;
             // Time that did not advance says nothing about how long this run has to last.
