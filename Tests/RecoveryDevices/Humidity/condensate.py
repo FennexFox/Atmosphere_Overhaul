@@ -93,6 +93,24 @@ class AtmosphereMapComponent {
         incomingMoistureDeltas[i]+=d.Moisture;
         incomingMistDeltas[i]+=d.Mist;
     }
+    static void EnsureBufferLocked(ref float[] buffer,int size){ if(buffer?.Length!=size) buffer=new float[size]; }
+    public void Save(){
+        Scribe_Collections.saved.Clear();
+        Scribe.mode=LoadSaveMode.Saving; ExposeCondensation(); Scribe.mode=LoadSaveMode.Inactive;
+    }
+    // The published fields are saved; live input buffers start empty.
+    public void Load(AtmosphereMapComponent old,bool recoveryInput=false){
+        air.SetMoisture(0,vapor=old.air.GetMoisture(0));
+        engine.Mist.Read[0]=mist=old.engine.Mist.Read[0];
+        incomingMoistureDeltas=incomingMistDeltas=null;
+        if(recoveryInput){
+            incomingMoistureDeltas=(float[])old.incomingMoistureDeltas.Clone();
+            incomingMistDeltas=(float[])old.incomingMistDeltas.Clone();
+        }
+        Scribe.mode=LoadSaveMode.LoadingVars; ExposeCondensation();
+        Scribe.mode=LoadSaveMode.PostLoadInit; ExposeCondensation();
+        Scribe.mode=LoadSaveMode.Inactive; RestoreCondensation(recoveryInput);
+    }
     public void Launch(){ lock(incomingDeltasLock) { Array.Clear(pendingMoistureDeltas);
     DRAIN
     } }
@@ -109,6 +127,7 @@ class AtmosphereMapComponent {
         var cut=new IntervalOffers();
         cut.Cells.Add((0,0,incomingMoistureDeltas[0],0,incomingMistDeltas[0],0,0));
         incomingMoistureDeltas[0]=incomingMistDeltas[0]=0;
+        queuedCondensate.Clear();
         recovery.Inputs.Enqueue(cut);
     }
     QUEUE
@@ -147,6 +166,17 @@ class HygienePipeMapComp {
 }
 static class Settings { public static bool LiteMode; }
 class ThingComp { public virtual void PostExposeData(){} }
+enum LoadSaveMode { Inactive, Saving, LoadingVars, PostLoadInit }
+enum LookMode { Value }
+static class Scribe { public static LoadSaveMode mode; }
+static class Log { public static int warnings; public static void Warning(string s)=>warnings++; }
+static class Scribe_Collections {
+    public static Dictionary<string,object> saved=new();
+    public static void Look<T>(ref List<T> list,string key,LookMode look){
+        if(Scribe.mode==LoadSaveMode.Saving) saved[key]=new List<T>(list);
+        else if(Scribe.mode==LoadSaveMode.LoadingVars) list=(List<T>)saved.GetValueOrDefault(key);
+    }
+}
 static class Scribe_Values {
     public static bool load;
     static Dictionary<string,float> fields=new();
@@ -218,7 +248,67 @@ class Test {
         Check(Condense(m,ref kg,5),8);
         Check(kg,1.5f);
     }
+    static void Step(AtmosphereMapComponent a){ a.Launch(); a.Publish(); a.Collect(); }
+    static Map Reload(Map old,bool recoveryInput=false){
+        old.air.Save();
+        var m=Room(); m.air.Load(old.air,recoveryInput);
+        return m;
+    }
+    // Saving after the pipe took the water but before the air paid for it.
+    static void SaveBeforeDebit(){
+        var m=Room(); float kg=0;
+        Condense(m,ref kg,1);
+        m=Reload(Reload(m));
+        Check(-m.air.incomingMoistureDeltas[0],5.4f); Check(-m.air.incomingMistDeltas[0],1.8f);
+        Condense(m,ref kg);
+        Check(kg,1.1f);
+        Step(m.air);
+        Check(m.air.vapor,0); Check(m.air.mist,0);
+        // Once paid, the debt is gone from the next save.
+        m.air.Save(); Check(Scribe_Collections.saved.Count,0);
+        m=Reload(m); Step(m.air); Check(m.air.vapor,0);
+        // A save without the record loads with nothing owed.
+        m=Room(); var fresh=Room(); Scribe_Collections.saved.Clear();
+        fresh.air.Load(m.air); Step(fresh.air); Check(fresh.air.vapor,9);
+    }
+    // Reload drops an unsaved spray. Water credited must still fit the saved air.
+    static void SprayLostOnReload(){
+        var m=Room(); float kg=0;
+        m.air.incomingMoistureDeltas[0]=m.air.incomingMistDeltas[0]=5;
+        Condense(m,ref kg,8);
+        Check(kg,1.1f);
+        m=Reload(m); Step(m.air);
+        Check(kg,(9-m.air.vapor+2-m.air.mist)/10);
+    }
+    // Recovery restores the input itself. Its debt must not be added twice, and
+    // must still reach a Legacy save made before the next cut.
+    static void RecoveryHandoff(){
+        var m=Room(); float kg=0;
+        Condense(m,ref kg,1);
+        m=Reload(m,true);
+        Check(-m.air.incomingMoistureDeltas[0],5.4f);
+        m=Reload(m);
+        Check(-m.air.incomingMoistureDeltas[0],5.4f); Check(-m.air.incomingMistDeltas[0],1.8f);
+        // A cut owns the debt from then on.
+        m.air.recovery=new(); m.air.Cut(); m.air.Save();
+        Check(Scribe_Collections.saved.Count,0);
+    }
+    static void DamagedRecord(){
+        var m=Room(); float kg=0;
+        Condense(m,ref kg,1); m.air.Save();
+        Scribe_Collections.saved["aoCondensateMist"]=new List<float>();
+        var next=Room(); next.air.Load(m.air); Step(next.air); Check(next.air.vapor,9);
+        Scribe_Collections.saved["aoCondensateCells"]=new List<int>{0,0,7,-1,0};
+        Scribe_Collections.saved["aoCondensateVapor"]=new List<float>{float.NaN,1,1,1,1};
+        Scribe_Collections.saved["aoCondensateMist"]=new List<float>{0,0,0,0,0};
+        next=Room(); next.air.Load(m.air); Step(next.air); Check(next.air.vapor,8);
+        Check(Log.warnings,5);
+    }
     static void Main(){
+        SaveBeforeDebit();
+        SprayLostOnReload();
+        RecoveryHandoff();
+        DamagedRecord();
         DelayedStep();
         QueuedCuts();
         var unit=new Thing();
@@ -277,7 +367,7 @@ class Test {
         HydrationHooks.CoolerWaterOut=null; GenPlace.blocked=false;
         EmitCoolerWater(unit,outlet,ref kg,true); Check(kg,.1f); Check(GenPlace.placed,5);
         Check(net.calls,2);
-        Console.WriteLine("PASS cooler intake, competing and delayed offers, plumbing, quality, residual save and drop retry");
+        Console.WriteLine("PASS cooler intake, competing and delayed offers, unpaid debt across reload, plumbing, quality, residual save and drop retry");
     }
 }
 """

@@ -192,6 +192,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (previewOnly) return true;
                 // Allocate everything before advancing cursors or clearing any channel.
                 queue.Enqueue(cut);
+                queuedCondensate.Clear();
                 incomingOxygenOperations = null;
                 incomingTemperatureDeltas = heat;
                 incomingMoistureDeltas = moisture;
