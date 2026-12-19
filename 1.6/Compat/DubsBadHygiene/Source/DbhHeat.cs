@@ -15,6 +15,7 @@ using HarmonyLib;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using Verse.Profile;
 
 namespace AtmosphereOverhaul.DBH
 {
@@ -287,6 +288,10 @@ namespace AtmosphereOverhaul.DBH
             scratch.Clear();
         }
 
+        // Things compare by id, so a reloaded device would find the controller of its
+        // unloaded self, including a last tick from later in the abandoned game.
+        internal static void ClearAll() { controllers.Clear(); }
+
         internal static void Remove(Thing d, Map map)
         {
             if (d != null && controllers.TryGetValue(d, out Controller c))
@@ -307,6 +312,12 @@ namespace AtmosphereOverhaul.DBH
                 c.outlet.ToStringTemperature("F0"), c.aim.ToStringTemperature("F0"),
                 c.u.ToStringPercent("0"));
         }
+    }
+
+    [HarmonyPatch(typeof(MemoryUtility), nameof(MemoryUtility.ClearAllMapsAndWorld))]
+    internal static class MemoryUtility_ClearAllMapsAndWorld_DbhHeatPatch
+    {
+        public static void Prefix() { DbhHeat.ClearAll(); }
     }
 
         [HarmonyPatch(typeof(ThingWithComps), nameof(ThingWithComps.GetInspectString))]
