@@ -52,5 +52,31 @@ internal static partial class Cases
         double q=30;
         for(int i=0;i<RecoveryWarmup.Cuts;i++) { Check(w.Limit(new[]{q-1},new[]{q},1,4,40)==40,"warm-up cut "+i); q-=1; }
         ExpectWarmupFailure(()=>w.Limit(new[]{q-1},new[]{q},1,4,40),"within 10 cuts");
+
+        // Joining a room 389 Pa away gave 8.2 Q with nearly still ducts. The
+        // joining cut may rise; after that the usual rule applies.
+        w=new RecoveryWarmup(); w.ArmJoin();
+        Check(w.Limit(new[]{-8.206,5.92},new[]{0,-.305},1,4,40)==40 && w.TakeLog().Contains("joined terminals"),"joining cut");
+        Check(w.Limit(new[]{5d},new[]{8.206},1,4,40)==40,"falling after the join");
+        Check(w.Limit(new[]{3d},new[]{5d},1,4,40)==4 && w.State()=="settled","settled after the join");
+        w.ArmJoin(); w.Limit(new[]{8d},new[]{0d},1,4,40);
+        ExpectWarmupFailure(()=>w.Limit(new[]{8.5},new[]{8d},1,4,40),"did not decrease");
+        w.ArmJoin();
+        ExpectWarmupFailure(()=>w.Limit(new[]{41d},new[]{0d},1,4,40),"working limit");
+        w=new RecoveryWarmup(); w.ArmJoin();
+        Check(w.Limit(new[]{1d},new[]{0d},1,4,40)==4 && w.TakeLog()==null && !w.Active,"ordinary opening stays silent");
+        Check(w.Limit(new[]{9d},new[]{1d},1,4,40)==4,"normal screen on the cut after an ordinary opening");
+
+        var j=new RecoveryJoinWatch();
+        bool Cut(int[] ids,params int[] parts) => j.Update(ids,parts,out _);
+        Check(!j.Update(new[]{1,2},new[]{0,0},out bool first) && first,"first cut never reports");
+        Check(!j.Update(new[]{1,2},new[]{0,0},out first) && !first,"unchanged");
+        Check(Cut(new[]{1,2,3},0,0,0) && !Cut(new[]{1,2,3},0,0,0),"new or opened grille reports once");
+        Check(!Cut(new[]{1,2},0,0) && Cut(new[]{1,2,3},0,0,0),"closing is silent, reopening reports");
+        Check(!Cut(new[]{1,2,3},1,1,0) && !Cut(new[]{1,2,3},0,0,1),"split and renumbered networks");
+        Check(Cut(new[]{1,2,3},0,0,0),"pipe joins two networks");
+        Check(!Cut(new[]{1,2,3,4},0,0,0,1),"an isolated grille joins nothing");
+        Check(Cut(new[]{1,2,3,4,-1},0,0,0,1,0),"opened cowl");
+        j.Reset(); Check(!j.Update(new[]{1,5},new[]{0,0},out first) && first,"reset");
     }
 }

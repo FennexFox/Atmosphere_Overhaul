@@ -363,6 +363,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             RecoveryPressureWarmup.Reset();
             RecoveryFlowWarmup.Reset();
+            recoveryJoins.Reset();
             if (net == null) return null;
             EnsureEnclosures();
             double peak = DomainPressurePeak(PressureGuardDomain(net), out int cell);

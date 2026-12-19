@@ -13,6 +13,20 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
+        private readonly RecoveryJoinWatch recoveryJoins = new RecoveryJoinWatch();
+
+        // Worker, at cut entry. Open grilles by id, open cowls by negative id.
+        private bool RecoveryJoinCut(DuctNetwork net, out bool first)
+        {
+            var ids = new List<int>(); var components = new List<int>();
+            for (int g = 0; g < net.Grilles.Length; g++)
+                if (net.GrilleComponent[g] >= 0 && net.GrilleOpening[g] > 0f)
+                { ids.Add(net.Grilles[g].Id); components.Add(net.GrilleComponent[g]); }
+            for (int k = 0; k < net.Skies.Length; k++)
+                if (net.SkyKey[k] >= 0 && net.SkyOpen[k] > 0.5f)
+                { ids.Add(-net.Skies[k].Id); components.Add(net.KeyComponent[net.SkyKey[k]]); }
+            return recoveryJoins.Update(ids.ToArray(), components.ToArray(), out first);
+        }
 
         // Read-only pre-activation check of the inherited pressure
         // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
@@ -457,12 +471,28 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,false);
                 input.AllowCertifiedExtendedBacktrack=jets!=null;
                 bool pressureWarmupCut=false;
+#if RW17
+                bool joinCut=false;
+#endif
                 // GeneralDuct screens pressure only on the duct-coupled
                 // domain. Every other owner keeps the whole-map envelope.
 #if RW17
                 if(general)
                 {
                     bool[] domain=PressureGuardDomain(net);
+                    joinCut=RecoveryJoinCut(net,out bool firstCut);
+                    // Joined rooms get the bounded flow help of a fresh
+                    // activation. It ends on the first cut within the ordinary
+                    // limit. The pressure envelope does not change.
+                    if(joinCut) RecoveryFlowWarmup.Arm();
+                    else if(firstCut && !RecoveryWarmup.Active)
+                    {
+                        // Saved during a warm-up: go on from the saved flow.
+                        double saved=0;
+                        foreach(double q in net.GrilleQ) saved=Math.Max(saved,Math.Abs(q));
+                        if(saved>RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length,net.SkyRatedFlow))
+                        { RecoveryFlowWarmup.Arm(); RecoveryWarmup.Arm(); }
+                    }
                     // While the pressure warm-up is active the envelope
                     // is suspended on the domain; finite checks stay. The
                     // working-flow limit is MaxQ for those cuts, and the
@@ -516,6 +546,7 @@ namespace AtmosphereOverhaul.Simulation
                     else if(flowHandoff)
                         RecoveryWarmup.Arm();
                 }
+                if(joinCut) RecoveryWarmup.ArmJoin();
 #endif
                 var entry=dispatch.SeedPolicy;
 #if RW17
