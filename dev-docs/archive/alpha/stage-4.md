@@ -25,3 +25,25 @@ stops Recovery, pauses the game and refuses to save; the file itself is not
 changed. Keep a save from before the first cowl if you may go back. By code,
 removing every cowl on a 4A build and saving again writes v2/v3. This path
 has not been tried in game.
+
+## Joining rooms at different pressures (2026-12-20)
+
+Warm-ups now run again when terminals join, on fix/device-edit-pressure over
+03daecb. Seven source-linked suites passed. Native at 1x on copies of Tiia,
+plain FloorVentGrille at (91, 213), the case that quarantined at 8.2 Q. Room
+pressure was raised by hand before placing the grille where noted.
+
+| Room Pa at opening | Peak Q by cut | Outcome |
+| --- | --- | --- |
+| -305, natural | 8.2, 3.4, 1.0 | 900 ticks, removed and placed again, 900 ticks |
+| -305, saved at 8.2 Q | 3.1, 1.0 after load | New process, 900 ticks |
+| 795, raised | 21.0 peak | Normal screen on the third cut, 900 ticks |
+| 1,495, raised | 33.7, 5.5, 3.9, above 4 | Quarantine |
+| 1,896, raised | 39.0, 4.8, 4.5, 13.3 | Quarantine |
+| 2,197, raised | 42.4, 5.1, 4.6, 17.3 | Quarantine, with an extra pressure warm-up since removed |
+
+The natural case ran again on the final build, DLL SHA-256 1520E65D2968. The
+save, load and 795 Pa runs used an earlier build, EA4A34E51D63, with the same
+logic. Opening a closed grille and joining by pipe were checked only in
+managed tests of the join rule. One colony, one cell. Logs:
+AO_DevTools/artifacts/device-join.

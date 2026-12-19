@@ -8,7 +8,11 @@ namespace AtmosphereOverhaul.Simulation
     // Legacy duct flow. For at most Cuts cuts the Record screen may use the
     // working-set limit while the largest terminal flow strictly falls; it
     // ends for the session once a cut is within the normal screen.
-    // Session-local: never saved, never armed by a cold load.
+    // A cut that joins terminals arms it again (RecoveryJoinWatch). That cut
+    // has no earlier flow through the joined path, so it only has to stay
+    // within the working limit; every later cut must fall as usual.
+    // Session-local: never saved. A load arms it only when the saved flow is
+    // already above the normal screen, that is, when a warm-up was running.
     internal sealed partial class RecoveryWarmup
     {
         internal const int Cuts = 10;
@@ -29,13 +33,21 @@ namespace AtmosphereOverhaul.Simulation
 
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise completed warm-up cuts
+        private bool joined;   // the next cut joins terminals
         partial void NoteSettled(bool value);
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Arm()
         {
-            lock (gate) { used = 0; NoteSettled(false); log.Clear(); }
+            lock (gate) { used = 0; joined = false; NoteSettled(false); log.Clear(); }
         }
+
+        internal void ArmJoin()
+        {
+            lock (gate) { used = 0; joined = true; NoteSettled(false); }
+        }
+
+        internal bool Active { get { lock (gate) return used >= 0; } }
 
         // Main thread: the settle or failure line since the last call.
         internal string TakeLog()
@@ -59,16 +71,20 @@ namespace AtmosphereOverhaul.Simulation
                 var culture = CultureInfo.InvariantCulture;
                 double now = MaxAbs(exact, fPerQ), before = MaxAbs(prior, 1d);
                 int cut = used + 1;
+                bool first = joined;
+                joined = false;
                 if (now <= normalQ)
                 {
-                    log.AppendFormat(culture, "warm-up cut {0}: max|Q| {1:0.###} <= {2:R} Q, settled; normal screen from now on.\n",
-                        cut, now, normalQ);
+                    // An ordinary opening never left the normal screen.
+                    if (!first)
+                        log.AppendFormat(culture, "warm-up cut {0}: max|Q| {1:0.###} <= {2:R} Q, settled; normal screen from now on.\n",
+                            cut, now, normalQ);
                     used = -1;
                     NoteSettled(true);
                     return normalQ;
                 }
                 string failure = cut > Cuts ? "did not settle within " + Cuts + " cuts"
-                    : !(now < before) ? "max|Q| did not decrease"
+                    : !first && !(now < before) ? "max|Q| did not decrease"
                     : !(now <= workingQ) ? "max|Q| above the working limit " + workingQ.ToString("R", culture) + " Q" : null;
                 if (failure != null)
                 {
@@ -79,6 +95,9 @@ namespace AtmosphereOverhaul.Simulation
                         "AffineDynamicSolve: recovery warm-up {0} (cut {1}, max|Q| {2:0.###}, prior {3:0.###}, screen {4:R} Q)",
                         failure, cut, now, before, normalQ));
                 }
+                if (first)
+                    log.AppendFormat(culture, "joined terminals: max|Q| {0:0.###} (prior {1:0.###}) is above the normal screen {2:R} Q; working limit {3:R} Q for at most {4} cuts while it falls.\n",
+                        now, before, normalQ, workingQ, Cuts);
                 used = cut;
                 return workingQ;
             }
@@ -89,6 +108,32 @@ namespace AtmosphereOverhaul.Simulation
             double max = 0;
             if (values != null) foreach (double v in values) max = Math.Max(max, Math.Abs(v / scale));
             return max;
+        }
+    }
+
+    // Worker only. Reports the cut on which two open terminals share a duct
+    // component that they did not share on the previous cut: a new grille, an
+    // opened grille or cowl, or a pipe that joins two networks. Closing,
+    // removing or splitting reports nothing.
+    internal sealed class RecoveryJoinWatch
+    {
+        private System.Collections.Generic.Dictionary<int, int> last;
+
+        internal void Reset() { last = null; }
+
+        // first is true on the first cut after a reset, which never reports.
+        internal bool Update(int[] terminals, int[] components, out bool first)
+        {
+            first = last == null;
+            bool join = false;
+            for (int a = 0; a < terminals.Length && !first && !join; a++)
+                for (int b = a + 1; b < terminals.Length && !join; b++)
+                    join = components[a] == components[b] &&
+                        !(last.TryGetValue(terminals[a], out int x) && last.TryGetValue(terminals[b], out int y) && x == y);
+            var next = new System.Collections.Generic.Dictionary<int, int>();
+            for (int i = 0; i < terminals.Length; i++) next[terminals[i]] = components[i];
+            last = next;
+            return join;
         }
     }
 }

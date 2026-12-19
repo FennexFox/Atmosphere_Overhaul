@@ -23,8 +23,8 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 
 ## Open risks
 
-- Opening a grille between rooms at very different pressures can quarantine
-  Recovery. Changing the screen needs an [owner decision](ducts.md#open-questions).
+- Joining a room about 1,500 Pa or more above the ducts still quarantines
+  Recovery. Going further needs an [owner decision](ducts.md#open-questions).
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
 - Some condensate trial saves quarantined on [in-process reload](devices.md#cooler-condensate).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).

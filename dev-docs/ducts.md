@@ -6,11 +6,11 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 
 ## Open questions
 
-**Open: joining rooms at different pressures.** In the same trial a plain
-FloorVentGrille at (91, 213) quarantined Recovery on opening: 8.2 Q against
-the 4 Q Record screen. A cowl there did the same. The warm-up covers fresh
-activation, not a later device edit. Changing the screen needs an owner
-decision.
+**Open: joining rooms far apart in pressure.** The join warm-up below passed
+with the new room at -305 and 795 Pa. It still quarantines from about
+1,500 Pa: flow drops to 4 or 5 Q while the room is still hundreds of Pa
+high, then rises again. Covering that means dropping the rule that flow
+falls on every cut, which needs an owner decision.
 
 **Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
 gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
@@ -62,6 +62,13 @@ this alongside strict isolation and the other conservation cases below.
 The wall grille scratch guess applies only during the existing warm-up and
 only to the starting pressure. Storage, equations, screens and failure
 handling are unchanged. A later device edit does not get this help.
+
+**Joining rooms.** When two open terminals first share a duct network (new or
+opened grille or cowl, or a joining pipe), the flow warm-ups run again. The
+joining cut may rise to the 40 Q working limit, or 200 Q while the entry flow
+is above 40 Q. Later cuts must fall, and the 4 Q screen must return within ten
+cuts. A save made during a warm-up continues it on load. The 2,000 Pa
+envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 
 ## Saves
 
