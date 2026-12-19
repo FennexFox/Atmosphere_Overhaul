@@ -140,7 +140,8 @@ namespace AtmosphereOverhaul.Simulation
         {
             PreparationNeed(graph!=null && !graph.Prepared && graph.GeneralActiveHardware(GuardedPortBlock.MaxPorts) &&
                 commands!=null && commands.MatchesDevices(
-                    Array.ConvertAll(graph.Fans,f=>f.Id),Array.ConvertAll(graph.Grilles,g=>g.Id)),
+                    Array.ConvertAll(graph.Fans,f=>f.Id),Array.ConvertAll(graph.Grilles,g=>g.Id),
+                    Array.ConvertAll(graph.Skies,s=>s.Id)),
                 "general graph or commands not admitted");
             var open=new bool[graph.Grilles.Length];
             for (int g=0;g<open.Length;g++)
@@ -282,7 +283,8 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(ReferenceEquals(dispatch.Graph,net) && net.GeneralActiveHardware(GuardedPortBlock.MaxPorts) &&
                     dispatch.GeneralCommands != null && GeneralPortsMatch(dispatch), "prepared general graph changed");
                 dispatch.GeneralCommands.RequireApplied(Array.ConvertAll(net.Fans,f=>f.Id),net.FanSpeed,
-                    Array.ConvertAll(net.Grilles,g=>g.Id),net.GrilleOpening);
+                    Array.ConvertAll(net.Grilles,g=>g.Id),net.GrilleOpening,
+                    Array.ConvertAll(net.Skies,s=>s.Id),net.SkyOpen);
             }
 #endif
             var ids = Array.ConvertAll(net.Grilles, g => g.Id);

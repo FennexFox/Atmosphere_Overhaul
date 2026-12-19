@@ -159,7 +159,7 @@ namespace AtmosphereOverhaul.Simulation
                 roles.Add(pair.Value);
             }
             if (!changed) return this;
-            var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles);
+            var next = new DuctNetwork(Width, Height, ordered, Grilles, Fans, roles, Skies);
             next.RetainDetachedPipes(general);
             StageBoundedNodes(next, edited, initialize, general);
             return next;
@@ -216,6 +216,8 @@ namespace AtmosphereOverhaul.Simulation
                 RequireBoundedMigration(!next.Fans.Any(f => f.Id == g.Id) &&
                     (at < 0 || comparable.Equals(next.Grilles[at])),
                     "changed surviving grille identity");
+                RequireBoundedMigration(at < 0 || Skies.Any(s => s.Id == g.Id) == next.Skies.Any(s => s.Id == g.Id),
+                    "changed surviving cowl identity");
             }
             foreach (var f in Fans)
             {
@@ -278,7 +280,7 @@ namespace AtmosphereOverhaul.Simulation
             lock (GasLock) RequireBoundedMigration(PendingGas.Count == 0, "old queue");
             lock (next.GasLock) RequireBoundedMigration(next.PendingGas.Count == 0, "candidate queue");
             RequireBoundedMigration((deviceEdit && general ||
-                Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans) &&
+                Grilles.SequenceEqual(next.Grilles) && Fans.SequenceEqual(next.Fans) && Skies.SequenceEqual(next.Skies) &&
                 // A wall grille owns neither the pipe behind the wall nor
                 // an independent common pipe passing under its room cell.
                 Grilles.All(g => (general && !g.Floor) || (!edited.Contains(GridEditKey(g.Port,g.Hidden?LayerHidden:LayerCommon)) &&
@@ -440,6 +442,14 @@ namespace AtmosphereOverhaul.Simulation
                     if (at < 0) continue;
                     next.FanSpeed[f] = FanSpeed[at]; next.fanSigma[f] = fanSigma[at];
                 }
+                for (int k = 0; k < next.Skies.Length; k++)
+                {
+                    int at = Array.FindIndex(Skies, item => item.Id == next.Skies[k].Id);
+                    if (at < 0) continue;
+                    next.SkyOpen[k] = SkyOpen[at];
+                    if (Skies[at].Hidden != next.Skies[k].Hidden) continue;
+                    next.SkyQ[k] = SkyQ[at]; next.skyQPrev[k] = skyQPrev[at]; next.skyThrottle[k] = skyThrottle[at];
+                }
             }
             else
             {
@@ -448,6 +458,10 @@ namespace AtmosphereOverhaul.Simulation
                 Array.Copy(grilleQPrev, next.grilleQPrev, Grilles.Length);
                 Array.Copy(grilleThrottle, next.grilleThrottle, Grilles.Length);
                 Array.Copy(fanSigma, next.fanSigma, Fans.Length);
+                Array.Copy(SkyOpen, next.SkyOpen, Skies.Length);
+                Array.Copy(SkyQ, next.SkyQ, Skies.Length);
+                Array.Copy(skyQPrev, next.skyQPrev, Skies.Length);
+                Array.Copy(skyThrottle, next.skyThrottle, Skies.Length);
                 if (general)
                 {
                     Array.Copy(FanSpeed, next.FanSpeed, Fans.Length);
@@ -806,6 +820,7 @@ namespace AtmosphereOverhaul.Simulation
             RequireBoundedMigration(GrilleQ.All(double.IsFinite) && grilleQPrev.All(double.IsFinite)
                 && ChainQ.All(double.IsFinite) && chainQPrev.All(double.IsFinite)
                 && grilleThrottle.All(v => v > 0 && v <= 1) && chainThrottle.All(v => v > 0 && v <= 1)
+                && SkyQ.All(double.IsFinite) && skyQPrev.All(double.IsFinite) && skyThrottle.All(v => v > 0 && v <= 1)
                 && fanSigma.All(v => v >= 0 && v <= 1), "invalid device history");
         }
 

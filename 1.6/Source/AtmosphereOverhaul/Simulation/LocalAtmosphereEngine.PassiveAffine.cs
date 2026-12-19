@@ -107,6 +107,9 @@ namespace AtmosphereOverhaul.Simulation
             PreparationNeed(net!=null && net.Prepared && (allowSky || net.Skies.Length==0),"unexpected prepared sky branch");
             if(net.Skies.Length==0)return null;
             PreparationNeed(net.Skies.Length<=net.Grilles.Length,"prepared sky branch count");
+#if RW17
+            if(RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct) return GeneralSkyComponents(net);
+#endif
             var components=new SortedSet<int>(); var grilles=new HashSet<int>();
             for(int k=0;k<net.Skies.Length;k++)
             {
@@ -125,6 +128,26 @@ namespace AtmosphereOverhaul.Simulation
             }
             var result=new int[components.Count]; components.CopyTo(result); return result;
         }
+
+#if RW17
+        // General hardware already binds each cowl to its own floor grille,
+        // which may be open. Only a component that has both an open cowl and an
+        // open atmospheric port is exempt from the closed flow balance.
+        private static int[] GeneralSkyComponents(DuctNetwork net)
+        {
+            var components=new SortedSet<int>();
+            for(int k=0;k<net.Skies.Length;k++)
+            {
+                PreparationNeed(!net.SkyActive(k) || net.SkyOpen[k]>.5f,"prepared cowl state");
+                if(!net.SkyActive(k))continue;
+                int component=net.KeyComponent[net.SkyKey[k]];
+                for(int p=0;p<net.Grilles.Length;p++)
+                    if(net.GrilleComponent[p]==component && net.GrilleIsOpen(p)) { components.Add(component); break; }
+            }
+            if(components.Count==0)return null;
+            var result=new int[components.Count]; components.CopyTo(result); return result;
+        }
+#endif
 
         // Only the explicitly admitted single exterior branch with no eligible
         // closed duct support may use the open-enclosure implicit block. The
@@ -377,7 +400,7 @@ namespace AtmosphereOverhaul.Simulation
                 PreparationNeed(iterations==24 && dispatch.Mode==(int)ExperimentalDuctSolverMode.RhsOnly
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
                     && (dispatch.FanCandidate ? (general ? net.Fans.Length>0 : net.Fans.Length==1) : net.Fans.Length==0)
-                    && (dispatch.SkyCandidate==(net.Skies.Length>0))
+                    && (general ? !dispatch.SkyCandidate : dispatch.SkyCandidate==(net.Skies.Length>0))
                     && (dispatch.JetCandidate ? nozzlePumps.Count>1 : nozzlePumps.Count==0)
                     && physicalX!=null && physicalZ!=null,
                     "independent passive prepared domain");
@@ -509,7 +532,7 @@ namespace AtmosphereOverhaul.Simulation
                     input.Pressure=net.WallEntryGuess(input.Pressure,initialFlow,input.FlowLimitQ);
 #endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
-                    beta,rhs,h,dt,toSolver,k,require,initialFlow,null,null,null,null,null,null,dispatch.SkyCandidate,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
+                    beta,rhs,h,dt,toSolver,k,require,initialFlow,null,null,null,null,null,null,dispatch.SkyCandidate || general && net.Skies.Length!=0,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
                 require();
                 int recordSweeps=iterations;
@@ -580,9 +603,8 @@ namespace AtmosphereOverhaul.Simulation
                 // Only an armed fresh GeneralDuct activation changes the screen.
                 if(dispatch.Backend==AffineBackend.BoundedInterior && dispatch.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct)
                 {
-                    double normalQ=dispatch.FanCandidate
-                        ? RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length)
-                        : dispatch.RecordLimitQ;
+                    double normalQ=RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,
+                        net.Fans.Length,net.SkyRatedFlow);
                     // A pressure warm-up cut (or an entry flow
                     // warm-up cut) records under MaxQ and leaves the
                     // flow warm-up unconsumed.

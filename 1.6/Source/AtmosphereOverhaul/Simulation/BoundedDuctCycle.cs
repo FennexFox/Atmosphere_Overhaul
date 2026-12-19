@@ -40,11 +40,12 @@ namespace AtmosphereOverhaul.Simulation
         {
             Need(owner.Recorded && !owner.Prepared && step!=null && step.Substeps>0 &&
                 double.IsFinite(step.Dt) && step.Dt>0 && step.Dt==owner.LastDt &&
-                owner.Skies.Length==0 && step.SkyQ==null &&
+                (owner.Skies.Length==0 ? step.SkyQ==null : step.SkyQ!=null) &&
                 double.IsFinite(owner.FPerQ) && owner.FPerQ>0 &&
                 step.PortAbs?.Length==owner.Grilles.Length, "missing or inconsistent Finish");
             CheckCopy(step.ChainQ,owner.ChainQ);
             CheckCopy(step.GrilleQ,owner.GrilleQ);
+            if(step.SkyQ!=null) CheckCopy(step.SkyQ,owner.SkyQ);
             CheckCopy(step.Amount,owner.NodeAmount,true);
             for(int g=0;g<step.GrilleQ.Length;g++)
                 Need(step.GrilleQ[g]==owner.FRecorded[g]/owner.FPerQ &&

@@ -74,7 +74,7 @@ def main():
         "return elapsedTicksForCycle; }",
         section(owner, "private DuctNetwork boundedMapGraph;", "\n    }\n}\n#endif")
             .replace("#if RW17", "#if RW17"),
-        section(ducts, "internal void RegisterDuctNode(", "internal void RegisterDuctCowl(")
+        section(ducts, "internal void RegisterDuctNode(", "internal IReadOnlyList<CompRoofCowl> DuctCowls")
             .replace("CompDuctNode", "Node").replace("CompDuctFan", "Fan").replace("#if RW17", "#if RW17"),
         section(ducts, "internal void NotifyDuctLayoutChanged()", "private void PrepareDuctLaunch()"),
         section(edits, "private readonly System.Collections.Generic.HashSet<int> recoveryPipeCells", "private int recoveryDirtyTick = -1;"),

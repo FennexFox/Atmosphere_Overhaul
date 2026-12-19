@@ -20,6 +20,11 @@ internal static partial class Cases
         Check(RecoveryWarmup.FanRatedLimit(4,40,100)==40,"working limit cap");
         Check(RecoveryWarmup.FanRatedLimit(4,400,1000)==GuardedPortBlock.MaxQ,"MaxQ cap");
         Check(RecoveryWarmup.FanRatedLimit(4,2,5)==4,"invalid working limit keeps the default");
+        Check(RecoveryWarmup.FanRatedLimit(4,40,0,1)==4,"a light cowl stays at the default");
+        Check(RecoveryWarmup.FanRatedLimit(4,40,0,10)==15,"one 10 Q cowl");
+        Check(RecoveryWarmup.FanRatedLimit(4,40,2,10)==19.5,"cowl and fans add up");
+        Check(RecoveryWarmup.FanRatedLimit(4,40,0,100)==40,"cowl working limit cap");
+        Check(RecoveryWarmup.FanRatedLimit(4,40,0,double.NaN)==4,"invalid cowl flow keeps the default");
 
         // Unarmed (cold load or no activation): normal screen, no log.
         var w=new RecoveryWarmup();

@@ -145,7 +145,6 @@ namespace AtmosphereOverhaul.Simulation
         private static void RequirePassiveLayout(DuctPreparationIdentity.Response response,AffinePortLayout layout,int[] skyComponents=null,bool allowDisconnected=false)
         {
             Need(layout.Ports.Length>0,"passive candidate has no active ports");
-            Need(!allowDisconnected || skyComponents==null,"disconnected general response cannot own sky");
             // AffinePortLayout already rejects open disconnected ports and nonzero inactive F0.
             if(!allowDisconnected) foreach(int c in response.Components) Need(c>=0,"passive candidate disconnected grille");
             if(skyComponents!=null) for(int i=0;i<skyComponents.Length;i++)
@@ -200,8 +199,8 @@ namespace AtmosphereOverhaul.Simulation
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
             bool packedScratch=false,bool allowDisconnected=false)
         {
-            Need(!allowDisconnected || (interiorMic && skyComponents==null && !allowOpenBlock && !allowJetBlock),
-                "disconnected response requires bounded closed-domain policy");
+            Need(!allowDisconnected || (interiorMic && !allowOpenBlock && !allowJetBlock),
+                "disconnected response requires bounded policy");
             Need(atmosphere!=null && atmosphere.Sweeps==24 && atmosphere.Omega!=null
                 && atmosphere.JacobiWeight==1f && (!atmosphere.DiscardPortStoreFloorTrial ||
                     (immediate && !allowOpenBlock && !allowJetBlock && skyComponents==null &&
@@ -213,7 +212,7 @@ namespace AtmosphereOverhaul.Simulation
                     && atmosphere.AdditionalBlockCells!=null && atmosphere.AdditionalBlockCells.Length>0
                     && (atmosphere.CoarseGroups==null || atmosphere.CoarseGroups.Length>0)
                     : (atmosphere.CoarseGroups!=null && atmosphere.CoarseGroups.Length>0
-                        || allowNoCoarse && atmosphere.CoarseGroups==null && skyComponents==null
+                        || allowNoCoarse && atmosphere.CoarseGroups==null && (skyComponents==null || allowDisconnected)
                             && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly) && atmosphere.AdditionalBlockCells==null),
                 "unsupported passive candidate numerical policy");
             Need(!stagedNoCoarse || (allowNoCoarse && atmosphere.CoarseGroups==null && !allowOpenBlock && !allowJetBlock && skyComponents==null && seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly),"staged passive scope");
@@ -250,7 +249,7 @@ namespace AtmosphereOverhaul.Simulation
             Action<float[],double[]> evaluatePortUnits=null,DynamicGuardedSolve.ScopedStep scopedUpdate=null,
             bool packedScratch=false,bool allowDisconnected=false)
         {
-            Need(!allowDisconnected || (interiorMic && requirePassive && skyComponents==null),"invalid disconnected response authority");
+            Need(!allowDisconnected || (interiorMic && requirePassive),"invalid disconnected response authority");
             Need(scopedUpdate==null || (interiorMic && update==null && !captureWindows),"scoped update conflict");
 #if RW17
             if(packedScratch)
@@ -282,7 +281,7 @@ namespace AtmosphereOverhaul.Simulation
             }
             var layout=AffinePortLayout.Build(snapshot,atmosphere.Width*atmosphere.Height);
             Need(layout.Ports.Length>0,"inactive preparation must use separate dispatch");
-            Need(!interiorMic || (!immediate && requirePassive && skyComponents==null && atmosphere.AdditionalBlockCells==null),
+            Need(!interiorMic || (!immediate && requirePassive && (skyComponents==null || allowDisconnected) && atmosphere.AdditionalBlockCells==null),
                 "interior requires ordinary affine layout");
             Need(!immediate || (requirePassive && skyComponents==null && atmosphere.AdditionalBlockCells==null),"immediate requires closed passive layout");
             if(requirePassive) RequirePassiveLayout(snapshot,layout,skyComponents,allowDisconnected);

@@ -84,7 +84,8 @@ namespace AtmosphereOverhaul.RimWorld {
 }
 class Program {
  static void Check(bool b,string msg) { if(!b) throw new Exception(msg); }
- static ThingDef floor=new(){defName="AO_FloorVentGrille"}, wall=new(){defName="AO_WallVentGrille"};
+ static ThingDef floor=new(){defName="AO_FloorVentGrille"}, wall=new(){defName="AO_WallVentGrille"},
+  cowl=new(){defName="AO_RoofVentCowl"};
  static Thing Pending(Map m,ThingDef d,int x=2,int z=2) {
   return new Thing { def=new ThingDef { entityDefToBuild=d }, Position=new(x,z),Map=m };
  }
@@ -98,6 +99,7 @@ class Program {
   Check(Place(m,floor,0,0),"Legacy edge placement");
   c.recovery=new object();
   Check(!Place(m,floor,0,2) && !Place(m,wall,2,99),"edge rejected");
+  Check(!Place(m,cowl,0,2) && Place(m,cowl),"cowl follows the grille edge rule");
   Check(Place(m,floor),"empty interior");
   m.listerThings.frames.Add(Pending(m,wall,0,2));
   Check(c.LegacyPending,"activation detects pending edge frame");
@@ -108,6 +110,7 @@ class Program {
   var last=Pending(m,floor); m.listerThings.frames.Add(last);
   Check(!c.LegacyPending,"exactly sixteen admitted");
   Check(!Place(m,wall) && !Place(m,floor),"shared limit");
+  Check(!Place(m,cowl),"cowl uses a port");
   Check(Place(m,floor,3,3,c.ductGrilles[0].parent),"move existing grille at limit");
   Check(Place(m,floor,2,2,last),"revalidate ignored frame");
   Check(Place(m,floor,2,2,null,last),"revalidate current frame");

@@ -15,7 +15,7 @@ namespace AtmosphereOverhaul.Simulation
         // owner. Never serialize a second copy on the graph.
         private const int HistoryMaxBytes=1024*1024;
         private const int HistoryMaxSpecies=64;
-        private const int HistoryVersion=1, GeneralHistoryVersion=2, LayeredHistoryVersion=3;
+        private const int HistoryVersion=1, GeneralHistoryVersion=2, LayeredHistoryVersion=3, SkyHistoryVersion=4;
         private static readonly Encoding HistoryText=new UTF8Encoding(false,true);
 
         private static void HistoryNeed(bool ok,string reason)
@@ -31,7 +31,7 @@ namespace AtmosphereOverhaul.Simulation
             // A general owner may have no nodes while construction is in progress.
             // V1 and historical owners retain their nonempty hardware requirement.
             if (Width <= 0 || Height <= 0 || NodeCount > 1024 ||
-                Fans.Length > 1024 || Grilles.Length > 1024 || Skies.Length != 0 ||
+                Fans.Length > 1024 || Grilles.Length > 1024 || Skies.Length > Grilles.Length ||
                 NodeCell.Select((cell,i)=>CellNodeKey(cell,IsHiddenLayer(NodeLayer[i]))).Distinct().Count() != NodeCount ||
                 NodeLayer.Any(l => l > LayerDeviceHidden) ||
                 NodeCell.Any(cell => (uint)cell >= (long)Width * Height)) return false;
@@ -47,6 +47,14 @@ namespace AtmosphereOverhaul.Simulation
                     (uint)f.Cell >= (long)Width * Height || !fanCells.Add(f.Cell) ||
                     !((f.DirX == 0 && (f.DirZ == -1 || f.DirZ == 1)) ||
                       (f.DirZ == 0 && (f.DirX == -1 || f.DirX == 1)))) return false;
+            // A cowl is the outdoor branch of its own floor grille.
+            var skyIds = new HashSet<int>();
+            for (int k = 0; k < Skies.Length; k++)
+            {
+                int g = SkyGrille[k];
+                if (!skyIds.Add(Skies[k].Id) || SkyKey[k] < 0 || g < 0 || Grilles[g].Id != Skies[k].Id ||
+                    Grilles[g].Hidden != Skies[k].Hidden || GrilleKey[g] != SkyKey[k]) return false;
+            }
             return true;
         }
 
@@ -92,7 +100,7 @@ namespace AtmosphereOverhaul.Simulation
             Span<byte> prefix = stackalloc byte[6];
             if (!Convert.TryFromBase64Chars(payload.AsSpan(0,8),prefix,out int count) || count < 4) return false;
             int version=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(prefix);
-            return version==GeneralHistoryVersion || version==LayeredHistoryVersion;
+            return version==GeneralHistoryVersion || version==LayeredHistoryVersion || version==SkyHistoryVersion;
         }
 
         private void HistoryDomain(int mapId,int tick,bool settled,bool previewGives=false,bool general=false)
@@ -120,6 +128,7 @@ namespace AtmosphereOverhaul.Simulation
             yield return GrilleQ; yield return grilleQPrev; yield return grilleThrottle;
             yield return ChainQ; yield return chainQPrev; yield return chainThrottle;
             yield return fanSigma;
+            yield return SkyQ; yield return skyQPrev; yield return skyThrottle;
             if(GasAmountRef!=null) yield return GasAmountRef;
         }
 
@@ -209,8 +218,8 @@ namespace AtmosphereOverhaul.Simulation
             using(var bytes=new MemoryStream())
             using(var w=new BinaryWriter(bytes,HistoryText,true))
             {
-                bool layered=general && HasHiddenGrid;
-                w.Write(layered?LayeredHistoryVersion:general?GeneralHistoryVersion:HistoryVersion); w.Write(mapId); w.Write(tick); w.Write(Width); w.Write(Height);
+                bool sky=general && Skies.Length!=0, layered=sky || general && HasHiddenGrid;
+                w.Write(sky?SkyHistoryVersion:layered?LayeredHistoryVersion:general?GeneralHistoryVersion:HistoryVersion); w.Write(mapId); w.Write(tick); w.Write(Width); w.Write(Height);
                 w.Write(NodeCount);
                 for(int i=0;i<NodeCount;i++) { w.Write(NodeCell[i]); w.Write(NodeLayer[i]); }
                 if (general) { w.Write(Grilles.Length); w.Write(Fans.Length); }
@@ -222,6 +231,7 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     w.Write(f.Id); w.Write(f.Cell); w.Write(f.DirX); w.Write(f.DirZ); if(layered) w.Write(f.Hidden);
                 }
+                if (sky) { w.Write(Skies.Length); foreach(var s in Skies) w.Write(s.Id); }
                 w.Write(ChainCount);
                 for(int i=0;i<ChainCount;i++)
                 {
@@ -269,8 +279,8 @@ namespace AtmosphereOverhaul.Simulation
                 using(var r=new BinaryReader(new MemoryStream(data,0,length,false),HistoryText))
                 {
                     int version=r.ReadInt32();
-                    bool layered=version==LayeredHistoryVersion;
-                    HistoryNeed(version==(general?(HasHiddenGrid?LayeredHistoryVersion:GeneralHistoryVersion):HistoryVersion) && r.ReadInt32()==mapId && r.ReadInt32()==tick &&
+                    bool sky=version==SkyHistoryVersion, layered=sky || version==LayeredHistoryVersion;
+                    HistoryNeed(version==(general?(Skies.Length!=0?SkyHistoryVersion:HasHiddenGrid?LayeredHistoryVersion:GeneralHistoryVersion):HistoryVersion) && r.ReadInt32()==mapId && r.ReadInt32()==tick &&
                         r.ReadInt32()==Width && r.ReadInt32()==Height && r.ReadInt32()==NodeCount,"map, clock or size");
                     var cells=new int[NodeCount]; var layers=new byte[NodeCount];
                     var pending=new HashSet<int>(Enumerable.Range(0,NodeCount).Select(n=>CellNodeKey(NodeCell[n],IsHiddenLayer(NodeLayer[n]))));
@@ -303,7 +313,18 @@ namespace AtmosphereOverhaul.Simulation
                             (!layered || r.ReadBoolean()==fan.Hidden),"changed fan");
                         fanSpecs[i]=fan;
                     }
-                    var next=new DuctNetwork(Width,Height,cells,specs,fanSpecs,layers);
+                    var skySpecs=new SkySpec[Skies.Length];
+                    if (sky)
+                    {
+                        HistoryNeed(r.ReadInt32()==Skies.Length,"changed cowl count");
+                        var liveSkies=Skies.ToDictionary(s=>s.Id);
+                        for(int i=0;i<skySpecs.Length;i++)
+                        {
+                            int id=r.ReadInt32();
+                            HistoryNeed(liveSkies.TryGetValue(id,out skySpecs[i]) && liveSkies.Remove(id),"changed cowl");
+                        }
+                    }
+                    var next=new DuctNetwork(Width,Height,cells,specs,fanSpecs,layers,skySpecs);
                     HistoryNeed(r.ReadInt32()==next.ChainCount,"changed chain count");
                     for(int i=0;i<next.ChainCount;i++)
                     {

@@ -129,7 +129,8 @@ namespace AtmosphereOverhaul.RimWorld
                         try
                         {
                             installingRecovery = true;
-                            InstallRecovery(record, tick, next, grilles, ledger);
+                            InstallRecovery(record, tick, next, grilles, next.Skies.Select(s => ductCowlComps.Single(c =>
+                                c.parent.thingIDNumber == s.Id)).ToArray(), ledger);
                         }
                         finally { installingRecovery = false; }
                         recoveryLoadPending = false;
@@ -143,11 +144,12 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private void InstallRecovery(PendingEnvironment record, int tick, DuctNetwork next,
-            CompVentGrille[] grilles, DuctDeliveries ledger)
+            CompVentGrille[] grilles, CompRoofCowl[] cowls, DuctDeliveries ledger)
         {
             bool general = record.Kind==MapKind.GeneralDuct;
             var fanOrder=next.Fans.Select(f=>Array.FindIndex(ductFanComps,c=>c.parent.thingIDNumber==f.Id)).ToArray();
-            if (!BoundedHardwareMatches(next, grilles,fanOrder) || ductGrilles.Count != grilles.Length ||
+            if (!BoundedHardwareMatches(next, grilles,fanOrder,cowls) || ductCowls.Count != cowls.Length ||
+                !cowls.All(c => ductCowls.Contains(c)) || ductGrilles.Count != grilles.Length ||
                 !grilles.All(g => ductGrilles.Contains(g)) || ductFans.Count != fanOrder.Length ||
                 !fanOrder.All(i=>ductFans.Contains(ductFanComps[i])) || !RecoveryInputsReady() ||
                 engine.CanopyShade?.Length != engine.Size || engine.TranspirationRate?.Length != engine.Size ||
@@ -166,6 +168,8 @@ namespace AtmosphereOverhaul.RimWorld
             for (int i = 0; i < grilles.Length; i++) ductGrilles[i] = grilles[i];
             ductFanComps = fans;
             for (int i = 0; i < fans.Length; i++) ductFans[i] = fans[i];
+            ductCowlComps = cowls;
+            for (int i = 0; i < cowls.Length; i++) ductCowls[i] = cowls[i];
             gasManager.Ducts = ductNetwork = next;
             boundedDeliveryLedger = ledger;
             OptInBoundedMap(record.Kind, record.CloseId);

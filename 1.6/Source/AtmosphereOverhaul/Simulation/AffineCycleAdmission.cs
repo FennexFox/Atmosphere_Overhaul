@@ -73,14 +73,22 @@ namespace AtmosphereOverhaul.Simulation
         // An immutable snapshot owns the values; binding never partially writes a graph.
         internal sealed class DeviceCommands
         {
-            private readonly System.Collections.Generic.Dictionary<int,float> fans, grilles;
+            private readonly System.Collections.Generic.Dictionary<int,float> fans, grilles, skies;
             private readonly int[] fanOrder, grilleOrder;
 
-            internal DeviceCommands(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            // A roof cowl shares its identity with its own floor grille. Its
+            // value is the state of the outdoor branch, not the grille opening.
+            internal DeviceCommands(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings,
+                int[] skyIds = null, float[] skyOpen = null)
             {
                 var ids = new System.Collections.Generic.HashSet<int>();
                 fans = Capture(fanIds, speeds, ids);
                 grilles = Capture(grilleIds, openings, ids);
+                skies = Capture(skyIds ?? new int[0], skyOpen ?? new float[0],
+                    new System.Collections.Generic.HashSet<int>());
+                foreach (var pair in skies)
+                    if (!grilles.ContainsKey(pair.Key) || (pair.Value != 0f && pair.Value != 1f))
+                        throw new System.ArgumentException("Invalid roof cowl command.");
                 fanOrder = (int[])fanIds.Clone();
                 grilleOrder = (int[])grilleIds.Clone();
             }
@@ -110,7 +118,7 @@ namespace AtmosphereOverhaul.Simulation
 
             // Identity-only validation: values were checked at capture. This
             // never changes the graph and accepts independent registry order.
-            internal bool MatchesDevices(int[] fanIds, int[] grilleIds)
+            internal bool MatchesDevices(int[] fanIds, int[] grilleIds, int[] skyIds = null)
             {
                 bool Matches(System.Collections.Generic.Dictionary<int,float> commands, int[] ids)
                 {
@@ -120,16 +128,16 @@ namespace AtmosphereOverhaul.Simulation
                         if (!seen.Add(id) || !commands.ContainsKey(id)) return false;
                     return true;
                 }
-                return Matches(fans, fanIds) && Matches(grilles, grilleIds);
+                return Matches(fans, fanIds) && Matches(grilles, grilleIds) && Matches(skies, skyIds ?? new int[0]);
             }
 
             // At a settled general device edit, old cuts retain commands for
             // surviving identities. New devices did not own those cuts, so
             // their target/opening is zero until a later observed cut.
             internal DeviceCommands RebindAfterEdit(int[] oldFans,int[] oldGrilles,int[] nextFans,int[] nextGrilles,
-                System.Collections.Generic.HashSet<int> switched=null)
+                System.Collections.Generic.HashSet<int> switched=null,int[] oldSkies=null,int[] nextSkies=null)
             {
-                if (!MatchesDevices(oldFans,oldGrilles) || nextFans==null || nextGrilles==null)
+                if (!MatchesDevices(oldFans,oldGrilles,oldSkies) || nextFans==null || nextGrilles==null)
                     throw new System.InvalidOperationException("Invalid old or next device identities.");
                 var speeds=new float[nextFans.Length]; var openings=new float[nextGrilles.Length];
                 for(int i=0;i<nextFans.Length;i++)
@@ -142,17 +150,23 @@ namespace AtmosphereOverhaul.Simulation
                     if(fans.ContainsKey(nextGrilles[i])) throw new System.InvalidOperationException("Changed device kind.");
                     if (switched?.Contains(nextGrilles[i]) != true) grilles.TryGetValue(nextGrilles[i],out openings[i]);
                 }
-                return new DeviceCommands(nextFans,speeds,nextGrilles,openings);
+                var sky=new float[nextSkies?.Length ?? 0];
+                for(int i=0;i<sky.Length;i++)
+                    if (switched?.Contains(nextSkies[i]) != true) skies.TryGetValue(nextSkies[i],out sky[i]);
+                return new DeviceCommands(nextFans,speeds,nextGrilles,openings,nextSkies,sky);
             }
 
             // Match the exact command values, not the array order or counts.
             internal bool SameValues(DeviceCommands other)
             {
-                if (other == null || fans.Count != other.fans.Count || grilles.Count != other.grilles.Count) return false;
+                if (other == null || fans.Count != other.fans.Count || grilles.Count != other.grilles.Count ||
+                    skies.Count != other.skies.Count) return false;
                 foreach (var pair in fans)
                     if (!other.fans.TryGetValue(pair.Key, out float value) || value != pair.Value) return false;
                 foreach (var pair in grilles)
                     if (!other.grilles.TryGetValue(pair.Key, out float value) || value != pair.Value) return false;
+                foreach (var pair in skies)
+                    if (!other.skies.TryGetValue(pair.Key, out float value) || value != pair.Value) return false;
                 return true;
             }
 
@@ -165,11 +179,14 @@ namespace AtmosphereOverhaul.Simulation
             }
 
             // Canonical graph-order serialization. Validate both sets before writing.
-            internal void Write(System.IO.BinaryWriter writer, int[] fanIds, int[] grilleIds)
+            // Maps without a cowl keep the earlier byte layout.
+            internal void Write(System.IO.BinaryWriter writer, int[] fanIds, int[] grilleIds, int[] skyIds = null)
             {
+                var sky = Bind(skies, skyIds ?? new int[0], new float[skyIds?.Length ?? 0]);
                 var speeds = Bind(fans, fanIds, new float[fanIds.Length]);
                 var openings = Bind(grilles, grilleIds, new float[grilleIds.Length]);
                 WriteSet(fanIds, speeds); WriteSet(grilleIds, openings);
+                if (sky.Length != 0) WriteSet(skyIds, sky);
                 void WriteSet(int[] ids, float[] values)
                 {
                     writer.Write(ids.Length);
@@ -179,10 +196,11 @@ namespace AtmosphereOverhaul.Simulation
 
             // Expected graph identities bound allocation and reject missing, extra,
             // reordered or substituted device rows before a snapshot can be published.
-            internal static DeviceCommands Read(System.IO.BinaryReader reader, int[] fanIds, int[] grilleIds)
+            internal static DeviceCommands Read(System.IO.BinaryReader reader, int[] fanIds, int[] grilleIds, int[] skyIds = null)
             {
                 var speeds = ReadSet(fanIds); var openings = ReadSet(grilleIds);
-                try { return new DeviceCommands(fanIds, speeds, grilleIds, openings); }
+                var sky = skyIds == null || skyIds.Length == 0 ? null : ReadSet(skyIds);
+                try { return new DeviceCommands(fanIds, speeds, grilleIds, openings, sky == null ? null : skyIds, sky); }
                 catch (System.ArgumentException ex) { throw new System.IO.InvalidDataException("Invalid duct commands.", ex); }
                 float[] ReadSet(int[] expected)
                 {
@@ -242,15 +260,23 @@ namespace AtmosphereOverhaul.Simulation
                 expectedOpenings = Bind(grilles, grilleIds, openings);
             }
 
-            internal void ApplyTo(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            internal void ApplyTo(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings,
+                int[] skyIds = null, float[] skyOpen = null)
             {
+                var expectedSky = Bind(skies, skyIds ?? new int[0], skyOpen ?? new float[0]);
                 BindBoth(fanIds, speeds, grilleIds, openings, out var expectedSpeeds, out var expectedOpenings);
                 System.Array.Copy(expectedSpeeds, speeds, speeds.Length);
                 System.Array.Copy(expectedOpenings, openings, openings.Length);
+                if (skyOpen != null) System.Array.Copy(expectedSky, skyOpen, skyOpen.Length);
             }
 
-            internal void RequireApplied(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings)
+            internal void RequireApplied(int[] fanIds, float[] speeds, int[] grilleIds, float[] openings,
+                int[] skyIds = null, float[] skyOpen = null)
             {
+                var expectedSky = Bind(skies, skyIds ?? new int[0], skyOpen ?? new float[0]);
+                for (int i = 0; i < expectedSky.Length; i++)
+                    if (skyOpen[i] != expectedSky[i])
+                        throw new System.InvalidOperationException("Recovery cowl command was not applied.");
                 BindBoth(fanIds, speeds, grilleIds, openings, out var expectedSpeeds, out var expectedOpenings);
                 for (int i = 0; i < speeds.Length; i++)
                     if (speeds[i] != expectedSpeeds[i])

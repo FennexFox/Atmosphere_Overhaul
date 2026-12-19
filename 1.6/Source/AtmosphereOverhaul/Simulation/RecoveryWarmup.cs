@@ -18,11 +18,12 @@ namespace AtmosphereOverhaul.Simulation
         // may carry at most what all fans drive plus pressure relaxation, so
         // allow FanRatedFactor x the summed rating. Never below the default
         // screen, never above the working-set limit or GuardedPortBlock.MaxQ.
+        // Open roof cowls add the flow their outdoor head can drive.
         internal const double FanRatedFactor = 1.5;
-        internal static double FanRatedLimit(double defaultQ, double workingQ, int fans)
+        internal static double FanRatedLimit(double defaultQ, double workingQ, int fans, double skyQ = 0)
         {
-            if (fans <= 0 || !(defaultQ > 0) || !(workingQ >= defaultQ)) return defaultQ;
-            double rated = FanRatedFactor * DuctNetwork.FanMaxFlow * fans;
+            if (fans < 0 || !(skyQ >= 0) || fans == 0 && skyQ == 0 || !(defaultQ > 0) || !(workingQ >= defaultQ)) return defaultQ;
+            double rated = FanRatedFactor * (DuctNetwork.FanMaxFlow * fans + skyQ);
             return Math.Max(defaultQ, Math.Min(Math.Min(workingQ, GuardedPortBlock.MaxQ), rated));
         }
 

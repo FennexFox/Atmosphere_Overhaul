@@ -81,13 +81,17 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly int[] SkyKey;
         internal readonly int[] SkyGrille;
         internal bool SkyActive(int k) { return skyOpenNow[k]; }
+        // Flow (Q) the prepared cowls can drive against their own loss alone,
+        // or still carry from the prior step.
+        private readonly double[] skyFree;
+        internal double SkyRatedFlow { get { double sum = 0; foreach (double q in skyFree) sum += q; return sum; } }
         internal bool GrilleIsOpen(int g) { return grilleOpen[g]; }
 
         // Prepared command validation is independent of fan count. The map
         // owner still decides which graph/domain may enter the solver.
         internal bool PreparedFanCommandsValid(bool allowFan, bool allowDisconnected = false)
         {
-            if (!Prepared || (allowFan ? Fans.Length == 0 || Skies.Length != 0 : Fans.Length != 0)) return false;
+            if (!Prepared || (allowFan ? Fans.Length == 0 || Skies.Length != 0 && !allowDisconnected : Fans.Length != 0)) return false;
             for (int f = 0; f < Fans.Length; f++)
             {
                 int chain = FanChain[f];
@@ -405,7 +409,7 @@ namespace AtmosphereOverhaul.Simulation
             FanSpeed = new float[Fans.Length];
             int sk = Skies.Length;
             SkyOpen = new float[sk]; SkyWindHeadPa = new float[sk];
-            SkyQ = new double[sk]; skyQPrev = new double[sk]; skyThrottle = new double[sk]; skyG = new double[sk];
+            SkyQ = new double[sk]; skyQPrev = new double[sk]; skyThrottle = new double[sk]; skyG = new double[sk]; skyFree = new double[sk];
             skyGLin = new double[sk]; skyE = new double[sk]; skyCap = new double[sk]; skyOpenNow = new bool[sk];
             for (int k = 0; k < sk; k++) { SkyOpen[k] = 1f; skyThrottle[k] = 1; }
             ChainQ = new double[ChainCount]; GrilleQ = new double[m];
@@ -490,7 +494,7 @@ namespace AtmosphereOverhaul.Simulation
             {
                 bool open = SkyKey[k] >= 0 && SkyOpen[k] > 0.5f && ambient > 0;
                 skyOpenNow[k] = open;
-                skyG[k] = skyGLin[k] = skyE[k] = 0;
+                skyG[k] = skyGLin[k] = skyE[k] = skyFree[k] = 0;
                 if (!open) { SkyQ[k] = 0; skyThrottle[k] = 1; continue; }
                 int node = KeyNode[SkyKey[k]];
                 double tIn = Math.Max(20, NodeT[node] + 273.15);
@@ -501,6 +505,7 @@ namespace AtmosphereOverhaul.Simulation
                 double head = SkyWindHeadPa[k] + rhoOut * 9.81 * CowlStackHeight * (1 - tOut / tIn);
                 skyGLin[k] = 1 / (inertia + kLoss * a0);
                 skyE[k] = inertia * q0 - head;
+                skyFree[k] = Math.Max(Math.Abs(q0), CowlArea * Math.Sqrt(2 * Math.Abs(head) / (rhoOut * CowlLoss)) * rhoOut / RhoStd);
                 skyCap[k] = ChokeCap(Math.Max(ambient, NodePressureAbs[node]), q0 >= 0 ? tOut : tIn, CowlArea);
                 skyG[k] = skyGLin[k] * skyThrottle[k];
             }

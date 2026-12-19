@@ -187,8 +187,8 @@ namespace AtmosphereOverhaul.RimWorld
         internal void DeregisterDuctGrille(CompVentGrille grille) { ductGrilles.Remove(grille); DuctDeviceChanged(); }
         internal void RegisterDuctFan(CompDuctFan fan) { if (!ductFans.Contains(fan)) ductFans.Add(fan); DuctDeviceChanged(); }
         internal void DeregisterDuctFan(CompDuctFan fan) { ductFans.Remove(fan); DuctDeviceChanged(); }
-        internal void RegisterDuctCowl(CompRoofCowl cowl) { if (!ductCowls.Contains(cowl)) ductCowls.Add(cowl); ductTopologyDirty = true; }
-        internal void DeregisterDuctCowl(CompRoofCowl cowl) { ductCowls.Remove(cowl); ductTopologyDirty = true; }
+        internal void RegisterDuctCowl(CompRoofCowl cowl) { if (!ductCowls.Contains(cowl)) ductCowls.Add(cowl); DuctDeviceChanged(); }
+        internal void DeregisterDuctCowl(CompRoofCowl cowl) { ductCowls.Remove(cowl); DuctDeviceChanged(); }
         internal IReadOnlyList<CompRoofCowl> DuctCowls { get { return ductCowls; } }
         // The fan rotation gizmo and grid choice use this notification.
         // General recovery stages the new registered geometry after collection;
@@ -214,7 +214,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!BoundedReceiversIntact()) throw new InvalidOperationException("Changed recovery hardware.");
                 sample.Commands.ApplyTo(
                     Array.ConvertAll(net.Fans, f => f.Id), net.FanSpeed,
-                    Array.ConvertAll(net.Grilles, g => g.Id), net.GrilleOpening);
+                    Array.ConvertAll(net.Grilles, g => g.Id), net.GrilleOpening,
+                    Array.ConvertAll(net.Skies, s => s.Id), net.SkyOpen);
+                SetCowlHeads(net);
                 preparedDucts = net;
                 return;
             }
@@ -229,20 +231,23 @@ namespace AtmosphereOverhaul.RimWorld
                 CompDuctFan comp = ductFanComps[f];
                 net.FanSpeed[f] = comp != null && comp.parent.Spawned ? comp.EffectiveSpeed : 0f;
             }
-            if (net.Skies.Length > 0)
+            for (int k = 0; k < ductCowlComps.Length && k < net.SkyOpen.Length; k++)
             {
-
-                float windSq = settings.AmbientWindSpeed * settings.AmbientWindSpeed + settings.AmbientWindNorthSpeed * settings.AmbientWindNorthSpeed;
-                float rhoOut = engine.AmbientSurfacePressurePa / (287.05f * Mathf.Max(20f, settings.AmbientTemperatureCelsius + 273.15f));
-                float head = (float)DuctNetwork.CowlSuction * 0.5f * rhoOut * windSq;
-                for (int k = 0; k < ductCowlComps.Length && k < net.SkyOpen.Length; k++)
-                {
-                    CompRoofCowl comp = ductCowlComps[k];
-                    net.SkyOpen[k] = comp != null && comp.parent.Spawned && comp.UnderConstructedRoof ? 1f : 0f;
-                    net.SkyWindHeadPa[k] = head;
-                }
+                CompRoofCowl comp = ductCowlComps[k];
+                net.SkyOpen[k] = comp != null && comp.parent.Spawned && comp.UnderConstructedRoof ? 1f : 0f;
             }
+            SetCowlHeads(net);
             preparedDucts = net;
+        }
+
+        // The settings already hold the outdoor state of the launched interval.
+        private void SetCowlHeads(DuctNetwork net)
+        {
+            if (net.Skies.Length == 0) return;
+            float windSq = settings.AmbientWindSpeed * settings.AmbientWindSpeed + settings.AmbientWindNorthSpeed * settings.AmbientWindNorthSpeed;
+            float rhoOut = engine.AmbientSurfacePressurePa / (287.05f * Mathf.Max(20f, settings.AmbientTemperatureCelsius + 273.15f));
+            float head = (float)DuctNetwork.CowlSuction * 0.5f * rhoOut * windSq;
+            for (int k = 0; k < net.SkyWindHeadPa.Length; k++) net.SkyWindHeadPa[k] = head;
         }
 
         private DuctNetwork BuildRegisteredDuctGraph(out CompVentGrille[] receivers, out CompDuctFan[] fans,
@@ -292,7 +297,7 @@ namespace AtmosphereOverhaul.RimWorld
 #if RW17
             if (general && (cells.Count > 1024 || receivers.Length > GuardedPortBlock.MaxPorts ||
                 fans.Length > 1024 || cells.Count != ductNodes.Count || receivers.Length != ductGrilles.Count ||
-                fans.Length != ductFans.Count || ductCowls.Count != 0))
+                fans.Length != ductFans.Count || cowls.Length != ductCowls.Count))
                 throw new InvalidOperationException("Unsupported registered general device geometry.");
 #endif
             return cells.Count == 0 && !general ? null : new DuctNetwork(width, height, cells, grilleSpecs, fanSpecs, layers, skySpecs);
