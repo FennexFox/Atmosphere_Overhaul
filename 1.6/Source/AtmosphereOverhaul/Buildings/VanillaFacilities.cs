@@ -132,8 +132,6 @@ namespace AtmosphereOverhaul.Buildings
             return control != null && control.Props.energyPerSecond < 0f && !(parent is Building_Heater);
         }
 
-        private const float AcDryGoal = 0.3f, AcSweptShare = 0.9f;
-        private const int AcMaxUnitsPerRun = 20;
         private float waterPoolKg;
 
         public override void PostExposeData()
@@ -150,36 +148,14 @@ namespace AtmosphereOverhaul.Buildings
             if (settings == null) return 0f;
             float latent = FacilityMath.Latent(atmosphere);
             float before = waterPoolKg;
-            for (int i = 0; i < cold.Count; i++) DehumidifyCell(map, cold[i], hot, settings, latent);
-            float made = waterPoolKg - before;
-            ThingDef water = AO_WaterDefOf.AO_Water;
-            if (water == null) { waterPoolKg = 0f; return made; }
-            int units = Mathf.Min(AcMaxUnitsPerRun, Mathf.FloorToInt(waterPoolKg / WaterMath.KgPerUnit));
-            if (units < 1) return made;
-            waterPoolKg = Mathf.Max(0f, waterPoolKg - units * WaterMath.KgPerUnit);
-            Thing drop = ThingMaker.MakeThing(water);
-            drop.stackCount = units;
-            HydrationHooks.CondensateMade?.Invoke(drop);
-            if (!GenPlace.TryPlaceThing(drop, cold[0], map, ThingPlaceMode.Near)) drop.Destroy();
-            return made;
-        }
-
-        private void DehumidifyCell(Map map, IntVec3 cell, IntVec3 hot, LocalAtmosphereSettings settings, float latent)
-        {
-            float celsius, vapor, mist;
-            if (!AtmosphereInterface.TryGetTemperature(map, cell, out celsius)) return;
-            float removedVapor = 0f, removedMist = 0f;
-            if (AtmosphereInterface.TryGetAbsoluteVapor(map, cell, out vapor))
-                removedVapor = Mathf.Max(0f, vapor - AcDryGoal * AtmosphereThermodynamicKernel.VaporCapacity(celsius, settings)) * AcSweptShare;
-            if (AtmosphereInterface.TryGetMist(map, cell, out mist)) removedMist = Mathf.Max(0f, mist) * AcSweptShare;
-            if (removedVapor <= 0f && removedMist <= 0f) return;
-            if (removedVapor > 0f)
+            for (int i = 0; i < cold.Count; i++)
             {
-                AtmosphereInterface.AddMoistureDelta(map, cell, -removedVapor);
-                AtmosphereInterface.AddTemperatureDelta(map, hot, removedVapor * latent);
+                float heat = WaterMath.CondenseCell(map, cold[i], settings, 0.9f, latent, ref waterPoolKg);
+                if (heat > 0f) AtmosphereInterface.AddTemperatureDelta(map, hot, heat);
             }
-            if (removedMist > 0f) AtmosphereInterface.AddMistDelta(map, cell, -removedMist);
-            waterPoolKg += (removedVapor + removedMist) / WaterMath.HpaCellPerKg(celsius);
+            float made = waterPoolKg - before;
+            WaterMath.EmitCoolerWater(parent, cold[0], ref waterPoolKg, true);
+            return made;
         }
 
         private IAtmosphereTempControlHook[] hooks;

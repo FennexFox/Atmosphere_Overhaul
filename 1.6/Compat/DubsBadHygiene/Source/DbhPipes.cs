@@ -51,7 +51,51 @@ namespace AtmosphereOverhaul.DBH
             if (s != null) s.WaterStorage = Mathf.Clamp(kg, 0f, s.Props.WaterStorageCap);
         }
 
-                public static float PipeWaterOut(Thing machine, float kg)
+#if RW17
+        public static float CoolerWaterOut(Thing machine, float kg)
+        {
+            if (kg < 0.001f || Settings.LiteMode || !machine.Spawned) return kg;
+            Map map = machine.Map;
+            IntVec3 cell = machine.Position;
+            var pipes = map.GetComponent<HygienePipeMapComp>();
+            const int type = (int)PipeType.Sewage;
+            if (!cell.InBounds(map) || pipes?.PipeGrid == null || pipes.PipeNets == null ||
+                pipes.DirtyPipe == null || pipes.DirtyPipe[type]) return kg;
+            int id = pipes.IDAt(cell, PipeType.Sewage);
+            if (id <= 0) return kg;
+            foreach (var net in pipes.PipeNets)
+                if (net.NetID == id && net.NetType == type)
+                    return PushCondensate(net, kg);
+            return kg;
+        }
+
+        private static float PushCondensate(PlumbingNet net, float kg)
+        {
+            // PushWater can refuse the entire offer above capacity and rounds to millilitres.
+            float space = 0f;
+            List<CompWaterStorage> empty = null;
+            foreach (var tank in net.WaterTowers)
+            {
+                if (tank.space <= 0.001f || !tank.WorkingNow) continue;
+                space += tank.space;
+                if (tank.WaterStorage == 0f && tank.WaterQuality != ContaminationLevel.Treated)
+                {
+                    if (empty == null) empty = new List<CompWaterStorage>();
+                    empty.Add(tank);
+                }
+            }
+            float offer = Mathf.FloorToInt(Mathf.Min(space, kg) * 1000f) / 1000f;
+            if (offer <= 0f) return kg;
+            float left = net.PushWater(offer);
+            // Treated condensate cannot improve the quality of existing water.
+            if (empty != null)
+                foreach (var tank in empty)
+                    if (tank.WaterStorage > 0f) tank.WaterQuality = ContaminationLevel.Treated;
+            return Mathf.Max(0f, kg - (offer - left));
+        }
+#endif
+
+        public static float PipeWaterOut(Thing machine, float kg)
         {
             if (kg <= 0f || Settings.LiteMode) return kg;
             CompPipe pipe = WaterPipe(machine);
@@ -68,6 +112,27 @@ namespace AtmosphereOverhaul.DBH
             return kg;
         }
     }
+
+#if RW17
+    public sealed class CompCoolerWater : ThingComp
+    {
+        public float poolKg;
+
+        internal static void Install()
+        {
+            foreach (ThingDef def in DefDatabase<ThingDef>.AllDefsListForReading)
+                if (def.comps != null && def.comps.Exists(p => typeof(CompAirconIndoorUnit).IsAssignableFrom(p.compClass))
+                    && !def.HasComp(typeof(CompCoolerWater)))
+                    def.comps.Add(new CompProperties { compClass = typeof(CompCoolerWater) });
+        }
+
+        public override void PostExposeData()
+        {
+            base.PostExposeData();
+            Scribe_Values.Look(ref poolKg, "aoCoolerWaterKg");
+        }
+    }
+#endif
 
         public sealed class CompCondensateStorage : CompWaterStorage
     {

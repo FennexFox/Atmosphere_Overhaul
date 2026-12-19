@@ -27,6 +27,7 @@ namespace AtmosphereOverhaul.Pawns
         public static Func<Pawn, IntVec3, float, Thing> FindFetchSource;
 
         public static Func<Thing, float, float> PipeWaterOut;
+        internal static Func<Thing, float, float> CoolerWaterOut;
 
         public static Func<Thing, float> PipeWaterKg;
         public static Action<Thing, float> DrawPipeWater;

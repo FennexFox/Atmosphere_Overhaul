@@ -486,6 +486,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (engine == null) return;
             lock (incomingDeltasLock)
             {
+#if RW17
+                HoldDrainedWithdrawals();
+#endif
                 int size = engine.Size;
 
                 float[] mixW = incomingMixWeight, mixH = incomingMixHeat;

@@ -160,6 +160,10 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
             simulationTask = null;
             simulationException = null;
+#if RW17
+            // The published snapshot now includes every drained withdrawal.
+            drainedWithdrawals.Clear();
+#endif
             SetOverlayDrawersDirty();
             RaiseStepApplied(previousSynchronizedTick);
         }

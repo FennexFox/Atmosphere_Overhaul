@@ -28,6 +28,10 @@ namespace AtmosphereOverhaul.DBH
                 HydrationHooks.DrawFromSource = DbhFetching.DrawFromSource;
                 HydrationHooks.FindFetchSource = DbhFetching.FindFetchSource;
                 HydrationHooks.PipeWaterOut = DbhPipes.PipeWaterOut;
+#if RW17
+                CompCoolerWater.Install();
+                HydrationHooks.CoolerWaterOut = DbhPipes.CoolerWaterOut;
+#endif
                 HydrationHooks.TankKg = DbhPipes.TankKg;
                 HydrationHooks.PipeWaterKg = DbhPipes.PipeWaterKg;
                 HydrationHooks.DrawPipeWater = DbhPipes.DrawPipeWater;

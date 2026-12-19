@@ -23,6 +23,7 @@ partial class Cases
     float[] incomingMistDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas,
         incomingPressureDeltas, incomingOxygenDeltas, incomingExplosionVelocityX, incomingExplosionVelocityZ,
         incomingExplosionPressureResidue, incomingMixWeight, incomingMixHeat;
+    readonly Dictionary<int,(float vapor,float mist)> queuedCondensate = new Dictionary<int,(float,float)>();
 
     static AtmosphereSourceRates WindowRates(float heat, float water) =>
         new AtmosphereSourceRates { TemperaturePerTick = heat, MoisturePerTick = water };

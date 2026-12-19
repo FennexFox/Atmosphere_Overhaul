@@ -39,6 +39,46 @@ namespace AtmosphereOverhaul.Buildings
             return n > 0 ? sum / n : -1f;
         }
 
+        public static float CondenseCell(Map map, IntVec3 cell, LocalAtmosphereSettings settings,
+            float share, float latent, ref float poolKg)
+        {
+            if (!AtmosphereInterface.TryGetTemperature(map, cell, out float celsius)) return 0f;
+            float vapor = 0f, mist = 0f;
+            if (AtmosphereInterface.TryGetAbsoluteVapor(map, cell, out float available))
+                vapor = Mathf.Max(0f, available - 0.3f * AtmosphereThermodynamicKernel.VaporCapacity(celsius, settings)) * share;
+            if (AtmosphereInterface.TryGetMist(map, cell, out float droplets))
+                mist = Mathf.Max(0f, droplets) * share;
+            if (vapor <= 0f && mist <= 0f) return 0f;
+#if RW17
+            if (!map.GetComponent<AtmosphereMapComponent>().QueueCondensation(cell, available, droplets, ref vapor, ref mist))
+#else
+            if (!AtmosphereInterface.AddDeltas(map, cell, new AtmosphereDeltas { Moisture = -vapor, Mist = -mist }))
+#endif
+                return 0f;
+            poolKg += (vapor + mist) / HpaCellPerKg(celsius);
+            return vapor * latent;
+        }
+
+        public static void EmitCoolerWater(Thing machine, IntVec3 outlet, ref float poolKg, bool usePlumbing)
+        {
+            if (usePlumbing && HydrationHooks.CoolerWaterOut != null)
+                poolKg = HydrationHooks.CoolerWaterOut(machine, poolKg);
+            ThingDef water = AO_WaterDefOf.AO_Water;
+            if (water == null) return;
+            int units = Mathf.Min(20, Mathf.FloorToInt(poolKg / KgPerUnit));
+            if (units < 1) return;
+            Thing drop = ThingMaker.MakeThing(water);
+            drop.stackCount = units;
+            HydrationHooks.CondensateMade?.Invoke(drop);
+            if (!GenPlace.TryPlaceThing(drop, outlet, machine.Map, ThingPlaceMode.Near))
+            {
+                // Near can merge part of a stack before running out of placement cells.
+                units -= drop.stackCount;
+                drop.Destroy();
+            }
+            poolKg -= units * KgPerUnit;
+        }
+
         public static bool EmitWater(Thing parent, ref float poolKg)
         {
             ThingDef water = AO_WaterDefOf.AO_Water;

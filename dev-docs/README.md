@@ -12,10 +12,18 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next step before Stage 4A.** Review Stage 3B with the existing 1x
-handoff and queue limit. The two load checks below show transient
-backlog on this colony. Keep the DBH condensate follow-up separate.
-Track Legacy oscillation during fallback in wider playtests.
+**Next step before Stage 4A.** Complete the separate cooler condensate
+review. Fork PRs #8 through #10 integrated devices, wall grilles and
+hidden ducts. Keep the 1x handoff and queue limit. Track Legacy
+oscillation during fallback in wider playtests. After condensate
+review, start the roof cowl checks below.
+
+**Condensate review status.** Fork PR #11 addresses both review findings:
+the withdrawal cap and the unpaid debt across a Legacy save. See the Stage
+2C follow-up. Native save and reload with an unpaid debt passed in both
+modes. Open before merge: the review reply. Separate and older than this
+PR: an in-game reload under Recovery can quarantine (see the follow-up).
+Wider moisture conservation stays in the backlog.
 
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
@@ -419,19 +427,67 @@ Additional log errors versus the fan trial were a duplicate Alias.Doormats
 package and Map Mode Framework asynchronous cache access after the second
 quit request. Causality unverified.
 
-### Stage 2C follow-up approved separately - condensate
+### Stage 2C follow-up - cooler condensate
 
-Return condensate first to DBH water plumbing (PipeType.Sewage) at each
-DBH indoor AC or freezer unit and vanilla cooler. Drop only the unaccepted
-balance using existing behavior, including disconnected and full networks.
-Preserve Air cooling pipes and water quality policy. Outdoor collection
-is deferred. DbhHeat.Condense (shared with DCH) and VanillaFacilities.Dehumidify
-currently drop directly. DbhPipes.PipeWaterOut requires a Sewage component
-on the device. DBH 1.7 inspection suggests HygienePipeMapComp.IDAt,
-matching NetID and NetType, then PlumbingNet.PushWater. Preserve fractions
-below its 0.001 rounding unit. Verify mapping, returned balance, quality,
-actual moisture removal against accepted and residual water, save/load,
-DCH, Lite and DBH absent before enabling.
+RW1.7 routes DBH indoor AC, freezer and vanilla cooler water through the
+Sewage network at the device origin. Air components remain in place.
+Only working storage counts. Empty receiving tanks start Treated and
+existing water keeps its quality. Unaccepted whole units drop near the
+cold outlet, with residual kg saved on the device. Lite, absent DBH and
+DCH use the drop path. Outdoor collection remains deferred.
+
+Two isolated 1x Tiia launches on b7de1bb plus the cooler changes, RW
+1.7.5041, DBH full, Recovery, Release core E9511F26ADC2 and DBH DCCD784D05AB
+(SHA-256 prefixes). At 160 ticks the fixture saved to a new slot after
+direct hook offers of 0.12375 kg per device. All three resolved the tank's
+network and added 0.123 kg each. Both DBH devices retained Air. A tank
+with 0.125 kg free returned 0.25075 of 0.37575 kg and stayed contaminated.
+A full tank returned the entire offer. The 60-tick reload restored both
+0.0007499978 kg pools and the 2000 kg tank. After emptying the test tank,
+forced active condensation calls delivered 0.121 kg from vanilla (0.1211821
+credited) and 0.038 kg each from the DBH units. These are controlled calls,
+not ordinary thermostat operation or proof of field removal under transport.
+
+Run `python Tests/RecoveryDevices/Humidity/condensate.py` for the isolated
+receiver, competing withdrawals within one input cut, refusal, DBH contract
+double, quality, save field and placement retry checks. Final Release core
+64246D0BEFBE and DBH 8A68A03E0154 add managed-tested accounting for a
+partial stack merge before failed placement. No repeat Native run for that
+case. The cooler caps requests against the snapshot and every withdrawal
+that snapshot does not show yet: live input, the running Legacy step and
+queued Recovery cuts. A Legacy save keeps the unpaid cooler share in
+`aoCondensateCells`, `aoCondensateVapor` and `aoCondensateMist` and owes it
+again after loading. Recovery checkpoints already carry that input. Saves
+without these tags load with nothing owed. The script also covers delayed
+steps, queued cuts, save before payment and the Recovery to Legacy handoff.
+Later mask edits, transport before payment and explosion patches remain
+open with the conservation backlog above. Before deployment verify Lite and
+DBH absent in game and build DCH with its missing external assemblies.
+
+Native checks at 97e5316 (Release core 3F14D22F9B4C, DBH 83071CFEE736,
+RW 1.7.5041, 1x Tiia copies). Two DBH units and a vanilla cooler were called
+directly on two indoor cells at 100% humidity, then the game saved before
+payment. Units are vapor (hPa) summed over both cells.
+
+- Legacy, two runs: 37.54 owed, saved, restored and debited once. The
+  control without reload debited the same amount. Water did not change.
+- Recovery: the checkpoint restored 37.54 and debited it once. The same save
+  loaded in a fresh process ran 420 ticks on both f831959 and 97e5316.
+- Repeated calls during delayed steps: 43.25 (Legacy) and 54.04 (Recovery)
+  credited and debited, with no clamping.
+- Saves without the tags loaded. Reload error stayed within field rounding.
+
+In-process reload of these Recovery saves quarantined in all four attempts
+("terminal flow exceeds transport screen", limit 4 Q), once on f831959 and
+three times on 97e5316, including a lighter withdrawal. Cause unknown and not
+introduced here. The no-withdrawal control timed out before its reload.
+
+`TemporalPatchManager.TryGetMist` returns zero where no blast patch exists,
+so coolers do not collect mist in ordinary play. This predates the fork. The
+trial supplied the true mist for its two cells. Probe, logs and launcher are
+in AO_DevTools/artifacts/condensate-debt-97e5316.
+
+The dev installation was restored after both launches.
 
 ### Fan evidence (Stage 2A and 2B)
 
