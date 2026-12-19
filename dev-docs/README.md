@@ -12,18 +12,27 @@ without abandoning Duct Recovery to use AO buildings. Collect feedback before
 resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
 fork milestone. Keep the submitted branch stable and the fork default out of it.
 
-**Next step before Stage 4A.** Complete the separate cooler condensate
-review. Fork PRs #8 through #10 integrated devices, wall grilles and
-hidden ducts. Keep the 1x handoff and queue limit. Track Legacy
-oscillation during fallback in wider playtests. After condensate
-review, start the roof cowl checks below.
-
-**Condensate review status.** Fork PR #11 addresses both review findings:
-the withdrawal cap and the unpaid debt across a Legacy save. See the Stage
-2C follow-up. Native save and reload with an unpaid debt passed in both
-modes. Open before merge: the review reply. Separate and older than this
-PR: an in-game reload under Recovery can quarantine (see the follow-up).
+**Next step: Stage 4A.** Start the roof cowl checks below. Fork PRs #8
+through #12 integrated devices, wall grilles, hidden ducts, the cooler
+condensate fixes and the DBH reload fix. Keep the 1x handoff and queue
+limit. Track Legacy oscillation during fallback in wider playtests.
 Wider moisture conservation stays in the backlog.
+
+**Saves during a Legacy handoff (2026-12-20).** 71487b7 saves held blast
+wind and pressure. 4d19cfc accepts a save six or more ticks after the
+last cut while a handoff is pending. Such saves were refused before.
+Source-linked checks cover 6, 40 and 571 ticks, repeated saves, damaged
+records and older saves. Native, 4d19cfc, DLL SHA-256 9E5D342B8B3D, a
+copy of Tiia: one bomb and one change to 2x, each saved eight ticks
+after the last cut. Cuts, source clocks and blast inputs matched after
+the load. Heat was read one tick later, so it is not an exact match.
+Legacy took over 24 and 78 ticks after the load and ran 600 more ticks
+without quarantine. MapModeFramework crashed two in-process loads, so
+the 2x save was loaded in a new process. Still refused: holds for
+other mods' air movers, and gravship hull air from six ticks on. Hull
+air is not saved, so a save in the first five ticks can still lose it.
+The moving acoustic wave is not saved, as in Legacy. Logs:
+AO_DevTools/artifacts/explosion-hold.
 
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
@@ -603,9 +612,8 @@ A successful handoff counts as fallback coverage only.
 | 5E External air movers and step listeners | AtmosphereInterface.AirMovers, LocalAtmosphereEngine.AirMovers and AtmosphereGasManager.AirMovers remain available. Verify pending and completed transfers, callback order and unregister. Persistent listeners can prevent re-entry. Document unsupported integrations. |
 
 **Early safety check before combat trials.** [TR-0008c](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
-reported loss of held explosion inputs on reload. The current hold is in live
-buffers. Reproduce with a disposable save against uninterrupted execution
-before relying on it. Treat loss or replay as an Alpha blocker. For 5B-5E, test safe
+reported loss of held explosion inputs on reload. Fixed for blast inputs on
+2026-12-20, see the save note above. For 5B-5E, test safe
 handoff and re-entry after the cause clears if direct support is deferred. Record the
 remaining limits for the owner before inviting testers.
 
