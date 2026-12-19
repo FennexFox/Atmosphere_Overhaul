@@ -24,12 +24,13 @@ namespace AtmosphereOverhaul.DBH
         public const float ToleranceK = 2f;
         public const float BandK = 1f;
         public const float OutletWind = 15f;
+        private const int DefaultInterval = 250;
 
         internal sealed class Controller
         {
             public Thing device;
             public readonly SourceSlots slots = new SourceSlots("AO.DBH.TempControl.");
-            public int lastTick = -1, interval = 250;
+            public int lastTick = -1, interval = DefaultInterval;
             public float outlet = float.NaN, aim, u;
                         public float rate;
                         public PlumbingNet net;
@@ -114,7 +115,9 @@ namespace AtmosphereOverhaul.DBH
                 controllers[d] = c;
             }
             int now = Find.TickManager.TicksGame;
-            if (c.lastTick >= 0) c.interval = Mathf.Clamp(now - c.lastTick, 1, GenDate.TicksPerHour);
+            // Time that did not advance says nothing about how long this run has to last.
+            int elapsed = now - c.lastTick;
+            if (c.lastTick >= 0) c.interval = elapsed > 0 ? Mathf.Min(elapsed, GenDate.TicksPerHour) : DefaultInterval;
             c.lastTick = now;
             c.active = true;
             return c;
