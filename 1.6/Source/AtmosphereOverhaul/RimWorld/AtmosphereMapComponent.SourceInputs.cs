@@ -388,24 +388,6 @@ namespace AtmosphereOverhaul.RimWorld
             temporalPatchManager.RecordImpulse(CurrentGameTick, index, temperature: deltaCelsius);
         }
 
-#if RW17
-        internal bool QueueCondensation(IntVec3 cell, float available, float droplets, ref float vapor, ref float mist)
-        {
-            if (engine == null || !cell.InBounds(map)) return false;
-            int index = cell.z * engine.Width + cell.x;
-            if (!IntervalCellOpen(index) || !CanAcceptRecoveryOffer(index)) return false;
-            lock (incomingDeltasLock)
-            {
-                // Other coolers may still see the same snapshot before the next input cut.
-                vapor = Mathf.Min(vapor, Mathf.Max(0f, available + (incomingMoistureDeltas?[index] ?? 0f)));
-                mist = Mathf.Min(mist, Mathf.Max(0f, droplets + (incomingMistDeltas?[index] ?? 0f)));
-                if (!IsFinite(vapor) || !IsFinite(mist) || (vapor <= 0f && mist <= 0f)) return false;
-                EnqueueExternalDeltas(index, new AtmosphereDeltas { Moisture = -vapor, Mist = -mist }, 1f);
-                return true;
-            }
-        }
-#endif
-
         internal void EnqueueMoistureExternalDelta(int index, float deltaVapor)
         {
             int size = engine != null ? engine.Size : 0;
@@ -504,6 +486,9 @@ namespace AtmosphereOverhaul.RimWorld
             if (engine == null) return;
             lock (incomingDeltasLock)
             {
+#if RW17
+                HoldDrainedWithdrawals();
+#endif
                 int size = engine.Size;
 
                 float[] mixW = incomingMixWeight, mixH = incomingMixHeat;

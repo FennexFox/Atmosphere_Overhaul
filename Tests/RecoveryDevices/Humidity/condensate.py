@@ -15,7 +15,8 @@ def section(path, first, after):
 
 
 water = AO / "Buildings/HumidityDevices.cs"
-inputs = AO / "RimWorld/AtmosphereMapComponent.SourceInputs.cs"
+owner = AO / "RimWorld"
+inputs = owner / "AtmosphereMapComponent.SourceInputs.cs"
 program = r"""
 #define RW17
 using System;
@@ -63,23 +64,52 @@ static class AtmosphereThermodynamicKernel {
 }
 static class AtmosphereInterface {
     public static bool TryGetTemperature(Map m,IntVec3 c,out float t){t=20;return true;}
-    public static bool TryGetAbsoluteVapor(Map m,IntVec3 c,out float v){v=9;return true;}
-    public static bool TryGetMist(Map m,IntVec3 c,out float v){v=2;return true;}
+    public static bool TryGetAbsoluteVapor(Map m,IntVec3 c,out float v){v=m.air.vapor;return true;}
+    public static bool TryGetMist(Map m,IntVec3 c,out float v){v=m.air.mist;return true;}
 }
 struct AtmosphereDeltas { public float Moisture,Mist; }
+class IntervalOffers {
+    public List<(int cell,float heat,float water,float oxygen,float mist,float weight,float mix)> Cells=new();
+    CUT
+}
 class AtmosphereMapComponent {
+    public class Field { public float[] Read=new float[1]; }
+    public class Engine { public int Width=1,Size=1; public Field Mist=new(); }
+    public class Queue { public Queue<IntervalOffers> Inputs=new(); }
     public Map map;
+    public Queue recovery;
     public bool open=true, allowed=true;
+    // The published snapshot that coolers read.
+    public float vapor=9, mist=2;
     public float[] incomingMoistureDeltas=new float[1], incomingMistDeltas=new float[1];
-    class Engine { public int Width=1; }
-    Engine engine=new();
-    object incomingDeltasLock=new();
+    public float[] pendingMoistureDeltas=new float[1];
+    public Receiver air=new();
+    public Engine engine=new();
+    object incomingDeltasLock=new(), simulationTask, simulationException;
     bool IntervalCellOpen(int i)=>open;
     bool CanAcceptRecoveryOffer(int i)=>allowed;
     bool IsFinite(float f)=>float.IsFinite(f);
     void EnqueueExternalDeltas(int i,AtmosphereDeltas d,float scale){
         incomingMoistureDeltas[i]+=d.Moisture;
         incomingMistDeltas[i]+=d.Mist;
+    }
+    public void Launch(){ lock(incomingDeltasLock) { Array.Clear(pendingMoistureDeltas);
+    DRAIN
+    } }
+    public void Publish(){
+        air.ApplyMoistureDeltas(pendingMoistureDeltas,1f);
+        vapor=air.GetMoisture(0);
+        mist=engine.Mist.Read[0];
+    }
+    public void Collect(){
+    COLLECT
+    }
+    // ReserveOffers moves the live input into a cut the same way.
+    public void Cut(){
+        var cut=new IntervalOffers();
+        cut.Cells.Add((0,0,incomingMoistureDeltas[0],0,incomingMistDeltas[0],0,0));
+        incomingMoistureDeltas[0]=incomingMistDeltas[0]=0;
+        recovery.Inputs.Enqueue(cut);
     }
     QUEUE
 }
@@ -136,7 +166,61 @@ class Test {
     static void Check(float actual,float expected){
         if(!(Math.Abs(actual-expected)<.000002f)) throw new Exception($"{actual} != {expected}");
     }
+    static float Condense(Map m,ref float kg,int calls=4){
+        float heat=0;
+        for(int i=0;i<calls;i++) heat+=CondenseCell(m,new(),new(),.9f,2,ref kg);
+        return heat;
+    }
+    static Map Room(){
+        var m=new Map();
+        m.air.map=m;
+        m.air.air.SetMoisture(0,9);
+        m.air.engine.Mist.Read[0]=2;
+        return m;
+    }
+    // Water credited to two coolers always equals the water the air lost.
+    static void DelayedStep(){
+        var m=Room(); var a=m.air;
+        float first=0, second=0;
+        float heat=Condense(m,ref first,1);
+        a.Launch();
+        heat+=Condense(m,ref second);
+        Check(first+second,1.1f);
+        Check(Condense(m,ref first),0);
+        // The worker can publish before the main thread collects it.
+        a.Publish();
+        float taken=first+second;
+        Check(Condense(m,ref first),0);
+        a.Collect();
+        Check(Condense(m,ref first),0);
+        a.Launch(); a.Publish(); a.Collect();
+        Check(a.vapor,0); Check(a.mist,0);
+        Check(heat,18); Check(first+second,taken);
+        // Applied withdrawals stop counting against new vapor.
+        a.vapor=4; a.air.SetMoisture(0,4);
+        Check(Condense(m,ref first,5),8);
+        a.Launch(); a.Publish(); a.Collect();
+        Check(a.vapor,0); Check(first+second,1.5f);
+    }
+    static void QueuedCuts(){
+        var m=Room(); var a=m.air;
+        a.recovery=new();
+        // Neighbouring cells in a cut must not be mistaken for this one.
+        a.recovery.Inputs.Enqueue(new IntervalOffers{Cells={(1,0,-9,0,-2,0,0),(3,0,-9,0,-2,0,0)}});
+        float kg=0;
+        Condense(m,ref kg,1); a.Cut();
+        Condense(m,ref kg,1); a.Cut();
+        Condense(m,ref kg);
+        Check(kg,1.1f);
+        a.Cut();
+        Check(Condense(m,ref kg),0);
+        a.recovery.Inputs.Clear(); a.vapor=4; a.mist=0;
+        Check(Condense(m,ref kg,5),8);
+        Check(kg,1.5f);
+    }
     static void Main(){
+        DelayedStep();
+        QueuedCuts();
         var unit=new Thing();
         var m=unit.Map;
         var a=m.air;
@@ -193,7 +277,7 @@ class Test {
         HydrationHooks.CoolerWaterOut=null; GenPlace.blocked=false;
         EmitCoolerWater(unit,outlet,ref kg,true); Check(kg,.1f); Check(GenPlace.placed,5);
         Check(net.calls,2);
-        Console.WriteLine("PASS cooler intake, competing offers, plumbing, quality, residual save and drop retry");
+        Console.WriteLine("PASS cooler intake, competing and delayed offers, plumbing, quality, residual save and drop retry");
     }
 }
 """
@@ -206,7 +290,15 @@ for part, signature in [(".Inputs", "public void ApplyMoistureDeltas(float[] del
                         (".Fields", "public void AddMoistureDelta(")]:
     methods.append(section(Path(str(engine) + part + ".cs"), signature, "\n        }") + "\n}")
 program = program.replace("RECEIVER", receiver.replace("ENGINE_METHODS", "\n".join(methods)))
-program = program.replace("QUEUE", section(inputs, "internal bool QueueCondensation", "#endif"))
+program = program.replace("COLLECT", section(owner / "AtmosphereMapComponent.Simulation.cs",
+                          "            simulationTask = null;\n            simulationException = null;",
+                          "            SetOverlayDrawersDirty();"))
+program = program.replace("DRAIN", section(inputs, "#if RW17\n                HoldDrainedWithdrawals", "float[] mixW") +
+                          section(inputs, "float[] moist = incomingMoistureDeltas;", "float[] gt = "))
+program = program.replace("CUT", section(owner / "AtmosphereMapComponent.IntervalOffers.cs",
+                          "internal bool TryGetWater(", "internal void AddWind("))
+program = program.replace("QUEUE", section(owner / "AtmosphereMapComponent.Condensation.cs",
+                          "        // Vapor and mist taken by", "\n    }\n}\n#endif"))
 program = program.replace("SAVE", section(PIPES, "public override void PostExposeData()", "\n    }"))
 program = program.replace("PIPE", section(PIPES, "public static float CoolerWaterOut", "#endif"))
 program = program.replace("WATER", section(water, "public static float CondenseCell", "public static bool EmitWater"))

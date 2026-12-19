@@ -31,6 +31,27 @@ namespace AtmosphereOverhaul.RimWorld
             internal List<(int cell, Vector2 target, float blend)> Wind;
             internal bool HasSourceChannels => RateOxygen?.Count > 0 || Velocity?.Count > 0 || Wind?.Count > 0;
 
+            // Cells are captured and restored in ascending order.
+            internal bool TryGetWater(int cell, out float water, out float mist)
+            {
+                int low = 0, high = Cells.Count - 1;
+                while (low <= high)
+                {
+                    int mid = (low + high) / 2;
+                    var item = Cells[mid];
+                    if (item.cell == cell)
+                    {
+                        water = item.water;
+                        mist = item.mist;
+                        return true;
+                    }
+                    if (item.cell < cell) low = mid + 1;
+                    else high = mid - 1;
+                }
+                water = mist = 0f;
+                return false;
+            }
+
             internal void AddWind(int cell, float x, float y, float blend) =>
                 (Wind ?? (Wind = new List<(int, Vector2, float)>())).Add((cell, new Vector2(x, y), blend));
         }
