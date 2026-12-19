@@ -18,6 +18,11 @@ hidden ducts. Keep the 1x handoff and queue limit. Track Legacy
 oscillation during fallback in wider playtests. After condensate
 review, start the roof cowl checks below.
 
+**Condensate review status.** Fork PR #11 addresses both review findings:
+the withdrawal cap and the unpaid debt across a Legacy save. See the Stage
+2C follow-up. Open before merge: a Native save and reload with an unpaid
+debt, then the review reply. Wider moisture conservation stays in the backlog.
+
 **Stage 3B settlement approved.** A fan or floor grille moving to a
 grid that already has a pipe keeps its own contents. For Alpha, retire
 the displaced pipe as a construction loss and initialize a newly exposed
@@ -446,9 +451,16 @@ receiver, competing withdrawals within one input cut, refusal, DBH contract
 double, quality, save field and placement retry checks. Final Release core
 64246D0BEFBE and DBH 8A68A03E0154 add managed-tested accounting for a
 partial stack merge before failed placement. No repeat Native run for that
-case. The cooler caps requests against the snapshot and outstanding input.
-Reconciliation across cuts, later edits and transport remains open with
-the conservation backlog above. Before deployment verify Lite and DBH
+case. The cooler caps requests against the snapshot and every withdrawal
+that snapshot does not show yet: live input, the running Legacy step and
+queued Recovery cuts. A Legacy save keeps the unpaid cooler share in
+`aoCondensateCells`, `aoCondensateVapor` and `aoCondensateMist` and owes it
+again after loading. Recovery checkpoints already carry that input. Saves
+without these tags load with nothing owed. The script also covers delayed
+steps, queued cuts, save before payment and the Recovery to Legacy handoff.
+These are managed checks (Release core 3F14D22F9B4C, DBH 83071CFEE736). The
+save tags have not been run in game. Later mask edits, transport before
+payment and explosion patches remain open with the conservation backlog above. Before deployment verify Lite and DBH
 absent in game and build DCH with its missing external assemblies.
 The dev installation was restored after both launches.
 
