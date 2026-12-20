@@ -107,6 +107,28 @@ internal static partial class Cases
         Check(w.Settling && !w.EventOverdue, "closed blast waits"); w.Arm();
         Check(w.Relax(true, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ, "no stale flow limit");
 
+        foreach (string forcing in new[] { "none", "mover", "tornado", "orbital beam" })
+        {
+            w.Reset();
+            w.ArmExplosion();
+            for (int cut = 1; cut <= RecoveryJetRelief.MaxCuts + 1; cut++)
+            {
+                bool moving = forcing == "mover";
+                if (moving) w.Arm();
+                else if (forcing != "none") w.ArmStorm(forcing);
+                w.CountClosed(moving);
+                if (cut < RecoveryJetRelief.MaxCuts - 1) continue;
+                Check(w.SaveEvent(out int closedUsed, out int closedCalm, out int closedFlow) &&
+                    closedUsed == 0 && closedCalm == 0 && !w.EventOverdue, "closed event stays unsettled");
+                var restored = new RecoveryJetRelief();
+                restored.RestoreEvent(closedUsed, closedCalm, closedFlow, w.FirstCutPending);
+                double expected = cut < RecoveryJetRelief.MaxCuts
+                    ? GuardedPortBlock.BlastMaxQ : GuardedPortBlock.MaxQ;
+                Check(restored.Relax(false, 2400, 201, 4, out _) && restored.FlowLimitQ == expected,
+                    "closed blast limit after reload at cut " + cut + " with " + forcing);
+            }
+        }
+
         // A save keeps the progress: no second 2,000 Q phase and no new deadline.
         w.Reset();
         Check(!w.SaveEvent(out int used, out int calm, out int flow) && used == -1 && flow == -1, "nothing to save");
@@ -160,7 +182,7 @@ internal static partial class Cases
         {
             w.Reset(); w.ArmExplosion(); if (jet) w.Arm(); else w.ArmStorm("tornado");
             w.CountClosed(jet);
-            Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && flow == 0, "closed blast uses up nothing");
+            Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && flow == 1, "closed blast spends only the higher flow allowance");
             Check(w.Relax(false, 9000, 100, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ, "blast taken by the closed cut");
         }
         w.Reset(); w.TakeLog(); w.ArmExplosion(); w.ArmStorm("orbital beam");
