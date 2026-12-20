@@ -110,6 +110,22 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - Recovery does not start during a tornado. After a handoff, the calm wait
   begins when it is gone.
 
+## Orbital beams
+
+- Recovery computes orbital power beams. Each cut stores the position and age
+  of every beam that burns at its end tick, and applies it for its six ticks
+  with the Legacy law. The last one to five ticks of a beam can be dropped.
+- The opening blast follows the rule for [explosions](#explosions). While a
+  beam burns the limits are those of a [tornado](#tornadoes), and afterwards
+  they return in the same way. Recovery does not start during a beam.
+- A beam within 17 cells of a closed room with a grille hands the map to
+  Legacy, with its blast. It brings the room to 3,000 C at once, and the flow
+  passes 2,000 Q, which would quarantine the map.
+- A load registers a burning beam again from the game's own start tick, with
+  either solver. Its opening blast does not repeat. Legacy used to lose the
+  rest of the beam on a load. Air above 120 C is still saved as 120 C, and
+  ground above 150 C as 150 C.
+
 ## Rooms without a full roof
 
 A duct room may lose some or all of its roof while Recovery runs. Its air is
@@ -123,11 +139,11 @@ Such a room used to quarantine Recovery, or refuse its start.
   The rebuilt DLL passed [three consecutive loads](archive/alpha/stage-4.md#second-load-in-one-process-2026-12-20).
 - Duct graph history uses v1 to v4. Maps without a cowl still write v2 or v3.
   A map with a cowl writes v4.
-- Queued environment inputs use a separate format (AOE2 to AOE7).
+- Queued environment inputs use a separate format (AOE2 to AOE8).
   AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
-  [jet steps](devices.md#turbojet). AOE7 added [tornadoes](#tornadoes). It is
-  written only when a queued cut has one, and older builds refuse it.
-  Preserve all readers.
+  [jet steps](devices.md#turbojet). AOE7 added [tornadoes](#tornadoes) and
+  AOE8 added [beams](#orbital-beams). Each is written only when a queued cut
+  needs it, and older builds refuse it. Preserve all readers.
 - Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
   AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
   [explosions](#explosions). An explosion that no cut has taken is saved beside

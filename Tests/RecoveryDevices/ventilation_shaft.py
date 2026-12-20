@@ -50,9 +50,9 @@ class Thing { public bool Spawned=true; public Map Map; }
 static class Buildings { public class CompVentShaft { public Thing parent; public bool Closed; public ShaftForcing Forcing; } }
 partial class Owner {
  public Map map=new(); public List<Buildings.CompVentShaft> shaftSources=new();
- public class Sample { public ShaftForcing[] Shafts; public VortexForcing[] Vortices=new VortexForcing[0]; }
+ public class Sample { public ShaftForcing[] Shafts; public VortexForcing[] Vortices=new VortexForcing[0]; public BeamForcing[] Beams=new BeamForcing[0]; }
  public Sample LaunchSample; public object recovery;
- public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public int preparedShaftCount, preparedVortexCount=3, preparedBeamCount=3;
+ public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public int preparedShaftCount, preparedVortexCount=3, preparedBeamCount=3;
  public ShaftForcing[] Capture()=>CaptureShafts();
 }
 class Program {
@@ -131,7 +131,7 @@ if __name__ == "__main__":
     prepare = prepare[prepare.index("#if RW17"):prepare.index("if (preparedBeams.Length")]
     source = "\n".join((
         "using System; using System.Collections.Generic; using System.Linq;",
-        block(forcing, "public struct ShaftForcing"), block(forcing, "public struct VortexForcing"),
+        block(forcing, "public struct ShaftForcing"), block(forcing, "public struct VortexForcing"), block(forcing, "public struct BeamForcing"),
         "static class LocalForcing {", forcing[forcing.index(first):forcing.index(last)], "}",
         "partial class LocalAtmosphereEngine {", block(shafts, "internal void BlendCellTowardAmbient("),
         block(movers, "internal bool IsAirMoverPortOpen("), block(movers, "internal void AddAirMoverVolumeRate("), "}",

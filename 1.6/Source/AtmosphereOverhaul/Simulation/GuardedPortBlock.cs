@@ -26,6 +26,7 @@ namespace AtmosphereOverhaul.Simulation
         // Only while an explosion settles. Port flow grows with the square root
         // of pressure: 222 Q was seen at under 200 kPa, and stored pressure is
         // clamped at 19 atmospheres, so a sound flow stays well below this.
+        // A beam on a closed duct room passed it and goes to Legacy instead.
         internal const double BlastMaxQ = 2000d;
         internal sealed class Input
         {

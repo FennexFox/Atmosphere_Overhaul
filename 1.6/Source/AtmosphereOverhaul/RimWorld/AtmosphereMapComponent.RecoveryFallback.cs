@@ -8,7 +8,7 @@ using Verse;
 namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
-    // cannot carry yet (tornadoes, orbital beams, other mods' air
+    // cannot carry yet (a beam on a duct room, other mods' air
     // movers, step listeners or unsupported inputs, gravship hull air) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool heldExplosion => RecoveryForcingsHeld;
         private bool recoveryBlast;            // an explosion that no cut has taken yet
         private List<int> savedBlastCells;     // not null: the save had an open explosion
-        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast or tornado that had not settled
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast, tornado or beam that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -57,9 +57,11 @@ namespace AtmosphereOverhaul.RimWorld
             if (!AtmosphereOverhaulSettings.DuctRecovery) return RecoveryDisabledCause;
             if (RecoverySpeedAbove1x) return RecoverySpeedCause;
             if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
-            // Recovery computes a tornado, but does not start during one.
-            if (vortexSources.Count != 0 && recovery == null && !recoveryLoadPending) return "tornado";
-            if (beamSources.Count != 0) return "orbital beam";
+            // Recovery computes a tornado or an orbital beam, but does not start during one.
+            bool starting = recovery == null && !recoveryLoadPending;
+            if (starting && vortexSources.Count != 0) return "tornado";
+            if (starting && beamSources.Count != 0) return "orbital beam";
+            if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
             if (ExternalAirMovers) return "air movers from another mod";
             if (pendingShipAir.Count != 0) return "gravship hull air";
             return UnsupportedInputCause();

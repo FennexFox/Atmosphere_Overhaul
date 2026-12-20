@@ -127,22 +127,22 @@ internal static partial class Cases
         w.Reset();
         for (int i = 0; i < 3 * RecoveryJetRelief.MaxCuts; i++)
         {
-            w.ArmTornado();
+            w.ArmStorm("tornado");
             Check(w.Relax(false, 14000, 60, 4, out settled) && !settled && !w.EventOverdue && w.FlowLimitQ == GuardedPortBlock.MaxQ, "tornado");
         }
-        w.ArmTornado(); w.CountClosed(false);
+        w.ArmStorm("tornado"); w.CountClosed(false);
         Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && flow == -1, "a closed tornado cut uses up nothing");
         Calm(10);
         Check(!w.Relax(false, 10, 0, 4, out settled) && settled, "tornado settles");
         log = w.TakeLog();
         Check(log.Contains("tornado: ") && log.Contains("tornado settled") && log.Split('\n').Length == 3, "tornado log");
-        w.ArmTornado(); w.Relax(false, 14000, 1, 4, out _);
+        w.ArmStorm("tornado"); w.Relax(false, 14000, 1, 4, out _);
         for (int i = 0; i <= RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 1, 4, out _);
         Check(w.EventOverdue, "tornado wake overdue");
         // Every grille shut after a tornado: the wake still needs calm air or a handoff.
         foreach (bool calmAir in new[] { true, false })
         {
-            w.Reset(); w.ArmTornado(); w.Relax(false, 14000, 1, 4, out _);
+            w.Reset(); w.ArmStorm("tornado"); w.Relax(false, 14000, 1, 4, out _);
             for (int i = 0; i < 3 * RecoveryJetRelief.MaxCuts; i++) w.CountClosed(false);
             Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && calm == 0 && !w.EventOverdue, "closed wake waits");
             if (calmAir) { Calm(10); Check(!w.Relax(false, 10, 1, 4, out settled) && settled, "reopened wake settles"); continue; }
@@ -152,12 +152,14 @@ internal static partial class Cases
         // A closed cut with a blast and a tornado or jet takes the blast.
         foreach (bool jet in new[] { true, false })
         {
-            w.Reset(); w.ArmExplosion(); if (jet) w.Arm(); else w.ArmTornado();
+            w.Reset(); w.ArmExplosion(); if (jet) w.Arm(); else w.ArmStorm("tornado");
             w.CountClosed(jet);
             Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && flow == 0, "closed blast uses up nothing");
             Check(w.Relax(false, 9000, 100, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ, "blast taken by the closed cut");
         }
-        w.Reset(); w.ArmTornado(); w.ArmExplosion(); w.Relax(false, 60000, 300, 4, out _);
+        w.Reset(); w.TakeLog(); w.ArmExplosion(); w.ArmStorm("orbital beam");
+        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.TakeLog().StartsWith("orbital beam: "), "a beam with its opening blast");
+        w.Reset(); w.ArmStorm("tornado"); w.ArmExplosion(); w.Relax(false, 60000, 300, 4, out _);
         Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a blast during a tornado");
 
         w.Arm(); w.Reset();

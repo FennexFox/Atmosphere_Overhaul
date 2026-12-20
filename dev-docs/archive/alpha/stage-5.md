@@ -117,3 +117,51 @@ Review fixes for PR 24: 600 cuts with every grille shut ended the relief of an
 explosion or tornado without a check. It now waits for an opening. A closed cut
 with a blast beside a tornado or jet left the blast to the next cut. Checked by
 source-linked cases and the suites above, not in game.
+
+## Stage 5C orbital beam
+
+2026-12-20, on top of cc1c771. An orbital power beam used to hand the map to
+Legacy. Each Recovery cut now keeps its own sample of every burning beam.
+
+Native at 1x, a copy of Tiia, core DC25B451EF08. Two 600-tick beams, 301 ticks
+apart and started inside a cut, struck outdoors 28 and 29 cells from a 10-cell
+duct room. An outdoor grille of the same ducts was 7 cells from the first one.
+Legacy was switched on at the load, so its ducts already oscillated.
+
+| | Recovery | Legacy |
+| --- | --- | --- |
+| Room pressure during the beams | -1,492 to 463 Pa | -41,040 to 37,095 Pa |
+| Room temperature during the beams | 19.4 to 22.6 C | -51.6 to 52.2 C |
+| Largest sampled flow | 10.3 Q | 184 Q |
+| Lowest mean oxygen in the room | 12.5% | 10.0% |
+| Centre of the first beam | 3,000 C, ground 1,500 C | 3,000 C, ground 1,492 C |
+| Roofs and buildings lost | 17, 6 | 18, 5 |
+
+All 150 cuts with a beam matched the beams at their end tick, and Recovery
+kept the map. The ordinary limits returned 608 ticks after the beams. Mean cut
+time was 71 ms and the queue was at most 18, which was already so before the
+strike. The remote room stayed within 0.3 C in both runs.
+
+A save with both beams burning and 8 cuts waiting, and one just after the end,
+each loaded in a new process and ran on in Recovery. The load registered both
+beams with their old start ticks and did not repeat the blast. The limits
+returned 664 and 737 ticks after the beams. The tool marked the first cut of
+that load, because it had not read the beams yet. Its ages were right.
+
+A beam on the duct room itself quarantined the map in its first cuts: 3,978 Q
+against the 2,000 Q limit. An uncommitted build without that limit computed
+two such beams to the end. Its largest sampled flow was 7,038 Q in one sample,
+then under 60 Q, and the room reached 194 kPa against 545 kPa in Legacy. Whether
+such a flow is sound is not shown, so the limit stays and such a beam goes to
+Legacy (core E9F8F68DF020). The map was handed over 58 ticks after the strike,
+and Recovery returned 2,504 ticks after the last beam, with the room still near
+2,000 C. A save in the tick of the strike loaded with the handoff pending,
+completed it and returned in the same way.
+
+Source-linked cases cover capture, beam ages in late cuts, onset, oxygen, roofs
+and walls, cut length, the save format, damaged records, the relief and the
+distance to a duct room. The seven suites, GuardedPortBlock, VentMap,
+CoupledPressure, Support and the device checks passed. Not checked in game: a
+beam beside a running turbojet or tornado, one that breaks a duct while
+Recovery runs, or a load of a Legacy map during a beam. Logs:
+AO_DevTools/artifacts/beam.

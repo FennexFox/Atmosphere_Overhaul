@@ -118,6 +118,8 @@ partial class Cases
     readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[], pendingShipAir=[];
     internal record struct ShaftForcing(int X0,int Z0,float Speed);
     internal record struct VortexForcing(float X,float Z,float Strength);
+    bool beamOnDuctRoom; bool BeamReachesDuctRoom()=>beamOnDuctRoom;
+    internal record struct BeamForcing(float X,float Z,int AgeTicks);
     static bool IsFinite(float x) => float.IsFinite(x);
     partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
     internal sealed class GrilleProps { internal bool floor=true; }
@@ -1592,15 +1594,36 @@ partial class Cases
             if (c.RecoveryForcingCause()!=null || !c.RecoveryInputsReady()) throw new Exception("Tornado refused a Recovery save");
             c.recoveryLoadPending=false; c.recovery=running;
             c.vortexSources.Clear();
+            // The same for an orbital beam.
             c.beamSources.Add(1);
             c.CheckRecoveryDomain();
-            if (c.recoveryFallback!="orbital beam" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
-                throw new Exception("Beam did not start a held handoff");
+            if (c.recoveryFallback!=null || !c.RecoveryInputsReady()) throw new Exception("Beam left Recovery");
+            c.boundedMapKind=MapKind.StagedFan;
+            bool beamRefused=false;
+            try { c.CheckRecoveryDomain(); } catch (InvalidOperationException) { beamRefused=true; }
+            c.boundedMapKind=MapKind.GeneralDuct;
+            if (!beamRefused) throw new Exception("Trial map accepted a beam");
+            c.recovery=null;
+            if (c.RecoveryForcingCause()!="orbital beam" || c.RecoveryInputsReady()) throw new Exception("Recovery may start in a beam");
+            c.recoveryLoadPending=true;
+            if (c.RecoveryForcingCause()!=null || !c.RecoveryInputsReady()) throw new Exception("Beam refused a Recovery save");
+            c.recoveryLoadPending=false; c.recovery=running;
+            // One that reaches a closed duct room waits for Legacy with its blast.
+            c.beamOnDuctRoom=true; c.explosionSimulationRequested=true;
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!="orbital beam on a duct room" || !c.heldExplosion || !c.recoveryBlast || !c.RecoveryInputsReady())
+                throw new Exception("Beam on a duct room was not held for Legacy");
+            c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false; c.beamOnDuctRoom=false;
+            c.beamSources.Clear();
+            c.pendingShipAir.Add(1);
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!="gravship hull air" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
+                throw new Exception("Hull air did not start a held handoff");
             c.explosionSimulationRequested=true;
             c.CheckRecoveryDomain();
-            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="orbital beam")
+            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="gravship hull air")
                 throw new Exception("Explosion during a handoff was not held for Legacy");
-            c.beamSources.Clear();
+            c.pendingShipAir.Clear();
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false;
             // Recovery is 1x only; a faster speed hands the map over
             // and keeps re-entry waiting until the game is back at 1x.
