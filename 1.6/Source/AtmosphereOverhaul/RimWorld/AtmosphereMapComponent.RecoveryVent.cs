@@ -368,6 +368,7 @@ namespace AtmosphereOverhaul.RimWorld
                     cut.Cells.Any(v => v.cell == cell && (!additiveOk || v.mist < 0f || !IsFinite(v.mist) || BadMix(v.weight, v.mix))) ||
                     cut.Rates.Any(v => v.cell == cell) || cut.RateOxygen?.Any(v => v.cell == cell) == true ||
                     (!additiveOk && cut.Velocity?.Any(v => v.cell == cell) == true) ||
+                    (!additiveOk && cut.Ground?.Any(v => v.cell == cell) == true) ||
                     (!cut.Claimed && cut.OxygenOperations?.Any(PinsOxygen) == true)) return true;
                 int index = Array.IndexOf(cut.PointCells, cell);
                 if (index >= 0 && (!additiveOk || cut.PointVolumes?.Length != cut.PointCells.Length ||
@@ -383,7 +384,7 @@ namespace AtmosphereOverhaul.RimWorld
             float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
                 er = heldExplosion ? null : incomingExplosionPressureResidue;
             foreach (var values in additiveOk
-                ? new[] { incomingPressureDeltas, incomingGroundTemperatureDeltas, ex, ez, er }
+                ? new[] { incomingPressureDeltas, ex, ez, er }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
                     incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
@@ -394,7 +395,7 @@ namespace AtmosphereOverhaul.RimWorld
                 !IsFinite(incomingMistDeltas[cell]) || incomingMistDeltas[cell] < 0f)) return true;
             if (additiveOk)
                 foreach (var values in new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
-                    incomingOxygenDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas })
+                    incomingOxygenDeltas, incomingVelocityXDeltas, incomingVelocityZDeltas, incomingGroundTemperatureDeltas })
                     if (values != null && (values.Length != engine.Size || !IsFinite(values[cell]))) return true;
             return false;
         }

@@ -106,6 +106,23 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
+#if RW17
+        // Ground heat that the published ground temperature does not show yet.
+        // Main thread only. A cut leaves the queue after its result is published.
+        internal float QueuedGroundHeat(IntVec3 cell)
+        {
+            if (recovery == null || engine == null || !cell.InBounds(map)) return 0f;
+            int index = cell.z * engine.Width + cell.x;
+            float sum;
+            lock (incomingDeltasLock) sum = incomingGroundTemperatureDeltas?[index] ?? 0f;
+            foreach (var cut in recovery.Inputs)
+                if (cut.Ground != null)
+                    foreach (var item in cut.Ground)
+                        if (item.cell == index) { sum += item.heat; break; }
+            return sum;
+        }
+#endif
+
         public bool TryGetWindSnapshotData(out float[] velocityX, out float[] velocityZ, out float[] obstacleMask)
         {
 

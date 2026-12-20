@@ -11,12 +11,9 @@ SUPPORTED = {
     "HiddenVentDuct", "WallVentGrille", "VentDuct", "FloorVentGrille", "DuctFan",
     "RoofVentCowl", "VentilationShaft",
     "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
-    "Turbojet",
+    "Turbojet", "HeatedFloorMat",
 }
 NO_INPUT = {"DopplerWeatherRadar", "RainCollector", "WaterFetchSpot", "Irrigator"}
-BLOCKED = {
-    "HeatedFloorMat",
-}
 
 
 def definitions():
@@ -35,7 +32,7 @@ def definitions():
 class InventoryTests(unittest.TestCase):
     def test_reviewed_buildings(self):
         buildings = definitions()
-        self.assertEqual(set(buildings), SUPPORTED | NO_INPUT | BLOCKED)
+        self.assertEqual(set(buildings), SUPPORTED | NO_INPUT)
         self.assertEqual({n for n, designated in buildings.items() if not designated},
                          {"ArchotechWindProducer"})
 
@@ -54,8 +51,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_block_list(self):
         text = SOURCE.read_text(encoding="utf8")
-        body = text.split("DefNames = new HashSet<string>", 1)[1].split("};", 1)[0]
-        self.assertEqual(set(re.findall(r'"AO_(\w+)"', body)), BLOCKED)
+        guard = text.split("bool Unsupported(BuildableDef def)", 1)[1].split("internal static bool IsGrille", 1)[0]
+        self.assertEqual(re.findall(r'"AO_(\w+)"', guard), [])
         self.assertIn("HasComp(typeof(CompGasPump))", text)
 
     def test_oxygen_pump_scope(self):
