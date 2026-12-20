@@ -18,8 +18,9 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stages 2 and 3, devices, wall grilles, hidden ducts | Merged (fork PRs #8 to #12) |
 | Stage 4A, roof cowl | Merged (fork PR #15) |
 | Saves during a Legacy handoff | On develop (71487b7, 4d19cfc) |
-| Stage 4B, ventilation shaft | Next in the [plan](alpha-plan.md) |
-| Stages 4C to 6 | Not started, except 5A blast inputs in saves |
+| Stage 4B, ventilation shaft | Implemented, [limits](devices.md#ventilation-shaft) |
+| Stage 4C, turbojet | Next in the [plan](alpha-plan.md) |
+| Stages 4D to 6 | Not started, except 5A blast inputs in saves |
 
 ## Open risks
 
