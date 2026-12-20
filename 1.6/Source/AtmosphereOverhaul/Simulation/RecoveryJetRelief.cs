@@ -114,17 +114,23 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         // Worker, a cut with every port shut. Nothing is screened there, but the
-        // cut counts, so a later opening cannot use a relief past its bound.
+        // cut counts, so a later opening cannot use a jet relief past its bound.
+        // An explosion or tornado waits instead: only screened cuts can show that
+        // its air is calm or overdue. Its higher flow limit still runs out.
         internal void CountClosed(bool running)
         {
             lock (gate)
             {
                 if (used < 0) return;
                 calm = 0; // not checked, so not calm
-                running |= tornadoCut;
-                tornadoCut = false;
-                if (running) return;
-                if (blastCut) { blastCut = false; return; }
+                bool exempt = running || tornadoCut || blastCut;
+                tornadoCut = blastCut = false;
+                if (exempt) return;
+                if (settling)
+                {
+                    if (flowCuts >= 0 && ++flowCuts > MaxCuts) flowCuts = -1;
+                    return;
+                }
                 if (++used <= MaxCuts) return;
                 if (ran) log.Append(source + " stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
                 End();

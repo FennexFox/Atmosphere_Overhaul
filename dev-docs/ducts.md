@@ -92,9 +92,9 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - From the blast cut on, the 2,000 Pa envelope is suspended and the flow limit
   is 2,000 Q until flow is back under 200 Q, then 200 Q. Finite checks stay.
   The ordinary limits return after 100 cuts in a row within them. Cuts with
-  every grille shut do not count. After 600 cuts outside them the map goes to
-  Legacy. While a jet runs, only flow above 200 Q counts towards the 600.
-  Saves keep this progress.
+  every grille shut count for neither, but 600 of them end the 2,000 Q limit.
+  After 600 cuts outside the ordinary limits the map goes to Legacy. While a
+  jet runs, only flow above 200 Q counts towards them. Saves keep this progress.
 - Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
   the heat. A save keeps air temperature only up to 120 C, with either solver.
 

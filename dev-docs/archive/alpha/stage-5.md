@@ -112,3 +112,8 @@ GuardedPortBlock, VentMap, CoupledPressure, the repaired Support suite and the
 device checks passed. Not checked in game: two tornadoes at once, one removed
 during a backlog, one beside a running jet, or a hit that breaks ducts. Logs:
 AO_DevTools/artifacts/tornado.
+
+Review fixes for PR 24: 600 cuts with every grille shut ended the relief of an
+explosion or tornado without a check. It now waits for an opening. A closed cut
+with a blast beside a tornado or jet left the blast to the next cut. Checked by
+source-linked cases and the suites above, not in game.
