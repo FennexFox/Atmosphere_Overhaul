@@ -133,8 +133,8 @@ payment. Units are vapor (hPa) summed over both cells.
 
 In-process reload of these Recovery saves quarantined in all four attempts
 ("terminal flow exceeds transport screen", limit 4 Q), once on f831959 and
-three times on 97e5316, including a lighter withdrawal. Cause unknown and not
-introduced here. The no-withdrawal control timed out before its reload.
+three times on 97e5316, including a lighter withdrawal. Not introduced here.
+Likely the stale DBH controllers found in [Stage 4](stage-4.md#second-load-in-one-process-2026-12-20). The no-withdrawal control timed out before its reload.
 
 `TemporalPatchManager.TryGetMist` returns zero where no blast patch exists,
 so coolers do not collect mist in ordinary play. This predates the fork. The

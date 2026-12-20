@@ -30,6 +30,16 @@ conservation work they leave open are in [conservation.md](conservation.md).
 - Before deployment, check DBH Lite and DBH absent in game and build DCH with
   its external assemblies. Outdoor collection is deferred.
 
+## Compatibility DLLs
+
+- The tracked DLLs under `1.7/Compat` are the original upload and lack later
+  source fixes. Rebuild them for every test build and release. An old DBH DLL
+  heats with 250 times the normal rate after a second load, which quarantines
+  Recovery.
+- `Build.ps1` in AO_DevTools rebuilds each one whose mod is installed and warns
+  about the rest. DCH shares the DBH heat code and still needs a rebuild where
+  Dubs Central Heating is installed.
+
 ## Gas devices
 
 - Recovery leaves out blocked intakes before averaging and prorates credits
