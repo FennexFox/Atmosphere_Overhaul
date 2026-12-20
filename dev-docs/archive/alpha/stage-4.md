@@ -42,6 +42,11 @@ pressure was raised by hand before placing the grille where noted.
 | 1,896, raised | 39.0, 4.8, 4.5, 13.3 | Quarantine |
 | 2,197, raised | 42.4, 5.1, 4.6, 17.3 | Quarantine, with an extra pressure warm-up since removed |
 
+In the 1,495 Pa run the new room read 654, 622 and 458 Pa after the first
+three cuts. The fourth reached 8.7 Q at the new grille and was refused. The
+room on the other side was not recorded, so the remaining pressure difference
+is unknown.
+
 The natural case ran again on the final build, DLL SHA-256 1520E65D2968. The
 save, load and 795 Pa runs used an earlier build, EA4A34E51D63, with the same
 logic. Opening a closed grille and joining by pipe were checked only in
