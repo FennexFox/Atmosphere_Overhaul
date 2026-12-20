@@ -150,6 +150,8 @@ partial class Cases
     List<OxygenOperation> incomingOxygenOperations;
     sealed class OfferSource { internal int CellIndex; }
     readonly Dictionary<int,OfferSource> continuousSources=new();
+    string unsupportedInput; // Read from the real inputs in Sources.
+    string UnsupportedInputCause() => unsupportedInput;
     readonly Dictionary<int,float> pendingPointVolumes=new();
     float[] incomingTemperatureDeltas, incomingMoistureDeltas, incomingMistDeltas, incomingMixWeight, incomingMixHeat,
         incomingOxygenDeltas, incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
@@ -1622,6 +1624,13 @@ partial class Cases
             c.pendingAirMovers.Add(new(new(1,true)));
             if (c.RecoveryForcingCause()!="air movers from another mod") throw new Exception("Captured external step was admitted");
             c.pendingAirMovers.Clear();
+            // Inputs that a cut cannot carry wait for Legacy the same way.
+            c.unsupportedInput="a pressure change from another mod";
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=c.unsupportedInput || !c.RecoveryInputsReady())
+                throw new Exception("Unsupported input did not start a payable handoff");
+            c.unsupportedInput=null; c.recoveryFallback=null; c.recoveryFallbackTick=-1;
+            if (c.RecoveryForcingCause()!=null) throw new Exception("Spent input is not calm");
             jet.PostDeSpawn(c.map);
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;

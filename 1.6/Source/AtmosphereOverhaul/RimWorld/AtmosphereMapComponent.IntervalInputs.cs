@@ -208,6 +208,23 @@ namespace AtmosphereOverhaul.RimWorld
             return end == 0 ? id : id.Substring(0, end);
         }
 
+        // Nothing in AO uses these inputs. Another mod can send them through
+        // AtmosphereInterface, and only Legacy applies them. Main thread.
+        private string UnsupportedInputCause()
+        {
+            lock (continuousSourcesLock)
+                foreach (var source in continuousSources.Values)
+                    if (source != null && !CutCarries(source.RatesPerTick)) return "an atmosphere source from another mod";
+            lock (incomingDeltasLock)
+                if (incomingPressureDeltas != null && Array.Exists(incomingPressureDeltas, v => v != 0f))
+                    return "a pressure change from another mod";
+            return null;
+        }
+
+        // The Recovery case of UnsupportedSourceChannels, without its text.
+        static bool CutCarries(AtmosphereSourceRates rates) => rates.GroundTemperaturePerTick == 0f &&
+            rates.MistPerTick == 0f && rates.WindPerTick.x == 0f && rates.WindPerTick.y == 0f && rates.PressurePerTick == 0f;
+
         // Channels the interval cut cannot carry; null when only heat and moisture,
         // plus oxygen and target wind for the Recovery cut.
         static string UnsupportedSourceChannels(AtmosphereSourceRates rates, bool recoveryChannels = false)

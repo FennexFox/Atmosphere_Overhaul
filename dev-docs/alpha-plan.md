@@ -13,7 +13,7 @@ Stages 4 to 6 are fork work. Finished rows are in
 | 4B implemented VentilationShaft | Shaft state sealed per cut and saved with queued cuts | Check a real power grid, several shafts, map edges, smoke, servicing and the abseiling raid in Native. |
 | 4C implemented Turbojet | Jet steps sealed per cut and saved with queued cuts, rates solved with the pressure field | Check blocked lanes, real fuel hauling and power, jets beside a small sealed duct room, smoke and other gases in Native. |
 | 4D implemented HeatedFloorMat | Ground heat from mats and fires sealed per cut and saved with queued cuts | Check a real power grid, several mats, shallow water and mats under a long backlog in Native. |
-| 4E source API boundary | AtmosphereInterface, SourceInputs, IntervalInputs and IntervalOffers | Separate target wind and buffered velocity impulses from continuous direct wind and pressure rates. Check AddWindImpulse and AddPressureDelta independently. Require a real caller before extending unused channels. |
+| 4E implemented source API boundary | Wind impulses and target wind stay in Recovery. Pressure changes and sources of direct wind, pressure, mist or ground heat go to Legacy | No caller exists in this repository. Extend a channel only when a real one appears. |
 
 Every AO building is supported. Only gas pumps without the AO-owned patch are
 blocked in [UnsupportedDevices](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs).

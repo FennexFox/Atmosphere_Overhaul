@@ -28,9 +28,10 @@ before. When it is on, the player's home map requests Recovery when it loads.
   the map hands over to the Legacy solver without losing air or heat, and
   returns after an in-game hour of calm at 1x. Each further "fell behind"
   handover in a session doubles that wait, up to 16 hours.
-- Explosions, tornadoes, orbital beams, gravship hull air, and air movers or
-  atmosphere listeners from other mods hand the map over to Legacy the same
-  way. A map with AO devices that Recovery does not support stays on Legacy.
+- Explosions, tornadoes, orbital beams, gravship hull air, and some inputs
+  from other mods (air movers, atmosphere listeners, pressure changes, and
+  sources of direct wind, pressure, mist or ground heat) hand the map over to
+  Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.
 - Floor grilles, wall grilles and roof cowls share a limit of 16 per map.
   Blueprints and construction frames reserve slots. Keep the grille tile
   at least one cell from the map edge. To build beyond these limits,

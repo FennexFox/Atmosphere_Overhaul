@@ -383,11 +383,13 @@ namespace AtmosphereOverhaul.RimWorld
             // Held explosion inputs are Legacy's after the handoff.
             float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
                 er = heldExplosion ? null : incomingExplosionPressureResidue;
+            // So is a pressure change that waits for the handoff.
+            float[] pressure = recoveryFallback != null ? null : incomingPressureDeltas;
             foreach (var values in additiveOk
-                ? new[] { incomingPressureDeltas, ex, ez, er }
+                ? new[] { pressure, ex, ez, er }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
-                    incomingPressureDeltas, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
+                    pressure, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
                     incomingVelocityZDeltas, ex, ez, er })
                 if (values != null && (values.Length != engine.Size || values[cell] != 0)) return true;
             // Positive spray may expire on a blocked cell. Withdrawals still need a receiver.

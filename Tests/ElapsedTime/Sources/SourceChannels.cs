@@ -76,7 +76,11 @@ partial class Cases
         Console.WriteLine("PASS source oxygen, flushed velocity and target wind cuts equal the bounded launch over two intervals");
 
         // The idle blend alone is inactive: no command, no oxygen, first cut admitted.
+        // Everything a cut carries, including a queued wind impulse, stays with Recovery.
         var idle = ChannelStart(false);
+        idle.ChannelInputs(906);
+        Check(idle.UnsupportedInputCause() == null && idle.incomingVelocityXDeltas[28] != 0);
+        idle = ChannelStart(false);
         idle.continuousSources.Remove(1);
         idle.continuousSources.Remove(2);
         idle.continuousSources.Remove(4);
@@ -96,6 +100,8 @@ partial class Cases
             var refused = ChannelStart(false);
             refused.continuousSources[3].RatesPerTick = rates;
             Find.TickManager.TicksGame = 906;
+            Check(refused.UnsupportedInputCause() == "an atmosphere source from another mod" &&
+                UnsupportedSourceChannels(rates, true) != null);
             var cursors = refused.RateCursors();
             try { refused.RequireFirstRecoveryInputs(900, 906); throw new Exception("Unsupported source admitted: " + name); }
             catch (InvalidOperationException e) when (e.Message.Contains("source identity or channels 3") &&
@@ -104,10 +110,19 @@ partial class Cases
         }
         var pressure = ChannelStart(false);
         pressure.incomingPressureDeltas = new float[55];
+        Check(pressure.UnsupportedInputCause() == null);
         pressure.incomingPressureDeltas[28] = 1;
+        Check(pressure.UnsupportedInputCause() == "a pressure change from another mod");
         Find.TickManager.TicksGame = 906;
         try { pressure.RequireFirstRecoveryInputs(900, 906); throw new Exception("Pressure impulse admitted"); }
         catch (InvalidOperationException e) when (e.Message.StartsWith("Unsupported first recovery inputs: pressure count=1 first=28")) { }
+        // While a pressure change waits for Legacy it does not pin its cell.
+        var held = ChannelStart(true);
+        held.incomingPressureDeltas = new float[55];
+        held.incomingPressureDeltas[40] = 1;
+        Check(held.ReceivesOffer(40, additiveOk: true));
+        held.recoveryFallback = "a pressure change from another mod";
+        Check(!held.ReceivesOffer(40, additiveOk: true));
         var closed = ChannelStart(true);
         closed.ChannelInputs(906);
         closed.engine.ObstacleMask[28] = 0;

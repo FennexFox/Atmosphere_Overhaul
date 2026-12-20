@@ -96,5 +96,5 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
   cut. Blast wind and pressure are saved. The moving acoustic wave is not.
-- Still refused: holds for other mods' air movers, and gravship hull air from
-  six ticks on. Hull air is not saved, so an earlier save can lose it.
+- Still refused: holds for other mods' air movers and unsupported inputs, and
+  gravship hull air from six ticks on. Hull air is not saved, so an earlier save can lose it.
