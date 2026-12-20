@@ -149,6 +149,7 @@ def main():
             "float[] pendingExplosionVelocityX, pendingExplosionVelocityZ;\n" +
             "static class AtmosphereColorUtility { public static float CurrentSolverPressureToPascals() => 1000f; }\n" +
             "string recoveryFallback; int recoveryFallbackTick = -1; // same owner\n" +
+            "List<AirMoverStep> pendingAirMovers = new List<AirMoverStep>(); // owned by AtmosphereMapComponent.AirMovers.cs\n" +
             block(vent, "private bool ReceivesOffer(") +
             block(fallback, "private void ReturnRecoveryInputs(") + block(fallback, "private void ReturnTerm(") +
             "\n}", encoding="utf-8")

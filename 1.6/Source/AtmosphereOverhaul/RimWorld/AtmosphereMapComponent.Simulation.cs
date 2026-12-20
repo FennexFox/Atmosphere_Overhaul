@@ -147,6 +147,7 @@ namespace AtmosphereOverhaul.RimWorld
             }
 
 #if RW17
+            int recoveryFrom = recovery != null ? recovery.Committed : -1;
             if (recovery != null) SettleRecovery();
 #endif
             completedSteps++;
@@ -165,6 +166,11 @@ namespace AtmosphereOverhaul.RimWorld
             drainedWithdrawals.Clear();
 #endif
             SetOverlayDrawersDirty();
+#if RW17
+            // A Recovery cut reports the interval it paid, which ends before its launch.
+            if (recovery != null) RaiseStepApplied(recoveryFrom, recovery.Committed);
+            else
+#endif
             RaiseStepApplied(previousSynchronizedTick);
         }
     }

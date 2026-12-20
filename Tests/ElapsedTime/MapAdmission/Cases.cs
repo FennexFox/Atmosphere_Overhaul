@@ -519,7 +519,8 @@ partial class Cases
             ductNetwork.Fans.Any(f => f.Hidden) || ductNetwork.Grilles.Any(g => g.Hidden))
             throw new InvalidOperationException("Fresh recovery cannot be represented by the pinned map checkpoint.");
     }
-    void RaiseStepPreparing(int tick) => callback?.Invoke();
+    int lastStepPreparingTick=-1;
+    void RaiseStepPreparing(int tick) { lastStepPreparingTick=tick; callback?.Invoke(); }
     void RebuildDuctNetwork() => throw new Exception("Unexpected graph rebuild");
     Cases(bool fan,bool stopped=false,bool installOwner=true,int passiveGrilles=2)
     {
@@ -934,9 +935,6 @@ partial class Cases
         live.settings.TimeStep=.4f;
         Reject(live);
         live.settings.TimeStep=.2f;
-        AtmosphereInterface.RecoveryListeners=true;
-        Reject(live);
-        AtmosphereInterface.RecoveryListeners=false;
         live.gasManager.HasPendingDuctGas=true;
         Reject(live);
         live.gasManager.HasPendingDuctGas=false;
@@ -1544,11 +1542,6 @@ partial class Cases
             c.pendingConstruction=null;
             // an external forcing still refuses a fresh request.
             c.vortexSources.Add(1); Refuse(); c.vortexSources.Clear();
-            // Another mod's mover refuses it as well, next to an idle jet too.
-            var early=new CompPairedJet { parent=new Thing(c.map,8) };
-            early.PostSpawnSetup(false);
-            c.RegisterAirMover(new Thing(c.map,7),"other",new(8,2),new(8,3),new(1,true),1); Refuse();
-            c.airMovers.Clear(); early.PostDeSpawn(c.map);
             c.recoveryReentry="tornado";
             if (!c.RecoveryOwnsDucts) throw new Exception("Re-entry wait allowed unsupported devices");
             c.recoveryReentry=null;
@@ -1650,24 +1643,17 @@ partial class Cases
             c.CheckRecoveryDomain();
             c.simulationTask=null; c.completedAirMoverTransfers.Clear();
             c.pendingAirMovers.Clear(); c.preparedAirMovers=[];
-            // A mover of another owner starts a handoff, with or without jet
-            // exhaust. The cuts already observed stay payable while it waits.
-            c.RegisterAirMover(new Thing(c.map,10),"other",new(10,2),new(10,3),new(1,true));
-            if (c.BoundedMapReady()) throw new Exception("Unheld mover was admitted");
-            c.CheckRecoveryDomain();
-            if (c.recoveryFallback!="air movers from another mod" || !c.BoundedMapReady() || !c.RecoveryInputsReady())
-                throw new Exception("External mover did not start a payable handoff");
-            // The same hold while a checkpoint is restoring, before the owner exists.
-            var owner=c.recovery; c.recovery=null;
-            if (c.RecoveryInputsReady()) throw new Exception("Legacy map held a mover");
-            c.recoveryLoadPending=true;
-            if (!c.RecoveryInputsReady() || !c.BoundedMapReady()) throw new Exception("Restoring map refused a held mover");
-            c.recoveryLoadPending=false; c.recovery=owner;
-            c.recoveryFallback=null; c.recoveryFallbackTick=-1;
-            c.airMovers.Clear();
-            c.pendingAirMovers.Add(new(new(1,true)));
-            if (c.RecoveryForcingCause()!="air movers from another mod") throw new Exception("Captured external step was admitted");
-            c.pendingAirMovers.Clear();
+            // Recovery also keeps the map with another mod's mover, registered or
+            // captured, with or without jet exhaust.
+            foreach (bool exhaust in new[]{false,true})
+            {
+                c.RegisterAirMover(new Thing(c.map,10),"other",new(10,2),new(10,3),new(1,exhaust));
+                c.pendingAirMovers.Add(new(new(1,exhaust)));
+                c.CheckRecoveryDomain();
+                if (c.recoveryFallback!=null || c.RecoveryForcingCause()!=null || !c.BoundedMapReady() || !c.RecoveryInputsReady())
+                    throw new Exception("Another mod's mover left Recovery");
+                c.airMovers.Clear(); c.pendingAirMovers.Clear();
+            }
             // Inputs that a cut cannot carry wait for Legacy the same way.
             c.unsupportedInput="a pressure change from another mod";
             c.CheckRecoveryDomain();
@@ -1676,6 +1662,11 @@ partial class Cases
             c.unsupportedInput=null; c.recoveryFallback=null; c.recoveryFallbackTick=-1;
             if (c.RecoveryForcingCause()!=null) throw new Exception("Spent input is not calm");
             jet.PostDeSpawn(c.map);
+            // A listener that starts a handoff before the idle cut stops that cut.
+            c.callback=()=>c.unsupportedInput="a pressure change from another mod";
+            if (c.StageRecoveryDevices(6,true) || c.admittingSample!=null || c.recoveryFallback!=c.unsupportedInput)
+                throw new Exception("Listener handoff launched the idle cut");
+            c.callback=null; c.unsupportedInput=null; c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.lastStepPreparingTick=-1;
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
             if (!c.SelectBoundedMap(ref dispatch,out bool inactive,out _,out _,out _) || inactive ||

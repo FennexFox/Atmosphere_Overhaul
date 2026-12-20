@@ -29,7 +29,7 @@ before. When it is on, the player's home map requests Recovery when it loads.
   returns after an in-game hour of calm at 1x. Each further "fell behind"
   handover in a session doubles that wait, up to 16 hours.
 - Orbital beams on or near a closed room with a grille, and some inputs
-  from other mods (air movers, atmosphere listeners, pressure changes, and
+  from other mods (pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to
   Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.
 - Floor grilles, wall grilles and roof cowls share a limit of 16 per map.

@@ -58,13 +58,11 @@ namespace AtmosphereOverhaul.RimWorld
             if (RecoverySpeedAbove1x) return RecoverySpeedCause;
             string size = DuctSizeCause();
             if (size != null) return size;
-            if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
             // Recovery computes a tornado or an orbital beam, but does not start during one.
             bool starting = recovery == null && !recoveryLoadPending;
             if (starting && vortexSources.Count != 0) return "tornado";
             if (starting && beamSources.Count != 0) return "orbital beam";
             if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
-            if (ExternalAirMovers) return "air movers from another mod";
             return UnsupportedInputCause();
         }
 
@@ -76,10 +74,6 @@ namespace AtmosphereOverhaul.RimWorld
 
         // The waiting cuts and the edit cannot run in Recovery any more.
         private bool RecoveryOversize => RecoveryFallbackEligible && DuctSizeCause() != null;
-
-        // Movers that Recovery does not compute, registered or captured.
-        private bool ExternalAirMovers => !airMovers.TrueForAll(OwnedByJet) ||
-            !pendingAirMovers.TrueForAll(s => s.Jet);
 
         // A worker adds the gas its jets moved to the transfer list, and the
         // main thread pays it when it completes that worker's cut. A cut can
@@ -215,9 +209,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Puts the inputs of every waiting cut back into the live buffers, for the
         // Legacy launch that pays the whole span. No cut has started, so nothing
-        // is paid twice. Not returned: the push of target wind, whose source keeps
-        // running, and the sampled environment (shafts, tornadoes, beams, jets,
-        // weather), which Legacy samples again at its launch. Legacy does not save
+        // is paid twice. Air mover steps return as well. Not returned: the push of
+        // target wind, whose source keeps running, and the sampled environment
+        // (shafts, tornadoes, beams, weather), which Legacy samples again at its launch. Legacy does not save
         // its live buffers, so a save before that launch loses these inputs.
         private void ReturnRecoveryInputs()
         {
@@ -290,6 +284,10 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingOxygenOperations = operations;
                 }
             }
+            // Captured mover steps cannot be sampled again. Legacy runs them first, oldest cut first.
+            var steps = new List<AirMoverStep>();
+            foreach (var sample in r.Environment) steps.AddRange(sample.Movers);
+            pendingAirMovers.InsertRange(0, steps);
             r.Inputs.Clear();
             r.Environment.Clear();
         }

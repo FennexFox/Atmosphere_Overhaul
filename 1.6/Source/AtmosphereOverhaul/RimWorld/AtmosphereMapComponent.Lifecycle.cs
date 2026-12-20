@@ -404,7 +404,8 @@ namespace AtmosphereOverhaul.RimWorld
                 try
                 {
 #if RW17
-                    if (recovery != null) StageRecoveryDevices(currentTick, simulationTick);
+                    // A handoff that a listener started launches nothing; Legacy pays the interval.
+                    if (recovery != null && !StageRecoveryDevices(currentTick, simulationTick)) return;
 #endif
                     LocalAtmosphereEngine.AffineDispatch affineDispatch = null;
                     bool inactiveSelection=false;
@@ -432,6 +433,10 @@ namespace AtmosphereOverhaul.RimWorld
                     }
 #endif
                     // Subscribers can change the graph or commands. Validate again before draining inputs.
+#if RW17
+                    // Recovery raises it when it observes a cut.
+                    if (recovery == null)
+#endif
                     RaiseStepPreparing(Find.TickManager != null ? Find.TickManager.TicksGame : 0);
 #if RW17
                     if (boundedLaunchActive) RequireBoundedLaunchOwner(ownerAtEntry,simulationIntervalTicks,currentTick);

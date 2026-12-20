@@ -85,7 +85,7 @@ if __name__ == "__main__":
     start = fallback.index("private string DuctSizeCause()")
     source = "\n".join((
         "using System; using System.Collections.Generic; using System.Linq;", "partial class Owner {",
-        fallback[start:fallback.index("// Movers that Recovery does not compute", start)],
+        fallback[start:fallback.index("// A worker adds the gas", start)],
         *(block(fallback, name) for name in ("private string RecoveryForcingCause()", "private void NoteRecoveryFallback(",
                                              "private void NoteArrivedForcing()", "private bool TryReleaseRecovery(")), "}"))
     with tempfile.TemporaryDirectory() as tmp:

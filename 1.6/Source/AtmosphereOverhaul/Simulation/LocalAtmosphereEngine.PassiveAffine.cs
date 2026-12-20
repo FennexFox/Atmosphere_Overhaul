@@ -14,6 +14,8 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
         internal readonly RecoveryJetRelief RecoveryJetRelief = new RecoveryJetRelief();
+        // The Recovery cut runs another mod's air mover. Its relief follows a running jet.
+        internal bool RecoveryMoverRunning;
         private readonly RecoveryJoinWatch recoveryJoins = new RecoveryJoinWatch();
 
         // Worker, at cut entry. Open grilles by id, open cowls by negative id.
@@ -503,7 +505,7 @@ namespace AtmosphereOverhaul.Simulation
                     // working-flow limit is MaxQ for those cuts, and the
                     // settling cut hands over to the flow warm-up.
                     if(RecoveryJetRelief.Active &&
-                       RecoveryJetRelief.Relax(generalJets,DomainPressurePeak(domain,out _),
+                       RecoveryJetRelief.Relax(generalJets || RecoveryMoverRunning,DomainPressurePeak(domain,out _),
                            AffineDynamicSolve.EntrySeedFlowPeak(input,response,net.Fs),
                            RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length,net.SkyRatedFlow),
                            out jetSettled))

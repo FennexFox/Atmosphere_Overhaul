@@ -232,6 +232,44 @@ In both handovers the running cut held the only waiting inputs, so the return
 of queued cuts was checked offline only. A source-linked case compares it with
 a map that never queued them, for heat, water, mist, mixing, wind impulses,
 ground heat, blasts, point volumes and oxygen operations. Sampled shafts,
-tornadoes, beams and jets are not returned. Another covers the release,
+tornadoes and beams are not returned. Since Stage 5E captured mover steps return too. Another covers the release,
 the save boundary, the cause and the 16 and 1,024 limits. All offline suites
 and device checks passed. Logs: AO_DevTools/artifacts/ship/over-limit.
+
+## Stage 5E air movers and step listeners
+
+Another mod's air mover and the two step events no longer hand the map to
+Legacy. Each cut seals the steps of every registered mover. The Recovery
+order is StepPreparing when a cut is sealed and StepApplied when it is paid,
+both with the cut's end tick. A cut with a mover that is not a jet arms the
+jet relief. A queued plain mover step saves in AOE9, which adds an exhaust
+flag to each step. Queues of jets alone still write AOE6.
+
+Game check on build `fc50bf235ef1`, AO_Trial_Tiia at 1x, 2026-12-21. A trial
+mod registered a mover in a 10-cell duct room, owned by its floor grille,
+1.5 m³ per tick, 500 Pa rise, with RotStink at the inlet.
+
+| Run | Phases | Result |
+| :-- | :-- | :-- |
+| Recovery | listeners 600 ticks, mover for 100.5 ticks, then indefinite for 600, save, unregister, 600 more | Kept the map. Relief began within 9 ticks of each start. It ended 117 ticks after the finite mover was registered and 14 ticks after the unregister. Gas moved, the outlet took 20 of 255. Max 0.6 Q, queue 2, cut mean 64 ms |
+| Load of that save | indefinite mover, unregister, 600 ticks | Kept the map, relief armed again. Queue rose to 15 in the slow first ticks after a load |
+| Legacy | the same phases | Ran, with the room swinging to -42,520 Pa and -92 °C. Recovery stayed within 13 Pa |
+
+Listener series: every StepPreparing and StepApplied came 6 ticks after the
+last with elapsed 6, and the elapsed sum equalled the span in all phases of
+all runs. Recovery reports the cut's end, 8 ticks behind the game, and Legacy
+its launch, 2 ticks behind.
+
+Source-linked cases: mover capture (finite, unregistered, despawned owner),
+admission with a mover and with listeners, and the AOE9 round trip.
+Not checked: blocked ports, owner despawn in game, several mods at once,
+and listeners that change devices. Evidence is in `AO_DevTools/artifacts/ext`.
+
+Review fixes. A listener that starts a handoff before an idle cut now stops
+that cut instead of quarantining the map, and listeners run before the idle
+cut's device commands are read. A handoff above the limits returns queued
+mover steps to Legacy, oldest first. Covered by an admission case and the
+returned-inputs case. A rerun of the Recovery phases on build `7af285046900`
+ended OK: the slow first ticks after the load handed the map to Legacy for
+falling behind, it came back after the calm wait, and the listener series
+stayed contiguous with elapsed 6 through every phase.

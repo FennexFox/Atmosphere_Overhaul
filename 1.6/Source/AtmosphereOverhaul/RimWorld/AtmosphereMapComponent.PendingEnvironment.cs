@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.RimWorld
         // a compatible-looking section. No engine state is installed here.
         private const int EnvironmentMagic = 0x32454f41, DeviceEnvironmentMagic = 0x33454f41,
             GeneralEnvironmentMagic = 0x34454f41, ShaftEnvironmentMagic = 0x35454f41, JetEnvironmentMagic = 0x36454f41,
-            TornadoEnvironmentMagic = 0x37454f41, BeamEnvironmentMagic = 0x38454f41;
+            TornadoEnvironmentMagic = 0x37454f41, BeamEnvironmentMagic = 0x38454f41, MoverEnvironmentMagic = 0x39454f41;
 
         // Freeze a settled map while the ordinary save action owns the clock.
         // No producer cursors, pending offers or credits move into the writer.
@@ -212,7 +212,7 @@ namespace AtmosphereOverhaul.RimWorld
             NormalRecovery.Limit * (8L + 8L * ((long)(graph?.Fans.Length ?? 0) + (graph?.Grilles.Length ?? 0))) +
             8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0) +
             (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0)) +
-            NormalRecovery.Limit * (4L + 12L * MaxShafts) + NormalRecovery.Limit * (4L + (long)JetStepBytes * MaxJetSteps) +
+            NormalRecovery.Limit * (4L + 12L * MaxShafts) + NormalRecovery.Limit * (4L + (long)MoverStepBytes * MaxJetSteps) +
             NormalRecovery.Limit * (4L + (long)VortexBytes * MaxVortices) + NormalRecovery.Limit * (4L + (long)BeamBytes * MaxBeams);
 
         // Footprints cannot overlap.
@@ -224,9 +224,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         // One jet submits 39 steps, or 39 for each tick while its exhaust
         // settings change.
-        private const int MaxJetSteps = 1 << 16, JetStepBytes = 16 * sizeof(int);
+        // A step of another mod's mover adds its exhaust flag.
+        private const int MaxJetSteps = 1 << 16, JetStepBytes = 16 * sizeof(int), MoverStepBytes = JetStepBytes + sizeof(int);
 
-        private bool ValidJet(AirMoverStep s) => s != null && s.Settings.ConditionExhaust && s.Settings.Valid &&
+        private bool ValidMover(AirMoverStep s, bool flagged) => s != null && (flagged || s.Settings.ConditionExhaust) && s.Settings.Valid &&
             (uint)s.Inlet < (uint)engine.Size && (uint)s.Outlet < (uint)engine.Size && s.Inlet != s.Outlet &&
             IsFinite(s.ElapsedTicks) && s.ElapsedTicks > 0f;
 
@@ -266,9 +267,10 @@ namespace AtmosphereOverhaul.RimWorld
             AgeTicks = r.ReadInt32(), OnsetTicks = r.ReadInt32()
         };
 
-        private static void WriteJet(BinaryWriter w, AirMoverStep s)
+        private static void WriteMover(BinaryWriter w, AirMoverStep s, bool flagged)
         {
             var c = s.Settings;
+            if (flagged) w.Write(c.ConditionExhaust ? 1 : 0);
             w.Write(s.Inlet); w.Write(s.Outlet);
             foreach (float value in new[] { s.ElapsedTicks, c.CubicMetresPerTick, c.AirColumnHeightMetres,
                 c.InletDirection.x, c.InletDirection.y, c.OutletDirection.x, c.OutletDirection.y, c.MaxPressureRisePascals,
@@ -276,16 +278,23 @@ namespace AtmosphereOverhaul.RimWorld
                 c.ExhaustOxygenPercent, c.WaterKgPerTick }) w.Write(value);
         }
 
-        private static AirMoverStep ReadJet(BinaryReader r) => new AirMoverStep
+        private static AirMoverStep ReadMover(BinaryReader r, bool flagged)
         {
-            Jet = true,
+            int exhaust = flagged ? r.ReadInt32() : 1;
+            var s = ReadMoverStep(r);
+            s.Settings.ConditionExhaust = exhaust == 1;
+            return exhaust == 0 || exhaust == 1 ? s : null;
+        }
+
+        private static AirMoverStep ReadMoverStep(BinaryReader r) => new AirMoverStep
+        {
             Inlet = r.ReadInt32(), Outlet = r.ReadInt32(), ElapsedTicks = r.ReadSingle(),
             Settings = new AtmosphereAirMoverSettings
             {
                 CubicMetresPerTick = r.ReadSingle(), AirColumnHeightMetres = r.ReadSingle(),
                 InletDirection = new Vector2 { x = r.ReadSingle(), y = r.ReadSingle() },
                 OutletDirection = new Vector2 { x = r.ReadSingle(), y = r.ReadSingle() },
-                MaxPressureRisePascals = r.ReadSingle(), ConditionExhaust = true,
+                MaxPressureRisePascals = r.ReadSingle(),
                 ExhaustSpeed = r.ReadSingle(), ExhaustTemperatureFloor = r.ReadSingle(),
                 ExhaustPressureRatio = r.ReadSingle(), InletPressureRatio = r.ReadSingle(),
                 ExhaustOxygenPercent = r.ReadSingle(), WaterKgPerTick = r.ReadSingle()
@@ -300,19 +309,20 @@ namespace AtmosphereOverhaul.RimWorld
             if (state.Active || state.Inputs.Count != state.Environment.Count || state.Inputs.Any(c => c.Claimed) ||
                 state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size ||
                 general && state.LegacyDeviceEncoding) return null;
-            // Queues without a beam, a tornado, a jet or an open shaft keep the format older builds read.
-            bool beams = state.Environment.Any(s => s.Beams.Length != 0);
+            // Queues without another mod's mover, a beam, a tornado, a jet or an open shaft keep the format older builds read.
+            bool movers = state.Environment.Any(s => s.Movers.Any(m => m != null && !m.Settings.ConditionExhaust));
+            bool beams = movers || state.Environment.Any(s => s.Beams.Length != 0);
             if (beams && (!general || state.Environment.Any(s => s.Beams.Length > MaxBeams || !s.Beams.All(ValidBeam)))) return null;
             bool tornado = beams || state.Environment.Any(s => s.Vortices.Length != 0);
             if (tornado && (!general || state.Environment.Any(s => s.Vortices.Length > MaxVortices || !s.Vortices.All(ValidVortex)))) return null;
-            bool jets = tornado || state.Environment.Any(s => s.Jets.Length != 0);
-            if (jets && (!general || state.Environment.Any(s => s.Jets.Length > MaxJetSteps || !s.Jets.All(ValidJet)))) return null;
+            bool jets = tornado || state.Environment.Any(s => s.Movers.Length != 0);
+            if (jets && (!general || state.Environment.Any(s => s.Movers.Length > MaxJetSteps || !s.Movers.All(m => ValidMover(m, movers))))) return null;
             bool shafts = jets || state.Environment.Any(s => s.Shafts.Length != 0);
             if (shafts && (!general || state.Environment.Any(s => s.Shafts.Length > MaxShafts || !s.Shafts.All(ValidShaft)))) return null;
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int value in new[] { beams ? BeamEnvironmentMagic : tornado ? TornadoEnvironmentMagic : jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
+                foreach (int value in new[] { movers ? MoverEnvironmentMagic : beams ? BeamEnvironmentMagic : tornado ? TornadoEnvironmentMagic : jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
                     state.LegacyDeviceEncoding ? EnvironmentMagic : DeviceEnvironmentMagic,
                     tick, state.Committed, state.Observed,
                     state.Launch, state.CompletedAt, state.Generation, activeCanopyTick, state.LastCanopy }) w.Write(value);
@@ -358,8 +368,8 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     if (jets)
                     {
-                        w.Write(s.Jets.Length);
-                        foreach (var jet in s.Jets) WriteJet(w, jet);
+                        w.Write(s.Movers.Length);
+                        foreach (var mover in s.Movers) WriteMover(w, mover, movers);
                     }
                     if (tornado)
                     {
@@ -413,7 +423,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int magic = r.ReadInt32();
                     if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic &&
-                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic && magic != TornadoEnvironmentMagic && magic != BeamEnvironmentMagic) ||
+                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic && magic != TornadoEnvironmentMagic && magic != BeamEnvironmentMagic && magic != MoverEnvironmentMagic) ||
                         r.ReadInt32() != tick) return null;
                     var state = new NormalRecovery { Committed = r.ReadInt32(), Observed = r.ReadInt32(),
                         Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32(),
@@ -436,7 +446,7 @@ namespace AtmosphereOverhaul.RimWorld
                         stream.Position = start;
                     }
                     bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
-                    bool beams = magic == BeamEnvironmentMagic, tornado = beams || magic == TornadoEnvironmentMagic, jets = tornado || magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
+                    bool movers = magic == MoverEnvironmentMagic, beams = movers || magic == BeamEnvironmentMagic, tornado = beams || magic == TornadoEnvironmentMagic, jets = tornado || magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
                     if (general != (magic == GeneralEnvironmentMagic || shafts)) return null;
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
@@ -531,10 +541,10 @@ namespace AtmosphereOverhaul.RimWorld
                         if (jets)
                         {
                             int n = r.ReadInt32();
-                            if (n < 0 || n > MaxJetSteps || (long)JetStepBytes * n > size - stream.Position) return null;
-                            s.Jets = new AirMoverStep[n];
+                            if (n < 0 || n > MaxJetSteps || (long)(movers ? MoverStepBytes : JetStepBytes) * n > size - stream.Position) return null;
+                            s.Movers = new AirMoverStep[n];
                             for (int i = 0; i < n; i++)
-                                if (!ValidJet(s.Jets[i] = ReadJet(r))) return null;
+                                if (!ValidMover(s.Movers[i] = ReadMover(r, movers), movers)) return null;
                         }
                         if (tornado)
                         {
