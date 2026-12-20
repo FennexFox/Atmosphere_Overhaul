@@ -38,24 +38,147 @@ B08 duct-fan controls do not establish standalone fan support.
 
 ## Stage 5 - events and external interfaces
 
-[RecoveryFallback](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.RecoveryFallback.cs)
-currently drains queued work before Legacy takes over. Ordinary re-entry
-requires 2,500 quiet ticks. Retain this control until each replacement passes.
-A successful handoff counts as fallback coverage only.
+**Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
+No new game results. Finish Stage 4 first. Start Stage 5 with **5A direct
+support**. For 5B through 5E, if direct support is deferred, verify safe
+handoff and return and report remaining limits to the owner before Alpha.
+Keep admission unchanged until a replacement passes.
 
-| Priority | Reuse and remaining work |
-| --- | --- |
-| 5A Explosion, required directly | ExplosionPatches and ExplosionAtmosphereResolver match the archive. Reuse profiles and LocalAtmosphereEngine.ExplosionPressure. Capture impulse, pressure residue and affected cells once at the event tick. Check isolated and chained blasts, wall/duct destruction, backlog and save during the hold. |
-| 5B Tornado | LocalForcings tracks moving vortex owners. Replay the path over represented ticks, including movement, destruction and expiry. |
-| 5C Orbital beam | LocalForcings records start, center and duration. Check partial intervals, overlap, heat and termination across reload. |
-| 5D Gravship hull air | Vacuum and pendingShipAir own delayed application. Check capture and restore on map transitions, including gas, heat and oxygen. |
-| 5E External air movers and step listeners | AtmosphereInterface.AirMovers, LocalAtmosphereEngine.AirMovers and AtmosphereGasManager.AirMovers remain available. Verify pending and completed transfers, callback order and unregister. Persistent listeners can prevent re-entry. Document unsupported integrations. |
+### Shared game protocol
 
-**Early safety check before combat trials.** [TR-0008c](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
-reported loss of held explosion inputs on reload. Fixed for blast inputs on
-2026-12-20, see [the record](archive/alpha/stage-5.md). For 5B-5E, test safe
-handoff and re-entry after the cause clears if direct support is deferred. Record the
-remaining limits for the owner before inviting testers.
+- Check the current revision and run relevant managed cases listed below.
+  The [RW1.7 project](../1.7/Source/AtmosphereOverhaul.csproj) uses
+  [shared sources](../1.6/Source/AtmosphereOverhaul/RimWorld).
+- Use a disposable colony with two duct-connected rooms and a remote control
+  room. Confirm GeneralDuct Recovery active at 1x before each trigger. Keep
+  a no-event baseline and repeat from the same pre-event copy in Legacy at
+  1x. Record actual event ticks, positions and damage. If inputs differ,
+  compare identical inputs offline before attributing differences to Recovery.
+- Repeat with observed queue debt at 1x. Save separately while pending and
+  compare a fresh-process reload with uninterrupted play at equal represented
+  ticks. Trace event, observed, committed and synchronized ticks, queue depth,
+  solver, cause, first and last effect. Use isolated diagnostics for hidden
+  state. Mark missed windows or unavailable integrations unverified.
+- [RecoveryFallback](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.RecoveryFallback.cs)
+  drains prior cuts before a settled exit. The 600-tick guard measures lack
+  of progress. For fallback verify actual Legacy application, clear the cause,
+  then watch through 2,500 quiet ticks, next eligible boundary and warm-up.
+  Confirm actual re-entry. Direct support requires Recovery throughout the
+  event. Separate unrelated backlog exits from event-driven handoffs.
+- Stop on reproducible loss, duplication, quarantine or unsafe save. Preserve
+  the copy and log. A refusal leaves save coverage open. Record build, settings,
+  timings, cell observations and limits in the [Stage 5 record](archive/alpha/stage-5.md).
+
+### 5A - Explosion
+
+**Recovery input.** Keep the source tick, resolved cells, capped heat and
+signed X/Z velocity impulses from ExplosionPatches and ExplosionAtmosphereResolver.
+Account separately for pressure residue as the acoustic layer hands it off on
+later ticks. Preserve overlapping contributions once each. Trace heat through
+its existing temperature channel before adding data.
+
+**Current blocker.** AtmosphereMapComponent.Temporal raises
+`explosionSimulationRequested` for solver impulses and acoustic handoff.
+`HoldRecoveryExplosion` reserves live buffers for Legacy. RecoveryVent excludes
+held blast inputs and IntervalInputs checks unheld channels. The
+[save fix](archive/alpha/stage-5.md) preserves held wind and pressure.
+Keep [TR-0008c](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
+as the historical reload control. Moving waves remain unsaved. Reuse LocalAtmosphereEngine.ExplosionPressure
+for residue evolution.
+
+**Game test.** Detonate one bomb beside an intact duct room. Prove one
+application in Recovery before trying a chain reaction breaking a wall or
+duct. Sample center, opposite sides, ports and remote room before impact,
+during decay and after synchronization. Check impulse signs, heat, stored
+pressure, signed flow, damage and cooling. Save after impact and again with
+residue pending. Compare held inputs separately from wave continuity.
+
+### 5B - Tornado
+
+**Recovery input.** Keep each owner's ticked VortexForcing samples (position,
+radii, strength, spin, wind, inflow and pressure drop), including first and
+last active ticks. Retain earlier samples after movement or despawn.
+
+**Current blocker.** LocalForcings replaces the current value per owner.
+`PrepareLocalForcings` prunes dead owners and sets the prepared vortex count
+to zero under Recovery. Registration triggers fallback. The latest position
+cannot reconstruct the path crossed during a delayed cut.
+
+**Game test.** Use Dev Mode **Local: spawn natural tornado here** near the
+rooms. Record the actual path. Compare cells ahead of, under and behind the
+core with an untouched cell. Check rotating wind, pressure drop, temperature
+and damage against sample times. Reload mid-path. Let one expire and remove
+another during backlog. Check for skipped cells and continued forcing at the
+last position. Distinguish decaying wind from new forcing.
+
+### 5C - Orbital beam
+
+**Recovery input.** Keep each PowerBeam owner, center, start, duration
+(minimum 60 ticks), radii, heat and updraft parameters. Count only active
+ticks in each cut. Preserve the 60-tick onset and two-tick oxygen burn
+boundaries in Simulation/LocalForcing. Count the opening 5A blast once.
+
+**Current blocker.** The StartStrike patch calls `StartBeam`, which queues
+a bomb effect and registers the beam. PrepareLocalForcings drops expired
+sources and supplies zero beams during Recovery. Current age alone cannot
+recover earlier partial intervals. Trace both fallback causes and verify
+registration after reload.
+
+**Game test.** Fire an orbital power beam targeter outdoors near a duct room.
+Sample the center, burn edge and outside cells. Span onset and end inside cuts,
+then overlap two strikes with staggered starts. Compare ground and air heat,
+oxygen, wind and pressure across onset. Reload during a strike. Check remaining
+duration, no repeated opening blast and no extra burn after expiry. Separate
+ongoing fires from beam heating.
+
+### 5D - Gravship hull air
+
+**Recovery input.** Follow Patches/VacuumPatches from construction to placement.
+Pair sealed interior means (pressure, temperature, vapor, oxygen) with the
+destination map and translated foundation cells. Apply once after room rebuild
+using landing pressure relaxation for sealed cells and ambient conditions for
+exposed components. Track other gases separately. ShipAir carries no per-species
+inventory.
+
+**Current blocker.** AtmosphereMapComponent.Vacuum defers seeding in
+`pendingShipAir` until engine initialization or Legacy takeover. The list
+is unsaved. In `CaptureRecoverySnapshot` a pending seed blocks saving at
+six or more ticks since `recovery.Observed`. Earlier saves may silently lose
+it. Measure from the last observation, independently of landing time.
+
+**Game test.** With Odyssey, launch a ship with a sealed cabin distinct from
+ambient and an open section. Land on a map already running Recovery. Log
+departure means, destination cells, ambient pressure and the Dev Mode
+`Gravship air seeded` count. Inspect actual cell values immediately after
+seeding. Repeat with a breach and a vacuum transition where available.
+While pending, try saves at offsets 1–5 and 6+ from the last observation.
+Reload accepted copies and verify exactly one seed. Check refusal leaves
+the previous save usable. Engine initialization alone misses the handoff.
+
+### 5E - External air movers and step listeners
+
+**Recovery input.** Preserve map, spawned owner and key, inlet, outlet,
+settings and elapsed active time through expiry or unregister. Separate
+registered movers, captured commands, completed transfers and accepted gas.
+Preserve map, tick and elapsed arguments of StepPreparing and StepApplied
+across launch and synchronization.
+
+**Current blocker.** `ExternalAirMovers` checks registered and pending
+non-jet movers. AO turbojets are exempt. Either static listener also triggers
+fallback and can keep maps out of Recovery indefinitely. Check
+`PartialPauseMoversAbsent` in RecoverySave. Legacy pending-mover serialization
+alone cannot qualify a Recovery hold.
+
+**Game test.** Use an isolated compatibility mod calling
+`AtmosphereInterface.RegisterAirMover` with open ports, a return path and
+tracer gas at the inlet. Run a finite lifetime ending mid-cut, then an
+indefinite mover (-1) followed by `UnregisterAirMovers`. Repeat with a blocked
+port and owner despawn. Compare source debit, destination receipt, heat and
+oxygen with completed work across save attempts and reload. Test listeners
+alone, then with a mover. Compare callback order per map against Legacy,
+including elapsed ticks and the last in-flight step. Keep one listener
+subscribed through the quiet period, then detach all and verify re-entry.
+Name the tested integration and list untested or unsupported combinations.
 
 ## Verification and Stage 6 exit
 
