@@ -11,6 +11,23 @@ namespace AtmosphereOverhaul.RimWorld
 
         private int lastStepPreparingTick = -1;
 
+#if RW17
+        private void ExposeStepPreparingTick()
+        {
+            // A listener can run before a cut is refused and never advances Observed.
+            int savedTick = recovery != null ? lastStepPreparingTick : int.MinValue;
+            Scribe_Values.Look(ref savedTick, "aoRecoveryStepPreparingTick", int.MinValue);
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
+                lastStepPreparingTick = savedTick;
+        }
+
+        private void RestoreStepPreparingTick(int observed, int tick)
+        {
+            if (lastStepPreparingTick < -1 || lastStepPreparingTick > tick)
+                lastStepPreparingTick = observed;
+        }
+#endif
+
                 private void RaiseStepPreparing(int currentTick)
         {
             int elapsed = lastStepPreparingTick < 0 ? 0 : Math.Max(0, currentTick - lastStepPreparingTick);

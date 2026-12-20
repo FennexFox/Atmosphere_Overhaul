@@ -86,6 +86,7 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref tornadoDueTick, "tornadoDueTick", -1);
 #if RW17
             ExposeRecoveryFallback();
+            ExposeStepPreparingTick();
 #endif
             ambientWind = new Vector2(ambientWindEast, ambientWindNorth);
             if (Scribe.mode == LoadSaveMode.Saving)
