@@ -11,7 +11,7 @@ static class Mathf {
  public static int Max(int a,int b)=>Math.Max(a,b); public static int Min(int a,int b)=>Math.Min(a,b);
  public static float Pow(float a,float b)=>MathF.Pow(a,b); public static float Exp(float v)=>MathF.Exp(v); public static float Clamp01(float v)=>Math.Clamp(v,0f,1f);
  public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
- public static int FloorToInt(float v)=>(int)MathF.Floor(v); public static int CeilToInt(float v)=>(int)MathF.Ceiling(v);
+ public static int RoundToInt(float v)=>(int)MathF.Round(v); public static int FloorToInt(float v)=>(int)MathF.Floor(v); public static int CeilToInt(float v)=>(int)MathF.Ceiling(v);
 }
 class LocalAtmosphereSettings { public const float DefaultMaxWindSpeedMetersPerSecond=100f; public float MaxWindSpeed=100f, AmbientTemperatureCelsius=15f; }
 class Grid<T> { public T[] Read; }
@@ -24,7 +24,7 @@ class LocalAtmosphereEngine {
  static float[] F(float v)=>Enumerable.Repeat(v,W*W).ToArray();
 }
 class Map { public CellIndices cellIndices=new(); public Dictionary<int,Room> Rooms=new(); }
-struct IntVec3 { public int x, z; public Room GetRoom(Map map)=>map.Rooms.TryGetValue(x,out var r)?r:null;
+struct IntVec3 { public int x, z; public IntVec3(int x,int y,int z) { this.x=x; this.z=z; } public Room GetRoom(Map map)=>map.Rooms.TryGetValue(x,out var r)?r:null;
  public bool InHorDistOf(IntVec3 o,float r)=>(x-o.x)*(x-o.x)+(z-o.z)*(z-o.z)<=r*r; }
 class Room { public bool TouchesMapEdge; public List<IntVec3> Cells=new(); }
 class CellIndices { public IntVec3 IndexToCell(int i)=>new IntVec3{x=i%81,z=i/81}; }
@@ -101,6 +101,10 @@ class Program {
   var room=new Room(); room.Cells.Add(new IntVec3{x=60,z=40}); o.map.Rooms[60]=room;
   Check(!o.Reaches(),"no ducts"); o.ductNetwork=new Net{Grilles=new[]{new Net.G{Port=At(60,40)},new Net.G{Port=At(5,5)}}};
   Check(!o.Reaches(),"beam 18 cells away"); room.Cells.Add(new IntVec3{x=59,z=40}); Check(o.Reaches(),"beam 17 cells away");
+  // A cut that was observed before the room closed leaves out only the beam that reaches it.
+  var observed=o.Burning(1206); o.LaunchSample=new Owner.Sample{Beams=observed}; o.Prepare();
+  Check(o.preparedBeamCount==1 && o.preparedBeams[0].X==30 && observed.Length==2 && o.LaunchSample.Beams.Length==2,"queued beam after an edit");
+  room.TouchesMapEdge=true; o.Prepare(); Check(o.preparedBeamCount==2,"queued beam in the open"); room.TouchesMapEdge=false;
   room.TouchesMapEdge=true; Check(!o.Reaches(),"outdoor grille"); room.TouchesMapEdge=false; o.ductNetwork=null;
 
   // Late cuts use their own ages: no updraft before 60 ticks, and one oxygen point for each two ticks.
@@ -146,7 +150,8 @@ if __name__ == "__main__":
         "static class LocalForcing { const float GasConstant = 287f; const int OxygenBurnTicks = 2;", laws, "}",
         "partial class Owner {", block(owner, "private VortexForcing[] CaptureVortices()"),
         block(owner, "private struct BeamSource").replace("private struct", "public struct"),
-        block(owner, "private BeamForcing[] CaptureBeams("), block(owner, "private bool BeamReachesDuctRoom("), beam_at, *constants,
+        block(owner, "private BeamForcing[] CaptureBeams("), block(owner, "private bool BeamReachesDuctRoom("), block(owner, "private bool ReachesDuctRoom("),
+        next(" ".join(owner[i:owner.index(";", i) + 1].split()) for i in [owner.index("private BeamForcing[] BeamsForLaunch(")]), beam_at, *constants,
         "public void Prepare() {", prepare, "} }"))
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)

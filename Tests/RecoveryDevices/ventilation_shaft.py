@@ -52,7 +52,7 @@ partial class Owner {
  public Map map=new(); public List<Buildings.CompVentShaft> shaftSources=new();
  public class Sample { public ShaftForcing[] Shafts; public VortexForcing[] Vortices=new VortexForcing[0]; public BeamForcing[] Beams=new BeamForcing[0]; }
  public Sample LaunchSample; public object recovery;
- public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public int preparedShaftCount, preparedVortexCount=3, preparedBeamCount=3;
+ public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public int preparedShaftCount, preparedVortexCount=3, preparedBeamCount=3; BeamForcing[] BeamsForLaunch(BeamForcing[] observed)=>observed;
  public ShaftForcing[] Capture()=>CaptureShafts();
 }
 class Program {

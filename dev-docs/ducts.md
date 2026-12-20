@@ -120,7 +120,8 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   they return in the same way. Recovery does not start during a beam.
 - A beam within 17 cells of a closed room with a grille hands the map to
   Legacy, with its blast. It brings the room to 3,000 C at once, and the flow
-  passes 2,000 Q, which would quarantine the map.
+  passes 2,000 Q, which would quarantine the map. If an edit closes such a
+  room while cuts wait, those cuts leave the beam out until Legacy takes over.
 - A load registers a burning beam again from the game's own start tick, with
   either solver. Its opening blast does not repeat. Legacy used to lose the
   rest of the beam on a load. Air above 120 C is still saved as 120 C, and

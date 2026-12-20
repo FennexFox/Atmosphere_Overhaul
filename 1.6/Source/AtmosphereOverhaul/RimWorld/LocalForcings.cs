@@ -93,17 +93,29 @@ namespace AtmosphereOverhaul.RimWorld
         // extra cells cover a wall that the beam burns through.
         private bool BeamReachesDuctRoom()
         {
-            if (beamSources.Count == 0 || ductNetwork == null) return false;
+            foreach (BeamSource beam in beamSources.Values)
+                if (ReachesDuctRoom(beam.Center)) return true;
+            return false;
+        }
+
+        private bool ReachesDuctRoom(IntVec3 center)
+        {
+            if (ductNetwork == null) return false;
             foreach (var grille in ductNetwork.Grilles)
             {
                 Room room = map.cellIndices.IndexToCell(grille.Port).GetRoom(map);
                 if (room == null || room.TouchesMapEdge) continue;
-                foreach (BeamSource beam in beamSources.Values)
-                    foreach (IntVec3 cell in room.Cells)
-                        if (cell.InHorDistOf(beam.Center, BeamBurnRadius + 2f)) return true;
+                foreach (IntVec3 cell in room.Cells)
+                    if (cell.InHorDistOf(center, BeamBurnRadius + 2f)) return true;
             }
             return false;
         }
+
+        // A queued cut runs on the rooms as they are at its launch. When an edit
+        // has closed a duct room near a beam since the cut was observed, the cut
+        // leaves that beam out. Legacy applies it again after the handoff.
+        private BeamForcing[] BeamsForLaunch(BeamForcing[] observed) =>
+            Array.FindAll(observed, b => !ReachesDuctRoom(new IntVec3(Mathf.RoundToInt(b.X), 0, Mathf.RoundToInt(b.Z))));
 
         private static readonly AccessTools.FieldRef<OrbitalStrike, int> StrikeStart = AccessTools.FieldRefAccess<OrbitalStrike, int>("startTick");
 
@@ -150,7 +162,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 preparedVortices = LaunchSample.Vortices;
                 preparedVortexCount = preparedVortices.Length;
-                preparedBeams = LaunchSample.Beams;
+                preparedBeams = BeamsForLaunch(LaunchSample.Beams);
                 preparedBeamCount = preparedBeams.Length;
                 preparedShafts = LaunchSample.Shafts;
                 preparedShaftCount = preparedShafts.Length;

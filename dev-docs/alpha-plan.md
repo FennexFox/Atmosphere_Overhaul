@@ -144,6 +144,7 @@ that Stage 6 qualifies the final rules. Decide whether to relax or remove the
 2,000 Pa envelope and the flow limits. An accepted cut may carry 6 Q, or 4 Q
 and more with fans by their rating. During the solve 20 Q or 40 Q is allowed,
 and 200 Q is the most that a warm-up, a jet, a tornado or a beam may use.
+An explosion, also the opening blast of a beam, may use 2,000 Q until it calms.
 
 - A cut beyond them quarantines the map. They guard against a solver failure,
   so first show what else would catch a wrong result. Finite checks stay.

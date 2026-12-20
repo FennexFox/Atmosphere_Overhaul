@@ -28,7 +28,7 @@ before. When it is on, the player's home map requests Recovery when it loads.
   the map hands over to the Legacy solver without losing air or heat, and
   returns after an in-game hour of calm at 1x. Each further "fell behind"
   handover in a session doubles that wait, up to 16 hours.
-- Gravship hull air, orbital beams that hit a room with ducts, and some inputs
+- Gravship hull air, orbital beams on or near a closed room with a grille, and some inputs
   from other mods (air movers, atmosphere listeners, pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to
   Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.

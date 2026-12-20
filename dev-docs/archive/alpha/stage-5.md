@@ -165,3 +165,9 @@ CoupledPressure, Support and the device checks passed. Not checked in game: a
 beam beside a running turbojet or tornado, one that breaks a duct while
 Recovery runs, or a load of a Legacy map during a beam. Logs:
 AO_DevTools/artifacts/beam.
+
+A PR review then found that a cut that already waits runs on the rooms as they
+are at its launch, so a room that closes near the beam in that time would still
+take the beam. Such a cut now leaves that beam out (core 775BB8631A76). Offline
+cases cover it. It was not reproduced in game. The opening blast of a waiting
+cut still runs, like any other explosion.
