@@ -273,3 +273,16 @@ returned-inputs case. A rerun of the Recovery phases on build `7af285046900`
 ended OK: the slow first ticks after the load handed the map to Legacy for
 falling behind, it came back after the calm wait, and the listener series
 stayed contiguous with elapsed 6 through every phase.
+
+## Stage 5 integration regressions
+
+The five fixes on `fix/stage-5-integration` were checked offline on top of
+`42d2dc8`. MapAdmission verifies that a listener registering the 17th grille
+leaves the waiting cut unclaimed for Legacy. The oversize and listener save
+fixtures each preserve 18 elapsed ticks across an in-memory Scribe round trip,
+including fallback for older saves. AffinePortLayout checks blast flow expiry
+at 599, 600 and 601 closed cuts with concurrent forcing. The tornado fixture
+checks that a beam excluded by the launch geometry does not rearm relief.
+Sources, Transfer, VentMap, held explosion and shaft checks also passed.
+The save fixtures use detached owners. Stock save files and in-game behavior
+remain unverified for these fixes.
