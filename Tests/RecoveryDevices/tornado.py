@@ -13,9 +13,11 @@ static class Mathf {
  public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
  public static int RoundToInt(float v)=>(int)MathF.Round(v); public static int FloorToInt(float v)=>(int)MathF.Floor(v); public static int CeilToInt(float v)=>(int)MathF.Ceiling(v);
 }
+static class GuardedPortBlock { public const double MaxPa=2000d, MaxQ=200d, BlastMaxQ=2000d; }
 class LocalAtmosphereSettings { public const float DefaultMaxWindSpeedMetersPerSecond=100f; public float MaxWindSpeed=100f, AmbientTemperatureCelsius=15f; }
 class Grid<T> { public T[] Read; }
 class LocalAtmosphereEngine {
+ public readonly AtmosphereOverhaul.Simulation.RecoveryJetRelief RecoveryJetRelief=new();
  public const int W=81; public int Width=W, Height=W; public float AmbientSurfacePressurePa=101325f;
  public float[] ObstacleMask=F(1), RoofMask=F(0), StoredPressurePa=F(0), GroundTemperature=F(15);
  public Grid<float> VelocityX=new(){Read=F(0)}, VelocityZ=new(){Read=F(0)}, Temperature=new(){Read=F(25)};
@@ -31,7 +33,7 @@ class CellIndices { public IntVec3 IndexToCell(int i)=>new IntVec3{x=i%81,z=i/81
 class Net { public class G { public int Port; } public G[] Grilles; }
 class Thing { public bool Spawned=true, Destroyed; public Map Map; }
 partial class Owner {
- public Map map=new(); public Dictionary<Thing,VortexForcing> vortexSources=new();
+ public Map map=new(); public LocalAtmosphereEngine engine=new(); public Dictionary<Thing,VortexForcing> vortexSources=new();
  public class Sample { public ShaftForcing[] Shafts=new ShaftForcing[0]; public VortexForcing[] Vortices=new VortexForcing[0]; public BeamForcing[] Beams=new BeamForcing[0]; }
  public Sample LaunchSample; public object recovery=new();
  public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public Dictionary<Thing,BeamSource> beamSources=new(); public int preparedShaftCount, preparedVortexCount, preparedBeamCount=3;
@@ -104,6 +106,14 @@ class Program {
   // A cut that was observed before the room closed leaves out only the beam that reaches it.
   var observed=o.Burning(1206); o.LaunchSample=new Owner.Sample{Beams=observed}; o.Prepare();
   Check(o.preparedBeamCount==1 && o.preparedBeams[0].X==30 && observed.Length==2 && o.LaunchSample.Beams.Length==2,"queued beam after an edit");
+  var relief=o.engine.RecoveryJetRelief;
+  Check(relief.Active,"the surviving beam arms relief");
+  Check(relief.Relax(false,0,0,4,out _),"active beam suspends the limits");
+  o.LaunchSample.Beams=observed.Where(x=>x.X==42).ToArray();
+  o.Prepare();
+  Check(o.preparedBeamCount==0 && relief.Relax(false,0,0,4,out _) &&
+   relief.SaveEvent(out _,out int calm,out _) && calm==1,"a filtered beam does not reset calm progress");
+  o.LaunchSample.Beams=observed;
   room.TouchesMapEdge=true; o.Prepare(); Check(o.preparedBeamCount==2,"queued beam in the open"); room.TouchesMapEdge=false;
   room.TouchesMapEdge=true; Check(!o.Reaches(),"outdoor grille"); room.TouchesMapEdge=false; o.ductNetwork=null;
 
@@ -134,6 +144,8 @@ class Program {
 if __name__ == "__main__":
     forcing = (AO / "Simulation/LocalForcing.cs").read_text(encoding="utf-8-sig")
     owner = (AO / "RimWorld/LocalForcings.cs").read_text(encoding="utf-8-sig")
+    recovery = (AO / "RimWorld/AtmosphereMapComponent.NormalRecovery.cs").read_text(encoding="utf-8-sig")
+    assert 'ArmStorm("orbital beam")' not in block(recovery, "private void ApplyRecovery()")
     prepare = block(owner, "private void PrepareLocalForcings(")
     prepare = prepare[prepare.index("#if RW17"):prepare.index("if (preparedBeams.Length")]
     prepare = prepare[:prepare.index("#endif") + len("#endif")]
@@ -159,5 +171,6 @@ if __name__ == "__main__":
   <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><DefineConstants>RW17</DefineConstants>
 </PropertyGroup></Project>""", encoding="utf8")
         (p / "Production.cs").write_text("#define RW17\n" + source, encoding="utf8")
+        (p / "RecoveryJetRelief.cs").write_bytes((AO / "Simulation/RecoveryJetRelief.cs").read_bytes())
         (p / "Program.cs").write_text("using System; using System.Collections.Generic; using System.Linq;\n" + CASES, encoding="utf8")
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", tmp], check=True)

@@ -559,7 +559,6 @@ namespace AtmosphereOverhaul.RimWorld
             // Blast heat and pressure can leave the ordinary limits in this cut.
             if (cut.Explosion) engine.RecoveryJetRelief.ArmExplosion();
             if (LaunchSample.Vortices.Length != 0) engine.RecoveryJetRelief.ArmStorm("tornado");
-            if (LaunchSample.Beams.Length != 0) engine.RecoveryJetRelief.ArmStorm("orbital beam");
             // Another mod's air mover can drive the ducts like a jet.
             engine.RecoveryMoverRunning = Array.Exists(LaunchSample.Movers, s => !s.Settings.ConditionExhaust);
         }
