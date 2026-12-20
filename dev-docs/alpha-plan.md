@@ -18,10 +18,11 @@ Stages 4 to 6 are fork work. Finished rows are in
 HeatedFloorMat is the only AO building still blocked
 in [UnsupportedDevices](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs).
 
-**Reuse limits.** CompSingleFieldFan, HumidityDevices, GasTanks, GasPump,
-VentShaft, VentShaftOpening, HeatedFloorMat, JetTransport and AirMoverTransport
-match the archive byte for byte. Use these in place. Recovery scheduling,
-migration and save code have changed or moved. Trace GeneralDuct through
+**Reuse limits.** The [reuse audit](archive/alpha/fork-setup.md#baseline-coverage-and-reuse-audit)
+compared develop at `b88aa70` with the archived trial. Since then, the fork
+has changed CompSingleFieldFan, HumidityDevices, GasTanks, GasPump and
+JetTransport. Use the current device and transport code on develop.
+Trace GeneralDuct through
 BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad.
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
@@ -69,6 +70,8 @@ remaining limits for the owner before inviting testers.
   matched elapsed play. Track source ticks, stored pressure, signed flow,
   cooling, wind, damage, actual gas delivery and remote cells. Reject before
   mutation. Never retry a partially applied interval with Legacy.
+- Rebuild the [compatibility DLLs](devices.md#compatibility-dlls) for installed
+  mods before testing. The tracked DBH DLL predates the reload fix.
 - Qualify one identified RW1.7 build on new and existing colonies, original
   duct symptoms, mixed buildings, power loss, combat, edits, reload and
   1x/fast/1x transitions. Require usable 1x play, all AO buildings available
