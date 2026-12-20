@@ -34,7 +34,7 @@ partial class Owner {
  bool RecoveryFallbackEligible=>recovery!=null && boundedMapKind==AffineCycleAdmission.MapKind.GeneralDuct;
  public int Returned, ShipAir; void ReturnRecoveryInputs() { Returned+=recovery.Inputs.Count; recovery.Inputs.Clear(); recovery.Environment.Clear(); }
  void ApplyPendingShipAir() { if(recovery!=null) throw new Exception("ship air before the release"); ShipAir++; }
- void MarkCachedMapDataDirty() { if(recovery!=null) throw new Exception("edit noted for Recovery"); masksDirty=true; }
+ public int Rebuilt; void RefreshCachedMapDataUnsafe() { if(recovery!=null || ShipAir!=0) throw new Exception("mask out of order"); masksDirty=false; Rebuilt++; }
  public bool Over=>RecoveryOversize; public string Cause()=>RecoveryForcingCause(); public void Note()=>NoteArrivedForcing(); public bool Release(int tick)=>TryReleaseRecovery(tick);
 }
 class Program {
@@ -53,7 +53,7 @@ class Program {
    set(); Check(!o.Release(606) && o.Returned==0 && o.recovery.Inputs.Count==2,"running work"); clear();
   }
   o.recoveryBlast=true; Check(o.Release(606) && o.recovery==null && o.Returned==2 && o.ShipAir==1,"released with the queue");
-  Check(o.masksDirty && o.ductTopologyDirty && !o.recoveryDeviceDirty && o.ventHistory==null && o.explosionSimulationRequested && o.lastSynchronizedSimulationTick==600,"Legacy takes the edit and the span");
+  Check(!o.masksDirty && o.Rebuilt==1 && o.ductTopologyDirty && !o.recoveryDeviceDirty && o.ventHistory==null && o.explosionSimulationRequested && o.lastSynchronizedSimulationTick==600,"Legacy takes the edit and the span");
   Check(o.gasManager.Mask==MapObstacleMaskBuilder.Live && Log.Last.Contains("cuts returned 2"),"gas goes by the new walls");
   Check(o.Cause()=="more than 16 grilles and cowls","no return to Recovery"); o.ductGrilles.RemoveAt(0); Check(o.Cause()==null,"may return");
 

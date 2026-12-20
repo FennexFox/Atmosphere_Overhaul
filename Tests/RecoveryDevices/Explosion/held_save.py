@@ -84,7 +84,7 @@ class Owner {
         recoveryFallback=null; recovery=null; bool oversize=false;
         RELEASE
     }
-    void MarkCachedMapDataDirty(){}
+    void RefreshCachedMapDataUnsafe(){}
     public void Explode(){
         incomingExplosionVelocityX=new float[6]; incomingExplosionVelocityZ=new float[6];
         incomingExplosionPressureResidue=new float[6];

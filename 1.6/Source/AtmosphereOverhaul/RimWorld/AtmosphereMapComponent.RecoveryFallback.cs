@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool heldExplosion => RecoveryForcingsHeld;
         private bool recoveryBlast;            // an explosion that no cut has taken yet
         private List<int> savedBlastCells;     // not null: the save had an open explosion
-        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast, tornado or beam that had not settled
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; private bool savedBlastFirst; // a blast, tornado or beam that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -200,8 +200,9 @@ namespace AtmosphereOverhaul.RimWorld
                 recoveryFallbackCommitted = recoveryFallbackProgressTick = -1;
                 if (recoveryBlast) explosionSimulationRequested = true;
                 recoveryBlast = false;
-                // A returned cut may have owned an earlier door or vent change.
-                if (oversize) MarkCachedMapDataDirty();
+                // Legacy's mask before the hull air below. A returned cut may have
+                // owned an earlier door or vent change.
+                if (oversize) RefreshCachedMapDataUnsafe();
             }
             ApplyPendingShipAir();
             recoveryReentry = cause;
@@ -214,8 +215,10 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Puts the inputs of every waiting cut back into the live buffers, for the
         // Legacy launch that pays the whole span. No cut has started, so nothing
-        // is paid twice. The push of target wind is not returned: its source keeps
-        // running and Legacy applies it again.
+        // is paid twice. Not returned: the push of target wind, whose source keeps
+        // running, and the sampled environment (shafts, tornadoes, beams, jets,
+        // weather), which Legacy samples again at its launch. Legacy does not save
+        // its live buffers, so a save before that launch loses these inputs.
         private void ReturnRecoveryInputs()
         {
             var r = recovery;
@@ -251,8 +254,6 @@ namespace AtmosphereOverhaul.RimWorld
                         incomingTemperatureDeltas[rate.cell] += rate.heat;
                         incomingMoistureDeltas[rate.cell] += rate.water;
                     }
-                    if (cut.RateOxygen != null)
-                        foreach (var rate in cut.RateOxygen) ReturnTerm(ref incomingOxygenDeltas, rate.cell, rate.oxygen);
                     if (cut.Velocity != null)
                         foreach (var item in cut.Velocity)
                         {
@@ -276,6 +277,11 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     if (cut.OxygenOperations != null)
                         (operations ?? (operations = new List<OxygenOperation>())).AddRange(cut.OxygenOperations);
+                    // A cut adds source oxygen after its mixing, so it follows as additions.
+                    if (cut.RateOxygen != null)
+                        foreach (var rate in cut.RateOxygen)
+                            if (rate.oxygen != 0f)
+                                (operations ?? (operations = new List<OxygenOperation>())).Add(new OxygenOperation(rate.cell, rate.oxygen, 0f));
                 }
                 // Oldest first, then what arrived after the last cut.
                 if (operations != null)
@@ -328,11 +334,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 savedBlastUsed = savedBlastFlow = -1;
                 savedBlastCalm = 0;
-                if (recovery != null) engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
+                savedBlastFirst = false;
+                if (recovery != null && engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow))
+                    savedBlastFirst = engine.RecoveryJetRelief.FirstCutPending;
             }
             Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
             Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");
             Scribe_Values.Look(ref savedBlastFlow, "aoRecoveryBlastFlow", -1);
+            Scribe_Values.Look(ref savedBlastFirst, "aoRecoveryBlastFirst");
         }
 
         // Blast wind and pressure that no cut has taken yet, or that wait for

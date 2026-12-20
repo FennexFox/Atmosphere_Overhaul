@@ -230,6 +230,8 @@ and the ship brought two more.
 
 In both handovers the running cut held the only waiting inputs, so the return
 of queued cuts was checked offline only. A source-linked case compares it with
-a map that never queued them, for every input kind. Another covers the release,
+a map that never queued them, for heat, water, mist, mixing, wind impulses,
+ground heat, blasts, point volumes and oxygen operations. Sampled shafts,
+tornadoes, beams and jets are not returned. Another covers the release,
 the save boundary, the cause and the 16 and 1,024 limits. All offline suites
 and device checks passed. Logs: AO_DevTools/artifacts/ship/over-limit.

@@ -82,7 +82,10 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        internal void RestoreEvent(int usedCuts, int calmCuts, int highFlowCuts)
+        // An explosion or landing whose first cut has not run yet keeps its exemption through a save.
+        internal bool FirstCutPending { get { lock (gate) return blastCut; } }
+
+        internal void RestoreEvent(int usedCuts, int calmCuts, int highFlowCuts, bool firstCut = false)
         {
             lock (gate)
             {
@@ -91,7 +94,8 @@ namespace AtmosphereOverhaul.Simulation
                 flowCuts = Math.Max(-1, Math.Min(highFlowCuts, 2 * MaxCuts));
                 settling = true;
                 source = "event";
-                blastCut = stormCut = false;
+                blastCut = firstCut;
+                stormCut = false;
             }
         }
 
