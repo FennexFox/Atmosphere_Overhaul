@@ -159,6 +159,8 @@ internal static partial class Cases
         }
         w.Reset(); w.TakeLog(); w.ArmExplosion(); w.ArmStorm("orbital beam");
         Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.TakeLog().StartsWith("orbital beam: "), "a beam with its opening blast");
+        w.Reset(); w.TakeLog(); w.ArmExplosion("gravship landing"); w.Relax(false, 9000, 1, 4, out _);
+        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.TakeLog().StartsWith("gravship landing: "), "a landing with its own pressure");
         w.Reset(); w.ArmStorm("tornado"); w.ArmExplosion(); w.Relax(false, 60000, 300, 4, out _);
         Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a blast during a tornado");
 

@@ -150,6 +150,7 @@ namespace AtmosphereOverhaul.RimWorld
                 catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
             }
             ReconcileRecoveryEdits();
+            SeedRecoveryShipAir();
             RequireBoundedSaveSettled();
         }
 
@@ -209,9 +210,8 @@ namespace AtmosphereOverhaul.RimWorld
                 recovery.Launch != lastSimulationLaunchTick || recovery.Launch != lastSynchronizedSimulationTick ||
                 lastCompletedSimulationElapsedGameTicks != PartialInterval)
                 throw new InvalidOperationException("Recovery save owner changed.");
-            // Hull air held for Legacy is not saved. Refuse a long hold rather than lose it.
-            if (pendingShipAir.Count != 0 && tick - (long)recovery.Observed >= PartialInterval)
-                throw new InvalidOperationException("Gravship hull air is waiting for the Legacy handoff.");
+            // Waiting hull air is not saved. SettleRecoveryForSave has put it in the field.
+            if (pendingShipAir.Count != 0) throw new InvalidOperationException("Unsettled gravship hull air.");
             var snapshot = PreviewSettledRecovery(recovery, tick, lastPlantStatsRebuildTick, engine.CanopyShade,
                 engine.WallLeak, ductNetwork, boundedMapKind, boundedCloseGrilleId, boundedDeliveryLedger);
             return (snapshot.Delivery, snapshot.History, WithVentHistory(snapshot.Interval, tick));

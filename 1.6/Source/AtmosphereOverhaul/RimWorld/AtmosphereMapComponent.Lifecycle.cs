@@ -343,6 +343,7 @@ namespace AtmosphereOverhaul.RimWorld
                         }
                         ReconcileRecoveryEdits();
                     }
+                    if (!recovery.Active) SeedRecoveryShipAir();
                     if (simulationTick)
                     {
                         if (recovery.Inputs.Count != 0) ObserveRecovery(currentTick);

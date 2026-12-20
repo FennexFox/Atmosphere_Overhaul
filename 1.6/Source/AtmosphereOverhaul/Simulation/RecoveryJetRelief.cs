@@ -11,7 +11,7 @@ namespace AtmosphereOverhaul.Simulation
     // on the first cut that enters within them, and at most MaxCuts cuts may
     // pass before that. A later cut fails before any write and the ordinary
     // quarantine follows. Jet relief is never saved, a load arms it again.
-    // A cut with an explosion gets the same relief with the higher BlastMaxQ,
+    // A cut with an explosion, or after a gravship landing, gets the same relief with the higher BlastMaxQ,
     // until the flow is back under MaxQ. Its progress is saved. Air that a blast heated keeps moving
     // after it first looks calm, so this relief ends only after CalmCuts in a
     // row within both limits. After MaxCuts outside them the map is handed to
@@ -57,9 +57,10 @@ namespace AtmosphereOverhaul.Simulation
             lock (gate) used = 0;
         }
 
-        internal void ArmExplosion()
+        // An explosion, or a ship that lands with its own pressure, named for the log.
+        internal void ArmExplosion(string name = "explosion")
         {
-            lock (gate) { used = calm = flowCuts = 0; settling = blastCut = true; source = "explosion"; }
+            lock (gate) { used = calm = flowCuts = 0; settling = blastCut = true; source = name; }
         }
 
         // A tornado or an orbital beam, named for the log.

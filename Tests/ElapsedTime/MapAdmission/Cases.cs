@@ -115,7 +115,7 @@ partial class Cases
     bool pauseHasMoverTransfers;
     object boundedWindInputs;
     bool explosionSimulationRequested;
-    readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[], pendingShipAir=[];
+    readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[];
     internal record struct ShaftForcing(int X0,int Z0,float Speed);
     internal record struct VortexForcing(float X,float Z,float Strength);
     bool beamOnDuctRoom; bool BeamReachesDuctRoom()=>beamOnDuctRoom;
@@ -1615,15 +1615,13 @@ partial class Cases
                 throw new Exception("Beam on a duct room was not held for Legacy");
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false; c.beamOnDuctRoom=false;
             c.beamSources.Clear();
-            c.pendingShipAir.Add(1);
-            c.CheckRecoveryDomain();
-            if (c.recoveryFallback!="gravship hull air" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
-                throw new Exception("Hull air did not start a held handoff");
+            c.NoteRecoveryFallback("a held cause");
+            if (c.recoveryFallback!="a held cause" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
+                throw new Exception("No held handoff");
             c.explosionSimulationRequested=true;
             c.CheckRecoveryDomain();
-            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="gravship hull air")
+            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="a held cause")
                 throw new Exception("Explosion during a handoff was not held for Legacy");
-            c.pendingShipAir.Clear();
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false;
             // Recovery is 1x only; a faster speed hands the map over
             // and keeps re-entry waiting until the game is back at 1x.

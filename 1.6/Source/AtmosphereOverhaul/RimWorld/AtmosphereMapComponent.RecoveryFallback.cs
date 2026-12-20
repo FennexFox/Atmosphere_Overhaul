@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
     // cannot carry yet (a beam on a duct room, other mods' air
-    // movers, step listeners or unsupported inputs, gravship hull air) no longer quarantine the
+    // movers, step listeners or unsupported inputs) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
     // Legacy, which applies the held event. After a calm period the map asks
@@ -63,7 +63,6 @@ namespace AtmosphereOverhaul.RimWorld
             if (starting && beamSources.Count != 0) return "orbital beam";
             if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
             if (ExternalAirMovers) return "air movers from another mod";
-            if (pendingShipAir.Count != 0) return "gravship hull air";
             return UnsupportedInputCause();
         }
 

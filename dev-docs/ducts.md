@@ -127,6 +127,20 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   rest of the beam on a load. Air above 120 C is still saved as 120 C, and
   ground above 150 C as 150 C.
 
+## Gravship landings
+
+- Recovery keeps the map when a gravship lands. The hull enters the masks like
+  any other edit. Between the same two cuts each sealed cell takes the mean air
+  of the ship at launch, with half of its pressure difference to the new map.
+  Open deck takes ambient air. Legacy uses the same rule.
+- Cuts that still wait at the landing run with the hull in place.
+- The limits then follow the rule for [explosions](#explosions).
+- The limit of 16 grilles and cowls also counts those of the ship. A landing is
+  not a placement, so nothing blocks it, and a map above the limit quarantines.
+- A save settles a waiting landing first, so it no longer loses the hull air or
+  refuses. The air of a ship in flight is not saved, with either solver. After
+  such a load it lands with 1 atm, 20 C and 21% oxygen.
+
 ## Rooms without a full roof
 
 A duct room may lose some or all of its roof while Recovery runs. Its air is

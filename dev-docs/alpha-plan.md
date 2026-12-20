@@ -40,8 +40,8 @@ B08 duct-fan controls do not establish standalone fan support.
 ## Stage 5 - events and external interfaces
 
 **Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-No new game results. Stage 4 and 5A to 5C are implemented. Continue
-with 5D. For 5D and 5E, if direct support is deferred, verify safe
+No new game results. Stage 4 and 5A to 5D are implemented. Continue
+with 5E. If direct support is deferred, verify safe
 handoff and return and report remaining limits to the owner before Alpha.
 Keep admission unchanged until a replacement passes.
 
@@ -90,27 +90,9 @@ duct room. See the [current rules](ducts.md#orbital-beams) and the
 
 ### 5D - Gravship hull air
 
-**Recovery input.** Follow Patches/VacuumPatches from construction to placement.
-Pair sealed interior means (pressure, temperature, vapor, oxygen) with the
-destination map and translated foundation cells. Apply once after room rebuild
-using landing pressure relaxation for sealed cells and ambient conditions for
-exposed components. Track other gases separately. ShipAir carries no per-species
-inventory.
-
-**Current blocker.** AtmosphereMapComponent.Vacuum defers seeding in
-`pendingShipAir` until engine initialization or Legacy takeover. The list
-is unsaved. In `CaptureRecoverySnapshot` a pending seed blocks saving at
-six or more ticks since `recovery.Observed`. Earlier saves may silently lose
-it. Measure from the last observation, independently of landing time.
-
-**Game test.** With Odyssey, launch a ship with a sealed cabin distinct from
-ambient and an open section. Land on a map already running Recovery. Log
-departure means, destination cells, ambient pressure and the Dev Mode
-`Gravship air seeded` count. Inspect actual cell values immediately after
-seeding. Repeat with a breach and a vacuum transition where available.
-While pending, try saves at offsets 1–5 and 6+ from the last observation.
-Reload accepted copies and verify exactly one seed. Check refusal leaves
-the previous save usable. Engine initialization alone misses the handoff.
+Implemented. Recovery takes the hull air itself and keeps the map. See the
+[current rules](ducts.md#gravship-landings) and the
+[record](archive/alpha/stage-5.md#stage-5d-gravship-hull-air).
 
 ### 5E - External air movers and step listeners
 
