@@ -31,6 +31,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal LocalAtmosphereEngine.WallLeakPairs Wall;
             // Open ventilation shafts of this interval, powered or passive.
             internal ShaftForcing[] Shafts = System.Array.Empty<ShaftForcing>();
+            // What the installed jets moved in this interval.
+            internal AirMoverStep[] Jets = System.Array.Empty<AirMoverStep>();
         }
 
         private sealed class NormalRecovery
@@ -220,6 +222,7 @@ namespace AtmosphereOverhaul.RimWorld
                         engine.ArmRecoveryPressureWarmup(ductNetwork);
                         // Only a fresh activation inherits Legacy duct flow.
                         engine.RecoveryFlowWarmup.Arm();
+                        if (installedJets.Count != 0) engine.RecoveryJetRelief.Arm();
                         LogRecoveryPressureWarmup();
                     }
                 }
@@ -403,10 +406,9 @@ namespace AtmosphereOverhaul.RimWorld
             !explosionSimulationRequested && (observing || !masksDirty) && FixedBoundedInterval() && settings.TimeStep == .2f &&
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
-            installedJets.Count == 0 &&
             (RecoveryForcingsHeld || !AtmosphereInterface.RecoveryListeners &&
                 beamSources.Count == 0 && vortexSources.Count == 0 &&
-                airMovers.Count == 0 && pendingAirMovers.Count == 0 && completedAirMoverTransfers.Count == 0);
+                !ExternalAirMovers && MoverTransfersInCycle);
 
         private void CheckRecoveryDomain(bool observing = false)
         {
@@ -421,7 +423,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
             if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
                 boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady(observing) ||
-                !general && shaftSources.Count != 0 ||
+                !general && (shaftSources.Count != 0 || installedJets.Count != 0) ||
                 !BoundedReceiversIntact() || (general
                     ? !ductNetwork.GeneralActiveHardware(GuardedPortBlock.MaxPorts) ||
                         Array.Exists(ductFanComps,f=>(!recoveryDeviceDirty || ductFans.Contains(f)) && !(f.EffectiveSpeed>=0f && f.EffectiveSpeed<=1f)) ||
@@ -468,6 +470,7 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Wind = GetAmbientWind();
             sample.Wall = WallAtCut();
             sample.Shafts = CaptureShafts();
+            sample.Jets = CaptureJets(tick);
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];
@@ -577,7 +580,8 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void LogRecoveryPressureWarmup()
         {
-            string lines = engine?.RecoveryPressureWarmup.TakeLog() + engine?.RecoveryFlowWarmup.TakeLog();
+            string lines = engine?.RecoveryPressureWarmup.TakeLog() + engine?.RecoveryFlowWarmup.TakeLog() +
+                engine?.RecoveryJetRelief.TakeLog();
             if (!string.IsNullOrEmpty(lines))
                 foreach (string line in lines.TrimEnd().Split('\n'))
                     Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + line);

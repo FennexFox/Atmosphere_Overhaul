@@ -100,6 +100,7 @@ namespace AtmosphereOverhaul.RimWorld
                     temporalPatchManager.CommitDetection(engine, settings, coarseInterval, CurrentGameTick,
                         lastSimulationLaunchTick, pendingGroundSunPower, pendingMeanOutdoorTemperature, pendingDivergenceDeltas);
                     ApplyRecovery();
+                    preparedAirMovers = LaunchSample.Jets;
                     return;
                 }
 #endif

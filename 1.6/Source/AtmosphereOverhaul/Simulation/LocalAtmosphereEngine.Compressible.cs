@@ -225,11 +225,17 @@ namespace AtmosphereOverhaul.Simulation
             PreparationNeed(!interiorMic || (iterations==24 &&
                 affineDispatch!=null && affineDispatch.IndependentPassive),"interior mic dispatch unavailable");
 #if RW17
+            // Armed here, so a jet that runs while every port is shut counts too.
+            if (affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct && nozzlePumps.Count!=0)
+                RecoveryJetRelief.Arm();
             if (affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct &&
                 affineDispatch.GeneralCommands!=null && !affineDispatch.GeneralHasCoupling)
+            {
+                RecoveryJetRelief.CountClosed(nozzlePumps.Count!=0);
                 SolveGeneralClosedAtmosphere(affineDispatch,()=>{
                     SolveLegacyCompressibleIterations(iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs);
                     return true; });
+            }
             else
 #endif
             if (affineDispatch!=null && affineDispatch.IndependentPassive)

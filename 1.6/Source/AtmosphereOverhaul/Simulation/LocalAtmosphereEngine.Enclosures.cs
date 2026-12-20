@@ -363,6 +363,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             RecoveryPressureWarmup.Reset();
             RecoveryFlowWarmup.Reset();
+            RecoveryJetRelief.Reset();
             recoveryJoins.Reset();
             if (net == null) return null;
             EnsureEnclosures();

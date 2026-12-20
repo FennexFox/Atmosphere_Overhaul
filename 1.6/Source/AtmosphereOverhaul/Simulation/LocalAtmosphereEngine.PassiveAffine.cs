@@ -13,6 +13,7 @@ namespace AtmosphereOverhaul.Simulation
         internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
+        internal readonly RecoveryJetRelief RecoveryJetRelief = new RecoveryJetRelief();
         private readonly RecoveryJoinWatch recoveryJoins = new RecoveryJoinWatch();
 
         // Worker, at cut entry. Open grilles by id, open cowls by negative id.
@@ -287,9 +288,11 @@ namespace AtmosphereOverhaul.Simulation
             GuardedPortBlock.SeedPolicy seedPolicy=GuardedPortBlock.SeedPolicy.WorkingOnly,bool allowNoCoarse=false,bool poweredFloor=false,bool bounded=false,
             RestrictedAtmosphericSupport.Scratch supportScratch=null)
         {
+            // GeneralDuct takes any jets as source terms, without a local block.
+            bool boundedJets=jets!=null && bounded && RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct;
             PreparationNeed(ProductionAffineScheduleEligible(settings) && net!=null && net.Prepared && !net.Recorded
                 && (allowFan || net.Fans.Length==0) && (allowSky || net.Skies.Length==0)
-                && (jets==null ? nozzlePumps.Count==0 && sourceRhs==null : !allowFan && !allowSky && sourceRhs!=null)
+                && (jets==null ? nozzlePumps.Count==0 && sourceRhs==null : (boundedJets || !allowFan && !allowSky) && sourceRhs!=null)
                 && (seedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly || (!allowFan && !allowSky && jets==null))
                 && physicalX!=null && physicalZ!=null
                 && (jets!=null || ReferenceEquals(input.Rhs,rhs)),"unsupported prepared passive candidate");
@@ -326,7 +329,7 @@ namespace AtmosphereOverhaul.Simulation
                 for(int g=0;g<actual.Length;g++)
                     PreparationNeed(DynamicStateCheckpoint.Equal(actual[g],input.CoarseGroups[g]),
                         "passive candidate support changed");
-                if(jets!=null)
+                if(jets!=null && !boundedJets)
                     PreparationNeed(DynamicStateCheckpoint.Equal(PreparedJetBlock(net,jets,input.CoarseGroups),input.AdditionalBlockCells),
                         "jet block membership changed");
                 else if(input.AdditionalBlockCells!=null)
@@ -358,7 +361,7 @@ namespace AtmosphereOverhaul.Simulation
                 detached=u=>Advance(u.Rows,u);
             bool packed=scoped!=null && timing==null && evaluationTiming==null;
             var result=AffineDynamicSolve.RunPassiveCandidate(input,serial,()=>CaptureDynamicResponse(net),current,
-                initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,
+                initialFlow,detached,(p,f)=>net.EvaluateFlows(p,f,null),timing,evaluationTiming,skyComponents,allowOpenBlock:jets==null && input.AdditionalBlockCells!=null,allowJetBlock:jets!=null && !boundedJets,seedPolicy:seedPolicy,allowNoCoarse:allowNoCoarse,
                     poweredFloor:poweredFloor,interiorMic:interiorMic,evaluatePortUnits:packed?null:evaluatePortUnits,scopedUpdate:scoped,
                     packedScratch:packed,
                     allowDisconnected:RequireAffineDispatch()?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct);
@@ -415,7 +418,7 @@ namespace AtmosphereOverhaul.Simulation
                     && net!=null && net.Prepared && !net.Recorded && HasActiveDuctCoupling()
                     && (dispatch.FanCandidate ? (general ? net.Fans.Length>0 : net.Fans.Length==1) : net.Fans.Length==0)
                     && (general ? !dispatch.SkyCandidate : dispatch.SkyCandidate==(net.Skies.Length>0))
-                    && (dispatch.JetCandidate ? nozzlePumps.Count>1 : nozzlePumps.Count==0)
+                    && (dispatch.JetCandidate ? nozzlePumps.Count>1 : general || nozzlePumps.Count==0)
                     && physicalX!=null && physicalZ!=null,
                     "independent passive prepared domain");
                 pressureBefore=CaptureAffinePressureCheckpoint(net);
@@ -424,7 +427,8 @@ namespace AtmosphereOverhaul.Simulation
                 long serial=AcquireDynamicPreparation(net);
                 var omega=EnsureSorOmegaMap(sky,settings.CompressibleSorOmega,Math.Max(0f,settings.CompressibleSorOmegaScale),iterations);
                 CaptureAffineFixedInputs(immutable,alpha,pn,omega);
-                NozzlePump[] jets=dispatch.JetCandidate?nozzlePumps.ToArray():null;
+                bool generalJets=general && nozzlePumps.Count!=0;
+                NozzlePump[] jets=dispatch.JetCandidate || generalJets?nozzlePumps.ToArray():null;
                 if(jets!=null)
                 {
                     // The numerical jet helpers are pure calculation
@@ -436,11 +440,11 @@ namespace AtmosphereOverhaul.Simulation
                 string skip;
                 var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip);
                 bool openBoundary=basis==null && dispatch.SkyCandidate && skip=="no_eligible_closed_duct_component";
-                bool jetBlock=jets!=null && basis==null && skip=="no_eligible_closed_duct_component";
+                bool jetBlock=dispatch.JetCandidate && basis==null && skip=="no_eligible_closed_duct_component";
                 bool passiveNoDuctBasis=basis==null && skip=="no_eligible_closed_duct_component"
-                    && !dispatch.SkyCandidate && (!dispatch.FanCandidate || general) && jets==null
+                    && !dispatch.SkyCandidate && (!dispatch.FanCandidate || general) && (jets==null || generalJets)
                     && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly;
-                PreparationNeed(jets!=null ? jetBlock : (basis!=null && skip==null) || openBoundary || passiveNoDuctBasis,"independent candidate duct support unavailable: "+skip);
+                PreparationNeed(dispatch.JetCandidate ? jetBlock : (basis!=null && skip==null) || openBoundary || passiveNoDuctBasis,"independent candidate duct support unavailable: "+skip);
                 var supportScratch=dispatch.Backend==AffineBackend.BoundedInterior && Size<=GuardedPortBlock.MaxCells
                     ? new RestrictedAtmosphericSupport.Scratch(Size) : null;
                 var atmospheric=PreparedAtmosphericBasis(physicalX,physicalZ,basis,supportScratch);
@@ -462,17 +466,18 @@ namespace AtmosphereOverhaul.Simulation
                 // An isolated seed was admitted only for a detached observer.
                 PreparationNeed(dispatch.IsolatedSeedPa==0, "isolated R01 observer or support");
                 PreparationNeed(!bounded || (
-                    !dispatch.SkyCandidate && jets==null && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly &&
+                    !dispatch.SkyCandidate && (jets==null || generalJets) && dispatch.SeedPolicy==GuardedPortBlock.SeedPolicy.WorkingOnly &&
                     (general || !dispatch.FanCandidate || net.FanSpeed[0]==powered.Target)), "bounded dispatch mismatch");
                 PreparationNeed(bounded || (!powered.Active && !powered.RampCycle.HasValue),
                     "powered observation differs from dispatch");
                 var extraBlock=jetBlock?PreparedJetBlock(net,jets,groups):openBoundary?PreparedOpenBoundaryBlock(net,groups):null;
                 var input=BuildPreparedAffineInput(iterations,alpha,beta,pn,rhs,omega,groups,extraBlock,
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,false);
-                input.AllowCertifiedExtendedBacktrack=jets!=null;
+                input.AllowCertifiedExtendedBacktrack=dispatch.JetCandidate;
+                var response=CaptureDynamicResponse(net).Capture();
                 bool pressureWarmupCut=false;
 #if RW17
-                bool joinCut=false;
+                bool joinCut=false, jetSettled=false;
 #endif
                 // GeneralDuct screens pressure only on the duct-coupled
                 // domain. Every other owner keeps the whole-map envelope.
@@ -497,7 +502,19 @@ namespace AtmosphereOverhaul.Simulation
                     // is suspended on the domain; finite checks stay. The
                     // working-flow limit is MaxQ for those cuts, and the
                     // settling cut hands over to the flow warm-up.
-                    if(RecoveryPressureWarmup.Active &&
+                    if(RecoveryJetRelief.Active &&
+                       RecoveryJetRelief.Relax(generalJets,DomainPressurePeak(domain,out _),
+                           AffineDynamicSolve.EntrySeedFlowPeak(input,response,net.Fs),
+                           RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length,net.SkyRatedFlow),
+                           out jetSettled))
+                    {
+                        // The relief covers what the other warm-ups watch.
+                        RecoveryPressureWarmup.Reset(); RecoveryFlowWarmup.Reset();
+                        domain=NoPressureGuard();
+                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
+                        pressureWarmupCut=true;
+                    }
+                    else if(RecoveryPressureWarmup.Active &&
                        RecoveryPressureWarmup.Suspend(DomainPressurePeak(domain,out _)))
                     {
                         domain=NoPressureGuard();
@@ -509,7 +526,6 @@ namespace AtmosphereOverhaul.Simulation
                     input.PressureGuardCells=domain;
                 }
 #endif
-                var response=CaptureDynamicResponse(net).Capture();
                 if(bounded && powered.Active)
                     PreparationNeed(net.Grilles.Length==4 && net.Fans.Length==1 &&
                         powered.Layout.MatchesDevices(net.Fans[0].Id,net.Grilles[0].Id,net.Grilles[1].Id,
@@ -523,11 +539,13 @@ namespace AtmosphereOverhaul.Simulation
                 };
                 require();
                 float[] rates=null, effectiveRhs=rhs; int rateProposals=0;
+                var jetGroups=generalJets?BuildJetGroups(jets,alpha,beta):null;
                 Func<float[],float[]> sourceRhs=null;
                 if(jets!=null)
                 {
                     sourceRhs=p=>{
-                        rates=ProposeJetRates(input,response,jets,p,rhs); rateProposals++;
+                        rates=generalJets?ProposeGeneralJetRates(jets,jetGroups,rates,p)
+                            :ProposeJetRates(input,response,jets,p,rhs); rateProposals++;
                         return effectiveRhs=JetSourceRhs(rhs,jets,rates);
                     };
                     input.Rhs=sourceRhs(Pressure.Read);
@@ -546,7 +564,8 @@ namespace AtmosphereOverhaul.Simulation
                     else if(flowHandoff)
                         RecoveryWarmup.Arm();
                 }
-                if(joinCut) RecoveryWarmup.ArmJoin();
+                // After a jet stops, its wake may still hover around the screen.
+                if(joinCut || jetSettled) RecoveryWarmup.ArmJoin();
 #endif
                 var entry=dispatch.SeedPolicy;
 #if RW17
@@ -573,7 +592,7 @@ namespace AtmosphereOverhaul.Simulation
                     var work=result.Solve;
                     PreparationNeed(work.Schedule==DynamicGuardedSolve.InteriorSchedule &&
                         work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==24 &&
-                        work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
+                        work.FactorBuilds==1+work.Transitions.FindAll(t=>(t.Change & ~DynamicOperatorEpoch.Change.Rhs)!=0).Count && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                         work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
                         work.SeedFactorBuilds==(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly ? 1 : 0) &&
                         work.KrylovSteps==6*work.SeedFactorBuilds &&
@@ -602,8 +621,13 @@ namespace AtmosphereOverhaul.Simulation
                 {
                     PreparationNeed(rateProposals==7 && rates!=null && rates.Length==jets.Length
                         && GuardedSame(result.Solve.Final.Rhs,JetSourceRhs(rhs,jets,rates)),"terminal jet RHS mismatch");
-                    double inlet=NozzleLoadedInlet(jets[0],result.Solve.Final.Pressure);
+                    // The solved field and the transported air both use these
+                    // rates. In the general solve they follow the jet law one
+                    // window behind, so only their range is checked.
+                    double inlet=generalJets?0d:NozzleLoadedInlet(jets[0],result.Solve.Final.Pressure);
                     for(int j=0;j<jets.Length;j++)
+                        if(generalJets) PreparationNeed(rates[j]>=0f && rates[j]<=jets[j].Requested,"terminal jet rate range index="+j);
+                        else
                         PreparationNeed(Math.Abs(JetRateLaw(jets[j],inlet,result.Solve.Final.Pressure[jets[j].Outlet])-rates[j])<=JetRateDefectLimit,
                             "terminal jet rate mismatch index="+j);
                     publishRates=()=>{ for(int j=0;j<jets.Length;j++)jets[j].Rate=rates[j]; };
@@ -672,7 +696,7 @@ namespace AtmosphereOverhaul.Simulation
                         dispatch.RecordLimitQ.ToString("R",culture),corrections.ToString(culture)
                     });
                 }
-                if(jets!=null)
+                if(dispatch.JetCandidate)
                 {
                     LastIndependentJetBacktracks=0; LastIndependentJetMaxBacktrackEnergy=double.NegativeInfinity;
                     LastIndependentJetMinBacktrackFactor=1d;

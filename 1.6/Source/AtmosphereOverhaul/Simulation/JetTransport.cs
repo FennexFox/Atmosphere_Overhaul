@@ -19,7 +19,8 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         private readonly Dictionary<int, float> demand = new Dictionary<int, float>();
-        private readonly Dictionary<int, float> oxygen = new Dictionary<int, float>();
+        private readonly Dictionary<int, int> slots = new Dictionary<int, int>();
+        private readonly Dictionary<long, int> faces = new Dictionary<long, int>();
         public readonly HashSet<int> Touched = new HashSet<int>();
 
         public readonly Dictionary<long, float> GasExchanges = new Dictionary<long, float>();
@@ -27,7 +28,7 @@ namespace AtmosphereOverhaul.Simulation
 
         public void Advance(LocalAtmosphereEngine engine, LocalAtmosphereSettings settings, IList<Source> sources, bool applyMomentumAndVolume = true)
         {
-            Touched.Clear(); demand.Clear(); oxygen.Clear(); GasExchanges.Clear();
+            Touched.Clear(); demand.Clear(); GasExchanges.Clear();
             float maxSpeed = 0f;
             foreach (Source s in sources)
             {
@@ -44,53 +45,81 @@ namespace AtmosphereOverhaul.Simulation
 
             LastSubsteps = Math.Min(512, Math.Max(1, (int)Math.Ceiling(Math.Max(
                 maxSpeed * settings.TimeStep * 2f, maxDemand * 2f))));
-            foreach (int i in Touched) oxygen[i] = engine.Oxygen.Read[i];
+            // Number the touched cells and crossed faces once. Looking them up
+            // for every path cell of every substep cost more than the mixing.
+            slots.Clear();
+            foreach (int i in Touched) slots[i] = slots.Count;
+            var oxygen = new float[slots.Count];
+            foreach (int i in Touched) oxygen[slots[i]] = engine.Oxygen.Read[i];
+            faces.Clear();
+            var pathSlots = new int[sources.Count][];
+            var pathFaces = new int[sources.Count][];
+            var accepted = new float[sources.Count];
+            for (int j = 0; j < sources.Count; j++)
+            {
+                Source s = sources[j];
+                if (s.Path.Length < 2 || s.Volumes <= 0f) continue;
+                accepted[j] = AirMoverTransport.LimitedVolumes(s.Volumes / LastSubsteps,
+                    demand[s.Inlet] / LastSubsteps, demand[s.Outlet] / LastSubsteps);
+                int[] cells = pathSlots[j] = new int[s.Path.Length], crossed = pathFaces[j] = new int[s.Path.Length - 1];
+                cells[crossed.Length] = slots[s.Path[crossed.Length]];
+                for (int k = crossed.Length - 1; k >= 0; k--)
+                {
+                    int a = s.Path[k], c = s.Path[k + 1], face;
+                    cells[k] = slots[a];
+                    long key = ((long)Math.Min(a, c) << 32) | (uint)Math.Max(a, c);
+                    if (!faces.TryGetValue(key, out face)) faces[key] = face = faces.Count;
+                    crossed[k] = face;
+                }
+            }
+            var exchanged = new float[faces.Count];
+            float[] temperature = engine.Temperature.Read, moisture = engine.Moisture.Read, mist = engine.Mist.Read,
+                velocityX = engine.VelocityX.Read, velocityZ = engine.VelocityZ.Read;
             for (int n = 0; n < LastSubsteps; n++)
             {
-                foreach (Source s in sources)
+                for (int j = 0; j < sources.Count; j++)
                 {
-                    if (s.Path.Length < 2 || s.Volumes <= 0f) continue;
-                    float requested = s.Volumes / LastSubsteps;
-                    float v = AirMoverTransport.LimitedVolumes(requested,
-                        demand[s.Inlet] / LastSubsteps, demand[s.Outlet] / LastSubsteps);
+                    if (pathSlots[j] == null) continue;
+                    Source s = sources[j];
+                    int[] path = s.Path, cells = pathSlots[j], crossed = pathFaces[j];
+                    float v = accepted[j];
                     float f = AirMoverTransport.MixingFraction(v);
                     int b = s.Outlet;
-                    engine.Temperature.Read[b] = AirMoverTransport.Mix(engine.Temperature.Read[b], s.Temperature, f);
-                    engine.Moisture.Read[b] = AirMoverTransport.Mix(engine.Moisture.Read[b], engine.Moisture.Read[s.Inlet], f);
-                    engine.Mist.Read[b] = AirMoverTransport.Mix(engine.Mist.Read[b], engine.Mist.Read[s.Inlet], f);
-                    oxygen[b] = AirMoverTransport.Mix(oxygen[b], s.Oxygen, f);
+                    temperature[b] = AirMoverTransport.Mix(temperature[b], s.Temperature, f);
+                    moisture[b] = AirMoverTransport.Mix(moisture[b], moisture[s.Inlet], f);
+                    mist[b] = AirMoverTransport.Mix(mist[b], mist[s.Inlet], f);
+                    oxygen[cells[0]] = AirMoverTransport.Mix(oxygen[cells[0]], s.Oxygen, f);
                     if (applyMomentumAndVolume)
                     {
-                        engine.VelocityX.Read[b] = AirMoverTransport.Mix(engine.VelocityX.Read[b], s.Direction.x * s.Speed, f);
-                        engine.VelocityZ.Read[b] = AirMoverTransport.Mix(engine.VelocityZ.Read[b], s.Direction.y * s.Speed, f);
+                        velocityX[b] = AirMoverTransport.Mix(velocityX[b], s.Direction.x * s.Speed, f);
+                        velocityZ[b] = AirMoverTransport.Mix(velocityZ[b], s.Direction.y * s.Speed, f);
                     }
                     float water = s.Water * (v / s.Volumes);
-                    engine.Moisture.Read[b] += water;
+                    moisture[b] += water;
                     s.AcceptedVolumes += v; s.AcceptedWater += water;
                     float exchange = Mathf.Min(0.5f, s.Speed * settings.TimeStep / LastSubsteps);
 
-                    for (int k = s.Path.Length - 2; k >= 0; k--)
+                    for (int k = crossed.Length - 1; k >= 0; k--)
                     {
-                        int a = s.Path[k], c = s.Path[k + 1];
-                        Exchange(engine.Temperature.Read, a, c, exchange);
-                        Exchange(engine.Moisture.Read, a, c, exchange);
-                        Exchange(engine.Mist.Read, a, c, exchange);
+                        int a = path[k], c = path[k + 1];
+                        Exchange(temperature, a, c, exchange);
+                        Exchange(moisture, a, c, exchange);
+                        Exchange(mist, a, c, exchange);
                         if (applyMomentumAndVolume)
                         {
-                            Exchange(engine.VelocityX.Read, a, c, exchange);
-                            Exchange(engine.VelocityZ.Read, a, c, exchange);
+                            Exchange(velocityX, a, c, exchange);
+                            Exchange(velocityZ, a, c, exchange);
                         }
-                        float delta = (oxygen[a] - oxygen[c]) * exchange;
-                        oxygen[a] -= delta; oxygen[c] += delta;
-                        long key = ((long)Math.Min(a, c) << 32) | (uint)Math.Max(a, c);
-                        float previous; GasExchanges.TryGetValue(key, out previous);
-                        GasExchanges[key] = 0.5f * (1f - (1f - 2f * previous) * (1f - 2f * exchange));
+                        Exchange(oxygen, cells[k], cells[k + 1], exchange);
+                        float previous = exchanged[crossed[k]];
+                        exchanged[crossed[k]] = 0.5f * (1f - (1f - 2f * previous) * (1f - 2f * exchange));
                     }
                 }
             }
+            foreach (var face in faces) GasExchanges.Add(face.Key, exchanged[face.Value]);
             foreach (int i in Touched)
             {
-                engine.Oxygen.Read[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(oxygen[i]), 0, 100);
+                engine.Oxygen.Read[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(oxygen[slots[i]]), 0, 100);
                 engine.RelativeHumidity.Read[i] = Mathf.Clamp01(engine.Moisture.Read[i]
                     / AtmosphereThermodynamicKernel.VaporCapacity(engine.Temperature.Read[i], settings));
             }

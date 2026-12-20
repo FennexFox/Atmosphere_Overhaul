@@ -87,7 +87,11 @@ namespace AtmosphereOverhaul.RimWorld
             IntVec3 outlet = mover.Owner.Position + mover.OutletOffset;
             if (!inlet.InBounds(map) || !outlet.InBounds(map) || inlet == outlet) return;
             pendingAirMovers.Add(new AirMoverStep { Inlet = inlet.z * map.Size.x + inlet.x,
-                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings });
+                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings,
+#if RW17
+                Jet = OwnedByJet(mover),
+#endif
+            });
         }
 
         private readonly Dictionary<int, float> pendingPointVolumes = new Dictionary<int, float>();
@@ -236,9 +240,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             PreparePointVolumes();
 #if RW17
-            // A Recovery cut never runs air movers; Legacy captures
-            // their elapsed span after the handoff.
-            if (recovery != null) { preparedAirMovers = new AirMoverStep[0]; return; }
+            // A Recovery cut runs the jet steps sealed with it.
+            if (recovery != null) { preparedAirMovers = LaunchSample.Jets; return; }
 #endif
             for (int n = airMovers.Count - 1; n >= 0; n--)
             {
@@ -246,11 +249,34 @@ namespace AtmosphereOverhaul.RimWorld
                 if (mover.Owner == null || mover.Owner.Destroyed || !mover.Owner.Spawned || mover.Owner.Map != map)
                 { airMovers.RemoveAt(n); continue; }
                 CaptureAirMover(mover, tick);
+#if RW17
+                // A stopped jet leaves expired movers behind. It registers new
+                // ones when it restarts.
+                if (mover.ValidUntilTick < tick && OwnedByJet(mover)) airMovers.RemoveAt(n);
+#endif
             }
             preparedAirMovers = pendingAirMovers.ToArray();
             pendingAirMovers.Clear();
             completedAirMoverTransfers.Clear();
         }
+
+#if RW17
+        // Main thread. Take what the installed jets moved since the last cut.
+        // Anything else is held for Legacy (RecoveryForcingCause).
+        private AirMoverStep[] CaptureJets(int tick)
+        {
+            for (int n = airMovers.Count - 1; n >= 0; n--)
+            {
+                if (!OwnedByJet(airMovers[n])) continue;
+                CaptureAirMover(airMovers[n], tick);
+                if (airMovers[n].ValidUntilTick < tick) airMovers.RemoveAt(n);
+            }
+            if (pendingAirMovers.Count == 0) return Array.Empty<AirMoverStep>();
+            var steps = pendingAirMovers.ToArray();
+            pendingAirMovers.Clear();
+            return steps;
+        }
+#endif
 
         private void ExposeAirMovers()
         {
@@ -620,7 +646,12 @@ namespace AtmosphereOverhaul.RimWorld
         private void CompleteAirMoverGasTransfers()
         {
             if (simulationException == null)
+#if RW17
+                // Recovery drains the duct gas of this cut itself.
+                gasManager.QueueAirMoverTransfers(completedAirMoverTransfers, allowDuctDrain: boundedMapGraph == null);
+#else
                 gasManager.QueueAirMoverTransfers(completedAirMoverTransfers);
+#endif
             completedAirMoverTransfers.Clear();
         }
     }

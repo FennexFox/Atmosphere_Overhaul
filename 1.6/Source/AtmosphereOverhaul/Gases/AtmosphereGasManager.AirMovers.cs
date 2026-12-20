@@ -31,7 +31,7 @@ namespace AtmosphereOverhaul.Gases
         private readonly Dictionary<AtmosphereGasDef, Dictionary<long, float>> airMoverGasRemainders =
             new Dictionary<AtmosphereGasDef, Dictionary<long, float>>();
 
-        internal void QueueAirMoverTransfers(List<AirMoverGasTransfer> transfers)
+        internal void QueueAirMoverTransfers(List<AirMoverGasTransfer> transfers, bool allowDuctDrain = true)
         {
             if (transfers.Count == 0) return;
             for (int g = 0; g < gases.Count; g++)
@@ -47,7 +47,7 @@ namespace AtmosphereOverhaul.Gases
                         ExchangeFraction = transfer.ExchangeFraction });
                 }
             }
-            if (scheduledGasTask == null) ApplyPendingAirMoverGasTransfers();
+            if (scheduledGasTask == null) ApplyPendingAirMoverGasTransfers(allowDuctDrain);
         }
 
         private void ApplyPendingAirMoverGasTransfers(bool allowDuctDrain = true)

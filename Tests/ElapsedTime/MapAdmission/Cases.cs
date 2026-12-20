@@ -132,7 +132,7 @@ partial class Cases
     internal record CompRoofCowl(Thing parent,bool UnderConstructedRoof);
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
     internal record struct AtmosphereAirMoverSettings(float Rate,bool ConditionExhaust=false);
-    record struct AirMoverStep(AtmosphereAirMoverSettings Settings);
+    record struct AirMoverStep(AtmosphereAirMoverSettings Settings,bool Jet=false);
     sealed class RegisteredAirMover
     {
         internal Thing Owner;
@@ -275,8 +275,16 @@ partial class Cases
         internal void Arm() => Armed++;
         internal string TakeLog() => null;
     }
+    // only arming is observed here; the rule is tested in AffinePortLayout.
+    internal sealed class RecoveryJetRelief
+    {
+        internal int Armed;
+        internal void Arm() => Armed++;
+        internal string TakeLog() => null;
+    }
     internal partial class LocalAtmosphereEngine
     {
+        internal readonly RecoveryJetRelief RecoveryJetRelief=new();
         internal readonly RecoveryWarmup RecoveryWarmup=new();
         internal readonly RecoveryPressureWarmup RecoveryPressureWarmup=new();
         internal readonly RecoveryFlowWarmup RecoveryFlowWarmup=new();
@@ -1530,6 +1538,11 @@ partial class Cases
             c.pendingConstruction=null;
             // an external forcing still refuses a fresh request.
             c.vortexSources.Add(1); Refuse(); c.vortexSources.Clear();
+            // Another mod's mover refuses it as well, next to an idle jet too.
+            var early=new CompPairedJet { parent=new Thing(c.map,8) };
+            early.PostSpawnSetup(false);
+            c.RegisterAirMover(new Thing(c.map,7),"other",new(8,2),new(8,3),new(1,true),1); Refuse();
+            c.airMovers.Clear(); early.PostDeSpawn(c.map);
             c.recoveryReentry="tornado";
             if (!c.RecoveryOwnsDucts) throw new Exception("Re-entry wait allowed unsupported devices");
             c.recoveryReentry=null;
@@ -1573,6 +1586,43 @@ partial class Cases
             Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
             if (c.RecoveryForcingCause()!=null) throw new Exception("1x is not calm");
             c.recoveryFallback=null; c.recoveryFallbackTick=-1;
+            // Recovery keeps the map with an idle and with a running jet.
+            var jet=new CompPairedJet { parent=new Thing(c.map,9) };
+            jet.PostSpawnSetup(false);
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=null || !c.BoundedMapReady()) throw new Exception("Idle jet left Recovery");
+            c.RegisterAirMover(jet.parent,"jet",new(9,2),new(9,3),new(1,true),1);
+            c.pendingAirMovers.Add(new(new(1,true),true)); c.preparedAirMovers=[new(new(1,true),true)];
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=null || !c.BoundedMapReady() || !c.RecoveryInputsReady())
+                throw new Exception("Running jet left Recovery");
+            // Its worker leaves moved gas for the tick that completes the cut.
+            c.completedAirMoverTransfers.Add(1);
+            if (c.RecoveryInputsReady()) throw new Exception("Unowned jet transfer was admitted");
+            c.simulationTask=System.Threading.Tasks.Task.CompletedTask;
+            if (!c.RecoveryInputsReady()) throw new Exception("Jet transfer of the open cut left Recovery");
+            c.CheckRecoveryDomain();
+            c.simulationTask=null; c.completedAirMoverTransfers.Clear();
+            c.pendingAirMovers.Clear(); c.preparedAirMovers=[];
+            // A mover of another owner starts a handoff, with or without jet
+            // exhaust. The cuts already observed stay payable while it waits.
+            c.RegisterAirMover(new Thing(c.map,10),"other",new(10,2),new(10,3),new(1,true));
+            if (c.BoundedMapReady()) throw new Exception("Unheld mover was admitted");
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!="air movers from another mod" || !c.BoundedMapReady() || !c.RecoveryInputsReady())
+                throw new Exception("External mover did not start a payable handoff");
+            // The same hold while a checkpoint is restoring, before the owner exists.
+            var owner=c.recovery; c.recovery=null;
+            if (c.RecoveryInputsReady()) throw new Exception("Legacy map held a mover");
+            c.recoveryLoadPending=true;
+            if (!c.RecoveryInputsReady() || !c.BoundedMapReady()) throw new Exception("Restoring map refused a held mover");
+            c.recoveryLoadPending=false; c.recovery=owner;
+            c.recoveryFallback=null; c.recoveryFallbackTick=-1;
+            c.airMovers.Clear();
+            c.pendingAirMovers.Add(new(new(1,true)));
+            if (c.RecoveryForcingCause()!="air movers from another mod") throw new Exception("Captured external step was admitted");
+            c.pendingAirMovers.Clear();
+            jet.PostDeSpawn(c.map);
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
             if (!c.SelectBoundedMap(ref dispatch,out bool inactive,out _,out _,out _) || inactive ||

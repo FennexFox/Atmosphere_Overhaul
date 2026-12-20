@@ -6,20 +6,30 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 
 ## Open questions
 
-**Open: joining rooms far apart in pressure.** The join warm-up below passed
-with the new room at -305 and 795 Pa. It still quarantines from about
-1,500 Pa: flow drops to 4 or 5 Q while the room is still hundreds of Pa
-high, then rises again. Covering that means dropping the rule that flow
-falls on every cut, which needs an owner decision.
+**Joining rooms about 1,500 Pa or more apart.** Smaller differences are
+solved: the join [warm-up](#warm-up) passed in game with the new room at -305
+and 795 Pa. At 1,495 Pa and above it still quarantines, because flow falls
+to 4 or 5 Q and then rises again. Nothing between 795 and 1,495 Pa was tried.
 
-**Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
+- Expected: flow follows the pressure difference, roughly its square root, and
+  falls smoothly as the rooms equalize. A small, quickly damped swing from
+  inertia is possible.
+- Suspect: the early drop, not the later rise. Flow fell to a sixth while the
+  room stayed near 650 Pa ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
+- Guess, not checked: the first cut empties only the cells around the grille,
+  and air from the rest of the room brings the flow back.
+- Next: record the pressure on both sides of each grille and in both rooms on
+  every cut. Keep the rule that flow falls on every cut until the cause is
+  known.
+
+**Wall grille opened late.** The fixed-response Transfer probe at 1,900 Pa
 gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
 The initial diagnostic failed because it assumed both crossed 200 Q.
 The test now checks their opposite sides of the ceiling and retains
 the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
-guess. This probe does not reproduce a live opening after warm-up.
-Keep working and final limits unchanged. A late opening under a large
-pressure differential remains unverified.
+guess. The join warm-up now covers the limits of a late opening, but not
+this guess. The game checks of it used a floor grille, so a late wall
+grille opening under a large pressure difference remains unverified.
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
 control to Legacy at normal speed. Larger signed flows were sampled under
@@ -72,6 +82,10 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 
 ## Saves
 
+- Open: loading a save a second time without restarting the game can quarantine
+  Recovery at the 4 Q flow screen. Seen in four condensate trial reloads and
+  one reload of a plain Tiia copy, where a fresh process loads the same save.
+  Cause unknown, older than Stage 4C. Restart the game before loading again.
 - History formats are v1 to v4. Keep every reader when adding device kinds.
   Maps without a cowl still write v2 or v3. A map with one writes v4.
 - Builds before Stage 4A cannot read v4. They stop Recovery, pause and refuse

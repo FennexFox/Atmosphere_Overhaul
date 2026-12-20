@@ -19,15 +19,15 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stage 4A, roof cowl | Merged (fork PR #15) |
 | Saves during a Legacy handoff | On develop (71487b7, 4d19cfc) |
 | Stage 4B, ventilation shaft | Implemented, [limits](devices.md#ventilation-shaft) |
-| Stage 4C, turbojet | Next in the [plan](alpha-plan.md) |
+| Stage 4C, turbojet | Implemented, [limits](devices.md#turbojet) |
 | Stages 4D to 6 | Not started, except 5A blast inputs in saves |
 
 ## Open risks
 
 - Joining a room about 1,500 Pa or more above the ducts still quarantines
-  Recovery. Going further needs an [owner decision](ducts.md#open-questions).
+  Recovery. The [cause](ducts.md#open-questions) is not known yet.
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
-- Some condensate trial saves quarantined on [in-process reload](devices.md#cooler-condensate).
+- Loading a save again without restarting the game can [quarantine Recovery](ducts.md#saves).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).
 
 ## Pages

@@ -195,6 +195,12 @@ def main():
         builder = (AO / "RimWorld/WallLeakBuilder.cs").read_text(encoding="utf-8-sig")
         wall_limit = next(line for line in builder.splitlines() if "const int MaxWallCells =" in line)
         plant_clock = next(line for line in component.splitlines() if "const int PlantStatsRebuildIntervalTicks =" in line)
+        movers = (AO / "RimWorld/AtmosphereAirMover.cs").read_text(encoding="utf-8-sig")
+        # The binary format owns these fields here, not the scribe.
+        step = block(movers, "internal sealed class AirMoverStep")
+        step = step.replace(block(step, "public void ExposeData()"), "").replace(" : IExposable", "")
+        mover = block(movers, "public struct AtmosphereAirMoverSettings")
+        step += mover.replace(block(mover, "internal void ExposeExhaust()"), "")
         forcing = (AO / "Simulation/LocalForcing.cs").read_text(encoding="utf-8-sig")
         shaft_size = next(line for line in forcing.splitlines() if "const int ShaftSize =" in line)
         (folder / "PendingEnvironment.cs").write_text(
@@ -202,6 +208,7 @@ def main():
             "static class WallLeakBuilder { " + wall_limit + " }\nstatic class LocalForcing { " + shaft_size + " }\n" +
             block(forcing, "public struct ShaftForcing") + "\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
             block(clock, "private sealed class NormalRecovery").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
+            step +
             block(clock, "private sealed class RecoverySample").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
             # The detached receiver has no map: drop the RW17 vent-history replay.
             drop_vents(section[section.index("        private const int EnvironmentMagic"):section.rindex("\n    }")]).replace(

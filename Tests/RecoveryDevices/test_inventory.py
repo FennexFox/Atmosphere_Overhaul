@@ -11,10 +11,11 @@ SUPPORTED = {
     "HiddenVentDuct", "WallVentGrille", "VentDuct", "FloorVentGrille", "DuctFan",
     "RoofVentCowl", "VentilationShaft",
     "IndustrialBlower", "HouseholdFan", "WindUpFan", "ArchotechWindProducer", "WallFan",
+    "Turbojet",
 }
 NO_INPUT = {"DopplerWeatherRadar", "RainCollector", "WaterFetchSpot", "Irrigator"}
 BLOCKED = {
-    "Turbojet", "HeatedFloorMat",
+    "HeatedFloorMat",
 }
 
 

@@ -92,6 +92,17 @@ partial class Cases
                 skyIds, skyIds.Select((id,i) => first == (i == 0) ? 1f : 0f).ToArray());
             // One blowing and one passive shaft, gone again in the second cut.
             var openShafts = new[] { new ShaftForcing { X0 = 100, Z0 = 40, Speed = 5f }, new ShaftForcing { X0 = 246, Z0 = 0 } };
+            // A jet that stops during the first cut, with two exhaust settings.
+            AirMoverStep Jet(int outlet, float ticks, float floor) => new AirMoverStep { Jet = true, Inlet = 20100, Outlet = outlet, ElapsedTicks = ticks,
+                Settings = new AtmosphereAirMoverSettings { CubicMetresPerTick = 2.5f, AirColumnHeightMetres = 5f, OutletDirection = new Vector2(0f, 1f),
+                    MaxPressureRisePascals = 1e6f, ConditionExhaust = true, ExhaustSpeed = 150f, ExhaustTemperatureFloor = floor,
+                    ExhaustPressureRatio = 2f, InletPressureRatio = .5f, ExhaustOxygenPercent = 13f, WaterKgPerTick = .01f } };
+            var ranJets = new[] { Jet(21350, 4f, 500f), Jet(21600, 1.5f, 480f) };
+            string Row(AirMoverStep s) => string.Join(",", s.Jet, s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
+                s.Settings.AirColumnHeightMetres, s.Settings.InletDirection.x, s.Settings.InletDirection.y, s.Settings.OutletDirection.x,
+                s.Settings.OutletDirection.y, s.Settings.MaxPressureRisePascals, s.Settings.ConditionExhaust, s.Settings.ExhaustSpeed,
+                s.Settings.ExhaustTemperatureFloor, s.Settings.ExhaustPressureRatio, s.Settings.InletPressureRatio,
+                s.Settings.ExhaustOxygenPercent, s.Settings.WaterKgPerTick);
             Find.TickManager.Paused = false;
             foreach (int end in new[] {606,612})
             {
@@ -103,6 +114,7 @@ partial class Cases
                 Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
                 state.Environment.Enqueue(new RecoverySample { Commands = Commands(first),
                     Temperature = 11, Humidity = .7f, Pressure = 90883.65f, Sun = 42,
+                    Jets = fanCount == 3 && first ? ranJets : Array.Empty<AirMoverStep>(),
                     Shafts = fanCount == 2 && first ? openShafts : Array.Empty<ShaftForcing>(),
                     Canopy = first ? new float[size] : null });
             }
@@ -151,7 +163,7 @@ partial class Cases
             string interval = snapshot.Interval, delivery = snapshot.Delivery, history = snapshot.History;
             var parts = interval.Split('|');
             var env = Convert.FromBase64String(parts[3]);
-            Check(BitConverter.ToInt32(env, 0) == (fanCount == 2 ? ShaftEnvironmentMagic : GeneralEnvironmentMagic) &&
+            Check(BitConverter.ToInt32(env, 0) == (fanCount == 2 ? ShaftEnvironmentMagic : fanCount == 3 ? JetEnvironmentMagic : GeneralEnvironmentMagic) &&
                 BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 4 ? 4 : fanCount == 3 ? 3 : 2));
             Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
             // Correct digest but incompatible owner format or device identity.
@@ -200,6 +212,26 @@ partial class Cases
                 }
                 sample.Shafts = openShafts;
             }
+            if (fanCount == 3)
+            {
+                byte[] Words(params int[] words) => words.SelectMany(BitConverter.GetBytes).ToArray();
+                int at = env.AsSpan().IndexOf(Words(2, 20100, 21350));
+                Check(at > 0);
+                // Count, cells, elapsed ticks, oxygen, older format words.
+                foreach (var (offset, word) in new[] { (at, 1), (at, int.MaxValue), (at, -1), (at + 4, size), (at + 8, 20100),
+                    (at + 12, 0), (at + 12, BitConverter.SingleToInt32Bits(float.NaN)), (at + 60, BitConverter.SingleToInt32Bits(101f)),
+                    (0, GeneralEnvironmentMagic), (0, ShaftEnvironmentMagic) })
+                    Check(receiver.PreviewRestoredInterval(Alter(offset, word), tick, detached, Kind.Off, null,
+                        delivery, history, readOwner: true) == null);
+                var external = Jet(21350, 6f, 500f); external.Settings.ConditionExhaust = false;
+                foreach (var bad in new[] { Jet(-1, 6f, 500f), Jet(20100, 6f, 500f), Jet(21350, 0f, 500f), Jet(21350, 6f, float.NaN), external, null })
+                {
+                    sample.Jets = new[] { bad };
+                    Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
+                        offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
+                }
+                sample.Jets = ranJets;
+            }
 #if RW17_SCRIBE
             (interval, delivery, history) = RoundTripPending(interval, delivery, history);
 #endif
@@ -213,6 +245,7 @@ partial class Cases
                 var expected = Commands(index++ == 0);
                 Check(command.Commands.MatchesDevices(fanIds, ids, skyIds) && command.Commands.SameValues(expected));
                 Check(command.Shafts.SequenceEqual(fanCount == 2 && index == 1 ? openShafts : Array.Empty<ShaftForcing>()));
+                Check(command.Jets.Select(Row).SequenceEqual((fanCount == 3 && index == 1 ? ranJets : Array.Empty<AirMoverStep>()).Select(Row)));
                 foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
                 foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));
             }
@@ -236,7 +269,7 @@ partial class Cases
                 receiver.Deliver();
                 Check(!receiver.TryDeliver() && receiver.committedTick == end);
             }
-            Console.WriteLine($"PASS general pending {(fanCount == 2 ? "AOE5 shaft" : "AOE4/V2")} owner, {fanIds.Length} fans, {ids.Length} grilles, ordered oxygen and exact original-cell debt");
+            Console.WriteLine($"PASS general pending {(fanCount == 2 ? "AOE5 shaft" : fanCount == 3 ? "AOE6 jet" : "AOE4/V2")} owner, {fanIds.Length} fans, {ids.Length} grilles, ordered oxygen and exact original-cell debt");
         }
     }
 

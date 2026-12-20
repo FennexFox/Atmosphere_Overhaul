@@ -114,7 +114,7 @@ namespace AtmosphereOverhaul.RimWorld
 
 #if RW17
             if (boundedMapGraph != null && boundedDuctCycle != null &&
-                (completedAirMoverTransfers.Count != 0 || gasManager.PauseHasMoverTransfers ||
+                (completedAirMoverTransfers.Count != 0 && boundedMapKind != AffineCycleAdmission.MapKind.GeneralDuct || gasManager.PauseHasMoverTransfers ||
                  masksDirty || !BoundedReceiversIntact()))
                 throw new InvalidOperationException("Conflicting bounded drain owner.");
 #endif
