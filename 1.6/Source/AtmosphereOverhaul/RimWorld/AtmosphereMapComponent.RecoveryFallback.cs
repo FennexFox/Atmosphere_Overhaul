@@ -209,9 +209,9 @@ namespace AtmosphereOverhaul.RimWorld
 
         // Puts the inputs of every waiting cut back into the live buffers, for the
         // Legacy launch that pays the whole span. No cut has started, so nothing
-        // is paid twice. Not returned: the push of target wind, whose source keeps
-        // running, and the sampled environment (shafts, tornadoes, beams, jets,
-        // weather), which Legacy samples again at its launch. Legacy does not save
+        // is paid twice. Air mover steps return as well. Not returned: the push of
+        // target wind, whose source keeps running, and the sampled environment
+        // (shafts, tornadoes, beams, weather), which Legacy samples again at its launch. Legacy does not save
         // its live buffers, so a save before that launch loses these inputs.
         private void ReturnRecoveryInputs()
         {
@@ -284,6 +284,10 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingOxygenOperations = operations;
                 }
             }
+            // Captured mover steps cannot be sampled again. Legacy runs them first, oldest cut first.
+            var steps = new List<AirMoverStep>();
+            foreach (var sample in r.Environment) steps.AddRange(sample.Movers);
+            pendingAirMovers.InsertRange(0, steps);
             r.Inputs.Clear();
             r.Environment.Clear();
         }

@@ -519,7 +519,8 @@ partial class Cases
             ductNetwork.Fans.Any(f => f.Hidden) || ductNetwork.Grilles.Any(g => g.Hidden))
             throw new InvalidOperationException("Fresh recovery cannot be represented by the pinned map checkpoint.");
     }
-    void RaiseStepPreparing(int tick) => callback?.Invoke();
+    int lastStepPreparingTick=-1;
+    void RaiseStepPreparing(int tick) { lastStepPreparingTick=tick; callback?.Invoke(); }
     void RebuildDuctNetwork() => throw new Exception("Unexpected graph rebuild");
     Cases(bool fan,bool stopped=false,bool installOwner=true,int passiveGrilles=2)
     {
@@ -1661,6 +1662,11 @@ partial class Cases
             c.unsupportedInput=null; c.recoveryFallback=null; c.recoveryFallbackTick=-1;
             if (c.RecoveryForcingCause()!=null) throw new Exception("Spent input is not calm");
             jet.PostDeSpawn(c.map);
+            // A listener that starts a handoff before the idle cut stops that cut.
+            c.callback=()=>c.unsupportedInput="a pressure change from another mod";
+            if (c.StageRecoveryDevices(6,true) || c.admittingSample!=null || c.recoveryFallback!=c.unsupportedInput)
+                throw new Exception("Listener handoff launched the idle cut");
+            c.callback=null; c.unsupportedInput=null; c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.lastStepPreparingTick=-1;
             c.StageRecoveryDevices(6,true);
             Dispatch dispatch=null;
             if (!c.SelectBoundedMap(ref dispatch,out bool inactive,out _,out _,out _) || inactive ||

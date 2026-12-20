@@ -100,7 +100,10 @@ conservation work they leave open are in [conservation.md](conservation.md).
   is paid, with the same tick. Both follow the game by the queue, about 8
   ticks at 1x. Legacy raises them at its launch and its synchronization.
 - A queued cut with another mod's mover saves as AOE9. Builds before Stage 5E
-  refuse it.
+  refuse it. A cut with more than 65,536 mover steps refuses the save, leaving
+  the file unchanged, until that cut is paid.
+- A listener that starts a handoff before an idle cut stops that cut. Legacy
+  pays the interval. A handoff above the limits returns queued mover steps.
 - Tested with one mover in a duct room, finite, indefinite and unregistered,
   with a save and load, and two listeners. Not checked: blocked ports, several
   mods at once and listeners that change devices. Evidence is in

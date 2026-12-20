@@ -404,7 +404,8 @@ namespace AtmosphereOverhaul.RimWorld
                 try
                 {
 #if RW17
-                    if (recovery != null) StageRecoveryDevices(currentTick, simulationTick);
+                    // A handoff that a listener started launches nothing; Legacy pays the interval.
+                    if (recovery != null && !StageRecoveryDevices(currentTick, simulationTick)) return;
 #endif
                     LocalAtmosphereEngine.AffineDispatch affineDispatch = null;
                     bool inactiveSelection=false;

@@ -140,7 +140,8 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   soon as the running cut is paid. Recovery cannot run the cuts that still
   wait, so their inputs return to the live buffers and Legacy pays the whole
   span. Their push of target wind is dropped, and Legacy samples shafts,
-  tornadoes, beams, jets and weather again instead of using the cuts' samples.
+  tornadoes, beams and weather again instead of using the cuts' samples.
+  Captured air mover steps return and run first.
   Legacy does not save live inputs, so a save before its first launch loses
   the returned ones. Recovery returns after the calm wait once the map is
   within the limits again.

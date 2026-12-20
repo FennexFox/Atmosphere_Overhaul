@@ -232,7 +232,7 @@ In both handovers the running cut held the only waiting inputs, so the return
 of queued cuts was checked offline only. A source-linked case compares it with
 a map that never queued them, for heat, water, mist, mixing, wind impulses,
 ground heat, blasts, point volumes and oxygen operations. Sampled shafts,
-tornadoes, beams and jets are not returned. Another covers the release,
+tornadoes and beams are not returned. Since Stage 5E captured mover steps return too. Another covers the release,
 the save boundary, the cause and the 16 and 1,024 limits. All offline suites
 and device checks passed. Logs: AO_DevTools/artifacts/ship/over-limit.
 
@@ -264,3 +264,12 @@ Source-linked cases: mover capture (finite, unregistered, despawned owner),
 admission with a mover and with listeners, and the AOE9 round trip.
 Not checked: blocked ports, owner despawn in game, several mods at once,
 and listeners that change devices. Evidence is in `AO_DevTools/artifacts/ext`.
+
+Review fixes. A listener that starts a handoff before an idle cut now stops
+that cut instead of quarantining the map, and listeners run before the idle
+cut's device commands are read. A handoff above the limits returns queued
+mover steps to Legacy, oldest first. Covered by an admission case and the
+returned-inputs case. A rerun of the Recovery phases on build `7af285046900`
+ended OK: the slow first ticks after the load handed the map to Legacy for
+falling behind, it came back after the calm wait, and the listener series
+stayed contiguous with elapsed 6 through every phase.

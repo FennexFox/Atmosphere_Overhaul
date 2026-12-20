@@ -208,8 +208,14 @@ partial class Cases
         try { queued.ReturnRecoveryInputs(); } catch (InvalidOperationException) { refused = true; }
         Check(refused && queued.incomingTemperatureDeltas[28] == 1.5f && queued.recovery.Inputs.Count == 2);
         queued.recovery.Inputs.Last().Claimed = false;
+        // Captured mover steps return ahead of a later capture, oldest cut first.
+        AirMoverStep Step(int inlet) => new AirMoverStep { Inlet = inlet, Outlet = inlet + 1, ElapsedTicks = 6f };
+        queued.recovery.Environment.Enqueue(new RecoverySample { Movers = new[] { Step(1), Step(2) } });
+        queued.recovery.Environment.Enqueue(new RecoverySample { Movers = new[] { Step(3) } });
+        queued.pendingAirMovers.Add(Step(4));
         queued.ReturnRecoveryInputs();
-        Check(queued.recovery.Inputs.Count == 0 && queued.recoveryBlast);
+        Check(queued.recovery.Inputs.Count == 0 && queued.recovery.Environment.Count == 0 && queued.recoveryBlast &&
+            queued.pendingAirMovers.Select(s => s.Inlet).SequenceEqual(new[] { 1, 2, 3, 4 }));
         foreach (var (a, b) in Buffers(queued).Zip(Buffers(control), (a, b) => (a, b))) Check(a.SequenceEqual(b));
         Check(queued.pendingPointVolumes.Count == 1 && queued.pendingPointVolumes[30] == control.pendingPointVolumes[30]);
         Check(queued.incomingOxygenOperations.Select(o => (o.Cell, o.Value, o.Fraction)).SequenceEqual(

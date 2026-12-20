@@ -366,15 +366,28 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
-        private void StageRecoveryDevices(int tick, bool due)
+        // False when the idle cut is not launched: a listener started a handoff.
+        private bool StageRecoveryDevices(int tick, bool due)
         {
             if (admittingSample != null || recovery.Active || recovery.Inputs.Count != recovery.Environment.Count)
                 throw new InvalidOperationException("Unexpected recovery admission owner.");
-            if (recovery.Inputs.Count != 0) return;
+            if (recovery.Inputs.Count != 0) return true;
             if (!due || tick - recovery.Observed != PartialInterval)
                 throw new InvalidOperationException("Missing idle recovery boundary.");
+            // Listeners prepare the idle cut before its device commands are read.
+            if (PrepareRecoveryCut(tick)) return false;
             CheckRecoveryDomain();
             admittingSample = ReadRecoveryDevices();
+            return true;
+        }
+
+        // Other mods prepare the inputs of a cut, as before a Legacy launch.
+        // Once per cut. True when that started a handoff.
+        private bool PrepareRecoveryCut(int tick)
+        {
+            if (lastStepPreparingTick != tick) RaiseStepPreparing(tick);
+            NoteArrivedForcing();
+            return recoveryFallback != null;
         }
 
         private AffineCycleAdmission.DeviceCommands CaptureRecoveryDevices(AffineCycleAdmission.MapKind? requested = null)
@@ -442,10 +455,7 @@ namespace AtmosphereOverhaul.RimWorld
             // While a handoff is pending Recovery only pays the
             // intervals it already observed; Legacy pays the rest.
             if (recoveryFallback != null) return;
-            // Other mods prepare the inputs of this cut, as before a Legacy launch.
-            RaiseStepPreparing(tick);
-            NoteArrivedForcing();
-            if (recoveryFallback != null) return;
+            if (PrepareRecoveryCut(tick)) { admittingSample = null; return; }
             CheckRecoveryDomain(observing: true);
             var r = recovery;
             // A full queue (Recovery fell behind the game) hands the
