@@ -322,8 +322,13 @@ namespace AtmosphereOverhaul.RimWorld
             simulationException = null;
             float sunPowerForCycle = pendingGroundSunPower;
             int synchronizationTick = lastSimulationLaunchTick;
-            int elapsedTicksForCycle = lastSynchronizedSimulationTick >= 0
-                ? Math.Max(1, synchronizationTick - lastSynchronizedSimulationTick)
+            int elapsedAnchor = lastSynchronizedSimulationTick;
+#if RW17
+            if (recovery == null && elapsedAnchor < 0) elapsedAnchor = oversizeLegacyAnchor;
+            oversizeLegacyAnchor = -1;
+#endif
+            int elapsedTicksForCycle = elapsedAnchor >= 0
+                ? Math.Max(1, synchronizationTick - elapsedAnchor)
                 : AtmosphereOverhaulSettings.SimulationIntervalTicks;
 #if RW17
             var recoverySample = LaunchSample;
