@@ -144,7 +144,9 @@ def main():
         (folder / "Receipts.cs").write_text(
             "using System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
             "using System.Text; using System.Threading; partial class Cases {\n" +
-            "bool heldExplosion; // owned by AtmosphereMapComponent.RecoveryFallback.cs\n" +
+            "bool heldExplosion, recoveryBlast; // owned by AtmosphereMapComponent.RecoveryFallback.cs\n" +
+            "float[] pendingExplosionVelocityX, pendingExplosionVelocityZ;\n" +
+            "static class AtmosphereColorUtility { public static float CurrentSolverPressureToPascals() => 1000f; }\n" +
             "string recoveryFallback; int recoveryFallbackTick = -1; // same owner\n" +
             block(vent, "private bool ReceivesOffer(") +
             "\n}", encoding="utf-8")

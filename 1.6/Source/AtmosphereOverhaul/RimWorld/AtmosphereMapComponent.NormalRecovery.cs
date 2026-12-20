@@ -176,6 +176,8 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 bool waiting = recoveryRequestTick >= 0 &&
                     CurrentGameTick - (long)recoveryRequestTick < RecoveryRequestWaitTicks;
+                // Legacy still owes this tick's launch to an explosion.
+                if (waiting && explosionSimulationRequested) return;
                 bool boundary = false;
                 // Read-only boundary probe; nothing has been claimed yet.
                 try { RecoveryOrigin(CurrentGameTick); boundary = true; }
@@ -413,7 +415,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void CheckRecoveryDomain(bool observing = false)
         {
             NoteArrivedForcing();
-            HoldRecoveryExplosion();
+            TakeRecoveryExplosion();
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
             if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
@@ -539,6 +541,8 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Missing recovery point component at " + i);
             }
             ApplyOffers(cut, r.Committed, r.Generation);
+            // Blast heat and pressure can leave the ordinary limits in this cut.
+            if (cut.Explosion) engine.RecoveryJetRelief.ArmExplosion();
         }
 
         // Reject a mismatched worker before gas publication or completion counters.
@@ -570,6 +574,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
             LogRecoveryPressureWarmup();
             r.Active = false;
+            if (engine.RecoveryJetRelief.ExplosionOverdue) NoteRecoveryFallback("explosion pressure that does not settle");
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteQueueLevel(r.Inputs.Count);
         }
 

@@ -80,6 +80,20 @@ is above 40 Q. Later cuts must fall, and the 4 Q screen must return within ten
 cuts. A save made during a warm-up continues it on load. The 2,000 Pa
 envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 
+## Explosions
+
+- Recovery computes explosions. Blast heat uses the temperature channel. The
+  next cut takes blast wind and the pressure that the acoustic wave leaves.
+  Pressure lands before the solve and wind after it, as in Legacy. A cell
+  that is blocked by then drops its share, also as in Legacy.
+- A blast during a pending handoff waits for Legacy.
+- From the blast cut on, the 2,000 Pa envelope is suspended and the flow limit
+  is 2,000 Q until flow is back under 200 Q, then 200 Q. Finite checks stay.
+  The ordinary limits return after 100 cuts in a row within them. After 600
+  cuts outside them the map goes to Legacy.
+- Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
+  the heat. A save keeps air temperature only up to 120 C, with either solver.
+
 ## Saves
 
 - With DBH enabled, use a [rebuilt compatibility DLL](devices.md#compatibility-dlls).
@@ -90,11 +104,12 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - Queued environment inputs use a separate format (AOE2 to AOE6).
   AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
   [jet steps](devices.md#turbojet). Preserve both sets of readers.
-- Queued source inputs use AOQ1 to AOQ4 and the open cut up to AOS8. The last
-  of each added [ground heat](devices.md#heated-floor-mat-and-fires).
+- Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
+  AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
+  [explosions](#explosions). An explosion that no cut has taken is saved beside them.
 - Builds before Stage 4A cannot read v4. They stop Recovery, pause and refuse
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
-  cut. Blast wind and pressure are saved. The moving acoustic wave is not.
+  cut. The moving acoustic wave of an explosion is never saved, as in Legacy.
 - Still refused: holds for other mods' air movers and unsupported inputs, and
   gravship hull air from six ticks on. Hull air is not saved, so an earlier save can lose it.

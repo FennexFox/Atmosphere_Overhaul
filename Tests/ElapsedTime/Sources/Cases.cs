@@ -129,6 +129,7 @@ partial class Cases
         CheckOffers();
         CheckSourceChannels();
         CheckGroundHeat();
+        CheckExplosionCuts();
         CheckOxygenMix();
         CheckBlockedOxygenOperations();
         CheckOxygenSave();
@@ -223,6 +224,9 @@ partial class Engine
     public void AddTemperatureDelta(int i, float v) => heat[i] += v;
     void AddMoistureDelta(int i, float v) => water[i] += v;
     bool compressibleActive => false;
+    public bool CompressibleActive = true;
+    public float[] stored;
+    public void AddStoredPressurePa(int i, float pascals) { if (ObstacleMask[i] > 0f) stored[i] += pascals; }
     float[] RoofMask => throw new NotSupportedException();
     void NoteThermalExpansion(int i, float v) => throw new NotSupportedException();
     void NoteVaporVolume(int i, float v) => throw new NotSupportedException();

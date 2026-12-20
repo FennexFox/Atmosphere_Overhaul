@@ -40,8 +40,8 @@ B08 duct-fan controls do not establish standalone fan support.
 ## Stage 5 - events and external interfaces
 
 **Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-No new game results. Finish Stage 4 first. Start Stage 5 with **5A direct
-support**. For 5B through 5E, if direct support is deferred, verify safe
+No new game results. Stage 4 and 5A are implemented. Continue
+with 5B. For 5B through 5E, if direct support is deferred, verify safe
 handoff and return and report remaining limits to the owner before Alpha.
 Keep admission unchanged until a replacement passes.
 
@@ -72,27 +72,9 @@ Keep admission unchanged until a replacement passes.
 
 ### 5A - Explosion
 
-**Recovery input.** Keep the source tick, resolved cells, capped heat and
-signed X/Z velocity impulses from ExplosionPatches and ExplosionAtmosphereResolver.
-Account separately for pressure residue as the acoustic layer hands it off on
-later ticks. Preserve overlapping contributions once each. Trace heat through
-its existing temperature channel before adding data.
-
-**Current blocker.** AtmosphereMapComponent.Temporal raises
-`explosionSimulationRequested` for solver impulses and acoustic handoff.
-`HoldRecoveryExplosion` reserves live buffers for Legacy. RecoveryVent excludes
-held blast inputs and IntervalInputs checks unheld channels. The
-[save fix](archive/alpha/stage-5.md) preserves held wind and pressure.
-Keep [TR-0008c](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
-as the historical reload control. Moving waves remain unsaved. Reuse LocalAtmosphereEngine.ExplosionPressure
-for residue evolution.
-
-**Game test.** Detonate one bomb beside an intact duct room. Prove one
-application in Recovery before trying a chain reaction breaking a wall or
-duct. Sample center, opposite sides, ports and remote room before impact,
-during decay and after synchronization. Check impulse signs, heat, stored
-pressure, signed flow, damage and cooling. Save after impact and again with
-residue pending. Compare held inputs separately from wave continuity.
+Implemented. Recovery computes explosions itself. See the
+[current rules](ducts.md#explosions) and the
+[record](archive/alpha/stage-5.md#stage-5a-explosions).
 
 ### 5B - Tornado
 
@@ -117,12 +99,13 @@ last position. Distinguish decaying wind from new forcing.
 **Recovery input.** Keep each PowerBeam owner, center, start, duration
 (minimum 60 ticks), radii, heat and updraft parameters. Count only active
 ticks in each cut. Preserve the 60-tick onset and two-tick oxygen burn
-boundaries in Simulation/LocalForcing. Count the opening 5A blast once.
+boundaries in Simulation/LocalForcing. Recovery already
+takes the opening blast as a 5A explosion. Count it once.
 
 **Current blocker.** The StartStrike patch calls `StartBeam`, which queues
 a bomb effect and registers the beam. PrepareLocalForcings drops expired
 sources and supplies zero beams during Recovery. Current age alone cannot
-recover earlier partial intervals. Trace both fallback causes and verify
+recover earlier partial intervals. Only the beam causes a fallback. Verify its
 registration after reload.
 
 **Game test.** Fire an orbital power beam targeter outdoors near a duct room.

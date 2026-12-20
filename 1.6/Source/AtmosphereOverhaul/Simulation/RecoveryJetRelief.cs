@@ -11,24 +11,49 @@ namespace AtmosphereOverhaul.Simulation
     // on the first cut that enters within them, and at most MaxCuts cuts may
     // pass before that. A later cut fails before any write and the ordinary
     // quarantine follows. Session-local: never saved, a load arms it again.
+    // A cut with an explosion gets the same relief with the higher BlastMaxQ,
+    // until the flow is back under MaxQ. Air that a blast heated keeps moving
+    // after it first looks calm, so this relief ends only after CalmCuts in a
+    // row within both limits. After MaxCuts outside them the map is handed to
+    // Legacy, and the queued cuts keep the relief for at most MaxCuts more.
     internal sealed class RecoveryJetRelief
     {
-        internal const int MaxCuts = 600;
+        internal const int MaxCuts = 600, CalmCuts = 100;
 
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise cuts since a jet ran
         private bool ran;
+        private bool explosion; // an explosion has not settled yet
+        private int calm;       // cuts in a row within both limits since
+        private bool blastCut;  // the next cut carries an explosion
+        private bool blastFlow; // explosion flow may still be above MaxQ
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { used = -1; ran = false; }
+            lock (gate) { used = -1; ran = explosion = blastCut = blastFlow = false; calm = 0; }
         }
+
+        // The flow limit of the cut that Relax just relaxed.
+        internal double FlowLimitQ { get { lock (gate) return blastFlow ? GuardedPortBlock.BlastMaxQ : GuardedPortBlock.MaxQ; } }
 
         internal void Arm()
         {
             lock (gate) used = 0;
         }
+
+        internal void ArmExplosion()
+        {
+            lock (gate) { used = calm = 0; explosion = blastCut = blastFlow = true; }
+        }
+
+        internal bool Explosion { get { lock (gate) return used >= 0 && explosion; } }
+
+        internal bool ExplosionOverdue { get { lock (gate) return explosion && used > MaxCuts; } }
+
+        private string Source => explosion ? "explosion" : "jet";
+
+        private int Bound => explosion ? 2 * MaxCuts : MaxCuts;
 
         internal bool Active { get { lock (gate) return used >= 0; } }
 
@@ -50,10 +75,12 @@ namespace AtmosphereOverhaul.Simulation
         {
             lock (gate)
             {
-                if (used < 0 || running || ++used <= MaxCuts) return;
-                if (ran) log.Append("jet stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
+                if (used < 0 || running) return;
+                if (blastCut) { blastCut = false; return; }
+                if (++used <= MaxCuts) return;
+                if (ran) log.Append(Source + " stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
                 used = -1;
-                ran = false;
+                ran = explosion = false;
             }
         }
 
@@ -71,6 +98,7 @@ namespace AtmosphereOverhaul.Simulation
                     used = -1;
                     throw new InvalidOperationException("AffineDynamicSolve: recovery jet relief saw non-finite pressure or flow");
                 }
+                blastFlow &= blastCut || seedQ > GuardedPortBlock.MaxQ;
                 if (running)
                 {
                     if (!ran)
@@ -78,22 +106,37 @@ namespace AtmosphereOverhaul.Simulation
                             GuardedPortBlock.MaxQ);
                     ran = true;
                     used = 0;
+                    calm = 0;
+                    blastCut = false;
+                    return true;
+                }
+                if (blastCut)
+                {
+                    blastCut = false;
                     return true;
                 }
                 if (peakPa < GuardedPortBlock.MaxPa && seedQ <= normalQ)
                 {
+                    if (explosion && ++calm < CalmCuts) return true;
                     if (ran)
-                        log.AppendFormat(culture, "jet stopped: duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q after {2} cuts; ordinary limits from this cut.\n",
+                        log.AppendFormat(culture, Source + (explosion ? " settled" : " stopped") + ": duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q after {2} cuts; ordinary limits from this cut.\n",
                             peakPa, seedQ, used);
                     used = -1;
-                    ran = false;
+                    ran = explosion = false;
                     settled = true;
                     return false;
                 }
-                if (++used <= MaxCuts) return true;
+                calm = 0;
+                if (explosion && !ran)
+                {
+                    log.AppendFormat(culture, "explosion: duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q; pressure envelope suspended and flow limits at {2:0} Q (finite checks stay) until the air settles.\n",
+                        peakPa, seedQ, blastFlow ? GuardedPortBlock.BlastMaxQ : GuardedPortBlock.MaxQ);
+                    ran = true;
+                }
+                if (++used <= Bound) return true;
                 string failure = string.Format(culture,
-                    "recovery jet relief did not settle within {0} cuts (max|p| {1:0} Pa, max|Q| {2:0.###} Q, screen {3:R} Q)",
-                    MaxCuts, peakPa, seedQ, normalQ);
+                    "recovery " + Source + " relief did not settle within {0} cuts (max|p| {1:0} Pa, max|Q| {2:0.###} Q, screen {3:R} Q)",
+                    Bound, peakPa, seedQ, normalQ);
                 used = -1;
                 log.Append("FAILED: ").Append(failure).Append('\n');
                 throw new InvalidOperationException("AffineDynamicSolve: " + failure);

@@ -305,7 +305,7 @@ internal static partial class Cases
     {
         var p=new AffineDynamicSolve.RecordPolicy(2,true);
         p.RequirePublish(new[]{2d,-2d,0d},1);p.RequirePublish(new[]{4d,-4d},2);
-        foreach(var limit in new[]{0d,-1d,double.NaN,double.PositiveInfinity,GuardedPortBlock.MaxQ+1})
+        foreach(var limit in new[]{0d,-1d,double.NaN,double.PositiveInfinity,GuardedPortBlock.BlastMaxQ+1})
             Reject(()=>new AffineDynamicSolve.RecordPolicy(limit,true).RequirePublish(new[]{0d},1),"Record envelope");
         foreach(var scale in new[]{0d,-1d,double.NaN,double.PositiveInfinity})
             Reject(()=>p.RequirePublish(new[]{0d},scale),"Record envelope");

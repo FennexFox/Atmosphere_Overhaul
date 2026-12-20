@@ -511,7 +511,7 @@ namespace AtmosphereOverhaul.Simulation
                         // The relief covers what the other warm-ups watch.
                         RecoveryPressureWarmup.Reset(); RecoveryFlowWarmup.Reset();
                         domain=NoPressureGuard();
-                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
+                        input.FlowLimitQ=RecoveryJetRelief.FlowLimitQ;
                         pressureWarmupCut=true;
                     }
                     else if(RecoveryPressureWarmup.Active &&
@@ -661,9 +661,9 @@ namespace AtmosphereOverhaul.Simulation
                     double normalQ=RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,
                         net.Fans.Length,net.SkyRatedFlow);
                     // A pressure warm-up cut (or an entry flow
-                    // warm-up cut) records under MaxQ and leaves the
+                    // warm-up cut) records under its own limit and leaves the
                     // flow warm-up unconsumed.
-                    recordLimitQ=pressureWarmupCut ? GuardedPortBlock.MaxQ
+                    recordLimitQ=pressureWarmupCut ? input.FlowLimitQ
                         : RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
                 }
 #endif

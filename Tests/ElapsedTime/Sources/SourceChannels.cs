@@ -256,6 +256,100 @@ partial class Cases
         Console.WriteLine("PASS ground heat is cut, applied once and round-trips in the queue and the open tail");
     }
 
+    // A cut takes the blast wind and pressure that arrived in its six ticks,
+    // pays each share once, and carries them through a save.
+    static void CheckExplosionCuts()
+    {
+        const int Limit = 4;
+        Find.TickManager.Paused = false;
+        Find.TickManager.TicksGame = 900;
+        Cases Start(int tick) => new Cases(width: 11, height: 5) { committedTick = tick,
+            incomingTemperatureDeltas = new float[55], incomingMoistureDeltas = new float[55] };
+        var live = Start(900);
+        live.recovery = new NormalRecovery();
+        live.incomingExplosionVelocityX = new float[55];
+        live.incomingExplosionVelocityZ = new float[55];
+        live.incomingExplosionPressureResidue = new float[55];
+        // Two overlapping blasts with opposite signs, and pressure with no wind.
+        live.incomingExplosionVelocityX[28] += 8f;
+        live.incomingExplosionVelocityX[28] -= 3f;
+        live.incomingExplosionVelocityZ[28] = -2f;
+        live.incomingExplosionPressureResidue[28] = 4f;
+        live.incomingExplosionPressureResidue[30] = -1.5f;
+        live.recoveryBlast = true;
+        Find.TickManager.TicksGame = 906;
+        live.RequireFirstRecoveryInputs(900, 906);
+        // An edit may block a blast cell. A pressure change from another mod still pins.
+        Check(live.ReceivesOffer(28) && !live.ReceivesOffer(28, additiveOk: true));
+        Check(live.ReserveOffers(live.recovery.Inputs, 8, 900, 0));
+        var first = live.recovery.Inputs.Peek();
+        Check(first.Explosion && first.Blast.SequenceEqual(new[] { (28, 5f, -2f, 4f), (30, 0f, 0f, -1.5f) }) &&
+            !live.recoveryBlast && live.incomingExplosionVelocityX.Concat(live.incomingExplosionVelocityZ)
+                .Concat(live.incomingExplosionPressureResidue).All(v => v == 0));
+        Check(live.ReceivesOffer(28) && !live.ReceivesOffer(28, additiveOk: true));
+        // Later pressure comes without a new request. Heat alone still marks its cut.
+        live.incomingExplosionPressureResidue[28] = .25f;
+        Find.TickManager.TicksGame = 912;
+        Check(live.ReserveOffers(live.recovery.Inputs, 8, 906, 0));
+        live.recoveryBlast = true;
+        Find.TickManager.TicksGame = 918;
+        Check(live.ReserveOffers(live.recovery.Inputs, 8, 912, 0));
+        Find.TickManager.TicksGame = 924;
+        Check(live.ReserveOffers(live.recovery.Inputs, 8, 918, 0));
+        var cuts = live.recovery.Inputs.ToArray();
+        Check(cuts[1].Explosion && cuts[1].Blast.Single() == (28, 0f, 0f, .25f) &&
+            cuts[2].Explosion && cuts[2].Blast == null && !cuts[3].Explosion && cuts[3].Blast == null);
+
+        // Queue: the new magic, canonical and bounded.
+        var bytes = live.PackPendingOffers(live.recovery.Inputs, Limit, 900, 924, 0);
+        Check(bytes != null && BitConverter.ToInt32(bytes, 0) == PendingBlastMagic);
+        var copy = Start(924);
+        var pending = copy.ReadPendingOffers(bytes, Limit, 900, 924, 0);
+        Check(pending != null && pending.Zip(cuts, (a, b) => a.Explosion == b.Explosion &&
+                (a.Blast == null ? b.Blast == null : a.Blast.SequenceEqual(b.Blast))).All(ok => ok) &&
+            copy.PackPendingOffers(pending, Limit, 900, 924, 0).SequenceEqual(bytes));
+        var data = bytes.Take(bytes.Length - DigestBytes).ToArray();
+        Check(copy.ReadPendingOffers(SealPayload(data.Take(data.Length - 4).ToArray()), Limit, 900, 924, 0) == null);
+        var forged = (byte[])data.Clone();
+        BitConverter.GetBytes(PendingGroundMagic).CopyTo(forged, 0);
+        Check(copy.ReadPendingOffers(SealPayload(forged), Limit, 900, 924, 0) == null);
+        foreach (var bad in new[] { (28, 0f, 0f, 0f), (28, float.NaN, 0f, 0f), (28, 0f, 0f, float.PositiveInfinity), (55, 1f, 0f, 0f), (30, 1f, 0f, 0f) })
+        {
+            pending.Peek().Blast.Clear();
+            pending.Peek().Blast.AddRange(new[] { bad, (30, 0f, 0f, 1f) });
+            Check(copy.PackPendingOffers(pending, Limit, 900, 924, 0) == null);
+        }
+        pending.Peek().Blast.Clear();
+        pending.Peek().Blast.Add((28, 1f, 0f, 0f));
+        pending.Peek().Explosion = false;
+        Check(copy.PackPendingOffers(pending, Limit, 900, 924, 0) == null);
+        foreach (var cut in pending) { cut.Blast = null; cut.Explosion = false; }
+        Check(BitConverter.ToInt32(copy.PackPendingOffers(pending, Limit, 900, 924, 0), 0) == PendingMagic);
+
+        // A missing receiver refuses before anything is claimed.
+        try { live.ApplyOffers(cuts[0], 900, 0); throw new Exception("Missing blast target admitted"); }
+        catch (InvalidOperationException e) when (e.Message == "Missing explosion target.") { }
+        Check(!cuts[0].Claimed);
+        live.pendingExplosionVelocityX = new float[55];
+        live.pendingExplosionVelocityZ = new float[55];
+        live.engine.stored = new float[55];
+        live.engine.ObstacleMask[30] = 0;
+        live.ApplyOffers(cuts[0], 900, 0);
+        Check(live.pendingExplosionVelocityX[28] == 5f && live.pendingExplosionVelocityZ[28] == -2f &&
+            live.engine.stored[28] == 4000f && live.engine.stored[30] == 0f && live.engine.stored.Sum() == 4000f &&
+            live.pendingExplosionVelocityX.Sum() == 5f);
+        try { live.ApplyOffers(cuts[0], 900, 0); throw new Exception("Blast paid twice"); }
+        catch (InvalidOperationException) { }
+        Check(live.engine.stored.Sum() == 4000f);
+
+        var nan = Start(924);
+        nan.incomingExplosionPressureResidue = new float[55];
+        nan.incomingExplosionPressureResidue[3] = float.NaN;
+        Find.TickManager.TicksGame = 930;
+        Check(!nan.ReserveInputs() && nan.reserved.Count == 0);
+        Console.WriteLine("PASS explosion wind and pressure are cut, applied once, dropped on a blocked cell and round-trip in the queue");
+    }
+
     static void CheckSourceChannelCodecs()
     {
         var live = ChannelStart(true);

@@ -44,6 +44,43 @@ internal static partial class Cases
         for (int i = 0; i <= RecoveryJetRelief.MaxCuts; i++) w.CountClosed(false);
         Check(!w.Active && w.TakeLog().Contains("every grille shut"), "closed end after a run is logged");
 
+        // An explosion in this cut relaxes it whatever it seeds. CalmCuts in a row end it.
+        void Calm(double pa)
+        {
+            for (int i = 1; i < RecoveryJetRelief.CalmCuts; i++)
+                Check(w.Relax(false, pa, 1, 4, out settled) && !settled && w.Explosion, "calm cuts keep a blast relief");
+        }
+        w.ArmExplosion();
+        Check(w.Explosion && w.Relax(false, 10, 0, 4, out settled) && !settled, "a blast cut is relaxed");
+        Calm(10);
+        Check(!w.Relax(false, 10, 0, 4, out settled) && settled && !w.Explosion && w.TakeLog() == null, "a quiet blast says nothing");
+        w.ArmExplosion(); w.Relax(false, 90000, 1, 4, out _);
+        Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "blast cut flow limit");
+        Check(w.Relax(false, 60000, 300, 4, out settled) && !settled && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a loud blast keeps it");
+        Check(w.Relax(false, 60000, 100, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ, "the higher flow limit ends first");
+        // Hot air that moves again starts the calm count over.
+        Calm(1999);
+        Check(w.Relax(false, 357, 5.4, 4, out settled) && !settled, "the flow returned");
+        Calm(1999);
+        Check(!w.Relax(false, 1999, 1, 4, out settled) && settled && w.TakeLog().Contains("explosion settled"), "blast settles");
+        // It asks for Legacy at MaxCuts and fails only after as many again.
+        w.ArmExplosion(); w.Relax(false, 9000, 1, 4, out _);
+        for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 1, 4, out _);
+        Check(!w.ExplosionOverdue, "in time");
+        w.Relax(false, 9000, 1, 4, out _);
+        Check(w.ExplosionOverdue, "overdue");
+        for (int i = 1; i < RecoveryJetRelief.MaxCuts; i++) Check(w.Relax(false, 9000, 1, 4, out _), "handoff queue keeps it");
+        Reject(() => w.Relax(false, 9000, 1, 4, out _), "explosion relief did not settle");
+        // A closed blast cut counts from the next one. A blast during a jet still needs calm air after it.
+        w.ArmExplosion(); w.CountClosed(false);
+        Check(w.Active, "closed blast cut"); Calm(10);
+        Check(!w.Relax(false, 10, 0, 4, out settled) && settled, "closed blast settles");
+        w.Arm(); w.ArmExplosion();
+        Check(w.Explosion && w.Relax(true, 9000, 1, 4, out _) && w.Relax(false, 9000, 1, 4, out _) && w.TakeLog().Contains("jet running"), "blast during a jet");
+        w.ArmExplosion(); w.Arm();
+        Check(w.Relax(true, 9000, 1, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.Relax(true, 9000, 1, 4, out _) &&
+            w.FlowLimitQ == GuardedPortBlock.MaxQ, "the blast cut of a running jet");
+
         w.Arm(); w.Reset();
         Check(!w.Active, "reset disarms");
     }
