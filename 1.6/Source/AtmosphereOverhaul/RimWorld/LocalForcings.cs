@@ -53,6 +53,19 @@ namespace AtmosphereOverhaul.RimWorld
         private const float BeamCoreCelsius = 3000f, BeamEdgeCelsius = 1000f, BeamGroundCelsius = 1500f, BeamUpdraftWind = 90f;
         private const int BeamOnsetTicks = 60, BeamBlastDamage = 1000;
 
+        // Open shafts as they stand now, in registration order.
+        private ShaftForcing[] CaptureShafts()
+        {
+            if (shaftSources.Count == 0) return Array.Empty<ShaftForcing>();
+            var open = new List<ShaftForcing>(shaftSources.Count);
+            foreach (Buildings.CompVentShaft shaft in shaftSources)
+            {
+                if (shaft == null || !shaft.parent.Spawned || shaft.parent.Map != map || shaft.Closed) continue;
+                open.Add(shaft.Forcing);
+            }
+            return open.ToArray();
+        }
+
                 private void PrepareLocalForcings(int currentTick)
         {
             forcingScratch.Clear();
@@ -69,19 +82,21 @@ namespace AtmosphereOverhaul.RimWorld
             preparedVortexCount = 0;
             foreach (KeyValuePair<Thing, VortexForcing> pair in vortexSources) preparedVortices[preparedVortexCount++] = pair.Value;
 
-            if (preparedShafts.Length < shaftSources.Count) preparedShafts = new ShaftForcing[shaftSources.Count];
-            preparedShaftCount = 0;
-            for (int i = 0; i < shaftSources.Count; i++)
-            {
-                Buildings.CompVentShaft shaft = shaftSources[i];
-                if (shaft == null || !shaft.parent.Spawned || shaft.parent.Map != map || shaft.Closed) continue;
-                preparedShafts[preparedShaftCount++] = shaft.Forcing;
-            }
-
 #if RW17
-            // A Recovery cut never applies held tornado or beam forcing.
-            if (recovery != null) { preparedVortexCount = 0; preparedBeamCount = 0; return; }
+            // A Recovery cut never applies held tornado or beam forcing. Its
+            // shafts are the ones sealed when the interval was observed.
+            if (recovery != null)
+            {
+                preparedVortexCount = 0;
+                preparedBeamCount = 0;
+                preparedShafts = LaunchSample.Shafts;
+                preparedShaftCount = preparedShafts.Length;
+                return;
+            }
 #endif
+            preparedShafts = CaptureShafts();
+            preparedShaftCount = preparedShafts.Length;
+
             if (preparedBeams.Length < beamSources.Count) preparedBeams = new BeamForcing[beamSources.Count];
             preparedBeamCount = 0;
             foreach (KeyValuePair<Thing, BeamSource> pair in beamSources)

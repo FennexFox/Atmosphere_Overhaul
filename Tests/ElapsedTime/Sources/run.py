@@ -195,9 +195,12 @@ def main():
         builder = (AO / "RimWorld/WallLeakBuilder.cs").read_text(encoding="utf-8-sig")
         wall_limit = next(line for line in builder.splitlines() if "const int MaxWallCells =" in line)
         plant_clock = next(line for line in component.splitlines() if "const int PlantStatsRebuildIntervalTicks =" in line)
+        forcing = (AO / "Simulation/LocalForcing.cs").read_text(encoding="utf-8-sig")
+        shaft_size = next(line for line in forcing.splitlines() if "const int ShaftSize =" in line)
         (folder / "PendingEnvironment.cs").write_text(
             section[section.index("using System;"):section.index("using UnityEngine;")] +
-            "static class WallLeakBuilder { " + wall_limit + " }\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
+            "static class WallLeakBuilder { " + wall_limit + " }\nstatic class LocalForcing { " + shaft_size + " }\n" +
+            block(forcing, "public struct ShaftForcing") + "\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
             block(clock, "private sealed class NormalRecovery").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
             block(clock, "private sealed class RecoverySample").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
             # The detached receiver has no map: drop the RW17 vent-history replay.

@@ -47,3 +47,38 @@ save, load and 795 Pa runs used an earlier build, EA4A34E51D63, with the same
 logic. Opening a closed grille and joining by pipe were checked only in
 managed tests of the join rule. One colony, one cell. Logs:
 AO_DevTools/artifacts/device-join.
+
+## Stage 4B ventilation shaft
+
+On feat/recovery-vent-shaft over f055866 (2026-12-20). Seven source-linked
+suites and `python Tests/RecoveryDevices/ventilation_shaft.py` passed. They
+cover source balance, blocked and one-sided rings, closure, removal, per-cut
+capture, the AOE5 round trip and malformed saves.
+
+Native at 1x, DLL SHA-256 7A13FD5BF68E, copies of Tiia. One shaft at (68, 191)
+in a 331-cell room, with one floor grille added on an existing duct in that
+room. Outdoor 22.9 C, room 16.5 C. The trial changed the roof to thick rock,
+removed two buildings and switched the shaft's power on without a grid.
+The Legacy column is the same script with Duct Recovery off.
+
+| Step, ticks | Recovery peak Q | Legacy peak Q | Room mean Pa at the end, Recovery / Legacy |
+| --- | --- | --- | --- |
+| Fan, 900 | 0.85 | 121.6 | 6.8 / 6.5 |
+| Closed, 400 | 0.79 | 225.8 | 7.7 / -59.8 |
+| Passive, 600 | 0.82 | 282.7 | 7.8 / 77.9 |
+| Fan, two ring cells walled, 400 | 1.11 | 188.0 | 19.8 / 111.4 |
+| Removed, 300 | 2.06 | 163.3 | 25.7 / 30.6 |
+| Placed again, fan, 300 | 1.44 | 239.5 | 20.1 / 99.8 |
+
+Peaks cover every grille on the map, and Legacy already peaked at 127 Q before
+the shaft was placed. After 900 fan ticks the highest wind in the room was
+4.97 m/s in Recovery and 5.00 m/s in Legacy, and the air around the shaft was
+at 22.8 and 22.7 C. Some Recovery grilles changed direction after edits. The
+late rise to 2.06 Q in the removed step was not explained.
+
+Two saves were loaded in new processes and ran 900 ticks: one with an empty
+queue, and one with 13 queued cuts, 3 of them with the shaft (AOE5). Both
+restored the same queue. No quarantine or handoff in any Recovery run. The
+queue was already at 13 to 14 cuts before the first shaft was placed, and at
+1 to 5 at the end of the 900-tick fan runs. One colony, one shaft. Logs:
+AO_DevTools/artifacts/vent-shaft.

@@ -41,6 +41,20 @@ conservation work they leave open are in [conservation.md](conservation.md).
   are discarded without reversing the device account.
 - Native tank explosions are not checked.
 
+## Ventilation shaft
+
+- Each cut seals the open shafts and their fan speed. A shaft that is closed,
+  loses power or is removed changes later cuts, not cuts already queued. Walls
+  and the shaft's own footprint follow the ordinary map edit path.
+- The exchange with outside air is the Legacy rule, unchanged. Smoke and other
+  gases still leave on the game clock, as in Legacy, not with the cut.
+- A save with an open shaft in its queued cuts uses the AOE5 format. Other
+  queues keep AOE4. Builds before Stage 4B cannot restore Recovery on a map
+  with a shaft. Keep a save from before the first shaft if you may go back.
+- Not checked: a real power grid, several shafts in game, map edges, smoke,
+  servicing and the abseiling raid. Evidence is in
+  [Stage 4](archive/alpha/stage-4.md#stage-4b-ventilation-shaft).
+
 ## Oxygen pump
 
 - Only the AO-owned, normal-ticking Odyssey OxygenPump is covered. Keep other

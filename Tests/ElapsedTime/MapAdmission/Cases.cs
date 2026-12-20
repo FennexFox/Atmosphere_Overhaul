@@ -116,6 +116,7 @@ partial class Cases
     object boundedWindInputs;
     bool explosionSimulationRequested;
     readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[], pendingShipAir=[];
+    internal record struct ShaftForcing(int X0,int Z0,float Speed);
     static bool IsFinite(float x) => float.IsFinite(x);
     partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
     internal sealed class GrilleProps { internal bool floor=true; }
@@ -1532,6 +1533,7 @@ partial class Cases
             c.recoveryReentry="tornado";
             if (!c.RecoveryOwnsDucts) throw new Exception("Re-entry wait allowed unsupported devices");
             c.recoveryReentry=null;
+            c.shaftSources.Add(1);
             c.RequestMapRecovery(MapKind.GeneralDuct);
             c.ConsumeMapRecoveryRequest();
             if (c.recovery==null || c.boundedMapKind!=MapKind.GeneralDuct || !c.oxygenActivated ||
@@ -1540,6 +1542,13 @@ partial class Cases
                 c.ductNetwork.GrilleKey.Any(k=>k!=-1) || c.drains!=0 || c.ductTopologyDirty || !c.BoundedReceiversIntact() ||
                 !c.RecoveryOwnsDucts)
                 throw new Exception("Fresh empty request did not publish exact registered graph");
+            // A ventilation shaft is admitted with general ducts only. The
+            // isolated trial kinds have no place for it in their saves.
+            c.boundedMapKind=MapKind.StagedFan;
+            bool shaftRefused=false;
+            try { c.CheckRecoveryDomain(); } catch (InvalidOperationException) { shaftRefused=true; }
+            c.boundedMapKind=MapKind.GeneralDuct;
+            if (!shaftRefused) throw new Exception("Trial map accepted a ventilation shaft");
             // on an active Recovery map an external forcing starts
             // a handoff instead of an unstable domain; an explosion is held.
             c.CheckRecoveryDomain();

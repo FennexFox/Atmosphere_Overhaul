@@ -10,12 +10,12 @@ Stages 4 to 6 are fork work. Finished rows are in
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
 | 4A implemented RoofVentCowl | CompRoofCowl, DuctNetwork sky branches, DeviceCommands and v4 history | Check intake, several cowls, hidden-grid cowls and storm wind in Native. |
-| 4B VentilationShaft | VentShaft, VentShaftOpening and LocalAtmosphereEngine.Shafts | Capture shaft state and endpoints per interval. Test obstruction, closure, removal and receiver balance. |
+| 4B implemented VentilationShaft | Shaft state sealed per cut and saved with queued cuts | Check a real power grid, several shafts, map edges, smoke, servicing and the abseiling raid in Native. |
 | 4C Turbojet | CompPairedJet, AirMoverTransport, JetTransport, NozzleJetRates and gas transfer | Distinguish owned jets from external movers. Verify fuel, inlet/outlet footprints, blocked lanes, multiple jets and cancellation without double pumping. |
 | 4D HeatedFloorMat | HeatedFloorMat, AddGroundTemperatureDelta and AtmosphereGroundEnergyKernel | IntervalInputs rejects ground deltas. Carry the ground channel through queued work and restore. Compare ground and air heat with power off/on. |
 | 4E source API boundary | AtmosphereInterface, SourceInputs, IntervalInputs and IntervalOffers | Separate target wind and buffered velocity impulses from continuous direct wind and pressure rates. Check AddWindImpulse and AddPressureDelta independently. Require a real caller before extending unused channels. |
 
-VentilationShaft, Turbojet and HeatedFloorMat are the AO buildings still blocked
+Turbojet and HeatedFloorMat are the AO buildings still blocked
 in [UnsupportedDevices](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs).
 
 **Reuse limits.** CompSingleFieldFan, HumidityDevices, GasTanks, GasPump,
@@ -26,8 +26,8 @@ BoundedMap, GeneralActiveHardware, NormalRecovery, RecoveryVent and RecoveryLoad
 A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
 geometry. Each cowl must match its own grille by id, grid and key.
-NormalRecovery excludes shafts and jets. Preserve the v1 to v4 readers when
-adding device kinds.
+NormalRecovery excludes jets. Preserve the v1 to v4 history readers and the
+AOE2 to AOE5 pending cut readers when adding device kinds.
 
 The archive-only `Simulation/LocalAtmosphereEngine.B05RealJet.cs` assumes
 two open grilles, eight nodes and a fixed footprint. Extract negative cases
