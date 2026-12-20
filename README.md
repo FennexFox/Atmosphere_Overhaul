@@ -28,7 +28,7 @@ before. When it is on, the player's home map requests Recovery when it loads.
   the map hands over to the Legacy solver without losing air or heat, and
   returns after an in-game hour of calm at 1x. Each further "fell behind"
   handover in a session doubles that wait, up to 16 hours.
-- Gravship hull air, orbital beams on or near a closed room with a grille, and some inputs
+- Orbital beams on or near a closed room with a grille, and some inputs
   from other mods (air movers, atmosphere listeners, pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to
   Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.
@@ -36,6 +36,8 @@ before. When it is on, the player's home map requests Recovery when it loads.
   Blueprints and construction frames reserve slots. Keep the grille tile
   at least one cell from the map edge. To build beyond these limits,
   turn Recovery off and wait for the map to finish switching to Legacy.
+  The grilles and cowls of a landing gravship count too. If they exceed the
+  limit, the map hands over to Legacy and can return once enough are removed.
 - Only the player's home map uses it; other maps stay on Legacy.
 - A save made while Recovery runs needs this mod version to load the
   Recovery state. Keep a separate save before updating. Older builds can

@@ -124,6 +124,7 @@ namespace AtmosphereOverhaul.RimWorld
         internal string ArrivedCause;
         private void NoteArrivedForcing() { recoveryFallback??=ArrivedCause; }
         private bool recoveryConnectionDirty => false;
+        private bool RecoveryOversize => false;
         private static class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
         private AffineCycleAdmission.MapKind boundedMapKind => AffineCycleAdmission.MapKind.GeneralDuct;
         private void PreflightCollectingConnectionEdit(LocalAtmosphereEngine e) => throw new NotSupportedException();

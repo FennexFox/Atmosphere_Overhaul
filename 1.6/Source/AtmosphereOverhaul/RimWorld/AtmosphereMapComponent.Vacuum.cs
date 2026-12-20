@@ -157,19 +157,23 @@ namespace AtmosphereOverhaul.RimWorld
             if (air == null) air = new ShipAir();
             if (engine == null) { pendingShipAir.Add(new KeyValuePair<List<IntVec3>, ShipAir>(cells, air)); return; }
 #if RW17
-            // Legacy seeds the hull air after the handoff.
-            if (recovery != null && RecoveryFallbackEligible)
-            {
-                pendingShipAir.Add(new KeyValuePair<List<IntVec3>, ShipAir>(cells, air));
-                NoteRecoveryFallback("gravship hull air");
-                return;
-            }
+            // A Recovery map takes it between two cuts (SeedRecoveryShipAir).
+            if (recovery != null) { pendingShipAir.Add(new KeyValuePair<List<IntVec3>, ShipAir>(cells, air)); return; }
 #endif
+            SeedShipAirNow(cells, air);
+        }
+
+        private void SeedShipAirNow(List<IntVec3> cells, ShipAir air)
+        {
             if (map.regionAndRoomUpdater != null) map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
             int seeded = 0;
             lock (engineLock)
             {
-                engine.AmbientSurfacePressurePa = ComputeAmbientSurfacePressure();
+#if RW17
+                // Stored pressure between two cuts counts from the ambient of the last one.
+                if (recovery == null)
+#endif
+                    engine.AmbientSurfacePressurePa = ComputeAmbientSurfacePressure();
 
                 float landingPa = air.PressurePa + (engine.AmbientSurfacePressurePa - air.PressurePa) * ShipLandingPressureRelax;
                 CellIndices indices = map.cellIndices;
@@ -198,9 +202,27 @@ namespace AtmosphereOverhaul.RimWorld
         private void ApplyPendingShipAir()
         {
             if (engine == null || pendingShipAir.Count == 0) return;
+#if RW17
+            if (recovery != null) return;
+#endif
             var pending = new List<KeyValuePair<List<IntVec3>, ShipAir>>(pendingShipAir);
             pendingShipAir.Clear();
             foreach (var entry in pending) SeedShipAir(entry.Key, entry.Value);
         }
+
+#if RW17
+        // Main thread, between two cuts, once the hull is in the masks. Cuts that
+        // still wait run in the landed ship, as they do after any other edit.
+        // The landing pressure may leave the ordinary limits, like a blast.
+        private void SeedRecoveryShipAir()
+        {
+            if (pendingShipAir.Count == 0) return;
+            if (recovery == null || recovery.Active || simulationTask != null || boundedDuctCycle != null || masksDirty)
+                throw new System.InvalidOperationException("Hull air outside a Recovery boundary.");
+            foreach (var entry in pendingShipAir) SeedShipAirNow(entry.Key, entry.Value);
+            pendingShipAir.Clear();
+            engine.RecoveryJetRelief.ArmExplosion("gravship landing");
+        }
+#endif
     }
 }

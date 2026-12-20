@@ -127,6 +127,27 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   rest of the beam on a load. Air above 120 C is still saved as 120 C, and
   ground above 150 C as 150 C.
 
+## Gravship landings
+
+- Recovery keeps the map when a gravship lands. The hull enters the masks like
+  any other edit. Between the same two cuts each sealed cell takes the mean air
+  of the ship at launch, with half of its pressure difference to the new map.
+  Open deck takes ambient air. Legacy uses the same rule.
+- Cuts that still wait at the landing run with the hull in place.
+- The limits then follow the rule for [explosions](#explosions).
+- A landing is not a placement, so the 16-slot check cannot block it. A map that
+  ends up above 16 grilles and cowls, or 1,024 ducts or fans, goes to Legacy as
+  soon as the running cut is paid. Recovery cannot run the cuts that still
+  wait, so their inputs return to the live buffers and Legacy pays the whole
+  span. Their push of target wind is dropped, and Legacy samples shafts,
+  tornadoes, beams, jets and weather again instead of using the cuts' samples.
+  Legacy does not save live inputs, so a save before its first launch loses
+  the returned ones. Recovery returns after the calm wait once the map is
+  within the limits again.
+- A save settles a waiting landing first, so it no longer loses the hull air or
+  refuses. The air of a ship in flight is not saved, with either solver. After
+  such a load it lands with 1 atm, 20 C and 21% oxygen.
+
 ## Rooms without a full roof
 
 A duct room may lose some or all of its roof while Recovery runs. Its air is
@@ -154,5 +175,4 @@ Such a room used to quarantine Recovery, or refuse its start.
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
   cut. The moving acoustic wave of an explosion is never saved, as in Legacy.
-- Still refused: holds for other mods' air movers and unsupported inputs, and
-  gravship hull air from six ticks on. Hull air is not saved, so an earlier save can lose it.
+- Still refused: holds for other mods' air movers and unsupported inputs.

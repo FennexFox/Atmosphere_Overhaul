@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
     // cannot carry yet (a beam on a duct room, other mods' air
-    // movers, step listeners or unsupported inputs, gravship hull air) no longer quarantine the
+    // movers, step listeners or unsupported inputs) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
     // Legacy, which applies the held event. After a calm period the map asks
@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool heldExplosion => RecoveryForcingsHeld;
         private bool recoveryBlast;            // an explosion that no cut has taken yet
         private List<int> savedBlastCells;     // not null: the save had an open explosion
-        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast, tornado or beam that had not settled
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; private bool savedBlastFirst; // a blast, tornado or beam that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -56,6 +56,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (!AtmosphereOverhaulSettings.DuctRecovery) return RecoveryDisabledCause;
             if (RecoverySpeedAbove1x) return RecoverySpeedCause;
+            string size = DuctSizeCause();
+            if (size != null) return size;
             if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
             // Recovery computes a tornado or an orbital beam, but does not start during one.
             bool starting = recovery == null && !recoveryLoadPending;
@@ -63,9 +65,17 @@ namespace AtmosphereOverhaul.RimWorld
             if (starting && beamSources.Count != 0) return "orbital beam";
             if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
             if (ExternalAirMovers) return "air movers from another mod";
-            if (pendingShipAir.Count != 0) return "gravship hull air";
             return UnsupportedInputCause();
         }
+
+        // The placement limit does not see a landing gravship or a thing spawned by
+        // another mod. Recovery cannot build a graph of this size, Legacy can.
+        private string DuctSizeCause() =>
+            ductGrilles.Count > GuardedPortBlock.MaxPorts ? $"more than {GuardedPortBlock.MaxPorts} grilles and cowls" :
+            ductNodes.Count > 1024 || ductFans.Count > 1024 ? "more than 1024 ducts or fans" : null;
+
+        // The waiting cuts and the edit cannot run in Recovery any more.
+        private bool RecoveryOversize => RecoveryFallbackEligible && DuctSizeCause() != null;
 
         // Movers that Recovery does not compute, registered or captured.
         private bool ExternalAirMovers => !airMovers.TrueForAll(OwnedByJet) ||
@@ -121,13 +131,18 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (recovery == null || recoveryFallback == null) return false;
             var r = recovery;
-            bool settled = !r.Active && r.Inputs.Count == 0 && r.Environment.Count == 0 && admittingSample == null &&
+            // Too large a duct map cannot drain its queue. Legacy then takes the
+            // waiting inputs back, and the edit with them.
+            bool oversize = RecoveryOversize;
+            bool settled = !r.Active && admittingSample == null &&
+                (oversize || r.Inputs.Count == 0 && r.Environment.Count == 0) &&
                 simulationTask == null && patchSimulationTask == null && gasManager.PendingGasTask == null &&
                 !gasManager.HasPendingDuctGas && !boundedLaunchActive && boundedWindInputs == null &&
                 boundedDuctCycle == null && (boundedDeliveryLedger == null || boundedDeliveryLedger.CanPreviewGeneral) &&
-                !ductTopologyDirty && !masksDirty && !recoveryConnectionDirty &&
+                !ductTopologyDirty && (oversize || !masksDirty && !recoveryConnectionDirty) &&
                 lastSynchronizedSimulationTick == lastSimulationLaunchTick &&
-                lastCompletedSimulationElapsedGameTicks == PartialInterval && tick > r.Committed;
+                lastCompletedSimulationElapsedGameTicks == PartialInterval &&
+                (tick > r.Committed || oversize && tick == r.Committed);
             if (r.Committed != recoveryFallbackCommitted || recoveryFallbackProgressTick < 0)
             {
                 recoveryFallbackCommitted = r.Committed;
@@ -146,6 +161,8 @@ namespace AtmosphereOverhaul.RimWorld
                 return false;
             }
             string cause = recoveryFallback;
+            int returned = r.Inputs.Count;
+            if (oversize) ReturnRecoveryInputs();
             // The map's settled delivery debt (gas owed to cells after duct
             // edits) has no Legacy owner: it is deposited into its cells now.
             // What a cell cannot hold is logged and dropped.
@@ -153,7 +170,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (boundedDeliveryLedger != null)
             {
                 debt = boundedDeliveryLedger.OwedSummary();
-                gasManager.DepositHandoffDeliveries(boundedDeliveryLedger, engine.ObstacleMask);
+                gasManager.DepositHandoffDeliveries(boundedDeliveryLedger,
+                    masksDirty ? MapObstacleMaskBuilder.PreviewRecoveryMask(map) : engine.ObstacleMask);
                 dropped = boundedDeliveryLedger.OwedSummary();
             }
             lock (engineLock)
@@ -182,14 +200,104 @@ namespace AtmosphereOverhaul.RimWorld
                 recoveryFallbackCommitted = recoveryFallbackProgressTick = -1;
                 if (recoveryBlast) explosionSimulationRequested = true;
                 recoveryBlast = false;
+                // Legacy's mask before the hull air below. A returned cut may have
+                // owned an earlier door or vent change.
+                if (oversize) RefreshCachedMapDataUnsafe();
             }
             ApplyPendingShipAir();
             recoveryReentry = cause;
             recoveryQuietSince = tick;
             if (cause == RecoveryBehindCause) recoveryBehindHandoffs++;
-            Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}.");
+            Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}, cuts returned {returned}.");
             Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
             return true;
+        }
+
+        // Puts the inputs of every waiting cut back into the live buffers, for the
+        // Legacy launch that pays the whole span. No cut has started, so nothing
+        // is paid twice. Not returned: the push of target wind, whose source keeps
+        // running, and the sampled environment (shafts, tornadoes, beams, jets,
+        // weather), which Legacy samples again at its launch. Legacy does not save
+        // its live buffers, so a save before that launch loses these inputs.
+        private void ReturnRecoveryInputs()
+        {
+            var r = recovery;
+            foreach (var cut in r.Inputs)
+                if (cut.Claimed || cut.Generation != r.Generation)
+                    throw new InvalidOperationException("Claimed recovery input at the handoff.");
+            lock (incomingDeltasLock)
+            {
+                int size = engine.Size;
+                List<OxygenOperation> operations = null;
+                foreach (var cut in r.Inputs)
+                {
+                    EnsureBufferLocked(ref incomingTemperatureDeltas, size);
+                    EnsureBufferLocked(ref incomingMoistureDeltas, size);
+                    foreach (var item in cut.Cells)
+                    {
+                        incomingTemperatureDeltas[item.cell] += item.heat;
+                        incomingMoistureDeltas[item.cell] += item.water;
+                        if (item.oxygen != 0f) ReturnTerm(ref incomingOxygenDeltas, item.cell, item.oxygen);
+                        if (item.mist != 0f) ReturnTerm(ref incomingMistDeltas, item.cell, item.mist);
+                        if (item.weight != 0f || item.mix != 0f)
+                        {
+                            ReturnTerm(ref incomingMixWeight, item.cell, item.weight);
+                            ReturnTerm(ref incomingMixHeat, item.cell, item.mix);
+                        }
+                        // Water already taken by a cooler stays owed in a save.
+                        if (!(item.water < 0f) && !(item.mist < 0f)) continue;
+                        queuedCondensate.TryGetValue(item.cell, out var owed);
+                        queuedCondensate[item.cell] = (owed.vapor + Math.Max(0f, -item.water), owed.mist + Math.Max(0f, -item.mist));
+                    }
+                    foreach (var rate in cut.Rates)
+                    {
+                        incomingTemperatureDeltas[rate.cell] += rate.heat;
+                        incomingMoistureDeltas[rate.cell] += rate.water;
+                    }
+                    if (cut.Velocity != null)
+                        foreach (var item in cut.Velocity)
+                        {
+                            ReturnTerm(ref incomingVelocityXDeltas, item.cell, item.vx);
+                            ReturnTerm(ref incomingVelocityZDeltas, item.cell, item.vz);
+                        }
+                    if (cut.Ground != null)
+                        foreach (var item in cut.Ground) ReturnTerm(ref incomingGroundTemperatureDeltas, item.cell, item.heat);
+                    if (cut.Blast != null)
+                        foreach (var item in cut.Blast)
+                        {
+                            ReturnTerm(ref incomingExplosionVelocityX, item.cell, item.vx);
+                            ReturnTerm(ref incomingExplosionVelocityZ, item.cell, item.vz);
+                            ReturnTerm(ref incomingExplosionPressureResidue, item.cell, item.pressure);
+                        }
+                    recoveryBlast |= cut.Explosion;
+                    for (int n = 0; n < cut.PointCells.Length; n++)
+                    {
+                        pendingPointVolumes.TryGetValue(cut.PointCells[n], out float volume);
+                        pendingPointVolumes[cut.PointCells[n]] = volume + cut.PointVolumes[n];
+                    }
+                    if (cut.OxygenOperations != null)
+                        (operations ?? (operations = new List<OxygenOperation>())).AddRange(cut.OxygenOperations);
+                    // A cut adds source oxygen after its mixing, so it follows as additions.
+                    if (cut.RateOxygen != null)
+                        foreach (var rate in cut.RateOxygen)
+                            if (rate.oxygen != 0f)
+                                (operations ?? (operations = new List<OxygenOperation>())).Add(new OxygenOperation(rate.cell, rate.oxygen, 0f));
+                }
+                // Oldest first, then what arrived after the last cut.
+                if (operations != null)
+                {
+                    if (incomingOxygenOperations != null) operations.AddRange(incomingOxygenOperations);
+                    incomingOxygenOperations = operations;
+                }
+            }
+            r.Inputs.Clear();
+            r.Environment.Clear();
+        }
+
+        private void ReturnTerm(ref float[] buffer, int cell, float value)
+        {
+            EnsureBufferLocked(ref buffer, engine.Size);
+            buffer[cell] += value;
         }
 
         private int RecoveryReentryWait => recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
@@ -226,11 +334,14 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 savedBlastUsed = savedBlastFlow = -1;
                 savedBlastCalm = 0;
-                if (recovery != null) engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
+                savedBlastFirst = false;
+                if (recovery != null && engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow))
+                    savedBlastFirst = engine.RecoveryJetRelief.FirstCutPending;
             }
             Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
             Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");
             Scribe_Values.Look(ref savedBlastFlow, "aoRecoveryBlastFlow", -1);
+            Scribe_Values.Look(ref savedBlastFirst, "aoRecoveryBlastFirst");
         }
 
         // Blast wind and pressure that no cut has taken yet, or that wait for

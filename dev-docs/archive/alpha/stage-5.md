@@ -171,3 +171,67 @@ are at its launch, so a room that closes near the beam in that time would still
 take the beam. Such a cut now leaves that beam out (core 775BB8631A76). Offline
 cases cover it. It was not reproduced in game. The opening blast of a waiting
 cut still runs, like any other explosion.
+
+## Stage 5D gravship hull air
+
+2026-12-20, on top of f956444. A landing used to hand the map to Legacy, and a
+save before that lost the hull air or was refused. Recovery now seeds the hull
+between two cuts, by the Legacy rule, once the hull is in its masks.
+
+Native at 1x, a copy of Tiia, core 0036658A21A9. A ship of 84 cells, with a
+35-cell cabin, an open deck and one duct with a grille on each, was built on
+the map, launched with the game's own code and placed 403 ticks later by the
+game's own placement call. The trial replaced the measured cabin air with 424
+hPa, 40 C and 16% oxygen. The map had 824 hPa. The launch and landing scenes
+and a flight over the world map were not part of it.
+
+| Cabin after the landing | Recovery | Legacy |
+| --- | --- | --- |
+| Seeded | -20,000 Pa, 40 C, 16% | -20,000 Pa, 40 C, 16% |
+| 13 ticks | -8,579 Pa, 48.6 C | -8,573 Pa, 48.7 C |
+| 45 ticks | -1,566 Pa, 53.6 C | -1,548 Pa, 54.6 C |
+| 1,509 ticks | 3 Pa, 43.5 C, 17.0% | 3 Pa, 43.6 C, 17.0% |
+| Largest sampled flow on the map | 16.7 Q | 261 Q |
+
+Legacy was switched on at the load, so its home ducts already oscillated.
+Recovery kept the map through the launch and the landing, seeded 35 cells once
+and took the open deck to ambient air. The ordinary limits returned after 657
+ticks. Mean cut time was 65 ms and the queue was at most 2.
+
+A save in the tick of the landing, which settled it first, and one 63 ticks
+later each loaded in a new process and ran on in Recovery without a second
+seed. The first one drove 227 Q in one cut after the load, which the limit for
+explosions allowed. Their limits returned after 731 and 740 ticks.
+
+With 16 grilles already on the map, the same landing with two more quarantined
+Recovery on the next tick ("Unsupported registered general device geometry").
+The same check stood before this stage. The [next section](#stage-5d-landing-above-the-limits) fixes it.
+
+Source-linked cases cover the boundary, a single seed, cells by cabin, deck and
+wall, two ships, Legacy, a new map, a handoff and the relief. The seven suites,
+GuardedPortBlock, VentMap, CoupledPressure, Support and the device checks
+passed. Not checked in game: a full flight to another map, a vacuum map, a
+breached cabin, or a ship with fans. Logs: AO_DevTools/artifacts/ship.
+
+## Stage 5D landing above the limits
+
+2026-12-20, on top of the hull air change. A duct map above 16 grilles and
+cowls now goes to Legacy instead of quarantining Recovery.
+
+Native at 1x, the same map and ship, core 1FC897957B9B. The map had 16 grilles
+and the ship brought two more.
+
+| Trial | Result |
+| --- | --- |
+| Landing | Handed over on the next tick. Cabin seeded once at -20,000 Pa, then -8,345 Pa at 17 ticks and 3 Pa at 1,800 |
+| Three grilles removed | Recovery came back within 2,500 ticks and reached its normal limits in about 16 |
+| Save in the landing tick | Handed over, then saved. The load stayed on Legacy without a second seed |
+| Landing within the limit, no save | Recovery kept the map and seeded on the next tick. Limits returned after 657 ticks, queue at most 4 |
+
+In both handovers the running cut held the only waiting inputs, so the return
+of queued cuts was checked offline only. A source-linked case compares it with
+a map that never queued them, for heat, water, mist, mixing, wind impulses,
+ground heat, blasts, point volumes and oxygen operations. Sampled shafts,
+tornadoes, beams and jets are not returned. Another covers the release,
+the save boundary, the cause and the 16 and 1,024 limits. All offline suites
+and device checks passed. Logs: AO_DevTools/artifacts/ship/over-limit.

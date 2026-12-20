@@ -164,6 +164,66 @@ partial class Cases
         Console.WriteLine("PASS recovery offers refuse unserved door targets and accept unaffected cells");
     }
 
+    // A handoff that cannot drain the queue gives every waiting term back.
+    // The control never queued a cut, so both must hold the same live inputs.
+    static void CheckReturnedOffers()
+    {
+        Cases Make()
+        {
+            var c = OfferStart();
+            c.recovery = new NormalRecovery { Committed = 900, Observed = 900 };
+            c.incomingOxygenOperations = new List<OxygenOperation>();
+            foreach (var buffer in new Action<Cases>[] { o => o.incomingVelocityXDeltas = new float[55], o => o.incomingVelocityZDeltas = new float[55],
+                o => o.incomingGroundTemperatureDeltas = new float[55], o => o.incomingExplosionVelocityX = new float[55],
+                o => o.incomingExplosionVelocityZ = new float[55], o => o.incomingExplosionPressureResidue = new float[55],
+                o => o.incomingTemperatureDeltas = new float[55], o => o.incomingMoistureDeltas = new float[55] }) buffer(c);
+            return c;
+        }
+        void Produce(Cases c, int end)
+        {
+            Find.TickManager.TicksGame = end;
+            float n = (end - 900) / 6;
+            c.incomingTemperatureDeltas[28] += .5f * n; c.incomingMoistureDeltas[28] -= .25f * n; c.incomingMistDeltas[28] -= .125f * n;
+            c.incomingMixWeight[28] += .25f; c.incomingMixHeat[28] += 5f * n;
+            c.incomingVelocityXDeltas[26] += n; c.incomingVelocityZDeltas[26] -= n; c.incomingGroundTemperatureDeltas[27] += 2f * n;
+            c.incomingExplosionVelocityX[25] += n; c.incomingExplosionVelocityZ[25] -= n; c.incomingExplosionPressureResidue[25] += .5f * n;
+            c.incomingOxygenOperations = c.incomingOxygenOperations ?? new List<OxygenOperation>();
+            c.incomingOxygenOperations.Add(new OxygenOperation(26, n, 0f));
+            c.incomingOxygenOperations.Add(new OxygenOperation(26, 10f * n, .5f));
+            c.pendingPointVolumes.TryGetValue(30, out float old); c.pendingPointVolumes[30] = old + .25f * n;
+        }
+        IEnumerable<float[]> Buffers(Cases c) => new[] { c.incomingMistDeltas, c.incomingMixWeight, c.incomingMixHeat, c.incomingVelocityXDeltas,
+            c.incomingVelocityZDeltas, c.incomingGroundTemperatureDeltas, c.incomingExplosionVelocityX, c.incomingExplosionVelocityZ, c.incomingExplosionPressureResidue };
+        Cases control = Make(), queued = Make();
+        foreach (int end in new[] { 906, 912, 918 })
+        {
+            Produce(control, end);
+            Produce(queued, end);
+            // The last batch has no cut yet.
+            if (end != 918) Check(queued.ReserveOffers(queued.recovery.Inputs, NormalRecovery.Limit, end - 6, 0));
+        }
+        Check(queued.recovery.Inputs.Count == 2 && queued.incomingTemperatureDeltas[28] == 1.5f && !queued.recoveryBlast);
+        queued.recovery.Inputs.Last().Claimed = true;
+        bool refused = false;
+        try { queued.ReturnRecoveryInputs(); } catch (InvalidOperationException) { refused = true; }
+        Check(refused && queued.incomingTemperatureDeltas[28] == 1.5f && queued.recovery.Inputs.Count == 2);
+        queued.recovery.Inputs.Last().Claimed = false;
+        queued.ReturnRecoveryInputs();
+        Check(queued.recovery.Inputs.Count == 0 && queued.recoveryBlast);
+        foreach (var (a, b) in Buffers(queued).Zip(Buffers(control), (a, b) => (a, b))) Check(a.SequenceEqual(b));
+        Check(queued.pendingPointVolumes.Count == 1 && queued.pendingPointVolumes[30] == control.pendingPointVolumes[30]);
+        Check(queued.incomingOxygenOperations.Select(o => (o.Cell, o.Value, o.Fraction)).SequenceEqual(
+            control.incomingOxygenOperations.Select(o => (o.Cell, o.Value, o.Fraction))));
+        // The source was charged for both cuts. Its share returns as queued heat and water.
+        Check(queued.incomingTemperatureDeltas[28] == control.incomingTemperatureDeltas[28] + 12 * .03125f &&
+            queued.incomingMoistureDeltas[28] == control.incomingMoistureDeltas[28] + 12 * .015625f &&
+            queued.continuousSources.Values.Single().LastAppliedTick == 912 && control.continuousSources.Values.Single().LastAppliedTick == 900);
+        Check(queued.queuedCondensate.Count == 1 && queued.queuedCondensate[28] == (.75f, .375f));
+        queued.ReturnRecoveryInputs();
+        Check(Buffers(queued).Zip(Buffers(control), (a, b) => a.SequenceEqual(b)).All(same => same));
+        Console.WriteLine("PASS a handoff returns every waiting input once, in order, and refuses a claimed cut");
+    }
+
     // Exercise the real producer and drain code. The detached field receiver
     // accumulates temperature without the game engine's final clamp.
     static Cases OfferStart()
@@ -210,6 +270,7 @@ partial class Cases
         CheckMistEditBoundary();
         CheckGasEditBoundary();
         CheckReleaseOwnership();
+        CheckReturnedOffers();
         foreach (bool heatOnly in new[] { false, true })
         {
             var cold = new Cases();

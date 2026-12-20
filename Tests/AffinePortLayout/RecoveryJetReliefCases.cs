@@ -119,6 +119,12 @@ internal static partial class Cases
         w.SaveEvent(out used, out calm, out flow);
         w = new RecoveryJetRelief(); w.RestoreEvent(used, calm, flow);
         Check(!w.Relax(false, 10, 1, 4, out settled) && settled, "restored calm count");
+        // A save before the first blast cut keeps its exemption: the same limit as without the save.
+        var plain = new RecoveryJetRelief(); plain.ArmExplosion();
+        w = new RecoveryJetRelief(); w.ArmExplosion(); Check(w.FirstCutPending && w.SaveEvent(out used, out calm, out flow), "open first cut");
+        w = new RecoveryJetRelief(); w.RestoreEvent(used, calm, flow, true);
+        Check(plain.Relax(false, 9000, 1, 4, out _) == w.Relax(false, 9000, 1, 4, out _) && w.FlowLimitQ == plain.FlowLimitQ &&
+            w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && !w.FirstCutPending, "restored first cut");
         w.RestoreEvent(int.MaxValue, int.MaxValue, int.MinValue);
         Check(w.SaveEvent(out used, out calm, out flow) && used == 2 * RecoveryJetRelief.MaxCuts &&
             calm == RecoveryJetRelief.CalmCuts - 1 && flow == -1, "damaged progress is bounded");
@@ -159,6 +165,8 @@ internal static partial class Cases
         }
         w.Reset(); w.TakeLog(); w.ArmExplosion(); w.ArmStorm("orbital beam");
         Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.TakeLog().StartsWith("orbital beam: "), "a beam with its opening blast");
+        w.Reset(); w.TakeLog(); w.ArmExplosion("gravship landing"); w.Relax(false, 9000, 1, 4, out _);
+        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.TakeLog().StartsWith("gravship landing: "), "a landing with its own pressure");
         w.Reset(); w.ArmStorm("tornado"); w.ArmExplosion(); w.Relax(false, 60000, 300, 4, out _);
         Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a blast during a tornado");
 

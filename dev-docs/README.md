@@ -25,7 +25,8 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stage 5A, explosions | Implemented, [limits](ducts.md#explosions) |
 | Stage 5B, tornadoes | Implemented, [limits](ducts.md#tornadoes) |
 | Stage 5C, orbital beam | Implemented, [limits](ducts.md#orbital-beams) |
-| Stages 5D, 5E and 6 | Not started |
+| Stage 5D, gravship hull air | Implemented, [limits](ducts.md#gravship-landings) |
+| Stages 5E and 6 | Not started |
 
 ## Open risks
 
