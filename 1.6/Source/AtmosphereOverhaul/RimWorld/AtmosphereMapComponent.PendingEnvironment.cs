@@ -16,7 +16,7 @@ namespace AtmosphereOverhaul.RimWorld
         // exact bytes to this preview so a different attempt cannot supply
         // a compatible-looking section. No engine state is installed here.
         private const int EnvironmentMagic = 0x32454f41, DeviceEnvironmentMagic = 0x33454f41,
-            GeneralEnvironmentMagic = 0x34454f41;
+            GeneralEnvironmentMagic = 0x34454f41, ShaftEnvironmentMagic = 0x35454f41;
 
         // Freeze a settled map while the ordinary save action owns the clock.
         // No producer cursors, pending offers or credits move into the writer.
@@ -210,7 +210,15 @@ namespace AtmosphereOverhaul.RimWorld
             260L + 12L * engine.Size + (NormalRecovery.Limit + 1L) * (64L + 36L * engine.Size) +
             NormalRecovery.Limit * (8L + 8L * ((long)(graph?.Fans.Length ?? 0) + (graph?.Grilles.Length ?? 0))) +
             8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0) +
-            (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0));
+            (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0)) +
+            NormalRecovery.Limit * (4L + 12L * MaxShafts);
+
+        // Footprints cannot overlap.
+        private int MaxShafts => engine.Size / (LocalForcing.ShaftSize * LocalForcing.ShaftSize);
+
+        private bool ValidShaft(ShaftForcing s) => s.X0 >= 0 && s.Z0 >= 0 &&
+            s.X0 <= engine.Width - LocalForcing.ShaftSize && s.Z0 <= engine.Height - LocalForcing.ShaftSize &&
+            IsFinite(s.Speed) && s.Speed >= 0f;
 
         private byte[] PackEnvironment(NormalRecovery state, int tick, int activeCanopyTick, float[] canopy,
             LocalAtmosphereEngine.WallLeakPairs wall, DuctNetwork graph, AffineCycleAdmission.MapKind kind,
@@ -220,10 +228,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (state.Active || state.Inputs.Count != state.Environment.Count || state.Inputs.Any(c => c.Claimed) ||
                 state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size ||
                 general && state.LegacyDeviceEncoding) return null;
+            // Queues without an open shaft keep the format older builds read.
+            bool shafts = state.Environment.Any(s => s.Shafts.Length != 0);
+            if (shafts && (!general || state.Environment.Any(s => s.Shafts.Length > MaxShafts || !s.Shafts.All(ValidShaft)))) return null;
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int value in new[] { general ? GeneralEnvironmentMagic :
+                foreach (int value in new[] { shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
                     state.LegacyDeviceEncoding ? EnvironmentMagic : DeviceEnvironmentMagic,
                     tick, state.Committed, state.Observed,
                     state.Launch, state.CompletedAt, state.Generation, activeCanopyTick, state.LastCanopy }) w.Write(value);
@@ -262,6 +273,11 @@ namespace AtmosphereOverhaul.RimWorld
                     if (s.Skin.HasValue) w.Write(s.Skin.Value);
                     if (state.LegacyDeviceEncoding) { w.Write(s.FanAtCut); w.Write(s.Layout.OpenMask); }
                     else s.Commands.Write(w, fanIds, grilleIds, skyIds);
+                    if (shafts)
+                    {
+                        w.Write(s.Shafts.Length);
+                        foreach (var shaft in s.Shafts) { w.Write(shaft.X0); w.Write(shaft.Z0); w.Write(shaft.Speed); }
+                    }
                     Table(s.Wall);
                     w.Write(s.Canopy != null);
                     if (s.Canopy != null)
@@ -299,7 +315,8 @@ namespace AtmosphereOverhaul.RimWorld
                 using (var r = new BinaryReader(stream, PartialEncoding))
                 {
                     int magic = r.ReadInt32();
-                    if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic) ||
+                    if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic &&
+                        magic != ShaftEnvironmentMagic) ||
                         r.ReadInt32() != tick) return null;
                     var state = new NormalRecovery { Committed = r.ReadInt32(), Observed = r.ReadInt32(),
                         Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32(),
@@ -322,7 +339,8 @@ namespace AtmosphereOverhaul.RimWorld
                         stream.Position = start;
                     }
                     bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
-                    if (general != (magic == GeneralEnvironmentMagic)) return null;
+                    bool shafts = magic == ShaftEnvironmentMagic;
+                    if (general != (magic == GeneralEnvironmentMagic || shafts)) return null;
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
                     var queue = ReadPendingOffers(offers, NormalRecovery.Limit, state.Committed, state.Observed, state.Generation);
@@ -402,6 +420,17 @@ namespace AtmosphereOverhaul.RimWorld
                             s.Commands = new AffineCycleAdmission.PoweredLayout(graph.Fans[0].Id, ids, mask).ToDeviceCommands(target);
                         }
                         else s.Commands = AffineCycleAdmission.DeviceCommands.Read(r, fanIds, ids, skyIds);
+                        if (shafts)
+                        {
+                            int n = r.ReadInt32();
+                            if (n < 0 || n > MaxShafts) return null;
+                            s.Shafts = new ShaftForcing[n];
+                            for (int i = 0; i < n; i++)
+                            {
+                                s.Shafts[i] = new ShaftForcing { X0 = r.ReadInt32(), Z0 = r.ReadInt32(), Speed = Finite() };
+                                if (!ValidShaft(s.Shafts[i])) return null;
+                            }
+                        }
                         int count = ids.Count(id => s.Commands.OpeningFor(id) > 0);
                         if (!s.Commands.MatchesDevices(fanIds, ids, skyIds) ||
                             !general && !ValidRecoveryCommand(kind, closeId, s.Layout, count, s.FanAtCut)) return null;

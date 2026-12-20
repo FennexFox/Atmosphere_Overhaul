@@ -17,8 +17,8 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal static readonly HashSet<string> DefNames = new HashSet<string>
         {
-            // Stage 4: shafts, jets and the ground channel.
-            "AO_VentilationShaft", "AO_Turbojet", "AO_HeatedFloorMat",
+            // Stage 4: jets and the ground channel.
+            "AO_Turbojet", "AO_HeatedFloorMat",
         };
 
         // Only the AO-owned Odyssey patch has a verified pump contract.

@@ -29,6 +29,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal float? Skin;
             internal float[] Canopy;
             internal LocalAtmosphereEngine.WallLeakPairs Wall;
+            // Open ventilation shafts of this interval, powered or passive.
+            internal ShaftForcing[] Shafts = System.Array.Empty<ShaftForcing>();
         }
 
         private sealed class NormalRecovery
@@ -328,6 +330,7 @@ namespace AtmosphereOverhaul.RimWorld
             if ((!stopped && !endpoint && !general && kind != AffineCycleAdmission.MapKind.StagedFan) ||
                 endpoint != closeId.HasValue || boundedMapGraph != null || boundedDuctCycle != null ||
                 engine == null || !SettledPartialInputs(general) || !RecoveryInputsReady() ||
+                !general && shaftSources.Count != 0 ||
                 !BoundedHardwareMatches(ductNetwork) || stopped && !StoppedFanCommandsIntact())
                 throw new InvalidOperationException("Unsupported fresh recovery owner.");
 
@@ -400,7 +403,7 @@ namespace AtmosphereOverhaul.RimWorld
             !explosionSimulationRequested && (observing || !masksDirty) && FixedBoundedInterval() && settings.TimeStep == .2f &&
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
-            shaftSources.Count == 0 && installedJets.Count == 0 &&
+            installedJets.Count == 0 &&
             (RecoveryForcingsHeld || !AtmosphereInterface.RecoveryListeners &&
                 beamSources.Count == 0 && vortexSources.Count == 0 &&
                 airMovers.Count == 0 && pendingAirMovers.Count == 0 && completedAirMoverTransfers.Count == 0);
@@ -418,6 +421,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
             if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
                 boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady(observing) ||
+                !general && shaftSources.Count != 0 ||
                 !BoundedReceiversIntact() || (general
                     ? !ductNetwork.GeneralActiveHardware(GuardedPortBlock.MaxPorts) ||
                         Array.Exists(ductFanComps,f=>(!recoveryDeviceDirty || ductFans.Contains(f)) && !(f.EffectiveSpeed>=0f && f.EffectiveSpeed<=1f)) ||
@@ -463,6 +467,7 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Skin = SampleGroundSkinExcess();
             sample.Wind = GetAmbientWind();
             sample.Wall = WallAtCut();
+            sample.Shafts = CaptureShafts();
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];

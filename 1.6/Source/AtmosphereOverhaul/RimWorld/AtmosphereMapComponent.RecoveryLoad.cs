@@ -108,7 +108,7 @@ namespace AtmosphereOverhaul.RimWorld
                         // authenticate V2 and its pending inputs before installation.
                         if (ductNetwork == null && (ductTopologyDirty || general)) RebuildDuctNetwork(general);
                         if (!SettledPartialInputs(general) || !RecoveryInputsReady() || preparedDucts != null ||
-                            (!general && (ductGrilleComps.Length != 4 || ductFanComps.Length != 1)) ||
+                            (!general && (ductGrilleComps.Length != 4 || ductFanComps.Length != 1 || shaftSources.Count != 0)) ||
                             !engine.ProductionAffineScheduleEligible(settings))
                             throw new InvalidOperationException("Unavailable recovery load domain.");
                         var next = ductNetwork.RestoreBoundedHistory(map.uniqueID, tick, true, checkpointHistory,general);

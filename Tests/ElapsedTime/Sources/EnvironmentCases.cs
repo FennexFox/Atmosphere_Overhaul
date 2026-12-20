@@ -90,6 +90,8 @@ partial class Cases
                 ids, ids.Select((id,i) => first ? (i%2 == 0 ? .5f : 1f) : 0f).ToArray(),
                 // Each cut has a different cowl open, also with every grille shut.
                 skyIds, skyIds.Select((id,i) => first == (i == 0) ? 1f : 0f).ToArray());
+            // One blowing and one passive shaft, gone again in the second cut.
+            var openShafts = new[] { new ShaftForcing { X0 = 100, Z0 = 40, Speed = 5f }, new ShaftForcing { X0 = 246, Z0 = 0 } };
             Find.TickManager.Paused = false;
             foreach (int end in new[] {606,612})
             {
@@ -101,6 +103,7 @@ partial class Cases
                 Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
                 state.Environment.Enqueue(new RecoverySample { Commands = Commands(first),
                     Temperature = 11, Humidity = .7f, Pressure = 90883.65f, Sun = 42,
+                    Shafts = fanCount == 2 && first ? openShafts : Array.Empty<ShaftForcing>(),
                     Canopy = first ? new float[size] : null });
             }
             Find.TickManager.TicksGame = tick;
@@ -148,7 +151,7 @@ partial class Cases
             string interval = snapshot.Interval, delivery = snapshot.Delivery, history = snapshot.History;
             var parts = interval.Split('|');
             var env = Convert.FromBase64String(parts[3]);
-            Check(BitConverter.ToInt32(env, 0) == GeneralEnvironmentMagic &&
+            Check(BitConverter.ToInt32(env, 0) == (fanCount == 2 ? ShaftEnvironmentMagic : GeneralEnvironmentMagic) &&
                 BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 4 ? 4 : fanCount == 3 ? 3 : 2));
             Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
             // Correct digest but incompatible owner format or device identity.
@@ -178,6 +181,25 @@ partial class Cases
             Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
                 offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
             sample.Commands = original;
+            if (fanCount == 2)
+            {
+                byte[] Words(params int[] words) => words.SelectMany(BitConverter.GetBytes).ToArray();
+                int at = env.AsSpan().IndexOf(Words(2, 100, 40));
+                Check(at > 0);
+                // Count, position off the map, negative and nonfinite speed, older format word.
+                foreach (var (offset, word) in new[] { (at, 1), (at, int.MaxValue), (at, -1), (at + 4, 247), (at + 8, -1),
+                    (at + 12, BitConverter.SingleToInt32Bits(-1f)), (at + 12, BitConverter.SingleToInt32Bits(float.NaN)),
+                    (0, GeneralEnvironmentMagic) })
+                    Check(receiver.PreviewRestoredInterval(Alter(offset, word), tick, detached, Kind.Off, null,
+                        delivery, history, readOwner: true) == null);
+                foreach (var bad in new[] { new ShaftForcing { X0 = 247 }, new ShaftForcing { Z0 = -1 }, new ShaftForcing { Speed = float.NaN } })
+                {
+                    sample.Shafts = new[] { bad };
+                    Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
+                        offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
+                }
+                sample.Shafts = openShafts;
+            }
 #if RW17_SCRIBE
             (interval, delivery, history) = RoundTripPending(interval, delivery, history);
 #endif
@@ -190,6 +212,7 @@ partial class Cases
             {
                 var expected = Commands(index++ == 0);
                 Check(command.Commands.MatchesDevices(fanIds, ids, skyIds) && command.Commands.SameValues(expected));
+                Check(command.Shafts.SequenceEqual(fanCount == 2 && index == 1 ? openShafts : Array.Empty<ShaftForcing>()));
                 foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
                 foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));
             }
@@ -213,7 +236,7 @@ partial class Cases
                 receiver.Deliver();
                 Check(!receiver.TryDeliver() && receiver.committedTick == end);
             }
-            Console.WriteLine($"PASS general pending AOE4/V2 owner, {fanIds.Length} fans, {ids.Length} grilles, ordered oxygen and exact original-cell debt");
+            Console.WriteLine($"PASS general pending {(fanCount == 2 ? "AOE5 shaft" : "AOE4/V2")} owner, {fanIds.Length} fans, {ids.Length} grilles, ordered oxygen and exact original-cell debt");
         }
     }
 
