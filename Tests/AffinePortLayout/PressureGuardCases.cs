@@ -51,6 +51,15 @@ internal static partial class Cases
         RejectSeed(() => GuardedPortBlock.RequireAffineSeed(a, false), GuardedPortBlock.SeedQuantity.FlowQ, 0, 23, 20);
         a.FlowLimitQ = GuardedPortBlock.MaxQ;
         Check(GuardedPortBlock.RequireAffineSeed(a, false) == GuardedPortBlock.SeedDisposition.Working, "pressure warm-up seed admitted under MaxQ");
+        // Only the explosion limit admits more than MaxQ, and it has an end too.
+        a.InitialFlow[0] = 250d * a.FPerQ;
+        RejectSeed(() => GuardedPortBlock.RequireAffineSeed(a, false), GuardedPortBlock.SeedQuantity.FlowQ, 0, 250, GuardedPortBlock.MaxQ);
+        a.FlowLimitQ = GuardedPortBlock.BlastMaxQ;
+        Check(GuardedPortBlock.RequireAffineSeed(a, false) == GuardedPortBlock.SeedDisposition.Working, "explosion seed admitted");
+        a.FlowLimitQ = GuardedPortBlock.BlastMaxQ + 1;
+        Reject(() => GuardedPortBlock.RequireAffineSeed(a, false), "guard envelope configuration");
+        a.FlowLimitQ = GuardedPortBlock.MaxQ;
+        a.InitialFlow[0] = 23d * a.FPerQ;
         a.Pressure[18] = float.NaN;
         Reject(() => GuardedPortBlock.RequireAffineSeed(a, false), "nonfinite initial pressure");
     }

@@ -23,6 +23,10 @@ namespace AtmosphereOverhaul.Simulation
         // the cell cap and the selection rule are unchanged.
         internal const int MaxCoarseGroups = 96, MaxCoarseCells = 4096;
         internal const double MaxPa = 2000d, MaxQ = 200d;
+        // Only while an explosion settles. Port flow grows with the square root
+        // of pressure: 222 Q was seen at under 200 kPa, and stored pressure is
+        // clamped at 19 atmospheres, so a sound flow stays well below this.
+        internal const double BlastMaxQ = 2000d;
         internal sealed class Input
         {
             internal int Width, Height, Sweeps;
@@ -272,7 +276,7 @@ namespace AtmosphereOverhaul.Simulation
             // The explicitly authorized witness can inspect a larger unaccepted seed only.
             // Every adopted iterate uses the ordinary configured envelope.
             Need(!detachedHighSeed || inspectSeed,"detached high seed observation scope");
-            qLimit=inspectSeed?(detachedHighSeed?400d:MaxQ):a.FlowLimitQ;
+            qLimit=inspectSeed?(detachedHighSeed?400d:System.Math.Max(MaxQ,a.FlowLimitQ)):a.FlowLimitQ;
             paLimit=inspectSeed && detachedHighSeed?4500d:a.PressureLimitPa;
         }
         internal enum SeedPolicy { WorkingOnly, InitialCoarse, HighInitialCoarse, DetachedFourPort }
@@ -304,7 +308,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
             Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
-                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
+                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=BlastMaxQ,"guard envelope configuration");
             ObservationLimits(a,initializeCoarse,detachedHighSeed,out double paLimit,out double qLimit);
             bool working=true;
             Need(a.PressureGuardCells==null || a.PressureGuardCells.Length==a.Pressure.Length,"pressure guard domain shape");
@@ -765,7 +769,7 @@ namespace AtmosphereOverhaul.Simulation
             Need(n>0&&n<=MaxPorts&&a.Sweeps>0&&a.Sweeps<=64,"port/sweep bounds");
             Need(Finite(a.PaPerUnit)&&a.PaPerUnit>0&&Finite(a.FPerQ)&&a.FPerQ>0,"scales");
             Need(Finite(a.PressureLimitPa)&&a.PressureLimitPa>0&&a.PressureLimitPa<=MaxPa
-                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=MaxQ,"guard envelope configuration");
+                &&Finite(a.FlowLimitQ)&&a.FlowLimitQ>0&&a.FlowLimitQ<=BlastMaxQ,"guard envelope configuration");
             foreach(var arr in new[]{a.Pressure,a.Mask,a.Alpha,a.Beta,a.Pn,a.Rhs,a.X,a.Z})
                 Need(arr!=null&&arr.Length==size,"grid shape");
             Need(a.Omega==null||a.Omega.Length==size,"omega shape");

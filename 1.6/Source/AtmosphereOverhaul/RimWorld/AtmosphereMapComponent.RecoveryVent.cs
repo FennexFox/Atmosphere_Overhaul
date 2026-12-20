@@ -372,6 +372,7 @@ namespace AtmosphereOverhaul.RimWorld
                     cut.Rates.Any(v => v.cell == cell) || cut.RateOxygen?.Any(v => v.cell == cell) == true ||
                     (!additiveOk && cut.Velocity?.Any(v => v.cell == cell) == true) ||
                     (!additiveOk && cut.Ground?.Any(v => v.cell == cell) == true) ||
+                    (!additiveOk && cut.Blast?.Any(v => v.cell == cell) == true) ||
                     (!cut.Claimed && cut.OxygenOperations?.Any(PinsOxygen) == true)) return true;
                 int index = Array.IndexOf(cut.PointCells, cell);
                 if (index >= 0 && (!additiveOk || cut.PointVolumes?.Length != cut.PointCells.Length ||
@@ -384,17 +385,16 @@ namespace AtmosphereOverhaul.RimWorld
             if (additiveOk && (incomingMixWeight != null || incomingMixHeat != null) &&
                 (incomingMixWeight?.Length != engine.Size || incomingMixHeat?.Length != engine.Size ||
                  BadMix(incomingMixWeight[cell], incomingMixHeat[cell]))) return true;
-            // Held explosion inputs are Legacy's after the handoff.
-            float[] ex = heldExplosion ? null : incomingExplosionVelocityX, ez = heldExplosion ? null : incomingExplosionVelocityZ,
-                er = heldExplosion ? null : incomingExplosionPressureResidue;
-            // So is a pressure change that waits for the handoff.
+            // A pressure change that waits for the handoff is Legacy's.
+            // A blocked cell drops its blast, in a cut as in Legacy.
             float[] pressure = recoveryFallback != null ? null : incomingPressureDeltas;
             foreach (var values in additiveOk
-                ? new[] { pressure, ex, ez, er }
+                ? new[] { pressure }
                 : new[] { incomingTemperatureDeltas, incomingMoistureDeltas,
                     incomingMistDeltas, incomingMixWeight, incomingMixHeat, incomingOxygenDeltas,
                     pressure, incomingGroundTemperatureDeltas, incomingVelocityXDeltas,
-                    incomingVelocityZDeltas, ex, ez, er })
+                    incomingVelocityZDeltas, incomingExplosionVelocityX,
+                    incomingExplosionVelocityZ, incomingExplosionPressureResidue })
                 if (values != null && (values.Length != engine.Size || values[cell] != 0)) return true;
             // Positive spray may expire on a blocked cell. Withdrawals still need a receiver.
             if (additiveOk && incomingMistDeltas != null && (incomingMistDeltas.Length != engine.Size ||

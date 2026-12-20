@@ -25,7 +25,7 @@ namespace AtmosphereOverhaul.Simulation
             internal double LimitQ => limitQ;
             internal void RequireLimit(double[] exact,double fPerQ)
             {
-                Need(limitQ>0 && limitQ<=GuardedPortBlock.MaxQ && fPerQ>0 && !double.IsInfinity(fPerQ)
+                Need(limitQ>0 && limitQ<=GuardedPortBlock.BlastMaxQ && fPerQ>0 && !double.IsInfinity(fPerQ)
                     && exact!=null && exact.Length>0,"invalid Record envelope");
                 foreach(double f in exact)
                     Need(Math.Abs(f)/fPerQ<=limitQ,"terminal flow exceeds transport screen");

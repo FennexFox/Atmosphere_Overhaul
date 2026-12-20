@@ -34,6 +34,10 @@ namespace AtmosphereOverhaul.RimWorld
             internal List<(int cell, Vector2 target, float blend)> Wind;
             // Queued ground heat in cell order.
             internal List<(int cell, float heat)> Ground;
+            // An explosion fell in this cut, perhaps with heat alone.
+            internal bool Explosion;
+            // Its wind lands after the step and its pressure (kPa) before it, in cell order.
+            internal List<(int cell, float vx, float vz, float pressure)> Blast;
             internal bool HasSourceChannels => RateOxygen?.Count > 0 || Velocity?.Count > 0 || Wind?.Count > 0;
 
             // Cells are captured and restored in ascending order.
@@ -169,6 +173,20 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     (cut.Ground ?? (cut.Ground = new List<(int, float)>())).Add((i, ground[i]));
                 }
+                float[] blastX = incomingExplosionVelocityX, blastZ = incomingExplosionVelocityZ,
+                    blastPressure = incomingExplosionPressureResidue;
+                for (int i = 0; i < engine.Size; ++i)
+                {
+                    float vx = blastX?[i] ?? 0f, vz = blastZ?[i] ?? 0f, pressure = blastPressure?[i] ?? 0f;
+                    if ((Bits(vx) | Bits(vz) | Bits(pressure)) == 0) continue;
+                    if (!CanReserveTerm(vx) || !CanReserveTerm(vz) || !CanReserveTerm(pressure))
+                    {
+                        offerRefusal = $"unbounded explosion term {i}: vx={vx:R} vz={vz:R} pressure={pressure:R}";
+                        return false;
+                    }
+                    (cut.Blast ?? (cut.Blast = new List<(int, float, float, float)>())).Add((i, vx, vz, pressure));
+                }
+                cut.Explosion = recoveryBlast || cut.Blast != null;
                 foreach (var src in continuousSources.Values)
                 {
                     int dt = end - src.LastAppliedTick;
@@ -228,6 +246,14 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                 if (cut.Ground != null)
                     foreach (var item in cut.Ground) ground[item.cell] = 0;
+                if (cut.Blast != null)
+                    foreach (var item in cut.Blast)
+                    {
+                        if (blastX != null) blastX[item.cell] = 0;
+                        if (blastZ != null) blastZ[item.cell] = 0;
+                        if (blastPressure != null) blastPressure[item.cell] = 0;
+                    }
+                recoveryBlast = false;
                 pendingPointVolumes.Clear();
                 foreach (var src in continuousSources.Values)
                 {
@@ -283,6 +309,15 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach (var item in cut.Ground)
                     if (!ValidAdditiveCell(item.cell, item.heat) || groundField?.Length != engine.Size)
                         throw new InvalidOperationException("Missing ground target.");
+            if (cut.Blast != null)
+            {
+                if (!engine.CompressibleActive || pendingExplosionVelocityX?.Length != engine.Size ||
+                    pendingExplosionVelocityZ?.Length != engine.Size)
+                    throw new InvalidOperationException("Missing explosion target.");
+                foreach (var item in cut.Blast)
+                    if (!ValidAdditiveCell(item.cell, item.vx) || !IsFinite(item.vz) || !IsFinite(item.pressure))
+                        throw new InvalidOperationException("Invalid explosion term.");
+            }
 
             if (cut.OxygenOperations != null) engine.EnsureOxygenResiduals();
             cut.Claimed = true;
@@ -314,6 +349,17 @@ namespace AtmosphereOverhaul.RimWorld
                     if (item.vx != 0) vxField[item.cell] += item.vx * mask;
                     if (item.vz != 0) vzField[item.cell] += item.vz * mask;
                 }
+            // As in the Legacy drain. Both receivers skip a blocked cell.
+            if (cut.Blast != null)
+            {
+                float toPascals = AtmosphereColorUtility.CurrentSolverPressureToPascals();
+                foreach (var item in cut.Blast)
+                {
+                    pendingExplosionVelocityX[item.cell] += item.vx;
+                    pendingExplosionVelocityZ[item.cell] += item.vz;
+                    if (item.pressure != 0) engine.AddStoredPressurePa(item.cell, item.pressure * toPascals);
+                }
+            }
             ApplyOxygenOperations(cut.OxygenOperations, discardBlockedMix: true);
             foreach (var rate in cut.Rates)
             {

@@ -120,8 +120,18 @@ namespace AtmosphereOverhaul.RimWorld
             else if (incomingOxygenDeltas != null && incomingOxygenDeltas.Length != engine.Size) return "oxygen shape";
             if (incomingOxygenOperations?.Count > 0 &&
                 (!allowAmbient || !incomingOxygenOperations.All(ValidOxygenOperation))) return "oxygen operations" + OxygenOperationRefusal(allowAmbient);
-            // Held explosion inputs belong to the Legacy handoff.
-            if (!heldExplosion)
+            // A Recovery cut carries explosion inputs. Held ones belong to the Legacy handoff.
+            if (allowSources)
+            {
+                foreach (var blast in new[] { incomingExplosionVelocityX, incomingExplosionVelocityZ, incomingExplosionPressureResidue })
+                {
+                    if (blast == null) continue;
+                    if (blast.Length != engine.Size) return "explosion shape";
+                    int bad = heldExplosion ? -1 : Array.FindIndex(blast, v => !IsFinite(v));
+                    if (bad >= 0) return "invalid explosion cell " + bad;
+                }
+            }
+            else if (!heldExplosion)
             {
                 CheckChannel("explosionX",incomingExplosionVelocityX);
                 CheckChannel("explosionZ",incomingExplosionVelocityZ);

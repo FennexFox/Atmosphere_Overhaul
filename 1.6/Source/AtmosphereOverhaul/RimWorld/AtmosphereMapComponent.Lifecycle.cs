@@ -315,7 +315,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     // Recovery runs again; the re-entry wait is over.
                     if (recoveryReentry != null && recoveryFallback == null) recoveryReentry = null;
-                    HoldRecoveryExplosion();
+                    TakeRecoveryExplosion();
                     NoteArrivedForcing();
                     TryReleaseRecovery(currentTick);
                 }

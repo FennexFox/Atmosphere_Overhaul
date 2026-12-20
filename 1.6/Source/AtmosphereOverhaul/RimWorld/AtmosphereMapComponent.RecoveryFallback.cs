@@ -8,7 +8,7 @@ using Verse;
 namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
-    // cannot carry yet (explosions, tornadoes, orbital beams, other mods' air
+    // cannot carry yet (tornadoes, orbital beams, other mods' air
     // movers, step listeners or unsupported inputs, gravship hull air) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
@@ -22,8 +22,11 @@ namespace AtmosphereOverhaul.RimWorld
 
         private string recoveryFallback;       // cause while Recovery still owns the map
         private int recoveryFallbackTick = -1;
-        private bool heldExplosion;            // explosion inputs held for Legacy
-        private List<int> savedBlastCells;     // not null: the save held an explosion
+        // Blast inputs that arrive during a handoff wait for Legacy.
+        private bool heldExplosion => RecoveryForcingsHeld;
+        private bool recoveryBlast;            // an explosion that no cut has taken yet
+        private List<int> savedBlastCells;     // not null: the save had an open explosion
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -97,13 +100,12 @@ namespace AtmosphereOverhaul.RimWorld
             if (forcing != null) NoteRecoveryFallback(forcing);
         }
 
-        // Main thread, before the Recovery tick work. Explosion inputs stay
-        // in the live buffers; Recovery neither captures nor applies them.
-        private void HoldRecoveryExplosion()
+        // Main thread, before the Recovery tick work. The next cut takes the
+        // explosion inputs from the live buffers. During a handoff they stay there.
+        private void TakeRecoveryExplosion()
         {
             if (!explosionSimulationRequested || !RecoveryFallbackEligible) return;
-            NoteRecoveryFallback("explosion");
-            heldExplosion = true;
+            recoveryBlast = true;
             explosionSimulationRequested = false;
         }
 
@@ -175,8 +177,8 @@ namespace AtmosphereOverhaul.RimWorld
                 recoveryFallback = null;
                 recoveryFallbackTick = -1;
                 recoveryFallbackCommitted = recoveryFallbackProgressTick = -1;
-                if (heldExplosion) explosionSimulationRequested = true;
-                heldExplosion = false;
+                if (recoveryBlast) explosionSimulationRequested = true;
+                recoveryBlast = false;
             }
             ApplyPendingShipAir();
             recoveryReentry = cause;
@@ -190,15 +192,12 @@ namespace AtmosphereOverhaul.RimWorld
         private int RecoveryReentryWait => recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
             RecoveryReentryQuietTicks << System.Math.Min(recoveryBehindHandoffs - 1, 4);
 
-        private string RecoveryCalmCause() =>
-            explosionSimulationRequested || acousticHandoffStarted ? "explosion" : RecoveryForcingCause();
-
         // Legacy simulation ticks after a handoff: ask again once calm.
         private void TickRecoveryReentry(int tick)
         {
             if (recoveryReentry == null || recovery != null || requestedRecovery.HasValue || recoveryLoadPending) return;
 
-            if (RecoveryCalmCause() != null) { recoveryQuietSince = tick; return; }
+            if (RecoveryForcingCause() != null) { recoveryQuietSince = tick; return; }
             if (tick - recoveryQuietSince < RecoveryReentryWait) return;
             // Kept until Recovery runs: a refused request (for example after
             // the speed went up again) restarts the calm wait.
@@ -211,7 +210,7 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         // Saved so a reload neither loses a pending handoff nor skips the
-        // calm wait. Held explosion inputs are saved separately below.
+        // calm wait. Open explosion inputs are saved separately below.
         private void ExposeRecoveryFallback()
         {
             Scribe_Values.Look(ref recoveryFallback, "aoRecoveryFallback");
@@ -220,16 +219,25 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryQuietSince, "aoRecoveryQuietSince", -1);
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                savedBlastUsed = savedBlastFlow = -1;
+                savedBlastCalm = 0;
+                if (recovery != null) engine.RecoveryJetRelief.SaveExplosion(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
+            }
+            Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
+            Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");
+            Scribe_Values.Look(ref savedBlastFlow, "aoRecoveryBlastFlow", -1);
         }
 
-        // Blast wind and pressure wait in the live buffers for Legacy, outside
-        // the Recovery checkpoint. The checkpoint already carries blast heat.
+        // Blast wind and pressure that no cut has taken yet, or that wait for
+        // Legacy, are outside the Recovery checkpoint. It already carries blast heat.
         // A moving acoustic wave is not saved, as in Legacy.
         private void ExposeHeldExplosion()
         {
             if (Scribe.mode == LoadSaveMode.Saving)
             {
-                if (!heldExplosion) return;
+                if (recovery == null) return;
                 savedBlastCells = new List<int>();
                 savedBlastX = new List<float>();
                 savedBlastZ = new List<float>();
@@ -246,6 +254,7 @@ namespace AtmosphereOverhaul.RimWorld
                         savedBlastZ.Add(z);
                         savedBlastPressure.Add(pressure);
                     }
+                if (!recoveryBlast && savedBlastCells.Count == 0) { ClearSavedExplosion(); return; }
             }
             else if (Scribe.mode != LoadSaveMode.LoadingVars) return;
             Scribe_Collections.Look(ref savedBlastCells, "aoHeldBlastCells", LookMode.Value);
@@ -261,8 +270,8 @@ namespace AtmosphereOverhaul.RimWorld
             savedBlastX = savedBlastZ = savedBlastPressure = null;
         }
 
-        // Before the checkpoint installs, so its input checks see a held blast.
-        // The handoff then releases it to Legacy once, as without a reload.
+        // Before the checkpoint installs, so its input checks see the blast.
+        // The next cut or the handoff then takes it once, as without a reload.
         private void RestoreHeldExplosion(bool recoveryPending)
         {
             var cells = savedBlastCells;
@@ -271,14 +280,14 @@ namespace AtmosphereOverhaul.RimWorld
             var pressures = savedBlastPressure;
             ClearSavedExplosion();
             if (cells == null) return;
-            bool valid = recoveryPending && recoveryFallback != null &&
+            bool valid = recoveryPending &&
                 xs?.Count == cells.Count && zs?.Count == cells.Count && pressures?.Count == cells.Count;
             for (int i = 0; valid && i < cells.Count; i++)
                 valid = (uint)cells[i] < (uint)engine.Size && (i == 0 || cells[i] > cells[i - 1]) &&
                     IsFinite(xs[i]) && IsFinite(zs[i]) && IsFinite(pressures[i]);
             if (!valid)
             {
-                Log.Warning("[AtmosphereOverhaul] Ignored a damaged held explosion record.");
+                Log.Warning("[AtmosphereOverhaul] Ignored a damaged explosion record.");
                 return;
             }
             lock (incomingDeltasLock)
@@ -292,7 +301,7 @@ namespace AtmosphereOverhaul.RimWorld
                     incomingExplosionVelocityZ[cells[i]] = zs[i];
                     incomingExplosionPressureResidue[cells[i]] = pressures[i];
                 }
-                heldExplosion = true;
+                recoveryBlast = true;
             }
         }
     }

@@ -281,6 +281,7 @@ partial class Cases
     internal sealed class RecoveryJetRelief
     {
         internal int Armed;
+        internal bool ExplosionOverdue;
         internal void Arm() => Armed++;
         internal string TakeLog() => null;
     }
@@ -1565,20 +1566,26 @@ partial class Cases
             c.boundedMapKind=MapKind.GeneralDuct;
             if (!shaftRefused) throw new Exception("Trial map accepted a ventilation shaft");
             // on an active Recovery map an external forcing starts
-            // a handoff instead of an unstable domain; an explosion is held.
+            // a handoff instead of an unstable domain. Recovery takes an explosion itself.
             c.CheckRecoveryDomain();
             if (c.recoveryFallback!=null || c.RecoveryForcingsHeld || c.heldExplosion)
                 throw new Exception("Stable Recovery map started a handoff");
+            c.explosionSimulationRequested=true;
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!=null || !c.recoveryBlast || c.heldExplosion || c.explosionSimulationRequested ||
+                !c.RecoveryInputsReady())
+                throw new Exception("Explosion left Recovery");
+            c.recoveryBlast=false;
             c.vortexSources.Add(1);
             c.CheckRecoveryDomain();
             if (c.recoveryFallback!="tornado" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
                 throw new Exception("Tornado did not start a held handoff");
             c.explosionSimulationRequested=true;
             c.CheckRecoveryDomain();
-            if (!c.heldExplosion || c.explosionSimulationRequested || c.recoveryFallback!="tornado")
-                throw new Exception("Explosion was not held for Legacy");
+            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="tornado")
+                throw new Exception("Explosion during a handoff was not held for Legacy");
             c.vortexSources.Clear();
-            c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.heldExplosion=false;
+            c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false;
             // Recovery is 1x only; a faster speed hands the map over
             // and keeps re-entry waiting until the game is back at 1x.
             Find.TickManager.CurTimeSpeed=TimeSpeed.Fast;
