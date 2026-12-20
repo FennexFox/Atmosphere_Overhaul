@@ -117,8 +117,12 @@ namespace AtmosphereOverhaul.RimWorld
         private bool BoundedReceiversIntact() => true;
         internal float[] incomingMistDeltas;
         private bool ReceivesOffer(int cell, bool collecting=false, bool additiveOk=false) =>
-            cell==OfferedCell || (!additiveOk && (incomingMistDeltas?[cell] ?? 0f)!=0f);
-        private object recoveryFallback=null;
+            cell==OfferedCell || (cell==LiveSourceCell && recoveryFallback==null) || (!additiveOk && (incomingMistDeltas?[cell] ?? 0f)!=0f);
+        internal object recoveryFallback=null;
+        // A live source pins its cell until its cause starts the handoff.
+        internal int LiveSourceCell=-1;
+        internal string ArrivedCause;
+        private void NoteArrivedForcing() { recoveryFallback??=ArrivedCause; }
         private bool recoveryConnectionDirty => false;
         private static class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
         private AffineCycleAdmission.MapKind boundedMapKind => AffineCycleAdmission.MapKind.GeneralDuct;
@@ -183,6 +187,7 @@ static class Program
     {
         MistClosure();
         MistWall();
+        LiveSourceWall();
         Verse.Building served, closed; var map=NewMap(out served,out closed);
         var c=new AtmosphereOverhaul.RimWorld.AtmosphereMapComponent{map=map};
         map.Component=c;
@@ -248,6 +253,29 @@ static class Program
         var door=new Building_Door {Map=map, thingIDNumber=id, Position=new Verse.IntVec3(cell), Open=open};
         door.def.vent=false;
         return door;
+    }
+
+    // A wall lands on the cell of a source that waits for Legacy, before the tick's own cause check.
+    static void LiveSourceWall()
+    {
+        foreach (bool arrived in new[] {true,false})
+        {
+            var map=NewMap(out _,out _);
+            var c=map.Component=new AtmosphereMapComponent {map=map};
+            c.recovery.Observed=0;
+            c.engine.ObstacleMask=MapObstacleMaskBuilder.PreviewRecoveryMask(map);
+            new MapObstacleMaskBuilder().Apply(map,c.engine);
+            var wall=new Verse.Building {Map=map,thingIDNumber=91,Position=new Verse.IntVec3(4)};
+            wall.def.vent=false;
+            map.Edifices[4]=wall;
+            c.LiveSourceCell=4;
+            c.ArrivedCause=arrived ? "an atmosphere source from another mod" : null;
+            c.masksDirty=true;
+            bool refused=false;
+            try { c.Refresh(); } catch(InvalidOperationException e) when(e.Message=="Changed recovery source cell 4") { refused=true; }
+            Need(refused!=arrived && (c.engine.ObstacleMask[4]==0)==arrived && c.masksDirty!=arrived,
+                "wall on a live source cell, arrived="+arrived);
+        }
     }
 
     static void MistWall()

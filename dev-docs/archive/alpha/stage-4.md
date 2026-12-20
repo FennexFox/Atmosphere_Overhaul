@@ -250,3 +250,45 @@ Review fix for PR 21: between the worker's publication and the removal of the
 cut, the mat counted the cut's heat twice and could skip one heating update.
 Publication now marks the cut under the same lock that the mat reads. Checked
 by a source-linked case and the seven suites, not in game.
+
+## Stage 4E source API boundary
+
+2026-12-20, on top of c8c4330. The public API accepts inputs that a Recovery
+cut does not carry: pressure changes, and continuous sources of direct wind,
+pressure, mist or ground heat. Nothing in this repository sends them,
+compatibility code included. Other mods were not searched. Before this change
+the API accepted such an input and the next cut quarantined the map. Now it
+requests the existing handoff, waits in its buffer and is applied by Legacy.
+Wind impulses and target wind were already carried and stay in Recovery.
+
+Native at 1x, a copy of Tiia, a test mod calling the API:
+
+| Input | Build before (c8c4330) | New build, core 9D2AAB610929 |
+| --- | --- | --- |
+| Wind impulse of 2 | Stayed in Recovery | Stayed in Recovery |
+| Pressure change of 1 (1,000 Pa in one cell) | Quarantined after 4 ticks | Legacy after 54 ticks with 10 cuts queued |
+| Direct wind source | Not run | Legacy after 4 ticks |
+
+Legacy added the pressure once (318.7 to 1,318.7 Pa, room sum +1,000 Pa) and
+Recovery returned after 2,506 quiet ticks. Saving during the second handoff was
+refused and wrote no file, as with other mods' air movers. A source that stays
+registered keeps the map on Legacy.
+
+Source-linked cases cover the four source channels, the pressure buffer, the
+held cell during an edit and the handoff. Not checked: loading a Recovery save
+when another mod registers such a source during the load, and mist, pressure
+and ground heat sources in game. Logs: AO_DevTools/artifacts/mod-inputs.
+
+Review fix for PR 22: a live source still pinned its cell, so a wall built on
+it before the handoff finished quarantined the map. Collection of a finished
+cut also ran before the tick's cause check, so a new pressure change could pin
+its cell the same way. Live sources no longer pin while a handoff is pending,
+and a map edit checks for a cause first. Rates in queued cuts still pin.
+
+| Wall built in the same frame as the input | 91555ca | Fixed build, core 3FD3717B027D |
+| --- | --- | --- |
+| Direct wind source, 10 cuts queued | Quarantined after 1 tick | Legacy after 66 ticks, source still registered |
+| Pressure change, finished cut waiting | Not run, found in code | Legacy after 1 tick |
+
+Legacy drops a pressure change whose cell is now a wall. The seven suites,
+VentMap and the turbojet check passed. Logs: AO_DevTools/artifacts/mod-inputs/edit.

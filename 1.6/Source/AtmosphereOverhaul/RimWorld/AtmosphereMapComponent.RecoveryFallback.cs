@@ -9,7 +9,7 @@ namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
     // cannot carry yet (explosions, tornadoes, orbital beams, other mods' air
-    // movers or step listeners, gravship hull air) no longer quarantine the
+    // movers, step listeners or unsupported inputs, gravship hull air) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
     // Legacy, which applies the held event. After a calm period the map asks
@@ -58,7 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (beamSources.Count != 0) return "orbital beam";
             if (ExternalAirMovers) return "air movers from another mod";
             if (pendingShipAir.Count != 0) return "gravship hull air";
-            return null;
+            return UnsupportedInputCause();
         }
 
         // Movers that Recovery does not compute, registered or captured.
@@ -87,6 +87,14 @@ namespace AtmosphereOverhaul.RimWorld
             recoveryFallbackProgressTick = CurrentGameTick;
             Log.Message($"[AtmosphereOverhaul] Recovery handoff to Legacy requested on map {map.uniqueID} at {CurrentGameTick}: {cause}; " +
                 $"queue {recovery.Inputs.Count}, committed {recovery.Committed}.");
+        }
+
+        // An event that arrived since the last check starts the handoff.
+        private void NoteArrivedForcing()
+        {
+            if (recoveryFallback != null || !RecoveryFallbackEligible) return;
+            string forcing = RecoveryForcingCause();
+            if (forcing != null) NoteRecoveryFallback(forcing);
         }
 
         // Main thread, before the Recovery tick work. Explosion inputs stay
