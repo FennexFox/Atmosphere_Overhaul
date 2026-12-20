@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.RimWorld
         // a compatible-looking section. No engine state is installed here.
         private const int EnvironmentMagic = 0x32454f41, DeviceEnvironmentMagic = 0x33454f41,
             GeneralEnvironmentMagic = 0x34454f41, ShaftEnvironmentMagic = 0x35454f41, JetEnvironmentMagic = 0x36454f41,
-            TornadoEnvironmentMagic = 0x37454f41;
+            TornadoEnvironmentMagic = 0x37454f41, BeamEnvironmentMagic = 0x38454f41;
 
         // Freeze a settled map while the ordinary save action owns the clock.
         // No producer cursors, pending offers or credits move into the writer.
@@ -213,7 +213,7 @@ namespace AtmosphereOverhaul.RimWorld
             8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0) +
             (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0)) +
             NormalRecovery.Limit * (4L + 12L * MaxShafts) + NormalRecovery.Limit * (4L + (long)JetStepBytes * MaxJetSteps) +
-            NormalRecovery.Limit * (4L + (long)VortexBytes * MaxVortices);
+            NormalRecovery.Limit * (4L + (long)VortexBytes * MaxVortices) + NormalRecovery.Limit * (4L + (long)BeamBytes * MaxBeams);
 
         // Footprints cannot overlap.
         private int MaxShafts => engine.Size / (LocalForcing.ShaftSize * LocalForcing.ShaftSize);
@@ -246,6 +246,24 @@ namespace AtmosphereOverhaul.RimWorld
             X = r.ReadSingle(), Z = r.ReadSingle(), CoreRadius = r.ReadSingle(), RingRadius = r.ReadSingle(), SinkRadius = r.ReadSingle(),
             MaxWind = r.ReadSingle(), InflowPeak = r.ReadSingle(), InflowPeakRadius = r.ReadSingle(), OuterDropPa = r.ReadSingle(),
             Strength = r.ReadSingle(), Spin = r.ReadSingle()
+        };
+
+        private const int MaxBeams = 1024, BeamBytes = 8 * sizeof(float) + 2 * sizeof(int);
+
+        private static bool ValidBeam(BeamForcing b)
+        {
+            foreach (float value in BeamValues(b)) if (!IsFinite(value)) return false;
+            return b.CoreRadius >= 0f && b.BurnRadius >= 0f && b.AgeTicks >= 0 && b.OnsetTicks >= 0;
+        }
+
+        private static float[] BeamValues(BeamForcing b) => new[] { b.X, b.Z, b.CoreRadius, b.BurnRadius,
+            b.CoreCelsius, b.EdgeCelsius, b.GroundCelsius, b.UpdraftWind };
+
+        private static BeamForcing ReadBeam(BinaryReader r) => new BeamForcing
+        {
+            X = r.ReadSingle(), Z = r.ReadSingle(), CoreRadius = r.ReadSingle(), BurnRadius = r.ReadSingle(),
+            CoreCelsius = r.ReadSingle(), EdgeCelsius = r.ReadSingle(), GroundCelsius = r.ReadSingle(), UpdraftWind = r.ReadSingle(),
+            AgeTicks = r.ReadInt32(), OnsetTicks = r.ReadInt32()
         };
 
         private static void WriteJet(BinaryWriter w, AirMoverStep s)
@@ -282,8 +300,10 @@ namespace AtmosphereOverhaul.RimWorld
             if (state.Active || state.Inputs.Count != state.Environment.Count || state.Inputs.Any(c => c.Claimed) ||
                 state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size ||
                 general && state.LegacyDeviceEncoding) return null;
-            // Queues without a tornado, a jet or an open shaft keep the format older builds read.
-            bool tornado = state.Environment.Any(s => s.Vortices.Length != 0);
+            // Queues without a beam, a tornado, a jet or an open shaft keep the format older builds read.
+            bool beams = state.Environment.Any(s => s.Beams.Length != 0);
+            if (beams && (!general || state.Environment.Any(s => s.Beams.Length > MaxBeams || !s.Beams.All(ValidBeam)))) return null;
+            bool tornado = beams || state.Environment.Any(s => s.Vortices.Length != 0);
             if (tornado && (!general || state.Environment.Any(s => s.Vortices.Length > MaxVortices || !s.Vortices.All(ValidVortex)))) return null;
             bool jets = tornado || state.Environment.Any(s => s.Jets.Length != 0);
             if (jets && (!general || state.Environment.Any(s => s.Jets.Length > MaxJetSteps || !s.Jets.All(ValidJet)))) return null;
@@ -292,7 +312,7 @@ namespace AtmosphereOverhaul.RimWorld
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int value in new[] { tornado ? TornadoEnvironmentMagic : jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
+                foreach (int value in new[] { beams ? BeamEnvironmentMagic : tornado ? TornadoEnvironmentMagic : jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
                     state.LegacyDeviceEncoding ? EnvironmentMagic : DeviceEnvironmentMagic,
                     tick, state.Committed, state.Observed,
                     state.Launch, state.CompletedAt, state.Generation, activeCanopyTick, state.LastCanopy }) w.Write(value);
@@ -346,6 +366,15 @@ namespace AtmosphereOverhaul.RimWorld
                         w.Write(s.Vortices.Length);
                         foreach (var v in s.Vortices) foreach (float value in VortexValues(v)) w.Write(value);
                     }
+                    if (beams)
+                    {
+                        w.Write(s.Beams.Length);
+                        foreach (var b in s.Beams)
+                        {
+                            foreach (float value in BeamValues(b)) w.Write(value);
+                            w.Write(b.AgeTicks); w.Write(b.OnsetTicks);
+                        }
+                    }
                     Table(s.Wall);
                     w.Write(s.Canopy != null);
                     if (s.Canopy != null)
@@ -384,7 +413,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int magic = r.ReadInt32();
                     if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic &&
-                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic && magic != TornadoEnvironmentMagic) ||
+                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic && magic != TornadoEnvironmentMagic && magic != BeamEnvironmentMagic) ||
                         r.ReadInt32() != tick) return null;
                     var state = new NormalRecovery { Committed = r.ReadInt32(), Observed = r.ReadInt32(),
                         Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32(),
@@ -407,7 +436,7 @@ namespace AtmosphereOverhaul.RimWorld
                         stream.Position = start;
                     }
                     bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
-                    bool tornado = magic == TornadoEnvironmentMagic, jets = tornado || magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
+                    bool beams = magic == BeamEnvironmentMagic, tornado = beams || magic == TornadoEnvironmentMagic, jets = tornado || magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
                     if (general != (magic == GeneralEnvironmentMagic || shafts)) return null;
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
@@ -514,6 +543,14 @@ namespace AtmosphereOverhaul.RimWorld
                             s.Vortices = new VortexForcing[n];
                             for (int i = 0; i < n; i++)
                                 if (!ValidVortex(s.Vortices[i] = ReadVortex(r))) return null;
+                        }
+                        if (beams)
+                        {
+                            int n = r.ReadInt32();
+                            if (n < 0 || n > MaxBeams || (long)BeamBytes * n > size - stream.Position) return null;
+                            s.Beams = new BeamForcing[n];
+                            for (int i = 0; i < n; i++)
+                                if (!ValidBeam(s.Beams[i] = ReadBeam(r))) return null;
                         }
                         int count = ids.Count(id => s.Commands.OpeningFor(id) > 0);
                         if (!s.Commands.MatchesDevices(fanIds, ids, skyIds) ||

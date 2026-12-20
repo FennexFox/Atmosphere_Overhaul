@@ -188,6 +188,7 @@ namespace AtmosphereOverhaul.RimWorld
                 if (checkpointFields) CheckSavedAirFields(restoredTemperature);
                 RestoreCondensation(recoveryLoadPending);
                 RestoreHeldExplosion(recoveryLoadPending);
+                RestoreBeams();
 #endif
                 temporalPatchManager.RestoreAfterMapReady(engine, settings);
                 engine.PublishSnapshot();

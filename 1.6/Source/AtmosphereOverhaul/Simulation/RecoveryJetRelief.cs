@@ -17,7 +17,7 @@ namespace AtmosphereOverhaul.Simulation
     // row within both limits. After MaxCuts outside them the map is handed to
     // Legacy, and the queued cuts keep the relief for at most MaxCuts more. A
     // running jet keeps a map outside them by itself, so those cuts count only
-    // while the flow still needs BlastMaxQ. A tornado holds the relief like a
+    // while the flow still needs BlastMaxQ. A tornado or beam holds it like a
     // running jet while it lasts, and then settles like an explosion.
     internal sealed class RecoveryJetRelief
     {
@@ -27,16 +27,16 @@ namespace AtmosphereOverhaul.Simulation
         private int used = -1; // -1 unarmed, otherwise cuts since a jet ran
         private bool ran;
         private string source = "jet"; // for the log
-        private bool settling;  // an explosion or tornado has not settled yet
+        private bool settling;  // an explosion, tornado or beam has not settled yet
         private int calm;       // cuts in a row within both limits since
         private bool blastCut;  // the next cut carries an explosion
-        private bool tornadoCut; // the next cut carries a tornado
+        private bool stormCut; // the next cut carries a tornado or beam
         private int flowCuts = -1; // cuts above MaxQ since the explosion, -1 once back under it
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { blastCut = tornadoCut = false; End(); }
+            lock (gate) { blastCut = stormCut = false; End(); }
         }
 
         private void End()
@@ -62,12 +62,13 @@ namespace AtmosphereOverhaul.Simulation
             lock (gate) { used = calm = flowCuts = 0; settling = blastCut = true; source = "explosion"; }
         }
 
-        internal void ArmTornado()
+        // A tornado or an orbital beam, named for the log.
+        internal void ArmStorm(string name)
         {
-            lock (gate) { used = calm = 0; settling = tornadoCut = true; source = "tornado"; }
+            lock (gate) { used = calm = 0; settling = stormCut = true; source = name; }
         }
 
-        // Progress of an unsettled explosion or tornado for a save. False when there is none.
+        // Progress of an unsettled event for a save. False when there is none.
         internal bool SaveEvent(out int usedCuts, out int calmCuts, out int highFlowCuts)
         {
             lock (gate)
@@ -89,7 +90,7 @@ namespace AtmosphereOverhaul.Simulation
                 flowCuts = Math.Max(-1, Math.Min(highFlowCuts, 2 * MaxCuts));
                 settling = true;
                 source = "event";
-                blastCut = tornadoCut = false;
+                blastCut = stormCut = false;
             }
         }
 
@@ -115,7 +116,7 @@ namespace AtmosphereOverhaul.Simulation
 
         // Worker, a cut with every port shut. Nothing is screened there, but the
         // cut counts, so a later opening cannot use a jet relief past its bound.
-        // An explosion or tornado waits instead: only screened cuts can show that
+        // An explosion, tornado or beam waits instead: only screened cuts can show that
         // its air is calm or overdue. Its higher flow limit still runs out.
         internal void CountClosed(bool running)
         {
@@ -123,8 +124,8 @@ namespace AtmosphereOverhaul.Simulation
             {
                 if (used < 0) return;
                 calm = 0; // not checked, so not calm
-                bool exempt = running || tornadoCut || blastCut;
-                tornadoCut = blastCut = false;
+                bool exempt = running || stormCut || blastCut;
+                stormCut = blastCut = false;
                 if (exempt) return;
                 if (settling)
                 {
@@ -152,12 +153,12 @@ namespace AtmosphereOverhaul.Simulation
                     throw new InvalidOperationException("AffineDynamicSolve: recovery jet relief saw non-finite pressure or flow");
                 }
                 if (!blastCut && flowCuts >= 0 && (seedQ <= GuardedPortBlock.MaxQ || ++flowCuts > 2 * MaxCuts)) flowCuts = -1;
-                bool storm = tornadoCut;
-                tornadoCut = false;
+                bool storm = stormCut;
+                stormCut = false;
                 if (running || storm)
                 {
                     if (!ran)
-                        log.AppendFormat(culture, (storm ? "tornado" : "jet running") + ": pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
+                        log.AppendFormat(culture, (storm ? source : "jet running") + ": pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
                             LimitQ);
                     ran = true;
                     used = 0;

@@ -77,7 +77,67 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!pair.Key.Destroyed && pair.Key.Spawned && pair.Key.Map == map && pair.Value.Strength > 0f) live.Add(pair.Value);
             return live.ToArray();
         }
+
+        // Orbital beams that still burn at this tick, with their age then.
+        private BeamForcing[] CaptureBeams(int tick)
+        {
+            if (beamSources.Count == 0) return Array.Empty<BeamForcing>();
+            var live = new List<BeamForcing>(beamSources.Count);
+            foreach (KeyValuePair<Thing, BeamSource> pair in beamSources)
+                if (!pair.Key.Destroyed && tick < pair.Value.StartTick + pair.Value.Duration) live.Add(BeamAt(pair.Value, tick));
+            return live.ToArray();
+        }
+
+        // A beam brings a closed room to 3,000 C at once, and the air it drives
+        // through the ducts passes the flow limit of a Recovery cut. The two
+        // extra cells cover a wall that the beam burns through.
+        private bool BeamReachesDuctRoom()
+        {
+            foreach (BeamSource beam in beamSources.Values)
+                if (ReachesDuctRoom(beam.Center)) return true;
+            return false;
+        }
+
+        private bool ReachesDuctRoom(IntVec3 center)
+        {
+            if (ductNetwork == null) return false;
+            foreach (var grille in ductNetwork.Grilles)
+            {
+                Room room = map.cellIndices.IndexToCell(grille.Port).GetRoom(map);
+                if (room == null || room.TouchesMapEdge) continue;
+                foreach (IntVec3 cell in room.Cells)
+                    if (cell.InHorDistOf(center, BeamBurnRadius + 2f)) return true;
+            }
+            return false;
+        }
+
+        // A queued cut runs on the rooms as they are at its launch. When an edit
+        // has closed a duct room near a beam since the cut was observed, the cut
+        // leaves that beam out. Legacy applies it again after the handoff.
+        private BeamForcing[] BeamsForLaunch(BeamForcing[] observed) =>
+            Array.FindAll(observed, b => !ReachesDuctRoom(new IntVec3(Mathf.RoundToInt(b.X), 0, Mathf.RoundToInt(b.Z))));
+
+        private static readonly AccessTools.FieldRef<OrbitalStrike, int> StrikeStart = AccessTools.FieldRefAccess<OrbitalStrike, int>("startTick");
+
+        // The game saves a strike, but not its registration here. Its opening
+        // blast belongs to the start and does not repeat.
+        private void RestoreBeams()
+        {
+            foreach (Thing thing in map.listerThings.AllThings)
+            {
+                if (!(thing is PowerBeam beam) || beam.Destroyed) continue;
+                var source = new BeamSource { StartTick = StrikeStart(beam), Duration = Mathf.Max(60, beam.duration), Center = beam.Position };
+                if (CurrentGameTick < source.StartTick + source.Duration) beamSources[beam] = source;
+            }
+        }
 #endif
+
+        private static BeamForcing BeamAt(BeamSource b, int tick) => new BeamForcing
+        {
+            X = b.Center.x, Z = b.Center.z, CoreRadius = BeamCoreRadius, BurnRadius = BeamBurnRadius,
+            CoreCelsius = BeamCoreCelsius, EdgeCelsius = BeamEdgeCelsius, GroundCelsius = BeamGroundCelsius,
+            UpdraftWind = BeamUpdraftWind, AgeTicks = tick - b.StartTick, OnsetTicks = BeamOnsetTicks
+        };
 
                 private void PrepareLocalForcings(int currentTick)
         {
@@ -96,13 +156,14 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (KeyValuePair<Thing, VortexForcing> pair in vortexSources) preparedVortices[preparedVortexCount++] = pair.Value;
 
 #if RW17
-            // A Recovery cut never applies held beam forcing. Its tornadoes
-            // and shafts are the ones sealed when the interval was observed.
+            // The tornadoes, beams and shafts of a Recovery cut are the ones
+            // sealed when the interval was observed.
             if (recovery != null)
             {
                 preparedVortices = LaunchSample.Vortices;
                 preparedVortexCount = preparedVortices.Length;
-                preparedBeamCount = 0;
+                preparedBeams = BeamsForLaunch(LaunchSample.Beams);
+                preparedBeamCount = preparedBeams.Length;
                 preparedShafts = LaunchSample.Shafts;
                 preparedShaftCount = preparedShafts.Length;
                 return;
@@ -113,16 +174,7 @@ namespace AtmosphereOverhaul.RimWorld
 
             if (preparedBeams.Length < beamSources.Count) preparedBeams = new BeamForcing[beamSources.Count];
             preparedBeamCount = 0;
-            foreach (KeyValuePair<Thing, BeamSource> pair in beamSources)
-            {
-                BeamSource b = pair.Value;
-                preparedBeams[preparedBeamCount++] = new BeamForcing
-                {
-                    X = b.Center.x, Z = b.Center.z, CoreRadius = BeamCoreRadius, BurnRadius = BeamBurnRadius,
-                    CoreCelsius = BeamCoreCelsius, EdgeCelsius = BeamEdgeCelsius, GroundCelsius = BeamGroundCelsius,
-                    UpdraftWind = BeamUpdraftWind, AgeTicks = currentTick - b.StartTick, OnsetTicks = BeamOnsetTicks
-                };
-            }
+            foreach (KeyValuePair<Thing, BeamSource> pair in beamSources) preparedBeams[preparedBeamCount++] = BeamAt(pair.Value, currentTick);
         }
 
                 internal bool TryTornadoOverRoof(int index, float density, out float windSq, out float outsideDpPa)

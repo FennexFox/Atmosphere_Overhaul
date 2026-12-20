@@ -28,7 +28,7 @@ A candidate classification alone cannot admit hardware. GeneralBoundedHardware
 checks unique nodes per grid, distinct room ports, floor or cardinal wall
 geometry. Each cowl must match its own grille by id, grid and key.
 Preserve the v1 to v4 history readers and the
-AOE2 to AOE6 pending cut readers when adding device kinds.
+AOE2 to AOE8 pending cut readers when adding device kinds.
 
 The archive-only `Simulation/LocalAtmosphereEngine.B05RealJet.cs` assumes
 two open grilles, eight nodes and a fixed footprint. Extract negative cases
@@ -40,8 +40,8 @@ B08 duct-fan controls do not establish standalone fan support.
 ## Stage 5 - events and external interfaces
 
 **Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-No new game results. Stage 4, 5A and 5B are implemented. Continue
-with 5C. For 5C through 5E, if direct support is deferred, verify safe
+No new game results. Stage 4 and 5A to 5C are implemented. Continue
+with 5D. For 5D and 5E, if direct support is deferred, verify safe
 handoff and return and report remaining limits to the owner before Alpha.
 Keep admission unchanged until a replacement passes.
 
@@ -84,24 +84,9 @@ Implemented. Recovery computes tornadoes itself. See the
 
 ### 5C - Orbital beam
 
-**Recovery input.** Keep each PowerBeam owner, center, start, duration
-(minimum 60 ticks), radii, heat and updraft parameters. Count only active
-ticks in each cut. Preserve the 60-tick onset and two-tick oxygen burn
-boundaries in Simulation/LocalForcing. The opening blast
-now waits for Legacy with the beam. Count it once.
-
-**Current blocker.** The StartStrike patch calls `StartBeam`, which queues
-a bomb effect and registers the beam. PrepareLocalForcings drops expired
-sources and supplies zero beams during Recovery. Current age alone cannot
-recover earlier partial intervals. Only the beam causes a fallback. Verify its
-registration after reload.
-
-**Game test.** Fire an orbital power beam targeter outdoors near a duct room.
-Sample the center, burn edge and outside cells. Span onset and end inside cuts,
-then overlap two strikes with staggered starts. Compare ground and air heat,
-oxygen, wind and pressure across onset. Reload during a strike. Check remaining
-duration, no repeated opening blast and no extra burn after expiry. Separate
-ongoing fires from beam heating.
+Implemented. Recovery computes a beam itself, except one that reaches a closed
+duct room. See the [current rules](ducts.md#orbital-beams) and the
+[record](archive/alpha/stage-5.md#stage-5c-orbital-beam).
 
 ### 5D - Gravship hull air
 
@@ -158,12 +143,17 @@ Owner decision, 2026-12-20. Do this after 5C to 5E and before Stage 6, so
 that Stage 6 qualifies the final rules. Decide whether to relax or remove the
 2,000 Pa envelope and the flow limits. An accepted cut may carry 6 Q, or 4 Q
 and more with fans by their rating. During the solve 20 Q or 40 Q is allowed,
-and 200 Q is the most that a warm-up, a jet or a tornado may use.
+and 200 Q is the most that a warm-up, a jet, a tornado or a beam may use.
+An explosion, also the opening blast of a beam, may use 2,000 Q until it calms.
 
 - A cut beyond them quarantines the map. They guard against a solver failure,
   so first show what else would catch a wrong result. Finite checks stay.
 - Merge the separate exceptions for jets, [explosions](ducts.md#explosions)
   and [tornadoes](ducts.md#tornadoes) into one rule, or remove them.
+- Goal set by the owner: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
+  without Legacy. It did in one [trial without the flow limit](archive/alpha/stage-5.md#stage-5c-orbital-beam),
+  but one sample reached 7,038 Q. First solve the same input in finer steps to
+  show whether that flow is sound. Then lift the limit and remove the handoff.
 - Include the quarantine when [rooms about 1,500 Pa or more apart](ducts.md#open-questions)
   join. Another rule stops it: flow must fall on every cut after the join. Find
   its cause first. New limits alone do not fix it.

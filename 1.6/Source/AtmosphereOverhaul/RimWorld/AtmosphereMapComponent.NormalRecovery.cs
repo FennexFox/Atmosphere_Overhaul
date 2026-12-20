@@ -33,6 +33,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal ShaftForcing[] Shafts = System.Array.Empty<ShaftForcing>();
             // Tornadoes at the end of this interval.
             internal VortexForcing[] Vortices = System.Array.Empty<VortexForcing>();
+            // Orbital beams at the end of this interval.
+            internal BeamForcing[] Beams = System.Array.Empty<BeamForcing>();
             // What the installed jets moved in this interval.
             internal AirMoverStep[] Jets = System.Array.Empty<AirMoverStep>();
         }
@@ -411,7 +413,7 @@ namespace AtmosphereOverhaul.RimWorld
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
             (RecoveryForcingsHeld || !AtmosphereInterface.RecoveryListeners &&
-                beamSources.Count == 0 && (recovery != null || recoveryLoadPending || vortexSources.Count == 0) &&
+                (recovery != null || recoveryLoadPending || vortexSources.Count == 0 && beamSources.Count == 0) &&
                 !ExternalAirMovers && MoverTransfersInCycle);
 
         private void CheckRecoveryDomain(bool observing = false)
@@ -422,7 +424,7 @@ namespace AtmosphereOverhaul.RimWorld
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
             if ((!general && !endpoint && boundedMapKind != AffineCycleAdmission.MapKind.StagedFan &&
                 boundedMapKind != AffineCycleAdmission.MapKind.StoppedFan) || !RecoveryInputsReady(observing) ||
-                !general && (shaftSources.Count != 0 || installedJets.Count != 0 || vortexSources.Count != 0) ||
+                !general && (shaftSources.Count != 0 || installedJets.Count != 0 || vortexSources.Count != 0 || beamSources.Count != 0) ||
                 !BoundedReceiversIntact() || (general
                     ? !ductNetwork.GeneralActiveHardware(GuardedPortBlock.MaxPorts) ||
                         Array.Exists(ductFanComps,f=>(!recoveryDeviceDirty || ductFans.Contains(f)) && !(f.EffectiveSpeed>=0f && f.EffectiveSpeed<=1f)) ||
@@ -470,6 +472,7 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Wall = WallAtCut();
             sample.Shafts = CaptureShafts();
             sample.Vortices = CaptureVortices();
+            sample.Beams = CaptureBeams(tick);
             sample.Jets = CaptureJets(tick);
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
@@ -546,7 +549,8 @@ namespace AtmosphereOverhaul.RimWorld
             ApplyOffers(cut, r.Committed, r.Generation);
             // Blast heat and pressure can leave the ordinary limits in this cut.
             if (cut.Explosion) engine.RecoveryJetRelief.ArmExplosion();
-            if (LaunchSample.Vortices.Length != 0) engine.RecoveryJetRelief.ArmTornado();
+            if (LaunchSample.Vortices.Length != 0) engine.RecoveryJetRelief.ArmStorm("tornado");
+            if (LaunchSample.Beams.Length != 0) engine.RecoveryJetRelief.ArmStorm("orbital beam");
         }
 
         // Reject a mismatched worker before gas publication or completion counters.
