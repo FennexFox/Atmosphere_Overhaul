@@ -17,12 +17,16 @@ namespace AtmosphereOverhaul.RimWorld
         // velocity and source target wind. Written only when some cut has one,
         // so other queues keep their older magic. Older builds reject it.
         private const int PendingSourceChannelsMagic = 0x33514f41;
+        // The source channel layout, whose lists can then all be empty, plus
+        // queued ground heat per cut. Written only when some cut has ground heat.
+        private const int PendingGroundMagic = 0x34514f41;
         private const int PendingHeaderBytes = 8 * sizeof(int), PendingCutHeaderBytes = 5 * sizeof(int);
 
         // Older layouts keep their exact bound; only the new section adds room.
-        private long PendingOffersByteLimit(int limit, bool sourceChannels = true) => PendingHeaderBytes + PartialMaskByteCount + DigestBytes +
+        private long PendingOffersByteLimit(int limit, bool sourceChannels = true, bool ground = true) => PendingHeaderBytes + PartialMaskByteCount + DigestBytes +
             limit * (PendingCutHeaderBytes + 36L * engine.Size + 12L * 1024 +
-                (sourceChannels ? 3L * sizeof(int) + 8L * 1024 + 12L * engine.Size + 16L * 1024 : 0));
+                (sourceChannels ? 3L * sizeof(int) + 8L * 1024 + 12L * engine.Size + 16L * 1024 : 0) +
+                (ground ? sizeof(int) + 8L * engine.Size : 0));
 
         private static long SourceChannelBytes(IntervalOffers cut) => 3L * sizeof(int) +
             8L * (cut.RateOxygen?.Count ?? 0) + 12L * (cut.Velocity?.Count ?? 0) + 16L * (cut.Wind?.Count ?? 0);
@@ -73,6 +77,15 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach (var item in cut.Wind)
                     if ((uint)item.cell >= engine.Size || !IsFinite(item.target.x) || !IsFinite(item.target.y) ||
                         !(item.blend > 0f && item.blend <= 1f)) return false;
+            if (cut.Ground?.Count > engine.Size) return false;
+            previous = -1;
+            if (cut.Ground != null)
+                foreach (var item in cut.Ground)
+                {
+                    if (item.cell <= previous || !ValidAdditiveCell(item.cell, item.heat) || Bits(item.heat) == 0 ||
+                        !CanReserveTerm(item.heat)) return false;
+                    previous = item.cell;
+                }
             return true;
         }
 
@@ -81,13 +94,14 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (pending == null || committed < 0 || generation < 0 || pending.Count > limit ||
                 observed - (long)committed != (long)pending.Count * PartialInterval) return null;
-            bool sourceChannels = pending.Any(cut => cut?.HasSourceChannels == true);
+            bool ground = pending.Any(cut => cut?.Ground?.Count > 0);
+            bool sourceChannels = ground || pending.Any(cut => cut?.HasSourceChannels == true);
             bool hasOperations = sourceChannels || pending.Any(cut => cut?.OxygenOperations?.Count > 0);
-            long byteLimit = PendingOffersByteLimit(limit, sourceChannels);
+            long byteLimit = PendingOffersByteLimit(limit, sourceChannels, ground);
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                int magic = sourceChannels ? PendingSourceChannelsMagic : hasOperations ? PendingOxygenOperationsMagic : PendingMagic;
+                int magic = ground ? PendingGroundMagic : sourceChannels ? PendingSourceChannelsMagic : hasOperations ? PendingOxygenOperationsMagic : PendingMagic;
                 foreach (int v in new[] { magic, partialMapId, engine.Width, engine.Height,
                     committed, observed, generation, pending.Count }) w.Write(v);
                 for (int i = 0; i < PartialMaskByteCount; i++)
@@ -101,7 +115,8 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     if (!ValidPendingCut(cut, start, generation)) return null;
                     long operationsBytes = (hasOperations ? OxygenOperationsBytes(cut.OxygenOperations) : 0) +
-                        (sourceChannels ? SourceChannelBytes(cut) : 0);
+                        (sourceChannels ? SourceChannelBytes(cut) : 0) +
+                        (ground ? sizeof(int) + 8L * (cut.Ground?.Count ?? 0) : 0);
                     if (stream.Position + PendingCutHeaderBytes + DigestBytes + 28L * cut.Cells.Count +
                         12L * cut.Rates.Count + 8L * cut.PointCells.Length + operationsBytes > byteLimit) return null;
                     w.Write(start); w.Write(cut.End);
@@ -128,6 +143,11 @@ namespace AtmosphereOverhaul.RimWorld
                             foreach (var item in cut.Wind)
                             { w.Write(item.cell); w.Write(item.target.x); w.Write(item.target.y); w.Write(item.blend); }
                     }
+                    if (ground)
+                    {
+                        w.Write(cut.Ground?.Count ?? 0);
+                        if (cut.Ground != null) foreach (var item in cut.Ground) { w.Write(item.cell); w.Write(item.heat); }
+                    }
                     start = cut.End;
                 }
                 return SealPayload(stream.ToArray());
@@ -148,10 +168,11 @@ namespace AtmosphereOverhaul.RimWorld
             using (var r = new BinaryReader(stream, PartialEncoding))
             {
                 int magic = r.ReadInt32();
-                bool sourceChannels = magic == PendingSourceChannelsMagic;
+                bool ground = magic == PendingGroundMagic;
+                bool sourceChannels = magic == PendingSourceChannelsMagic || ground;
                 bool hasOperations = magic == PendingOxygenOperationsMagic || sourceChannels;
                 if ((magic != PendingMagic && !hasOperations) ||
-                    (!sourceChannels && data.Length > PendingOffersByteLimit(limit, false))) return null;
+                    (!ground && data.Length > PendingOffersByteLimit(limit, sourceChannels, false))) return null;
                 foreach (int expected in new[] { partialMapId, engine.Width, engine.Height,
                     committed, observed, generation })
                     if (r.ReadInt32() != expected) return null;
@@ -161,7 +182,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (r.ReadByte() != PartialMaskBits(i * 8)) return null;
                 var pending = new Queue<IntervalOffers>();
                 int start = committed;
-                bool foundOperations = false, foundChannels = false;
+                bool foundOperations = false, foundChannels = false, foundGround = false;
                 int Count(long width, long max)
                 {
                     if (size - stream.Position < sizeof(int)) return -1;
@@ -187,7 +208,7 @@ namespace AtmosphereOverhaul.RimWorld
                     if (hasOperations)
                     {
                         long available = size - stream.Position - (count - k - 1L) * (PendingCutHeaderBytes + sizeof(int)) -
-                            (sourceChannels ? (count - k) * 3L * sizeof(int) : 0);
+                            (sourceChannels ? (count - k) * 3L * sizeof(int) : 0) - (ground ? (count - k) * (long)sizeof(int) : 0);
                         if (!ReadOxygenOperations(r, available, out cut.OxygenOperations)) return null;
                         foundOperations |= cut.OxygenOperations != null;
                     }
@@ -207,13 +228,21 @@ namespace AtmosphereOverhaul.RimWorld
                             cut.AddWind(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                         foundChannels |= cut.HasSourceChannels;
                     }
+                    if (ground)
+                    {
+                        int n3 = Count(8, engine.Size);
+                        if (n3 < 0) return null;
+                        if (n3 > 0) cut.Ground = new List<(int, float)>(n3);
+                        for (int i = 0; i < n3; i++) cut.Ground.Add((r.ReadInt32(), r.ReadSingle()));
+                        foundGround |= n3 > 0;
+                    }
                     if (!ValidPendingCut(cut, start, generation)) return null;
                     pending.Enqueue(cut);
                     start = cut.End;
                 }
                 // Each version is canonical: a newer magic only when its data is present.
                 return stream.Position == size && start == observed &&
-                    (sourceChannels ? foundChannels : !hasOperations || foundOperations) ? pending : null;
+                    (ground ? foundGround : sourceChannels ? foundChannels : !hasOperations || foundOperations) ? pending : null;
             }
         }
     }

@@ -14,6 +14,9 @@ namespace AtmosphereOverhaul.RimWorld
         {
             internal int End, Generation;
             internal bool Claimed;
+            // The published ground temperature already holds this cut's heat.
+            // Guarded by groundPublicationLock.
+            internal bool GroundPublished;
             internal readonly List<(int cell, float heat, float water, float oxygen,
                 float mist, float weight, float mix)> Cells =
                 new List<(int, float, float, float, float, float, float)>();
@@ -29,6 +32,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal List<(int cell, float oxygen)> RateOxygen;
             internal List<(int cell, float vx, float vz)> Velocity;
             internal List<(int cell, Vector2 target, float blend)> Wind;
+            // Queued ground heat in cell order.
+            internal List<(int cell, float heat)> Ground;
             internal bool HasSourceChannels => RateOxygen?.Count > 0 || Velocity?.Count > 0 || Wind?.Count > 0;
 
             // Cells are captured and restored in ascending order.
@@ -153,6 +158,17 @@ namespace AtmosphereOverhaul.RimWorld
                     }
                     (cut.Velocity ?? (cut.Velocity = new List<(int, float, float)>())).Add((i, vx, vz));
                 }
+                var ground = incomingGroundTemperatureDeltas;
+                for (int i = 0; ground != null && i < engine.Size; ++i)
+                {
+                    if (Bits(ground[i]) == 0) continue;
+                    if (!CanReserveTerm(ground[i]))
+                    {
+                        offerRefusal = $"unbounded ground term {i}: heat={ground[i]:R}";
+                        return false;
+                    }
+                    (cut.Ground ?? (cut.Ground = new List<(int, float)>())).Add((i, ground[i]));
+                }
                 foreach (var src in continuousSources.Values)
                 {
                     int dt = end - src.LastAppliedTick;
@@ -210,6 +226,8 @@ namespace AtmosphereOverhaul.RimWorld
                         if (velocityX != null) velocityX[item.cell] = 0;
                         if (velocityZ != null) velocityZ[item.cell] = 0;
                     }
+                if (cut.Ground != null)
+                    foreach (var item in cut.Ground) ground[item.cell] = 0;
                 pendingPointVolumes.Clear();
                 foreach (var src in continuousSources.Values)
                 {
@@ -260,6 +278,12 @@ namespace AtmosphereOverhaul.RimWorld
                 if (!ValidGasCell(cut.PointCells[n], cut.PointVolumes[n]))
                     throw new InvalidOperationException("Missing point target.");
 
+            float[] groundField = engine.GroundTemperature;
+            if (cut.Ground != null)
+                foreach (var item in cut.Ground)
+                    if (!ValidAdditiveCell(item.cell, item.heat) || groundField?.Length != engine.Size)
+                        throw new InvalidOperationException("Missing ground target.");
+
             if (cut.OxygenOperations != null) engine.EnsureOxygenResiduals();
             cut.Claimed = true;
             foreach (var item in cut.Cells)
@@ -278,6 +302,10 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 if (item.oxygen != 0) engine.AddOxygenPercent(i, item.oxygen);
             }
+            // As in the Legacy drain, ground heat lands before the step's ground
+            // exchange and ignores the mask.
+            if (cut.Ground != null)
+                foreach (var item in cut.Ground) groundField[item.cell] += item.heat;
             // Legacy drain order: velocity impulses scale by the live mask.
             if (cut.Velocity != null)
                 foreach (var item in cut.Velocity)

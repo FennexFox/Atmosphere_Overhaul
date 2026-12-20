@@ -118,6 +118,114 @@ partial class Cases
         CheckSourceChannelCodecs();
     }
 
+    // Floor mats and fires heat the ground. The heat lands once, before the
+    // step, also on a cell that closed meanwhile, and survives a save.
+    static void CheckGroundHeat()
+    {
+        Find.TickManager.Paused = false;
+        Find.TickManager.TicksGame = 900;
+        Cases Start(int tick) => new Cases(width: 11, height: 5) { committedTick = tick,
+            incomingTemperatureDeltas = new float[55], incomingMoistureDeltas = new float[55] };
+        void Heat(Cases c, int cell, float heat)
+        {
+            c.incomingGroundTemperatureDeltas = c.incomingGroundTemperatureDeltas ?? new float[55];
+            c.incomingGroundTemperatureDeltas[cell] += heat;
+        }
+        var live = Start(900);
+        live.recovery = new NormalRecovery();
+        Heat(live, 28, 11.25f);
+        Heat(live, 30, .5f);
+        Find.TickManager.TicksGame = 906;
+        live.RequireFirstRecoveryInputs(900, 906);
+        Check(live.incomingGroundTemperatureDeltas[28] == 11.25f);
+        Check(live.ReserveInputs() && live.reserved.Peek().Ground.SequenceEqual(new[] { (28, 11.25f), (30, .5f) }) &&
+            live.incomingGroundTemperatureDeltas.All(v => v == 0) && !live.reserved.Peek().HasSourceChannels);
+        Find.TickManager.TicksGame = 912;
+        Check(live.ReserveInputs() && live.reserved.Last().Ground == null);
+        Heat(live, 4, 2f);
+        Find.TickManager.TicksGame = 914;
+
+        // Queue: the new magic, canonical and bounded.
+        var bytes = live.PackPendingOffers(live.reserved, Capacity, 900, 912, 0);
+        Check(bytes != null && BitConverter.ToInt32(bytes, 0) == PendingGroundMagic);
+        var copy = Start(912);
+        var pending = copy.ReadPendingOffers(bytes, Capacity, 900, 912, 0);
+        Check(pending != null && pending.Peek().Ground.SequenceEqual(live.reserved.Peek().Ground) &&
+            pending.Last().Ground == null && copy.PackPendingOffers(pending, Capacity, 900, 912, 0).SequenceEqual(bytes));
+        var data = bytes.Take(bytes.Length - DigestBytes).ToArray();
+        Check(copy.ReadPendingOffers(SealPayload(data.Take(data.Length - 4).ToArray()), Capacity, 900, 912, 0) == null);
+        pending.Peek().Ground.Clear();
+        Check(BitConverter.ToInt32(copy.PackPendingOffers(pending, Capacity, 900, 912, 0), 0) == PendingMagic);
+        var forged = live.PackPendingOffers(live.reserved, Capacity, 900, 912, 0).Take(data.Length).ToArray();
+        BitConverter.GetBytes(PendingSourceChannelsMagic).CopyTo(forged, 0);
+        Check(copy.ReadPendingOffers(SealPayload(forged), Capacity, 900, 912, 0) == null);
+        foreach (var bad in new[] { (28, 0f), (28, float.NaN), (55, 1f), (30, 1f) })
+        {
+            pending.Peek().Ground.Clear();
+            pending.Peek().Ground.AddRange(new[] { bad, (30, .5f) });
+            Check(copy.PackPendingOffers(pending, Capacity, 900, 912, 0) == null);
+        }
+
+        // Open tail, alone and together with a velocity impulse.
+        Find.TickManager.Paused = true;
+        foreach (bool wind in new[] { false, true })
+        {
+            var tail = Start(912);
+            Heat(tail, 4, 2f);
+            if (wind) { tail.incomingVelocityXDeltas = new float[55]; tail.incomingVelocityZDeltas = new float[55]; tail.incomingVelocityXDeltas[7] = 1; }
+            var open = tail.CapturePartialWindow(914, true, true);
+            Check(open != null && BitConverter.ToInt32(open, 0) == GroundPartialMagic && tail.CapturePartialWindow(914, true) == null);
+            var restored = Start(912);
+            Check(!restored.RestorePartialWindow(open, 914) && restored.RestorePartialWindow(open, 914, true) &&
+                restored.incomingGroundTemperatureDeltas.SequenceEqual(tail.incomingGroundTemperatureDeltas) &&
+                restored.CapturePartialWindow(914, true, true).SequenceEqual(open));
+            var busy = Start(912);
+            Heat(busy, 1, 1f);
+            Check(!busy.RestorePartialWindow(open, 914, true) && busy.incomingGroundTemperatureDeltas[4] == 0);
+        }
+        Find.TickManager.Paused = false;
+
+        // A missing field refuses before anything is claimed.
+        var cut = live.reserved.Dequeue();
+        try { live.ApplyOffers(cut, 900, 0); throw new Exception("Missing ground field admitted"); }
+        catch (InvalidOperationException e) when (e.Message == "Missing ground target.") { }
+        Check(!cut.Claimed);
+        live.engine.GroundTemperature = Enumerable.Repeat(10f, 55).ToArray();
+        live.engine.ObstacleMask[30] = 0;
+        live.ApplyOffers(cut, 900, 0);
+        Check(live.engine.GroundTemperature[28] == 21.25f && live.engine.GroundTemperature[30] == 10.5f &&
+            live.engine.GroundTemperature.Sum() == 550f + 11.75f && live.incomingGroundTemperatureDeltas[4] == 2f);
+
+        // The mat's reading counts each heat once: in the live input, in a queued
+        // cut, or in the published field while the paid cut still waits for removal.
+        var mat = Start(912);
+        Check(!mat.TryGetGroundWithQueuedHeat(28, out _));
+        mat.recovery = new NormalRecovery();
+        mat.engine.GroundTemperature = Enumerable.Repeat(10f, 55).ToArray();
+        mat.engine.PublishSnapshot();
+        bool Reads(float expected) => mat.TryGetGroundWithQueuedHeat(28, out float value) && value == expected;
+        Heat(mat, 28, 4f);
+        Check(Reads(14f));
+        Find.TickManager.TicksGame = 918;
+        Check(mat.ReserveOffers(mat.recovery.Inputs, 2, 912, 0) && Reads(14f));
+        Heat(mat, 28, 2f);
+        Find.TickManager.TicksGame = 924;
+        Check(mat.ReserveOffers(mat.recovery.Inputs, 2, 918, 0) && Reads(16f));
+        var paid = mat.recovery.Inputs.Peek();
+        mat.ApplyOffers(paid, 912, 0);
+        Check(paid.Claimed && Reads(16f));
+        mat.PublishCycle(paid);
+        Check(Reads(16f) && mat.engine.GroundTemperatureSnapshot[28] == 14f);
+        mat.recovery.Inputs.Dequeue();
+        Check(Reads(16f));
+
+        var nan = Start(912);
+        Heat(nan, 3, float.NaN);
+        Find.TickManager.TicksGame = 918;
+        Check(!nan.ReserveInputs() && nan.reserved.Count == 0);
+        Console.WriteLine("PASS ground heat is cut, applied once and round-trips in the queue and the open tail");
+    }
+
     static void CheckSourceChannelCodecs()
     {
         var live = ChannelStart(true);

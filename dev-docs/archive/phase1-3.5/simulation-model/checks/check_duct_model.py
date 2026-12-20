@@ -1,7 +1,7 @@
 """Independent manufactured checks for simulation-model chapters 06/08.
 
-Requires NumPy. Run from any directory with Python 3:
-    python dev-docs/simulation-model/checks/check_duct_model.py
+Requires NumPy. Run from the repository root with Python 3:
+    python dev-docs/archive/phase1-3.5/simulation-model/checks/check_duct_model.py
 These are algebraic reference checks, not linked C# or runtime tests.
 """
 import unittest

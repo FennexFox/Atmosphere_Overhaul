@@ -31,7 +31,7 @@ before. When it is on, the player's home map requests Recovery when it loads.
 - Explosions, tornadoes, orbital beams, gravship hull air, and air movers or
   atmosphere listeners from other mods hand the map over to Legacy the same
   way. A map with AO devices that Recovery does not support stays on Legacy.
-- Recovery supports up to 16 floor and wall grilles combined per map.
+- Floor grilles, wall grilles and roof cowls share a limit of 16 per map.
   Blueprints and construction frames reserve slots. Keep the grille tile
   at least one cell from the map edge. To build beyond these limits,
   turn Recovery off and wait for the map to finish switching to Legacy.

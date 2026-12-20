@@ -12,21 +12,14 @@ namespace AtmosphereOverhaul.RimWorld
     // Recovery runs, is requested or is restoring, the player cannot place,
     // install or reinstall an AO device that Recovery does not support yet.
     // Devices that already stand on the map keep the existing admission
-    // refusal. Remove a device from this list when its stage passes.
+    // refusal. Every AO building is supported; only foreign pumps are left.
     internal static class RecoveryUnsupportedDevices
     {
-        internal static readonly HashSet<string> DefNames = new HashSet<string>
-        {
-            // Stage 4: the ground channel.
-            "AO_HeatedFloorMat",
-        };
-
         // Only the AO-owned Odyssey patch has a verified pump contract.
         internal static bool Unsupported(BuildableDef def)
         {
             var thing = def as ThingDef;
             if (thing == null) return false;
-            if (DefNames.Contains(thing.defName)) return true;
             return thing.HasComp(typeof(CompGasPump)) &&
                 (thing.defName != "OxygenPump" || !ModsConfig.OdysseyActive ||
                  ModsConfig.IsActive("vanillaexpanded.gravship") || thing.tickerType != TickerType.Normal);

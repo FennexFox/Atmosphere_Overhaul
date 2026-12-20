@@ -82,10 +82,16 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 
 ## Saves
 
-- Loading a save again without restarting the game works. The earlier
-  quarantines came from an [old DBH compatibility DLL](devices.md#compatibility-dlls).
-- History formats are v1 to v4. Keep every reader when adding device kinds.
-  Maps without a cowl still write v2 or v3. A map with one writes v4.
+- With DBH enabled, use a [rebuilt compatibility DLL](devices.md#compatibility-dlls).
+  The tracked DLL caused quarantine on the second load in one process.
+  The rebuilt DLL passed [three consecutive loads](archive/alpha/stage-4.md#second-load-in-one-process-2026-12-20).
+- Duct graph history uses v1 to v4. Maps without a cowl still write v2 or v3.
+  A map with a cowl writes v4.
+- Queued environment inputs use a separate format (AOE2 to AOE6).
+  AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
+  [jet steps](devices.md#turbojet). Preserve both sets of readers.
+- Queued source inputs use AOQ1 to AOQ4 and the open cut up to AOS8. The last
+  of each added [ground heat](devices.md#heated-floor-mat-and-fires).
 - Builds before Stage 4A cannot read v4. They stop Recovery, pause and refuse
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last

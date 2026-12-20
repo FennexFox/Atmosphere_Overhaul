@@ -36,12 +36,21 @@ namespace AtmosphereOverhaul.Buildings
             int count = 0;
             bool anyBelow = false;
             float airStep = Props.airKelvinPerTickPerCell * CompProperties_HeatedFloorMat.IntervalTicks;
+#if RW17
+            var atmosphere = map.GetComponent<AtmosphereMapComponent>();
+#endif
             foreach (IntVec3 cell in parent.OccupiedRect())
             {
                 if (!AtmosphereInterface.TryGetGroundTemperature(map, cell, out float ground)) continue;
                 sum += ground;
                 count++;
                 float gap = target - ground;
+#if RW17
+                // Recovery can run several cuts behind. Do not pay the same gap again.
+                if (on && atmosphere != null &&
+                    atmosphere.TryGetGroundWithQueuedHeat(map.cellIndices.CellToIndex(cell), out float expected))
+                    gap = target - expected;
+#endif
                 if (!on || gap <= HeatingMarginKelvin) continue;
                 anyBelow = true;
                 AtmosphereInterface.AddGroundTemperatureDelta(map, cell, gap);

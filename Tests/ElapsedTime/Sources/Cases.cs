@@ -128,6 +128,7 @@ partial class Cases
         CheckRecovery();
         CheckOffers();
         CheckSourceChannels();
+        CheckGroundHeat();
         CheckOxygenMix();
         CheckBlockedOxygenOperations();
         CheckOxygenSave();
@@ -234,7 +235,9 @@ partial class Engine
     public Field VelocityX { get; }
     public Field VelocityZ { get; }
     public Field Pressure => null;
-    public float[] GroundTemperature => null;
+    public float[] GroundTemperature { get; set; }
+    public float[] GroundTemperatureSnapshot { get; set; }
+    public void PublishSnapshot() => GroundTemperatureSnapshot = (float[])GroundTemperature.Clone();
     public class ByteField { public byte[] Read, Snapshot; }
     public ByteField Oxygen { get; }
     private float[] oxygenResidual, oxygenResidualWrite;

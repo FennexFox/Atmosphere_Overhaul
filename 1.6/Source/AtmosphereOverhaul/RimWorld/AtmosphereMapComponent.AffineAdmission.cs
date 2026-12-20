@@ -327,7 +327,8 @@ namespace AtmosphereOverhaul.RimWorld
                 : AtmosphereOverhaulSettings.SimulationIntervalTicks;
 #if RW17
             var recoverySample = LaunchSample;
-            if (recoverySample != null) elapsedTicksForCycle = recovery.Inputs.Peek().End - recovery.Committed;
+            var launchedOffers = recoverySample != null ? recovery.Inputs.Peek() : null;
+            if (launchedOffers != null) elapsedTicksForCycle = launchedOffers.End - recovery.Committed;
 #endif
             pendingSimulationElapsedGameTicks = elapsedTicksForCycle;
 
@@ -430,7 +431,11 @@ namespace AtmosphereOverhaul.RimWorld
                         LocalForcing.AfterSolve(engine, settings, preparedVortices, preparedVortexCount, preparedBeams, preparedBeamCount, elapsedTicksForCycle);
                         LocalForcing.ApplyShafts(engine, settings, preparedShafts, preparedShaftCount, elapsedTicksForCycle);
                         temporalPatchManager.RebaseAfterGlobalProjection(engine, synchronizationTick);
+#if RW17
+                        PublishCycle(launchedOffers);
+#else
                         engine.PublishSnapshot();
+#endif
                         temporalPatchManager.AfterGlobalSnapshotPublished();
                     }
                 }

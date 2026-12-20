@@ -106,6 +106,39 @@ namespace AtmosphereOverhaul.RimWorld
             return true;
         }
 
+#if RW17
+        private readonly object groundPublicationLock = new object();
+
+        // Worker. The result and the note that it holds the cut's ground heat
+        // appear together. The main thread removes the cut only later.
+        private void PublishCycle(IntervalOffers launched)
+        {
+            lock (groundPublicationLock)
+            {
+                engine.PublishSnapshot();
+                if (launched != null) launched.GroundPublished = true;
+            }
+        }
+
+        // Main thread. The published ground temperature plus the heat that it
+        // does not show yet. False when Recovery does not own the map.
+        internal bool TryGetGroundWithQueuedHeat(int index, out float ground)
+        {
+            ground = 0f;
+            if (recovery == null || engine == null || (uint)index >= (uint)engine.Size) return false;
+            lock (incomingDeltasLock) ground = incomingGroundTemperatureDeltas?[index] ?? 0f;
+            lock (groundPublicationLock)
+            {
+                ground += engine.GroundTemperatureSnapshot[index];
+                foreach (var cut in recovery.Inputs)
+                    if (cut.Ground != null && !cut.GroundPublished)
+                        foreach (var item in cut.Ground)
+                            if (item.cell == index) { ground += item.heat; break; }
+            }
+            return true;
+        }
+#endif
+
         public bool TryGetWindSnapshotData(out float[] velocityX, out float[] velocityZ, out float[] obstacleMask)
         {
 
