@@ -286,7 +286,8 @@ namespace AtmosphereOverhaul.RimWorld
                     changed.Add(i);
                 }
                 Action publishConnection = null;
-                if (recoveryConnectionDirty && (!collecting || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct))
+                // The running cut still ends in the old graph. Legacy builds the new one.
+                if (recoveryConnectionDirty && !(collecting && RecoveryOversize) && (!collecting || boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct))
                 {
                     var preview = engine.PreviewRecoveryEdit(candidate =>
                     {

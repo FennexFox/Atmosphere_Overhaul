@@ -135,8 +135,12 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   Open deck takes ambient air. Legacy uses the same rule.
 - Cuts that still wait at the landing run with the hull in place.
 - The limits then follow the rule for [explosions](#explosions).
-- The limit of 16 grilles and cowls also counts those of the ship. A landing is
-  not a placement, so nothing blocks it, and a map above the limit quarantines.
+- A landing is not a placement, so the 16-slot check cannot block it. A map that
+  ends up above 16 grilles and cowls, or 1,024 ducts or fans, goes to Legacy as
+  soon as the running cut is paid. Recovery cannot run the cuts that still
+  wait, so their inputs return to the live buffers and Legacy pays the whole
+  span. Only their push of target wind is dropped. Recovery returns after the
+  calm wait once the map is within the limits again.
 - A save settles a waiting landing first, so it no longer loses the hull air or
   refuses. The air of a ship in flight is not saved, with either solver. After
   such a load it lands with 1 atm, 20 C and 21% oxygen.

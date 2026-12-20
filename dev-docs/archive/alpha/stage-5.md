@@ -205,10 +205,31 @@ explosions allowed. Their limits returned after 731 and 740 ticks.
 
 With 16 grilles already on the map, the same landing with two more quarantined
 Recovery on the next tick ("Unsupported registered general device geometry").
-The same check stood before this stage. It is not fixed here.
+The same check stood before this stage. The [next section](#stage-5d-landing-above-the-limits) fixes it.
 
 Source-linked cases cover the boundary, a single seed, cells by cabin, deck and
 wall, two ships, Legacy, a new map, a handoff and the relief. The seven suites,
 GuardedPortBlock, VentMap, CoupledPressure, Support and the device checks
 passed. Not checked in game: a full flight to another map, a vacuum map, a
 breached cabin, or a ship with fans. Logs: AO_DevTools/artifacts/ship.
+
+## Stage 5D landing above the limits
+
+2026-12-20, on top of the hull air change. A duct map above 16 grilles and
+cowls now goes to Legacy instead of quarantining Recovery.
+
+Native at 1x, the same map and ship, core 1FC897957B9B. The map had 16 grilles
+and the ship brought two more.
+
+| Trial | Result |
+| --- | --- |
+| Landing | Handed over on the next tick. Cabin seeded once at -20,000 Pa, then -8,345 Pa at 17 ticks and 3 Pa at 1,800 |
+| Three grilles removed | Recovery came back within 2,500 ticks and reached its normal limits in about 16 |
+| Save in the landing tick | Handed over, then saved. The load stayed on Legacy without a second seed |
+| Landing within the limit, no save | Recovery kept the map and seeded on the next tick. Limits returned after 657 ticks, queue at most 4 |
+
+In both handovers the running cut held the only waiting inputs, so the return
+of queued cuts was checked offline only. A source-linked case compares it with
+a map that never queued them, for every input kind. Another covers the release,
+the save boundary, the cause and the 16 and 1,024 limits. All offline suites
+and device checks passed. Logs: AO_DevTools/artifacts/ship/over-limit.

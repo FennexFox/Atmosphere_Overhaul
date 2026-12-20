@@ -32,8 +32,6 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 
 - Joining a room about 1,500 Pa or more above the ducts still quarantines
   Recovery. The [cause](ducts.md#open-questions) is not known yet.
-- A gravship that brings a map above 16 grilles and cowls quarantines
-  Recovery at the [landing](ducts.md#gravship-landings).
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
   Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).

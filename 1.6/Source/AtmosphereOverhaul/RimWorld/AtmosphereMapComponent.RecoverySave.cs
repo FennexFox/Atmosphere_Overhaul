@@ -149,6 +149,13 @@ namespace AtmosphereOverhaul.RimWorld
                 try { gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false); }
                 catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
             }
+            if (RecoveryOversize)
+            {
+                NoteArrivedForcing();
+                if (!TryReleaseRecovery(CurrentGameTick))
+                    throw new InvalidOperationException("Unsettled handoff before save.");
+                return;
+            }
             ReconcileRecoveryEdits();
             SeedRecoveryShipAir();
             RequireBoundedSaveSettled();

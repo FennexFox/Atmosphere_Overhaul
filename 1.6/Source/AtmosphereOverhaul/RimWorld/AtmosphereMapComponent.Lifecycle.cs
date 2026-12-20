@@ -341,6 +341,8 @@ namespace AtmosphereOverhaul.RimWorld
                             if (simulationTick) ObserveRecovery(currentTick);
                             return;
                         }
+                        // Recovery cannot take this edit. The handoff releases the map.
+                        if (RecoveryOversize) return;
                         ReconcileRecoveryEdits();
                     }
                     if (!recovery.Active) SeedRecoveryShipAir();

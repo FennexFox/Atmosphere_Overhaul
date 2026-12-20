@@ -37,7 +37,7 @@ before. When it is on, the player's home map requests Recovery when it loads.
   at least one cell from the map edge. To build beyond these limits,
   turn Recovery off and wait for the map to finish switching to Legacy.
   The grilles and cowls of a landing gravship count too. If they exceed the
-  limit, do this before it lands, or the map's air simulation stops.
+  limit, the map hands over to Legacy and can return once enough are removed.
 - Only the player's home map uses it; other maps stay on Legacy.
 - A save made while Recovery runs needs this mod version to load the
   Recovery state. Keep a separate save before updating. Older builds can

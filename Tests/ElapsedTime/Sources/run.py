@@ -141,6 +141,7 @@ def main():
         (folder / "Legacy.cs").write_text("#define RW17\n#define RW17\n" +
                                          "\n".join(parts), encoding="utf-8")
         vent = (AO / "RimWorld/AtmosphereMapComponent.RecoveryVent.cs").read_text(encoding="utf-8-sig")
+        fallback = (AO / "RimWorld/AtmosphereMapComponent.RecoveryFallback.cs").read_text(encoding="utf-8-sig")
         (folder / "Receipts.cs").write_text(
             "using System; using System.Collections.Generic; using System.Globalization; using System.Linq; "
             "using System.Text; using System.Threading; partial class Cases {\n" +
@@ -149,6 +150,7 @@ def main():
             "static class AtmosphereColorUtility { public static float CurrentSolverPressureToPascals() => 1000f; }\n" +
             "string recoveryFallback; int recoveryFallbackTick = -1; // same owner\n" +
             block(vent, "private bool ReceivesOffer(") +
+            block(fallback, "private void ReturnRecoveryInputs(") + block(fallback, "private void ReturnTerm(") +
             "\n}", encoding="utf-8")
         pending = (AO / "RimWorld/AtmosphereMapComponent.PendingOffers.cs").read_text(encoding="utf-8-sig")
         (folder / "Pending.cs").write_text(
