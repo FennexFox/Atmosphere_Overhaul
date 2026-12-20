@@ -70,3 +70,45 @@ phase and a new 600-cut deadline. A jet running with every grille shut kept an
 old calm count. A relief that ended with every grille shut left the 2,000 Q
 limit to a later jet. Flow above 200 Q beside a running jet had no deadline.
 Checked by source-linked cases and the suites above, not in game.
+
+## Stage 5B tornadoes
+
+2026-12-20, on top of 2b613bc. A tornado used to hand the map to Legacy.
+Each Recovery cut now keeps its own sample of every tornado.
+
+Native at 1x, a copy of Tiia. One tornado at full strength started 30 cells
+east of the 10-cell duct room and moved west through it at 3 m/s, for about
+1,320 ticks. Legacy was switched on at the load, so its ducts already
+oscillated. The first two columns used core AD678091A98C, the others
+B530908123EC.
+
+| | Recovery | Legacy | Recovery, no roof | Recovery, half roof |
+| --- | --- | --- | --- | --- |
+| Room pressure before | 7 Pa | -587 Pa | 7 Pa | 7 Pa |
+| Largest sampled room pressure | 291 Pa | 40,545 Pa | 11,045 Pa | 5,567 Pa |
+| Largest sampled flow | 11.4 Q | 133 Q | 9.9 Q | 9.7 Q |
+| Room temperature range | 21.1 to 22.7 C | -65.9 to -1.0 C | 20.8 to 23.6 C | 20.4 to 23.5 C |
+| Room pressure 1,800 ticks later | 9 Pa | 74 Pa | 1 Pa | 2 Pa |
+| Roofs and buildings lost | 39, 5 | 39, 7 | 39, 31 | 39, 23 |
+
+In every Recovery run 200 cuts applied the tornado, and each sample matched the
+registered tornado at its end tick. The ordinary limits returned 478 ticks
+after the tornado. Mean cut time was 62 to 65 ms during it and the longest
+queue was 11. A remote room stayed within 0.3 C of its start in all runs.
+
+A save in the middle of the path and one just after the end each loaded in a
+new process. The first applied the remaining 100 cuts without a mismatch. The
+limits returned 478 and 535 ticks after the tornado.
+
+The first run without a roof quarantined with "Missing complete bounded duct
+enclosure" before the tornado arrived. The check before a cut refused a duct
+room that was open to the sky. A room in that state now has no coarse group.
+Those groups are only checked, not used, by the Recovery solve. Partial roof
+loss failed the same check. Before 5B the handoff hid this from a tornado.
+
+Source-linked cases cover capture, the path of late cuts, the save format,
+damaged records, the relief, and rooms without a roof. The seven suites,
+GuardedPortBlock, VentMap, CoupledPressure, the repaired Support suite and the
+device checks passed. Not checked in game: two tornadoes at once, one removed
+during a backlog, one beside a running jet, or a hit that breaks ducts. Logs:
+AO_DevTools/artifacts/tornado.

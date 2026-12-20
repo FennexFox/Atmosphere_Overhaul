@@ -17,7 +17,8 @@ namespace AtmosphereOverhaul.Simulation
     // row within both limits. After MaxCuts outside them the map is handed to
     // Legacy, and the queued cuts keep the relief for at most MaxCuts more. A
     // running jet keeps a map outside them by itself, so those cuts count only
-    // while the flow still needs BlastMaxQ.
+    // while the flow still needs BlastMaxQ. A tornado holds the relief like a
+    // running jet while it lasts, and then settles like an explosion.
     internal sealed class RecoveryJetRelief
     {
         internal const int MaxCuts = 600, CalmCuts = 100;
@@ -25,21 +26,24 @@ namespace AtmosphereOverhaul.Simulation
         private readonly object gate = new object();
         private int used = -1; // -1 unarmed, otherwise cuts since a jet ran
         private bool ran;
-        private bool explosion; // an explosion has not settled yet
+        private string source = "jet"; // for the log
+        private bool settling;  // an explosion or tornado has not settled yet
         private int calm;       // cuts in a row within both limits since
         private bool blastCut;  // the next cut carries an explosion
+        private bool tornadoCut; // the next cut carries a tornado
         private int flowCuts = -1; // cuts above MaxQ since the explosion, -1 once back under it
         private readonly StringBuilder log = new StringBuilder();
 
         internal void Reset()
         {
-            lock (gate) { blastCut = false; End(); }
+            lock (gate) { blastCut = tornadoCut = false; End(); }
         }
 
         private void End()
         {
             used = flowCuts = -1;
-            ran = explosion = false;
+            ran = settling = false;
+            source = "jet";
             calm = 0;
         }
 
@@ -55,15 +59,20 @@ namespace AtmosphereOverhaul.Simulation
 
         internal void ArmExplosion()
         {
-            lock (gate) { used = calm = flowCuts = 0; explosion = blastCut = true; }
+            lock (gate) { used = calm = flowCuts = 0; settling = blastCut = true; source = "explosion"; }
         }
 
-        // Progress of an unsettled explosion for a save. False when there is none.
-        internal bool SaveExplosion(out int usedCuts, out int calmCuts, out int highFlowCuts)
+        internal void ArmTornado()
+        {
+            lock (gate) { used = calm = 0; settling = tornadoCut = true; source = "tornado"; }
+        }
+
+        // Progress of an unsettled explosion or tornado for a save. False when there is none.
+        internal bool SaveEvent(out int usedCuts, out int calmCuts, out int highFlowCuts)
         {
             lock (gate)
             {
-                bool open = used >= 0 && explosion;
+                bool open = used >= 0 && settling;
                 usedCuts = open ? used : -1;
                 calmCuts = open ? calm : 0;
                 highFlowCuts = open ? flowCuts : -1;
@@ -71,25 +80,24 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
-        internal void RestoreExplosion(int usedCuts, int calmCuts, int highFlowCuts)
+        internal void RestoreEvent(int usedCuts, int calmCuts, int highFlowCuts)
         {
             lock (gate)
             {
                 used = Math.Max(0, Math.Min(usedCuts, 2 * MaxCuts));
                 calm = Math.Max(0, Math.Min(calmCuts, CalmCuts - 1));
                 flowCuts = Math.Max(-1, Math.Min(highFlowCuts, 2 * MaxCuts));
-                explosion = true;
-                blastCut = false;
+                settling = true;
+                source = "event";
+                blastCut = tornadoCut = false;
             }
         }
 
-        internal bool Explosion { get { lock (gate) return used >= 0 && explosion; } }
+        internal bool Settling { get { lock (gate) return used >= 0 && settling; } }
 
-        internal bool ExplosionOverdue { get { lock (gate) return explosion && (used > MaxCuts || flowCuts > MaxCuts); } }
+        internal bool EventOverdue { get { lock (gate) return settling && (used > MaxCuts || flowCuts > MaxCuts); } }
 
-        private string Source => explosion ? "explosion" : "jet";
-
-        private int Bound => explosion ? 2 * MaxCuts : MaxCuts;
+        private int Bound => settling ? 2 * MaxCuts : MaxCuts;
 
         internal bool Active { get { lock (gate) return used >= 0; } }
 
@@ -113,10 +121,12 @@ namespace AtmosphereOverhaul.Simulation
             {
                 if (used < 0) return;
                 calm = 0; // not checked, so not calm
+                running |= tornadoCut;
+                tornadoCut = false;
                 if (running) return;
                 if (blastCut) { blastCut = false; return; }
                 if (++used <= MaxCuts) return;
-                if (ran) log.Append(Source + " stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
+                if (ran) log.Append(source + " stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
                 End();
             }
         }
@@ -136,10 +146,12 @@ namespace AtmosphereOverhaul.Simulation
                     throw new InvalidOperationException("AffineDynamicSolve: recovery jet relief saw non-finite pressure or flow");
                 }
                 if (!blastCut && flowCuts >= 0 && (seedQ <= GuardedPortBlock.MaxQ || ++flowCuts > 2 * MaxCuts)) flowCuts = -1;
-                if (running)
+                bool storm = tornadoCut;
+                tornadoCut = false;
+                if (running || storm)
                 {
                     if (!ran)
-                        log.AppendFormat(culture, "jet running: pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
+                        log.AppendFormat(culture, (storm ? "tornado" : "jet running") + ": pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
                             LimitQ);
                     ran = true;
                     used = 0;
@@ -154,24 +166,24 @@ namespace AtmosphereOverhaul.Simulation
                 }
                 if (peakPa < GuardedPortBlock.MaxPa && seedQ <= normalQ)
                 {
-                    if (explosion && ++calm < CalmCuts) return true;
+                    if (settling && ++calm < CalmCuts) return true;
                     if (ran)
-                        log.AppendFormat(culture, Source + (explosion ? " settled" : " stopped") + ": duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q after {2} cuts; ordinary limits from this cut.\n",
+                        log.AppendFormat(culture, source + (settling ? " settled" : " stopped") + ": duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q after {2} cuts; ordinary limits from this cut.\n",
                             peakPa, seedQ, used);
                     End();
                     settled = true;
                     return false;
                 }
                 calm = 0;
-                if (explosion && !ran)
+                if (settling && !ran)
                 {
-                    log.AppendFormat(culture, "explosion: duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q; pressure envelope suspended and flow limits at {2:0} Q (finite checks stay) until the air settles.\n",
+                    log.AppendFormat(culture, source + ": duct-coupled max|p| {0:0} Pa, max|Q| {1:0.###} Q; pressure envelope suspended and flow limits at {2:0} Q (finite checks stay) until the air settles.\n",
                         peakPa, seedQ, LimitQ);
                     ran = true;
                 }
                 if (++used <= Bound) return true;
                 string failure = string.Format(culture,
-                    "recovery " + Source + " relief did not settle within {0} cuts (max|p| {1:0} Pa, max|Q| {2:0.###} Q, screen {3:R} Q)",
+                    "recovery " + source + " relief did not settle within {0} cuts (max|p| {1:0} Pa, max|Q| {2:0.###} Q, screen {3:R} Q)",
                     Bound, peakPa, seedQ, normalQ);
                 End();
                 log.Append("FAILED: ").Append(failure).Append('\n');

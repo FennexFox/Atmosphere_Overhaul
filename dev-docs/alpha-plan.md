@@ -40,8 +40,8 @@ B08 duct-fan controls do not establish standalone fan support.
 ## Stage 5 - events and external interfaces
 
 **Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-No new game results. Stage 4 and 5A are implemented. Continue
-with 5B. For 5B through 5E, if direct support is deferred, verify safe
+No new game results. Stage 4, 5A and 5B are implemented. Continue
+with 5C. For 5C through 5E, if direct support is deferred, verify safe
 handoff and return and report remaining limits to the owner before Alpha.
 Keep admission unchanged until a replacement passes.
 
@@ -78,21 +78,9 @@ Implemented. Recovery computes explosions itself. See the
 
 ### 5B - Tornado
 
-**Recovery input.** Keep each owner's ticked VortexForcing samples (position,
-radii, strength, spin, wind, inflow and pressure drop), including first and
-last active ticks. Retain earlier samples after movement or despawn.
-
-**Current blocker.** LocalForcings replaces the current value per owner.
-`PrepareLocalForcings` prunes dead owners and sets the prepared vortex count
-to zero under Recovery. Registration triggers fallback. The latest position
-cannot reconstruct the path crossed during a delayed cut.
-
-**Game test.** Use Dev Mode **Local: spawn natural tornado here** near the
-rooms. Record the actual path. Compare cells ahead of, under and behind the
-core with an untouched cell. Check rotating wind, pressure drop, temperature
-and damage against sample times. Reload mid-path. Let one expire and remove
-another during backlog. Check for skipped cells and continued forcing at the
-last position. Distinguish decaying wind from new forcing.
+Implemented. Recovery computes tornadoes itself. See the
+[current rules](ducts.md#tornadoes) and the
+[record](archive/alpha/stage-5.md#stage-5b-tornadoes).
 
 ### 5C - Orbital beam
 

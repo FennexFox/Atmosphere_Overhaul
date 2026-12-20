@@ -48,12 +48,12 @@ internal static partial class Cases
         void Calm(double pa)
         {
             for (int i = 1; i < RecoveryJetRelief.CalmCuts; i++)
-                Check(w.Relax(false, pa, 1, 4, out settled) && !settled && w.Explosion, "calm cuts keep a blast relief");
+                Check(w.Relax(false, pa, 1, 4, out settled) && !settled && w.Settling, "calm cuts keep a blast relief");
         }
         w.ArmExplosion();
-        Check(w.Explosion && w.Relax(false, 10, 0, 4, out settled) && !settled, "a blast cut is relaxed");
+        Check(w.Settling && w.Relax(false, 10, 0, 4, out settled) && !settled, "a blast cut is relaxed");
         Calm(10);
-        Check(!w.Relax(false, 10, 0, 4, out settled) && settled && !w.Explosion && w.TakeLog() == null, "a quiet blast says nothing");
+        Check(!w.Relax(false, 10, 0, 4, out settled) && settled && !w.Settling && w.TakeLog() == null, "a quiet blast says nothing");
         w.ArmExplosion(); w.Relax(false, 90000, 1, 4, out _);
         Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "blast cut flow limit");
         Check(w.Relax(false, 60000, 300, 4, out settled) && !settled && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a loud blast keeps it");
@@ -66,9 +66,9 @@ internal static partial class Cases
         // It asks for Legacy at MaxCuts and fails only after as many again.
         w.ArmExplosion(); w.Relax(false, 9000, 1, 4, out _);
         for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 1, 4, out _);
-        Check(!w.ExplosionOverdue, "in time");
+        Check(!w.EventOverdue, "in time");
         w.Relax(false, 9000, 1, 4, out _);
-        Check(w.ExplosionOverdue, "overdue");
+        Check(w.EventOverdue, "overdue");
         for (int i = 1; i < RecoveryJetRelief.MaxCuts; i++) Check(w.Relax(false, 9000, 1, 4, out _), "handoff queue keeps it");
         Reject(() => w.Relax(false, 9000, 1, 4, out _), "explosion relief did not settle");
         // A closed blast cut counts from the next one. A blast during a jet still needs calm air after it.
@@ -76,7 +76,7 @@ internal static partial class Cases
         Check(w.Active, "closed blast cut"); Calm(10);
         Check(!w.Relax(false, 10, 0, 4, out settled) && settled, "closed blast settles");
         w.Arm(); w.ArmExplosion();
-        Check(w.Explosion && w.Relax(true, 9000, 1, 4, out _) && w.Relax(false, 9000, 1, 4, out _) && w.TakeLog().Contains("jet running"), "blast during a jet");
+        Check(w.Settling && w.Relax(true, 9000, 1, 4, out _) && w.Relax(false, 9000, 1, 4, out _) && w.TakeLog().Contains("jet running"), "blast during a jet");
         w.ArmExplosion(); w.Arm();
         Check(w.Relax(true, 9000, 1, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.Relax(true, 9000, 1, 4, out _) &&
             w.FlowLimitQ == GuardedPortBlock.MaxQ, "the blast cut of a running jet");
@@ -85,14 +85,14 @@ internal static partial class Cases
         w.Reset(); w.ArmExplosion(); w.Arm(); w.Relax(true, 9000, 1, 4, out _);
         Check(w.TakeLog().Contains("2000 Q"), "the log names the limit in force");
         for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) { w.Arm(); w.Relax(true, 9000, 300, 4, out _); }
-        Check(!w.ExplosionOverdue, "high flow beside a jet in time");
+        Check(!w.EventOverdue, "high flow beside a jet in time");
         w.Arm(); w.Relax(true, 9000, 300, 4, out _);
-        Check(w.ExplosionOverdue && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "high flow beside a jet overdue");
+        Check(w.EventOverdue && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "high flow beside a jet overdue");
         for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(true, 9000, 300, 4, out _);
         Check(w.FlowLimitQ == GuardedPortBlock.MaxQ, "then the ordinary working limit");
         w.Reset(); w.ArmExplosion(); w.Relax(false, 9000, 1, 4, out _); w.Relax(false, 9000, 1, 4, out _);
         for (int i = 0; i < 3 * RecoveryJetRelief.MaxCuts; i++) { w.Arm(); w.Relax(true, 9000, 1, 4, out _); }
-        Check(!w.ExplosionOverdue && w.Explosion, "a jet's own pressure is not an overdue blast");
+        Check(!w.EventOverdue && w.Settling, "a jet's own pressure is not an overdue blast");
 
         // Closed cuts are not screened, so the calm count starts over, jet or not.
         foreach (bool jet in new[] { true, false })
@@ -109,19 +109,38 @@ internal static partial class Cases
 
         // A save keeps the progress: no second 2,000 Q phase and no new deadline.
         w.Reset();
-        Check(!w.SaveExplosion(out int used, out int calm, out int flow) && used == -1 && flow == -1, "nothing to save");
+        Check(!w.SaveEvent(out int used, out int calm, out int flow) && used == -1 && flow == -1, "nothing to save");
         w.ArmExplosion(); w.Relax(false, 9000, 300, 4, out _);
         for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 100, 4, out _);
-        Check(w.SaveExplosion(out used, out calm, out flow) && used == RecoveryJetRelief.MaxCuts && calm == 0 && flow == -1, "saved progress");
-        w = new RecoveryJetRelief(); w.RestoreExplosion(used, calm, flow);
-        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ && w.ExplosionOverdue, "restored deadline and limit");
+        Check(w.SaveEvent(out used, out calm, out flow) && used == RecoveryJetRelief.MaxCuts && calm == 0 && flow == -1, "saved progress");
+        w = new RecoveryJetRelief(); w.RestoreEvent(used, calm, flow);
+        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ && w.EventOverdue, "restored deadline and limit");
         w.Reset(); w.ArmExplosion(); w.Relax(false, 10, 1, 4, out _); Calm(10);
-        w.SaveExplosion(out used, out calm, out flow);
-        w = new RecoveryJetRelief(); w.RestoreExplosion(used, calm, flow);
+        w.SaveEvent(out used, out calm, out flow);
+        w = new RecoveryJetRelief(); w.RestoreEvent(used, calm, flow);
         Check(!w.Relax(false, 10, 1, 4, out settled) && settled, "restored calm count");
-        w.RestoreExplosion(int.MaxValue, int.MaxValue, int.MinValue);
-        Check(w.SaveExplosion(out used, out calm, out flow) && used == 2 * RecoveryJetRelief.MaxCuts &&
+        w.RestoreEvent(int.MaxValue, int.MaxValue, int.MinValue);
+        Check(w.SaveEvent(out used, out calm, out flow) && used == 2 * RecoveryJetRelief.MaxCuts &&
             calm == RecoveryJetRelief.CalmCuts - 1 && flow == -1, "damaged progress is bounded");
+
+        // A tornado holds the relief while it lasts, then needs calm air or a handoff.
+        w.Reset();
+        for (int i = 0; i < 3 * RecoveryJetRelief.MaxCuts; i++)
+        {
+            w.ArmTornado();
+            Check(w.Relax(false, 14000, 60, 4, out settled) && !settled && !w.EventOverdue && w.FlowLimitQ == GuardedPortBlock.MaxQ, "tornado");
+        }
+        w.ArmTornado(); w.CountClosed(false);
+        Check(w.SaveEvent(out used, out calm, out flow) && used == 0 && flow == -1, "a closed tornado cut uses up nothing");
+        Calm(10);
+        Check(!w.Relax(false, 10, 0, 4, out settled) && settled, "tornado settles");
+        log = w.TakeLog();
+        Check(log.Contains("tornado: ") && log.Contains("tornado settled") && log.Split('\n').Length == 3, "tornado log");
+        w.ArmTornado(); w.Relax(false, 14000, 1, 4, out _);
+        for (int i = 0; i <= RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 1, 4, out _);
+        Check(w.EventOverdue, "tornado wake overdue");
+        w.Reset(); w.ArmTornado(); w.ArmExplosion(); w.Relax(false, 60000, 300, 4, out _);
+        Check(w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "a blast during a tornado");
 
         w.Arm(); w.Reset();
         Check(!w.Active, "reset disarms");

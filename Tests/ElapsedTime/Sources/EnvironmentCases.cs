@@ -98,6 +98,11 @@ partial class Cases
                     MaxPressureRisePascals = 1e6f, ConditionExhaust = true, ExhaustSpeed = 150f, ExhaustTemperatureFloor = floor,
                     ExhaustPressureRatio = 2f, InletPressureRatio = .5f, ExhaustOxygenPercent = 13f, WaterKgPerTick = .01f } };
             var ranJets = new[] { Jet(21350, 4f, 500f), Jet(21600, 1.5f, 480f) };
+            // Two overlapping tornadoes that moved on before the second cut.
+            VortexForcing Storm(float x, float strength) => new VortexForcing { X = x, Z = 80.25f, CoreRadius = 4f, RingRadius = 15f, SinkRadius = 60f,
+                MaxWind = 95f, InflowPeak = 48f, InflowPeakRadius = 6f, OuterDropPa = 4000f, Strength = strength, Spin = -1f };
+            VortexForcing[] Storms(bool first) => fanCount != 4 ? Array.Empty<VortexForcing>() :
+                first ? new[] { Storm(100.5f, 1f), Storm(-3f, .3f) } : new[] { Storm(101f, .9f) };
             string Row(AirMoverStep s) => string.Join(",", s.Jet, s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
                 s.Settings.AirColumnHeightMetres, s.Settings.InletDirection.x, s.Settings.InletDirection.y, s.Settings.OutletDirection.x,
                 s.Settings.OutletDirection.y, s.Settings.MaxPressureRisePascals, s.Settings.ConditionExhaust, s.Settings.ExhaustSpeed,
@@ -116,6 +121,7 @@ partial class Cases
                     Temperature = 11, Humidity = .7f, Pressure = 90883.65f, Sun = 42,
                     Jets = fanCount == 3 && first ? ranJets : Array.Empty<AirMoverStep>(),
                     Shafts = fanCount == 2 && first ? openShafts : Array.Empty<ShaftForcing>(),
+                    Vortices = Storms(first),
                     Canopy = first ? new float[size] : null });
             }
             Find.TickManager.TicksGame = tick;
@@ -163,7 +169,7 @@ partial class Cases
             string interval = snapshot.Interval, delivery = snapshot.Delivery, history = snapshot.History;
             var parts = interval.Split('|');
             var env = Convert.FromBase64String(parts[3]);
-            Check(BitConverter.ToInt32(env, 0) == (fanCount == 2 ? ShaftEnvironmentMagic : fanCount == 3 ? JetEnvironmentMagic : GeneralEnvironmentMagic) &&
+            Check(BitConverter.ToInt32(env, 0) == (fanCount == 2 ? ShaftEnvironmentMagic : fanCount == 3 ? JetEnvironmentMagic : fanCount == 4 ? TornadoEnvironmentMagic : GeneralEnvironmentMagic) &&
                 BitConverter.ToInt32(Convert.FromBase64String(history), 0) == (fanCount == 4 ? 4 : fanCount == 3 ? 3 : 2));
             Check(state.Inputs.Count == 2 && state.Inputs.All(c => !c.Claimed));
             // Correct digest but incompatible owner format or device identity.
@@ -232,6 +238,23 @@ partial class Cases
                 }
                 sample.Jets = ranJets;
             }
+            if (fanCount == 4)
+            {
+                int at = env.AsSpan().IndexOf(new[] { 2, BitConverter.SingleToInt32Bits(100.5f), BitConverter.SingleToInt32Bits(80.25f) }.SelectMany(BitConverter.GetBytes).ToArray());
+                Check(at > 0);
+                // Count, position, radius, strength, older format word.
+                foreach (var (offset, word) in new[] { (at, 1), (at, int.MaxValue), (at, -1), (at + 4, BitConverter.SingleToInt32Bits(float.NaN)),
+                    (at + 12, BitConverter.SingleToInt32Bits(-4f)), (at + 40, 0), (0, JetEnvironmentMagic) })
+                    Check(receiver.PreviewRestoredInterval(Alter(offset, word), tick, detached, Kind.Off, null,
+                        delivery, history, readOwner: true) == null);
+                foreach (var bad in new[] { Storm(float.PositiveInfinity, 1f), Storm(1f, 0f), Storm(1f, float.NaN) })
+                {
+                    sample.Vortices = new[] { bad };
+                    Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
+                        offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
+                }
+                sample.Vortices = Storms(true);
+            }
 #if RW17_SCRIBE
             (interval, delivery, history) = RoundTripPending(interval, delivery, history);
 #endif
@@ -245,6 +268,7 @@ partial class Cases
                 var expected = Commands(index++ == 0);
                 Check(command.Commands.MatchesDevices(fanIds, ids, skyIds) && command.Commands.SameValues(expected));
                 Check(command.Shafts.SequenceEqual(fanCount == 2 && index == 1 ? openShafts : Array.Empty<ShaftForcing>()));
+                Check(command.Vortices.SequenceEqual(Storms(index == 1)));
                 Check(command.Jets.Select(Row).SequenceEqual((fanCount == 3 && index == 1 ? ranJets : Array.Empty<AirMoverStep>()).Select(Row)));
                 foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
                 foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));

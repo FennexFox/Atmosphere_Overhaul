@@ -96,6 +96,24 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
   the heat. A save keeps air temperature only up to 120 C, with either solver.
 
+## Tornadoes
+
+- Recovery computes tornadoes. Each cut stores the position and strength of
+  every tornado at its end tick, so a late cut follows the real path. The
+  cut applies it after the solve for its six ticks, with the Legacy law.
+  Legacy samples once per launch, about every 30 ticks.
+- While a tornado exists anywhere on the map, the 2,000 Pa envelope is
+  suspended and the flow limit is 200 Q, as beside a running jet. Afterwards
+  the limits return by the rule for [explosions](#explosions).
+- Recovery does not start during a tornado. After a handoff, the calm wait
+  begins when it is gone.
+
+## Rooms without a full roof
+
+A duct room may lose some or all of its roof while Recovery runs. Its air is
+then solved like outdoor air, without the extra check on sealed duct rooms.
+Such a room used to quarantine Recovery, or refuse its start.
+
 ## Saves
 
 - With DBH enabled, use a [rebuilt compatibility DLL](devices.md#compatibility-dlls).
@@ -103,9 +121,11 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   The rebuilt DLL passed [three consecutive loads](archive/alpha/stage-4.md#second-load-in-one-process-2026-12-20).
 - Duct graph history uses v1 to v4. Maps without a cowl still write v2 or v3.
   A map with a cowl writes v4.
-- Queued environment inputs use a separate format (AOE2 to AOE6).
+- Queued environment inputs use a separate format (AOE2 to AOE7).
   AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
-  [jet steps](devices.md#turbojet). Preserve both sets of readers.
+  [jet steps](devices.md#turbojet). AOE7 added [tornadoes](#tornadoes). It is
+  written only when a queued cut has one, and older builds refuse it.
+  Preserve all readers.
 - Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
   AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
   [explosions](#explosions). An explosion that no cut has taken is saved beside
