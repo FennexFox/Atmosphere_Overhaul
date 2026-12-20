@@ -22,6 +22,8 @@
     <Compile Include="PressureGuardCases.cs" />
     <Compile Include="RecoveryPressureWarmupCases.cs" />
     <Compile Include="RecoveryFlowWarmupCases.cs" />
+    <Compile Include="RecoveryJetReliefCases.cs" />
+    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryJetRelief.cs" Link="Native/RecoveryJetRelief.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryFlowWarmup.cs" Link="Native/RecoveryFlowWarmup.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryWarmup.cs" Link="Native/RecoveryWarmup.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryPressureWarmup.cs" Link="Native/RecoveryPressureWarmup.cs" />

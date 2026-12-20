@@ -35,12 +35,24 @@ namespace AtmosphereOverhaul.RimWorld
             (settings.EnableTemporalPatches<=0f ||
              AtmosphereOverhaulSettings.SimulationIntervalTicks<settings.PatchActivationIntervalTicks);
 
+#if RW17
+        // GeneralDuct seals the movers of installed jets with each cut. Other
+        // movers wait for Legacy while a handoff is pending, and the cuts that
+        // Recovery already observed must still be paid, saved and restored.
+        private bool MoversBlockBoundedMap(bool general) => general
+            ? !RecoveryForcingsHeld && ExternalAirMovers
+            : airMovers.Count != 0 || pendingAirMovers.Count != 0 || preparedAirMovers.Length != 0;
+#else
+        private bool MoversBlockBoundedMap(bool general) =>
+            airMovers.Count != 0 || pendingAirMovers.Count != 0 || preparedAirMovers.Length != 0;
+#endif
+
         private AffineCycleAdmission.MapKind CurrentBoundedDomain(bool general = false)
         {
             var net=ductNetwork;
             if (net==null || !FixedBoundedInterval() || !(settings.CompressiblePressure>0f) ||
-                float.IsInfinity(settings.CompressiblePressure) || installedJets.Count!=0 || !general && ductCowls.Count!=0 ||
-                airMovers.Count!=0 || pendingAirMovers.Count!=0 || preparedAirMovers.Length!=0)
+                float.IsInfinity(settings.CompressiblePressure) || !general && (installedJets.Count!=0 || ductCowls.Count!=0) ||
+                MoversBlockBoundedMap(general))
                 return MapKind.Off;
             bool settled = !ductTopologyDirty && !net.Prepared && net==gasManager.Ducts &&
                 !gasManager.HasPendingDuctGas && map.gasGrid!=null;

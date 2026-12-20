@@ -115,8 +115,9 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
         private bool PartialPauseMoversAbsent() => !gasManager.PauseHasMoverTransfers &&
-            completedAirMoverTransfers.Count == 0 && installedJets.Count == 0 &&
-            airMovers.Count == 0 && pendingAirMovers.Count == 0 && preparedAirMovers.Length == 0;
+            MoverTransfersInCycle &&
+            (installedJets.Count == 0 || boundedMapKind == MapKind.GeneralDuct) &&
+            !MoversBlockBoundedMap(boundedMapKind == MapKind.GeneralDuct);
 
         // The stock save action already owns a paused world. Collect only work
         // that was dispatched before that action. Never run extra intervals.

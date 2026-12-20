@@ -672,6 +672,7 @@ internal static partial class Cases
         RecoveryWarmupScreen();Console.WriteLine("fan-rated screen and warm-up PASS");
         PressureGuardDomain();Console.WriteLine("pressure guard domain PASS");
         RecoveryPressureWarmupBounds();Console.WriteLine("pressure warm-up bounds PASS");
+        RecoveryJetReliefBounds();Console.WriteLine("jet relief bounds PASS");
         RecoveryFlowWarmupBounds();Console.WriteLine("entry flow warm-up bounds PASS");
 #if RW17
         InteriorExactAdmission();Console.WriteLine("exact interior admission PASS");

@@ -38,7 +38,8 @@ namespace AtmosphereOverhaul.RimWorld
             recovery != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
 
         // Held external forcings are tolerated only while a handoff is pending.
-        private bool RecoveryForcingsHeld => recovery != null && recoveryFallback != null;
+        // A saved handoff holds them again while its checkpoint installs.
+        private bool RecoveryForcingsHeld => (recovery != null || recoveryLoadPending) && recoveryFallback != null;
 
         // Recovery is 1x only. A faster game
         // speed hands the map to Legacy; re-entry waits for 1x and calm.
@@ -55,10 +56,27 @@ namespace AtmosphereOverhaul.RimWorld
             if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
             if (vortexSources.Count != 0) return "tornado";
             if (beamSources.Count != 0) return "orbital beam";
-            if (airMovers.Count != 0 || pendingAirMovers.Count != 0 || completedAirMoverTransfers.Count != 0)
-                return "air movers from another mod";
+            if (ExternalAirMovers) return "air movers from another mod";
             if (pendingShipAir.Count != 0) return "gravship hull air";
             return null;
+        }
+
+        // Movers that Recovery does not compute. A captured step no longer
+        // names its owner; only jets in this mod submit conditioned exhaust.
+        private bool ExternalAirMovers => !airMovers.TrueForAll(OwnedByJet) ||
+            !pendingAirMovers.TrueForAll(s => s.Settings.ConditionExhaust);
+
+        // A worker adds the gas its jets moved to the transfer list, and the
+        // main thread pays it when it completes that worker's cut. A cut can
+        // span several ticks, so the list may be filled while a worker exists.
+        private bool MoverTransfersInCycle => completedAirMoverTransfers.Count == 0 ||
+            simulationTask != null && boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;
+
+        private bool OwnedByJet(RegisteredAirMover mover)
+        {
+            foreach (var jet in installedJets)
+                if (jet.parent == mover.Owner) return true;
+            return false;
         }
 
         private void NoteRecoveryFallback(string cause)

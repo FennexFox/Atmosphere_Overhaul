@@ -186,7 +186,12 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 NoteRecoveryOrigin($"Recovery restored from checkpoint (committed {recovery.Committed}, {recovery.Inputs.Count} pending cuts)");
                 // A restore above the envelope runs the pressure warm-up too.
-                lock (engineLock) engine.ArmRecoveryPressureWarmup(next);
+                lock (engineLock)
+                {
+                    engine.ArmRecoveryPressureWarmup(next);
+                    // The save may hold the wake of a jet that just stopped.
+                    if (installedJets.Count != 0) engine.RecoveryJetRelief.Arm();
+                }
                 LogRecoveryPressureWarmup();
             }
         }
