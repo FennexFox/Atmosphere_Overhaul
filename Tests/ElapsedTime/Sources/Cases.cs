@@ -236,6 +236,8 @@ partial class Engine
     public Field VelocityZ { get; }
     public Field Pressure => null;
     public float[] GroundTemperature { get; set; }
+    public float[] GroundTemperatureSnapshot { get; set; }
+    public void PublishSnapshot() => GroundTemperatureSnapshot = (float[])GroundTemperature.Clone();
     public class ByteField { public byte[] Read, Snapshot; }
     public ByteField Oxygen { get; }
     private float[] oxygenResidual, oxygenResidualWrite;

@@ -196,6 +196,29 @@ partial class Cases
         Check(live.engine.GroundTemperature[28] == 21.25f && live.engine.GroundTemperature[30] == 10.5f &&
             live.engine.GroundTemperature.Sum() == 550f + 11.75f && live.incomingGroundTemperatureDeltas[4] == 2f);
 
+        // The mat's reading counts each heat once: in the live input, in a queued
+        // cut, or in the published field while the paid cut still waits for removal.
+        var mat = Start(912);
+        Check(!mat.TryGetGroundWithQueuedHeat(28, out _));
+        mat.recovery = new NormalRecovery();
+        mat.engine.GroundTemperature = Enumerable.Repeat(10f, 55).ToArray();
+        mat.engine.PublishSnapshot();
+        bool Reads(float expected) => mat.TryGetGroundWithQueuedHeat(28, out float value) && value == expected;
+        Heat(mat, 28, 4f);
+        Check(Reads(14f));
+        Find.TickManager.TicksGame = 918;
+        Check(mat.ReserveOffers(mat.recovery.Inputs, 2, 912, 0) && Reads(14f));
+        Heat(mat, 28, 2f);
+        Find.TickManager.TicksGame = 924;
+        Check(mat.ReserveOffers(mat.recovery.Inputs, 2, 918, 0) && Reads(16f));
+        var paid = mat.recovery.Inputs.Peek();
+        mat.ApplyOffers(paid, 912, 0);
+        Check(paid.Claimed && Reads(16f));
+        mat.PublishCycle(paid);
+        Check(Reads(16f) && mat.engine.GroundTemperatureSnapshot[28] == 14f);
+        mat.recovery.Inputs.Dequeue();
+        Check(Reads(16f));
+
         var nan = Start(912);
         Heat(nan, 3, float.NaN);
         Find.TickManager.TicksGame = 918;

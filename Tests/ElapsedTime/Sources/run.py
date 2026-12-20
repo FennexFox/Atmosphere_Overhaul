@@ -153,6 +153,7 @@ def main():
             pending[pending.index("using System;"):pending.index("namespace AtmosphereOverhaul")] +
             "partial class Cases {\n" + pending[pending.index("        private const int PendingMagic"):pending.rindex("\n    }")] +
             "\n}", encoding="utf-8")
+        queries = (AO / "RimWorld/AtmosphereMapComponent.Queries.cs").read_text(encoding="utf-8-sig")
         movers = (AO / "RimWorld/AtmosphereMapComponent.AirMovers.cs").read_text(encoding="utf-8-sig")
         vent_history = (AO / "Simulation/RecoveryVentHistory.cs").read_text(encoding="utf-8-sig")
         (folder / "RecoveryVentHistory.cs").write_text("#define RW17\n" + vent_history, encoding="utf-8")
@@ -162,7 +163,9 @@ def main():
             movers[movers.index("        private int[] mixQueue"):movers.index("        internal void SubmitVolumeAtTemperature")] +
             block(movers, "private void MixReleasedGasCore(") + block(movers, "private void MixVisit(") +
             block(movers, "private void PreparePointVolumes()") +
-            block(movers, "internal void SubmitVolumeAtTemperature(") + "\n}", encoding="utf-8")
+            block(movers, "internal void SubmitVolumeAtTemperature(") +
+            queries[queries.index("        private readonly object groundPublicationLock"):queries.index("#endif", queries.index("groundPublicationLock"))] +
+            "\n}", encoding="utf-8")
         (folder / "Codec.cs").write_text(
             codec[codec.index("using System;"):codec.index("using Verse;")] +
             "partial class Cases {\n" + codec[codec.index("        const int PartialInterval"):codec.rindex("\n    }")] + "\n}",

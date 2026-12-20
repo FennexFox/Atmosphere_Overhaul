@@ -245,3 +245,8 @@ slow part and varied between launches. In an earlier launch, with the mat
 placed 120 ticks after the load, the queue filled to 48 cuts and the map went
 to Legacy 920 ticks later. The cause of the slow start was not checked. One
 colony, one machine. Logs: AO_DevTools/artifacts/floor-mat.
+
+Review fix for PR 21: between the worker's publication and the removal of the
+cut, the mat counted the cut's heat twice and could skip one heating update.
+Publication now marks the cut under the same lock that the mat reads. Checked
+by a source-linked case and the seven suites, not in game.

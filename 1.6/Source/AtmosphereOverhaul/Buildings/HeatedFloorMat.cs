@@ -47,7 +47,9 @@ namespace AtmosphereOverhaul.Buildings
                 float gap = target - ground;
 #if RW17
                 // Recovery can run several cuts behind. Do not pay the same gap again.
-                if (on && atmosphere != null) gap -= atmosphere.QueuedGroundHeat(cell);
+                if (on && atmosphere != null &&
+                    atmosphere.TryGetGroundWithQueuedHeat(map.cellIndices.CellToIndex(cell), out float expected))
+                    gap = target - expected;
 #endif
                 if (!on || gap <= HeatingMarginKelvin) continue;
                 anyBelow = true;

@@ -14,6 +14,9 @@ namespace AtmosphereOverhaul.RimWorld
         {
             internal int End, Generation;
             internal bool Claimed;
+            // The published ground temperature already holds this cut's heat.
+            // Guarded by groundPublicationLock.
+            internal bool GroundPublished;
             internal readonly List<(int cell, float heat, float water, float oxygen,
                 float mist, float weight, float mix)> Cells =
                 new List<(int, float, float, float, float, float, float)>();
