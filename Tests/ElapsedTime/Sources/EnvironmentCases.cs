@@ -93,7 +93,7 @@ partial class Cases
             // One blowing and one passive shaft, gone again in the second cut.
             var openShafts = new[] { new ShaftForcing { X0 = 100, Z0 = 40, Speed = 5f }, new ShaftForcing { X0 = 246, Z0 = 0 } };
             // A jet that stops during the first cut, with two exhaust settings.
-            AirMoverStep Jet(int outlet, float ticks, float floor) => new AirMoverStep { Jet = true, Inlet = 20100, Outlet = outlet, ElapsedTicks = ticks,
+            AirMoverStep Jet(int outlet, float ticks, float floor) => new AirMoverStep { Inlet = 20100, Outlet = outlet, ElapsedTicks = ticks,
                 Settings = new AtmosphereAirMoverSettings { CubicMetresPerTick = 2.5f, AirColumnHeightMetres = 5f, OutletDirection = new Vector2(0f, 1f),
                     MaxPressureRisePascals = 1e6f, ConditionExhaust = true, ExhaustSpeed = 150f, ExhaustTemperatureFloor = floor,
                     ExhaustPressureRatio = 2f, InletPressureRatio = .5f, ExhaustOxygenPercent = 13f, WaterKgPerTick = .01f } };
@@ -109,7 +109,7 @@ partial class Cases
                 EdgeCelsius = 1000f, GroundCelsius = 1500f, UpdraftWind = 90f, AgeTicks = age, OnsetTicks = 60 };
             BeamForcing[] Beams(bool first) => fanCount != 0 ? Array.Empty<BeamForcing>() :
                 first ? new[] { Beam(120f, 59), Beam(131f, 597) } : new[] { Beam(120f, 65) };
-            string Row(AirMoverStep s) => string.Join(",", s.Jet, s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
+            string Row(AirMoverStep s) => string.Join(",", s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
                 s.Settings.AirColumnHeightMetres, s.Settings.InletDirection.x, s.Settings.InletDirection.y, s.Settings.OutletDirection.x,
                 s.Settings.OutletDirection.y, s.Settings.MaxPressureRisePascals, s.Settings.ConditionExhaust, s.Settings.ExhaustSpeed,
                 s.Settings.ExhaustTemperatureFloor, s.Settings.ExhaustPressureRatio, s.Settings.InletPressureRatio,
@@ -125,7 +125,7 @@ partial class Cases
                 Check(owner.ReserveOffers(state.Inputs, NormalRecovery.Limit, end - 6, state.Generation));
                 state.Environment.Enqueue(new RecoverySample { Commands = Commands(first),
                     Temperature = 11, Humidity = .7f, Pressure = 90883.65f, Sun = 42,
-                    Jets = fanCount == 3 && first ? ranJets : Array.Empty<AirMoverStep>(),
+                    Movers = fanCount == 3 && first ? ranJets : Array.Empty<AirMoverStep>(),
                     Shafts = fanCount == 2 && first ? openShafts : Array.Empty<ShaftForcing>(),
                     Vortices = Storms(first),
                     Beams = Beams(first),
@@ -237,13 +237,23 @@ partial class Cases
                     Check(receiver.PreviewRestoredInterval(Alter(offset, word), tick, detached, Kind.Off, null,
                         delivery, history, readOwner: true) == null);
                 var external = Jet(21350, 6f, 500f); external.Settings.ConditionExhaust = false;
-                foreach (var bad in new[] { Jet(-1, 6f, 500f), Jet(20100, 6f, 500f), Jet(21350, 0f, 500f), Jet(21350, 6f, float.NaN), external, null })
+                foreach (var bad in new[] { Jet(-1, 6f, 500f), Jet(20100, 6f, 500f), Jet(21350, 0f, 500f), Jet(21350, 6f, float.NaN), null })
                 {
-                    sample.Jets = new[] { bad };
+                    sample.Movers = new[] { bad };
                     Check(owner.PackEnvironment(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null,
                         offers, tail, Encoding.UTF8.GetBytes(delivery + "\n" + history)) == null);
                 }
-                sample.Jets = ranJets;
+                // Another mod's mover needs the flagged format. The jet format cannot carry it.
+                sample.Movers = ranJets.Append(external).ToArray();
+                var moved = owner.PreviewSettledRecovery(state, tick, 6, canopy, null, graph, Kind.GeneralDuct, null, retiredLedger);
+                var movedEnv = Convert.FromBase64String(moved.Interval.Split('|')[3]);
+                int flag = movedEnv.AsSpan().IndexOf(new[] { 3, 1, 20100, 21350 }.SelectMany(BitConverter.GetBytes).ToArray());
+                Check(BitConverter.ToInt32(movedEnv, 0) == MoverEnvironmentMagic && flag > 0);
+                var movedBack = receiver.PreviewRestoredInterval(moved.Interval, tick, detached, Kind.Off, null,
+                    moved.Delivery, moved.History, readOwner: true);
+                Check(movedBack != null && movedBack.State.Environment.First().Movers.Select(Row).SequenceEqual(sample.Movers.Select(Row)) &&
+                    !movedBack.State.Environment.First().Movers[2].Settings.ConditionExhaust);
+                sample.Movers = ranJets;
             }
             if (fanCount == 4)
             {
@@ -294,7 +304,7 @@ partial class Cases
                 Check(command.Shafts.SequenceEqual(fanCount == 2 && index == 1 ? openShafts : Array.Empty<ShaftForcing>()));
                 Check(command.Vortices.SequenceEqual(Storms(index == 1)));
                 Check(command.Beams.SequenceEqual(Beams(index == 1)));
-                Check(command.Jets.Select(Row).SequenceEqual((fanCount == 3 && index == 1 ? ranJets : Array.Empty<AirMoverStep>()).Select(Row)));
+                Check(command.Movers.Select(Row).SequenceEqual((fanCount == 3 && index == 1 ? ranJets : Array.Empty<AirMoverStep>()).Select(Row)));
                 foreach (int id in fanIds) Check(command.Commands.SpeedFor(id) == expected.SpeedFor(id));
                 foreach (int id in ids) Check(command.Commands.OpeningFor(id) == expected.OpeningFor(id));
             }

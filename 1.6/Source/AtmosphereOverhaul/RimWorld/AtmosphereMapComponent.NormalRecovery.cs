@@ -8,11 +8,6 @@ using Verse;
 
 namespace AtmosphereOverhaul.RimWorld
 {
-    public static partial class AtmosphereInterface
-    {
-        internal static bool RecoveryListeners => StepPreparing != null || StepApplied != null;
-    }
-
     public sealed partial class AtmosphereMapComponent
     {
         // Recovery at Normal speed. Only supported hardware, verified edits and
@@ -35,8 +30,8 @@ namespace AtmosphereOverhaul.RimWorld
             internal VortexForcing[] Vortices = System.Array.Empty<VortexForcing>();
             // Orbital beams at the end of this interval.
             internal BeamForcing[] Beams = System.Array.Empty<BeamForcing>();
-            // What the installed jets moved in this interval.
-            internal AirMoverStep[] Jets = System.Array.Empty<AirMoverStep>();
+            // What the registered air movers, jets included, moved in this interval.
+            internal AirMoverStep[] Movers = System.Array.Empty<AirMoverStep>();
         }
 
         private sealed class NormalRecovery
@@ -228,7 +223,7 @@ namespace AtmosphereOverhaul.RimWorld
                         engine.ArmRecoveryPressureWarmup(ductNetwork);
                         // Only a fresh activation inherits Legacy duct flow.
                         engine.RecoveryFlowWarmup.Arm();
-                        if (installedJets.Count != 0) engine.RecoveryJetRelief.Arm();
+                        if (installedJets.Count != 0 || airMovers.Count != 0) engine.RecoveryJetRelief.Arm();
                         LogRecoveryPressureWarmup();
                     }
                 }
@@ -412,9 +407,9 @@ namespace AtmosphereOverhaul.RimWorld
             !explosionSimulationRequested && (observing || !masksDirty) && FixedBoundedInterval() && settings.TimeStep == .2f &&
             patchSimulationTask == null &&
             AtmosphereOverhaulSettings.SimulationIntervalTicks == PartialInterval &&
-            (RecoveryForcingsHeld || !AtmosphereInterface.RecoveryListeners &&
+            (RecoveryForcingsHeld ||
                 (recovery != null || recoveryLoadPending || vortexSources.Count == 0 && beamSources.Count == 0) &&
-                !ExternalAirMovers && MoverTransfersInCycle);
+                MoverTransfersInCycle);
 
         private void CheckRecoveryDomain(bool observing = false)
         {
@@ -432,7 +427,7 @@ namespace AtmosphereOverhaul.RimWorld
                     : Array.Exists(ductGrilleComps, g => g.EffectiveOpening != 1f &&
                         !(endpoint && g.parent.thingIDNumber == boundedCloseGrilleId && g.EffectiveOpening == 0f))))
                 throw new InvalidOperationException(
-                    $"Unstable recovery domain {boundedMapKind}, ordinary=True, listeners={AtmosphereInterface.RecoveryListeners}, " +
+                    $"Unstable recovery domain {boundedMapKind}, ordinary=True, " +
                     $"explosion={explosionSimulationRequested}, masks={masksDirty}, receivers={BoundedReceiversIntact()}, " +
                     $"fixed={FixedBoundedInterval()}, patch={patchSimulationTask != null}, interval={AtmosphereOverhaulSettings.SimulationIntervalTicks}, " +
                     $"beam/shaft/vortex={beamSources.Count}/{shaftSources.Count}/{vortexSources.Count}, " +
@@ -446,6 +441,10 @@ namespace AtmosphereOverhaul.RimWorld
         {
             // While a handoff is pending Recovery only pays the
             // intervals it already observed; Legacy pays the rest.
+            if (recoveryFallback != null) return;
+            // Other mods prepare the inputs of this cut, as before a Legacy launch.
+            RaiseStepPreparing(tick);
+            NoteArrivedForcing();
             if (recoveryFallback != null) return;
             CheckRecoveryDomain(observing: true);
             var r = recovery;
@@ -473,7 +472,7 @@ namespace AtmosphereOverhaul.RimWorld
             sample.Shafts = CaptureShafts();
             sample.Vortices = CaptureVortices();
             sample.Beams = CaptureBeams(tick);
-            sample.Jets = CaptureJets(tick);
+            sample.Movers = CaptureMovers(tick);
             if (r.LastCanopy == int.MinValue || tick - r.LastCanopy >= PlantStatsRebuildIntervalTicks)
             {
                 sample.Canopy = new float[engine.Size];
@@ -551,6 +550,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (cut.Explosion) engine.RecoveryJetRelief.ArmExplosion();
             if (LaunchSample.Vortices.Length != 0) engine.RecoveryJetRelief.ArmStorm("tornado");
             if (LaunchSample.Beams.Length != 0) engine.RecoveryJetRelief.ArmStorm("orbital beam");
+            // Another mod's air mover can drive the ducts like a jet.
+            engine.RecoveryMoverRunning = Array.Exists(LaunchSample.Movers, s => !s.Settings.ConditionExhaust);
         }
 
         // Reject a mismatched worker before gas publication or completion counters.

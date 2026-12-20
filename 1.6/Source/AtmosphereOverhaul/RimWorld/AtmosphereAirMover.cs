@@ -86,12 +86,9 @@ namespace AtmosphereOverhaul.RimWorld
         public int Inlet, Outlet;
         public float ElapsedTicks;
         public AtmosphereAirMoverSettings Settings;
-        // Submitted by a jet of this mod. The step outlives its registration.
-        public bool Jet;
 
         public void ExposeData()
         {
-            Scribe_Values.Look(ref Jet, "jet", false);
             Scribe_Values.Look(ref Inlet, "inlet");
             Scribe_Values.Look(ref Outlet, "outlet");
             Scribe_Values.Look(ref ElapsedTicks, "elapsedTicks");

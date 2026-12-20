@@ -178,7 +178,8 @@ namespace AtmosphereOverhaul.RimWorld
             lastPlantStatsRebuildTick = record.CanopyTick;
             engine.WallLeak = record.Wall;
             recovery = record.State;
-            lastSimulationLaunchTick = lastSynchronizedSimulationTick = lastStepPreparingTick = recovery.Launch;
+            lastSimulationLaunchTick = lastSynchronizedSimulationTick = recovery.Launch;
+            lastStepPreparingTick = recovery.Observed;
             lastCompletedSimulationElapsedGameTicks = PartialInterval;
             coarseSimulationPending = recovery.Inputs.Count > 0;
             CheckRecoveryDomain();
@@ -190,7 +191,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     engine.ArmRecoveryPressureWarmup(next);
                     // The save may hold the wake of a jet that just stopped.
-                    if (installedJets.Count != 0) engine.RecoveryJetRelief.Arm();
+                    if (installedJets.Count != 0 || airMovers.Count != 0) engine.RecoveryJetRelief.Arm();
                     if (savedBlastUsed >= 0) engine.RecoveryJetRelief.RestoreEvent(savedBlastUsed, savedBlastCalm, savedBlastFlow, savedBlastFirst);
                     savedBlastUsed = -1;
                 }

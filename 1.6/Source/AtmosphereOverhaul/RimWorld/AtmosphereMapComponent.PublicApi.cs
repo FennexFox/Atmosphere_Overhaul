@@ -20,9 +20,13 @@ namespace AtmosphereOverhaul.RimWorld
 
                 private void RaiseStepApplied(int previousSynchronizedTick)
         {
+            RaiseStepApplied(previousSynchronizedTick, lastSynchronizedSimulationTick);
+        }
+
+        private void RaiseStepApplied(int previousTick, int tick)
+        {
             if (Scribe.mode != LoadSaveMode.Inactive) return;
-            int tick = lastSynchronizedSimulationTick;
-            int elapsed = previousSynchronizedTick < 0 ? 0 : Math.Max(0, tick - previousSynchronizedTick);
+            int elapsed = previousTick < 0 ? 0 : Math.Max(0, tick - previousTick);
             AtmosphereInterface.RaiseStepApplied(map, tick, elapsed);
         }
 

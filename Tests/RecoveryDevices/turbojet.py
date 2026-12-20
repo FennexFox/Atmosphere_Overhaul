@@ -88,12 +88,11 @@ class CompPairedJet { public Thing parent; }
 record struct AtmosphereAirMoverSettings(float CubicMetresPerTick,bool ConditionExhaust,float Heat);
 record struct AtmosphereAirMoverHandle(int Map,int Id);
 class RegisteredAirMover { public int Id,LastTick; public Thing Owner; public string Key; public IntVec3 InletOffset,OutletOffset; public AtmosphereAirMoverSettings Settings; public double ValidUntilTick; }
-class AirMoverStep { public int Inlet,Outlet; public float ElapsedTicks; public AtmosphereAirMoverSettings Settings; public bool Jet; }
+class AirMoverStep { public int Inlet,Outlet; public float ElapsedTicks; public AtmosphereAirMoverSettings Settings; }
 partial class Owner {
  public Map map=new(); public int CurrentGameTick, nextAirMoverId=1;
  public List<RegisteredAirMover> airMovers=new(); public List<AirMoverStep> pendingAirMovers=new(); public HashSet<CompPairedJet> installedJets=new();
- public AirMoverStep[] Capture(int tick)=>CaptureJets(tick);
- public bool External=>ExternalAirMovers;
+ public AirMoverStep[] Capture(int tick)=>CaptureMovers(tick);
 }
 class Program {
  static void Check(bool ok,string what) { if(!ok) throw new Exception(what); }
@@ -118,23 +117,25 @@ class Program {
   float Ticks(AirMoverStep[] steps,int inlet)=>steps.Where(s=>s.Inlet==inlet).Sum(s=>s.ElapsedTicks);
   int a=8*50+10,b=8*50+30;
   for(int t=0;t<6;t++) Tick(t,cold,jet);
-  var cut=o.Capture(6); Check(cut.Length==2 && Ticks(cut,a)==12f && o.pendingAirMovers.Count==0 && !o.External,"one full cut");
+  var cut=o.Capture(6); Check(cut.Length==2 && Ticks(cut,a)==12f && o.pendingAirMovers.Count==0,"one full cut");
   for(int t=6;t<12;t++) Tick(t,t<9?cold:warm,jet,second);
   cut=o.Capture(12); Check(Ticks(cut,a)==12f && Ticks(cut,b)==12f && cut.Where(s=>s.Inlet==a&&s.Settings==warm).Sum(s=>s.ElapsedTicks)==6f,"changed exhaust and a second jet");
   Tick(12,warm,jet,second); Tick(13,warm,second);
   cut=o.Capture(18); Check(Ticks(cut,a)==2f && Ticks(cut,b)==4f,"a jet that stops inside a cut");
   Check(o.Capture(24).Length==0 && o.airMovers.Count==0,"stopped jets leave nothing behind");
-  // Another mod's mover is never taken into a cut.
-  var other=new Thing{Position=new(20,20),Map=o.map}; o.CurrentGameTick=24; o.RegisterAirMover(other,"x",new(20,18),new(20,22),cold,-1f); Tick(24,cold,jet);
-  Check(o.External,"external mover"); cut=o.Capture(30); Check(Ticks(cut,a)==2f && cut.All(s=>s.Inlet==a) && o.airMovers.Count(m=>m.Owner==other)==1,"external mover stays");
-  o.airMovers.Clear(); o.pendingAirMovers.Add(new AirMoverStep{Settings=cold,Jet=true}); Check(!o.External,"captured jet step"); o.pendingAirMovers.Add(new AirMoverStep()); Check(o.External,"captured external step");
-  // A step keeps its origin after its mover is gone, whatever its exhaust settings.
-  foreach(var (owner,foreign) in new[]{(jet.parent,false),(other,true)}) {
-   o.airMovers.Clear(); o.pendingAirMovers.Clear(); o.CurrentGameTick=40;
-   var handle=o.RegisterAirMover(owner,"y",owner.Position+new IntVec3(0,-2),owner.Position+new IntVec3(0,2),cold,-1f); o.CurrentGameTick=42;
-   Check(o.UnregisterAirMover(owner,handle.Id) && o.airMovers.Count==0 && o.pendingAirMovers.Count==1 && o.External==foreign,"origin of an unregistered mover");
-  }
-  Console.WriteLine("PASS jet rates in open air, shared and small rooms, balance, per-cut capture, stop and external movers");
+  // Another mod's mover is taken into the same cuts and stays registered.
+  var other=new Thing{Position=new(20,20),Map=o.map}; int c=18*50+20; var fan=cold with{ConditionExhaust=false};
+  o.CurrentGameTick=24; o.RegisterAirMover(other,"x",new(20,18),new(20,22),fan,-1f); Tick(24,cold,jet);
+  cut=o.Capture(30); Check(Ticks(cut,a)==2f && Ticks(cut,c)==6f && cut.Single(s=>s.Inlet==c).Settings==fan && o.airMovers.Count(m=>m.Owner==other)==1,"external mover in the cut");
+  // A finite mover that ends inside a cut, and an unregistered one, pay up to their end.
+  o.CurrentGameTick=31; o.RegisterAirMover(other,"x",new(20,18),new(20,22),fan,2.5f);
+  cut=o.Capture(36); Check(Ticks(cut,c)==3.5f && o.airMovers.Count(m=>m.Owner==other)==1,"finite external mover");
+  o.CurrentGameTick=36; var handle=o.RegisterAirMover(other,"y",new(20,18),new(20,22),fan,-1f); o.CurrentGameTick=40;
+  Check(o.UnregisterAirMover(other,handle.Id) && o.pendingAirMovers.Count==1,"unregistered mover");
+  cut=o.Capture(42); Check(Ticks(cut,c)==4f,"unregistered mover reaches the next cut");
+  // A despawned owner leaves nothing, as in Legacy.
+  other.Spawned=false; Check(o.Capture(48).Length==0 && o.airMovers.All(m=>m.Owner!=other),"despawned owner");
+  Console.WriteLine("PASS jet rates in open air, shared and small rooms, balance, per-cut capture, stop and another mod's movers");
  }
 }
 """
@@ -146,7 +147,6 @@ if __name__ == "__main__":
     fallback = (AO / "RimWorld/AtmosphereMapComponent.RecoveryFallback.cs").read_text(encoding="utf-8-sig")
     transport = next(p.read_text(encoding="utf-8-sig") for p in sorted(AO.rglob("*.cs"))
                      if "static float ActiveTicks(" in p.read_text(encoding="utf-8-sig"))
-    external = fallback[fallback.index("private bool ExternalAirMovers"):fallback.index("// A worker adds the gas")]
     source = "\n".join((
         "using System; using System.Collections.Generic; using System.Linq;",
         "partial class LocalAtmosphereEngine {", block(nozzles, "internal sealed class NozzlePump").replace("internal", "public", 1),
@@ -155,7 +155,7 @@ if __name__ == "__main__":
         "static class AirMoverTransport {", block(transport, "static float ActiveTicks("), "}",
         "partial class Owner {", block(movers, "internal AtmosphereAirMoverHandle RegisterAirMover(").replace("internal", "public", 1),
         block(movers, "internal bool UpdateAirMover("), block(movers, "internal bool UnregisterAirMover(").replace("internal", "public", 1), block(movers, "private void CaptureAirMover("),
-        block(movers, "private AirMoverStep[] CaptureJets("), external, block(fallback, "private bool OwnedByJet("), "}"))
+        block(movers, "private AirMoverStep[] CaptureMovers("), block(fallback, "private bool OwnedByJet("), "}"))
     source = source.replace("static float ActiveTicks(", "public static float ActiveTicks(").replace("public public", "public")
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)

@@ -163,7 +163,7 @@ namespace AtmosphereOverhaul.Simulation
                 if (running || storm)
                 {
                     if (!ran)
-                        log.AppendFormat(culture, (storm ? source : "jet running") + ": pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
+                        log.AppendFormat(culture, (storm ? source : "jet or air mover running") + ": pressure envelope suspended and flow limits at {0:0} Q (finite checks stay) until it stops and the air settles.\n",
                             LimitQ);
                     ran = true;
                     used = 0;

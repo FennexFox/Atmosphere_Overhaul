@@ -87,11 +87,7 @@ namespace AtmosphereOverhaul.RimWorld
             IntVec3 outlet = mover.Owner.Position + mover.OutletOffset;
             if (!inlet.InBounds(map) || !outlet.InBounds(map) || inlet == outlet) return;
             pendingAirMovers.Add(new AirMoverStep { Inlet = inlet.z * map.Size.x + inlet.x,
-                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings,
-#if RW17
-                Jet = OwnedByJet(mover),
-#endif
-            });
+                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings });
         }
 
         private readonly Dictionary<int, float> pendingPointVolumes = new Dictionary<int, float>();
@@ -240,8 +236,8 @@ namespace AtmosphereOverhaul.RimWorld
         {
             PreparePointVolumes();
 #if RW17
-            // A Recovery cut runs the jet steps sealed with it.
-            if (recovery != null) { preparedAirMovers = LaunchSample.Jets; return; }
+            // A Recovery cut runs the mover steps sealed with it.
+            if (recovery != null) { preparedAirMovers = LaunchSample.Movers; return; }
 #endif
             for (int n = airMovers.Count - 1; n >= 0; n--)
             {
@@ -261,15 +257,17 @@ namespace AtmosphereOverhaul.RimWorld
         }
 
 #if RW17
-        // Main thread. Take what the installed jets moved since the last cut.
-        // Anything else is held for Legacy (RecoveryForcingCause).
-        private AirMoverStep[] CaptureJets(int tick)
+        // Main thread. Take what every registered mover moved since the last
+        // cut, as PrepareAirMovers does for a Legacy launch.
+        private AirMoverStep[] CaptureMovers(int tick)
         {
             for (int n = airMovers.Count - 1; n >= 0; n--)
             {
-                if (!OwnedByJet(airMovers[n])) continue;
-                CaptureAirMover(airMovers[n], tick);
-                if (airMovers[n].ValidUntilTick < tick) airMovers.RemoveAt(n);
+                RegisteredAirMover mover = airMovers[n];
+                if (mover.Owner == null || mover.Owner.Destroyed || !mover.Owner.Spawned || mover.Owner.Map != map)
+                { airMovers.RemoveAt(n); continue; }
+                CaptureAirMover(mover, tick);
+                if (mover.ValidUntilTick < tick && OwnedByJet(mover)) airMovers.RemoveAt(n);
             }
             if (pendingAirMovers.Count == 0) return Array.Empty<AirMoverStep>();
             var steps = pendingAirMovers.ToArray();

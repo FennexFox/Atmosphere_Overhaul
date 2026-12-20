@@ -161,10 +161,11 @@ Such a room used to quarantine Recovery, or refuse its start.
   The rebuilt DLL passed [three consecutive loads](archive/alpha/stage-4.md#second-load-in-one-process-2026-12-20).
 - Duct graph history uses v1 to v4. Maps without a cowl still write v2 or v3.
   A map with a cowl writes v4.
-- Queued environment inputs use a separate format (AOE2 to AOE8).
+- Queued environment inputs use a separate format (AOE2 to AOE9).
   AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
   [jet steps](devices.md#turbojet). AOE7 added [tornadoes](#tornadoes) and
-  AOE8 added [beams](#orbital-beams). Each is written only when a queued cut
+  AOE8 added [beams](#orbital-beams) and AOE9 the [movers of other
+  mods](devices.md#air-movers-and-step-listeners-of-other-mods). Each is written only when a queued cut
   needs it, and older builds refuse it. Preserve all readers.
 - Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
   AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
@@ -175,4 +176,4 @@ Such a room used to quarantine Recovery, or refuse its start.
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
   cut. The moving acoustic wave of an explosion is never saved, as in Legacy.
-- Still refused: holds for other mods' air movers and unsupported inputs.
+- Still refused: holds for unsupported inputs.

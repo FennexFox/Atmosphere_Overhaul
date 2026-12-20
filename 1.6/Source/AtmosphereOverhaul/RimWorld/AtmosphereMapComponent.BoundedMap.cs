@@ -36,12 +36,9 @@ namespace AtmosphereOverhaul.RimWorld
              AtmosphereOverhaulSettings.SimulationIntervalTicks<settings.PatchActivationIntervalTicks);
 
 #if RW17
-        // GeneralDuct seals the movers of installed jets with each cut. Other
-        // movers wait for Legacy while a handoff is pending, and the cuts that
-        // Recovery already observed must still be paid, saved and restored.
-        private bool MoversBlockBoundedMap(bool general) => general
-            ? !RecoveryForcingsHeld && ExternalAirMovers
-            : airMovers.Count != 0 || pendingAirMovers.Count != 0 || preparedAirMovers.Length != 0;
+        // GeneralDuct seals every registered mover with each cut.
+        private bool MoversBlockBoundedMap(bool general) => !general &&
+            (airMovers.Count != 0 || pendingAirMovers.Count != 0 || preparedAirMovers.Length != 0);
 #else
         private bool MoversBlockBoundedMap(bool general) =>
             airMovers.Count != 0 || pendingAirMovers.Count != 0 || preparedAirMovers.Length != 0;

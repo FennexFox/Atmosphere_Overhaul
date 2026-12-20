@@ -40,10 +40,8 @@ B08 duct-fan controls do not establish standalone fan support.
 ## Stage 5 - events and external interfaces
 
 **Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-No new game results. Stage 4 and 5A to 5D are implemented. Continue
-with 5E. If direct support is deferred, verify safe
-handoff and return and report remaining limits to the owner before Alpha.
-Keep admission unchanged until a replacement passes.
+Stage 4 and 5A to 5E are implemented. Continue with the pressure and flow
+limits below.
 
 ### Shared game protocol
 
@@ -96,28 +94,8 @@ Implemented. Recovery takes the hull air itself and keeps the map. See the
 
 ### 5E - External air movers and step listeners
 
-**Recovery input.** Preserve map, spawned owner and key, inlet, outlet,
-settings and elapsed active time through expiry or unregister. Separate
-registered movers, captured commands, completed transfers and accepted gas.
-Preserve map, tick and elapsed arguments of StepPreparing and StepApplied
-across launch and synchronization.
-
-**Current blocker.** `ExternalAirMovers` checks registered and pending
-non-jet movers. AO turbojets are exempt. Either static listener also triggers
-fallback and can keep maps out of Recovery indefinitely. Check
-`PartialPauseMoversAbsent` in RecoverySave. Legacy pending-mover serialization
-alone cannot qualify a Recovery hold.
-
-**Game test.** Use an isolated compatibility mod calling
-`AtmosphereInterface.RegisterAirMover` with open ports, a return path and
-tracer gas at the inlet. Run a finite lifetime ending mid-cut, then an
-indefinite mover (-1) followed by `UnregisterAirMovers`. Repeat with a blocked
-port and owner despawn. Compare source debit, destination receipt, heat and
-oxygen with completed work across save attempts and reload. Test listeners
-alone, then with a mover. Compare callback order per map against Legacy,
-including elapsed ticks and the last in-flight step. Keep one listener
-subscribed through the quiet period, then detach all and verify re-entry.
-Name the tested integration and list untested or unsupported combinations.
+Implemented: Recovery computes both, [limits](devices.md#air-movers-and-step-listeners-of-other-mods),
+[record](archive/alpha/stage-5.md#stage-5e-air-movers-and-step-listeners).
 
 ## After Stage 5 - pressure and flow limits
 
@@ -125,7 +103,8 @@ Owner decision, 2026-12-20. Do this after 5C to 5E and before Stage 6, so
 that Stage 6 qualifies the final rules. Decide whether to relax or remove the
 2,000 Pa envelope and the flow limits. An accepted cut may carry 6 Q, or 4 Q
 and more with fans by their rating. During the solve 20 Q or 40 Q is allowed,
-and 200 Q is the most that a warm-up, a jet, a tornado or a beam may use.
+and 200 Q is the most that a warm-up, a jet or another mod's air mover, a
+tornado or a beam may use.
 An explosion, also the opening blast of a beam, may use 2,000 Q until it calms.
 
 - A cut beyond them quarantines the map. They guard against a solver failure,

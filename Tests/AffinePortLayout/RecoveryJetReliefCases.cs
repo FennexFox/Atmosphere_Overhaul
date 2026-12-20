@@ -18,7 +18,7 @@ internal static partial class Cases
         Check(w.Relax(false, 2500, 1, 4, out settled) && !settled && w.Relax(false, 100, 4.5, 4, out settled) && !settled, "either limit keeps it");
         Check(!w.Relax(false, 1999, 4, 4, out settled) && settled && !w.Active, "both limits end it");
         string log = w.TakeLog();
-        Check(log.Contains("jet running") && log.Contains("after 2 cuts") && log.Split('\n').Length == 3 && w.TakeLog() == null, "one start and one settle line");
+        Check(log.Contains("jet or air mover running") && log.Contains("after 2 cuts") && log.Split('\n').Length == 3 && w.TakeLog() == null, "one start and one settle line");
         Check(!w.Relax(false, 9000, 100, 4, out settled) && !settled, "ordinary limits afterwards");
 
         // A restore next to a quiet jet says nothing.
@@ -76,7 +76,7 @@ internal static partial class Cases
         Check(w.Active, "closed blast cut"); Calm(10);
         Check(!w.Relax(false, 10, 0, 4, out settled) && settled, "closed blast settles");
         w.Arm(); w.ArmExplosion();
-        Check(w.Settling && w.Relax(true, 9000, 1, 4, out _) && w.Relax(false, 9000, 1, 4, out _) && w.TakeLog().Contains("jet running"), "blast during a jet");
+        Check(w.Settling && w.Relax(true, 9000, 1, 4, out _) && w.Relax(false, 9000, 1, 4, out _) && w.TakeLog().Contains("air mover running"), "blast during a jet");
         w.ArmExplosion(); w.Arm();
         Check(w.Relax(true, 9000, 1, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.Relax(true, 9000, 1, 4, out _) &&
             w.FlowLimitQ == GuardedPortBlock.MaxQ, "the blast cut of a running jet");

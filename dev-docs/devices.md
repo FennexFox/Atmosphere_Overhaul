@@ -65,7 +65,6 @@ conservation work they leave open are in [conservation.md](conservation.md).
 ## Turbojet
 
 - Recovery computes the jet. Each cut seals what the installed jets moved.
-  Movers registered by another mod still hand the map to Legacy.
 - The jet head is far above any room pressure, so the jet is close to a fixed
   flow. Its rate is updated with the pressure in each of the seven solver
   windows, and the transported air uses the same rate as the last window.
@@ -86,6 +85,26 @@ conservation work they leave open are in [conservation.md](conservation.md).
 - Not checked: blocked lanes, fuel hauling and real power in game, smoke and
   other gases through the jet, and a jet inside a ducted room. Evidence is in
   [Stage 4](archive/alpha/stage-4.md#stage-4c-turbojet).
+
+## Air movers and step listeners of other mods
+
+- Recovery computes an air mover that another mod registers. Each cut seals
+  what every registered mover moved, as a Legacy launch does. A finite mover
+  pays up to its end, an unregistered one up to the call, and a despawned
+  owner leaves nothing, as in Legacy.
+- A cut with such a mover gets the jet relief: no 2,000 Pa envelope and flow
+  limits of 200 Q, finite checks kept. A load arms it again while any mover
+  is registered.
+- StepPreparing runs when Recovery seals a cut, before its inputs are taken,
+  with the cut's end tick and 6 elapsed ticks. StepApplied runs when that cut
+  is paid, with the same tick. Both follow the game by the queue, about 8
+  ticks at 1x. Legacy raises them at its launch and its synchronization.
+- A queued cut with another mod's mover saves as AOE9. Builds before Stage 5E
+  refuse it.
+- Tested with one mover in a duct room, finite, indefinite and unregistered,
+  with a save and load, and two listeners. Not checked: blocked ports, several
+  mods at once and listeners that change devices. Evidence is in
+  [Stage 5](archive/alpha/stage-5.md#stage-5e-air-movers-and-step-listeners).
 
 ## Heated floor mat and fires
 
