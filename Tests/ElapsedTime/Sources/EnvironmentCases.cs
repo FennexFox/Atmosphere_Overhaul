@@ -93,12 +93,12 @@ partial class Cases
             // One blowing and one passive shaft, gone again in the second cut.
             var openShafts = new[] { new ShaftForcing { X0 = 100, Z0 = 40, Speed = 5f }, new ShaftForcing { X0 = 246, Z0 = 0 } };
             // A jet that stops during the first cut, with two exhaust settings.
-            AirMoverStep Jet(int outlet, float ticks, float floor) => new AirMoverStep { Inlet = 20100, Outlet = outlet, ElapsedTicks = ticks,
+            AirMoverStep Jet(int outlet, float ticks, float floor) => new AirMoverStep { Jet = true, Inlet = 20100, Outlet = outlet, ElapsedTicks = ticks,
                 Settings = new AtmosphereAirMoverSettings { CubicMetresPerTick = 2.5f, AirColumnHeightMetres = 5f, OutletDirection = new Vector2(0f, 1f),
                     MaxPressureRisePascals = 1e6f, ConditionExhaust = true, ExhaustSpeed = 150f, ExhaustTemperatureFloor = floor,
                     ExhaustPressureRatio = 2f, InletPressureRatio = .5f, ExhaustOxygenPercent = 13f, WaterKgPerTick = .01f } };
             var ranJets = new[] { Jet(21350, 4f, 500f), Jet(21600, 1.5f, 480f) };
-            string Row(AirMoverStep s) => string.Join(",", s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
+            string Row(AirMoverStep s) => string.Join(",", s.Jet, s.Inlet, s.Outlet, s.ElapsedTicks, s.Settings.CubicMetresPerTick,
                 s.Settings.AirColumnHeightMetres, s.Settings.InletDirection.x, s.Settings.InletDirection.y, s.Settings.OutletDirection.x,
                 s.Settings.OutletDirection.y, s.Settings.MaxPressureRisePascals, s.Settings.ConditionExhaust, s.Settings.ExhaustSpeed,
                 s.Settings.ExhaustTemperatureFloor, s.Settings.ExhaustPressureRatio, s.Settings.InletPressureRatio,

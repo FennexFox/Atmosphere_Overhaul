@@ -240,6 +240,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private static AirMoverStep ReadJet(BinaryReader r) => new AirMoverStep
         {
+            Jet = true,
             Inlet = r.ReadInt32(), Outlet = r.ReadInt32(), ElapsedTicks = r.ReadSingle(),
             Settings = new AtmosphereAirMoverSettings
             {

@@ -230,9 +230,12 @@ namespace AtmosphereOverhaul.Simulation
                 RecoveryJetRelief.Arm();
             if (affineDispatch?.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct &&
                 affineDispatch.GeneralCommands!=null && !affineDispatch.GeneralHasCoupling)
+            {
+                RecoveryJetRelief.CountClosed(nozzlePumps.Count!=0);
                 SolveGeneralClosedAtmosphere(affineDispatch,()=>{
                     SolveLegacyCompressibleIterations(iterations,settings,sky,h,dt,toSolver,chokeK,alpha,beta,pn,rhs);
                     return true; });
+            }
             else
 #endif
             if (affineDispatch!=null && affineDispatch.IndependentPassive)

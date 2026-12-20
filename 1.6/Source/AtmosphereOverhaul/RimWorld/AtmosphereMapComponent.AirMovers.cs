@@ -87,7 +87,11 @@ namespace AtmosphereOverhaul.RimWorld
             IntVec3 outlet = mover.Owner.Position + mover.OutletOffset;
             if (!inlet.InBounds(map) || !outlet.InBounds(map) || inlet == outlet) return;
             pendingAirMovers.Add(new AirMoverStep { Inlet = inlet.z * map.Size.x + inlet.x,
-                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings });
+                Outlet = outlet.z * map.Size.x + outlet.x, ElapsedTicks = elapsed, Settings = mover.Settings,
+#if RW17
+                Jet = OwnedByJet(mover),
+#endif
+            });
         }
 
         private readonly Dictionary<int, float> pendingPointVolumes = new Dictionary<int, float>();

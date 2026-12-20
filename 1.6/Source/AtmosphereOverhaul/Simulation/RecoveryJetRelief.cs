@@ -44,6 +44,19 @@ namespace AtmosphereOverhaul.Simulation
             }
         }
 
+        // Worker, a cut with every port shut. Nothing is screened there, but the
+        // cut counts, so a later opening cannot use a relief past its bound.
+        internal void CountClosed(bool running)
+        {
+            lock (gate)
+            {
+                if (used < 0 || running || ++used <= MaxCuts) return;
+                if (ran) log.Append("jet stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
+                used = -1;
+                ran = false;
+            }
+        }
+
         // Worker, at cut entry, before anything is written. True relaxes the
         // limits of this cut. settled is true once, on the first ordinary cut.
         internal bool Relax(bool running, double peakPa, double seedQ, double normalQ, out bool settled)

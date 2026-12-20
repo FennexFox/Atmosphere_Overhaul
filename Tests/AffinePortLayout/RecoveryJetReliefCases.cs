@@ -34,6 +34,16 @@ internal static partial class Cases
             w.Arm(); Reject(() => w.Relax(true, bad, 1, 4, out _), "non-finite");
             w.Arm(); Reject(() => w.Relax(true, 1, bad, 4, out _), "non-finite");
         }
+        // Cuts with every port shut use up the same bound, without a failure.
+        w.Arm(); w.CountClosed(true);
+        for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.CountClosed(false);
+        Check(w.Active, "closed cuts within the bound");
+        w.CountClosed(false);
+        Check(!w.Active && !w.Relax(false, 2500, 1, 4, out _) && w.TakeLog() == null, "a relief cannot outlast closed cuts");
+        w.Arm(); Check(w.Relax(true, 2500, 1, 4, out _), "jet ran");
+        for (int i = 0; i <= RecoveryJetRelief.MaxCuts; i++) w.CountClosed(false);
+        Check(!w.Active && w.TakeLog().Contains("every grille shut"), "closed end after a run is logged");
+
         w.Arm(); w.Reset();
         Check(!w.Active, "reset disarms");
     }

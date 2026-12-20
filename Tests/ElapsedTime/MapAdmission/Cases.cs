@@ -132,7 +132,7 @@ partial class Cases
     internal record CompRoofCowl(Thing parent,bool UnderConstructedRoof);
     internal record struct AtmosphereAirMoverHandle(int MapId,int Id);
     internal record struct AtmosphereAirMoverSettings(float Rate,bool ConditionExhaust=false);
-    record struct AirMoverStep(AtmosphereAirMoverSettings Settings);
+    record struct AirMoverStep(AtmosphereAirMoverSettings Settings,bool Jet=false);
     sealed class RegisteredAirMover
     {
         internal Thing Owner;
@@ -1592,7 +1592,7 @@ partial class Cases
             c.CheckRecoveryDomain();
             if (c.recoveryFallback!=null || !c.BoundedMapReady()) throw new Exception("Idle jet left Recovery");
             c.RegisterAirMover(jet.parent,"jet",new(9,2),new(9,3),new(1,true),1);
-            c.pendingAirMovers.Add(new(new(1,true))); c.preparedAirMovers=[new(new(1,true))];
+            c.pendingAirMovers.Add(new(new(1,true),true)); c.preparedAirMovers=[new(new(1,true),true)];
             c.CheckRecoveryDomain();
             if (c.recoveryFallback!=null || !c.BoundedMapReady() || !c.RecoveryInputsReady())
                 throw new Exception("Running jet left Recovery");
@@ -1619,7 +1619,7 @@ partial class Cases
             c.recoveryLoadPending=false; c.recovery=owner;
             c.recoveryFallback=null; c.recoveryFallbackTick=-1;
             c.airMovers.Clear();
-            c.pendingAirMovers.Add(new(new(1)));
+            c.pendingAirMovers.Add(new(new(1,true)));
             if (c.RecoveryForcingCause()!="air movers from another mod") throw new Exception("Captured external step was admitted");
             c.pendingAirMovers.Clear();
             jet.PostDeSpawn(c.map);

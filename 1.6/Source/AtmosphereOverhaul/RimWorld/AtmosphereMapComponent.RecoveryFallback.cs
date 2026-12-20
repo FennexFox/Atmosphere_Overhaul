@@ -61,10 +61,9 @@ namespace AtmosphereOverhaul.RimWorld
             return null;
         }
 
-        // Movers that Recovery does not compute. A captured step no longer
-        // names its owner; only jets in this mod submit conditioned exhaust.
+        // Movers that Recovery does not compute, registered or captured.
         private bool ExternalAirMovers => !airMovers.TrueForAll(OwnedByJet) ||
-            !pendingAirMovers.TrueForAll(s => s.Settings.ConditionExhaust);
+            !pendingAirMovers.TrueForAll(s => s.Jet);
 
         // A worker adds the gas its jets moved to the transfer list, and the
         // main thread pays it when it completes that worker's cut. A cut can
