@@ -87,6 +87,20 @@ conservation work they leave open are in [conservation.md](conservation.md).
   other gases through the jet, and a jet inside a ducted room. Evidence is in
   [Stage 4](archive/alpha/stage-4.md#stage-4c-turbojet).
 
+## Heated floor mat and fires
+
+- Both add heat to the ground. Each cut seals that heat and applies it before
+  the ground exchange, as Legacy does, also on a blocked cell.
+- The mat pays the whole gap to its target every 30 ticks. Under Recovery it
+  subtracts ground heat that is still queued, so a backlog cannot pay the gap
+  again. Its air heat is at most 0.09 C per 30 ticks and has no such check.
+- Builds before Stage 4D quarantine Recovery soon after any fire starts on a
+  map that Recovery owns, because they refuse ground heat.
+- A queue with ground heat is saved as AOQ4 and an open cut as AOS8. Other
+  saves keep their format. Builds before Stage 4D cannot restore these two.
+- Not checked: a real power grid, several mats, shallow water and a spreading
+  fire. Evidence is in [Stage 4](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
+
 ## Oxygen pump
 
 - Only the AO-owned, normal-ticking Odyssey OxygenPump is covered. Keep other

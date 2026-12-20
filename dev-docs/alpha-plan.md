@@ -12,11 +12,11 @@ Stages 4 to 6 are fork work. Finished rows are in
 | 4A implemented RoofVentCowl | CompRoofCowl, DuctNetwork sky branches, DeviceCommands and v4 history | Check intake, several cowls, hidden-grid cowls and storm wind in Native. |
 | 4B implemented VentilationShaft | Shaft state sealed per cut and saved with queued cuts | Check a real power grid, several shafts, map edges, smoke, servicing and the abseiling raid in Native. |
 | 4C implemented Turbojet | Jet steps sealed per cut and saved with queued cuts, rates solved with the pressure field | Check blocked lanes, real fuel hauling and power, jets beside a small sealed duct room, smoke and other gases in Native. |
-| 4D HeatedFloorMat | HeatedFloorMat, AddGroundTemperatureDelta and AtmosphereGroundEnergyKernel | IntervalInputs rejects ground deltas. Carry the ground channel through queued work and restore. Compare ground and air heat with power off/on. |
+| 4D implemented HeatedFloorMat | Ground heat from mats and fires sealed per cut and saved with queued cuts | Check a real power grid, several mats, shallow water and mats under a long backlog in Native. |
 | 4E source API boundary | AtmosphereInterface, SourceInputs, IntervalInputs and IntervalOffers | Separate target wind and buffered velocity impulses from continuous direct wind and pressure rates. Check AddWindImpulse and AddPressureDelta independently. Require a real caller before extending unused channels. |
 
-HeatedFloorMat is the only AO building still blocked
-in [UnsupportedDevices](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs).
+Every AO building is supported. Only gas pumps without the AO-owned patch are
+blocked in [UnsupportedDevices](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.UnsupportedDevices.cs).
 
 **Reuse limits.** The [reuse audit](archive/alpha/fork-setup.md#baseline-coverage-and-reuse-audit)
 compared develop at `b88aa70` with the archived trial. Since then, the fork

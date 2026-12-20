@@ -20,13 +20,15 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Saves during a Legacy handoff | On develop (71487b7, 4d19cfc) |
 | Stage 4B, ventilation shaft | Implemented, [limits](devices.md#ventilation-shaft) |
 | Stage 4C, turbojet | Implemented, [limits](devices.md#turbojet) |
-| Stages 4D to 6 | Not started, except 5A blast inputs in saves |
+| Stage 4D, heated floor mat and fires | Implemented, [limits](devices.md#heated-floor-mat-and-fires) |
+| Stages 4E to 6 | Not started, except 5A blast inputs in saves |
 
 ## Open risks
 
 - Joining a room about 1,500 Pa or more above the ducts still quarantines
   Recovery. The [cause](ducts.md#open-questions) is not known yet.
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
+  Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).
 
 ## Pages

@@ -201,3 +201,47 @@ one. The four [Stage 2](stage-2.md) reload quarantines ran code without the
 fix and fit this cause, but were not repeated. MapModeFramework ended the
 process on leaving a game in two launches, so the trial removed that hook.
 Logs and states: AO_DevTools/artifacts/second-load.
+
+## Stage 4D heated floor mat
+
+On feat/recovery-heated-mat at 687f7b5 (2026-12-20). Seven source-linked
+suites passed. They cover capture, single application, a cell that closed
+meanwhile, both saved formats, malformed records and edits around queued heat.
+
+Native at 1x, core 2F8429E2E3D4, DBH B60B55F51C40, a copy of Tiia. One mat set
+to 30 C in a 492-cell room at 24.3 C, power switched without a grid. The Legacy
+column is the same script with Duct Recovery off.
+
+| Step, ticks | Ground C, Recovery / Legacy | Air over the mat C, Recovery / Legacy |
+| --- | --- | --- |
+| On, 900 | 29.97 / 29.97 | 25.14 / 25.14 |
+| Off, 600 | 29.96 / 29.96 | 24.77 / 24.76 |
+| Removed, 600 | 29.94 / 29.94 | 24.65 / 24.64 |
+| Placed again, on, 600 | 29.98 / 29.98 | 25.16 / 25.16 |
+| Fire 6 cells away, 900 | 39.98 / 30.00 | 47.05 / 48.98 |
+
+The ground never passed the target in Recovery, also when the mat was placed
+with 11 and 31 cuts queued. Before the fire the Recovery run set the mat to
+40 C and saved one queued cut with ground heat. The same process loaded it:
+the ground reached 40.00 C once. The ground under the fire reached 176.88 C in
+Recovery and 176.86 C in Legacy.
+
+Fire on develop (408f0ca, core B2580B1A6101): Recovery quarantined 64 ticks
+after the fire started ("Unsupported Normal recovery offer ... ground"). The
+new build ran the same fire for 900 ticks without quarantine.
+
+Worker time per 6-tick cut, mean ms, 100 ms available:
+
+| Step | New build | Develop |
+| --- | --- | --- |
+| No mat, first 900 ticks | 106.5 | 82.6 |
+| On, 900 | 77.4 | |
+| Off, 600 | 80.5 | |
+| Removed, 600 | 78.4 | |
+| On again, 600 | 76.9 | |
+
+The mat did not add measurable time. The first 900 ticks after a load were the
+slow part and varied between launches. In an earlier launch, with the mat
+placed 120 ticks after the load, the queue filled to 48 cuts and the map went
+to Legacy 920 ticks later. The cause of the slow start was not checked. One
+colony, one machine. Logs: AO_DevTools/artifacts/floor-mat.
