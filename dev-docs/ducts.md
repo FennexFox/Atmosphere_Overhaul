@@ -18,6 +18,8 @@ to 4 or 5 Q and then rises again. Nothing between 795 and 1,495 Pa was tried.
   room stayed near 650 Pa ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
 - Guess, not checked: the first cut empties only the cells around the grille,
   and air from the rest of the room brings the flow back.
+- When: with the [limits work](alpha-plan.md#after-stage-5---pressure-and-flow-limits)
+  after Stage 5.
 - Next: record the pressure on both sides of each grille and in both rooms on
   every cut. Keep the rule that flow falls on every cut until the cause is
   known.

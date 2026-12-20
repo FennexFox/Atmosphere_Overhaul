@@ -152,6 +152,22 @@ including elapsed ticks and the last in-flight step. Keep one listener
 subscribed through the quiet period, then detach all and verify re-entry.
 Name the tested integration and list untested or unsupported combinations.
 
+## After Stage 5 - pressure and flow limits
+
+Owner decision, 2026-12-20. Do this after 5C to 5E and before Stage 6, so
+that Stage 6 qualifies the final rules. Decide whether to relax or remove the
+2,000 Pa envelope and the flow limits. An accepted cut may carry 6 Q, or 4 Q
+and more with fans by their rating. During the solve 20 Q or 40 Q is allowed,
+and 200 Q is the most that a warm-up, a jet or a tornado may use.
+
+- A cut beyond them quarantines the map. They guard against a solver failure,
+  so first show what else would catch a wrong result. Finite checks stay.
+- Merge the separate exceptions for jets, [explosions](ducts.md#explosions)
+  and [tornadoes](ducts.md#tornadoes) into one rule, or remove them.
+- Include the quarantine when [rooms about 1,500 Pa or more apart](ducts.md#open-questions)
+  join. Another rule stops it: flow must fall on every cut after the join. Find
+  its cause first. New limits alone do not fix it.
+
 ## Verification and Stage 6 exit
 
 - For each row, use existing source-linked tests first. Extend
