@@ -82,3 +82,70 @@ restored the same queue. No quarantine or handoff in any Recovery run. The
 queue was already at 13 to 14 cuts before the first shaft was placed, and at
 1 to 5 at the end of the 900-tick fan runs. One colony, one shaft. Logs:
 AO_DevTools/artifacts/vent-shaft.
+
+## Stage 4C turbojet
+
+On feat/recovery-turbojet over 8fe1a65 (2026-12-20). Seven source-linked
+suites, the held-save check and `python Tests/RecoveryDevices/turbojet.py`
+passed. The last one runs the production rate update on detached fields for
+seven windows and compares the rates with the jet law:
+
+| Fixture at 100 cell volumes per 6 ticks | Accepted flow | Peak Pa | Largest law defect |
+| --- | --- | --- | --- |
+| Open air, one or two jets | 99.1% | 931, 1,033 | 4E-8 |
+| Two closed rooms, one jet or three | 87.4%, 71.3% | 11,282, 25,433 | 4E-7 |
+| 49-cell closet to open air | 33.2% | 67,774 | 2E-8 |
+
+Native at 1x, DLL SHA-256 24AC5AB9E22C, a copy of Tiia with seven open
+grilles, one continuous script. Peaks are the largest |p| of one cell.
+
+| Step, ticks | Map peak Pa | Peak at a grille Pa | Grille peak Q | Ticks per second |
+| --- | --- | --- | --- | --- |
+| No jet, 900 | 1,073 | 9 | 0.62 | 54 |
+| Outdoor jet 2 cells from a grille, 100%, 2,400 | 1,740 | 299 | 5.36 | 51 |
+| Same after save and load, 900 | 1,549 | 316 | 4.54 | 49 |
+| Plus a jet in a 492-cell room, 25%, 900 | 1,484 | 298 | 4.55 | 51 |
+| That jet at 100%, 900 | 7,968 | 297 | 4.91 | 50 |
+| Plus two more outdoor jets, 100%, 900 | 2,136 | 296 | 4.06 | 49 |
+| One jet rotated, then one removed, 600 | 2,127 | 296 | 4.42 | 47, 51 |
+| All stopped, 1,500 | 1,426 | 240 | 3.40 | 54 |
+| Quiet, 900 | 1,346 | 12 | 0.31 | 55 |
+
+No quarantine or handoff, and the queue stayed at 2 cuts or fewer with jets.
+The save of this run held no queued cut. The run of the previous build
+(4D406115BDE3) held two with 36 jet steps each, and one was still queued after
+loading. The ordinary limits returned on the first cut after the last jet
+stopped. The indoor jet went out by itself at 100%, as under Legacy in an
+earlier probe, where that room peaked at 2,516 Pa. It reached 4,283 Pa in the
+previous build and 7,968 Pa here. Neither value was explained. Grille flow near
+the jet changed sign 109 times over seven grilles in the second step
+(threshold 0.05 Q).
+
+Solver time per 6-tick cut, 100 ms available at 1x, same colony, profiler on:
+
+| Build | No jet ms | One jet at 100% ms | Four jets at 100% ms |
+| --- | --- | --- | --- |
+| 4D406115BDE3 | 65 to 69 | 95 to 100 | Not measured |
+| CBC447220526, factor kept when only the source changes | 65 | 67 to 74 | 95 to 104 |
+| 24AC5AB9E22C, jet mixing on indexed arrays | 59 to 64 | 67 to 70 | 64 to 72 |
+
+- The first build filled the 48-cut queue twice with one jet at 100% and handed
+  the map to Legacy. The second ran one jet for 15,000 ticks with at most 3
+  queued cuts, but four jets reached 43 in 2,250 ticks.
+- The final build ran four jets for 9,000 ticks with at most 3 queued cuts. After
+  about 5,000 ticks only three jets were left on the map. Existing wind code
+  takes 30% of a jet's hit points for each pawn it sucks in and 10% to 40% for
+  each item. The last pawn went in shortly before, but the trial did not log
+  the hit points.
+- Each solver window refreshes the jet source. The operator epoch took that as
+  a new operator and factored it again, 7 times per cut. The factor does not
+  read the source, so it is now kept. A new affine case gets identical bits
+  from a kept and a fresh factor in both backends.
+- The jet mixing looked up two dictionaries for every path cell of every
+  substep. The array version gave identical bits in 300 random cases (one-off
+  comparison, kept in AO_DevTools).
+
+The first launch of this script quarantined 660 ticks after loading: a cut
+that spans several ticks leaves the gas its jets moved in the transfer list,
+and the domain check refused it. Fixed, and covered in MapAdmission. One
+colony, one machine. Logs: AO_DevTools/artifacts/turbojet.

@@ -19,7 +19,7 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stage 4A, roof cowl | Merged (fork PR #15) |
 | Saves during a Legacy handoff | On develop (71487b7, 4d19cfc) |
 | Stage 4B, ventilation shaft | Implemented, [limits](devices.md#ventilation-shaft) |
-| Stage 4C, turbojet | Next in the [plan](alpha-plan.md) |
+| Stage 4C, turbojet | Implemented, [limits](devices.md#turbojet) |
 | Stages 4D to 6 | Not started, except 5A blast inputs in saves |
 
 ## Open risks

@@ -55,6 +55,26 @@ conservation work they leave open are in [conservation.md](conservation.md).
   servicing and the abseiling raid. Evidence is in
   [Stage 4](archive/alpha/stage-4.md#stage-4b-ventilation-shaft).
 
+## Turbojet
+
+- Recovery computes the jet. Each cut seals what the installed jets moved.
+  Movers registered by another mod still hand the map to Legacy.
+- The jet head is far above any room pressure, so the jet is close to a fixed
+  flow. Its rate is updated with the pressure in each of the seven solver
+  windows, and the transported air uses the same rate as the last window.
+- While any jet on the map runs, the 2,000 Pa duct envelope is suspended and
+  the flow limits rise to 200 Q for the whole map. The finite checks stay. A
+  duct fault in that time is caught later than usual. The ordinary limits
+  return on the first cut within both, at most 600 cuts after the last jet
+  stops. If that bound passes, Recovery quarantines.
+- Placement is not restricted. A jet in a small closed room can drive it to
+  tens of kPa, as its own head allows.
+- A save with jet steps in its queued cuts uses the AOE6 format. Builds before
+  Stage 4C cannot restore Recovery on a map with a turbojet.
+- Not checked: blocked lanes, fuel hauling and real power in game, smoke and
+  other gases through the jet, and a jet inside a ducted room. Evidence is in
+  [Stage 4](archive/alpha/stage-4.md#stage-4c-turbojet).
+
 ## Oxygen pump
 
 - Only the AO-owned, normal-ticking Odyssey OxygenPump is covered. Keep other
