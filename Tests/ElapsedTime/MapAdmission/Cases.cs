@@ -117,6 +117,7 @@ partial class Cases
     bool explosionSimulationRequested;
     readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[], pendingShipAir=[];
     internal record struct ShaftForcing(int X0,int Z0,float Speed);
+    internal record struct VortexForcing(float X,float Z,float Strength);
     static bool IsFinite(float x) => float.IsFinite(x);
     partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
     internal sealed class GrilleProps { internal bool floor=true; }
@@ -281,7 +282,7 @@ partial class Cases
     internal sealed class RecoveryJetRelief
     {
         internal int Armed;
-        internal bool ExplosionOverdue;
+        internal bool EventOverdue;
         internal void Arm() => Armed++;
         internal string TakeLog() => null;
     }
@@ -1576,15 +1577,30 @@ partial class Cases
                 !c.RecoveryInputsReady())
                 throw new Exception("Explosion left Recovery");
             c.recoveryBlast=false;
+            // A running Recovery map keeps a tornado. Only a new start waits for it.
             c.vortexSources.Add(1);
             c.CheckRecoveryDomain();
-            if (c.recoveryFallback!="tornado" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
-                throw new Exception("Tornado did not start a held handoff");
+            if (c.recoveryFallback!=null || !c.RecoveryInputsReady()) throw new Exception("Tornado left Recovery");
+            c.boundedMapKind=MapKind.StagedFan;
+            bool stormRefused=false;
+            try { c.CheckRecoveryDomain(); } catch (InvalidOperationException) { stormRefused=true; }
+            c.boundedMapKind=MapKind.GeneralDuct;
+            if (!stormRefused) throw new Exception("Trial map accepted a tornado");
+            var running=c.recovery; c.recovery=null;
+            if (c.RecoveryForcingCause()!="tornado" || c.RecoveryInputsReady()) throw new Exception("Recovery may start in a tornado");
+            c.recoveryLoadPending=true;
+            if (c.RecoveryForcingCause()!=null || !c.RecoveryInputsReady()) throw new Exception("Tornado refused a Recovery save");
+            c.recoveryLoadPending=false; c.recovery=running;
+            c.vortexSources.Clear();
+            c.beamSources.Add(1);
+            c.CheckRecoveryDomain();
+            if (c.recoveryFallback!="orbital beam" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())
+                throw new Exception("Beam did not start a held handoff");
             c.explosionSimulationRequested=true;
             c.CheckRecoveryDomain();
-            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="tornado")
+            if (!c.heldExplosion || !c.recoveryBlast || c.explosionSimulationRequested || c.recoveryFallback!="orbital beam")
                 throw new Exception("Explosion during a handoff was not held for Legacy");
-            c.vortexSources.Clear();
+            c.beamSources.Clear();
             c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false;
             // Recovery is 1x only; a faster speed hands the map over
             // and keeps re-entry waiting until the game is back at 1x.

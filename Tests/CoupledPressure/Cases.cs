@@ -52,6 +52,16 @@ namespace AtmosphereOverhaul.Simulation
             e.nozzlePumps.Add(new Pump{Inlet=13,Outlet=9,InletCells=new[]{8}}); // no Rate field: deliberately zero/no forcing
             Check(e.BuildCoupledCoarseSystem(d,e.Pressure.Read,out var reason)==null && reason=="no_eligible_closed_duct_component","nozzle footprint/outlet excluded");
         }
+        private static void RoomOpenToTheSky()
+        {
+            var e=Fixture(new[]{7,8},new[]{9,10}); e.airMoverSkyComponents=new List<bool>{false,true,false};
+            var d=e.Net(new[]{7,9},new[]{new[]{0,1}},Conductance(.2,.3));
+            Check(e.BuildCoupledCoarseSystem(d,e.Pressure.Read,out _).Groups.Length==2,"default selection unchanged");
+            var s=e.BuildCoupledCoarseSystem(d,e.Pressure.Read,out _,roofedOnly:true);
+            Check(s.Groups.Length==1 && s.PortGroup[0]==-1 && s.PortGroup[1]==0,"room without a roof has no group"); e.VerifyProjection(d,s);
+            e.airMoverSkyComponents[2]=true;
+            Check(e.BuildCoupledCoarseSystem(d,e.Pressure.Read,out var reason,roofedOnly:true)==null && reason=="no_eligible_closed_duct_component","no roofed duct room");
+        }
         private static void MultiAggregate()
         {
             var e=Fixture(new[]{7,8,9},new[]{10});
@@ -70,7 +80,7 @@ namespace AtmosphereOverhaul.Simulation
         }
         public static int Main()
         {
-            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,MultiAggregate};
+            Action[] tests={SingleAndMultiple,SelectionAndDisconnected,RoomOpenToTheSky,MultiAggregate};
             int failed=0;foreach(var t in tests) { try { t();Console.WriteLine("PASS "+t.Method.Name); } catch(Exception ex) { failed++;Console.Error.WriteLine("FAIL "+t.Method.Name+": "+ex); } }
             Console.WriteLine($"{tests.Length-failed}/{tests.Length} test groups passed (native partials with test stubs)");return failed==0?0:1;
         }

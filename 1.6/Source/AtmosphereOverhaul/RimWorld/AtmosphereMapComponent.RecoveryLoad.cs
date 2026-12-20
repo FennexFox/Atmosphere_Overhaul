@@ -191,7 +191,7 @@ namespace AtmosphereOverhaul.RimWorld
                     engine.ArmRecoveryPressureWarmup(next);
                     // The save may hold the wake of a jet that just stopped.
                     if (installedJets.Count != 0) engine.RecoveryJetRelief.Arm();
-                    if (savedBlastUsed >= 0) engine.RecoveryJetRelief.RestoreExplosion(savedBlastUsed, savedBlastCalm, savedBlastFlow);
+                    if (savedBlastUsed >= 0) engine.RecoveryJetRelief.RestoreEvent(savedBlastUsed, savedBlastCalm, savedBlastFlow);
                     savedBlastUsed = -1;
                 }
                 LogRecoveryPressureWarmup();

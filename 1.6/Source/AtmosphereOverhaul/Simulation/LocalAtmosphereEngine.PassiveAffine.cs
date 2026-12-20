@@ -438,7 +438,7 @@ namespace AtmosphereOverhaul.Simulation
                     immutable.Scalar(()=>nozzleAmbientPa,v=>nozzleAmbientPa=v);
                 }
                 string skip;
-                var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip);
+                var basis=BuildCoupledCoarseSystem(net,Pressure.Read,out skip,roofedOnly:general);
                 bool openBoundary=basis==null && dispatch.SkyCandidate && skip=="no_eligible_closed_duct_component";
                 bool jetBlock=dispatch.JetCandidate && basis==null && skip=="no_eligible_closed_duct_component";
                 bool passiveNoDuctBasis=basis==null && skip=="no_eligible_closed_duct_component"

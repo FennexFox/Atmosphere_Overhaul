@@ -9,6 +9,7 @@ internal sealed class DuctNetwork
     internal readonly (int Id, int Port)[] Grilles;
     internal readonly int KeyCount = 1;
     internal int[] GrilleKey;
+    internal readonly (int Id, int Cell)[] Fans = new (int, int)[0], Skies = new (int, int)[0];
 
     internal DuctNetwork(int width, int height, int[] ports)
     {
@@ -51,6 +52,7 @@ public sealed partial class LocalAtmosphereEngine
 
     private static float CompressibleStorageCoefficient(float dt, float h) => 1.2f / (dt * dt * h) / 101325f;
     private bool CoupledCoarseInterior(int c) => c % Width > 0 && c % Width < Width - 1 && c / Width > 0 && c / Width < Height - 1;
+    private static bool GeneralPortSelected(DuctNetwork net, AffineCycleAdmission.DeviceCommands commands, int g) => commands.OpeningFor(net.Grilles[g].Id) > 0f;
     private void RequireBoundedSupportBudget(DuctNetwork net, MapKind kind) =>
         RequireBoundedSupportBudget(net, kind, new LocalAtmosphereSettings());
 
@@ -315,6 +317,35 @@ public sealed partial class LocalAtmosphereEngine
         Check(map.chokeSky[hole] == .5f && map.airMoverConnectivityDirty, "Preflight changed the represented choke or connectivity");
     }
 
+    // A general network may serve a room that lost some or all of its roof.
+    private static void GeneralRoomOpenToTheSky()
+    {
+        var map = new LocalAtmosphereEngine();
+        int port = map.Room(3, 2, 3, 3), other = map.Room(10, 2);
+        var net = map.Duct(port, other);
+        var commands = new AffineCycleAdmission.DeviceCommands(new int[0], new float[0], new[] { 1, 2 }, new[] { 1f, 1f }, new int[0], new float[0]);
+        var settings = new LocalAtmosphereSettings { CompressibleSkyCoupling = 10f };
+        void General() => map.RequireBoundedSupportBudget(net, MapKind.GeneralDuct, settings, commands);
+        General();
+        foreach (var lost in new[] { new[] { map.Cell(4, 3) }, new[] { map.Cell(5, 4) }, new[] { port, port + 1 }, Enumerable.Range(0, 9).Select(k => map.Cell(3 + k % 3, 2 + k / 3)).ToArray() })
+        {
+            foreach (int c in lost) map.RoofMask[c] = 0f;
+            map.airMoverConnectivityDirty = true;
+            General();
+            RejectDomain(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair, settings), "ounded");
+            foreach (int c in lost) map.RoofMask[c] = 1f;
+            map.airMoverConnectivityDirty = true;
+        }
+        // Roofed rooms still count toward the limit.
+        for (int i = 0; i < GuardedPortBlock.MaxCoarseGroups - 2; i++) map.Air(2 + 2 * (i % 30), 8 + 2 * (i / 30));
+        General();
+        map.Air(66, 8);
+        RejectBudget(General, ResourceKind.CoarseGroups, GuardedPortBlock.MaxCoarseGroups + 1, GuardedPortBlock.MaxCoarseGroups);
+        map.RoofMask[port] = 0f;
+        map.airMoverConnectivityDirty = true;
+        General();
+    }
+
     private static void Main()
     {
         PassageAndGroupLimit();
@@ -324,6 +355,7 @@ public sealed partial class LocalAtmosphereEngine
         StagedFanAndDirtyEdge();
         ReceiverCells();
         InitialInteriorCoverage();
-        Console.WriteLine("Bounded support preflight: 7 case groups passed");
+        GeneralRoomOpenToTheSky();
+        Console.WriteLine("Bounded support preflight: 8 case groups passed");
     }
 }

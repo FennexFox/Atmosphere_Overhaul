@@ -23,7 +23,8 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stage 4D, heated floor mat and fires | Implemented, [limits](devices.md#heated-floor-mat-and-fires) |
 | Stage 4E, inputs from other mods | Implemented, [record](archive/alpha/stage-4.md#stage-4e-source-api-boundary) |
 | Stage 5A, explosions | Implemented, [limits](ducts.md#explosions) |
-| Stages 5B to 5E and 6 | Not started |
+| Stage 5B, tornadoes | Implemented, [limits](ducts.md#tornadoes) |
+| Stages 5C to 5E and 6 | Not started |
 
 ## Open risks
 

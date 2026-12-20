@@ -211,7 +211,7 @@ def main():
         (folder / "PendingEnvironment.cs").write_text(
             section[section.index("using System;"):section.index("using UnityEngine;")] +
             "static class WallLeakBuilder { " + wall_limit + " }\nstatic class LocalForcing { " + shaft_size + " }\n" +
-            block(forcing, "public struct ShaftForcing") + "\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
+            block(forcing, "public struct ShaftForcing") + "\n" + block(forcing, "public struct VortexForcing") + "\npartial class Cases {\n" + plant_clock + "\n" + block(walls, "public sealed class WallLeakPairs") +
             block(clock, "private sealed class NormalRecovery").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +
             step +
             block(clock, "private sealed class RecoverySample").replace("LocalAtmosphereEngine.WallLeakPairs", "WallLeakPairs") +

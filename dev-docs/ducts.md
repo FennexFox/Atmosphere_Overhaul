@@ -18,6 +18,8 @@ to 4 or 5 Q and then rises again. Nothing between 795 and 1,495 Pa was tried.
   room stayed near 650 Pa ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
 - Guess, not checked: the first cut empties only the cells around the grille,
   and air from the rest of the room brings the flow back.
+- When: with the [limits work](alpha-plan.md#after-stage-5---pressure-and-flow-limits)
+  after Stage 5.
 - Next: record the pressure on both sides of each grille and in both rooms on
   every cut. Keep the rule that flow falls on every cut until the cause is
   known.
@@ -90,11 +92,29 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - From the blast cut on, the 2,000 Pa envelope is suspended and the flow limit
   is 2,000 Q until flow is back under 200 Q, then 200 Q. Finite checks stay.
   The ordinary limits return after 100 cuts in a row within them. Cuts with
-  every grille shut do not count. After 600 cuts outside them the map goes to
-  Legacy. While a jet runs, only flow above 200 Q counts towards the 600.
-  Saves keep this progress.
+  every grille shut count for neither, but 600 of them end the 2,000 Q limit.
+  After 600 cuts outside the ordinary limits the map goes to Legacy. While a
+  jet runs, only flow above 200 Q counts towards them. Saves keep this progress.
 - Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
   the heat. A save keeps air temperature only up to 120 C, with either solver.
+
+## Tornadoes
+
+- Recovery computes tornadoes. Each cut stores the position and strength of
+  every tornado at its end tick, so a late cut follows the real path. The
+  cut applies it after the solve for its six ticks, with the Legacy law.
+  Legacy samples once per launch, about every 30 ticks.
+- While a tornado exists anywhere on the map, the 2,000 Pa envelope is
+  suspended and the flow limit is 200 Q, as beside a running jet. Afterwards
+  the limits return by the rule for [explosions](#explosions).
+- Recovery does not start during a tornado. After a handoff, the calm wait
+  begins when it is gone.
+
+## Rooms without a full roof
+
+A duct room may lose some or all of its roof while Recovery runs. Its air is
+then solved like outdoor air, without the extra check on sealed duct rooms.
+Such a room used to quarantine Recovery, or refuse its start.
 
 ## Saves
 
@@ -103,9 +123,11 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   The rebuilt DLL passed [three consecutive loads](archive/alpha/stage-4.md#second-load-in-one-process-2026-12-20).
 - Duct graph history uses v1 to v4. Maps without a cowl still write v2 or v3.
   A map with a cowl writes v4.
-- Queued environment inputs use a separate format (AOE2 to AOE6).
+- Queued environment inputs use a separate format (AOE2 to AOE7).
   AOE5 added [shaft state](devices.md#ventilation-shaft) and AOE6 added
-  [jet steps](devices.md#turbojet). Preserve both sets of readers.
+  [jet steps](devices.md#turbojet). AOE7 added [tornadoes](#tornadoes). It is
+  written only when a queued cut has one, and older builds refuse it.
+  Preserve all readers.
 - Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
   AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
   [explosions](#explosions). An explosion that no cut has taken is saved beside

@@ -16,7 +16,8 @@ namespace AtmosphereOverhaul.RimWorld
         // exact bytes to this preview so a different attempt cannot supply
         // a compatible-looking section. No engine state is installed here.
         private const int EnvironmentMagic = 0x32454f41, DeviceEnvironmentMagic = 0x33454f41,
-            GeneralEnvironmentMagic = 0x34454f41, ShaftEnvironmentMagic = 0x35454f41, JetEnvironmentMagic = 0x36454f41;
+            GeneralEnvironmentMagic = 0x34454f41, ShaftEnvironmentMagic = 0x35454f41, JetEnvironmentMagic = 0x36454f41,
+            TornadoEnvironmentMagic = 0x37454f41;
 
         // Freeze a settled map while the ordinary save action owns the clock.
         // No producer cursors, pending offers or credits move into the writer.
@@ -211,7 +212,8 @@ namespace AtmosphereOverhaul.RimWorld
             NormalRecovery.Limit * (8L + 8L * ((long)(graph?.Fans.Length ?? 0) + (graph?.Grilles.Length ?? 0))) +
             8L + 16L * (graph?.Fans.Length ?? 0) + 20L * (graph?.Grilles.Length ?? 0) +
             (NormalRecovery.Limit + 1L) * (4L + 8L * (graph?.Skies.Length ?? 0)) +
-            NormalRecovery.Limit * (4L + 12L * MaxShafts) + NormalRecovery.Limit * (4L + (long)JetStepBytes * MaxJetSteps);
+            NormalRecovery.Limit * (4L + 12L * MaxShafts) + NormalRecovery.Limit * (4L + (long)JetStepBytes * MaxJetSteps) +
+            NormalRecovery.Limit * (4L + (long)VortexBytes * MaxVortices);
 
         // Footprints cannot overlap.
         private int MaxShafts => engine.Size / (LocalForcing.ShaftSize * LocalForcing.ShaftSize);
@@ -227,6 +229,24 @@ namespace AtmosphereOverhaul.RimWorld
         private bool ValidJet(AirMoverStep s) => s != null && s.Settings.ConditionExhaust && s.Settings.Valid &&
             (uint)s.Inlet < (uint)engine.Size && (uint)s.Outlet < (uint)engine.Size && s.Inlet != s.Outlet &&
             IsFinite(s.ElapsedTicks) && s.ElapsedTicks > 0f;
+
+        private const int MaxVortices = 1024, VortexBytes = 11 * sizeof(float);
+
+        private static bool ValidVortex(VortexForcing v)
+        {
+            foreach (float value in VortexValues(v)) if (!IsFinite(value)) return false;
+            return v.Strength > 0f && v.CoreRadius >= 0f && v.RingRadius >= 0f && v.SinkRadius >= 0f;
+        }
+
+        private static float[] VortexValues(VortexForcing v) => new[] { v.X, v.Z, v.CoreRadius, v.RingRadius, v.SinkRadius,
+            v.MaxWind, v.InflowPeak, v.InflowPeakRadius, v.OuterDropPa, v.Strength, v.Spin };
+
+        private static VortexForcing ReadVortex(BinaryReader r) => new VortexForcing
+        {
+            X = r.ReadSingle(), Z = r.ReadSingle(), CoreRadius = r.ReadSingle(), RingRadius = r.ReadSingle(), SinkRadius = r.ReadSingle(),
+            MaxWind = r.ReadSingle(), InflowPeak = r.ReadSingle(), InflowPeakRadius = r.ReadSingle(), OuterDropPa = r.ReadSingle(),
+            Strength = r.ReadSingle(), Spin = r.ReadSingle()
+        };
 
         private static void WriteJet(BinaryWriter w, AirMoverStep s)
         {
@@ -262,15 +282,17 @@ namespace AtmosphereOverhaul.RimWorld
             if (state.Active || state.Inputs.Count != state.Environment.Count || state.Inputs.Any(c => c.Claimed) ||
                 state.Inputs.Count > NormalRecovery.Limit || canopy?.Length != engine.Size ||
                 general && state.LegacyDeviceEncoding) return null;
-            // Queues without a jet or an open shaft keep the format older builds read.
-            bool jets = state.Environment.Any(s => s.Jets.Length != 0);
+            // Queues without a tornado, a jet or an open shaft keep the format older builds read.
+            bool tornado = state.Environment.Any(s => s.Vortices.Length != 0);
+            if (tornado && (!general || state.Environment.Any(s => s.Vortices.Length > MaxVortices || !s.Vortices.All(ValidVortex)))) return null;
+            bool jets = tornado || state.Environment.Any(s => s.Jets.Length != 0);
             if (jets && (!general || state.Environment.Any(s => s.Jets.Length > MaxJetSteps || !s.Jets.All(ValidJet)))) return null;
             bool shafts = jets || state.Environment.Any(s => s.Shafts.Length != 0);
             if (shafts && (!general || state.Environment.Any(s => s.Shafts.Length > MaxShafts || !s.Shafts.All(ValidShaft)))) return null;
             using (var stream = new MemoryStream())
             using (var w = new BinaryWriter(stream, PartialEncoding))
             {
-                foreach (int value in new[] { jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
+                foreach (int value in new[] { tornado ? TornadoEnvironmentMagic : jets ? JetEnvironmentMagic : shafts ? ShaftEnvironmentMagic : general ? GeneralEnvironmentMagic :
                     state.LegacyDeviceEncoding ? EnvironmentMagic : DeviceEnvironmentMagic,
                     tick, state.Committed, state.Observed,
                     state.Launch, state.CompletedAt, state.Generation, activeCanopyTick, state.LastCanopy }) w.Write(value);
@@ -319,6 +341,11 @@ namespace AtmosphereOverhaul.RimWorld
                         w.Write(s.Jets.Length);
                         foreach (var jet in s.Jets) WriteJet(w, jet);
                     }
+                    if (tornado)
+                    {
+                        w.Write(s.Vortices.Length);
+                        foreach (var v in s.Vortices) foreach (float value in VortexValues(v)) w.Write(value);
+                    }
                     Table(s.Wall);
                     w.Write(s.Canopy != null);
                     if (s.Canopy != null)
@@ -357,7 +384,7 @@ namespace AtmosphereOverhaul.RimWorld
                 {
                     int magic = r.ReadInt32();
                     if ((magic != EnvironmentMagic && magic != DeviceEnvironmentMagic && magic != GeneralEnvironmentMagic &&
-                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic) ||
+                        magic != ShaftEnvironmentMagic && magic != JetEnvironmentMagic && magic != TornadoEnvironmentMagic) ||
                         r.ReadInt32() != tick) return null;
                     var state = new NormalRecovery { Committed = r.ReadInt32(), Observed = r.ReadInt32(),
                         Launch = r.ReadInt32(), CompletedAt = r.ReadInt32(), Generation = r.ReadInt32(),
@@ -380,7 +407,7 @@ namespace AtmosphereOverhaul.RimWorld
                         stream.Position = start;
                     }
                     bool general = kind == AffineCycleAdmission.MapKind.GeneralDuct;
-                    bool jets = magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
+                    bool tornado = magic == TornadoEnvironmentMagic, jets = tornado || magic == JetEnvironmentMagic, shafts = jets || magic == ShaftEnvironmentMagic;
                     if (general != (magic == GeneralEnvironmentMagic || shafts)) return null;
                     foreach (int expected in PendingDeviceIdentity(graph, kind, closeId))
                         if (r.ReadInt32() != expected) return null;
@@ -479,6 +506,14 @@ namespace AtmosphereOverhaul.RimWorld
                             s.Jets = new AirMoverStep[n];
                             for (int i = 0; i < n; i++)
                                 if (!ValidJet(s.Jets[i] = ReadJet(r))) return null;
+                        }
+                        if (tornado)
+                        {
+                            int n = r.ReadInt32();
+                            if (n < 0 || n > MaxVortices || (long)VortexBytes * n > size - stream.Position) return null;
+                            s.Vortices = new VortexForcing[n];
+                            for (int i = 0; i < n; i++)
+                                if (!ValidVortex(s.Vortices[i] = ReadVortex(r))) return null;
                         }
                         int count = ids.Count(id => s.Commands.OpeningFor(id) > 0);
                         if (!s.Commands.MatchesDevices(fanIds, ids, skyIds) ||

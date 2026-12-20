@@ -13,6 +13,12 @@ def main():
     geometry, delimiter, _ = enclosures.partition("        private float[] coarseP")
     if not delimiter or "internal void RequireBoundedSupportBudget(" not in geometry:
         raise ValueError("bounded geometry section changed")
+    # The pressure screen between the two markers needs the whole engine.
+    before, start, rest = geometry.partition("        // The solver pressure envelope screens only\n")
+    _, end, after = rest.partition("#endif\n\n        private int[] aggregateOf;")
+    if not start or not end:
+        raise ValueError("pressure screen section changed")
+    geometry = before + end + after
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
         (path / "Enclosures.cs").write_text(geometry + "    }\n}\n", encoding="utf-8")
@@ -21,7 +27,7 @@ def main():
             (path / f"{name}.cs").write_bytes((SIM / f"{name}.cs").read_bytes())
         (path / "Support.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
           <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings>
-          <TargetFramework>net10.0</TargetFramework><NoWarn>CS0649</NoWarn><DefineConstants>AO_B10_BOUNDED</DefineConstants>
+          <TargetFramework>net10.0</TargetFramework><NoWarn>CS0649</NoWarn><DefineConstants>AO_B10_BOUNDED;RW17</DefineConstants>
           </PropertyGroup></Project>""", encoding="utf-8")
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", str(path)], check=True)
 

@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool heldExplosion => RecoveryForcingsHeld;
         private bool recoveryBlast;            // an explosion that no cut has taken yet
         private List<int> savedBlastCells;     // not null: the save had an open explosion
-        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast that had not settled
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast or tornado that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -57,7 +57,8 @@ namespace AtmosphereOverhaul.RimWorld
             if (!AtmosphereOverhaulSettings.DuctRecovery) return RecoveryDisabledCause;
             if (RecoverySpeedAbove1x) return RecoverySpeedCause;
             if (AtmosphereInterface.RecoveryListeners) return "atmosphere step listeners from another mod";
-            if (vortexSources.Count != 0) return "tornado";
+            // Recovery computes a tornado, but does not start during one.
+            if (vortexSources.Count != 0 && recovery == null && !recoveryLoadPending) return "tornado";
             if (beamSources.Count != 0) return "orbital beam";
             if (ExternalAirMovers) return "air movers from another mod";
             if (pendingShipAir.Count != 0) return "gravship hull air";
@@ -223,7 +224,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 savedBlastUsed = savedBlastFlow = -1;
                 savedBlastCalm = 0;
-                if (recovery != null) engine.RecoveryJetRelief.SaveExplosion(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
+                if (recovery != null) engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
             }
             Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
             Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");

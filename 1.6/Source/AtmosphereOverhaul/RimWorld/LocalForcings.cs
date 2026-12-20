@@ -66,6 +66,19 @@ namespace AtmosphereOverhaul.RimWorld
             return open.ToArray();
         }
 
+#if RW17
+        // Tornadoes as they stand now, in registration order. A cut keeps its
+        // own sample, so a late cut still acts where the tornado was then.
+        private VortexForcing[] CaptureVortices()
+        {
+            if (vortexSources.Count == 0) return Array.Empty<VortexForcing>();
+            var live = new List<VortexForcing>(vortexSources.Count);
+            foreach (KeyValuePair<Thing, VortexForcing> pair in vortexSources)
+                if (!pair.Key.Destroyed && pair.Key.Spawned && pair.Key.Map == map && pair.Value.Strength > 0f) live.Add(pair.Value);
+            return live.ToArray();
+        }
+#endif
+
                 private void PrepareLocalForcings(int currentTick)
         {
             forcingScratch.Clear();
@@ -83,11 +96,12 @@ namespace AtmosphereOverhaul.RimWorld
             foreach (KeyValuePair<Thing, VortexForcing> pair in vortexSources) preparedVortices[preparedVortexCount++] = pair.Value;
 
 #if RW17
-            // A Recovery cut never applies held tornado or beam forcing. Its
-            // shafts are the ones sealed when the interval was observed.
+            // A Recovery cut never applies held beam forcing. Its tornadoes
+            // and shafts are the ones sealed when the interval was observed.
             if (recovery != null)
             {
-                preparedVortexCount = 0;
+                preparedVortices = LaunchSample.Vortices;
+                preparedVortexCount = preparedVortices.Length;
                 preparedBeamCount = 0;
                 preparedShafts = LaunchSample.Shafts;
                 preparedShaftCount = preparedShafts.Length;

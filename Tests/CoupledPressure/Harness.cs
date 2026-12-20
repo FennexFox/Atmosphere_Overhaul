@@ -37,7 +37,7 @@ namespace AtmosphereOverhaul.Simulation
         private float[] ObstacleMask, compAlpha, compBeta, compPn, compRhs, FaceOpenX, FaceOpenZ;
         private int[] airMoverComponents, airMoverComponentCells;
         private List<int> airMoverComponentStart, airMoverComponentCount;
-        private List<bool> airMoverOpenComponents;
+        private List<bool> airMoverOpenComponents, airMoverSkyComponents;
         private struct Pump { internal int Inlet, Outlet; internal int[] InletCells; }
         private List<Pump> nozzlePumps = new List<Pump>();
         // The fixture supplies topology.
