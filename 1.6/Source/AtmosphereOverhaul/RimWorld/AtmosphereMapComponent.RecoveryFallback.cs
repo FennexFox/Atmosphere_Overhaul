@@ -26,7 +26,7 @@ namespace AtmosphereOverhaul.RimWorld
         private bool heldExplosion => RecoveryForcingsHeld;
         private bool recoveryBlast;            // an explosion that no cut has taken yet
         private List<int> savedBlastCells;     // not null: the save had an open explosion
-        private bool savedBlastRelief;         // the save had a blast that had not settled
+        private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; // a blast that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
         private int recoveryQuietSince = -1;
@@ -220,8 +220,14 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
             if (Scribe.mode == LoadSaveMode.Saving)
-                savedBlastRelief = recovery != null && engine.RecoveryJetRelief.Explosion;
-            Scribe_Values.Look(ref savedBlastRelief, "aoRecoveryBlastRelief");
+            {
+                savedBlastUsed = savedBlastFlow = -1;
+                savedBlastCalm = 0;
+                if (recovery != null) engine.RecoveryJetRelief.SaveExplosion(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow);
+            }
+            Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
+            Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");
+            Scribe_Values.Look(ref savedBlastFlow, "aoRecoveryBlastFlow", -1);
         }
 
         // Blast wind and pressure that no cut has taken yet, or that wait for

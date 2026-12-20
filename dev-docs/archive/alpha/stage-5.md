@@ -64,3 +64,9 @@ queues, the open blast in a save, and the relief limits. The seven suites,
 GuardedPortBlock, VentMap and the turbojet check passed. Not checked in game:
 an explosion beside a running turbojet, during a handoff, or that reaches the
 600-cut limit. Logs: AO_DevTools/artifacts/explosion-direct.
+
+Review fixes for PR 23: a load started the relief over, with a new 2,000 Q
+phase and a new 600-cut deadline. A jet running with every grille shut kept an
+old calm count. A relief that ended with every grille shut left the 2,000 Q
+limit to a later jet. Flow above 200 Q beside a running jet had no deadline.
+Checked by source-linked cases and the suites above, not in game.

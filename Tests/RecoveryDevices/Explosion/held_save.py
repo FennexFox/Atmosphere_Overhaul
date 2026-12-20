@@ -63,7 +63,7 @@ class Owner {
     Patches temporalPatchManager=new();
     object incomingDeltasLock=new();
     public string recoveryFallback;
-    public bool recoveryBlast, explosionSimulationRequested, recoveryLoadPending, savedBlastRelief;
+    public bool recoveryBlast, explosionSimulationRequested, recoveryLoadPending;
     public object recovery=new();
     bool RecoveryForcingsHeld=>(recovery!=null || recoveryLoadPending) && recoveryFallback!=null;
     bool heldExplosion=>RecoveryForcingsHeld;

@@ -99,8 +99,8 @@ last position. Distinguish decaying wind from new forcing.
 **Recovery input.** Keep each PowerBeam owner, center, start, duration
 (minimum 60 ticks), radii, heat and updraft parameters. Count only active
 ticks in each cut. Preserve the 60-tick onset and two-tick oxygen burn
-boundaries in Simulation/LocalForcing. Recovery already
-takes the opening blast as a 5A explosion. Count it once.
+boundaries in Simulation/LocalForcing. The opening blast
+now waits for Legacy with the beam. Count it once.
 
 **Current blocker.** The StartStrike patch calls `StartBeam`, which queues
 a bomb effect and registers the beam. PrepareLocalForcings drops expired

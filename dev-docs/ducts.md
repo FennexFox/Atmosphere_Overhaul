@@ -89,8 +89,10 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - A blast during a pending handoff waits for Legacy.
 - From the blast cut on, the 2,000 Pa envelope is suspended and the flow limit
   is 2,000 Q until flow is back under 200 Q, then 200 Q. Finite checks stay.
-  The ordinary limits return after 100 cuts in a row within them. After 600
-  cuts outside them the map goes to Legacy.
+  The ordinary limits return after 100 cuts in a row within them. Cuts with
+  every grille shut do not count. After 600 cuts outside them the map goes to
+  Legacy. While a jet runs, only flow above 200 Q counts towards the 600.
+  Saves keep this progress.
 - Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
   the heat. A save keeps air temperature only up to 120 C, with either solver.
 
@@ -106,7 +108,9 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   [jet steps](devices.md#turbojet). Preserve both sets of readers.
 - Queued source inputs use AOQ1 to AOQ5 and the open cut up to AOS8. AOQ4 and
   AOS8 added [ground heat](devices.md#heated-floor-mat-and-fires). AOQ5 added
-  [explosions](#explosions). An explosion that no cut has taken is saved beside them.
+  [explosions](#explosions). An explosion that no cut has taken is saved beside
+  them. Builds before Stage 5A refuse AOQ5, but can drop that separate part with
+  only a log warning or none. Reopen such a save with the build that wrote it.
 - Builds before Stage 4A cannot read v4. They stop Recovery, pause and refuse
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last

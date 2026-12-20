@@ -81,6 +81,48 @@ internal static partial class Cases
         Check(w.Relax(true, 9000, 1, 4, out _) && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ && w.Relax(true, 9000, 1, 4, out _) &&
             w.FlowLimitQ == GuardedPortBlock.MaxQ, "the blast cut of a running jet");
 
+        // A jet does not hold the higher flow limit open past the same bound.
+        w.Reset(); w.ArmExplosion(); w.Arm(); w.Relax(true, 9000, 1, 4, out _);
+        Check(w.TakeLog().Contains("2000 Q"), "the log names the limit in force");
+        for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) { w.Arm(); w.Relax(true, 9000, 300, 4, out _); }
+        Check(!w.ExplosionOverdue, "high flow beside a jet in time");
+        w.Arm(); w.Relax(true, 9000, 300, 4, out _);
+        Check(w.ExplosionOverdue && w.FlowLimitQ == GuardedPortBlock.BlastMaxQ, "high flow beside a jet overdue");
+        for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(true, 9000, 300, 4, out _);
+        Check(w.FlowLimitQ == GuardedPortBlock.MaxQ, "then the ordinary working limit");
+        w.Reset(); w.ArmExplosion(); w.Relax(false, 9000, 1, 4, out _); w.Relax(false, 9000, 1, 4, out _);
+        for (int i = 0; i < 3 * RecoveryJetRelief.MaxCuts; i++) { w.Arm(); w.Relax(true, 9000, 1, 4, out _); }
+        Check(!w.ExplosionOverdue && w.Explosion, "a jet's own pressure is not an overdue blast");
+
+        // Closed cuts are not screened, so the calm count starts over, jet or not.
+        foreach (bool jet in new[] { true, false })
+        {
+            w.Reset(); w.ArmExplosion(); w.Relax(false, 10, 1, 4, out _);
+            Calm(10); w.CountClosed(jet); Calm(10);
+            Check(!w.Relax(false, 10, 1, 4, out settled) && settled, "calm again after closed cuts");
+        }
+        // A relief that ended closed leaves no flow allowance to a later jet.
+        w.ArmExplosion(); w.Relax(false, 9000, 300, 4, out _);
+        for (int i = 0; i <= RecoveryJetRelief.MaxCuts; i++) w.CountClosed(false);
+        Check(!w.Active, "closed blast ended"); w.Arm();
+        Check(w.Relax(true, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ, "no stale flow limit");
+
+        // A save keeps the progress: no second 2,000 Q phase and no new deadline.
+        w.Reset();
+        Check(!w.SaveExplosion(out int used, out int calm, out int flow) && used == -1 && flow == -1, "nothing to save");
+        w.ArmExplosion(); w.Relax(false, 9000, 300, 4, out _);
+        for (int i = 0; i < RecoveryJetRelief.MaxCuts; i++) w.Relax(false, 9000, 100, 4, out _);
+        Check(w.SaveExplosion(out used, out calm, out flow) && used == RecoveryJetRelief.MaxCuts && calm == 0 && flow == -1, "saved progress");
+        w = new RecoveryJetRelief(); w.RestoreExplosion(used, calm, flow);
+        Check(w.Relax(false, 9000, 300, 4, out _) && w.FlowLimitQ == GuardedPortBlock.MaxQ && w.ExplosionOverdue, "restored deadline and limit");
+        w.Reset(); w.ArmExplosion(); w.Relax(false, 10, 1, 4, out _); Calm(10);
+        w.SaveExplosion(out used, out calm, out flow);
+        w = new RecoveryJetRelief(); w.RestoreExplosion(used, calm, flow);
+        Check(!w.Relax(false, 10, 1, 4, out settled) && settled, "restored calm count");
+        w.RestoreExplosion(int.MaxValue, int.MaxValue, int.MinValue);
+        Check(w.SaveExplosion(out used, out calm, out flow) && used == 2 * RecoveryJetRelief.MaxCuts &&
+            calm == RecoveryJetRelief.CalmCuts - 1 && flow == -1, "damaged progress is bounded");
+
         w.Arm(); w.Reset();
         Check(!w.Active, "reset disarms");
     }
