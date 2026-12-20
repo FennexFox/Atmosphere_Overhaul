@@ -412,12 +412,7 @@ namespace AtmosphereOverhaul.RimWorld
 
         private void CheckRecoveryDomain(bool observing = false)
         {
-            // An event that arrived since the last tick starts the handoff.
-            if (recoveryFallback == null && RecoveryFallbackEligible)
-            {
-                string forcing = RecoveryForcingCause();
-                if (forcing != null) NoteRecoveryFallback(forcing);
-            }
+            NoteArrivedForcing();
             HoldRecoveryExplosion();
             bool endpoint = boundedMapKind == AffineCycleAdmission.MapKind.EndpointFan;
             bool general = boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct;

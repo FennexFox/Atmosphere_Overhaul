@@ -123,6 +123,21 @@ partial class Cases
         Check(held.ReceivesOffer(40, additiveOk: true));
         held.recoveryFallback = "a pressure change from another mod";
         Check(!held.ReceivesOffer(40, additiveOk: true));
+        // Neither does a live source. A rate in a queued cut still does.
+        held.recoveryFallback = null;
+        var direct = new Thing { Map = held.map, thingIDNumber = 35, Position = (30 % 11, 30 / 11) };
+        int wind = held.RegisterContinuousSource(direct, "direct", 41,
+            new AtmosphereSourceRates { WindPerTick = new Vector2 { x = .5f } });
+        Check(wind > 0 && held.ReceivesOffer(41, additiveOk: true) && held.ReceivesOffer(29, additiveOk: true));
+        held.recoveryFallback = held.UnsupportedInputCause();
+        Check(held.recoveryFallback != null && !held.ReceivesOffer(41, additiveOk: true) && !held.ReceivesOffer(29, additiveOk: true));
+        held.recoveryFallback = null;
+        held.incomingPressureDeltas = null;
+        Check(held.UnregisterContinuousSource(direct, wind));
+        Find.TickManager.TicksGame = 906;
+        Check(held.ReserveOffers(held.recovery.Inputs, 2, 900, 0));
+        held.recoveryFallback = "held";
+        Check(held.ReceivesOffer(29, additiveOk: true) && !held.ReceivesOffer(40, additiveOk: true));
         var closed = ChannelStart(true);
         closed.ChannelInputs(906);
         closed.engine.ObstacleMask[28] = 0;

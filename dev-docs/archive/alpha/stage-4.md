@@ -278,3 +278,17 @@ Source-linked cases cover the four source channels, the pressure buffer, the
 held cell during an edit and the handoff. Not checked: loading a Recovery save
 when another mod registers such a source during the load, and mist, pressure
 and ground heat sources in game. Logs: AO_DevTools/artifacts/mod-inputs.
+
+Review fix for PR 22: a live source still pinned its cell, so a wall built on
+it before the handoff finished quarantined the map. Collection of a finished
+cut also ran before the tick's cause check, so a new pressure change could pin
+its cell the same way. Live sources no longer pin while a handoff is pending,
+and a map edit checks for a cause first. Rates in queued cuts still pin.
+
+| Wall built in the same frame as the input | 91555ca | Fixed build, core 3FD3717B027D |
+| --- | --- | --- |
+| Direct wind source, 10 cuts queued | Quarantined after 1 tick | Legacy after 66 ticks, source still registered |
+| Pressure change, finished cut waiting | Not run, found in code | Legacy after 1 tick |
+
+Legacy drops a pressure change whose cell is now a wall. The seven suites,
+VentMap and the turbojet check passed. Logs: AO_DevTools/artifacts/mod-inputs/edit.

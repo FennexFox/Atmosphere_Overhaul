@@ -316,11 +316,7 @@ namespace AtmosphereOverhaul.RimWorld
                     // Recovery runs again; the re-entry wait is over.
                     if (recoveryReentry != null && recoveryFallback == null) recoveryReentry = null;
                     HoldRecoveryExplosion();
-                    if (recoveryFallback == null)
-                    {
-                        string forcing = RecoveryFallbackEligible ? RecoveryForcingCause() : null;
-                        if (forcing != null) NoteRecoveryFallback(forcing);
-                    }
+                    NoteArrivedForcing();
                     TryReleaseRecovery(currentTick);
                 }
                 catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }

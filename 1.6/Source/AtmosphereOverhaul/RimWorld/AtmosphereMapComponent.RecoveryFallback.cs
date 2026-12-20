@@ -89,6 +89,14 @@ namespace AtmosphereOverhaul.RimWorld
                 $"queue {recovery.Inputs.Count}, committed {recovery.Committed}.");
         }
 
+        // An event that arrived since the last check starts the handoff.
+        private void NoteArrivedForcing()
+        {
+            if (recoveryFallback != null || !RecoveryFallbackEligible) return;
+            string forcing = RecoveryForcingCause();
+            if (forcing != null) NoteRecoveryFallback(forcing);
+        }
+
         // Main thread, before the Recovery tick work. Explosion inputs stay
         // in the live buffers; Recovery neither captures nor applies them.
         private void HoldRecoveryExplosion()

@@ -240,6 +240,9 @@ namespace AtmosphereOverhaul.RimWorld
         private void RefreshRecoveryMap(bool collecting)
         {
             var r = recovery;
+            // Collection runs before the tick's own check. An input that waits
+            // for Legacy must not pin a cell of this edit.
+            NoteArrivedForcing();
             // Rebuild against the present world. Queued raw offers can follow
             // this change only when all their receiving cells survive.
             int end = r.Committed;
@@ -375,7 +378,8 @@ namespace AtmosphereOverhaul.RimWorld
                     !IsFinite(cut.PointVolumes[index]))) return true;
             }
             if (incomingOxygenOperations?.Any(PinsOxygen) == true ||
-                continuousSources.Values.Any(s => s.CellIndex == cell && !IsFanWindOnly(s)) ||
+                // No cut takes a live source while a handoff is pending. Queued rates still pin above.
+                (recoveryFallback == null && continuousSources.Values.Any(s => s.CellIndex == cell && !IsFanWindOnly(s))) ||
                 (pendingPointVolumes.TryGetValue(cell, out float volume) && (!additiveOk || !IsFinite(volume)))) return true;
             if (additiveOk && (incomingMixWeight != null || incomingMixHeat != null) &&
                 (incomingMixWeight?.Length != engine.Size || incomingMixHeat?.Length != engine.Size ||
