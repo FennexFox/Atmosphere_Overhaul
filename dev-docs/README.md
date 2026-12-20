@@ -27,7 +27,7 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 - Joining a room about 1,500 Pa or more above the ducts still quarantines
   Recovery. The [cause](ducts.md#open-questions) is not known yet.
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
-- Some condensate trial saves quarantined on [in-process reload](devices.md#cooler-condensate).
+- Loading a save again without restarting the game can [quarantine Recovery](ducts.md#saves).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).
 
 ## Pages

@@ -122,7 +122,7 @@ The save of this run held no queued cut. The run of the previous build
 loading. The ordinary limits returned on the first cut after the last jet
 stopped. The indoor jet went out by itself at 100%, as under Legacy in an
 earlier probe, where that room peaked at 2,516 Pa. It reached 4,283 Pa in the
-previous build and 7,968 Pa here. Neither value was explained. Grille flow near
+previous build and 7,968 Pa here. See the indoor runs below. Grille flow near
 the jet changed sign 109 times over seven grilles in the second step
 (threshold 0.05 Q).
 
@@ -149,6 +149,27 @@ Solver time per 6-tick cut, 100 ms available at 1x, same colony, profiler on:
 - The jet mixing looked up two dictionaries for every path cell of every
   substep. The array version gave identical bits in 300 random cases (one-off
   comparison, kept in AO_DevTools).
+
+Indoor runs, 24AC5AB9E22C, same room, jet from 0 to 100% 300 ticks after
+loading, every cut sampled for 300 ticks:
+
+| Fresh process, worker delay per cut | Runs | Peak Pa | Jet steps in the solver after | Out within 300 ticks |
+| --- | --- | --- | --- | --- |
+| None | 3, and one before a failed reload | 5,232 in all | 28 to 51 ticks | 3 of 4 |
+| 30 ms | 3 | 5,232 in all | 172 to 199 ticks | 0 of 3 |
+
+- The peak is the first full cut and does not depend on solver speed. Air and
+  jet input use game ticks only. The jet reads oxygen from the last finished
+  cut, so a backlog delays its flame-out.
+- The jet went out and relit several times as oxygen settled near the limits.
+- 7,968 Pa did not come back, also not in one run from 25% to 100% (4,623 Pa).
+  The earlier script did not sample every cut and can have missed peaks, so
+  4,283 and 7,968 Pa are not comparable. The cause of 7,968 Pa is unknown.
+- Explosions (two of these runs, and one more in a longer run) and roof
+  collapses followed in the room. An explosion hands the map to Legacy by
+  design.
+- A second load of the same save in one process quarantined within two seconds,
+  before any jet was placed: 4.42 Q at a grille that had 0.004 Q, limit 4 Q.
 
 The first launch of this script quarantined 660 ticks after loading: a cut
 that spans several ticks leaves the gas its jets moved in the transfer list,

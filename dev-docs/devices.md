@@ -25,9 +25,6 @@ conservation work they leave open are in [conservation.md](conservation.md).
   games without DBH use the drop path.
 - Legacy saves keep the unpaid share in `aoCondensateCells`,
   `aoCondensateVapor` and `aoCondensateMist`. Recovery checkpoints carry it.
-- Open: an in-process reload of the condensate trial saves quarantined in all
-  four attempts (4 Q terminal flow screen). A fresh process loaded one of
-  them. Cause unknown, also seen before the condensate change.
 - Open: `TemporalPatchManager.TryGetMist` returns zero without a blast patch,
   so coolers collect no mist in ordinary play. This predates the fork.
 - Before deployment, check DBH Lite and DBH absent in game and build DCH with
@@ -71,6 +68,11 @@ conservation work they leave open are in [conservation.md](conservation.md).
   tens of kPa, as its own head allows.
 - A save with jet steps in its queued cuts uses the AOE6 format. Builds before
   Stage 4C cannot restore Recovery on a map with a turbojet.
+- A jet at full power in a closed room uses up its oxygen, goes out and relights
+  near the limit. Expect heat damage, roof collapse and explosions there. The
+  room peak was 5,232 Pa in seven like runs and 7,968 Pa once, unexplained.
+- A person sucked in costs the jet 30% of its hit points, an item 10% to 40%.
+  Enough of them destroy it. This is upstream behavior.
 - Not checked: blocked lanes, fuel hauling and real power in game, smoke and
   other gases through the jet, and a jet inside a ducted room. Evidence is in
   [Stage 4](archive/alpha/stage-4.md#stage-4c-turbojet).
