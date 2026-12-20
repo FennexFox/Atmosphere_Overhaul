@@ -150,6 +150,10 @@ Solver time per 6-tick cut, 100 ms available at 1x, same colony, profiler on:
   substep. The array version gave identical bits in 300 random cases (one-off
   comparison, kept in AO_DevTools).
 
+Review fixes after these runs, 6CF55B8449D8: a mover step keeps whether a jet
+of this mod submitted it, and cuts with every grille shut count toward the 600
+cuts. All offline suites passed. This build was not run in game.
+
 Indoor runs, 24AC5AB9E22C, same room, jet from 0 to 100% 300 ticks after
 loading, every cut sampled for 300 ticks:
 
