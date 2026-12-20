@@ -174,8 +174,30 @@ loading, every cut sampled for 300 ticks:
   design.
 - A second load of the same save in one process quarantined within two seconds,
   before any jet was placed: 4.42 Q at a grille that had 0.004 Q, limit 4 Q.
+  Cause below.
 
 The first launch of this script quarantined 660 ticks after loading: a cut
 that spans several ticks leaves the gas its jets moved in the transfer list,
 and the domain check refused it. Fixed, and covered in MapAdmission. One
 colony, one machine. Logs: AO_DevTools/artifacts/turbojet.
+
+## Second load in one process (2026-12-20)
+
+Test builds carried the tracked DBH DLL (4ECD06C0CA6F), which predates the
+reload fix 094e5d1. Its controllers outlive the unloaded game, so a device that
+runs at the same tick again divides its heat by 1 tick instead of 250. The
+solver state, sealed inputs and flows of the first nine cuts were identical in
+both loads. In the twelfth cut one DBH unit added 71.5 C instead of 0.29 C.
+
+Native at 1x, plain Tiia copy, 300 ticks per load, core 6CF55B8449D8:
+
+| DBH DLL | Loads in one process | Outcome |
+| --- | --- | --- |
+| 4ECD06C0CA6F, tracked copy | 2, in two processes | First load passed, second quarantined at 4.42 Q, both times |
+| AC0EBFD8D6B7, current source | 3 | All passed |
+
+`Tests/DbhHeatReload` fails with the tracked copy and passes with the rebuilt
+one. The four [Stage 2](stage-2.md) reload quarantines ran code without the
+fix and fit this cause, but were not repeated. MapModeFramework ended the
+process on leaving a game in two launches, so the trial removed that hook.
+Logs and states: AO_DevTools/artifacts/second-load.

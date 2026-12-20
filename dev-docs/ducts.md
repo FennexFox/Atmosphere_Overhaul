@@ -82,10 +82,8 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 
 ## Saves
 
-- Open: loading a save a second time without restarting the game can quarantine
-  Recovery at the 4 Q flow screen. Seen in four condensate trial reloads and
-  one reload of a plain Tiia copy, where a fresh process loads the same save.
-  Cause unknown, older than Stage 4C. Restart the game before loading again.
+- Loading a save again without restarting the game works. The earlier
+  quarantines came from an [old DBH compatibility DLL](devices.md#compatibility-dlls).
 - History formats are v1 to v4. Keep every reader when adding device kinds.
   Maps without a cowl still write v2 or v3. A map with one writes v4.
 - Builds before Stage 4A cannot read v4. They stop Recovery, pause and refuse
