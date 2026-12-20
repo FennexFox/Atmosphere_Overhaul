@@ -235,7 +235,7 @@ namespace AtmosphereOverhaul.Simulation
             internal InteriorCache(bool boundary = false) { this.boundary = boundary; }
             internal int Rows => system.Rows.Length;
 #if RW17
-            internal long FactorEpoch => installed.Version;
+            internal long FactorEpoch { get; private set; }
             internal long TriangularVisits { get; private set; }
             internal long LiftVisits { get; private set; }
 #endif
@@ -263,7 +263,9 @@ namespace AtmosphereOverhaul.Simulation
 #endif
                 Need(!direct && entry == SeedPolicy.WorkingOnly, "interior entry");
                 const int seed = 0;
-                bool rebuild = !ReferenceEquals(lease,installed);
+                // The factor does not read Pn or Rhs. Their change alone, as from a
+                // jet, keeps it and only retires the prior residual.
+                bool rebuild = !ReferenceEquals(lease.Operator,installed?.Operator);
                 if (rebuild)
                 {
                     Need(!boundary || !direct, "boundary extension only in iterative solve");
@@ -273,14 +275,17 @@ namespace AtmosphereOverhaul.Simulation
 #if RW17
                     BuildWork = system.Direct?.Work ?? 0;
 #endif
-                    priorResidual = null;
-                    installed = lease;
                     Builds++;
+#if RW17
+                    FactorEpoch = lease.Version;
+#endif
                 }
                 else
                 {
                     system.Rebind(input);
                 }
+                if (!ReferenceEquals(lease,installed)) priorResidual = null;
+                installed = lease;
 #if RW17
                 long m = system.PortCount, n = Rows-m;
                 TriangularVisits = Nonzeros == 0 ? 0 : (sweeps+(rebuild?m:0))*(2L*Nonzeros-n);

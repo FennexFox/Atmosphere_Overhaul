@@ -85,5 +85,45 @@ internal static partial class Cases
         catch (InvalidOperationException) { refused = true; }
         Check(refused, "unsorted rows refused");
     }
+
+    // A jet changes only the right-hand side between windows. The kept factor
+    // must give the same bits as a factor built again for every window, and a
+    // changed coefficient must still build a new one.
+    private static void InteriorFactorReuse()
+    {
+        foreach (int side in new[] { 24, 250 })
+        {
+            int size = side*side;
+            var a = AdmissionGrid(side,side,(x,z) => x != side/2 || z == side/2);
+            a.Sweeps = 24; a.Pn = new float[size]; a.Rhs = new float[size];
+            a.Omega = Enumerable.Repeat(1f,size).ToArray();
+            a.Ports = new[] { 5*side+5, (side-6)*side+side-6 };
+            a.Y = new double[,] {{.5,-.5},{-.5,.5}}; a.F0 = new double[2]; a.InitialFlow = new double[2];
+            a.CertifyCombinedDominance = true; a.PaPerUnit = 12; a.FPerQ = 1; a.PressureLimitPa = GuardedPortBlock.MaxPa; a.FlowLimitQ = GuardedPortBlock.MaxQ;
+            var topology = new DynamicOperatorEpoch.Topology { GrilleComponents = new[] {0,0}, GrilleOpen = new[] {true,true} };
+            var epoch = new DynamicOperatorEpoch();
+            var kept = new GuardedPortBlock.InteriorCache(boundary:true);
+            int steps = 0;
+            for (int window = 0; window < 8; window++)
+            {
+                a.Rhs[a.Ports[0]+2] = 3f+window*.25f; a.Rhs[a.Ports[1]-3*side] = -2f-window*.125f;
+                if (window == 6) a.X[a.Ports[0]+4] = .5f;
+                var change = epoch.Observe(a,topology);
+                Check(change == (window == 0 ? DynamicOperatorEpoch.Change.Initial : window == 6 ?
+                    DynamicOperatorEpoch.Change.Atmosphere | DynamicOperatorEpoch.Change.Rhs : DynamicOperatorEpoch.Change.Rhs), "reuse change kind");
+                var fresh = new GuardedPortBlock.InteriorCache(boundary:true);
+                var again = fresh.Run(a,epoch,epoch.Current,topology,3);
+                var result = kept.Run(a,epoch,epoch.Current,topology,3);
+                Check(kept.Builds == (window < 6 ? 1 : 2) && kept.FactorEpoch == (window < 6 ? 1 : 7) && fresh.Builds == 1, "factor build count");
+                Check(kept.LastSteps == fresh.LastSteps && kept.LastCapped == fresh.LastCapped, "reuse iteration count");
+                Check(result.Pressure.Any(p => p != 0f) && result.Pressure.SequenceEqual(again.Pressure) &&
+                    result.Flow.SequenceEqual(again.Flow) && result.FinalResidual.SequenceEqual(again.FinalResidual) &&
+                    result.InitialResidual.SequenceEqual(again.InitialResidual), "reused factor changed the solve");
+                steps += kept.LastSteps;
+                a.Pressure = result.Pressure; a.InitialFlow = result.Flow;
+            }
+            Check((kept.Nonzeros != 0) == (side == 24) && (steps != 0) == (side == 250), "both backends covered");
+        }
+    }
 }
 #endif

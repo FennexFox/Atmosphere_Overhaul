@@ -29,7 +29,10 @@ namespace AtmosphereOverhaul.Simulation
         internal sealed class Lease
         {
             internal readonly long Version;
-            internal Lease(long version) { Version = version; }
+            // Shared by leases that differ only in Pn or Rhs. A factor built
+            // for one of them is exact for all of them.
+            internal readonly object Operator;
+            internal Lease(long version, object sameOperator = null) { Version = version; Operator = sameOperator ?? this; }
         }
 
         private sealed class Snapshot
@@ -222,7 +225,7 @@ namespace AtmosphereOverhaul.Simulation
             Change change = Difference(current,next);
             if (change == Change.None) return change;
             long version = Current == null ? 1 : checked(Current.Version + 1);
-            var lease = new Lease(version);
+            var lease = new Lease(version, change == Change.Rhs ? Current.Operator : null);
             current = next;
             Current = lease;
             return change;

@@ -473,14 +473,14 @@ internal static partial class Cases
         Check(result.Generation==prep.Lease.Generation && solve.Schedule==DynamicGuardedSolve.InteriorSchedule &&
             solve.Final.Sweeps==24 && updates==6 && solve.Windows.Count==7 && solve.Transitions.Count==6 && solve.FinalEpoch==7,
             "bounded trace-free schedule");
-        Check(solve.FactorBuilds==7 && solve.BoundedBuilds==7 && solve.BoundedRows==4 && solve.BoundedNonzeros==1 &&
-            solve.BoundedWork==0 && solve.MicRows==0 && solve.MicSteps==0 && solve.TriangularVisits==45 && solve.LiftVisits==72,
+        Check(solve.FactorBuilds==1 && solve.BoundedBuilds==1 && solve.BoundedRows==4 && solve.BoundedNonzeros==1 &&
+            solve.BoundedWork==0 && solve.MicRows==0 && solve.MicSteps==0 && solve.TriangularVisits==27 && solve.LiftVisits==72,
             "bounded direct work for one nonport row and three distinct port cells");
         Check(solve.Final.Ports.SequenceEqual(expectedOrder.Select(g=>s.PortCells[g])),"bounded compact response order");
         for(int i=0;i<solve.Windows.Count;i++)
         {
             var window=solve.Windows[i];var expected=Target(i-1);
-            Check(window.Epoch==i+1 && window.FactorEpoch==window.Epoch && window.FactorBuilds==i+1 &&
+            Check(window.Epoch==i+1 && window.FactorEpoch==1 && window.FactorBuilds==1 &&
                 window.CapturedInput==null && window.Solve.Cells==null,"bounded factor or trace-free ownership");
             Check(Cells.Select(c=>(double)window.Solve.Pressure[c]).SequenceEqual(expected),"bounded manufactured pressure");
             var f=NativeFlows(s,window.Solve.Pressure);
@@ -675,6 +675,7 @@ internal static partial class Cases
         RecoveryFlowWarmupBounds();Console.WriteLine("entry flow warm-up bounds PASS");
 #if RW17
         InteriorExactAdmission();Console.WriteLine("exact interior admission PASS");
+        InteriorFactorReuse();Console.WriteLine("interior factor reuse PASS");
 #endif
         Layout();Console.WriteLine("A01 PASS");
         VerifySolve(false,false);Console.WriteLine("A02 PASS");

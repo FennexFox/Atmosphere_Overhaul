@@ -573,7 +573,7 @@ namespace AtmosphereOverhaul.Simulation
                     var work=result.Solve;
                     PreparationNeed(work.Schedule==DynamicGuardedSolve.InteriorSchedule &&
                         work.Windows.Count==7 && work.Transitions.Count==6 && work.Final.Sweeps==24 &&
-                        work.FactorBuilds==work.FinalEpoch && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
+                        work.FactorBuilds==1+work.Transitions.FindAll(t=>(t.Change & ~DynamicOperatorEpoch.Change.Rhs)!=0).Count && work.FactorBuilds>=1 && work.FactorBuilds<=7 &&
                         work.MicSteps>=0 && work.MicSteps<=24*64 && work.MicCapped>=0 && work.MicCapped<=24 &&
                         work.SeedFactorBuilds==(entry!=GuardedPortBlock.SeedPolicy.WorkingOnly ? 1 : 0) &&
                         work.KrylovSteps==6*work.SeedFactorBuilds &&
