@@ -48,7 +48,8 @@ namespace AtmosphereOverhaul.Simulation
         // aggregate hierarchy. "Open" here means connected to the map edge;
         // sky coupling is represented by beta, not by a new roof-based exclusion.
         // Closed/inactive grilles can still identify a candidate component, as in v4.
-        private CoupledCoarseSystem BuildCoupledCoarseSystem(DuctNetwork net, float[] p, out string skip)
+        // roofedOnly leaves out a room that is open to the sky. It needs no group, as outdoors.
+        private CoupledCoarseSystem BuildCoupledCoarseSystem(DuctNetwork net, float[] p, out string skip, bool roofedOnly = false)
         {
             skip = null;
             if (net == null || !net.Prepared || net.Grilles.Length == 0)
@@ -82,7 +83,8 @@ namespace AtmosphereOverhaul.Simulation
                 int c = net.Grilles[g].Port;
                 if (!CoupledCoarseInterior(c) || !(ObstacleMask[c] > 0f)) continue;
                 int id = airMoverComponents[c];
-                if (id > 0 && id < components && !airMoverOpenComponents[id] && !excluded.Contains(id))
+                if (id > 0 && id < components && !airMoverOpenComponents[id] && !excluded.Contains(id) &&
+                    !(roofedOnly && airMoverSkyComponents[id]))
                     ids.Add(id);
             }
             if (ids.Count == 0)

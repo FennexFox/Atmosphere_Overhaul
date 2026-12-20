@@ -171,7 +171,7 @@ namespace AtmosphereOverhaul.Simulation
                 int c = grille.Port;
                 // Native coarse selection already skips blocked cells.
                 if (kind==AffineCycleAdmission.MapKind.GeneralDuct && ObstacleMask[c]==0f) continue;
-                if (enclosureOf[c] == 0 && !BoundedReachesEdge(c))
+                if (!general && enclosureOf[c] == 0 && !BoundedReachesEdge(c))
                     throw new InvalidOperationException("Missing complete bounded duct enclosure.");
             }
             for (int e = 1; e < enclosureCount.Count; e++)
@@ -182,6 +182,8 @@ namespace AtmosphereOverhaul.Simulation
                         (kind!=AffineCycleAdmission.MapKind.GeneralDuct || ObstacleMask[grille.Port]>0f))
                     { port = grille.Port; break; }
                 int count = enclosureCount[e], start = enclosureStart[e];
+                // The prepared general solve makes no group of a room that is open to the sky.
+                if (general && port >= 0 && EnclosureOpenToSky(e)) continue;
                 if (port >= 0)
                 {
                     if (enclosureBoundaryCount[e] != 0)
@@ -222,6 +224,16 @@ namespace AtmosphereOverhaul.Simulation
                 ? AffineCycleAdmission.GeneralSupportShape(net.Grilles.Length,ducts)
                 : AffineCycleAdmission.MapSupportShape(kind, net.Grilles.Length, ducts)))
                 throw new InvalidOperationException("Bounded duct support count changed.");
+        }
+
+        // True when a cell of this enclosure, or air next to it, has no roof.
+        private bool EnclosureOpenToSky(int e)
+        {
+            for (int k = 0; k < enclosureCount[e]; k++)
+                if (enclosureHole[enclosureCells[enclosureStart[e] + k]]) return true;
+            for (int k = 0; k < enclosureBoundaryCount[e]; k++)
+                if (ObstacleMask[boundaryNeighbour[enclosureBoundaryStart[e] + k]] > 0f) return true;
+            return false;
         }
 
         private bool BoundedInteriorRowCovered(DuctNetwork net, int cell, float alpha, float sky, bool choked,
