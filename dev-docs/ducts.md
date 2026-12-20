@@ -6,20 +6,21 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 
 ## Open questions
 
-**Open: joining rooms far apart in pressure.** The join warm-up below passed
-with the new room at -305 and 795 Pa. It still quarantines from about
-1,500 Pa: flow drops to 4 or 5 Q while the room is still hundreds of Pa
-high, then rises again. Covering that means dropping the rule that flow
-falls on every cut, which needs an owner decision.
+**Joining rooms about 1,500 Pa or more apart.** Smaller differences are
+solved: the join [warm-up](#warm-up) passed in game with the new room at -305
+and 795 Pa. At 1,495 Pa and above it still quarantines. Flow drops to 4 or
+5 Q while the room is still hundreds of Pa high, then rises again. Covering
+that means dropping the rule that flow falls on every cut, which needs an
+owner decision. Nothing between 795 and 1,495 Pa was tried.
 
-**Late opening risk.** The fixed-response Transfer probe at 1,900 Pa
+**Wall grille opened late.** The fixed-response Transfer probe at 1,900 Pa
 gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
 The initial diagnostic failed because it assumed both crossed 200 Q.
 The test now checks their opposite sides of the ceiling and retains
 the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
-guess. This probe does not reproduce a live opening after warm-up.
-Keep working and final limits unchanged. A late opening under a large
-pressure differential remains unverified.
+guess. The join warm-up now covers the limits of a late opening, but not
+this guess. The game checks of it used a floor grille, so a late wall
+grille opening under a large pressure difference remains unverified.
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
 control to Legacy at normal speed. Larger signed flows were sampled under
