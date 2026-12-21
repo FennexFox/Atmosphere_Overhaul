@@ -18,7 +18,10 @@ namespace AtmosphereOverhaul.Simulation
             return distance>1 && distance!=width;
         }
 
-        internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
+        // Ports: a size handoff, not a placement limit. Above it Recovery hands
+        // the map to Legacy. Synthetic rooms certify at 1,024 ports; time per
+        // cut grows past ~128 (dev-docs/ducts.md, "Size limits").
+        internal const int MaxPorts = 128, MaxCells = 262144, MaxBlockCells = 64;
         // Groups raised from 16 to 96;
         // the cell cap and the selection rule are unchanged.
         internal const int MaxCoarseGroups = 96, MaxCoarseCells = 4096;

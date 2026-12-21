@@ -185,11 +185,11 @@ internal static partial class Cases
         RejectResource(()=>GuardedPortBlock.RequireAffineGridBudget(int.MaxValue,int.MaxValue),
             GuardedPortBlock.ResourceKind.GridCells,(long)int.MaxValue*int.MaxValue,GuardedPortBlock.MaxCells);
         GuardedPortBlock.RequirePackedResponseBudget(16,16,256);
-        RejectResource(()=>GuardedPortBlock.RequireFullPortBudget(17),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        RejectResource(()=>GuardedPortBlock.RequireFullPortBudget(GuardedPortBlock.MaxPorts+1),GuardedPortBlock.ResourceKind.FullGrilles,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
         Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,17,256),"response packing bounds");
         Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,16,257),"response packing bounds");
-        var s=Fixture(); s.PortCells=new int[17];
-        RejectResource(()=>AffinePortLayout.Build(s,25),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        var s=Fixture(); s.PortCells=new int[GuardedPortBlock.MaxPorts+1];
+        RejectResource(()=>AffinePortLayout.Build(s,25),GuardedPortBlock.ResourceKind.FullGrilles,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
         s=Fixture(); var prep=new Preparation(s);var input=DynamicGrid(s,true,false);
         var p=(float[])input.Pressure.Clone();int updates=0,evaluations=0;
         Action run=()=>prep.Run(input,u=>updates++,(pressure,flow)=>{evaluations++;prep.Evaluate(pressure,flow);});
@@ -211,8 +211,8 @@ internal static partial class Cases
         GuardedPortBlock.RequireAffineResourceBudget(b);
         b.CoarseGroups=Enumerable.Range(0,16).Select(i=>Enumerable.Range(i*256,256).ToArray()).ToArray();
         GuardedPortBlock.RequireAffineResourceBudget(b);
-        b.Ports=new int[17];
-        RejectResource(()=>GuardedPortBlock.RequireAffineResourceBudget(b),GuardedPortBlock.ResourceKind.CompactPorts,17,16);
+        b.Ports=new int[GuardedPortBlock.MaxPorts+1];
+        RejectResource(()=>GuardedPortBlock.RequireAffineResourceBudget(b),GuardedPortBlock.ResourceKind.CompactPorts,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
     }
     private static void RejectSeed(Action action,GuardedPortBlock.SeedQuantity quantity,int index,double actual,double limit)
     {

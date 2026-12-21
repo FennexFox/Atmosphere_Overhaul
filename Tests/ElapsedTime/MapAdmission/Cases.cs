@@ -1,4 +1,4 @@
-using AtmosphereOverhaul.Simulation;
+﻿using AtmosphereOverhaul.Simulation;
 using Admission = AtmosphereOverhaul.Simulation.AffineCycleAdmission;
 using Dispatch = Cases.LocalAtmosphereEngine.AffineDispatch;
 using MapKind = AtmosphereOverhaul.Simulation.AffineCycleAdmission.MapKind;
@@ -493,7 +493,7 @@ partial class Cases
         ductFanComps=fan ? [new Fan(new Thing(map,7)) { EffectiveSpeed=stopped?0f:1f }] : [];
         ductNetwork.Fans=fan ? [(7,257,1,0,false)] : [];
         ductGrilleComps=Enumerable.Range(1,fan?4:passiveGrilles)
-            .Select(i=>new CompVentGrille(new Thing(map,i) { Position=new(3*i,5) })).ToArray();
+            .Select(i=>new CompVentGrille(new Thing(map,i) { Position=new(3*((i-1)%64+1),5+3*((i-1)/64)) })).ToArray();
         int Cell(IntVec3 position) => position.z*ductNetwork.Width+position.x;
         ductNetwork.Grilles=ductGrilleComps.Select(g=>(g.parent.thingIDNumber,Cell(g.parent.Position),
             Cell(g.DuctCell),g.Props.floor,g.UsesHiddenGrid)).ToArray();
@@ -1323,7 +1323,7 @@ partial class Cases
         c.editPreview.SupportBudget=(graph,kind)=>{};
         c.masksDirty=true;
         var added=new List<CompVentGrille>();
-        for(int i=0;i<17-old.Grilles.Length;i++)
+        for(int i=0;i<GuardedPortBlock.MaxPorts+1-old.Grilles.Length;i++)
         {
             var grille=new CompVentGrille(new Thing(c.map,300+i){Position=new IntVec3(70+i,70)});
             added.Add(grille); c.RegisterDuctGrille(grille);
@@ -1855,7 +1855,7 @@ partial class Cases
         foreach (bool oversize in new[]{false,true})
         {
             Find.TickManager.TicksGame=6;
-            var c=new Cases(false,installOwner:false,passiveGrilles:16);
+            var c=new Cases(false,installOwner:false,passiveGrilles:GuardedPortBlock.MaxPorts);
             c.engine.SupportBudget=(_,_)=>{};
             c.StartMapRecovery(MapKind.GeneralDuct,null);
             var waiting=new IntervalOffers { End=6,PointCells=[] };
@@ -1875,7 +1875,7 @@ partial class Cases
                 throw new Exception("Listener observation changed the waiting cut");
             if (oversize)
             {
-                if (c.recoveryFallback!="more than 16 grilles and cowls" ||
+                if (c.recoveryFallback!=$"more than {GuardedPortBlock.MaxPorts} grilles and cowls" ||
                     c.dispatchesAfterObservation!=0 || c.recovery.Observed!=6 || c.recovery.Inputs.Count!=1)
                     throw new Exception("A late oversized edit must leave the waiting cut for Legacy");
             }

@@ -50,29 +50,21 @@ namespace AtmosphereOverhaul.RimWorld
 
     public sealed partial class AtmosphereMapComponent
     {
-        // The graph counts all grilles, including closed and disconnected ports.
-        // Reserve a slot for the proposed placement. Rechecking a blueprint or
-        // moving a grille must not count the same object twice.
+        // Grilles have no count limit. A map above GuardedPortBlock.MaxPorts
+        // grilles and cowls hands over to Legacy (DuctSizeCause). Only the
+        // edge rule applies to the proposed grille and to pending ones.
         internal string GrilleRefusal(IntVec3? center, Thing ignore, Thing candidate)
         {
             bool Edge(IntVec3 c) => c.x <= 0 || c.z <= 0 || c.x >= map.Size.x - 1 || c.z >= map.Size.z - 1;
             if (center.HasValue && Edge(center.Value)) return "AO_RecoveryGrilleEdge".Translate().Resolve();
-            int count = center.HasValue ? 1 : 0;
-            foreach (var grille in ductGrilles)
-            {
-                var owner = grille.parent;
-                if (owner != ignore && owner != candidate && owner.Spawned && owner.Map == map) count++;
-            }
             foreach (var group in new[] { ThingRequestGroup.Blueprint, ThingRequestGroup.BuildingFrame })
                 foreach (Thing thing in map.listerThings.ThingsInGroup(group))
                 {
                     if (thing == ignore || thing == candidate ||
                         !RecoveryUnsupportedDevices.IsGrille(thing.def.entityDefToBuild)) continue;
                     if (Edge(thing.Position)) return "AO_RecoveryGrilleEdge".Translate().Resolve();
-                    count++;
                 }
-            return count > GuardedPortBlock.MaxPorts
-                ? "AO_RecoveryGrilleLimit".Translate(GuardedPortBlock.MaxPorts).Resolve() : null;
+            return null;
         }
 
         // Unsupported devices still waiting as blueprints, frames

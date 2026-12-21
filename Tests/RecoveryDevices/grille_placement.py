@@ -67,7 +67,7 @@ namespace AtmosphereOverhaul.Buildings {
  public class CompVentGrille { public Thing parent; }
 }
 namespace AtmosphereOverhaul.Simulation {
- public class GuardedPortBlock { public const int MaxPorts=16; }
+ public class GuardedPortBlock { public const int MaxPorts=128; }
  public class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
 }
 namespace AtmosphereOverhaul.RimWorld {
@@ -104,39 +104,39 @@ class Program {
   m.listerThings.frames.Add(Pending(m,wall,0,2));
   Check(c.LegacyPending,"activation detects pending edge frame");
   m.listerThings.frames.Clear();
-  for(int i=0;i<8;i++) c.ductGrilles.Add(new CompVentGrille {parent=new Thing { def=floor, Map=m, Position=new(2,2) }});
-  for(int i=0;i<7;i++) m.listerThings.blueprints.Add(Pending(m,wall));
-  Check(Place(m,floor),"sixteenth slot");
-  var last=Pending(m,floor); m.listerThings.frames.Add(last);
-  Check(!c.LegacyPending,"exactly sixteen admitted");
-  Check(!Place(m,wall) && !Place(m,floor),"shared limit");
-  Check(!Place(m,cowl),"cowl uses a port");
-  Check(Place(m,floor,3,3,c.ductGrilles[0].parent),"move existing grille at limit");
-  Check(Place(m,floor,2,2,last),"revalidate ignored frame");
-  Check(Place(m,floor,2,2,null,last),"revalidate current frame");
+  for(int i=0;i<200;i++) c.ductGrilles.Add(new CompVentGrille {parent=new Thing { def=floor, Map=m, Position=new(2,2) }});
+  for(int i=0;i<40;i++) m.listerThings.blueprints.Add(Pending(m,wall));
+  Check(Place(m,floor) && Place(m,wall) && Place(m,cowl),"no grille count limit");
+  Check(!c.LegacyPending,"pending grilles above the size handoff do not block activation");
+  var edge=Pending(m,floor,0,2); m.listerThings.frames.Add(edge);
+  Check(!Place(m,floor),"pending edge frame refuses further grilles");
+  Check(Place(m,floor,2,2,edge),"revalidate ignored edge frame");
+  Check(Place(m,floor,2,2,null,edge),"revalidate current edge frame");
   Check(!Place(m,wall,2,2,Pending(m,wall)),"unrelated ignore cannot exempt");
-  m.listerThings.blueprints.Add(Pending(m,wall));
-  Check(c.LegacyPending,"activation detects excess pending");
+  Check(c.LegacyPending,"activation detects pending edge frame");
+  m.listerThings.frames.Clear();
   c.recovery=null;
-  Check(Place(m,wall,0,0),"Legacy unaffected at limit");
+  Check(Place(m,wall,0,0),"Legacy unaffected at the edge");
   c.recoveryLoadPending=true;
-  Check(!Place(m,wall),"restore protects remaining capacity");
+  Check(!Place(m,wall,0,2),"restore protects the edge");
   c.recoveryLoadPending=false;
   c.requestedRecovery=new();
-  Check(!Place(m,floor),"requested Recovery protects remaining capacity");
+  Check(!Place(m,floor,0,2),"requested Recovery protects the edge");
   c.requestedRecovery=null;
   c.recoveryReentry="disabled";
   AtmosphereOverhaulSettings.DuctRecovery=false;
-  Check(Place(m,wall) && Place(m,floor,0,2),"disabled Legacy retained placement restrictions");
-  Check(c.LegacyPending,"activation still checks over-budget construction");
+  Check(Place(m,wall,0,2) && Place(m,floor,0,2),"disabled Legacy retained placement restrictions");
+  m.listerThings.frames.Add(edge);
+  Check(c.LegacyPending,"activation still checks edge construction");
+  m.listerThings.frames.Clear();
   c.recovery=new object();
-  Check(!Place(m,wall),"disable must wait for active drain");
+  Check(!Place(m,wall,0,2),"disable must wait for active drain");
   c.recovery=null;
   c.recoveryLoadPending=true;
-  Check(!Place(m,floor),"disable must wait for restoration");
+  Check(!Place(m,floor,0,2),"disable must wait for restoration");
   c.recoveryLoadPending=false;
   AtmosphereOverhaulSettings.DuctRecovery=true;
-  Check(!Place(m,wall),"re-enabled Recovery lost its re-entry guard");
+  Check(!Place(m,wall,0,2),"re-enabled Recovery lost its re-entry guard");
   m.listerThings.frames.Clear();
   m.listerThings.blueprints.Clear();
   Check(Place(m,wall) && !Place(m,floor,0,2),"temporary Legacy lost edge guard");
