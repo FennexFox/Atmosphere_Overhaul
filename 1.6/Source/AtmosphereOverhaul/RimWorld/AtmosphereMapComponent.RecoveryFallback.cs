@@ -19,6 +19,9 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal const int RecoveryHandoffTicks = 600;     // 10 s at 1x to find a settled boundary
         internal const int RecoveryReentryQuietTicks = 2500; // one in-game hour without a cause
+        // A speed change disturbs nothing physical, and Legacy cools Tiia's
+        // small ducted rooms while it waits (S6-3), so return after ten cuts at 1x.
+        internal const int RecoverySpeedReentryTicks = 60;
 
         private string recoveryFallback;       // cause while Recovery still owns the map
         private int recoveryFallbackTick = -1;
@@ -308,7 +311,8 @@ namespace AtmosphereOverhaul.RimWorld
             buffer[cell] += value;
         }
 
-        private int RecoveryReentryWait => recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
+        private int RecoveryReentryWait => recoveryReentry == RecoverySpeedCause ? RecoverySpeedReentryTicks :
+            recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
             RecoveryReentryQuietTicks << System.Math.Min(recoveryBehindHandoffs - 1, 4);
 
         // Legacy simulation ticks after a handoff: ask again once calm.
