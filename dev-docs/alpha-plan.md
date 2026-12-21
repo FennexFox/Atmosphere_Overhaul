@@ -99,25 +99,21 @@ Implemented: Recovery computes both, [limits](devices.md#air-movers-and-step-lis
 
 ## After Stage 5 - pressure and flow limits
 
-Owner decision, 2026-12-20. Do this after 5C to 5E and before Stage 6, so
-that Stage 6 qualifies the final rules. Decide whether to relax or remove the
-2,000 Pa envelope and the flow limits. An accepted cut may carry 6 Q, or 4 Q
-and more with fans by their rating. During the solve 20 Q or 40 Q is allowed,
-and 200 Q is the most that a warm-up, a jet or another mod's air mover, a
-tornado or a beam may use.
-An explosion, also the opening blast of a beam, may use 2,000 Q until it calms.
+Owner decisions, 2026-12-20 and 2026-12-21. Done before Stage 6, so that
+Stage 6 qualifies the final rules.
 
-- A cut beyond them quarantines the map. They guard against a solver failure,
-  so first show what else would catch a wrong result. Finite checks stay.
-- Merge the separate exceptions for jets, [explosions](ducts.md#explosions)
-  and [tornadoes](ducts.md#tornadoes) into one rule, or remove them.
-- Goal set by the owner: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
-  without Legacy. It did in one [trial without the flow limit](archive/alpha/stage-5.md#stage-5c-orbital-beam),
-  but one sample reached 7,038 Q. First solve the same input in finer steps to
-  show whether that flow is sound. Then lift the limit and remove the handoff.
-- Include the quarantine when [rooms about 1,500 Pa or more apart](ducts.md#open-questions)
-  join. Another rule stops it: flow must fall on every cut after the join. Find
-  its cause first. New limits alone do not fix it.
+- Done: the 2,000 Pa envelope, every flow limit, the jet and event relief and
+  the warm-ups are removed. The [remaining checks](ducts.md#solver-checks) are
+  listed with their gaps.
+- Done: the join quarantine above about 1,500 Pa was the lagged grille loss.
+  The owner approved [refining the loss](ducts.md#grille-loss) within each
+  step; joins up to 2,194 Pa now fall smoothly. This also changes Legacy.
+- Open, goal set by the owner: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
+  without Legacy. One [trial](archive/alpha/stage-5.md#stage-5c-orbital-beam)
+  reached 7,038 Q. First solve the same input in finer steps to show whether
+  that flow is sound, then remove the handoff.
+- Open: compare explosions, beams, tornadoes, jets and 1,495 to 2,200 Pa joins
+  with Legacy in game on the build without limits and with the refined loss.
 
 ## Verification and Stage 6 exit
 

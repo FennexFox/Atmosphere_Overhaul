@@ -27,12 +27,14 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 | Stage 5C, orbital beam | Implemented, [limits](ducts.md#orbital-beams) |
 | Stage 5D, gravship hull air | Implemented, [limits](ducts.md#gravship-landings) |
 | Stage 5E, air movers and listeners of other mods | Implemented, [limits](devices.md#air-movers-and-step-listeners-of-other-mods) |
+| Pressure and flow limits | Removed; grille loss refined, also for Legacy; event comparison open |
 | Stage 6 | Not started |
 
 ## Open risks
 
-- Joining a room about 1,500 Pa or more above the ducts still quarantines
-  Recovery. The [cause](ducts.md#open-questions) is not known yet.
+- The pressure and flow limits are [removed](ducts.md#solver-checks). Nothing
+  confirms that a solve converged, as in Legacy. Joins up to 2,194 Pa ran in
+  game; explosions, beams, tornadoes and jets are not yet compared.
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
   Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).

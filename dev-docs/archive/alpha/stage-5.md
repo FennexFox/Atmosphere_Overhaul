@@ -329,3 +329,37 @@ transport screen and the map quarantined. The duct node rose only 130 to 260
 Pa, so most of the difference stayed across the new grille. Log:
 AO_DevTools/artifacts/limits-join/join-1495-detail.log. The game folder was
 restored afterwards.
+
+## Joining rooms without limits and with the refined loss
+
+2026-12-21, branch claude/project-thread-bl4say on top of ab14119, uncommitted
+working tree. Same save, room and grille cell as the trace above; the room was
+raised by 1,800, 2,200 and 2,500 Pa. Native at 1x. Largest grille flow on the
+new grille per cut after placement.
+
+| Build | Room before | Cut 1 | Cut 2 | Cut 3 | Cut 4 | Cut 5 | Quarantine |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Limits removed | 1,495 Pa | 33.7 Q | 5.5 | 3.9 | 8.7 | 5.0 | No |
+| Limits removed | 1,894 Pa | 39.0 Q | 4.8 | 4.5 | 13.3 | 6.7 | No |
+| Limits removed | 2,194 Pa | 42.4 Q | 5.1 | 4.6 | 17.3 | 7.8 | No |
+| Refined loss | 1,495 Pa | 12.8 Q | 11.8 | 9.8 | 8.5 | 6.9 | No |
+| Refined loss | 1,894 Pa | 14.9 Q | 13.7 | 11.7 | 10.4 | 8.6 | No |
+| Refined loss | 2,194 Pa | 16.3 Q | 15.1 | 13.0 | 11.7 | 9.9 | No |
+
+Without limits the old loss rebounded and settled after about 20 cuts. With the
+refined loss the flow fell with the room pressure and the room reached 0 to 10
+Pa after about 110 ticks. The only errors in the logs came from other mods.
+Logs: AO_DevTools/artifacts/limits-join/nolimit-join-plus*.log and
+lossfix-join-plus*.log.
+
+Legacy side check, same save with Duct Recovery off, no bomb, 900 ticks from
+load, in the 10-cell duct room used for explosions:
+
+| Law | Room pressure range sampled | Largest flow | Room temperature at 900 ticks |
+| --- | --- | --- | --- |
+| Old | -8,104 to 4,375 Pa | 96 Q | -29.6 C |
+| Refined | -7,681 to 11,337 Pa | 86 Q | -27.3 C |
+
+Logs: legacy-oldlaw.log and legacy-newlaw.log in the same folder. The game
+folder was restored after each set.
+

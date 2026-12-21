@@ -6,38 +6,11 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 
 ## Open questions
 
-**Joining rooms about 1,500 Pa or more apart.** Smaller differences are
-solved: the join [warm-up](#warm-up) passed in game with the new room at -305
-and 795 Pa. At 1,495 Pa and above it still quarantines, because flow falls
-to 4 or 5 Q and then rises again. Nothing between 795 and 1,495 Pa was tried.
-
-- Expected: flow follows the pressure difference, roughly its square root, and
-  falls smoothly as the rooms equalize. A small, quickly damped swing from
-  inertia is possible.
-- Observed: flow fell to a sixth while the room stayed near 650 Pa, then rose
-  ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
-  The 795 Pa run shows the same shape (21.0, 5.2, 1.7, 3.0, 1.7 Q), but its
-  rise stayed under the 4 Q screen.
-- Cause, confirmed in game on 2026-12-21 (record in
-  [Stage 5](archive/alpha/stage-5.md#joining-rooms-at-1495-pa-grille-trace)):
-  the grille law in `DuctNetwork.PrepareStep` linearizes its quadratic loss
-  around the mean of the last two flows. The new grille started at the
-  `MinSpeed` floor (loss 6.4) and passed 33.7 Q. The next cut took its loss
-  from that flow (79.4), so it carried 5.5 Q across about 600 Pa, where the
-  steady law gives about 13 Q. The third cut gave 3.9 Q, and the fourth rose
-  to 8.7 Q as the mean fell, past the 4 Q screen. This damped oscillation
-  of the time stepping is shared with Legacy.
-- Next: the owner chose to remove the limits that refuse it
-  ([plan](alpha-plan.md#after-stage-5---pressure-and-flow-limits)).
-
 **Wall grille opened late.** The fixed-response Transfer probe at 1,900 Pa
-gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
-The initial diagnostic failed because it assumed both crossed 200 Q.
-The test now checks their opposite sides of the ceiling and retains
-the 10 and 4,199 Pa controls. Only the warm-up path adjusts the wall
-guess. The join warm-up now covers the limits of a late opening, but not
-this guess. The game checks of it used a floor grille, so a late wall
-grille opening under a large pressure difference remains unverified.
+gives 223.29 Q on the wall layout and 198.48 Q on the floor control. The wall
+starting guess that kept such a cut within the old working limit is removed
+with the limits. The game checks used a floor grille, so a late wall grille
+opening under a large pressure difference remains unverified.
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
 control to Legacy at normal speed. Larger signed flows were sampled under
@@ -75,18 +48,56 @@ this alongside strict isolation and the other conservation cases below.
 - Two untagged old rows in one cell load as common first, hidden second,
   with a warning. Parallel edge flows that cannot be assigned are cleared.
 
-## Warm-up
+## Solver checks
 
-The wall grille scratch guess applies only during the existing warm-up and
-only to the starting pressure. Storage, equations, screens and failure
-handling are unchanged. A later device edit does not get this help.
+Owner decision, 2026-12-21. Recovery has no pressure envelope and no flow
+limit on a duct map. The 2,000 Pa envelope, the 4 or 6 Q accepted-cut screen,
+the 20 or 40 Q working limit, the 200 and 2,000 Q event limits, the jet and
+event relief and the three warm-ups are gone. They were early execution
+ceilings, not physics, and they refused the
+[join oscillation](#grille-loss) that Legacy shows too.
 
-**Joining rooms.** When two open terminals first share a duct network (new or
-opened grille or cowl, or a joining pipe), the flow warm-ups run again. The
-joining cut may rise to the 40 Q working limit, or 200 Q while the entry flow
-is above 40 Q. Later cuts must fall, and the 4 Q screen must return within ten
-cuts. A save made during a warm-up continues it on load. The 2,000 Pa
-envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
+These checks remain and reject a cut before anything is written:
+
+- every pressure, flow and residual is finite;
+- the combined operator is certified positive definite and the port response
+  symmetric and passive, with bounded pivots;
+- every stored port-block and coarse correction lowers the certified energy,
+  or halves its local residual at the float floor, so a solve cannot diverge;
+- the native flow evaluator agrees with the affine flows to 1e-12.
+
+After the solve, the duct law caps each grille and chain at its choked flow,
+and gas transfer takes no more than a donor holds. No check confirms that the
+fixed sweeps converged, as in Legacy. Other solver owners keep their limits.
+
+Saves from earlier builds may carry event relief progress. It is read and
+ignored.
+
+## Grille loss
+
+Owner decision, 2026-12-21. Grilles, duct chains and roof cowls linearize
+their quadratic loss around a flow. That flow used to be the mean of the last
+two flows. A grille opening on a large pressure difference then started at the
+`MinSpeed` floor, passed several times the steady flow, collapsed the next cut
+and rebounded. Joins at 1,495 Pa and above quarantined on that rebound until
+the [limits were removed](#solver-checks).
+
+`DuctNetwork.RefineLosses` now predicts each step's flow from the stored port
+pressures and moves the linearization flow to the geometric mean of the old
+flow and the prediction, up to four passes, before the step is prepared. Fan
+terms and throttles are unchanged. This changes Legacy too, because both use
+`PrepareStep`.
+
+- Joins at 1,495, 1,894 and 2,194 Pa in game: first cut 12.8, 14.9 and 16.3 Q
+  (33.7, 39.0 and 42.4 Q before), then a steady fall with the room pressure,
+  no rebound and no quarantine
+  ([record](archive/alpha/stage-5.md#joining-rooms-without-limits-and-with-the-refined-loss)).
+- A fresh floor grille at 1,495 Pa in the Transfer probe passes 13.6 Q in its
+  first step; the steady quadratic flow is 14.4 Q and the old law gave 117 Q.
+- Preparation of a 938-cell, 59-grille network went from 0.015 to 0.030 ms.
+- Legacy on Tiia still swings by several thousand Pa and cools the duct room
+  to about -26 C with the refined loss, as before it. The lagged loss is not
+  the cause of the original Legacy symptom.
 
 ## Explosions
 
@@ -95,12 +106,6 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   Pressure lands before the solve and wind after it, as in Legacy. A cell
   that is blocked by then drops its share, also as in Legacy.
 - A blast during a pending handoff waits for Legacy.
-- From the blast cut on, the 2,000 Pa envelope is suspended and the flow limit
-  is 2,000 Q until flow is back under 200 Q, then 200 Q. Finite checks stay.
-  The ordinary limits return after 100 cuts in a row within them. Cuts with
-  every grille shut count for neither, but 600 of them end the 2,000 Q limit.
-  After 600 cuts outside the ordinary limits the map goes to Legacy. While a
-  jet runs, only flow above 200 Q counts towards them. Saves keep this progress.
 - Hot rooms cool more slowly than in Legacy, where reversing duct flow removes
   the heat. A save keeps air temperature only up to 120 C, with either solver.
 
@@ -110,9 +115,6 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   every tornado at its end tick, so a late cut follows the real path. The
   cut applies it after the solve for its six ticks, with the Legacy law.
   Legacy samples once per launch, about every 30 ticks.
-- While a tornado exists anywhere on the map, the 2,000 Pa envelope is
-  suspended and the flow limit is 200 Q, as beside a running jet. Afterwards
-  the limits return by the rule for [explosions](#explosions).
 - Recovery does not start during a tornado. After a handoff, the calm wait
   begins when it is gone.
 
@@ -121,13 +123,13 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
 - Recovery computes orbital power beams. Each cut stores the position and age
   of every beam that burns at its end tick, and applies it for its six ticks
   with the Legacy law. The last one to five ticks of a beam can be dropped.
-- The opening blast follows the rule for [explosions](#explosions). While a
-  beam burns the limits are those of a [tornado](#tornadoes), and afterwards
-  they return in the same way. Recovery does not start during a beam.
-- A beam within 17 cells of a closed room with a grille hands the map to
-  Legacy, with its blast. It brings the room to 3,000 C at once, and the flow
-  passes 2,000 Q, which would quarantine the map. If an edit closes such a
-  room while cuts wait, those cuts leave the beam out until Legacy takes over.
+- The opening blast runs like any [explosion](#explosions). Recovery does not
+  start during a beam.
+- A beam within 17 cells of a closed room with a grille still hands the map to
+  Legacy, with its blast. It brings the room to 3,000 C at once. One trial
+  reached 7,038 Q there, and whether that flow is sound is not shown yet. If an
+  edit closes such a room while cuts wait, those cuts leave the beam out until
+  Legacy takes over.
 - A load registers a burning beam again from the game's own start tick, with
   either solver. Its opening blast does not repeat. Legacy used to lose the
   rest of the beam on a load. Air above 120 C is still saved as 120 C, and
@@ -140,7 +142,6 @@ envelope does not change. Evidence is in [Stage 4](archive/alpha/stage-4.md).
   of the ship at launch, with half of its pressure difference to the new map.
   Open deck takes ambient air. Legacy uses the same rule.
 - Cuts that still wait at the landing run with the hull in place.
-- The limits then follow the rule for [explosions](#explosions).
 - A landing is not a placement, so the 16-slot check cannot block it. A map that
   ends up above 16 grilles and cowls, or 1,024 ducts or fans, goes to Legacy as
   soon as the running cut is paid. Recovery cannot run the cuts that still
