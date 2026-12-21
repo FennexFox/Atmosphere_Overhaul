@@ -7,9 +7,10 @@ and current status. Details belong in the linked pages.
 
 Build on [Stage 1 / PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10)
 to let players build an ordinary RW1.7 colony, fight, save and report problems
-without abandoning Duct Recovery to use AO buildings. Collect feedback before
-resuming Phase 3.5D, 4 or 5. Their acceptance criteria remain open. Alpha is a
-fork milestone. Keep the submitted branch stable and the fork default out of it.
+without abandoning Duct Recovery to use AO buildings. The later milestones,
+a stable release beside Legacy, replacing Legacy and real time above 1x, are
+in [alpha-plan.md](alpha-plan.md#milestones). Alpha is a fork milestone. Keep
+the submitted branch stable and the fork default out of it.
 
 ## Status
 
@@ -44,7 +45,7 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 
 | Page | Contents |
 | --- | --- |
-| [alpha-plan.md](alpha-plan.md) | Remaining stages and Alpha exit checks |
+| [alpha-plan.md](alpha-plan.md) | Milestones, remaining stages and Alpha exit checks |
 | [ducts.md](ducts.md) | Ducts, grilles, saves and the Legacy handoff |
 | [devices.md](devices.md) | Fans, humidity, condensate, gas devices and pumps |
 | [conservation.md](conservation.md) | Accepted losses and later conservation work |

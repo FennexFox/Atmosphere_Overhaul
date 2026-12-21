@@ -1,9 +1,49 @@
 # Playtest Alpha plan
 
-Work left before testers are invited. Take Stage 4 in table order and keep each
-change independently reviewable. The original upstream sequence ends at Stage 3.
+Milestones from Alpha to replacing Legacy, and the work left before testers
+are invited. Keep each change independently reviewable. The original upstream sequence ends at Stage 3.
 Stages 4 to 6 are fork work. Finished rows are in
 [fork-setup.md](archive/alpha/fork-setup.md).
+
+## Milestones
+
+Owner direction, 2026-12-21. Ship useful work early, keep replacing Legacy as
+the project goal, and reach real-time play above 1x as far as it is
+technically and economically feasible. Replacing Legacy must not hold back a
+release. Coexisting with Legacy is a transition, not the final architecture.
+
+| Milestone | Depends on | Done when | Can ship |
+| --- | --- | --- | --- |
+| M1 Playtest Alpha | Stages 4 and 5, the event comparison after the limits removal, Stage 6 | The [Stage 6 exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
+| M2 Stable release beside Legacy | M1 feedback triaged, its reproducible failures fixed with the accounting and stability work they need | No reproducible loss, duplication, quarantine or unsafe save open from Alpha. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
+| M3 Replace Legacy | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3) hold | When met. Long-term project goal |
+| M4 Real time above 1x | Stage 6 measurements, then a costed estimate of the speedup needed | The owner sets the supported speeds from measured headroom and cost | Per speed, when it meets its target. A performance goal, not an Alpha condition |
+
+Order of work: Stage 6, then Alpha feedback and fixes, then accounting and
+stability, then optimisation and the Legacy replacement assessment.
+Measurement starts in Stage 6. Large optimisation does not gate Alpha.
+
+**Scope rule.** Phase 3.5-B overgrew on replaying delayed history in full and
+on separate save management. Reuse what is verified. Add complexity only
+when it names the play problem it solves.
+
+**Starting assumptions.** From the owner's review of Phase 3.5 and this plan.
+Revisit only on contrary evidence.
+
+- Recovery already has play value without full catch-up. In
+  [record 325](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/325-b10-stopped-service.md) adjacent reversals fell from 12
+  to 0 and the room B minimum rose from 13.705 to 20.609 °C. The forcing
+  histories differed, so it isolates no single cause. More exactness does not
+  buy proportional play value.
+- Changing the solver is not the next lever. PCG42 saved a 2.2% median over
+  GMRES36 with overlapping ranges ([record 181](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/181-b10-predictor-integration.md)).
+  Measure the whole execution path first.
+- The Legacy handoff is a useful safety net with its own complexity and
+  defects. Before refining it further, compare that cost with raising
+  Recovery's own throughput and stability.
+- Joins up to 2,194 Pa and the beam case do not show general convergence
+  without the limits. Finish the explosion, tornado and jet comparison
+  before Stage 6.
 
 ## Stage 4 - remaining AO buildings
 
@@ -136,15 +176,27 @@ Stage 6 qualifies the final rules.
   loss, duplication, quarantine or broken save. Report queue growth, TPS,
   frame tails, worker cost and fallback duration where measurable. Faster
   speeds retain Legacy. The current TrialAutorun only covers 1x.
+- Measure performance for M4 on the same saves, Recovery next to Legacy:
+  required and achieved simulation throughput at each speed, main-thread and
+  worker cost, queue growth rate and the in-game response delay, the first
+  900 ticks after a load against steady state, and TPS and frame tails.
+  Separate RimWorld's own TPS ceiling from an AO shortfall, for example with
+  Duct Recovery off and with AO disabled. Recovery hands speeds above 1x to
+  Legacy in [RecoveryFallback](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.RecoveryFallback.cs),
+  so measure them with a diagnostic build that keeps Recovery running and
+  keep that switch out of releases. Report the speedup each speed needs and
+  where the time goes. Do not judge feasibility from current numbers alone.
 - Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
   speed, last action, expected and observed behavior, Recovery status and log.
   Triage reproducible failures before resuming formal phases. Distribution,
   upstream submission and release require separate decisions.
 
-## Replacing Legacy (after Alpha)
+## Replacing Legacy (M3)
 
 Owner decision, 2026-12-20. Recovery does not have to keep up at every game
-speed to replace Legacy. Alpha still uses Legacy above 1x.
+speed to replace Legacy. Alpha still uses Legacy above 1x. The table is the
+minimum for M3, not the performance goal. M4 aims for real time at faster
+speeds where the measurements show it is feasible.
 
 | Condition | Requirement |
 | --- | --- |
