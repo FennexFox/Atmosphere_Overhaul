@@ -284,5 +284,25 @@ including fallback for older saves. AffinePortLayout checks blast flow expiry
 at 599, 600 and 601 closed cuts with concurrent forcing. The tornado fixture
 checks that a beam excluded by the launch geometry does not rearm relief.
 Sources, Transfer, VentMap, held explosion and shaft checks also passed.
-The save fixtures use detached owners. Stock save files and in-game behavior
-remain unverified for these fixes.
+
+RimWorld 1.7.5041 rev1065 at 1x, PR build `a404ccd` (core MVID
+`56305f9f-b46e-4a2e-98cd-df60737fd304`), isolated Tiia profile.
+
+- **Stock save and fresh-process reload passed for both handoffs.** The
+  oversize landing saved the committed tick (5214888). With the first Legacy
+  launch deliberately delayed to 5214906, the reloaded map spent 18 ticks and
+  cleared the anchor. The pending listener handoff saved the last callback
+  tick (5213112) separately from the last observed cut (5213106). Its first
+  Legacy callback received the expected 90 elapsed ticks after reload.
+- **Late listener edit passed in game.** The listener registered the 17th
+  grille with 12 waiting cuts. On the next tick all 12 returned to Legacy,
+  and the map stayed out of quarantine.
+- **Controlled in-game relief checks passed.** Direct calls to the loaded
+  closed-cut method returned 2,000 Q at cut 599 and 200 Q at cuts 600 and 601,
+  with a mover, tornado, beam, or no concurrent forcing. A beam sample
+  injected before preparation on the live map was filtered by the closed room
+  geometry and left relief unchanged. The open-geometry control was accepted.
+  Natural play with sustained forcing over 600 closed cuts or a live orbital
+  strike was not tested for these two fixes.
+
+Build record and logs: `AO_DevTools/artifacts/stage5-pr28-20261221-084408`.
