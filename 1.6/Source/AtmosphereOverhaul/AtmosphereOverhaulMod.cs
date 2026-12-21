@@ -23,6 +23,7 @@ namespace AtmosphereOverhaul
             Log.Message("[AtmosphereOverhaul] " + Simulation.Burst.BurstBackend.Status);
             Harmony harmony = new Harmony("h7lu.AtmosphereOverhaul");
             harmony.PatchAll();
+            Patches.CombatExtendedCompat.Apply(harmony);
             Harmony = harmony;
         }
 
