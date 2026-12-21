@@ -33,4 +33,29 @@
     <Reference Include="Waylith"><HintPath>$(RimWorld17Dir)Waylith.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityStubs"><HintPath>$(RimWorld17Dir)UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+  <!-- Build ID for testers' reports: the git commit, "-dirty" with local
+       changes, "unknown" without git. Read back by BuildInfo.Id. -->
+  <Target Name="AOBuildId" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitHash" />
+      <Output TaskParameter="ExitCode" PropertyName="AOGitExit" />
+    </Exec>
+    <Exec Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitStatus" />
+    </Exec>
+    <PropertyGroup>
+      <AOBuildId Condition="'$(AOGitExit)' == '0' and '$(AOGitHash)' != ''">$(AOGitHash)</AOBuildId>
+      <AOBuildId Condition="'$(AOBuildId)' != '' and '$(AOGitStatus)' != ''">$(AOBuildId)-dirty</AOBuildId>
+      <AOBuildId Condition="'$(AOBuildId)' == ''">unknown</AOBuildId>
+      <AOBuildIdFile>$(IntermediateOutputPath)AOBuildId.g.cs</AOBuildIdFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(AOBuildIdFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(AOBuildId)&quot;)]" />
+    <ItemGroup>
+      <Compile Include="$(AOBuildIdFile)" />
+      <FileWrites Include="$(AOBuildIdFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

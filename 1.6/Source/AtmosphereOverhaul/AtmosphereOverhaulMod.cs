@@ -19,6 +19,7 @@ namespace AtmosphereOverhaul
             if (WeatherEngineChoice.UsesSimulator) Simulation.Global.GpuAutodriveGlobalClimateEngine.Initialize(content.RootDir);
             Simulation.Burst.BurstBackend.Initialize(content.RootDir);
             Simulation.Burst.BurstBackend.Enabled = Settings.usePrecompiledBurst;
+            Log.Message("[AtmosphereOverhaul] Build " + BuildInfo.Id);
             Log.Message("[AtmosphereOverhaul] " + Simulation.Burst.BurstBackend.Status);
             Harmony harmony = new Harmony("h7lu.AtmosphereOverhaul");
             harmony.PatchAll();
@@ -87,6 +88,9 @@ namespace AtmosphereOverhaul
             listing.CheckboxLabeled("AO_Settings_DuctRecovery".Translate(), ref Settings.ductRecovery, "AO_Settings_DuctRecoveryTip".Translate());
             if (Prefs.DevMode)
                 listing.CheckboxLabeled("AO_Settings_RecoverySummary".Translate(), ref Settings.recoverySummaryLog, "AO_Settings_RecoverySummaryTip".Translate());
+            GUI.color = Color.gray;
+            listing.Label("AO_Settings_BuildId".Translate(BuildInfo.Id));
+            GUI.color = Color.white;
 #endif
             listing.NewColumn();
             GUI.color = new Color(0.8f, 0.8f, 0.8f);
