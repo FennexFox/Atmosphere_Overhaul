@@ -370,6 +370,7 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 try
                 {
+                    NoteSummaryWorkerStart();
                     lock (engineLock)
                     using (engine.EnterAffineDispatch(affineDispatch))
                     {
@@ -443,6 +444,7 @@ namespace AtmosphereOverhaul.RimWorld
 #endif
                         temporalPatchManager.AfterGlobalSnapshotPublished();
                     }
+                    NoteSummaryWorkerEnd();
                 }
                 catch (Exception ex)
                 {
@@ -451,6 +453,10 @@ namespace AtmosphereOverhaul.RimWorld
                 }
             }, TaskCreationOptions.DenyChildAttach);
         }
+
+        // Diagnostic summary hooks, implemented in RecoverySummary (RW17).
+        partial void NoteSummaryWorkerStart();
+        partial void NoteSummaryWorkerEnd();
 
     }
 }

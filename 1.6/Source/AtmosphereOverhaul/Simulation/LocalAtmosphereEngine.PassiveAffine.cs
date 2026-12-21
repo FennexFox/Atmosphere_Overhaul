@@ -382,6 +382,31 @@ namespace AtmosphereOverhaul.Simulation
         internal int LastIndependentJetBacktracks { get; private set; }
         internal double LastIndependentJetMaxBacktrackEnergy { get; private set; }
         internal double LastIndependentJetMinBacktrackFactor { get; private set; }
+        // Diagnostics only: the largest row residual (scaled Pa) over the windows of the
+        // last accepted bounded solve. The worker writes these; the main thread
+        // reads them after the worker has completed. No check reads them.
+        internal long BoundedSolveSerial { get; private set; }
+        internal double LastBoundedInitialResidual { get; private set; }
+        internal double LastBoundedFinalResidual { get; private set; }
+        private void NoteBoundedResidual(DynamicGuardedSolve.Result work)
+        {
+            double initial=double.NaN, final=double.NaN;
+            foreach(var window in work.Windows)
+            {
+                initial=MaxAbsResidual(window.Solve.InitialResidual,initial);
+                final=MaxAbsResidual(window.Solve.FinalResidual,final);
+            }
+            LastBoundedInitialResidual=initial;
+            LastBoundedFinalResidual=final;
+            BoundedSolveSerial++;
+        }
+        // A solve residual is {row count, RMS, max} in diagonal-scaled Pa.
+        private static double MaxAbsResidual(double[] summary,double max)
+        {
+            if(summary==null || summary.Length<3)return max;
+            double a=Math.Abs(summary[2]);
+            return double.IsNaN(max) || a>max ? a : max;
+        }
         private void SolvePreparedPassiveTransaction(AffineDispatch dispatch,int iterations,
             LocalAtmosphereSettings settings,float sky,float h,float dt,float toSolver,float k,
             float[] alpha,float[] beta,float[] pn,float[] rhs,float[] physicalX,float[] physicalZ)
@@ -595,6 +620,7 @@ namespace AtmosphereOverhaul.Simulation
                 LastIndependentJointGroups=groups==null?0:groups.Length;
                 LastIndependentCoarseCorrections=corrections;
                 LastIndependentInitialCoarse=result.Solve.Windows[0].Solve.InitialCoarseApplied;
+                if(bounded)NoteBoundedResidual(result.Solve);
                 if(dispatch.SeedPolicy!=GuardedPortBlock.SeedPolicy.WorkingOnly)
                 {
                     var first=result.Solve.Windows[0].Solve;

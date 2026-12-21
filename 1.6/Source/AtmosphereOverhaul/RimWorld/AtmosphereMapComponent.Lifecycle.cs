@@ -267,6 +267,9 @@ namespace AtmosphereOverhaul.RimWorld
             catch (Exception ex) { LatchOrdinaryCycleFailure(ex); throw; }
         }
 
+        // Diagnostic summary hook, implemented in RecoverySummary (RW17).
+        partial void TickRecoverySummary(int tick);
+
         public override void MapComponentTick()
         {
 #if RW17
@@ -387,6 +390,7 @@ namespace AtmosphereOverhaul.RimWorld
                         RebuildObstacleMask();
                 }
 #if RW17
+                TickRecoverySummary(currentTick);
                 if (simulationTick && recovery == null) TickRecoveryReentry(currentTick);
                 if (simulationTick && requestedRecovery.HasValue) ConsumeMapRecoveryRequest();
                 if (PendingVents && ventHistory.Changes[0].After <= recovery.Committed)
