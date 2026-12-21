@@ -236,7 +236,8 @@ there is nothing to measure in S6-2 and S6-4.
   queue at 1x, so S6-4 records the PC and runs (d).
 - **Speed changes.** Every speed above 1x hands the map to Legacy, and
   re-entry waits 2,500 quiet ticks at 1x. Keep the behaviour for Alpha;
-  decide on a shorter wait after S6-4 (c).
+  decide on a shorter wait after S6-4 (c). Its handoff and re-entry messages
+  show once per game (S6-3).
 - **Package.** Keep the upstream packageId, so testers replace AO rather
   than run both. The distribution channel stays a separate decision.
 
