@@ -8,7 +8,7 @@ using Verse;
 namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
-    // cannot carry yet (a beam on a duct room, other mods' air
+    // cannot carry yet (other mods' air
     // movers, step listeners or unsupported inputs) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
@@ -63,7 +63,6 @@ namespace AtmosphereOverhaul.RimWorld
             bool starting = recovery == null && !recoveryLoadPending;
             if (starting && vortexSources.Count != 0) return "tornado";
             if (starting && beamSources.Count != 0) return "orbital beam";
-            if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
             return UnsupportedInputCause();
         }
 

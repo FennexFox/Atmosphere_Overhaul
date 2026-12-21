@@ -363,3 +363,25 @@ load, in the 10-cell duct room used for explosions:
 Logs: legacy-oldlaw.log and legacy-newlaw.log in the same folder. The game
 folder was restored after each set.
 
+## Beam on a duct room without the handoff
+
+2026-12-21, on top of 673e3ab with the handoff removed (uncommitted), Native at
+1x on a copy of Tiia. Two 600-tick beams, the first at the centre of the
+10-cell duct room and the second 8 cells away 301 ticks later, as in the
+[Stage 5C trial](#stage-5c-orbital-beam).
+
+| | Recovery | Legacy |
+| --- | --- | --- |
+| Largest flow, one sample at the strike | 7,012 Q | 2,361 Q |
+| Largest flow afterwards | about 30 Q, one sample 193 Q | 33 to 83 Q |
+| Highest room pressure | 196 kPa | 667 kPa |
+| Room pressure near 0 after | about 75 ticks | more than 450 ticks |
+| Room temperature at the end | 1,491 C after 4,200 ticks | 1,979 C after 1,800 ticks |
+
+Recovery kept the map with no quarantine, and the pressure it made and paid
+matched (105.192). Mean cut time was 67 ms during the beams and 61 ms after.
+The strike sample matches a loss linearized at the cold pressure of the cut
+before the beam heat; this is an estimate, not checked with finer steps.
+Logs: AO_DevTools/artifacts/limits-join/beam-over.log and beam-overlegacy.log.
+The game folder was restored afterwards.
+

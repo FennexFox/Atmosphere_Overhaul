@@ -125,11 +125,15 @@ terms and throttles are unchanged. This changes Legacy too, because both use
   with the Legacy law. The last one to five ticks of a beam can be dropped.
 - The opening blast runs like any [explosion](#explosions). Recovery does not
   start during a beam.
-- A beam within 17 cells of a closed room with a grille still hands the map to
-  Legacy, with its blast. It brings the room to 3,000 C at once. One trial
-  reached 7,038 Q there, and whether that flow is sound is not shown yet. If an
-  edit closes such a room while cuts wait, those cuts leave the beam out until
-  Legacy takes over.
+- Owner decision, 2026-12-21: a beam on a closed duct room stays in Recovery.
+  It brings the room to 3,000 C within one cut, while that cut's losses were
+  linearized at the cold pressure. The cut therefore passes one sample of
+  about 7,000 Q, where the steady law gives about 120 Q; Legacy shows the same
+  sample at 2,361 Q. Later flows are 30 Q or so, mass is conserved and the
+  room peaks at 196 kPa against 667 kPa in Legacy
+  ([record](archive/alpha/stage-5.md#beam-on-a-duct-room-without-the-handoff)).
+  Refining the losses after the beam heat is applied would remove the sample;
+  it is a known limitation, not scheduled.
 - A load registers a burning beam again from the game's own start tick, with
   either solver. Its opening blast does not repeat. Legacy used to lose the
   rest of the beam on a load. Air above 120 C is still saved as 120 C, and

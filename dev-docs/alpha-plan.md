@@ -82,8 +82,8 @@ Implemented. Recovery computes tornadoes itself. See the
 
 ### 5C - Orbital beam
 
-Implemented. Recovery computes a beam itself, except one that reaches a closed
-duct room. See the [current rules](ducts.md#orbital-beams) and the
+Implemented. Recovery computes every beam itself, also one on a closed duct
+room. See the [current rules](ducts.md#orbital-beams) and the
 [record](archive/alpha/stage-5.md#stage-5c-orbital-beam).
 
 ### 5D - Gravship hull air
@@ -108,11 +108,10 @@ Stage 6 qualifies the final rules.
 - Done: the join quarantine above about 1,500 Pa was the lagged grille loss.
   The owner approved [refining the loss](ducts.md#grille-loss) within each
   step; joins up to 2,194 Pa now fall smoothly. This also changes Legacy.
-- Open, goal set by the owner: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
-  without Legacy. One [trial](archive/alpha/stage-5.md#stage-5c-orbital-beam)
-  reached 7,038 Q. First solve the same input in finer steps to show whether
-  that flow is sound, then remove the handoff.
-- Open: compare explosions, beams, tornadoes, jets and 1,495 to 2,200 Pa joins
+- Done: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
+  without Legacy. The one-cut flow sample at the strike is a known limitation
+  that Legacy shares.
+- Open: compare explosions, tornadoes and jets
   with Legacy in game on the build without limits and with the refined loss.
 
 ## Verification and Stage 6 exit

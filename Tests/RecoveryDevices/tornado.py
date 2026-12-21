@@ -38,7 +38,7 @@ partial class Owner {
  public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public Dictionary<Thing,BeamSource> beamSources=new(); public int preparedShaftCount, preparedVortexCount, preparedBeamCount=3;
  public VortexForcing[] Capture()=>CaptureVortices();
  public void Strike(Thing t,int x,int start,int duration)=>beamSources[t]=new BeamSource{StartTick=start,Duration=duration,Center=new IntVec3{x=x,z=40}};
- public Net ductNetwork; public bool Reaches()=>BeamReachesDuctRoom();
+ public Net ductNetwork;
  public BeamForcing[] Burning(int tick)=>CaptureBeams(tick);
 }
 class Program {
@@ -98,19 +98,9 @@ class Program {
    o.Burning(1260).Length==1 && o.Burning(1602).Length==1 && o.Burning(1603).Length==0,"beam ages and ends");
   a.Destroyed=true; Check(o.Burning(1206).Length==1,"removed beam"); a.Destroyed=false;
 
-  // Only a closed room with a grille, within the burn radius and two cells, waits for Legacy.
-  var room=new Room(); room.Cells.Add(new IntVec3{x=60,z=40}); o.map.Rooms[60]=room;
-  Check(!o.Reaches(),"no ducts"); o.ductNetwork=new Net{Grilles=new[]{new Net.G{Port=At(60,40)},new Net.G{Port=At(5,5)}}};
-  Check(!o.Reaches(),"beam 18 cells away"); room.Cells.Add(new IntVec3{x=59,z=40}); Check(o.Reaches(),"beam 17 cells away");
-  // A cut that was observed before the room closed leaves out only the beam that reaches it.
+  // A queued cut prepares every beam it observed, also one on a closed duct room.
   var observed=o.Burning(1206); o.LaunchSample=new Owner.Sample{Beams=observed}; o.Prepare();
-  Check(o.preparedBeamCount==1 && o.preparedBeams[0].X==30 && observed.Length==2 && o.LaunchSample.Beams.Length==2,"queued beam after an edit");
-  o.LaunchSample.Beams=observed.Where(x=>x.X==42).ToArray();
-  o.Prepare();
-  Check(o.preparedBeamCount==0,"a filtered beam is left out");
-  o.LaunchSample.Beams=observed;
-  room.TouchesMapEdge=true; o.Prepare(); Check(o.preparedBeamCount==2,"queued beam in the open"); room.TouchesMapEdge=false;
-  room.TouchesMapEdge=true; Check(!o.Reaches(),"outdoor grille"); room.TouchesMapEdge=false; o.ductNetwork=null;
+  Check(o.preparedBeamCount==2 && o.preparedBeams[0].X==30 && o.preparedBeams[1].X==42,"queued beams");
 
   // Late cuts use their own ages: no updraft before 60 ticks, and one oxygen point for each two ticks.
   var cuts=Enumerable.Range(0,11).Select(i=>o.Burning(1008+6*i).Where(x=>x.X==30).ToArray()).ToArray(); int edge=At(38,40), core=At(30,40), roofed=At(30,48), wall=At(30,32);
@@ -157,8 +147,7 @@ if __name__ == "__main__":
         "static class LocalForcing { const float GasConstant = 287f; const int OxygenBurnTicks = 2;", laws, "}",
         "partial class Owner {", block(owner, "private VortexForcing[] CaptureVortices()"),
         block(owner, "private struct BeamSource").replace("private struct", "public struct"),
-        block(owner, "private BeamForcing[] CaptureBeams("), block(owner, "private bool BeamReachesDuctRoom("), block(owner, "private bool ReachesDuctRoom("),
-        next(" ".join(owner[i:owner.index(";", i) + 1].split()) for i in [owner.index("private BeamForcing[] BeamsForLaunch(")]), beam_at, *constants,
+        block(owner, "private BeamForcing[] CaptureBeams("), beam_at, *constants,
         "public void Prepare() {", prepare, "} }"))
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)

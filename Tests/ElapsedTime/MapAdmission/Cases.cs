@@ -118,7 +118,6 @@ partial class Cases
     readonly List<int> beamSources=[], shaftSources=[], vortexSources=[], completedAirMoverTransfers=[];
     internal record struct ShaftForcing(int X0,int Z0,float Speed);
     internal record struct VortexForcing(float X,float Z,float Strength);
-    bool beamOnDuctRoom; bool BeamReachesDuctRoom()=>beamOnDuctRoom;
     internal record struct BeamForcing(float X,float Z,int AgeTicks);
     static bool IsFinite(float x) => float.IsFinite(x);
     partial class LocalAtmosphereEngine { internal class WallLeakPairs {} }
@@ -1566,12 +1565,6 @@ partial class Cases
             c.recoveryLoadPending=true;
             if (c.RecoveryForcingCause()!=null || !c.RecoveryInputsReady()) throw new Exception("Beam refused a Recovery save");
             c.recoveryLoadPending=false; c.recovery=running;
-            // One that reaches a closed duct room waits for Legacy with its blast.
-            c.beamOnDuctRoom=true; c.explosionSimulationRequested=true;
-            c.CheckRecoveryDomain();
-            if (c.recoveryFallback!="orbital beam on a duct room" || !c.heldExplosion || !c.recoveryBlast || !c.RecoveryInputsReady())
-                throw new Exception("Beam on a duct room was not held for Legacy");
-            c.recoveryFallback=null; c.recoveryFallbackTick=-1; c.recoveryBlast=false; c.beamOnDuctRoom=false;
             c.beamSources.Clear();
             c.NoteRecoveryFallback("a held cause");
             if (c.recoveryFallback!="a held cause" || !c.RecoveryForcingsHeld || !c.RecoveryInputsReady())

@@ -34,7 +34,8 @@ fork milestone. Keep the submitted branch stable and the fork default out of it.
 
 - The pressure and flow limits are [removed](ducts.md#solver-checks). Nothing
   confirms that a solve converged, as in Legacy. Joins up to 2,194 Pa ran in
-  game; explosions, beams, tornadoes and jets are not yet compared.
+  game, and a beam on a duct room now stays in Recovery. Explosions,
+  tornadoes and jets are not yet compared.
 - A long backlog can hand control to Legacy at 1x, where flow may oscillate.
   Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).

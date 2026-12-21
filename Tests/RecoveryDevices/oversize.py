@@ -39,7 +39,7 @@ partial class Owner {
  public int lastSynchronizedSimulationTick=600, lastSimulationLaunchTick=600, lastCompletedSimulationElapsedGameTicks=6, recoveryDirtyTick=606;
  public List<int> ductGrilles=new(), ductNodes=new(), ductFans=new(), vortexSources=new(), beamSources=new();
  public string recoveryFallback, recoveryReentry; int recoveryFallbackTick=-1, recoveryFallbackCommitted=-1, recoveryFallbackProgressTick=-1, recoveryQuietSince, recoveryBehindHandoffs;
- bool recoveryLoadPending=false, ExternalAirMovers=false, RecoverySpeedAbove1x=false; bool BeamReachesDuctRoom()=>false; string UnsupportedInputCause()=>null;
+ bool recoveryLoadPending=false, ExternalAirMovers=false, RecoverySpeedAbove1x=false; string UnsupportedInputCause()=>null;
  const string RecoveryDisabledCause="off", RecoverySpeedCause="speed", RecoveryBehindCause="behind"; const int RecoveryHandoffTicks=600;
  bool RecoveryFallbackEligible=>recovery!=null && boundedMapKind==AffineCycleAdmission.MapKind.GeneralDuct;
  public int Returned, ShipAir; void ReturnRecoveryInputs() { Returned+=recovery.Inputs.Count; recovery.Inputs.Clear(); recovery.Environment.Clear(); }
