@@ -238,7 +238,7 @@ there is nothing to measure in S6-2 and S6-4.
   re-entry follows 60 ticks after the return to 1x (owner decision
   2026-12-21: Legacy cooled Tiia's small ducted rooms during the old
   2,500-tick wait, [S6-3](archive/alpha/stage-6.md#s6-3-alpha-build)). Other
-  causes keep the hour. Its handoff and re-entry messages show once per game.
+  causes keep the hour, also when one holds the map after a speed handoff. Its handoff and re-entry messages show once per game.
 - **Package.** Keep the upstream packageId, so testers replace AO rather
   than run both. The distribution channel stays a separate decision.
 
