@@ -72,6 +72,9 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // Diagnostic summary hook, implemented in RecoverySummary (RW17).
+        partial void NoteSummaryCycle();
+
         private void CompleteFinishedSimulation()
         {
             if (simulationTask == null || !simulationTask.IsCompleted)
@@ -148,6 +151,7 @@ namespace AtmosphereOverhaul.RimWorld
 
 #if RW17
             int recoveryFrom = recovery != null ? recovery.Committed : -1;
+            NoteSummaryCycle();
             if (recovery != null) SettleRecovery();
 #endif
             completedSteps++;

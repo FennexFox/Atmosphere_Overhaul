@@ -43,6 +43,7 @@ partial class Owner {
  const string RecoveryDisabledCause="off", RecoverySpeedCause="speed", RecoveryBehindCause="behind"; const int RecoveryHandoffTicks=600;
  bool RecoveryFallbackEligible=>recovery!=null && boundedMapKind==AffineCycleAdmission.MapKind.GeneralDuct;
  public int Returned, ShipAir; void ReturnRecoveryInputs() { Returned+=recovery.Inputs.Count; recovery.Inputs.Clear(); recovery.Environment.Clear(); }
+ public List<string> SummaryHandoffs=new(); void NoteSummaryHandoff(string cause)=>SummaryHandoffs.Add(cause);
  void ApplyPendingShipAir() { if(recovery!=null) throw new Exception("ship air before the release"); ShipAir++; }
  public int Rebuilt; void RefreshCachedMapDataUnsafe() { if(recovery!=null || ShipAir!=0) throw new Exception("mask out of order"); masksDirty=false; Rebuilt++; }
  public bool Over=>RecoveryOversize; public string Cause()=>RecoveryForcingCause(); public void Note()=>NoteArrivedForcing(); public bool Release(int tick)=>TryReleaseRecovery(tick);

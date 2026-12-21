@@ -88,6 +88,9 @@ namespace AtmosphereOverhaul.RimWorld
             return false;
         }
 
+        // Diagnostic summary hook, implemented in RecoverySummary (RW17).
+        partial void NoteSummaryHandoff(string cause);
+
         private void NoteRecoveryFallback(string cause)
         {
             if (!RecoveryFallbackEligible || recoveryFallback != null) return;
@@ -203,6 +206,7 @@ namespace AtmosphereOverhaul.RimWorld
             recoveryReentry = cause;
             recoveryQuietSince = tick;
             if (cause == RecoveryBehindCause) recoveryBehindHandoffs++;
+            NoteSummaryHandoff(cause);
             Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}, cuts returned {returned}.");
             Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
             return true;

@@ -34,8 +34,11 @@ namespace AtmosphereOverhaul
         // Experimental duct Recovery solver (RimWorld 1.7 only). Off: every
         // map uses the Legacy solver.
         public bool ductRecovery = true;
+        // Diagnostics only (Dev mode): log a Recovery summary line every 2,500 ticks per map.
+        public bool recoverySummaryLog = false;
 
         public static bool DuctRecovery => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.ductRecovery;
+        public static bool RecoverySummaryLog => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.recoverySummaryLog;
         public static bool NaturalTornadoes => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.naturalTornadoes;
         public const float MaxScale = 3f;
         public static float ThirstScale => AtmosphereOverhaulMod.Settings == null ? 1f : AtmosphereOverhaulMod.Settings.thirstScale;
@@ -104,6 +107,7 @@ namespace AtmosphereOverhaul
             dampAirScale = UnityEngine.Mathf.Clamp(dampAirScale, 0f, MaxScale);
             Scribe_Values.Look(ref compactReadout, "compactReadoutV1", false);
             Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", true);
+            Scribe_Values.Look(ref recoverySummaryLog, "recoverySummaryLogV1", false);
             Scribe_Values.Look(ref weatherEngine, "weatherEngineV1", 0);
             if (weatherEngine < 0 || weatherEngine > 1) weatherEngine = 0;
             Scribe_Values.Look(ref globalEngineOverride, "globalEngineOverride", 2);
