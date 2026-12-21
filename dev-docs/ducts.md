@@ -66,9 +66,13 @@ These checks remain and reject a cut before anything is written:
   or halves its local residual at the float floor, so a solve cannot diverge;
 - the native flow evaluator agrees with the affine flows to 1e-12.
 
-After the solve, the duct law caps each grille and chain at its choked flow,
-and gas transfer takes no more than a donor holds. No check confirms that the
-fixed sweeps converged, as in Legacy. Other solver owners keep their limits.
+Choked flow is throttled, not capped. Before the solve, `PredictThrottles`
+lowers a grille or chain that the stored pressures would drive past its choked
+flow. After the solve, `FinishStep` records the solved flows as they are and
+sets the throttles for the next step. A pressure change after preparation, as
+in a beam strike, can therefore pass one large sample. Separately, gas transfer
+takes no more than a donor holds. No check confirms that the fixed sweeps
+converged, as in Legacy. Other solver owners keep their limits.
 
 Saves from earlier builds may carry event relief progress. It is read and
 ignored.
