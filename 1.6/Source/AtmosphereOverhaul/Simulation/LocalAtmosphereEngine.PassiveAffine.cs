@@ -382,7 +382,7 @@ namespace AtmosphereOverhaul.Simulation
         internal int LastIndependentJetBacktracks { get; private set; }
         internal double LastIndependentJetMaxBacktrackEnergy { get; private set; }
         internal double LastIndependentJetMinBacktrackFactor { get; private set; }
-        // Diagnostics only: the largest row residual over the windows of the
+        // Diagnostics only: the largest row residual (scaled Pa) over the windows of the
         // last accepted bounded solve. The worker writes these; the main thread
         // reads them after the worker has completed. No check reads them.
         internal long BoundedSolveSerial { get; private set; }
@@ -400,15 +400,12 @@ namespace AtmosphereOverhaul.Simulation
             LastBoundedFinalResidual=final;
             BoundedSolveSerial++;
         }
-        private static double MaxAbsResidual(double[] rows,double max)
+        // A solve residual is {row count, RMS, max} in diagonal-scaled Pa.
+        private static double MaxAbsResidual(double[] summary,double max)
         {
-            if(rows==null)return max;
-            foreach(double r in rows)
-            {
-                double a=Math.Abs(r);
-                if(double.IsNaN(max) || a>max)max=a;
-            }
-            return max;
+            if(summary==null || summary.Length<3)return max;
+            double a=Math.Abs(summary[2]);
+            return double.IsNaN(max) || a>max ? a : max;
         }
         private void SolvePreparedPassiveTransaction(AffineDispatch dispatch,int iterations,
             LocalAtmosphereSettings settings,float sky,float h,float dt,float toSolver,float k,
