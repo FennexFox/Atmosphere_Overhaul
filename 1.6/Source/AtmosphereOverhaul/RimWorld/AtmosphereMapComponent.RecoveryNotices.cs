@@ -28,14 +28,14 @@ namespace AtmosphereOverhaul.RimWorld
         // A speed change hands over every time, so its notices appear once per
         // game; the log keeps every handoff. Other causes notify each time.
         // Weak, so the gate does not keep a finished game alive.
-        private static WeakReference<Game> speedHandoffNoticeGame, speedReentryNoticeGame;
+        private static System.WeakReference<Game> speedHandoffNoticeGame, speedReentryNoticeGame;
 
-        private static bool FirstSpeedNotice(string cause, ref WeakReference<Game> shown)
+        private static bool FirstSpeedNotice(string cause, ref System.WeakReference<Game> shown)
         {
             if (cause != RecoverySpeedCause) return true;
             Game game = Current.Game;
             if (shown != null && shown.TryGetTarget(out Game noticed) && ReferenceEquals(noticed, game)) return false;
-            shown = new WeakReference<Game>(game);
+            shown = new System.WeakReference<Game>(game);
             return true;
         }
 
