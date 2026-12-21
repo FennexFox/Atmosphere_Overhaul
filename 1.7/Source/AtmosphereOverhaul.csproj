@@ -34,9 +34,10 @@
     <Reference Include="UnityStubs"><HintPath>$(RimWorld17Dir)UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <!-- Build ID for testers' reports: the git commit, "-dirty" with local
-       changes, "unknown" without git. Read back by BuildInfo.Id. A build that
-       compiles a copy of the tree (AO_DevTools Build.ps1) passes the ID of the
-       real checkout as -p:AOBuildId=...; the copy's own git state is wrong. -->
+       changes or new untracked source files, "unknown" without git. Read
+       back by BuildInfo.Id. A build that compiles a copy of the tree
+       (AO_DevTools Build.ps1) passes the ID of the real checkout as
+       -p:AOBuildId=...; the copy's own git state is wrong. -->
   <Target Name="AOBuildId" BeforeTargets="CoreCompile">
     <Exec Condition="'$(AOBuildId)' == ''" Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
@@ -47,9 +48,14 @@
           IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="AOGitStatus" />
     </Exec>
+    <!-- New source files the Compile glob picks up but git does not track yet. -->
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git ls-files --others --exclude-standard -- ../../1.6/Source/AtmosphereOverhaul" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitUntracked" />
+    </Exec>
     <PropertyGroup Condition="'$(AOBuildId)' == ''">
       <AOResolvedBuildId Condition="'$(AOGitExit)' == '0' and '$(AOGitHash)' != ''">$(AOGitHash)</AOResolvedBuildId>
-      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' != '' and '$(AOGitStatus)' != ''">$(AOResolvedBuildId)-dirty</AOResolvedBuildId>
+      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' != '' and ('$(AOGitStatus)' != '' or '$(AOGitUntracked)' != '')">$(AOResolvedBuildId)-dirty</AOResolvedBuildId>
       <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' == ''">unknown</AOResolvedBuildId>
     </PropertyGroup>
     <PropertyGroup>
