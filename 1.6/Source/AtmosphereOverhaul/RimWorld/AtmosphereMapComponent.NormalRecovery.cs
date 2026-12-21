@@ -349,6 +349,7 @@ namespace AtmosphereOverhaul.RimWorld
         private void PublishRecovery(int origin, int tick, AffineCycleAdmission.MapKind? kind = null, int? closeId = null)
         {
             var next = new NormalRecovery { Committed = origin, Observed = origin };
+            recoverySupportCause = null;
             lock (continuousSourcesLock)
             lock (incomingDeltasLock)
             {
