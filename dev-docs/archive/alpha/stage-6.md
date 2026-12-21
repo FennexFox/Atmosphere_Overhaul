@@ -1,0 +1,66 @@
+# Stage 6 - Playtest Alpha checks
+
+Running record. The plan and the unit table are in
+[alpha-plan.md](../../alpha-plan.md#stage-6-work). Current rules and limits
+are in [ducts.md](../../ducts.md).
+
+## S6-2 baseline
+
+2026-12-21, b3ed320 (develop 18ca849 plus the summary window option), MVID
+c119b130, Native at 1x on `AO_Trial_Tiia`, Recovery only, read-only, on
+HomeFox. Every run held Recovery for every tick, with no quarantine,
+handoff or refusal. Logs: `AO_DevTools/artifacts/trial-logs/s6-2-*.log`.
+
+The residual is the largest row residual of the bounded solve over its
+windows, in diagonal-scaled Pa. The ratio is final over initial residual for
+the same cut. Cut time is the worker time per six-tick cut; the 1x budget is
+100 ms.
+
+### Quiet Tiia
+
+Three runs of 3,600 ticks, 600-tick windows. Run 1 was the first after
+deploy; the three runs agree.
+
+| Window | Mean ms | p95 ms | Max ms | Queue max | Residual max | Ratio max |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0-600 (after the checkpoint load) | 118-119 | 184-273 | 481-505 | 18-20 | 2.956 | 0.136 |
+| 600-1,200 | 72-73 | 86-113 | 123-139 | 18-19 | 0.10 | 0.12 |
+| 1,200-3,600 | 64-80 | 74-135 | 106-186 | 2-6 | 0.02-0.22 | 0.03-0.11 |
+
+The load costs the first 600 ticks: the queue rises to about 20 and drains
+by tick 1,200. Earlier single runs of 3,600 ticks gave means of 77 to 99 ms
+for the same code, so compare builds over several runs.
+
+### Events
+
+The adapted Stage 5 harnesses (blast, storm and indoor jet, saving off),
+each run twice, with 300-tick windows. Summary turned on through the dev
+mod's settings file. Peaks and room values match the
+[Stage 5 comparison](stage-5.md#events-without-limits-against-legacy).
+
+| Run | Mean ms (worst window) | Queue max | Residual max | Ratio max |
+| --- | --- | --- | --- | --- |
+| One bomb, then four 800-damage bombs | 139-188 in the first window, 63-103 after | 25 and 45 | 41 at the chain, under 1 within 600 ticks | 0.13 |
+| Tornado through the room | 114-154 in the first window, 59-86 after | 26 and 12 | 940 for about 600 ticks, 9 at tick 900, under 0.7 after | 0.22 |
+| Indoor jet 0 to 100% | 111-134 before ignition | 23 and 13 | 2.956 before ignition | 0.136 |
+
+- Bomb run 2 reached a queue of 45 of 48 during the first bomb, the closest
+  to a full-queue handoff seen so far. A slower PC would likely hand over.
+- The harness stops the jet 300 ticks after ignition, before its window
+  closes, so no line covers the jet itself. A longer jet run is still owed.
+- Jet run 2 caught fire (hp 425), run 1 did not.
+- Both tornado runs logged a NullReferenceException ticking
+  `AO_WindBorneThing`, from Combat Extended's suppression code on a carried
+  pawn. AO with CE, not Recovery. It was not in the Stage 5 storm logs.
+
+### Reporting threshold
+
+Diagnostic only; nothing refuses or hands over on it. Ask for a log and a
+save when a summary line shows any of:
+
+- ratio max above 0.5 (highest seen 0.22: the solve then removes less than
+  half of the residual it starts with);
+- residual max above 5,000 (highest seen 940 in a tornado), or above 10
+  for more than 2,500 quiet ticks (quiet maps settle below 1 within 1,200
+  ticks of a load or event);
+- queue max of 40 or more (45 seen once in a bomb run).

@@ -191,9 +191,9 @@ Stage 6 qualifies the final rules.
   unsafe saves, sustained oscillation or other failures that prevent ordinary
   play in the supported domain. Document minor defects and narrow compatibility
   limits that can safely ship. Reproducibility helps investigation.
-- Summarise per-cut solve residuals and sample outliers. The event comparison
-  recorded no residuals, so the reporting threshold comes from rerunning it
-  with the summary line (S6-2). Keep this diagnostic only.
+- Summarise per-cut solve residuals and sample outliers. Keep this
+  diagnostic only. The reporting threshold comes from the
+  [S6-2 baseline](archive/alpha/stage-6.md#reporting-threshold).
 - Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
   speed, last action, expected and observed behavior, Recovery status and log.
   Triage reports by impact before planning fixes. Distribution,
@@ -229,8 +229,10 @@ there is nothing to measure in S6-2 and S6-4.
   abseiling raid, map edges, shallow water, mats under a long backlog and a
   wall grille opened late under a large pressure difference move to M2.
   Combat is covered by the explosion checks; raids move to M2.
-- **Timing risk.** Cuts averaged 62 to 85 ms in the event comparison
-  against a 1x budget of 100 ms per six-tick cut. A slower PC may fill the
+- **Timing risk.** Quiet Tiia cuts average 64 to 80 ms against a 1x budget
+  of 100 ms per six-tick cut, but a save load or the first bomb runs at 118 to
+  188 ms and one bomb run reached a queue of 45 of 48
+  ([S6-2](archive/alpha/stage-6.md#s6-2-baseline)). A slower PC may fill the
   queue at 1x, so S6-4 records the PC and runs (d).
 - **Speed changes.** Every speed above 1x hands the map to Legacy, and
   re-entry waits 2,500 quiet ticks at 1x. Keep the behaviour for Alpha;

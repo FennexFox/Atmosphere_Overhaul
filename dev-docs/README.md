@@ -50,7 +50,7 @@ the submitted branch stable and the fork default out of it.
 | [devices.md](devices.md) | Fans, humidity, condensate, gas devices and pumps |
 | [conservation.md](conservation.md) | Accepted losses and later conservation work |
 | [upstream.md](upstream.md) | Upstream issues, PRs and parked dependencies |
-| archive/alpha | Finished records: [setup](archive/alpha/fork-setup.md), [2](archive/alpha/stage-2.md), [3](archive/alpha/stage-3.md), [4](archive/alpha/stage-4.md), [5](archive/alpha/stage-5.md) |
+| archive/alpha | Finished records: [setup](archive/alpha/fork-setup.md), [2](archive/alpha/stage-2.md), [3](archive/alpha/stage-3.md), [4](archive/alpha/stage-4.md), [5](archive/alpha/stage-5.md), [6 (running)](archive/alpha/stage-6.md) |
 | [Phase 1-3.5 index](https://github.com/FennexFox/Atmosphere_Overhaul/blob/3799027c5ddc3d13b507646a1e7eb750652c1e4f/dev-docs/README.md) | Earlier research on `archive/phase35-trial-final`. Its instructions apply only there. |
 
 ## Keeping these pages short
