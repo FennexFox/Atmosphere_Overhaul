@@ -9,7 +9,6 @@ namespace AtmosphereOverhaul.RimWorld
     // only reads state; it never refuses, hands off or changes a cut.
     public sealed partial class AtmosphereMapComponent
     {
-        internal const int RecoverySummaryTicks = 2500;
         // Session-only, never saved.
         private RecoverySummaryWindow recoverySummary;
         private long summaryWorkerStart, summaryWorkerElapsed = -1;
@@ -59,7 +58,7 @@ namespace AtmosphereOverhaul.RimWorld
             if (!AtmosphereOverhaulSettings.RecoverySummaryLog) { recoverySummary = null; return; }
             var s = SummaryAt(tick);
             s.Advance(tick, recovery != null, recovery == null && recoveryReentry != null);
-            if (tick - s.Start < RecoverySummaryTicks) return;
+            if (tick - s.Start < AtmosphereOverhaulSettings.RecoverySummaryTicks) return;
             Log.Message($"[AtmosphereOverhaul] Recovery summary map {map.uniqueID}, {s.Format(tick)}");
             recoverySummary = new RecoverySummaryWindow(tick);
         }

@@ -16,7 +16,8 @@ Set AO_TRIAL_AUTORUN for the test process only, for example
 `save=AO_Trial_Tiia;ticks=3600;timeout=900`. Leave AO_REGRESSION_ROOT unset.
 Use a disposable save copy. Omit saveas for a read-only trial. Optional saveas
 requires a new name. Unsupported probes and speeds other than 1 are rejected.
-Add `summary=1` to turn on the Recovery summary line for this process only.
+Add `summary=1` to turn on the Recovery summary line for this process only,
+and `summaryticks=N` (60 to 2,500, default 2,500) for a shorter window.
 
 The runner checks the current map on Play UI frames and requests normal speed.
 It logs actual observation ticks at the first frame crossing each 300-tick
