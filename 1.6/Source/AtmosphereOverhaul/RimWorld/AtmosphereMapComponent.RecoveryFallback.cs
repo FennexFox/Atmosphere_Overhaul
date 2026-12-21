@@ -320,7 +320,16 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (recoveryReentry == null || recovery != null || requestedRecovery.HasValue || recoveryLoadPending) return;
 
-            if (RecoveryForcingCause() != null) { recoveryQuietSince = tick; return; }
+            string forcing = RecoveryForcingCause();
+            if (forcing != null)
+            {
+                // The short wait is for speed alone: another blocker that holds
+                // the map on Legacy (a tornado, for example) takes over the
+                // cause, so its quiet hour applies.
+                if (forcing != RecoverySpeedCause && forcing != RecoveryDisabledCause) recoveryReentry = forcing;
+                recoveryQuietSince = tick;
+                return;
+            }
             if (tick - recoveryQuietSince < RecoveryReentryWait) return;
             // Kept until Recovery runs: a refused request (for example after
             // the speed went up again) restarts the calm wait.
