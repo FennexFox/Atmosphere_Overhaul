@@ -29,7 +29,7 @@ the submitted branch stable and the fork default out of it.
 | Stage 5D, gravship hull air | Implemented, [limits](ducts.md#gravship-landings) |
 | Stage 5E, air movers and listeners of other mods | Implemented, [limits](devices.md#air-movers-and-step-listeners-of-other-mods) |
 | Pressure and flow limits | Removed; grille loss refined, also for Legacy; events checked in game |
-| Stage 6 | Not started |
+| Stage 6 | Planned, [work units](alpha-plan.md#stage-6-work) |
 
 ## Open risks
 
