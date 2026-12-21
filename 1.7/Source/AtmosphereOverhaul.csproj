@@ -44,7 +44,9 @@
       <Output TaskParameter="ConsoleOutput" PropertyName="AOGitHash" />
       <Output TaskParameter="ExitCode" PropertyName="AOGitExit" />
     </Exec>
-    <Exec Condition="'$(AOBuildId)' == ''" Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+    <!-- Tracked Assemblies folders hold build outputs: the GlobalEngine
+         reference rewrites them before this target runs, so they do not count. -->
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git status --porcelain --untracked-files=no -- &quot;:(top)&quot; &quot;:(top,exclude,glob)**/Assemblies/**&quot;" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="AOGitStatus" />
     </Exec>
