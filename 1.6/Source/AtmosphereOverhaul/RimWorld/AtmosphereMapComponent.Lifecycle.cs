@@ -86,6 +86,7 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref tornadoDueTick, "tornadoDueTick", -1);
 #if RW17
             ExposeRecoveryFallback();
+            ExposeStepPreparingTick();
 #endif
             ambientWind = new Vector2(ambientWindEast, ambientWindNorth);
             if (Scribe.mode == LoadSaveMode.Saving)
@@ -349,6 +350,8 @@ namespace AtmosphereOverhaul.RimWorld
                     if (simulationTick)
                     {
                         if (recovery.Inputs.Count != 0) ObserveRecovery(currentTick);
+                        // A preparation listener can exceed the graph limits after the release check.
+                        if (RecoveryOversize) return;
                     }
                     if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
                 }

@@ -29,6 +29,7 @@ namespace AtmosphereOverhaul.RimWorld
         private int savedBlastUsed = -1, savedBlastCalm, savedBlastFlow = -1; private bool savedBlastFirst; // a blast, tornado or beam that had not settled
         private List<float> savedBlastX, savedBlastZ, savedBlastPressure;
         private string recoveryReentry;        // cause after the handoff, until Recovery runs again
+        private int oversizeLegacyAnchor = -1; // committed tick until the first Legacy launch
         private int recoveryQuietSince = -1;
         // The hold may take longer than 600 ticks when Recovery
         // drains slowly (fell behind, or faster game speed); only a hold
@@ -175,6 +176,7 @@ namespace AtmosphereOverhaul.RimWorld
                 // the field is synchronized at the committed tick, so Legacy's
                 // first launch pays the whole span from there.
                 lastSimulationLaunchTick = lastSynchronizedSimulationTick = r.Committed;
+                oversizeLegacyAnchor = oversize ? r.Committed : -1;
                 // Edits after the last cut are in the live map; Legacy reads
                 // it directly (masks rebuild if dirty, graph rebuild below).
                 ventHistory = null;
@@ -328,6 +330,7 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryQuietSince, "aoRecoveryQuietSince", -1);
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
+            ExposeOversizeLegacyAnchor();
             if (Scribe.mode == LoadSaveMode.Saving)
             {
                 savedBlastUsed = savedBlastFlow = -1;
@@ -340,6 +343,15 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");
             Scribe_Values.Look(ref savedBlastFlow, "aoRecoveryBlastFlow", -1);
             Scribe_Values.Look(ref savedBlastFirst, "aoRecoveryBlastFirst");
+        }
+
+        private void ExposeOversizeLegacyAnchor()
+        {
+            Scribe_Values.Look(ref oversizeLegacyAnchor, "aoOversizeLegacyAnchor", -1);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit &&
+                (oversizeLegacyAnchor <= 0 || oversizeLegacyAnchor > CurrentGameTick ||
+                 recoveryLoadPending || recoveryFallback != null || recoveryReentry == null))
+                oversizeLegacyAnchor = -1;
         }
 
         // Blast wind and pressure that no cut has taken yet, or that wait for

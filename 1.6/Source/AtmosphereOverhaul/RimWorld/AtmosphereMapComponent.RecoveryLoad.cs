@@ -179,7 +179,7 @@ namespace AtmosphereOverhaul.RimWorld
             engine.WallLeak = record.Wall;
             recovery = record.State;
             lastSimulationLaunchTick = lastSynchronizedSimulationTick = recovery.Launch;
-            lastStepPreparingTick = recovery.Observed;
+            RestoreStepPreparingTick(recovery.Observed, tick);
             lastCompletedSimulationElapsedGameTicks = PartialInterval;
             coarseSimulationPending = recovery.Inputs.Count > 0;
             CheckRecoveryDomain();

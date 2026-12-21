@@ -1889,8 +1889,55 @@ partial class Cases
         Console.WriteLine("PASS general request waits for the first paid Normal boundary, then bounded decline; only a fresh activation arms the warm-up; entry envelope waits, activates and declines");
     }
 
+    int dispatchesAfterObservation;
+    void DispatchAfterObservation()
+    {
+        Dispatch dispatch=null;
+        if (!SelectBoundedMap(ref dispatch,out _,out _,out _,out _))
+            throw new Exception("No dispatch after observation");
+        dispatchesAfterObservation++;
+    }
+
+    static void CheckListenerOversizeHandoff()
+    {
+        AtmosphereOverhaulSettings.SimulationIntervalTicks=6;
+        Find.TickManager.CurTimeSpeed=TimeSpeed.Normal;
+        foreach (bool oversize in new[]{false,true})
+        {
+            Find.TickManager.TicksGame=6;
+            var c=new Cases(false,installOwner:false,passiveGrilles:16);
+            c.engine.SupportBudget=(_,_)=>{};
+            c.StartMapRecovery(MapKind.GeneralDuct,null);
+            var waiting=new IntervalOffers { End=6,PointCells=[] };
+            c.recovery.Inputs.Enqueue(waiting);
+            c.recovery.Environment.Enqueue(c.ReadRecoveryDevices());
+            c.recovery.Observed=6;
+            Find.TickManager.TicksGame=12;
+            int calls=0;
+            c.callback=()=>
+            {
+                calls++;
+                if (oversize)
+                    c.RegisterDuctGrille(new CompVentGrille(new Thing(c.map,300){Position=new IntVec3(70,70)}));
+            };
+            c.ObserveBeforeDispatch(12,true);
+            if (calls!=1 || c.masksDirty || c.recovery.Inputs.Peek()!=waiting || waiting.Claimed)
+                throw new Exception("Listener observation changed the waiting cut");
+            if (oversize)
+            {
+                if (c.recoveryFallback!="more than 16 grilles and cowls" ||
+                    c.dispatchesAfterObservation!=0 || c.recovery.Observed!=6 || c.recovery.Inputs.Count!=1)
+                    throw new Exception("A late oversized edit must leave the waiting cut for Legacy");
+            }
+            else if (c.dispatchesAfterObservation!=1 || c.recoveryFallback!=null)
+                throw new Exception("An eligible observation must still dispatch the waiting cut");
+        }
+        Console.WriteLine("PASS listener oversize defers waiting cuts before dispatch");
+    }
+
     static void Main()
     {
+        CheckListenerOversizeHandoff();
         CheckRecoveryQueueNotices();
         CheckDeferredAutoRequest();
         CheckAutoRecoveryRequest();

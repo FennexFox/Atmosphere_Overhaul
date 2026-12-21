@@ -131,12 +131,8 @@ namespace AtmosphereOverhaul.Simulation
                 calm = 0; // not checked, so not calm
                 bool exempt = running || stormCut || blastCut;
                 stormCut = blastCut = false;
-                if (exempt) return;
-                if (settling)
-                {
-                    if (flowCuts >= 0 && ++flowCuts > MaxCuts) flowCuts = -1;
-                    return;
-                }
+                if (flowCuts >= 0 && ++flowCuts >= MaxCuts) flowCuts = -1;
+                if (exempt || settling) return;
                 if (++used <= MaxCuts) return;
                 if (ran) log.Append(source + " stopped: relief ended with every grille shut; ordinary limits from this cut.\n");
                 End();
