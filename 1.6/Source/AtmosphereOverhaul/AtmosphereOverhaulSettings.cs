@@ -34,10 +34,15 @@ namespace AtmosphereOverhaul
         // Experimental duct Recovery solver (RimWorld 1.7 only). Off: every
         // map uses the Legacy solver.
         public bool ductRecovery = true;
-        // Diagnostics only (Dev mode): log a Recovery summary line every 2,500 ticks per map.
+        // Diagnostics only (Dev mode): log a Recovery summary line per map and window.
         public bool recoverySummaryLog = false;
+        // Window length of that line in ticks, 60 to 2,500. Not in the UI;
+        // trials set it to read short events (TrialAutorun summaryticks=).
+        public int recoverySummaryTicks = 2500;
 
         public static bool DuctRecovery => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.ductRecovery;
+        public static int RecoverySummaryTicks => AtmosphereOverhaulMod.Settings == null ? 2500
+            : UnityEngine.Mathf.Clamp(AtmosphereOverhaulMod.Settings.recoverySummaryTicks, 60, 2500);
         public static bool RecoverySummaryLog => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.recoverySummaryLog;
         public static bool NaturalTornadoes => AtmosphereOverhaulMod.Settings != null && AtmosphereOverhaulMod.Settings.naturalTornadoes;
         public const float MaxScale = 3f;
@@ -108,6 +113,8 @@ namespace AtmosphereOverhaul
             Scribe_Values.Look(ref compactReadout, "compactReadoutV1", false);
             Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", true);
             Scribe_Values.Look(ref recoverySummaryLog, "recoverySummaryLogV1", false);
+            Scribe_Values.Look(ref recoverySummaryTicks, "recoverySummaryTicksV1", 2500);
+            recoverySummaryTicks = UnityEngine.Mathf.Clamp(recoverySummaryTicks, 60, 2500);
             Scribe_Values.Look(ref weatherEngine, "weatherEngineV1", 0);
             if (weatherEngine < 0 || weatherEngine > 1) weatherEngine = 0;
             Scribe_Values.Look(ref globalEngineOverride, "globalEngineOverride", 2);

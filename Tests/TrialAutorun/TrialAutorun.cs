@@ -17,6 +17,7 @@ namespace AtmosphereOverhaul.Debugging
         private static int ticks;
         private static double timeoutSeconds = 900;
         private static bool active, finishing, summary;
+        private static int summaryTicks = 2500;
         private static int nextSample;
         private static int startTick = -1;
         private static DateTime deadline = DateTime.MaxValue;
@@ -41,11 +42,13 @@ namespace AtmosphereOverhaul.Debugging
                     else if (key == "ticks") ticks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "timeout") timeoutSeconds = double.Parse(value, CultureInfo.InvariantCulture);
                     else if (key == "summary" && (value == "0" || value == "1")) summary = value == "1";
+                    else if (key == "summaryticks") summaryTicks = int.Parse(value, CultureInfo.InvariantCulture);
                     else if (key != "speed" || value != "1")
                         throw new ArgumentException("Unsupported trial option: " + part);
                 }
                 if (!double.IsFinite(timeoutSeconds) || timeoutSeconds <= 0)
                     throw new ArgumentException("Invalid timeout");
+                if (summaryTicks < 60 || summaryTicks > 2500) throw new ArgumentException("summaryticks must be 60 to 2500");
                 if (string.IsNullOrEmpty(save) || ticks <= 0) throw new ArgumentException("save and ticks are required");
                 foreach (string name in new[] { save, saveAs })
                     if (name != null && (name == "." || name == ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
@@ -72,8 +75,12 @@ namespace AtmosphereOverhaul.Debugging
                     throw new IOException("refusing to overwrite existing save: " + saveAs);
                 deadline = DateTime.Now.AddSeconds(timeoutSeconds);
                 // For this process only; the settings file is not written.
-                if (summary) AtmosphereOverhaulMod.Settings.recoverySummaryLog = true;
-                Log.Message($"[AtmosphereOverhaul] Trial autorun: loading {save}, {ticks} ticks at Normal, saveas={saveAs ?? "none"}, timeout {timeoutSeconds:0} s, summary {(summary ? 1 : 0)}");
+                if (summary)
+                {
+                    AtmosphereOverhaulMod.Settings.recoverySummaryLog = true;
+                    AtmosphereOverhaulMod.Settings.recoverySummaryTicks = summaryTicks;
+                }
+                Log.Message($"[AtmosphereOverhaul] Trial autorun: loading {save}, {ticks} ticks at Normal, saveas={saveAs ?? "none"}, timeout {timeoutSeconds:0} s, summary {(summary ? summaryTicks : 0)}");
                 GameDataSaveLoader.LoadGame(save);
             }
             catch (Exception e)
