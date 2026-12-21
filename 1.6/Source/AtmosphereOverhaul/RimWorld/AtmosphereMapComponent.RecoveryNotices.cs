@@ -67,13 +67,6 @@ namespace AtmosphereOverhaul.RimWorld
                 Find.LetterStack?.ReceiveLetter("AO_RecoveryStopped".Translate().Resolve(),
                     guidance + "\n\n" + "AO_RecoveryReason".Translate(
                         (ordinaryCycleFailure?.Message ?? "AO_RecoveryUnknown".Translate().Resolve()).Named("REASON")).Resolve(), LetterDefOf.NegativeEvent);
-                // Warm-up lines of the failing cut, which SettleRecovery never logged.
-                string warmup = engine?.RecoveryWarmup.TakeLog();
-                if (warmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + warmup.TrimEnd());
-                string pressureWarmup = engine?.RecoveryPressureWarmup.TakeLog();
-                if (pressureWarmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + pressureWarmup.TrimEnd());
-                string flowWarmup = engine?.RecoveryFlowWarmup.TakeLog();
-                if (flowWarmup != null) Log.Warning($"[AtmosphereOverhaul] Recovery map {map.uniqueID}: " + flowWarmup.TrimEnd());
                 Log.Warning("[AtmosphereOverhaul] " + guidance);
             }
             catch (Exception noticeFailure)

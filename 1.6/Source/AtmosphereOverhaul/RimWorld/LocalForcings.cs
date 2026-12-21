@@ -164,7 +164,6 @@ namespace AtmosphereOverhaul.RimWorld
                 preparedVortexCount = preparedVortices.Length;
                 preparedBeams = BeamsForLaunch(LaunchSample.Beams);
                 preparedBeamCount = preparedBeams.Length;
-                if (preparedBeamCount != 0) engine.RecoveryJetRelief.ArmStorm("orbital beam");
                 preparedShafts = LaunchSample.Shafts;
                 preparedShaftCount = preparedShafts.Length;
                 return;

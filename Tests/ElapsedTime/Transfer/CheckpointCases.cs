@@ -400,38 +400,12 @@ partial class BoundaryTransfer
                 var f=new double[n.Grilles.Length];
                 n.EvaluateFlows(p,f,null);
                 var peak=f.Max(v=>Math.Abs(v)/n.FPerQ);
-                var invalid=(double[])f.Clone();
-                invalid[0]=double.PositiveInfinity;
-                Need(ReferenceEquals(p,n.WallEntryGuess(p,invalid,200)) && double.IsPositiveInfinity(invalid[0]),
-                    "nonfinite initial flow cannot be masked");
-                var guess=n.WallEntryGuess(p,f,200);
-                Console.WriteLine($"entry floor={floor} head={head} Q={peak} after={f.Max(v=>Math.Abs(v)/n.FPerQ)}");
-                // At 1,900 Pa these two layouts straddle the 200 Q entry ceiling.
-                // The original low and high controls must still bracket it on both.
+                Console.WriteLine($"entry floor={floor} head={head} Q={peak}");
+                // At 1,900 Pa these two layouts straddle 200 Q, and the low and
+                // high controls bracket it on both. No limit applies any more.
                 bool over = head == 4199f || (head == 1900f && !floor);
-                Need(p.SequenceEqual(before) && (peak>200)==over &&
-                    (ReferenceEquals(p,guess)==(floor || !over)) &&
-                    (floor || !over || f.All(v=>Math.Abs(v)<1e-8)), "scratch wall guess");
+                Need(p.SequenceEqual(before) && (peak>200)==over, "wall and floor entry flow");
             }
-        }
-        {
-            var mixed=new DuctNetwork(w,h,new[]{44,84},new[]{ports[0],ports[1],ports[3],
-                Wall(5,83,84,1,0),Wall(6,85,84,-1,0)},new DuctNetwork.FanSpec[0],
-                new[]{DuctNetwork.LayerCommon,DuctNetwork.LayerCommon});
-            mixed.GrilleOpening[2]=0;
-            var zero=new float[w*h];
-            mixed.PrepareStep(zero,101325,Enumerable.Repeat(21f,w*h).ToArray(),zero,zero,
-                Enumerable.Repeat(1f,w*h).ToArray(),.2,8,.2);
-            var p=new float[w*h];
-            p[43]=525; p[24]=123; p[83]=1;
-            var f=new double[5];
-            mixed.EvaluateFlows(p,f,null);
-            var original=(double[])f.Clone();
-            var guess=mixed.WallEntryGuess(p,f,200);
-            Need(guess[43]==262.5f && guess[45]==262.5f && guess[24]==123 &&
-                guess[83]==1 && guess[85]==0 && original[3]!=0 &&
-                f.Skip(2).SequenceEqual(original.Skip(2)) && p[43]==525,
-                "warm-up excludes closed ports and unrelated components");
         }
         double[] Wind(float speed)
         {

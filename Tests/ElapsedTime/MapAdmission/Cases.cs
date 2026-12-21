@@ -261,43 +261,8 @@ partial class Cases
         internal int PatchActivationIntervalTicks=20, ScaledInterval, ScaledTick;
     }
     sealed class TemporalPatchManager { internal bool Active, UseGlobalSubcycling; }
-    // only arming is observed here; the rule is tested in AffinePortLayout.
-    internal sealed class RecoveryWarmup
-    {
-        internal int Armed;
-        internal void Arm() => Armed++;
-        internal string TakeLog() => null;
-    }
-    // only arming is observed here; the rule is tested in AffinePortLayout.
-    internal sealed class RecoveryPressureWarmup
-    {
-        internal string TakeLog() => null;
-    }
-    // only arming is observed here; the rule is tested in AffinePortLayout.
-    internal sealed class RecoveryFlowWarmup
-    {
-        internal int Armed;
-        internal void Arm() => Armed++;
-        internal string TakeLog() => null;
-    }
-    // only arming is observed here; the rule is tested in AffinePortLayout.
-    internal sealed class RecoveryJetRelief
-    {
-        internal int Armed;
-        internal bool EventOverdue;
-        internal void Arm() => Armed++;
-        internal string TakeLog() => null;
-    }
     internal partial class LocalAtmosphereEngine
     {
-        internal readonly RecoveryJetRelief RecoveryJetRelief=new();
-        internal readonly RecoveryWarmup RecoveryWarmup=new();
-        internal readonly RecoveryPressureWarmup RecoveryPressureWarmup=new();
-        internal readonly RecoveryFlowWarmup RecoveryFlowWarmup=new();
-        // stub: counts arming at activation; tests drive the answer.
-        internal int PressureWarmupArms;
-        internal string PressureWarmupAbove;
-        internal string ArmRecoveryPressureWarmup(DuctNetwork net) { PressureWarmupArms++; return PressureWarmupAbove; }
         // stub: the predicate is a read-only scan; tests drive its answer.
         internal string SeedRefusal;
         internal int SeedChecks;
@@ -1772,7 +1737,7 @@ partial class Cases
         home.lastSimulationLaunchTick=home.lastSynchronizedSimulationTick=6;
         home.lastCompletedSimulationElapsedGameTicks=PartialInterval;
         home.ConsumeMapRecoveryRequest();
-        if (home.recovery==null || home.boundedMapKind!=MapKind.GeneralDuct || home.engine.RecoveryWarmup.Armed!=1 ||
+        if (home.recovery==null || home.boundedMapKind!=MapKind.GeneralDuct || home.recovery==null ||
             !home.AutoRecoveryState().EndsWith("activated"))
             throw new Exception("Auto request did not activate at the first paid boundary: "+home.AutoRecoveryState());
 
@@ -1815,7 +1780,7 @@ partial class Cases
             c.RequestMapRecovery(MapKind.GeneralDuct);
             c.ConsumeMapRecoveryRequest();
             if (!c.requestedRecovery.HasValue || c.recoveryRequestRefusal!=null || c.recovery!=null ||
-                c.boundedMapGraph!=null || c.ductNetwork!=null || c.drains!=0 || c.engine.RecoveryWarmup.Armed!=0)
+                c.boundedMapGraph!=null || c.ductNetwork!=null || c.drains!=0 || c.recovery!=null)
                 throw new Exception("Cold-load request was consumed before the first Normal boundary");
             return c;
         }
@@ -1832,8 +1797,6 @@ partial class Cases
         if (waiting.requestedRecovery.HasValue || waiting.recovery==null || waiting.recovery.Committed!=6 ||
             waiting.boundedMapKind!=MapKind.GeneralDuct || waiting.recoveryRequestRefusal!=null || waiting.drains!=0)
             throw new Exception("Waiting request did not activate at the first paid Normal boundary");
-        if (waiting.engine.RecoveryWarmup.Armed!=1)
-            throw new Exception("Fresh GeneralDuct activation did not arm the warm-up exactly once");
 
         var expired=ColdLoaded();
         Find.TickManager.TicksGame=12+RecoveryRequestWaitTicks-6;
@@ -1845,7 +1808,7 @@ partial class Cases
             expired.ductNetwork!=null || expired.drains!=0 || expired.recoveryRequestRefusal==null ||
             !expired.recoveryRequestRefusal.Contains("Missing Normal recovery boundary") ||
             !expired.recoveryRequestRefusal.Contains("waited " + RecoveryRequestWaitTicks) ||
-            expired.engine.RecoveryWarmup.Armed!=0)
+            expired.recovery!=null)
             throw new Exception("Expired request was not declined with its boundary reason");
         // an inherited state outside the entry envelope keeps the
         // request waiting at paid boundaries, activates once it is inside,
@@ -1857,21 +1820,15 @@ partial class Cases
         envelope.engine.SeedRefusal="inherited pressure cell=66041 (66,203) actual=2387.5 Pa limit=2000 Pa";
         envelope.ConsumeMapRecoveryRequest();
         if (!envelope.requestedRecovery.HasValue || envelope.recovery!=null || envelope.engine.SeedChecks!=1 ||
-            envelope.recoveryRequestRefusal!=null || envelope.engine.RecoveryWarmup.Armed!=0 || envelope.drains!=0)
+            envelope.recoveryRequestRefusal!=null || envelope.recovery!=null || envelope.drains!=0)
             throw new Exception("Envelope refusal did not keep the request waiting without mutation");
         // a GeneralDuct request screens only the duct-coupled domain.
         if (!ReferenceEquals(envelope.engine.SeedDomainNet,envelope.ductNetwork))
             throw new Exception("GeneralDuct entry screen did not receive the duct network for its domain");
         envelope.engine.SeedRefusal=null;
         envelope.ConsumeMapRecoveryRequest();
-        if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.engine.RecoveryWarmup.Armed!=1)
+        if (envelope.requestedRecovery.HasValue || envelope.recovery==null || envelope.recovery==null)
             throw new Exception("Request did not activate once the inherited state was inside the envelope");
-        // every fresh GeneralDuct activation evaluates the pressure warm-up once.
-        if (envelope.engine.PressureWarmupArms!=1)
-            throw new Exception("Fresh activation did not evaluate the pressure warm-up: "+envelope.engine.PressureWarmupArms);
-        // every fresh GeneralDuct activation arms the entry flow warm-up once.
-        if (envelope.engine.RecoveryFlowWarmup.Armed!=1)
-            throw new Exception("Fresh activation did not arm the entry flow warm-up: "+envelope.engine.RecoveryFlowWarmup.Armed);
 
         var outside=ColdLoaded();
         outside.completedSteps=1;
@@ -1883,10 +1840,10 @@ partial class Cases
         outside.ConsumeMapRecoveryRequest();
         if (outside.requestedRecovery.HasValue || outside.recovery!=null || outside.boundedMapGraph!=null ||
             outside.recoveryRequestRefusal==null || !outside.recoveryRequestRefusal.Contains("entry envelope") ||
-            !outside.recoveryRequestRefusal.Contains("cell=7") || outside.engine.RecoveryWarmup.Armed!=0)
+            !outside.recoveryRequestRefusal.Contains("cell=7") || outside.recovery!=null)
             throw new Exception("Persistent envelope refusal was not declined with its worst cell: "+outside.recoveryRequestRefusal);
         Find.TickManager.TicksGame=6;
-        Console.WriteLine("PASS general request waits for the first paid Normal boundary, then bounded decline; only a fresh activation arms the warm-up; entry envelope waits, activates and declines");
+        Console.WriteLine("PASS general request waits for the first paid Normal boundary, then bounded decline; entry envelope waits, activates and declines");
     }
 
     int dispatchesAfterObservation;

@@ -22,10 +22,9 @@ class Updater { public int Calls; public void TryRebuildDirtyRegionsAndRooms()=>
 class Size3 { public int x=Map.W, z=Map.W; } class Temp { public float OutdoorTemp=-5f; }
 class Map { public const int W=20; public Size3 Size=new(); public CellIndices cellIndices=new(); public Edifices edificeGrid=new(); public Roofs roofGrid=new(); public Terrains terrainGrid=new(); public Updater regionAndRoomUpdater=new(); public Temp mapTemperature=new(); public Room[] Rooms=new Room[W*W]; }
 class Grid<T> { public T[] Read=new T[400], Write=new T[400], Snapshot=new T[400]; }
-class Relief { public List<string> Armed=new(); public void ArmExplosion(string name)=>Armed.Add(name); }
 partial class LocalAtmosphereEngine {
  public int Size=400; public float AmbientSurfacePressurePa=100000f; public float[] ObstacleMask=Enumerable.Repeat(1f,400).ToArray(), StoredPressurePa=new float[400], oxygenResidual=new float[400];
- public Grid<float> Temperature=new(), Moisture=new(), VelocityX=new(), VelocityZ=new(); public Grid<byte> Oxygen=new(); public Relief RecoveryJetRelief=new();
+ public Grid<float> Temperature=new(), Moisture=new(), VelocityX=new(), VelocityZ=new(); public Grid<byte> Oxygen=new();
  float[] EnsureStoredPressure()=>StoredPressurePa; static float ClampTemperature(float t)=>t;
 }
 class State { public bool Active; }
@@ -58,19 +57,19 @@ class Program {
  static void Refused(Owner o,string what) { bool no=false; try { o.Boundary(); } catch(InvalidOperationException) { no=true; } Check(no && o.Waiting==1 && o.engine.StoredPressurePa[At(6,6)]==7f,what); }
  static void Main() {
   // Recovery: nothing moves at the landing, nor when the masks are rebuilt, and only once at the boundary.
-  var o=New(out var hull); o.Boundary(); Check(o.engine.RecoveryJetRelief.Armed.Count==0,"no ship");
+  var o=New(out var hull); o.Boundary(); Check(o.Waiting==0,"no ship");
   o.recovery.Active=true; o.Land(hull,Air()); o.Masks(); Check(o.Waiting==1 && o.engine.StoredPressurePa[At(6,6)]==7f,"hull air waits");
   Refused(o,"running cut"); o.recovery.Active=false; o.simulationTask=o; Refused(o,"running worker"); o.simulationTask=null;
   o.boundedDuctCycle=o; Refused(o,"uncollected cycle"); o.boundedDuctCycle=null; o.masksDirty=true; Refused(o,"old masks"); o.masksDirty=false;
-  o.Boundary(); Landed(o,100000f,"Recovery"); Check(o.Waiting==0 && o.engine.RecoveryJetRelief.Armed.SequenceEqual(new[]{"gravship landing"}),"relief");
-  o.engine.StoredPressurePa[At(6,6)]=1f; o.Boundary(); o.Masks(); Check(o.engine.StoredPressurePa[At(6,6)]==1f && o.engine.RecoveryJetRelief.Armed.Count==1,"seeded once");
+  o.Boundary(); Landed(o,100000f,"Recovery"); Check(o.Waiting==0,"landed");
+  o.engine.StoredPressurePa[At(6,6)]=1f; o.Boundary(); o.Masks(); Check(o.engine.StoredPressurePa[At(6,6)]==1f,"seeded once");
 
   // A ship without measured air lands with ordinary air, and two ships can wait.
   o=New(out hull); o.Land(hull.Where(c=>c.x<6).ToList(),null); o.Land(hull.Where(c=>c.x>=6).ToList(),Air()); o.Boundary();
   Check(o.Waiting==0 && o.engine.Temperature.Read[At(5,6)]==20f && o.engine.Temperature.Read[At(6,6)]==40f,"two ships");
 
   // Legacy seeds at once. A new map waits for its field, and a handoff pays what still waits.
-  o=New(out hull,false); o.Land(hull,Air()); Landed(o,90000f,"Legacy"); Check(o.Waiting==0 && o.engine.RecoveryJetRelief.Armed.Count==0,"Legacy has no relief");
+  o=New(out hull,false); o.Land(hull,Air()); Landed(o,90000f,"Legacy"); Check(o.Waiting==0,"Legacy landing");
   o=New(out hull,false); var field=o.engine; o.engine=null; o.Land(hull,Air()); o.Masks(); Check(o.Waiting==1,"no field yet"); o.engine=field; o.Masks(); Landed(o,90000f,"new map");
   o=New(out hull); o.Land(hull,Air()); o.recovery=null; o.Masks(); Landed(o,90000f,"handoff"); Check(o.Waiting==0,"handoff pays once");
   Console.WriteLine("PASS gravship hull air at the boundary, once, by cell, and in Legacy");

@@ -10,34 +10,15 @@ namespace AtmosphereOverhaul.Simulation
         // Read the existing complete-enclosure duct membership from the
         // native aggregate cache. No new eligibility or geometry predicate.
 #if RW17
-        internal readonly RecoveryWarmup RecoveryWarmup = new RecoveryWarmup();
-        internal readonly RecoveryPressureWarmup RecoveryPressureWarmup = new RecoveryPressureWarmup();
-        internal readonly RecoveryFlowWarmup RecoveryFlowWarmup = new RecoveryFlowWarmup();
-        internal readonly RecoveryJetRelief RecoveryJetRelief = new RecoveryJetRelief();
-        // The Recovery cut runs another mod's air mover. Its relief follows a running jet.
+        // The Recovery cut runs another mod's air mover. Kept for diagnostics.
         internal bool RecoveryMoverRunning;
-        private readonly RecoveryJoinWatch recoveryJoins = new RecoveryJoinWatch();
-
-        // Worker, at cut entry. Open grilles by id, open cowls by negative id.
-        private bool RecoveryJoinCut(DuctNetwork net, out bool first)
-        {
-            var ids = new List<int>(); var components = new List<int>();
-            for (int g = 0; g < net.Grilles.Length; g++)
-                if (net.GrilleComponent[g] >= 0 && net.GrilleOpening[g] > 0f)
-                { ids.Add(net.Grilles[g].Id); components.Add(net.GrilleComponent[g]); }
-            for (int k = 0; k < net.Skies.Length; k++)
-                if (net.SkyKey[k] >= 0 && net.SkyOpen[k] > 0.5f)
-                { ids.Add(-net.Skies[k].Id); components.Add(net.KeyComponent[net.SkyKey[k]]); }
-            return recoveryJoins.Update(ids.ToArray(), components.ToArray(), out first);
-        }
 
         // Read-only pre-activation check of the inherited pressure
         // against the solver entry envelope (GuardedPortBlock.RequireAffineSeed,
         // |p| x PaPerUnit <= MaxPa). Same scale as PrepareDuctsCore. Returns
         // null when within, else the worst cell. Changes no simulation state.
         // With a duct network only non-finite pressure is refused
-        // here; a duct-coupled domain above the envelope arms the pressure
-        // warm-up at activation instead (ArmRecoveryPressureWarmup).
+        // here; GeneralDuct has no pressure envelope.
         internal string RecoverySeedRefusal(LocalAtmosphereSettings settings, DuctNetwork net = null)
         {
             float[] p = Pressure?.Read;
@@ -477,55 +458,15 @@ namespace AtmosphereOverhaul.Simulation
                     dispatch.PressureLimitPa,dispatch.ScratchLimitQ,false);
                 input.AllowCertifiedExtendedBacktrack=dispatch.JetCandidate;
                 var response=CaptureDynamicResponse(net).Capture();
-                bool pressureWarmupCut=false;
 #if RW17
-                bool joinCut=false, jetSettled=false;
-#endif
-                // GeneralDuct screens pressure only on the duct-coupled
-                // domain. Every other owner keeps the whole-map envelope.
-#if RW17
+                // GeneralDuct has no pressure envelope and no working or
+                // Record flow limit (owner decision 2026-12-21). Finite checks,
+                // operator certification, certified energy descent and native
+                // agreement stay; they reject before anything is written.
                 if(general)
                 {
-                    bool[] domain=PressureGuardDomain(net);
-                    joinCut=RecoveryJoinCut(net,out bool firstCut);
-                    // Joined rooms get the bounded flow help of a fresh
-                    // activation. It ends on the first cut within the ordinary
-                    // limit. The pressure envelope does not change.
-                    if(joinCut) RecoveryFlowWarmup.Arm();
-                    else if(firstCut && !RecoveryWarmup.Active)
-                    {
-                        // Saved during a warm-up: go on from the saved flow.
-                        double saved=0;
-                        foreach(double q in net.GrilleQ) saved=Math.Max(saved,Math.Abs(q));
-                        if(saved>RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length,net.SkyRatedFlow))
-                        { RecoveryFlowWarmup.Arm(); RecoveryWarmup.Arm(); }
-                    }
-                    // While the pressure warm-up is active the envelope
-                    // is suspended on the domain; finite checks stay. The
-                    // working-flow limit is MaxQ for those cuts, and the
-                    // settling cut hands over to the flow warm-up.
-                    if(RecoveryJetRelief.Active &&
-                       RecoveryJetRelief.Relax(generalJets || RecoveryMoverRunning,DomainPressurePeak(domain,out _),
-                           AffineDynamicSolve.EntrySeedFlowPeak(input,response,net.Fs),
-                           RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,net.Fans.Length,net.SkyRatedFlow),
-                           out jetSettled))
-                    {
-                        // The relief covers what the other warm-ups watch.
-                        RecoveryPressureWarmup.Reset(); RecoveryFlowWarmup.Reset();
-                        domain=NoPressureGuard();
-                        input.FlowLimitQ=RecoveryJetRelief.FlowLimitQ;
-                        pressureWarmupCut=true;
-                    }
-                    else if(RecoveryPressureWarmup.Active &&
-                       RecoveryPressureWarmup.Suspend(DomainPressurePeak(domain,out _)))
-                    {
-                        domain=NoPressureGuard();
-                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
-                        pressureWarmupCut=true;
-                    }
-                    else if(RecoveryPressureWarmup.TakeHandoff())
-                        RecoveryWarmup.Arm();
-                    input.PressureGuardCells=domain;
+                    input.PressureGuardCells=NoPressureGuard();
+                    input.FlowLimitQ=GuardedPortBlock.UnboundedQ;
                 }
 #endif
                 if(bounded && powered.Active)
@@ -552,23 +493,6 @@ namespace AtmosphereOverhaul.Simulation
                     };
                     input.Rhs=sourceRhs(Pressure.Read);
                 }
-#if RW17
-                // A fresh activation whose inherited seed flow is above
-                // the working limit runs the entry flow warm-up (limits at MaxQ)
-                // until it is within; the settling cut arms the flow warm-up.
-                if(general && !pressureWarmupCut && RecoveryFlowWarmup.Active)
-                {
-                    if(RecoveryFlowWarmup.Relax(AffineDynamicSolve.EntrySeedFlowPeak(input,response,net.Fs),input.FlowLimitQ,out bool flowHandoff))
-                    {
-                        input.FlowLimitQ=GuardedPortBlock.MaxQ;
-                        pressureWarmupCut=true;
-                    }
-                    else if(flowHandoff)
-                        RecoveryWarmup.Arm();
-                }
-                // After a jet stops, its wake may still hover around the screen.
-                if(joinCut || jetSettled) RecoveryWarmup.ArmJoin();
-#endif
                 var entry=dispatch.SeedPolicy;
 #if RW17
                 if(powered.Active && !bounded)
@@ -579,10 +503,6 @@ namespace AtmosphereOverhaul.Simulation
                 }
 #endif
                 var initialFlow=(double[])net.Fs.Clone();
-#if RW17
-                if (bounded && general && pressureWarmupCut)
-                    input.Pressure=net.WallEntryGuess(input.Pressure,initialFlow,input.FlowLimitQ);
-#endif
                 var result=RunPreparedPassiveAffine(input,serial,net,settings,basis,atmospheric,physicalX,physicalZ,
                     beta,rhs,h,dt,toSolver,k,require,initialFlow,null,null,null,null,null,null,dispatch.SkyCandidate || general && net.Skies.Length!=0,dispatch.FanCandidate,jets,sourceRhs,entry,passiveNoDuctBasis,
                     poweredFloor:powered.Active && !bounded,bounded:bounded,supportScratch:supportScratch);
@@ -657,17 +577,7 @@ namespace AtmosphereOverhaul.Simulation
                 authority();
                 double recordLimitQ=dispatch.RecordLimitQ;
 #if RW17
-                // Only an armed fresh GeneralDuct activation changes the screen.
-                if(dispatch.Backend==AffineBackend.BoundedInterior && dispatch.MapOwner==AffineCycleAdmission.MapKind.GeneralDuct)
-                {
-                    double normalQ=RecoveryWarmup.FanRatedLimit(dispatch.RecordLimitQ,dispatch.ScratchLimitQ,
-                        net.Fans.Length,net.SkyRatedFlow);
-                    // A pressure warm-up cut (or an entry flow
-                    // warm-up cut) records under its own limit and leaves the
-                    // flow warm-up unconsumed.
-                    recordLimitQ=pressureWarmupCut ? input.FlowLimitQ
-                        : RecoveryWarmup.Limit(exact,net.GrilleQ,net.FPerQ,normalQ,dispatch.ScratchLimitQ);
-                }
+                if(general) recordLimitQ=GuardedPortBlock.UnboundedQ;
 #endif
                 var recordPolicy=new AffineDynamicSolve.RecordPolicy(recordLimitQ,true);
                 try { PublishAffineRecord(net,result,exact,recordPolicy,recordSweeps,publishRates,ref recordStarted); }
