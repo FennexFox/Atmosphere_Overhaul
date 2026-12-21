@@ -547,9 +547,9 @@ internal static partial class Cases
         var atCap=Enumerable.Range(0,cap).Select(i=>new[]{i}).ToArray();
         Check(AffineDynamicSolve.BuildAggregateBasis(cap+8,atCap,empty,none).Length==cap,"group cap boundary");
         Reject(()=>AffineDynamicSolve.BuildAggregateBasis(cap+8,atCap,new[]{new[]{cap}},new[]{new[]{new[]{cap}}}),"aggregate group cap");
-        var full=Enumerable.Range(0,4096).ToArray();
-        Check(AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},empty,none)[0].Length==4096,"cell cap boundary");
-        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(5000,new[]{full},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+        int m=GuardedPortBlock.MaxCoarseCells; var full=Enumerable.Range(0,m).ToArray();
+        Check(AffineDynamicSolve.BuildAggregateBasis(m+1000,new[]{full},empty,none)[0].Length==m,"cell cap boundary");
+        Reject(()=>AffineDynamicSolve.BuildAggregateBasis(m+1000,new[]{full},new[]{new[]{m}},new[]{new[]{new[]{m}}}),"aggregate cell cap");
         Reject(()=>AffineDynamicSolve.BuildAggregateBasis(32,empty,new[]{new[]{1}},none),"aggregate basis input");
     }
     private static void AggregateBasisInvalid()
@@ -587,9 +587,9 @@ internal static partial class Cases
         var belowParts=belowCap.Select(c=>new[]{c}).ToArray();
         Check(AffineDynamicSolve.BuildJointAggregateBasis(cap+8,belowCap,belowParts,new[]{new[]{cap-1}},new[]{new[]{new[]{cap-1}}}).Length==cap,"joint exact group cap");
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(cap+8,belowCap,belowParts,new[]{new[]{cap-1,cap}},new[]{new[]{new[]{cap-1},new[]{cap}}}),"aggregate group cap");
-        var full=Enumerable.Range(0,4096).ToArray();
-        Check(AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},empty,none)[0].Length==4096,"joint exact cell cap");
-        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{full},new[]{new[]{full}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+        int m=GuardedPortBlock.MaxCoarseCells; var full=Enumerable.Range(0,m).ToArray();
+        Check(AffineDynamicSolve.BuildJointAggregateBasis(m+1000,new[]{full},new[]{new[]{full}},empty,none)[0].Length==m,"joint exact cell cap");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(m+1000,new[]{full},new[]{new[]{full}},new[]{new[]{m}},new[]{new[]{new[]{m}}}),"aggregate cell cap");
     }
     // The hot finite scan must retain shape, nonfinite and lease guards.
     // The synthetic large arrays exercise epoch capture only, not a solve.

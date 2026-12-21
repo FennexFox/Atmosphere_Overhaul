@@ -18,10 +18,14 @@ namespace AtmosphereOverhaul.Simulation
             return distance>1 && distance!=width;
         }
 
-        internal const int MaxPorts = 16, MaxCells = 262144, MaxBlockCells = 64;
-        // Groups raised from 16 to 96;
-        // the cell cap and the selection rule are unchanged.
-        internal const int MaxCoarseGroups = 96, MaxCoarseCells = 4096;
+        // Ports: a size handoff, not a placement limit. Above it Recovery hands
+        // the map to Legacy. Synthetic rooms certify at 1,024 ports; time per
+        // cut grows past ~128 (dev-docs/ducts.md, "Size limits").
+        internal const int MaxPorts = 128, MaxCells = 262144, MaxBlockCells = 64;
+        // A size handoff like MaxPorts. Synthetic duct maps add about 10 ms at
+        // 192 groups and 30 ms at 384; the group matrix is dense, so keep a
+        // bound. The selection rule is unchanged. Tiia: 81 groups, 1,973 cells.
+        internal const int MaxCoarseGroups = 384, MaxCoarseCells = 16384;
         internal const double MaxPa = 2000d, MaxQ = 200d;
         // No flow limit: GeneralDuct screens flow only for finiteness
         // (owner decision 2026-12-21). Other owners keep their own limits.

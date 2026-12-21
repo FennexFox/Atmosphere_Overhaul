@@ -185,18 +185,18 @@ internal static partial class Cases
         RejectResource(()=>GuardedPortBlock.RequireAffineGridBudget(int.MaxValue,int.MaxValue),
             GuardedPortBlock.ResourceKind.GridCells,(long)int.MaxValue*int.MaxValue,GuardedPortBlock.MaxCells);
         GuardedPortBlock.RequirePackedResponseBudget(16,16,256);
-        RejectResource(()=>GuardedPortBlock.RequireFullPortBudget(17),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        RejectResource(()=>GuardedPortBlock.RequireFullPortBudget(GuardedPortBlock.MaxPorts+1),GuardedPortBlock.ResourceKind.FullGrilles,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
         Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,17,256),"response packing bounds");
         Reject(()=>GuardedPortBlock.RequirePackedResponseBudget(16,16,257),"response packing bounds");
-        var s=Fixture(); s.PortCells=new int[17];
-        RejectResource(()=>AffinePortLayout.Build(s,25),GuardedPortBlock.ResourceKind.FullGrilles,17,16);
+        var s=Fixture(); s.PortCells=new int[GuardedPortBlock.MaxPorts+1];
+        RejectResource(()=>AffinePortLayout.Build(s,25),GuardedPortBlock.ResourceKind.FullGrilles,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
         s=Fixture(); var prep=new Preparation(s);var input=DynamicGrid(s,true,false);
         var p=(float[])input.Pressure.Clone();int updates=0,evaluations=0;
         Action run=()=>prep.Run(input,u=>updates++,(pressure,flow)=>{evaluations++;prep.Evaluate(pressure,flow);});
         input.CoarseGroups=Enumerable.Range(0,GuardedPortBlock.MaxCoarseGroups+1).Select(i=>new[]{6}).ToArray();
         RejectResource(run,GuardedPortBlock.ResourceKind.CoarseGroups,GuardedPortBlock.MaxCoarseGroups+1,GuardedPortBlock.MaxCoarseGroups);
-        input.CoarseGroups=new[]{new int[4096],new[]{6}};
-        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseCells,4097,4096);
+        input.CoarseGroups=new[]{new int[GuardedPortBlock.MaxCoarseCells],new[]{6}};
+        RejectResource(run,GuardedPortBlock.ResourceKind.CoarseCells,GuardedPortBlock.MaxCoarseCells+1,GuardedPortBlock.MaxCoarseCells);
         input.CoarseGroups=null;input.AdditionalBlockCells=Enumerable.Range(100,62).ToArray();
         RejectResource(run,GuardedPortBlock.ResourceKind.BlockCells,65,64);
         input.AdditionalBlockCells=null;
@@ -211,8 +211,8 @@ internal static partial class Cases
         GuardedPortBlock.RequireAffineResourceBudget(b);
         b.CoarseGroups=Enumerable.Range(0,16).Select(i=>Enumerable.Range(i*256,256).ToArray()).ToArray();
         GuardedPortBlock.RequireAffineResourceBudget(b);
-        b.Ports=new int[17];
-        RejectResource(()=>GuardedPortBlock.RequireAffineResourceBudget(b),GuardedPortBlock.ResourceKind.CompactPorts,17,16);
+        b.Ports=new int[GuardedPortBlock.MaxPorts+1];
+        RejectResource(()=>GuardedPortBlock.RequireAffineResourceBudget(b),GuardedPortBlock.ResourceKind.CompactPorts,GuardedPortBlock.MaxPorts+1,GuardedPortBlock.MaxPorts);
     }
     private static void RejectSeed(Action action,GuardedPortBlock.SeedQuantity quantity,int index,double actual,double limit)
     {
@@ -294,12 +294,13 @@ internal static partial class Cases
         // Oversized singleton membership is intentionally malformed: resource
         // rejection must happen before constructing/checking its membership set.
         var big=new int[GuardedPortBlock.MaxCoarseCells+1];
-        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{big},new[]{new[]{big}},empty,none),"aggregate cell cap");
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(GuardedPortBlock.MaxCoarseCells+1000,new[]{big},new[]{new[]{big}},empty,none),"aggregate cell cap");
         var parts=new int[GuardedPortBlock.MaxCoarseGroups+1][];
         Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(32,new[]{new[]{1}},new[]{parts},empty,none),"aggregate group cap");
         // Across the two support families, not just per-family counts.
-        var cells=Enumerable.Range(0,4096).ToArray();
-        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(5000,new[]{cells},new[]{new[]{cells}},new[]{new[]{4096}},new[]{new[]{new[]{4096}}}),"aggregate cell cap");
+        int m=GuardedPortBlock.MaxCoarseCells;
+        var cells=Enumerable.Range(0,m).ToArray();
+        Reject(()=>AffineDynamicSolve.BuildJointAggregateBasis(m+1000,new[]{cells},new[]{new[]{cells}},new[]{new[]{m}},new[]{new[]{new[]{m}}}),"aggregate cell cap");
     }
     private static void AffineRecordEnvelope()
     {

@@ -602,7 +602,7 @@ namespace AtmosphereOverhaul.Simulation
             // The resource budget applies only under an independent dispatch scope.
             using(IndependentScope(n))
             {
-                n.Grilles=new DuctNetwork.GrilleSpec[17];
+                n.Grilles=new DuctNetwork.GrilleSpec[GuardedPortBlock.MaxPorts+1];
                 Reject(prepare,"FullGrilles");
                 Check(!called && Ducts==null && dynamicPreparationLease==null &&
                     dynamicPreparation.CurrentStage==DuctPreparationIdentity.Stage.Empty,"pre-prepare grille rejection");

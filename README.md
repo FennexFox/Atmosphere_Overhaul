@@ -32,12 +32,10 @@ before. When it is on, the player's home map requests Recovery when it loads.
   from other mods (pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to
   Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.
-- Floor grilles, wall grilles and roof cowls share a limit of 16 per map.
-  Blueprints and construction frames reserve slots. Keep the grille tile
-  at least one cell from the map edge. To build beyond these limits,
-  turn Recovery off and wait for the map to finish switching to Legacy.
-  The grilles and cowls of a landing gravship count too. If they exceed the
-  limit, the map hands over to Legacy and can return once enough are removed.
+- Keep grilles and cowls at least one cell from the map edge. There is no
+  grille count limit. A map with more than 128 grilles and cowls, 1,024 ducts
+  or fans, or very large closed duct rooms hands over to Legacy, and can
+  return once it is back within those sizes.
 - Only the player's home map uses it; other maps stay on Legacy.
 - A save made while Recovery runs needs this mod version to load the
   Recovery state. Keep a separate save before updating. Older builds can

@@ -62,7 +62,8 @@ namespace AtmosphereOverhaul.RimWorld
                 // RefreshRecoveryMap stages the connection against its preview
                 // before publishing the mask, then commits the staged graph.
                 if (masksDirty) RefreshRecoveryMap(false);
-                else if (recoveryConnectionDirty) StageRecoveryConnectionEdit(engine, false)();
+                // Null: the edit exceeds the solver budget and goes to Legacy.
+                else if (recoveryConnectionDirty) StageRecoveryConnectionEdit(engine, false)?.Invoke();
             }
             SetOverlayDrawersDirty();
         }
@@ -110,8 +111,9 @@ namespace AtmosphereOverhaul.RimWorld
                 if (general && (!next.GeneralActiveHardware(GuardedPortBlock.MaxPorts, requireTransportOwner: false) ||
                     !BoundedHardwareMatches(next)))
                     throw new InvalidOperationException("Unsupported staged general pipe geometry.");
-                geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
-                    general ? (LaunchSample?.Commands ?? CaptureRecoveryDevices()) : null);
+                if (general && !SupportWithinBudget(geometry, next, LaunchSample?.Commands ?? CaptureRecoveryDevices()))
+                    return null;
+                if (!general) geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings, null);
                 next.AcceptBoundedMigrationFrom(old, BoundedReceiversIntact() && old == gasManager.Ducts, previewOnly: true);
             }
             return () =>
@@ -158,8 +160,8 @@ namespace AtmosphereOverhaul.RimWorld
                 Array.ConvertAll(old.Skies,s=>s.Id), nextSkies);
             old.StageGeneralDeviceMigration(next, recoveryPipeCells, cell => RecoveryEditDonor(geometry, cell),
                 BoundedReceiversIntact(), GuardedPortBlock.MaxPorts);
-            geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
-                rebound.Length == 0 ? liveCommands : rebound[0]);
+            if (!SupportWithinBudget(geometry, next, rebound.Length == 0 ? liveCommands : rebound[0]))
+                return null;
             gasManager.RequireBoundedCheckpointSpecies(next);
             var ledger = boundedDeliveryLedger ?? new DuctDeliveries(map.uniqueID, map.Size.x, map.Size.z);
             ledger.AcceptGeneralDeviceEdit(map.uniqueID, old, next, BoundedReceiversIntact(), previewOnly: true);
@@ -204,8 +206,8 @@ namespace AtmosphereOverhaul.RimWorld
             var switched = SwitchedDevices(old, next);
             var queued = recovery.Environment.Skip(1)
                 .Select(sample => sample.Commands.RebindAfterEdit(oldFans, oldGrilles, nextFans, nextGrilles, switched, oldSkies, nextSkies)).ToArray();
-            geometry.RequireBoundedSupportBudget(next, boundedMapKind, settings,
-                queued.Length == 0 ? liveCommands : queued[0]);
+            if (!SupportWithinBudget(geometry, next, queued.Length == 0 ? liveCommands : queued[0]))
+                return;
             gasManager.RequireBoundedCheckpointSpecies(next);
             foreach (int key in recoveryPipeCells)
             {
@@ -297,7 +299,13 @@ namespace AtmosphereOverhaul.RimWorld
                     if (!mask.SequenceEqual(preview.ObstacleMask))
                         throw new InvalidOperationException("Recovery edit preview differs from mask preflight.");
                     if (collecting) PreflightCollectingConnectionEdit(preview);
-                    else publishConnection = StageRecoveryConnectionEdit(preview, true);
+                    else
+                    {
+                        publishConnection = StageRecoveryConnectionEdit(preview, true);
+                        // Above the solver budget: nothing is published. Legacy
+                        // takes the map with this edit, as for an oversize map.
+                        if (publishConnection == null) return;
+                    }
                 }
                 var before = changed.Select(ReadRecoveryCell).ToArray();
                 var verifyGive = WatchRecoveryCarry(ductNetwork.GasGiveCarry);
@@ -337,6 +345,11 @@ namespace AtmosphereOverhaul.RimWorld
                 foreach (var cut in r.Inputs) cut.Generation = r.Generation;
                 recoveryDirtyTick = -1;
                 publishConnection?.Invoke();
+                // A wall or door edit alone can join or split rooms. Read the
+                // published geometry before the next launch, which would refuse it.
+                if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct && recoverySupportCause == null &&
+                    (changed.Count != 0 || removedOpening || publishConnection != null))
+                    SupportWithinBudget(engine, ductNetwork, LaunchSample?.Commands ?? CaptureRecoveryDevices());
             }
         }
 

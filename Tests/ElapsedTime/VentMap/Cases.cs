@@ -125,6 +125,21 @@ namespace AtmosphereOverhaul.RimWorld
         private void NoteArrivedForcing() { recoveryFallback??=ArrivedCause; }
         private bool recoveryConnectionDirty => false;
         private bool RecoveryOversize => false;
+        // Budget preflight: counts reads of the published geometry; BudgetCause makes it exceed.
+        internal string recoverySupportCause, BudgetCause;
+        internal int BudgetChecks;
+        private sealed class Sample { public object Commands; }
+        private Sample LaunchSample => null;
+        private object CaptureRecoveryDevices() => null;
+        private bool SupportWithinBudget(LocalAtmosphereEngine geometry, DuctNetwork graph, object commands)
+        {
+            BudgetChecks++;
+            if (geometry != engine || graph != ductNetwork) throw new Exception("budget read the wrong geometry");
+            if (BudgetCause == null) return true;
+            recoverySupportCause = BudgetCause;
+            NoteArrivedForcing();
+            return false;
+        }
         private static class AffineCycleAdmission { public enum MapKind { GeneralDuct } }
         private AffineCycleAdmission.MapKind boundedMapKind => AffineCycleAdmission.MapKind.GeneralDuct;
         private void PreflightCollectingConnectionEdit(LocalAtmosphereEngine e) => throw new NotSupportedException();
@@ -293,7 +308,18 @@ static class Program
         c.masksDirty=true;
         c.Refresh();
         Need(c.engine.ObstacleMask[6]==0 && c.incomingMistDeltas[6]==1 && !c.masksDirty,"premature consumption");
-        Console.WriteLine("PASS replacement wall installs before mist application");
+        Need(c.BudgetChecks==1 && c.recoverySupportCause==null,"wall edit reads the published budget once");
+        // A second wall edit above the solver budget publishes, then starts the handoff.
+        map.Edifices[3]=new Verse.Building {Map=map,Position=new Verse.IntVec3(3)};
+        map.Edifices[3].def.vent=false;
+        c.BudgetCause=c.ArrivedCause="budget";
+        c.masksDirty=true;
+        c.Refresh();
+        Need(c.BudgetChecks==2 && c.recoverySupportCause=="budget" && (string)c.recoveryFallback=="budget" && !c.masksDirty && c.engine.ObstacleMask[3]==0,"budget handoff");
+        c.masksDirty=true;
+        c.Refresh();
+        Need(c.BudgetChecks==2,"no second budget read once a cause is set");
+        Console.WriteLine("PASS replacement wall installs before mist application; budget read after publication");
     }
 
     static void MistClosure()

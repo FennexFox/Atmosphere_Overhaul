@@ -348,6 +348,8 @@ namespace AtmosphereOverhaul.RimWorld
                         // Recovery cannot take this edit. The handoff releases the map.
                         if (RecoveryOversize) return;
                         ReconcileRecoveryEdits();
+                        // The edit exceeded the solver budget. The handoff releases the map.
+                        if (RecoveryOversize) return;
                     }
                     if (!recovery.Active) SeedRecoveryShipAir();
                     if (simulationTick)
@@ -357,6 +359,8 @@ namespace AtmosphereOverhaul.RimWorld
                         if (RecoveryOversize) return;
                     }
                     if (!recovery.Active && recovery.Inputs.Count > 0) coarseSimulationPending = true;
+                    // An edit collected with the last cut can exceed the budget. Launch nothing.
+                    if (RecoveryOversize) return;
                 }
                 catch (Exception ex) { LatchOrdinaryCycleFailure(ex); return; }
             }

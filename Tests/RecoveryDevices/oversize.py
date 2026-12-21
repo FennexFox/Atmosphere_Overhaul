@@ -43,7 +43,7 @@ partial class Owner {
  const string RecoveryDisabledCause="off", RecoverySpeedCause="speed", RecoveryBehindCause="behind"; const int RecoveryHandoffTicks=600;
  bool RecoveryFallbackEligible=>recovery!=null && boundedMapKind==AffineCycleAdmission.MapKind.GeneralDuct;
  public int Returned, ShipAir; void ReturnRecoveryInputs() { Returned+=recovery.Inputs.Count; recovery.Inputs.Clear(); recovery.Environment.Clear(); }
- public List<string> SummaryHandoffs=new(); void NoteSummaryHandoff(string cause)=>SummaryHandoffs.Add(cause);
+ public string recoverySupportCause; public List<string> SummaryHandoffs=new(); void NoteSummaryHandoff(string cause)=>SummaryHandoffs.Add(cause);
  void ApplyPendingShipAir() { if(recovery!=null) throw new Exception("ship air before the release"); ShipAir++; }
  public int Rebuilt; void RefreshCachedMapDataUnsafe() { if(recovery!=null || ShipAir!=0) throw new Exception("mask out of order"); masksDirty=false; Rebuilt++; }
  public bool Over=>RecoveryOversize; public string Cause()=>RecoveryForcingCause(); public void Note()=>NoteArrivedForcing(); public bool Release(int tick)=>TryReleaseRecovery(tick);
@@ -101,6 +101,10 @@ class Program {
   // A save in the tick of the last cut. An ordinary handoff waits one tick.
   o=New(17); o.Note(); Check(o.Release(600),"same tick"); o=New(3,0); o.masksDirty=o.recoveryDeviceDirty=false; o.recoveryFallback="speed"; Check(!o.Release(600) && o.Release(601),"ordinary boundary");
   foreach(var list in new Func<Owner,List<int>>[] { x=>x.ductNodes, x=>x.ductFans }) { o=New(2); list(o).AddRange(Enumerable.Range(0,1024)); Check(!o.Over,"1024"); list(o).Add(0); Check(o.Over,"1025"); }
+  // An edit above the solver budget goes the same way, and its cause ends with the handoff.
+  o=New(3); o.recoverySupportCause="duct rooms above the solver budget"; o.Note();
+  Check(o.Over && o.recoveryFallback=="duct rooms above the solver budget","budget cause");
+  Check(o.Release(606) && o.recovery==null && o.Returned==2 && o.recoverySupportCause==null && o.SummaryHandoffs.Contains("duct rooms above the solver budget"),"budget released with the queue");
   Console.WriteLine("PASS a duct map above the limits goes to Legacy with its queue and edit");
  }
 }

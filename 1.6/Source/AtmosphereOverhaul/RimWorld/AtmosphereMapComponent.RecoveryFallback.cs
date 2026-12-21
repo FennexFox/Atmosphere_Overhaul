@@ -70,7 +70,7 @@ namespace AtmosphereOverhaul.RimWorld
         // another mod. Recovery cannot build a graph of this size, Legacy can.
         private string DuctSizeCause() =>
             ductGrilles.Count > GuardedPortBlock.MaxPorts ? $"more than {GuardedPortBlock.MaxPorts} grilles and cowls" :
-            ductNodes.Count > 1024 || ductFans.Count > 1024 ? "more than 1024 ducts or fans" : null;
+            ductNodes.Count > 1024 || ductFans.Count > 1024 ? "more than 1024 ducts or fans" : recoverySupportCause;
 
         // The waiting cuts and the edit cannot run in Recovery any more.
         private bool RecoveryOversize => RecoveryFallbackEligible && DuctSizeCause() != null;
@@ -194,6 +194,7 @@ namespace AtmosphereOverhaul.RimWorld
                 // transfers duct state by cell and grille, as after any edit.
                 ductTopologyDirty = true;
                 recoveryFallback = null;
+                recoverySupportCause = null;
                 recoveryFallbackTick = -1;
                 recoveryFallbackCommitted = recoveryFallbackProgressTick = -1;
                 if (recoveryBlast) explosionSimulationRequested = true;
