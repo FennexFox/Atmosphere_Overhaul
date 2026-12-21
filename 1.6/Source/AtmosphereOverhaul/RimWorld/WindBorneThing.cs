@@ -7,8 +7,9 @@ using Verse.Sound;
 
 namespace AtmosphereOverhaul.RimWorld
 {
-        public sealed class WindBorneThing : ThingWithComps, IThingHolderWithDrawnPawn
+        public sealed class WindBorneThing : ThingWithComps, IThingHolderWithDrawnPawn, IThingHolderTickable
     {
+        private static bool carriedTickErrorLogged;
         private const float HeightDrawFactor = 0.6f;
         private const float MaxWallDamage = 40f;
         private const float MaxHitDamage = 15f;
@@ -48,6 +49,11 @@ namespace AtmosphereOverhaul.RimWorld
         public PawnPosture HeldPawnPosture => PawnPosture.LayingOnGroundNormal;
 
         public ThingOwner GetDirectlyHeldThings() => innerContainer;
+
+        // Thing.DoTick would tick the carried pawn after Tick() with no guard, so an
+        // exception from another mod's comp escaped into the tick list. Tick() ticks
+        // the pawn itself instead.
+        public bool ShouldTickContents => false;
 
         public void GetChildHolders(List<IThingHolder> outChildren)
         {
@@ -106,7 +112,23 @@ namespace AtmosphereOverhaul.RimWorld
         protected override void Tick()
         {
             try { FlightTick(); }
-            catch (System.Exception) { EndQuietly(); }
+            catch (System.Exception) { EndQuietly(); return; }
+            TickCarried();
+        }
+
+        // A carried pawn keeps ticking in flight. An exception from its tick, usually
+        // another mod's comp that expects a spawned pawn, is logged once and the
+        // flight goes on.
+        private void TickCarried()
+        {
+            if (Destroyed || innerContainer.dontTickContents) return;
+            try { innerContainer.DoTick(); }
+            catch (System.Exception ex)
+            {
+                if (carriedTickErrorLogged) return;
+                carriedTickErrorLogged = true;
+                Log.Warning("[AtmosphereOverhaul] A wind-borne pawn's tick failed; the flight continues. " + ex);
+            }
         }
 
         private void EndQuietly()
