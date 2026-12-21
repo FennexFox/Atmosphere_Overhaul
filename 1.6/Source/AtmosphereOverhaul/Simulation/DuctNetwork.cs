@@ -126,6 +126,11 @@ namespace AtmosphereOverhaul.Simulation
         private readonly double[] chainG, chainGLin, chainE, chainJ, chainCap, chainRho;
         private readonly double[] grilleG, grilleGLin, grilleE, grilleJ, grilleCap, grilleRho, grillePortAbs;
         private readonly bool[] grilleOpen;
+        // Quadratic loss coefficient, inertia and linearization flow of the
+        // step being prepared (RefineLosses). Scratch; rebuilt every step.
+        private readonly double[] grilleLossK, grilleInertia, grilleA, grilleAFloor;
+        private readonly double[] skyLossK, skyInertia, skyA, skyAFloor;
+        private readonly double[] chainLossK, chainZBase, chainA, chainAFloor;
         internal readonly double[] Ys;
         internal readonly double[] F0s, Fs, FRecorded, PortEvalUnits;
         internal double PaPerUnit = 1, FPerQ = 1;
@@ -424,6 +429,9 @@ namespace AtmosphereOverhaul.Simulation
             chainJ = new double[ChainCount]; chainCap = new double[ChainCount]; chainRho = new double[ChainCount];
             grilleG = new double[m]; grilleGLin = new double[m]; grilleE = new double[m]; grilleJ = new double[m];
             grilleCap = new double[m]; grilleRho = new double[m]; grillePortAbs = new double[m]; grilleOpen = new bool[m];
+            grilleLossK = new double[m]; grilleInertia = new double[m]; grilleA = new double[m]; grilleAFloor = new double[m];
+            skyLossK = new double[sk]; skyInertia = new double[sk]; skyA = new double[sk]; skyAFloor = new double[sk];
+            chainLossK = new double[ChainCount]; chainZBase = new double[ChainCount]; chainA = new double[ChainCount]; chainAFloor = new double[ChainCount];
             Ys = new double[Math.Max(1, yCursor)];
             F0s = new double[m]; Fs = new double[m]; FRecorded = new double[m]; PortEvalUnits = new double[m];
             diag = new double[KeyCount]; lv = new double[lIdx.Length]; rhs = new double[KeyCount]; solveB = new double[KeyCount];
@@ -475,7 +483,9 @@ namespace AtmosphereOverhaul.Simulation
                 double k = GrilleLoss / (d * d) * RhoStd * RhoStd / (2 * rho * Area * Area);
                 double inertia = RhoStd * GrilleLength / Area / dt;
                 double q0 = GrilleQ[g];
-                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(grilleQPrev[g])), MinSpeed * Area * rho / RhoStd);
+                double floor = MinSpeed * Area * rho / RhoStd;
+                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(grilleQPrev[g])), floor);
+                grilleLossK[g] = k; grilleInertia[g] = inertia; grilleA[g] = a0; grilleAFloor[g] = floor;
                 double z = inertia + k * a0;
                 double e = inertia * q0;
                 if (!s.Floor)
@@ -501,7 +511,9 @@ namespace AtmosphereOverhaul.Simulation
                 double kLoss = CowlLoss * RhoStd * RhoStd / (2 * rhoOut * CowlArea * CowlArea);
                 double inertia = RhoStd * CowlLength / CowlArea / dt;
                 double q0 = SkyQ[k];
-                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(skyQPrev[k])), MinSpeed * CowlArea * rhoOut / RhoStd);
+                double floor = MinSpeed * CowlArea * rhoOut / RhoStd;
+                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(skyQPrev[k])), floor);
+                skyLossK[k] = kLoss; skyInertia[k] = inertia; skyA[k] = a0; skyAFloor[k] = floor;
                 double head = SkyWindHeadPa[k] + rhoOut * 9.81 * CowlStackHeight * (1 - tOut / tIn);
                 skyGLin[k] = 1 / (inertia + kLoss * a0);
                 skyE[k] = inertia * q0 - head;
@@ -529,7 +541,8 @@ namespace AtmosphereOverhaul.Simulation
                 double k = kSum * RhoStd * RhoStd / (2 * rho * Area * Area);
                 double inertia = RhoStd * ChainLength[c] / Area / dt;
                 double q0 = ChainQ[c];
-                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(chainQPrev[c])), MinSpeed * Area * rho / RhoStd);
+                double floor = MinSpeed * Area * rho / RhoStd;
+                double a0 = Math.Max(0.5 * (Math.Abs(q0) + Math.Abs(chainQPrev[c])), floor);
                 double z = inertia + k * a0;
                 double e = inertia * q0;
                 chainE[c] = e; chainGLin[c] = 0;
@@ -544,12 +557,14 @@ namespace AtmosphereOverhaul.Simulation
                     chainE[c] += FanSign[f] * FanHeadPa * sigma * sigma;
                 }
                 chainGLin[c] = 1 / z;
+                chainLossK[c] = k; chainZBase[c] = z - k * a0; chainA[c] = a0; chainAFloor[c] = floor;
                 double up = q0 >= 0 ? NodePressureAbs[ns] : NodePressureAbs[ne];
                 double tUp = (q0 >= 0 ? NodeT[ns] : NodeT[ne]) + 273.15;
                 chainCap[c] = ChokeCap(up, tUp, Area);
                 chainJ[c] = 0;
                 chainG[c] = chainGLin[c] * chainThrottle[c];
             }
+            RefineLosses(stored, size);
             Assemble();
             if (!Factorise()) return;
             if (PredictThrottles(stored, size))
@@ -597,6 +612,80 @@ namespace AtmosphereOverhaul.Simulation
         }
 
                 internal double[] GrilleRoomResistance;
+
+        // The quadratic losses are linearized around a flow a, so z = inertia
+        // + k a. Taking a from earlier steps lets the flow overshoot when it
+        // changes fast (a grille that opens on a large pressure difference),
+        // then collapse and rebound for several steps. Instead predict this
+        // step's flow from the stored port pressures, as PredictThrottles
+        // does, and move a to the geometric mean of a and that flow. For a
+        // pure quadratic loss one pass lands on the steady flow from any
+        // start; inertia and coupling need a few. Fan terms stay as prepared.
+        internal const int LossPasses = 4;
+        private void RefineLosses(float[] stored, int size)
+        {
+            bool rooms = GrilleRoomResistance != null && GrilleRoomResistance.Length == Grilles.Length;
+            for (int pass = 0; pass < LossPasses; pass++)
+            {
+                if (rooms)
+                    for (int g = 0; g < Grilles.Length; g++)
+                        if (grilleOpen[g] && grilleG[g] > 0 && GrilleRoomResistance[g] > 0)
+                            grilleG[g] = 1 / (1 / grilleG[g] + GrilleRoomResistance[g]);
+                Assemble();
+                bool solved = Factorise();
+                if (solved)
+                {
+                    Array.Copy(rhs, solveB, KeyCount);
+                    for (int g = 0; g < Grilles.Length; g++)
+                    {
+                        if (!grilleOpen[g] || grilleG[g] <= 0) continue;
+                        int port = Grilles[g].Port;
+                        solveB[GrilleKey[g]] += grilleG[g] * (stored != null && (uint)port < (uint)size ? stored[port] : 0);
+                    }
+                    Solve(solveB);
+                }
+                bool changed = false;
+                for (int g = 0; g < Grilles.Length; g++)
+                {
+                    if (!grilleOpen[g] || grilleG[g] <= 0) continue;
+                    int port = Grilles[g].Port;
+                    double p = stored != null && (uint)port < (uint)size ? stored[port] : 0;
+                    double q = solved ? grilleG[g] * (p - solveB[GrilleKey[g]] + grilleE[g]) : double.NaN;
+                    changed |= MoveLossFlow(ref grilleA[g], q, grilleAFloor[g]);
+                    grilleGLin[g] = 1 / (grilleInertia[g] + grilleLossK[g] * grilleA[g]);
+                    grilleG[g] = grilleGLin[g] * grilleThrottle[g];
+                }
+                for (int k = 0; k < Skies.Length; k++)
+                {
+                    if (!skyOpenNow[k] || skyG[k] <= 0) continue;
+                    double q = solved ? skyG[k] * (skyE[k] - solveB[SkyKey[k]]) : double.NaN;
+                    changed |= MoveLossFlow(ref skyA[k], q, skyAFloor[k]);
+                    skyGLin[k] = 1 / (skyInertia[k] + skyLossK[k] * skyA[k]);
+                    skyG[k] = skyGLin[k] * skyThrottle[k];
+                }
+                for (int c = 0; c < ChainCount; c++)
+                {
+                    if (!(chainLossK[c] > 0) || chainG[c] <= 0) continue;
+                    int a = ChainStart[c], b = ChainEnd[c];
+                    double q = solved ? chainG[c] * ((a == b ? 0 : solveB[a] - solveB[b]) + chainE[c]) : double.NaN;
+                    changed |= MoveLossFlow(ref chainA[c], q, chainAFloor[c]);
+                    chainGLin[c] = 1 / (chainZBase[c] + chainLossK[c] * chainA[c]);
+                    chainG[c] = chainGLin[c] * chainThrottle[c];
+                }
+                if (!solved || !changed) return;
+            }
+        }
+
+        // Geometric mean of the current linearization flow and the predicted
+        // flow, never below the floor. A non-finite prediction keeps a.
+        private static bool MoveLossFlow(ref double a, double q, double floor)
+        {
+            if (double.IsNaN(q) || double.IsInfinity(q)) return false;
+            double next = Math.Max(floor, Math.Sqrt(a * Math.Abs(q)));
+            bool changed = Math.Abs(next - a) > 1e-3 * a;
+            a = next;
+            return changed;
+        }
 
                 private bool PredictThrottles(float[] stored, int size)
         {

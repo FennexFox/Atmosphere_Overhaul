@@ -377,6 +377,32 @@ partial class BoundaryTransfer
 
     // Use the same history rows, Scribe path and ledger as the old control.
     // General history is explicit; no historical map can silently opt in.
+    // A grille that opens on 1,495 Pa used to take its loss from the floor
+    // flow and carry several times the steady quadratic flow in its first
+    // step. With the loss refined within the step it stays below the steady
+    // flow (inertia only lowers it) and well above a collapse.
+    void CheckFreshGrilleLoss()
+    {
+        const int w=20,h=10;
+        var cells=new[]{44,64,84};
+        var n=new DuctNetwork(w,h,cells,new[]{
+            new DuctNetwork.GrilleSpec{Id=1,Port=44,Duct=44,Floor=true},
+            new DuctNetwork.GrilleSpec{Id=2,Port=84,Duct=84,Floor=true}},
+            new DuctNetwork.FanSpec[0],cells.Select(_=>DuctNetwork.LayerCommon).ToArray());
+        var zero=new float[w*h];
+        var stored=new float[w*h]; stored[44]=1495f;
+        n.PrepareStep(stored,101325,Enumerable.Repeat(21f,w*h).ToArray(),zero,zero,Enumerable.Repeat(1f,w*h).ToArray(),.2,8,.2);
+        var units=new float[w*h]; units[44]=1495f/8;
+        var f=new double[2];
+        n.EvaluateFlows(units,f,null);
+        double q=Math.Abs(f[0])/n.FPerQ;
+        double k=DuctNetwork.GrilleLoss*DuctNetwork.RhoStd/(2*DuctNetwork.Area*DuctNetwork.Area);
+        double steady=Math.Sqrt(1495/(2*k));
+        Console.WriteLine($"fresh grille at 1495 Pa: Q={q} steady quadratic Q={steady}");
+        Need(double.IsFinite(q) && q<=1.02*steady && q>=0.5*steady && Math.Abs(f[0]+f[1])<1e-6*Math.Abs(f[0]),
+            "fresh grille flow stays near the steady quadratic law");
+    }
+
     void CheckWallGrilleHistory()
     {
         const int w=20,h=10;
@@ -461,6 +487,7 @@ partial class BoundaryTransfer
     void CheckGeneralHistoryAndPipeEdits()
     {
         CheckWallGrilleHistory();
+        CheckFreshGrilleLoss();
         const int w=20,h=10;
         var ports=new[]{43,46,49,83,86,89};
         var cells=Enumerable.Range(43,7).Concat(Enumerable.Range(83,7)).Concat(new[]{63,150,151}).ToArray();
