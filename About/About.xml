@@ -34,7 +34,7 @@ Replaces Atmosphere Overhaul: do not run both.
 
 Saves made while Duct Recovery runs can only be loaded by this build or a later one. Keep a separate copy of any save before trying it, and before updating.
 
-Duct Recovery runs at 1x only. Faster speeds use the standard atmosphere model and return to Recovery after an hour of calm play at 1x.
+Duct Recovery runs at 1x only. Faster speeds use the standard atmosphere model, which can still cool small ducted rooms; Recovery returns a few seconds after the game is back at 1x.
 
 When reporting a problem, include the build ID from the mod settings and your log.</description>
 </ModMetaData>

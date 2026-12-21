@@ -61,7 +61,7 @@
   <AO_RecoveryGrilleEdge>Place the grille at least one cell away from the map edge while duct Recovery is active.</AO_RecoveryGrilleEdge>
   <AO_RecoveryUnsupportedDevice>{0} is not supported yet while duct Recovery runs on this map.</AO_RecoveryUnsupportedDevice>
   <AO_RecoveryHandoff>Duct Recovery handed this map back to the standard atmosphere model ({CAUSE}). It resumes after an hour without such events.</AO_RecoveryHandoff>
-  <AO_RecoverySpeedHandoff>Duct Recovery runs at 1x only, so this map now uses the standard atmosphere model. It resumes after an hour at 1x without such events. This notice appears once per game; it happens at every speed-up.</AO_RecoverySpeedHandoff>
+  <AO_RecoverySpeedHandoff>Duct Recovery runs at 1x only, so this map now uses the standard atmosphere model. It resumes shortly after the game is back at 1x. This notice appears once per game; it happens at every speed-up.</AO_RecoverySpeedHandoff>
   <AO_RecoveryReentry>The map is calm again: duct Recovery resumes at the next boundary.</AO_RecoveryReentry>
   <AO_RecoveryDeclined>Duct Recovery request declined on map {MAPID}: {REASON}</AO_RecoveryDeclined>
   <AO_RecoveryQueueElevated>Duct Recovery on map {MAPID} is behind: queue {COUNT}/{LIMIT}. Backlog elevated.</AO_RecoveryQueueElevated>

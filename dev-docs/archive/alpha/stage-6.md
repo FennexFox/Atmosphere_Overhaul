@@ -64,3 +64,21 @@ save when a summary line shows any of:
   for more than 2,500 quiet ticks (quiet maps settle below 1 within 1,200
   ticks of a load or event);
 - queue max of 40 or more (45 seen once in a bomb run).
+
+## S6-3 Alpha build
+
+2026-12-21, PR 35, HomeFox. Build `b5a7cd134faa` (clean ID from the real
+checkout passed by Build.ps1), DBH compatibility DLL rebuilt. Three loads of
+`AO_Trial_Tiia` in one process gave identical room temperatures, with no heat
+spike, AO error or quarantine; MapModeFramework's ClearAllMapsAndWorld prefix
+crashes the third in-process load, as on 2026-12-20, and was removed for the
+check. Three 1x-3x-1x cycles logged every handoff and showed the messages once.
+
+**Legacy cools the small ducted rooms.** After the three cycles one room was at
+-181 C. With Recovery off at 1x for 4,300 ticks, Legacy alone took Tiia's six
+10-cell rooms with grilles (x 71-74, z 197-209) to about -100 C, their pressure
+swinging between 75,000 and 94,000 Pa, and the room mean from 20.9 to 3.6 C.
+Recovery steadied them within 300 ticks of re-entry. In a speed cycle most of
+the cooling fell in the 2,500-tick wait at 1x, so the owner chose a 60-tick
+re-entry after a speed handoff. Logs: `s6-3-cold-unpatch.log`,
+`s6-3-coldlegacy-unpatch.log`.

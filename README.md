@@ -27,11 +27,13 @@ git commit, `-dirty` for local changes). Quote it with the log in reports.
 
 **Limits.**
 
-- **1x game speed only.** At 2x or 3x, or if Recovery falls behind the game,
-  the map hands over to the Legacy solver without losing air or heat, and
-  returns after an in-game hour of calm at 1x. Each further "fell behind"
-  handover in a session doubles that wait, up to 16 hours. The speed
-  handover message appears once per game; the log records each one.
+- **1x game speed only.** At 2x or 3x the map hands over to the Legacy
+  solver without losing air or heat, and returns ten cuts (60 ticks) after
+  the game is back at 1x. Legacy can still cool small ducted rooms during
+  fast play. The speed handover message appears once per game; the log
+  records each one. If Recovery falls behind the game, the map returns after
+  an in-game hour of calm at 1x; each further "fell behind" handover in a
+  session doubles that wait, up to 16 hours.
 - Orbital beams on or near a closed room with a grille, and some inputs
   from other mods (pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to
