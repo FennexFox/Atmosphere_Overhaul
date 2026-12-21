@@ -14,14 +14,18 @@ release. Coexisting with Legacy is a transition, not the final architecture.
 
 | Milestone | Depends on | Done when | Can ship |
 | --- | --- | --- | --- |
-| M1 Playtest Alpha | Stages 4 and 5, the event comparison after the limits removal, Stage 6 | The [Stage 6 exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
-| M2 Stable release beside Legacy | M1 feedback triaged, its reproducible failures fixed with the accounting and stability work they need | No reproducible loss, duplication, quarantine or unsafe save open from Alpha. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
+| M1 Playtest Alpha | Stages 4 and 5, the event comparison after the limits removal, Stage 6 | The [minimum exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
+| M2 Stable release beside Legacy | M1 feedback triaged, its reproducible failures fixed with the accounting and stability work they need | The [broader qualification](#verification-and-stage-6-exit) passes and no reproducible loss, duplication, quarantine or unsafe save is open from Alpha. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
 | M3 Replace Legacy | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3) hold | When met. Long-term project goal |
 | M4 Real time above 1x | Stage 6 measurements, then a costed estimate of the speedup needed | The owner sets the supported speeds from measured headroom and cost | Per speed, when it meets its target. A performance goal, not an Alpha condition |
 
 Order of work: Stage 6, then Alpha feedback and fixes, then accounting and
 stability, then optimisation and the Legacy replacement assessment.
 Measurement starts in Stage 6. Large optimisation does not gate Alpha.
+
+Open for M2, to decide after Alpha feedback: whether Recovery is on by
+default or an opt-in setting, and the channel. Upstream review resumes in
+January at the earliest, so the first M2 release is likely a fork release.
 
 **Scope rule.** Phase 3.5-B overgrew on replaying delayed history in full and
 on separate save management. Reuse what is verified. Add complexity only
@@ -40,7 +44,8 @@ Revisit only on contrary evidence.
   Measure the whole execution path first.
 - The Legacy handoff is a useful safety net with its own complexity and
   defects. Before refining it further, compare that cost with raising
-  Recovery's own throughput and stability.
+  Recovery's own throughput and stability. The most common handoff is a full
+  queue at 1x, so throughput work serves M3 and M4 alike.
 - Joins up to 2,194 Pa and the beam case do not show general convergence
   without the limits. Finish the explosion, tornado and jet comparison
   before Stage 6.
@@ -169,13 +174,18 @@ Stage 6 qualifies the final rules.
   mutation. Never retry a partially applied interval with Legacy.
 - Rebuild the [compatibility DLLs](devices.md#compatibility-dlls) for installed
   mods before testing. The tracked DBH DLL predates the reload fix.
-- Qualify one identified RW1.7 build on new and existing colonies, original
-  duct symptoms, mixed buildings, power loss, combat, edits, reload and
-  1x/fast/1x transitions. Require usable 1x play, all AO buildings available
-  within the supported domain, no sustained original oscillation, unexplained
-  loss, duplication, quarantine or broken save. Report queue growth, TPS,
-  frame tails, worker cost and fallback duration where measurable. Faster
-  speeds retain Legacy. The current TrialAutorun only covers 1x.
+- Minimum exit for M1, on one identified RW1.7 build with an existing duct
+  colony and a new one: usable 1x play, all AO buildings available within
+  the supported domain, no sustained original oscillation, and no
+  unexplained loss, duplication, quarantine or broken save. Report queue
+  growth, TPS, frame tails, worker cost and fallback duration where
+  measurable. Faster speeds retain Legacy.
+- Broader qualification, moved to M2 so it does not hold back testers:
+  mixed buildings, power loss, combat, edits, reload and 1x/fast/1x
+  transitions across several colonies. Alpha reports may cover part of it.
+- Log the solve residual of each cut as a diagnostic only, without
+  rejecting anything, so tester logs show cuts whose fixed sweeps did not
+  converge. Agree its threshold for reporting from the event comparison.
 - Measure performance for M4 on the same saves, Recovery next to Legacy:
   required and achieved simulation throughput at each speed, main-thread and
   worker cost, queue growth rate and the in-game response delay, the first
@@ -184,7 +194,8 @@ Stage 6 qualifies the final rules.
   Duct Recovery off and with AO disabled. Recovery hands speeds above 1x to
   Legacy in [RecoveryFallback](../1.6/Source/AtmosphereOverhaul/RimWorld/AtmosphereMapComponent.RecoveryFallback.cs),
   so measure them with a diagnostic build that keeps Recovery running and
-  keep that switch out of releases. Report the speedup each speed needs and
+  keep that switch out of releases. TrialAutorun only covers 1x today and
+  needs speed support for this. Report the speedup each speed needs and
   where the time goes. Do not judge feasibility from current numbers alone.
 - Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
   speed, last action, expected and observed behavior, Recovery status and log.
