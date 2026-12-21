@@ -13,11 +13,10 @@ static class Mathf {
  public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
  public static int RoundToInt(float v)=>(int)MathF.Round(v); public static int FloorToInt(float v)=>(int)MathF.Floor(v); public static int CeilToInt(float v)=>(int)MathF.Ceiling(v);
 }
-static class GuardedPortBlock { public const double MaxPa=2000d, MaxQ=200d, BlastMaxQ=2000d; }
+static class GuardedPortBlock { public const double MaxPa=2000d, MaxQ=200d; }
 class LocalAtmosphereSettings { public const float DefaultMaxWindSpeedMetersPerSecond=100f; public float MaxWindSpeed=100f, AmbientTemperatureCelsius=15f; }
 class Grid<T> { public T[] Read; }
 class LocalAtmosphereEngine {
- public readonly AtmosphereOverhaul.Simulation.RecoveryJetRelief RecoveryJetRelief=new();
  public const int W=81; public int Width=W, Height=W; public float AmbientSurfacePressurePa=101325f;
  public float[] ObstacleMask=F(1), RoofMask=F(0), StoredPressurePa=F(0), GroundTemperature=F(15);
  public Grid<float> VelocityX=new(){Read=F(0)}, VelocityZ=new(){Read=F(0)}, Temperature=new(){Read=F(25)};
@@ -39,7 +38,7 @@ partial class Owner {
  public ShaftForcing[] preparedShafts; public VortexForcing[] preparedVortices; public BeamForcing[] preparedBeams; public Dictionary<Thing,BeamSource> beamSources=new(); public int preparedShaftCount, preparedVortexCount, preparedBeamCount=3;
  public VortexForcing[] Capture()=>CaptureVortices();
  public void Strike(Thing t,int x,int start,int duration)=>beamSources[t]=new BeamSource{StartTick=start,Duration=duration,Center=new IntVec3{x=x,z=40}};
- public Net ductNetwork; public bool Reaches()=>BeamReachesDuctRoom();
+ public Net ductNetwork;
  public BeamForcing[] Burning(int tick)=>CaptureBeams(tick);
 }
 class Program {
@@ -99,23 +98,9 @@ class Program {
    o.Burning(1260).Length==1 && o.Burning(1602).Length==1 && o.Burning(1603).Length==0,"beam ages and ends");
   a.Destroyed=true; Check(o.Burning(1206).Length==1,"removed beam"); a.Destroyed=false;
 
-  // Only a closed room with a grille, within the burn radius and two cells, waits for Legacy.
-  var room=new Room(); room.Cells.Add(new IntVec3{x=60,z=40}); o.map.Rooms[60]=room;
-  Check(!o.Reaches(),"no ducts"); o.ductNetwork=new Net{Grilles=new[]{new Net.G{Port=At(60,40)},new Net.G{Port=At(5,5)}}};
-  Check(!o.Reaches(),"beam 18 cells away"); room.Cells.Add(new IntVec3{x=59,z=40}); Check(o.Reaches(),"beam 17 cells away");
-  // A cut that was observed before the room closed leaves out only the beam that reaches it.
+  // A queued cut prepares every beam it observed, also one on a closed duct room.
   var observed=o.Burning(1206); o.LaunchSample=new Owner.Sample{Beams=observed}; o.Prepare();
-  Check(o.preparedBeamCount==1 && o.preparedBeams[0].X==30 && observed.Length==2 && o.LaunchSample.Beams.Length==2,"queued beam after an edit");
-  var relief=o.engine.RecoveryJetRelief;
-  Check(relief.Active,"the surviving beam arms relief");
-  Check(relief.Relax(false,0,0,4,out _),"active beam suspends the limits");
-  o.LaunchSample.Beams=observed.Where(x=>x.X==42).ToArray();
-  o.Prepare();
-  Check(o.preparedBeamCount==0 && relief.Relax(false,0,0,4,out _) &&
-   relief.SaveEvent(out _,out int calm,out _) && calm==1,"a filtered beam does not reset calm progress");
-  o.LaunchSample.Beams=observed;
-  room.TouchesMapEdge=true; o.Prepare(); Check(o.preparedBeamCount==2,"queued beam in the open"); room.TouchesMapEdge=false;
-  room.TouchesMapEdge=true; Check(!o.Reaches(),"outdoor grille"); room.TouchesMapEdge=false; o.ductNetwork=null;
+  Check(o.preparedBeamCount==2 && o.preparedBeams[0].X==30 && o.preparedBeams[1].X==42,"queued beams");
 
   // Late cuts use their own ages: no updraft before 60 ticks, and one oxygen point for each two ticks.
   var cuts=Enumerable.Range(0,11).Select(i=>o.Burning(1008+6*i).Where(x=>x.X==30).ToArray()).ToArray(); int edge=At(38,40), core=At(30,40), roofed=At(30,48), wall=At(30,32);
@@ -162,8 +147,7 @@ if __name__ == "__main__":
         "static class LocalForcing { const float GasConstant = 287f; const int OxygenBurnTicks = 2;", laws, "}",
         "partial class Owner {", block(owner, "private VortexForcing[] CaptureVortices()"),
         block(owner, "private struct BeamSource").replace("private struct", "public struct"),
-        block(owner, "private BeamForcing[] CaptureBeams("), block(owner, "private bool BeamReachesDuctRoom("), block(owner, "private bool ReachesDuctRoom("),
-        next(" ".join(owner[i:owner.index(";", i) + 1].split()) for i in [owner.index("private BeamForcing[] BeamsForLaunch(")]), beam_at, *constants,
+        block(owner, "private BeamForcing[] CaptureBeams("), beam_at, *constants,
         "public void Prepare() {", prepare, "} }"))
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
@@ -171,6 +155,5 @@ if __name__ == "__main__":
   <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><DefineConstants>RW17</DefineConstants>
 </PropertyGroup></Project>""", encoding="utf8")
         (p / "Production.cs").write_text("#define RW17\n" + source, encoding="utf8")
-        (p / "RecoveryJetRelief.cs").write_bytes((AO / "Simulation/RecoveryJetRelief.cs").read_bytes())
         (p / "Program.cs").write_text("using System; using System.Collections.Generic; using System.Linq;\n" + CASES, encoding="utf8")
         subprocess.run(["dotnet", "run", "-c", "Release", "--project", tmp], check=True)

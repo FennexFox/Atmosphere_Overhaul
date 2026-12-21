@@ -306,3 +306,107 @@ RimWorld 1.7.5041 rev1065 at 1x, PR build `a404ccd` (core MVID
   strike was not tested for these two fixes.
 
 Build record and logs: `AO_DevTools/artifacts/stage5-pr28-20261221-084408`.
+
+## Joining rooms at 1,495 Pa, grille trace
+
+2026-12-21, develop 0582f5a (DLL SHA-256 C964891DB2DD), Native at 1x on a copy
+of Tiia, with a trial assembly that logs each grille's loss, throttle, port and
+duct node pressure on every cut. The 169-cell room was raised by 1,800 Pa to
+1,495 Pa and a FloorVentGrille placed at (91, 213), as in the
+[Stage 4 runs](stage-4.md#joining-rooms-at-different-pressures-2026-12-20).
+
+| Cut | New grille Q | Loss z | Throttle | Port minus node Pa | Room Pa |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 33.7 | 6.4 | 0.57 | 1,231 | 654 |
+| 2 | 5.5 | 79.4 | 1 | 598 | 621 |
+| 3 | 3.9 | 91.4 | 1 | 487 | 458 |
+| 4 | 8.7 | refused | | | |
+
+The loss follows the mean of the last two flows, so a large first cut makes
+the next two carry far less than the steady law (about 13 Q at 598 Pa), and
+the flow rebounds as the mean falls. The fourth cut was refused by the 4 Q
+transport screen and the map quarantined. The duct node rose only 130 to 260
+Pa, so most of the difference stayed across the new grille. Log:
+AO_DevTools/artifacts/limits-join/join-1495-detail.log. The game folder was
+restored afterwards.
+
+## Joining rooms without limits and with the refined loss
+
+2026-12-21, branch claude/project-thread-bl4say on top of ab14119, uncommitted
+working tree. Same save, room and grille cell as the trace above; the room was
+raised by 1,800, 2,200 and 2,500 Pa. Native at 1x. Largest grille flow on the
+new grille per cut after placement.
+
+| Build | Room before | Cut 1 | Cut 2 | Cut 3 | Cut 4 | Cut 5 | Quarantine |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Limits removed | 1,495 Pa | 33.7 Q | 5.5 | 3.9 | 8.7 | 5.0 | No |
+| Limits removed | 1,894 Pa | 39.0 Q | 4.8 | 4.5 | 13.3 | 6.7 | No |
+| Limits removed | 2,194 Pa | 42.4 Q | 5.1 | 4.6 | 17.3 | 7.8 | No |
+| Refined loss | 1,495 Pa | 12.8 Q | 11.8 | 9.8 | 8.5 | 6.9 | No |
+| Refined loss | 1,894 Pa | 14.9 Q | 13.7 | 11.7 | 10.4 | 8.6 | No |
+| Refined loss | 2,194 Pa | 16.3 Q | 15.1 | 13.0 | 11.7 | 9.9 | No |
+
+Without limits the old loss rebounded and settled after about 20 cuts. With the
+refined loss the flow fell with the room pressure and the room reached 0 to 10
+Pa after about 110 ticks. The only errors in the logs came from other mods.
+Logs: AO_DevTools/artifacts/limits-join/nolimit-join-plus*.log and
+lossfix-join-plus*.log.
+
+Legacy side check, same save with Duct Recovery off, no bomb, 900 ticks from
+load, in the 10-cell duct room used for explosions:
+
+| Law | Room pressure range sampled | Largest flow | Room temperature at 900 ticks |
+| --- | --- | --- | --- |
+| Old | -8,104 to 4,375 Pa | 96 Q | -29.6 C |
+| Refined | -7,681 to 11,337 Pa | 86 Q | -27.3 C |
+
+Logs: legacy-oldlaw.log and legacy-newlaw.log in the same folder. The game
+folder was restored after each set.
+
+## Beam on a duct room without the handoff
+
+2026-12-21, on top of 673e3ab with the handoff removed (uncommitted), Native at
+1x on a copy of Tiia. Two 600-tick beams, the first at the centre of the
+10-cell duct room and the second 8 cells away 301 ticks later, as in the
+[Stage 5C trial](#stage-5c-orbital-beam).
+
+| | Recovery | Legacy |
+| --- | --- | --- |
+| Largest flow, one sample at the strike | 7,012 Q | 2,361 Q |
+| Largest flow afterwards | about 30 Q, one sample 193 Q | 33 to 83 Q |
+| Highest room pressure | 196 kPa | 667 kPa |
+| Room pressure near 0 after | about 75 ticks | more than 450 ticks |
+| Room temperature at the end | 1,491 C after 4,200 ticks | 1,979 C after 1,800 ticks |
+
+Recovery kept the map with no quarantine, and the pressure it made and paid
+matched (105.192). Mean cut time was 67 ms during the beams and 61 ms after.
+The strike sample matches a loss linearized at the cold pressure of the cut
+before the beam heat; this is an estimate, not checked with finer steps.
+Logs: AO_DevTools/artifacts/limits-join/beam-over.log and beam-overlegacy.log.
+The game folder was restored afterwards.
+
+## Events without limits, against Legacy
+
+2026-12-21, 485a4eb, Native at 1x on a copy of Tiia, with the Stage 5 trial
+tools adapted to the removed relief and kept from saving. Legacy was switched
+on at the load, so its ducts already oscillated. Each pair used the same
+script as its earlier Stage 5 or Stage 4C run.
+
+| Run | Solver | Room pressure range | Room temperature range | Largest flow | Quarantine |
+| --- | --- | --- | --- | --- | --- |
+| One bomb, 900 ticks | Recovery | -62 to 280 Pa | 21.7 to 37.5 C | 17.6 Q | No |
+| One bomb, 900 ticks | Legacy | -12,500 to 11,905 Pa | -30.3 to 31.9 C | 103 Q | |
+| Four 800-damage bombs, 1,800 ticks | Recovery | -396 to 63,050 Pa | 151 to 727 C | 77.5 Q | No |
+| Four 800-damage bombs, 1,800 ticks | Legacy | -32 to 116,229 Pa | 72 to 506 C | 133 Q | |
+| Tornado through the room | Recovery | -541 to 380 Pa | 21.4 to 22.6 C | 12.5 Q | No |
+| Tornado through the room | Legacy | -14,724 to 35,273 Pa | -56.9 to -21.5 C | 140 Q | |
+| Indoor jet 0 to 100%, 300 ticks | Recovery | peak 5,232 Pa | | | No |
+| Indoor jet 0 to 100%, 300 ticks | Legacy | peak 3,772 Pa | | | |
+
+Recovery made and paid the same blast pressure and wind. The bomb chain broke
+the wall and 5 of 58 duct nodes in both runs. The jet peak equals the Stage 4C
+value and falls in the first full cut; the Recovery jet went out within 300
+ticks, the Legacy one did not. Mean cut time stayed between 62 and 85 ms.
+Logs: AO_DevTools/artifacts/limits-join/ev-*.log. The game folder was restored
+afterwards.
+

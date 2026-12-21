@@ -88,35 +88,6 @@ namespace AtmosphereOverhaul.RimWorld
             return live.ToArray();
         }
 
-        // A beam brings a closed room to 3,000 C at once, and the air it drives
-        // through the ducts passes the flow limit of a Recovery cut. The two
-        // extra cells cover a wall that the beam burns through.
-        private bool BeamReachesDuctRoom()
-        {
-            foreach (BeamSource beam in beamSources.Values)
-                if (ReachesDuctRoom(beam.Center)) return true;
-            return false;
-        }
-
-        private bool ReachesDuctRoom(IntVec3 center)
-        {
-            if (ductNetwork == null) return false;
-            foreach (var grille in ductNetwork.Grilles)
-            {
-                Room room = map.cellIndices.IndexToCell(grille.Port).GetRoom(map);
-                if (room == null || room.TouchesMapEdge) continue;
-                foreach (IntVec3 cell in room.Cells)
-                    if (cell.InHorDistOf(center, BeamBurnRadius + 2f)) return true;
-            }
-            return false;
-        }
-
-        // A queued cut runs on the rooms as they are at its launch. When an edit
-        // has closed a duct room near a beam since the cut was observed, the cut
-        // leaves that beam out. Legacy applies it again after the handoff.
-        private BeamForcing[] BeamsForLaunch(BeamForcing[] observed) =>
-            Array.FindAll(observed, b => !ReachesDuctRoom(new IntVec3(Mathf.RoundToInt(b.X), 0, Mathf.RoundToInt(b.Z))));
-
         private static readonly AccessTools.FieldRef<OrbitalStrike, int> StrikeStart = AccessTools.FieldRefAccess<OrbitalStrike, int>("startTick");
 
         // The game saves a strike, but not its registration here. Its opening
@@ -162,9 +133,8 @@ namespace AtmosphereOverhaul.RimWorld
             {
                 preparedVortices = LaunchSample.Vortices;
                 preparedVortexCount = preparedVortices.Length;
-                preparedBeams = BeamsForLaunch(LaunchSample.Beams);
+                preparedBeams = LaunchSample.Beams;
                 preparedBeamCount = preparedBeams.Length;
-                if (preparedBeamCount != 0) engine.RecoveryJetRelief.ArmStorm("orbital beam");
                 preparedShafts = LaunchSample.Shafts;
                 preparedShaftCount = preparedShafts.Length;
                 return;

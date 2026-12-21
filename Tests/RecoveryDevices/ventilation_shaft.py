@@ -49,8 +49,7 @@ class Map {}
 class Thing { public bool Spawned=true; public Map Map; }
 static class Buildings { public class CompVentShaft { public Thing parent; public bool Closed; public ShaftForcing Forcing; } }
 partial class Owner {
- class BeamRelief { public void ArmStorm(string source) {} }
- class LocalEngine { public BeamRelief RecoveryJetRelief=new(); }
+ class LocalEngine {}
  LocalEngine engine=new();
  public Map map=new(); public List<Buildings.CompVentShaft> shaftSources=new();
  public class Sample { public ShaftForcing[] Shafts; public VortexForcing[] Vortices=new VortexForcing[0]; public BeamForcing[] Beams=new BeamForcing[0]; }

@@ -13,8 +13,8 @@ def main():
     geometry, delimiter, _ = enclosures.partition("        private float[] coarseP")
     if not delimiter or "internal void RequireBoundedSupportBudget(" not in geometry:
         raise ValueError("bounded geometry section changed")
-    # The pressure screen between the two markers needs the whole engine.
-    before, start, rest = geometry.partition("        // The solver pressure envelope screens only\n")
+    # The empty pressure screen between the two markers needs the whole engine.
+    before, start, rest = geometry.partition("        // GeneralDuct screens no cell against a pressure envelope.\n")
     _, end, after = rest.partition("#endif\n\n        private int[] aggregateOf;")
     if not start or not end:
         raise ValueError("pressure screen section changed")

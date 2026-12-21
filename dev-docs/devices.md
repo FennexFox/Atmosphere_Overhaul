@@ -68,11 +68,7 @@ conservation work they leave open are in [conservation.md](conservation.md).
 - The jet head is far above any room pressure, so the jet is close to a fixed
   flow. Its rate is updated with the pressure in each of the seven solver
   windows, and the transported air uses the same rate as the last window.
-- While any jet on the map runs, the 2,000 Pa duct envelope is suspended and
-  the flow limits rise to 200 Q for the whole map. The finite checks stay. A
-  duct fault in that time is caught later than usual. The ordinary limits
-  return on the first cut within both, at most 600 cuts after the last jet
-  stops. If that bound passes, Recovery quarantines.
+- A jet needs no exception to the [solver checks](ducts.md#solver-checks).
 - Placement is not restricted. A jet in a small closed room can drive it to
   tens of kPa, as its own head allows.
 - A save with jet steps in its queued cuts uses the AOE6 format. Builds before
@@ -92,9 +88,7 @@ conservation work they leave open are in [conservation.md](conservation.md).
   what every registered mover moved, as a Legacy launch does. A finite mover
   pays up to its end, an unregistered one up to the call, and a despawned
   owner leaves nothing, as in Legacy.
-- A cut with such a mover gets the jet relief: no 2,000 Pa envelope and flow
-  limits of 200 Q, finite checks kept. A load arms it again while any mover
-  is registered.
+- A mover needs no exception to the [solver checks](ducts.md#solver-checks).
 - StepPreparing runs when Recovery seals a cut, before its inputs are taken,
   with the cut's end tick and 6 elapsed ticks. StepApplied runs when that cut
   is paid, with the same tick. Both follow the game by the queue, about 8

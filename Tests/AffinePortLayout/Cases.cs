@@ -305,7 +305,7 @@ internal static partial class Cases
     {
         var p=new AffineDynamicSolve.RecordPolicy(2,true);
         p.RequirePublish(new[]{2d,-2d,0d},1);p.RequirePublish(new[]{4d,-4d},2);
-        foreach(var limit in new[]{0d,-1d,double.NaN,double.PositiveInfinity,GuardedPortBlock.BlastMaxQ+1})
+        foreach(var limit in new[]{0d,-1d,double.NaN,double.PositiveInfinity})
             Reject(()=>new AffineDynamicSolve.RecordPolicy(limit,true).RequirePublish(new[]{0d},1),"Record envelope");
         foreach(var scale in new[]{0d,-1d,double.NaN,double.PositiveInfinity})
             Reject(()=>p.RequirePublish(new[]{0d},scale),"Record envelope");
@@ -669,11 +669,7 @@ internal static partial class Cases
         StateSelectedInitialCoarse();Console.WriteLine("state-selected initial coarse PASS");
         JointResourcePreflight();Console.WriteLine("joint support preflight PASS");
         AffineRecordEnvelope();Console.WriteLine("affine Record envelope PASS");
-        RecoveryWarmupScreen();Console.WriteLine("fan-rated screen and warm-up PASS");
         PressureGuardDomain();Console.WriteLine("pressure guard domain PASS");
-        RecoveryPressureWarmupBounds();Console.WriteLine("pressure warm-up bounds PASS");
-        RecoveryJetReliefBounds();Console.WriteLine("jet relief bounds PASS");
-        RecoveryFlowWarmupBounds();Console.WriteLine("entry flow warm-up bounds PASS");
 #if RW17
         InteriorExactAdmission();Console.WriteLine("exact interior admission PASS");
         InteriorFactorReuse();Console.WriteLine("interior factor reuse PASS");

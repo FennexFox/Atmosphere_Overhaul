@@ -8,12 +8,12 @@ using Verse;
 namespace AtmosphereOverhaul.RimWorld
 {
     // External events that GeneralDuct Recovery
-    // cannot carry yet (a beam on a duct room, other mods' air
+    // cannot carry yet (other mods' air
     // movers, step listeners or unsupported inputs) no longer quarantine the
     // map. Recovery holds the event, keeps paying its own queue and, at the
     // first settled boundary (queue empty, no worker, no lag), hands the map to
     // Legacy, which applies the held event. After a calm period the map asks
-    // for Recovery again; the usual boundary wait, entry envelope and warm-up
+    // for Recovery again; the usual boundary wait and entry check
     // apply. Other maps keep the strict refusal.
     public sealed partial class AtmosphereMapComponent
     {
@@ -63,7 +63,6 @@ namespace AtmosphereOverhaul.RimWorld
             bool starting = recovery == null && !recoveryLoadPending;
             if (starting && vortexSources.Count != 0) return "tornado";
             if (starting && beamSources.Count != 0) return "orbital beam";
-            if (recovery != null && BeamReachesDuctRoom()) return "orbital beam on a duct room";
             return UnsupportedInputCause();
         }
 
@@ -331,13 +330,13 @@ namespace AtmosphereOverhaul.RimWorld
             Scribe_Values.Look(ref recoveryFallbackCommitted, "aoRecoveryFallbackCommitted", -1);
             Scribe_Values.Look(ref recoveryFallbackProgressTick, "aoRecoveryFallbackProgressTick", -1);
             ExposeOversizeLegacyAnchor();
+            // Event relief progress written by builds before the limits were
+            // removed. Read and ignored; the defaults are never written.
             if (Scribe.mode == LoadSaveMode.Saving)
             {
                 savedBlastUsed = savedBlastFlow = -1;
                 savedBlastCalm = 0;
                 savedBlastFirst = false;
-                if (recovery != null && engine.RecoveryJetRelief.SaveEvent(out savedBlastUsed, out savedBlastCalm, out savedBlastFlow))
-                    savedBlastFirst = engine.RecoveryJetRelief.FirstCutPending;
             }
             Scribe_Values.Look(ref savedBlastUsed, "aoRecoveryBlastUsed", -1);
             Scribe_Values.Look(ref savedBlastCalm, "aoRecoveryBlastCalm");

@@ -221,7 +221,6 @@ namespace AtmosphereOverhaul.RimWorld
                 throw new System.InvalidOperationException("Hull air outside a Recovery boundary.");
             foreach (var entry in pendingShipAir) SeedShipAirNow(entry.Key, entry.Value);
             pendingShipAir.Clear();
-            engine.RecoveryJetRelief.ArmExplosion("gravship landing");
         }
 #endif
     }

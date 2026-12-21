@@ -37,7 +37,7 @@ namespace AtmosphereOverhaul.RimWorld
         private sealed class NormalRecovery
         {
             // The queue holds 48 cuts (288 ticks, about 5 s at 1x)
-            // so the backlog right after a Legacy save's pressure warm-up can
+            // so the backlog right after a Legacy save is loaded can
             // drain instead of stopping play. Older saves hold at most 24.
             internal const int Limit = 48;
             internal readonly int MainThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
@@ -130,7 +130,7 @@ namespace AtmosphereOverhaul.RimWorld
         // With the Duct Recovery setting on, a player home map requests
         // GeneralDuct Recovery by itself when it finishes loading or
         // generating. The request takes the same path as the debug
-        // action: boundary wait, entry envelope and warm-up apply, and a
+        // action: boundary wait and entry check apply, and a
         // refusal leaves Legacy running with the usual one-time message.
         // A save that carries a Recovery checkpoint restores it instead.
         private string autoRecoveryIssued, autoRecoverySkipped;
@@ -186,9 +186,8 @@ namespace AtmosphereOverhaul.RimWorld
                 }
                 catch (InvalidOperationException) {}
                 // Activate only when the inherited pressure is finite;
-                // otherwise keep waiting. Read-only. A duct-coupled
-                // domain above the envelope does not wait; it activates with
-                // the pressure warm-up armed.
+                // otherwise keep waiting. Read-only. GeneralDuct has no
+                // pressure envelope.
                 string seed = null;
                 if (boundary) lock (engineLock) seed = engine.RecoverySeedRefusal(settings, general ? ductNetwork : null);
                 if (seed != null)
@@ -217,14 +216,8 @@ namespace AtmosphereOverhaul.RimWorld
                     // Only a fresh activation inherits Legacy duct flow.
                     if (general)
                     {
-                        engine.RecoveryWarmup.Arm();
                         NoteRecoveryOrigin("Recovery activated from Legacy (" +
                             (autoRecoveryIssued != null ? "auto request on " + autoRecoveryIssued : "manual request") + ")");
-                        engine.ArmRecoveryPressureWarmup(ductNetwork);
-                        // Only a fresh activation inherits Legacy duct flow.
-                        engine.RecoveryFlowWarmup.Arm();
-                        if (installedJets.Count != 0 || airMovers.Count != 0) engine.RecoveryJetRelief.Arm();
-                        LogRecoveryPressureWarmup();
                     }
                 }
             }
@@ -556,10 +549,7 @@ namespace AtmosphereOverhaul.RimWorld
                         throw new InvalidOperationException("Missing recovery point component at " + i);
             }
             ApplyOffers(cut, r.Committed, r.Generation);
-            // Blast heat and pressure can leave the ordinary limits in this cut.
-            if (cut.Explosion) engine.RecoveryJetRelief.ArmExplosion();
-            if (LaunchSample.Vortices.Length != 0) engine.RecoveryJetRelief.ArmStorm("tornado");
-            // Another mod's air mover can drive the ducts like a jet.
+            // Another mod's air mover drives the ducts like a jet.
             engine.RecoveryMoverRunning = Array.Exists(LaunchSample.Movers, s => !s.Settings.ConditionExhaust);
         }
 
@@ -587,23 +577,10 @@ namespace AtmosphereOverhaul.RimWorld
             r.Environment.Dequeue();
             r.Committed = cut.End;
             r.CompletedAt = CurrentGameTick;
-            string warmup = engine.RecoveryWarmup.TakeLog();
-            if (warmup != null)
-                Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + warmup.TrimEnd());
-            LogRecoveryPressureWarmup();
             r.Active = false;
-            if (engine.RecoveryJetRelief.EventOverdue) NoteRecoveryFallback("event pressure that does not settle");
             if (boundedMapKind == AffineCycleAdmission.MapKind.GeneralDuct) r.NoteQueueLevel(r.Inputs.Count);
         }
 
-        private void LogRecoveryPressureWarmup()
-        {
-            string lines = engine?.RecoveryPressureWarmup.TakeLog() + engine?.RecoveryFlowWarmup.TakeLog() +
-                engine?.RecoveryJetRelief.TakeLog();
-            if (!string.IsNullOrEmpty(lines))
-                foreach (string line in lines.TrimEnd().Split('\n'))
-                    Log.Message($"[AtmosphereOverhaul] Recovery map {map.uniqueID} at {CurrentGameTick}: " + line);
-        }
         partial void NoteRecoveryOrigin(string origin);
     }
 }

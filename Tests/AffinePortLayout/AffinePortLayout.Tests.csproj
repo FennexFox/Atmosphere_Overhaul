@@ -11,22 +11,13 @@
   <ItemGroup>
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/GridOnlyGmres.cs" Link="GridOnlyGmres.cs" />
     <Compile Include="Cases.cs" />
-    <Compile Include="WarmupReaders.cs" />
     <Compile Include="GeneralDuctCases.cs" />
 <Compile Include="GeneralCowlCases.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DuctNetwork.cs" Link="Native/DuctNetwork.cs" />
     <Compile Include="DynamicCases.cs" />
     <Compile Include="SkewCases.cs" />
     <Compile Include="ImmediateStoreWitness.cs" />
-    <Compile Include="RecoveryWarmupCases.cs" />
     <Compile Include="PressureGuardCases.cs" />
-    <Compile Include="RecoveryPressureWarmupCases.cs" />
-    <Compile Include="RecoveryFlowWarmupCases.cs" />
-    <Compile Include="RecoveryJetReliefCases.cs" />
-    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryJetRelief.cs" Link="Native/RecoveryJetRelief.cs" />
-    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryFlowWarmup.cs" Link="Native/RecoveryFlowWarmup.cs" />
-    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryWarmup.cs" Link="Native/RecoveryWarmup.cs" />
-    <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/RecoveryPressureWarmup.cs" Link="Native/RecoveryPressureWarmup.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffineDynamicSolve.cs" Link="Native/AffineDynamicSolve.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/DynamicGuardedSolve.cs" Link="Native/DynamicGuardedSolve.cs" />
     <Compile Include="../../1.6/Source/AtmosphereOverhaul/Simulation/AffinePortLayout.cs" Link="Native/AffinePortLayout.cs" />
