@@ -15,13 +15,20 @@ release. Coexisting with Legacy is a transition, not the final architecture.
 | Milestone | Depends on | Done when | Can ship |
 | --- | --- | --- | --- |
 | M1 Playtest Alpha | Stages 4 and 5, the limits removal and its event comparison (done), Stage 6 | The [minimum exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
-| M2 Stable release beside Legacy | M1 feedback triaged, its reproducible failures fixed with the accounting and stability work they need | The [broader qualification](#verification-and-stage-6-exit) passes and no reproducible loss, duplication, quarantine or unsafe save is open from Alpha. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
+| M2 Stable release beside Legacy | M1 feedback triaged by severity and affected play scenarios | The [broader qualification](#verification-and-stage-6-exit) passes and all release blockers are fixed. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
 | M3 Replace Legacy | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3) hold | When met. Long-term project goal |
-| M4 Real time above 1x | Stage 6 measurements, then a costed estimate of the speedup needed | The owner sets the supported speeds from measured headroom and cost | Per speed, when it meets its target. A performance goal, not an Alpha condition |
+| M4 Real time above 1x | The owner selects target speeds and workloads from measured headroom and estimated cost | For each selected speed, matched runs sustain the required throughput without growing backlog and meet the agreed response delay target | Per speed, when it meets its target. A performance goal, not an Alpha condition |
 
 Order of work: Stage 6, then Alpha feedback and fixes, then accounting and
 stability, then optimisation and the Legacy replacement assessment.
-Measurement starts in Stage 6. Large optimisation does not gate Alpha.
+Stage 6 collects baseline measurements on the existing play path. M1 can
+ship independently of the M4 diagnostic build, speed automation and benchmarks.
+
+Use the [archived roadmap](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/README.md)
+for open work as it becomes relevant. Phase 3.5-D covers transfer accounting
+and regressions for M2 and M3. Phase 4 covers sustained performance for M3
+and M4. Apply Phase 5 verification and upstream preparation to the release
+being proposed (M2 or M3). These references do not reopen entire phases.
 
 Open for M2, to decide after Alpha feedback: whether Recovery is on by
 default or an opt-in setting, and the channel. Upstream review resumes in
@@ -184,9 +191,22 @@ Stage 6 qualifies the final rules.
 - Broader qualification, moved to M2 so it does not hold back testers:
   mixed buildings, power loss, combat, edits, reload and 1x/fast/1x
   transitions across several colonies. Alpha reports may cover part of it.
-- Log the solve residual of each cut as a diagnostic only, without
-  rejecting anything, so tester logs show cuts whose fixed sweeps did not
-  converge. Agree its threshold for reporting from the event comparison.
+- For M2, block release on unexplained loss or duplication, quarantine,
+  unsafe saves, sustained oscillation or other failures that prevent ordinary
+  play in the supported domain. Document minor defects and narrow compatibility
+  limits that can safely ship. Reproducibility helps investigation.
+- Summarise per-cut solve residuals and sample outliers using a reporting
+  threshold based on the event comparison. Keep this diagnostic only.
+- Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
+  speed, last action, expected and observed behavior, Recovery status and log.
+  Triage reports by impact before planning fixes. Distribution,
+  upstream submission and release require separate decisions.
+
+## Accelerated play measurements (M4)
+
+Record deferred or infeasible speeds separately. Only verified speeds count
+as achieved. Set the workload and response delay target before qualification.
+
 - Measure performance for M4 on the same saves, Recovery next to Legacy:
   required and achieved simulation throughput at each speed, main-thread and
   worker cost, queue growth rate and the in-game response delay, the first
@@ -198,10 +218,6 @@ Stage 6 qualifies the final rules.
   keep that switch out of releases. TrialAutorun only covers 1x today and
   needs speed support for this. Report the speedup each speed needs and
   where the time goes. Do not judge feasibility from current numbers alone.
-- Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
-  speed, last action, expected and observed behavior, Recovery status and log.
-  Triage reproducible failures before resuming formal phases. Distribution,
-  upstream submission and release require separate decisions.
 
 ## Replacing Legacy (M3)
 
@@ -212,7 +228,7 @@ speeds where the measurements show it is feasible.
 
 | Condition | Requirement |
 | --- | --- |
-| 1x | The simulation always keeps up with the game. |
+| 1x | For supported workloads, steady-state throughput keeps pace with the game. Temporary backlog after loads or events drains back to baseline without a Legacy handoff. |
 | 2x and faster | No worse than Legacy under matched play. Falling behind may only delay the response. Mass and heat stay accounted for, with no sustained oscillation and no quarantine. |
 | Backlog | Bounded. Saving, loading and switching solver are safe at any point. |
 
