@@ -19,6 +19,9 @@ namespace AtmosphereOverhaul.RimWorld
     {
         internal const int RecoveryHandoffTicks = 600;     // 10 s at 1x to find a settled boundary
         internal const int RecoveryReentryQuietTicks = 2500; // one in-game hour without a cause
+        // A speed change disturbs nothing physical, and Legacy cools Tiia's
+        // small ducted rooms while it waits (S6-3), so return after ten cuts at 1x.
+        internal const int RecoverySpeedReentryTicks = 60;
 
         private string recoveryFallback;       // cause while Recovery still owns the map
         private int recoveryFallbackTick = -1;
@@ -209,9 +212,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (cause == RecoveryBehindCause) recoveryBehindHandoffs++;
             NoteSummaryHandoff(cause);
             Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}, cuts returned {returned}.");
-            Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+            NoteRecoveryHandoff(cause);
             return true;
         }
+
+        // Player notices (RecoveryNotices.cs).
+        partial void NoteRecoveryHandoff(string cause);
+        partial void NoteRecoveryReentry(string cause);
 
         // Puts the inputs of every waiting cut back into the live buffers, for the
         // Legacy launch that pays the whole span. No cut has started, so nothing
@@ -304,7 +311,8 @@ namespace AtmosphereOverhaul.RimWorld
             buffer[cell] += value;
         }
 
-        private int RecoveryReentryWait => recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
+        private int RecoveryReentryWait => recoveryReentry == RecoverySpeedCause ? RecoverySpeedReentryTicks :
+            recoveryBehindHandoffs <= 1 ? RecoveryReentryQuietTicks :
             RecoveryReentryQuietTicks << System.Math.Min(recoveryBehindHandoffs - 1, 4);
 
         // Legacy simulation ticks after a handoff: ask again once calm.
@@ -312,7 +320,16 @@ namespace AtmosphereOverhaul.RimWorld
         {
             if (recoveryReentry == null || recovery != null || requestedRecovery.HasValue || recoveryLoadPending) return;
 
-            if (RecoveryForcingCause() != null) { recoveryQuietSince = tick; return; }
+            string forcing = RecoveryForcingCause();
+            if (forcing != null)
+            {
+                // The short wait is for speed alone: another blocker that holds
+                // the map on Legacy (a tornado, for example) takes over the
+                // cause, so its quiet hour applies.
+                if (forcing != RecoverySpeedCause && forcing != RecoveryDisabledCause) recoveryReentry = forcing;
+                recoveryQuietSince = tick;
+                return;
+            }
             if (tick - recoveryQuietSince < RecoveryReentryWait) return;
             // Kept until Recovery runs: a refused request (for example after
             // the speed went up again) restarts the calm wait.
@@ -321,7 +338,7 @@ namespace AtmosphereOverhaul.RimWorld
             RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
             if (!requestedRecovery.HasValue) return;
             autoRecoveryIssued = $"re-entry after {cause} at {tick}";
-            Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+            NoteRecoveryReentry(cause);
         }
 
         // Saved so a reload neither loses a pending handoff nor skips the

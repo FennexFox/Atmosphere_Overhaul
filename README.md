@@ -22,12 +22,19 @@ on by default in fork development builds. Explicit settings are preserved.
 With it off, every map uses the Legacy solver exactly as
 before. When it is on, the player's home map requests Recovery when it loads.
 
+**Build ID.** The mod settings and the startup log show the build ID (the
+git commit, `-dirty` for local changes). Quote it with the log in reports.
+
 **Limits.**
 
-- **1x game speed only.** At 2x or 3x, or if Recovery falls behind the game,
-  the map hands over to the Legacy solver without losing air or heat, and
-  returns after an in-game hour of calm at 1x. Each further "fell behind"
-  handover in a session doubles that wait, up to 16 hours.
+- **1x game speed only.** At 2x or 3x the map hands over to the Legacy
+  solver without losing air or heat, and returns ten cuts (60 ticks) after
+  the game is back at 1x, unless another blocker such as a tornado held the
+  map after the speed change: then the hour of calm applies. Legacy can
+  still cool small ducted rooms during fast play. The speed handover message appears once per game; the log
+  records each one. If Recovery falls behind the game, the map returns after
+  an in-game hour of calm at 1x; each further "fell behind" handover in a
+  session doubles that wait, up to 16 hours.
 - Orbital beams on or near a closed room with a grille, and some inputs
   from other mods (pressure changes, and
   sources of direct wind, pressure, mist or ground heat) hand the map over to

@@ -235,8 +235,10 @@ there is nothing to measure in S6-2 and S6-4.
   ([S6-2](archive/alpha/stage-6.md#s6-2-baseline)). A slower PC may fill the
   queue at 1x, so S6-4 records the PC and runs (d).
 - **Speed changes.** Every speed above 1x hands the map to Legacy, and
-  re-entry waits 2,500 quiet ticks at 1x. Keep the behaviour for Alpha;
-  decide on a shorter wait after S6-4 (c).
+  re-entry follows 60 ticks after the return to 1x (owner decision
+  2026-12-21: Legacy cooled Tiia's small ducted rooms during the old
+  2,500-tick wait, [S6-3](archive/alpha/stage-6.md#s6-3-alpha-build)). Other
+  causes keep the hour, also when one holds the map after a speed handoff. Its handoff and re-entry messages show once per game.
 - **Package.** Keep the upstream packageId, so testers replace AO rather
   than run both. The distribution channel stays a separate decision.
 

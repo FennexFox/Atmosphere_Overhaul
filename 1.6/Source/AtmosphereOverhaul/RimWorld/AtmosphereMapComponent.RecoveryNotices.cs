@@ -25,6 +25,33 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // A speed change hands over every time, so its notices appear once per
+        // game; the log keeps every handoff. Other causes notify each time.
+        // Weak, so the gate does not keep a finished game alive.
+        private static System.WeakReference<Game> speedHandoffNoticeGame, speedReentryNoticeGame;
+
+        private static bool FirstSpeedNotice(string cause, ref System.WeakReference<Game> shown)
+        {
+            if (cause != RecoverySpeedCause) return true;
+            Game game = Current.Game;
+            if (shown != null && shown.TryGetTarget(out Game noticed) && ReferenceEquals(noticed, game)) return false;
+            shown = new System.WeakReference<Game>(game);
+            return true;
+        }
+
+        partial void NoteRecoveryHandoff(string cause)
+        {
+            if (!FirstSpeedNotice(cause, ref speedHandoffNoticeGame)) return;
+            string key = cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" : "AO_RecoveryHandoff";
+            Messages.Message(key.Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
+        partial void NoteRecoveryReentry(string cause)
+        {
+            if (!FirstSpeedNotice(cause, ref speedReentryNoticeGame)) return;
+            Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
         // One line per activation or checkpoint restore.
         partial void NoteRecoveryOrigin(string origin)
         {

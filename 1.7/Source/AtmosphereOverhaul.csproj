@@ -33,4 +33,42 @@
     <Reference Include="Waylith"><HintPath>$(RimWorld17Dir)Waylith.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityStubs"><HintPath>$(RimWorld17Dir)UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+  <!-- Build ID for testers' reports: the git commit, "-dirty" with local
+       changes or new untracked source files, "unknown" without git. Read
+       back by BuildInfo.Id. A build that compiles a copy of the tree
+       (AO_DevTools Build.ps1) passes the ID of the real checkout as
+       -p:AOBuildId=...; the copy's own git state is wrong. -->
+  <Target Name="AOBuildId" BeforeTargets="CoreCompile">
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitHash" />
+      <Output TaskParameter="ExitCode" PropertyName="AOGitExit" />
+    </Exec>
+    <!-- Tracked Assemblies folders hold build outputs: the GlobalEngine
+         reference rewrites them before this target runs, so they do not count. -->
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git status --porcelain --untracked-files=no -- &quot;:(top)&quot; &quot;:(top,exclude,glob)**/Assemblies/**&quot;" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitStatus" />
+    </Exec>
+    <!-- New source files the Compile glob picks up but git does not track yet. -->
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git ls-files --others --exclude-standard -- ../../1.6/Source/AtmosphereOverhaul" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="AOGitUntracked" />
+    </Exec>
+    <PropertyGroup Condition="'$(AOBuildId)' == ''">
+      <AOResolvedBuildId Condition="'$(AOGitExit)' == '0' and '$(AOGitHash)' != ''">$(AOGitHash)</AOResolvedBuildId>
+      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' != '' and ('$(AOGitStatus)' != '' or '$(AOGitUntracked)' != '')">$(AOResolvedBuildId)-dirty</AOResolvedBuildId>
+      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' == ''">unknown</AOResolvedBuildId>
+    </PropertyGroup>
+    <PropertyGroup>
+      <AOResolvedBuildId Condition="'$(AOBuildId)' != ''">$(AOBuildId)</AOResolvedBuildId>
+      <AOBuildIdFile>$(IntermediateOutputPath)AOBuildId.g.cs</AOBuildIdFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(AOBuildIdFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(AOResolvedBuildId)&quot;)]" />
+    <ItemGroup>
+      <Compile Include="$(AOBuildIdFile)" />
+      <FileWrites Include="$(AOBuildIdFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
