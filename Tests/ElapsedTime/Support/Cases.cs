@@ -196,12 +196,14 @@ public sealed partial class LocalAtmosphereEngine
 
     private static void CellLimit()
     {
-        var map = new LocalAtmosphereEngine();
-        var net = map.Duct(map.Room(3, 2, 64, 64), map.Exterior(3));
+        const int side = 128; // side * side == GuardedPortBlock.MaxCoarseCells
+        var map = new LocalAtmosphereEngine(side + 8, side + 4);
+        var net = map.Duct(map.Room(3, 2, side, side), map.Exterior(3));
         map.PublishFixtureConnectivity();
         map.RequireBoundedSupportBudget(net, MapKind.PassivePair);
-        map.Air(69, 3);
-        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseCells, 4097, 4096);
+        map.Air(side + 5, 3);
+        RejectBudget(() => map.RequireBoundedSupportBudget(net, MapKind.PassivePair), ResourceKind.CoarseCells,
+            GuardedPortBlock.MaxCoarseCells + 1, GuardedPortBlock.MaxCoarseCells);
     }
 
     private static void UnrelatedIneligibleRooms()
