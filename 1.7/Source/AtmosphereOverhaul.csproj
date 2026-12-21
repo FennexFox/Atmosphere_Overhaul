@@ -34,25 +34,30 @@
     <Reference Include="UnityStubs"><HintPath>$(RimWorld17Dir)UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <!-- Build ID for testers' reports: the git commit, "-dirty" with local
-       changes, "unknown" without git. Read back by BuildInfo.Id. -->
+       changes, "unknown" without git. Read back by BuildInfo.Id. A build that
+       compiles a copy of the tree (AO_DevTools Build.ps1) passes the ID of the
+       real checkout as -p:AOBuildId=...; the copy's own git state is wrong. -->
   <Target Name="AOBuildId" BeforeTargets="CoreCompile">
-    <Exec Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git rev-parse --short=12 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="AOGitHash" />
       <Output TaskParameter="ExitCode" PropertyName="AOGitExit" />
     </Exec>
-    <Exec Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+    <Exec Condition="'$(AOBuildId)' == ''" Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" StandardOutputImportance="low" ContinueOnError="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="AOGitStatus" />
     </Exec>
+    <PropertyGroup Condition="'$(AOBuildId)' == ''">
+      <AOResolvedBuildId Condition="'$(AOGitExit)' == '0' and '$(AOGitHash)' != ''">$(AOGitHash)</AOResolvedBuildId>
+      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' != '' and '$(AOGitStatus)' != ''">$(AOResolvedBuildId)-dirty</AOResolvedBuildId>
+      <AOResolvedBuildId Condition="'$(AOResolvedBuildId)' == ''">unknown</AOResolvedBuildId>
+    </PropertyGroup>
     <PropertyGroup>
-      <AOBuildId Condition="'$(AOGitExit)' == '0' and '$(AOGitHash)' != ''">$(AOGitHash)</AOBuildId>
-      <AOBuildId Condition="'$(AOBuildId)' != '' and '$(AOGitStatus)' != ''">$(AOBuildId)-dirty</AOBuildId>
-      <AOBuildId Condition="'$(AOBuildId)' == ''">unknown</AOBuildId>
+      <AOResolvedBuildId Condition="'$(AOBuildId)' != ''">$(AOBuildId)</AOResolvedBuildId>
       <AOBuildIdFile>$(IntermediateOutputPath)AOBuildId.g.cs</AOBuildIdFile>
     </PropertyGroup>
     <WriteLinesToFile File="$(AOBuildIdFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
-                      Lines="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(AOBuildId)&quot;)]" />
+                      Lines="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(AOResolvedBuildId)&quot;)]" />
     <ItemGroup>
       <Compile Include="$(AOBuildIdFile)" />
       <FileWrites Include="$(AOBuildIdFile)" />
