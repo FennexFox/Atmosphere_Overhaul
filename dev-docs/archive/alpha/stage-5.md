@@ -385,3 +385,28 @@ before the beam heat; this is an estimate, not checked with finer steps.
 Logs: AO_DevTools/artifacts/limits-join/beam-over.log and beam-overlegacy.log.
 The game folder was restored afterwards.
 
+## Events without limits, against Legacy
+
+2026-12-21, 485a4eb, Native at 1x on a copy of Tiia, with the Stage 5 trial
+tools adapted to the removed relief and kept from saving. Legacy was switched
+on at the load, so its ducts already oscillated. Each pair used the same
+script as its earlier Stage 5 or Stage 4C run.
+
+| Run | Solver | Room pressure range | Room temperature range | Largest flow | Quarantine |
+| --- | --- | --- | --- | --- | --- |
+| One bomb, 900 ticks | Recovery | -62 to 280 Pa | 21.7 to 37.5 C | 17.6 Q | No |
+| One bomb, 900 ticks | Legacy | -12,500 to 11,905 Pa | -30.3 to 31.9 C | 103 Q | |
+| Four 800-damage bombs, 1,800 ticks | Recovery | -396 to 63,050 Pa | 151 to 727 C | 77.5 Q | No |
+| Four 800-damage bombs, 1,800 ticks | Legacy | -32 to 116,229 Pa | 72 to 506 C | 133 Q | |
+| Tornado through the room | Recovery | -541 to 380 Pa | 21.4 to 22.6 C | 12.5 Q | No |
+| Tornado through the room | Legacy | -14,724 to 35,273 Pa | -56.9 to -21.5 C | 140 Q | |
+| Indoor jet 0 to 100%, 300 ticks | Recovery | peak 5,232 Pa | | | No |
+| Indoor jet 0 to 100%, 300 ticks | Legacy | peak 3,772 Pa | | | |
+
+Recovery made and paid the same blast pressure and wind. The bomb chain broke
+the wall and 5 of 58 duct nodes in both runs. The jet peak equals the Stage 4C
+value and falls in the first full cut; the Recovery jet went out within 300
+ticks, the Legacy one did not. Mean cut time stayed between 62 and 85 ms.
+Logs: AO_DevTools/artifacts/limits-join/ev-*.log. The game folder was restored
+afterwards.
+

@@ -111,8 +111,9 @@ Stage 6 qualifies the final rules.
 - Done: Recovery also computes a [beam on a duct room](ducts.md#orbital-beams),
   without Legacy. The one-cut flow sample at the strike is a known limitation
   that Legacy shares.
-- Open: compare explosions, tornadoes and jets
-  with Legacy in game on the build without limits and with the refined loss.
+- Done: explosions, a tornado and an indoor jet ran on the build without
+  limits, against Legacy, with no quarantine
+  ([record](archive/alpha/stage-5.md#events-without-limits-against-legacy)).
 
 ## Verification and Stage 6 exit
 
