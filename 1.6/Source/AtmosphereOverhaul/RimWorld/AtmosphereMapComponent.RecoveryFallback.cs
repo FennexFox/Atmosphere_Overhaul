@@ -209,9 +209,13 @@ namespace AtmosphereOverhaul.RimWorld
             if (cause == RecoveryBehindCause) recoveryBehindHandoffs++;
             NoteSummaryHandoff(cause);
             Log.Message($"[AtmosphereOverhaul] Recovery handed map {map.uniqueID} to Legacy at {tick} ({cause}); committed {r.Committed}, delivery debt {debt} deposited, left {dropped}, cuts returned {returned}.");
-            Messages.Message("AO_RecoveryHandoff".Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+            NoteRecoveryHandoff(cause);
             return true;
         }
+
+        // Player notices (RecoveryNotices.cs).
+        partial void NoteRecoveryHandoff(string cause);
+        partial void NoteRecoveryReentry(string cause);
 
         // Puts the inputs of every waiting cut back into the live buffers, for the
         // Legacy launch that pays the whole span. No cut has started, so nothing
@@ -321,7 +325,7 @@ namespace AtmosphereOverhaul.RimWorld
             RequestMapRecovery(AffineCycleAdmission.MapKind.GeneralDuct);
             if (!requestedRecovery.HasValue) return;
             autoRecoveryIssued = $"re-entry after {cause} at {tick}";
-            Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+            NoteRecoveryReentry(cause);
         }
 
         // Saved so a reload neither loses a pending handoff nor skips the

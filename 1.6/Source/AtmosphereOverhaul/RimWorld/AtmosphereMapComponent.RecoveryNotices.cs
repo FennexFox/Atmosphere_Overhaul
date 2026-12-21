@@ -25,6 +25,31 @@ namespace AtmosphereOverhaul.RimWorld
             }
         }
 
+        // A speed change hands over every time, so its notices appear once per
+        // game; the log keeps every handoff. Other causes notify each time.
+        private static Game speedHandoffNoticeGame, speedReentryNoticeGame;
+
+        private static bool FirstSpeedNotice(string cause, ref Game shown)
+        {
+            if (cause != RecoverySpeedCause) return true;
+            if (ReferenceEquals(shown, Current.Game)) return false;
+            shown = Current.Game;
+            return true;
+        }
+
+        partial void NoteRecoveryHandoff(string cause)
+        {
+            if (!FirstSpeedNotice(cause, ref speedHandoffNoticeGame)) return;
+            string key = cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" : "AO_RecoveryHandoff";
+            Messages.Message(key.Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
+        partial void NoteRecoveryReentry(string cause)
+        {
+            if (!FirstSpeedNotice(cause, ref speedReentryNoticeGame)) return;
+            Messages.Message("AO_RecoveryReentry".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
         // One line per activation or checkpoint restore.
         partial void NoteRecoveryOrigin(string origin)
         {
