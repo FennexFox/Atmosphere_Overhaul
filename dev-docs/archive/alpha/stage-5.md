@@ -306,3 +306,26 @@ RimWorld 1.7.5041 rev1065 at 1x, PR build `a404ccd` (core MVID
   strike was not tested for these two fixes.
 
 Build record and logs: `AO_DevTools/artifacts/stage5-pr28-20261221-084408`.
+
+## Joining rooms at 1,495 Pa, grille trace
+
+2026-12-21, develop 0582f5a (DLL SHA-256 C964891DB2DD), Native at 1x on a copy
+of Tiia, with a trial assembly that logs each grille's loss, throttle, port and
+duct node pressure on every cut. The 169-cell room was raised by 1,800 Pa to
+1,495 Pa and a FloorVentGrille placed at (91, 213), as in the
+[Stage 4 runs](stage-4.md#joining-rooms-at-different-pressures-2026-12-20).
+
+| Cut | New grille Q | Loss z | Throttle | Port minus node Pa | Room Pa |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 33.7 | 6.4 | 0.57 | 1,231 | 654 |
+| 2 | 5.5 | 79.4 | 1 | 598 | 621 |
+| 3 | 3.9 | 91.4 | 1 | 487 | 458 |
+| 4 | 8.7 | refused | | | |
+
+The loss follows the mean of the last two flows, so a large first cut makes
+the next two carry far less than the steady law (about 13 Q at 598 Pa), and
+the flow rebounds as the mean falls. The fourth cut was refused by the 4 Q
+transport screen and the map quarantined. The duct node rose only 130 to 260
+Pa, so most of the difference stayed across the new grille. Log:
+AO_DevTools/artifacts/limits-join/join-1495-detail.log. The game folder was
+restored afterwards.

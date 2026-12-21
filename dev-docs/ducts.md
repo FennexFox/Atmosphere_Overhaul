@@ -14,15 +14,21 @@ to 4 or 5 Q and then rises again. Nothing between 795 and 1,495 Pa was tried.
 - Expected: flow follows the pressure difference, roughly its square root, and
   falls smoothly as the rooms equalize. A small, quickly damped swing from
   inertia is possible.
-- Suspect: the early drop, not the later rise. Flow fell to a sixth while the
-  room stayed near 650 Pa ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
-- Guess, not checked: the first cut empties only the cells around the grille,
-  and air from the rest of the room brings the flow back.
-- When: with the [limits work](alpha-plan.md#after-stage-5---pressure-and-flow-limits)
-  after Stage 5.
-- Next: record the pressure on both sides of each grille and in both rooms on
-  every cut. Keep the rule that flow falls on every cut until the cause is
-  known.
+- Observed: flow fell to a sixth while the room stayed near 650 Pa, then rose
+  ([series](archive/alpha/stage-4.md#joining-rooms-at-different-pressures-2026-12-20)).
+  The 795 Pa run shows the same shape (21.0, 5.2, 1.7, 3.0, 1.7 Q), but its
+  rise stayed under the 4 Q screen.
+- Cause, confirmed in game on 2026-12-21 (record in
+  [Stage 5](archive/alpha/stage-5.md#joining-rooms-at-1495-pa-grille-trace)):
+  the grille law in `DuctNetwork.PrepareStep` linearizes its quadratic loss
+  around the mean of the last two flows. The new grille started at the
+  `MinSpeed` floor (loss 6.4) and passed 33.7 Q. The next cut took its loss
+  from that flow (79.4), so it carried 5.5 Q across about 600 Pa, where the
+  steady law gives about 13 Q. The third cut gave 3.9 Q, and the fourth rose
+  to 8.7 Q as the mean fell, past the 4 Q screen. This damped oscillation
+  of the time stepping is shared with Legacy.
+- Next: the owner chose to remove the limits that refuse it
+  ([plan](alpha-plan.md#after-stage-5---pressure-and-flow-limits)).
 
 **Wall grille opened late.** The fixed-response Transfer probe at 1,900 Pa
 gave 223.29 Q on the wall layout and 198.48 Q on the floor control.
