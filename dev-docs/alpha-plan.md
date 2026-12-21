@@ -208,6 +208,7 @@ are written in the cloud; builds and game runs need Windows.
 | --- | --- | --- |
 | S6-0 docs | This plan, stale text removed, M1 and M2 scope split | Merged |
 | S6-1 summary line | Every 2,500 ticks per map, off by default (Dev mode setting): cuts, cut time mean, p95 and max, deepest queue, handoffs by cause with ticks under Legacy, share of ticks under Recovery, residual max and p95. Changes no refusal or handoff | Unit tests pass, a 3-minute Tiia trial logs the line, cut time with it on stays within run-to-run spread |
+| S6-1b size limits | No grille count limit at placement. A duct map above 128 grilles and cowls, or above the duct-room budget (384 coarse groups, 16,384 cells), hands over to Legacy instead of stopping. Measured on synthetic rooms first ([ducts.md](ducts.md#size-limits)) | Unit tests pass; Tiia runs as before |
 | S6-2 baseline | Rerun the event comparison scripts and a quiet Tiia run with S6-1 | Residual distribution, cut time and the reporting threshold recorded in the Stage 6 archive |
 | S6-3 Alpha build | Build ID (git hash) in the startup log and settings, rebuilt compatibility DLLs, name and description marked Fork Alpha with the one-way save warning, a speed handoff notice once per game | One identifiable build; the rebuilt DBH DLL passes three loads in one process |
 | S6-4 M1 game checks | (a) Tiia at 1x for 60,000 ticks (b) Tiia_Full: each AO building built by pawns, power and state changes, removal or destruction, save and reload with pending cuts (c) 1x to 3x to 1x three times (d) worker cores limited to approximate a slower PC | M1 minimum exit holds; the five measurements, Recovery share and the PC specification recorded |
@@ -222,7 +223,7 @@ there is nothing to measure in S6-2 and S6-4.
   standalone fan, a humidifier and a dehumidifier, the compressor and PSA
   units with tanks, a gas release spot, the Odyssey oxygen pump, a heated
   floor mat, a ventilation shaft and a turbojet in a large or open room.
-  Grilles and cowls stay within 16 (7 exist). It replaces a new colony for M1.
+  It replaces a new colony for M1.
 - **M1 building scope.** Per building: build, power or state change, removal
   or destruction, save and reload with pending cuts. Storm wind, the
   abseiling raid, map edges, shallow water, mats under a long backlog and a

@@ -23,17 +23,47 @@ is M2.
 
 ## Placement
 
-**Placement checks.** Recovery reserves the 16 grille slots across
-floor and wall grilles, including disconnected devices, blueprints and
-frames. Refuse edge ports before placement. Check pending construction
-again before activation. Ordinary Legacy placement remains unrestricted
-by this guard. A temporary Legacy handoff protects placement while
-Recovery is enabled. After explicit disable, the saved re-entry marker
-alone cannot restrict placement. Active drains and restores stay guarded. Run
+**Placement checks.** Grilles and cowls have no count limit. While Recovery
+owns the ducts, refuse a grille or cowl on the map edge, and check pending
+construction for edge grilles before activation. Ordinary Legacy placement
+is unrestricted. A temporary Legacy handoff keeps the edge rule while
+Recovery is enabled. After explicit disable, the saved re-entry marker alone
+cannot restrict placement. Active drains and restores stay guarded. Run
 `python Tests/RecoveryDevices/grille_placement.py` for the source-linked
 placement and activation checks. This does not exercise the game UI.
 
-Roof cowls count as grilles for the 16-slot and edge limits.
+## Size limits
+
+Owner decision 2026-12-21: size is a handoff, not a placement block or a stop.
+A map past any of these hands over to Legacy as soon as the running cut is
+paid, and re-enters once it is back within them.
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Grilles and cowls | 128 | Cut time, not certification |
+| Ducts, fans | 1,024 each | Save history size |
+| Duct-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
+
+A queue of 48 waiting cuts still hands over to Legacy, whatever the size.
+
+Synthetic measurement, 2026-12-21, cloud container, one sealed room with
+ports on a stride-3 lattice and a complete duct graph, whole `RunAffine`
+call on a 160 x 160 grid (`/tmp` bench, not kept). Every case certified and
+ended with a max row residual near 3E-9 Pa:
+
+| Room cells | 4-16 ports | 32-64 | 128 | 256 | 512 | 1,024 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 900 | 19-32 ms | 17-23 ms | - | - | - | - |
+| 3,600 | 55-77 ms | 62-65 ms | 84 ms | 177 ms | - | - |
+| 10,000 | 103-109 ms | 109-130 ms | 167 ms | 259 ms | 972 ms | 3,258 ms |
+
+Above about 16 to 32 ports in a large room the direct interior factor goes
+over its work bound and the solve falls back to MIC; that costs little. Port
+cost becomes visible at 128 and dominant past 256.
+
+Coarse groups, 5 x 5 sealed rooms around a 900-cell room with 16 ports:
+0 groups 24 ms, 95 groups 29 ms, 192 groups 33 ms, 384 groups 57 ms,
+600 groups 114 ms. Tiia has 81 groups and 1,973 cells.
 
 ## Common and hidden ducts
 
@@ -151,8 +181,7 @@ terms and throttles are unchanged. This changes Legacy too, because both use
   of the ship at launch, with half of its pressure difference to the new map.
   Open deck takes ambient air. Legacy uses the same rule.
 - Cuts that still wait at the landing run with the hull in place.
-- A landing is not a placement, so the 16-slot check cannot block it. A map that
-  ends up above 16 grilles and cowls, or 1,024 ducts or fans, goes to Legacy as
+- A map that ends up past a [size limit](#size-limits) after a landing goes to Legacy as
   soon as the running cut is paid. Recovery cannot run the cuts that still
   wait, so their inputs return to the live buffers and Legacy pays the whole
   span. Their push of target wind is dropped, and Legacy samples shafts,
