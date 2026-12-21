@@ -10,7 +10,7 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 gives 223.29 Q on the wall layout and 198.48 Q on the floor control. The wall
 starting guess that kept such a cut within the old working limit is removed
 with the limits. The game checks used a floor grille, so a late wall grille
-opening under a large pressure difference remains unverified.
+opening under a large pressure difference remains unverified. Moved to M2.
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
 control to Legacy at normal speed. Larger signed flows were sampled under
@@ -18,7 +18,8 @@ Legacy, but not at matched forcing. Keep the fallback as designed and treat
 it as an unresolved playability risk.
 
 **Roof cowls.** Intake, several cowls, hidden-grid cowls and storm wind have
-not been checked in game.
+not been checked in game. Stage 6 checks two cowls on Tiia_Full; storm wind
+is M2.
 
 ## Placement
 

@@ -92,10 +92,6 @@ B08 duct-fan controls do not establish standalone fan support.
 
 ## Stage 5 - events and external interfaces
 
-**Claude Code handoff.** Source audit of fork develop `4cb5ff6` for RW1.7.
-Stage 4 and 5A to 5E are implemented. Continue with the pressure and flow
-limits below.
-
 ### Shared game protocol
 
 - Check the current revision and run relevant managed cases listed below.
@@ -173,8 +169,7 @@ Stage 6 qualifies the final rules.
 - For each row, use existing source-linked tests first. Extend
   `Tests/ElapsedTime/Sources` (BoundedWind, OrderedInputs, OxygenSave, PendingSave),
   `MapAdmission`, `VentMap` and `Transfer` (Migration, VentHistoryCases, QueueCases,
-  RecoverySaveCases, ExitCases) selectively. Keep negative controls. Use an
-  isolated candidate for in-game tests before lifting each placement block.
+  RecoverySaveCases, ExitCases) selectively. Keep negative controls.
 - Check activation, normal operation, power/state changes, removal, destruction
   and save/reload with pending work. Compare equal inputs separately from
   matched elapsed play. Track source ticks, stored pressure, signed flow,
@@ -182,8 +177,9 @@ Stage 6 qualifies the final rules.
   mutation. Never retry a partially applied interval with Legacy.
 - Rebuild the [compatibility DLLs](devices.md#compatibility-dlls) for installed
   mods before testing. The tracked DBH DLL predates the reload fix.
-- Minimum exit for M1, on one identified RW1.7 build with an existing duct
-  colony and a new one: usable 1x play, all AO buildings available within
+- Minimum exit for M1, on one identified RW1.7 build with Tiia as it is and
+  Tiia with every AO building added (see [Stage 6](#stage-6-work)): usable
+  1x play, all AO buildings available within
   the supported domain, no sustained original oscillation, and no
   unexplained loss, duplication, quarantine or broken save. Report queue
   growth, TPS, frame tails, worker cost and fallback duration where
@@ -195,12 +191,51 @@ Stage 6 qualifies the final rules.
   unsafe saves, sustained oscillation or other failures that prevent ordinary
   play in the supported domain. Document minor defects and narrow compatibility
   limits that can safely ship. Reproducibility helps investigation.
-- Summarise per-cut solve residuals and sample outliers using a reporting
-  threshold based on the event comparison. Keep this diagnostic only.
+- Summarise per-cut solve residuals and sample outliers. The event comparison
+  recorded no residuals, so the reporting threshold comes from rerunning it
+  with the summary line (S6-2). Keep this diagnostic only.
 - Ask testers for build ID, map/save copy, DLC/mod list, settings, tick and
   speed, last action, expected and observed behavior, Recovery status and log.
   Triage reports by impact before planning fixes. Distribution,
   upstream submission and release require separate decisions.
+
+## Stage 6 work
+
+Owner decisions, 2026-12-21. Each unit is one PR from develop. Code and docs
+are written in the cloud; builds and game runs need Windows.
+
+| Unit | Scope | Done when |
+| --- | --- | --- |
+| S6-0 docs | This plan, stale text removed, M1 and M2 scope split | Merged |
+| S6-1 summary line | Every 2,500 ticks per map, off by default (Dev mode setting): cuts, cut time mean, p95 and max, deepest queue, handoffs by cause with ticks under Legacy, share of ticks under Recovery, residual max and p95. Changes no refusal or handoff | Unit tests pass, a 3-minute Tiia trial logs the line, cut time with it on stays within run-to-run spread |
+| S6-2 baseline | Rerun the event comparison scripts and a quiet Tiia run with S6-1 | Residual distribution, cut time and the reporting threshold recorded in the Stage 6 archive |
+| S6-3 Alpha build | Build ID (git hash) in the startup log and settings, rebuilt compatibility DLLs, name and description marked Fork Alpha with the one-way save warning, a speed handoff notice once per game | One identifiable build; the rebuilt DBH DLL passes three loads in one process |
+| S6-4 M1 game checks | (a) Tiia at 1x for 60,000 ticks (b) Tiia_Full: each AO building built by pawns, power and state changes, removal or destruction, save and reload with pending cuts (c) 1x to 3x to 1x three times (d) worker cores limited to approximate a slower PC | M1 minimum exit holds; the five measurements, Recovery share and the PC specification recorded |
+| S6-5 tester guide | Install, known limits (Legacy above 1x, one-way saves), report form including the summary line | One page, reviewed by the owner |
+| S6-6 M1 verdict | Compare S6-4 with the M1 minimum exit, move the rest to M2 | Stage 6 archive and README status updated |
+
+Order: S6-0 and S6-1, then S6-2, S6-3, S6-4, S6-5 and S6-6. Without S6-1
+there is nothing to measure in S6-2 and S6-4.
+
+- **Tiia_Full.** A copy of `AO_Trial_Tiia` where the owner adds, by pawn
+  construction, wall grilles with hidden ducts, two roof cowls, each
+  standalone fan, a humidifier and a dehumidifier, the compressor and PSA
+  units with tanks, a gas release spot, the Odyssey oxygen pump, a heated
+  floor mat, a ventilation shaft and a turbojet in a large or open room.
+  Grilles and cowls stay within 16 (7 exist). It replaces a new colony for M1.
+- **M1 building scope.** Per building: build, power or state change, removal
+  or destruction, save and reload with pending cuts. Storm wind, the
+  abseiling raid, map edges, shallow water, mats under a long backlog and a
+  wall grille opened late under a large pressure difference move to M2.
+  Combat is covered by the explosion checks; raids move to M2.
+- **Timing risk.** Cuts averaged 62 to 85 ms in the event comparison
+  against a 1x budget of 100 ms per six-tick cut. A slower PC may fill the
+  queue at 1x, so S6-4 records the PC and runs (d).
+- **Speed changes.** Every speed above 1x hands the map to Legacy, and
+  re-entry waits 2,500 quiet ticks at 1x. Keep the behaviour for Alpha;
+  decide on a shorter wait after S6-4 (c).
+- **Package.** Keep the upstream packageId, so testers replace AO rather
+  than run both. The distribution channel stays a separate decision.
 
 ## Accelerated play measurements (M4)
 
