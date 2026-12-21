@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-  <name>Atmosphere Overhaul</name>
+  <name>Atmosphere Overhaul (Fork Alpha)</name>
   <author>Acutus</author>
   <packageId>acutus.AtmosphereOverhaul.release</packageId>
   <supportedVersions>
@@ -28,5 +28,13 @@
     <li>vanillaexpanded.gravship2</li>
     <li>Dubwise.DubsCentralHeating</li>
   </loadAfter>
-  <description>Atmosphere Overhaul.</description>
+  <description>Atmosphere Overhaul, Fork Alpha test build with the experimental Duct Recovery solver (RimWorld 1.7).
+
+Replaces Atmosphere Overhaul: do not run both.
+
+Saves made while Duct Recovery runs can only be loaded by this build or a later one. Keep a separate copy of any save before trying it, and before updating.
+
+Duct Recovery runs at 1x only. Faster speeds use the standard atmosphere model and return to Recovery after an hour of calm play at 1x.
+
+When reporting a problem, include the build ID from the mod settings and your log.</description>
 </ModMetaData>
