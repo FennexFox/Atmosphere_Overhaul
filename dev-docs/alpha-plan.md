@@ -14,7 +14,7 @@ release. Coexisting with Legacy is a transition, not the final architecture.
 
 | Milestone | Depends on | Done when | Can ship |
 | --- | --- | --- | --- |
-| M1 Playtest Alpha | Stages 4 and 5, the event comparison after the limits removal, Stage 6 | The [minimum exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
+| M1 Playtest Alpha | Stages 4 and 5, the limits removal and its event comparison (done), Stage 6 | The [minimum exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
 | M2 Stable release beside Legacy | M1 feedback triaged, its reproducible failures fixed with the accounting and stability work they need | The [broader qualification](#verification-and-stage-6-exit) passes and no reproducible loss, duplication, quarantine or unsafe save is open from Alpha. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
 | M3 Replace Legacy | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3) hold | When met. Long-term project goal |
 | M4 Real time above 1x | Stage 6 measurements, then a costed estimate of the speedup needed | The owner sets the supported speeds from measured headroom and cost | Per speed, when it meets its target. A performance goal, not an Alpha condition |
@@ -46,9 +46,10 @@ Revisit only on contrary evidence.
   defects. Before refining it further, compare that cost with raising
   Recovery's own throughput and stability. The most common handoff is a full
   queue at 1x, so throughput work serves M3 and M4 alike.
-- Joins up to 2,194 Pa and the beam case do not show general convergence
-  without the limits. Finish the explosion, tornado and jet comparison
-  before Stage 6.
+- Joins up to 2,194 Pa, the beam case and the
+  [event comparison](archive/alpha/stage-5.md#events-without-limits-against-legacy)
+  ran without quarantine, but they do not show general convergence without
+  the limits. Stage 6 keeps watching for it through the residual log below.
 
 ## Stage 4 - remaining AO buildings
 
