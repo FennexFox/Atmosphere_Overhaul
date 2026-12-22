@@ -151,4 +151,5 @@ grille alone on a closed network is exactly zero, and rounding left it at
 ducts or an edit, only a network left with one grille and no open cowl. A
 negative value within rounding is now stored as zero; a larger one is still
 refused. Regression: `CheckClosedRunResponse` in `Tests/ElapsedTime/Transfer`.
-Whether the game case had this value is being checked.
+The game case had -4.2E-17 on a grille alone in its network,
+after both cowls were gone. The check of the fix in the game is pending.
