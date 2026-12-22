@@ -78,7 +78,8 @@ mod's settings file. Peaks and room values match the
 - Bomb run 2 reached a queue of 45 of 48 during the first bomb, the closest
   to a full-queue handoff seen so far. A slower PC would likely hand over.
 - The harness stops the jet 300 ticks after ignition, before its window
-  closes, so no line covers the jet itself. A longer jet run is still owed.
+  closes, so no line covers the jet itself. [S6-4](#s6-4-m1-game-checks) ran
+  the longer one.
 - Jet run 2 caught fire (hp 425), run 1 did not.
 - Both tornado runs logged a NullReferenceException ticking
   `AO_WindBorneThing`, from Combat Extended's suppression code on a carried
@@ -155,8 +156,52 @@ ducts or an edit, only a network left with one grille and no open cowl. A
 negative value within rounding is now stored as zero; a larger one is still
 refused. Regression: `CheckClosedRunResponse` in `Tests/ElapsedTime/Transfer`.
 The game case had -4.2E-17 on a grille alone in its network,
-after both cowls were gone. The
-fixed build repeated the failing sequence: 5,200 ticks at 1x with the lone
-grille, a save and a reload, then the hidden duct fan deconstructed, a save
-and a reload. Recovery stayed at 100%, no AO error, mean cut 64 ms after the
-first 1,200 ticks.
+after both cowls were gone. The fixed build repeated the failing sequence:
+5,200 ticks at 1x with the lone grille, a save and a reload, then the hidden
+duct fan deconstructed, a save and a reload. Recovery stayed at 100%, no AO
+error, mean cut 64 ms after the first 1,200 ticks.
+
+## S6-4 M1 game checks
+
+2026-12-22, HomeFox (i5-13600KF, 32 GB, RTX 3080 Ti), Native at 1x unless
+noted. Rows marked "before" ran on 4398f7e, the code of 7e74332; the others on
+7e74332 plus the two fixes above. Tiia_Full is `AO_Trial_Tiia_Full`, a Tiia copy
+with 38 more AO buildings placed as designs and built by colonists. Research
+and materials came from development tools. Cut times are worker times and leave
+out the first 1,200 ticks after a load, except for the 60,000-tick run.
+
+| Run | Recovery share, handoffs | Cut mean / worst window p95 / max, ms | Queue max | Residual max |
+| --- | --- | --- | --- | --- |
+| (a) Tiia, 60,000 ticks, six saves (before) | 100%, 0 | 60 / 86 / 163 | 3 | 1.6 |
+| (b) Tiia_Full, 20,000 ticks, new devices on (before) | 100%, 0 | 62 / - / - | 3 | 9.0 |
+| (b) Every device removed or destroyed, 13,212 ticks | 100%, 0 | 64 / 92 / 178 | 3 | 3.9 |
+| (c) 1x 3,000 and 3x 5,000 ticks, three times | 43%, 3 for speed | 62 / 98 / 135 | 2 | 0.6 |
+| (d) Tiia, 4 logical CPUs, 15,000 ticks | 83%, 1 | 87 / 140 / 280 | 48, then 15 | - |
+| (d) Tiia_Full, 4 logical CPUs, 15,000 ticks | 83%, 1 | 85 / 144 / 250 | 48, then 7 | 1.8 |
+
+No unexplained quarantine, AO error or refused save was left on the fixed
+build. TPS was 60 at 1x, with short dips at saves and loads, and a median of
+57 to 58 in (d).
+
+- **(b) States, before the fixes.** 22 devices switched off and on, compressor
+  and PSA, wall grilles closed and opened, fan and blower output, the three
+  shaft modes, and saves and reloads straight after a change. A save settles
+  its one waiting cut first, so no save with pending cuts was seen.
+- **Turbojet.** 30%, 100%, 30% and off over 4,500 ticks. The residual reached
+  33 at 100% and went back to about 2. This is the run owed from S6-2.
+- **(c) Speed.** Recovery came back 50 to 56 ticks after each return to 1x.
+  Two bathrooms fell to -82 and -89 C over the 3x stretches under Legacy and
+  warmed again at 1x (one from -70 to -32 C in 3,000 ticks). Tiia_Full itself
+  was saved cold for the same reason, with the new devices on or off.
+- **(d) Slow PC.** Affinity to four logical CPUs of a fast one; the game still
+  starts 20 threads, so this only approximates a slower PC. The first window
+  after the load averaged 228 ms on Tiia. The queue filled 551 and 840 ticks
+  after the load, Legacy took over for about 2,900 and 2,800 ticks, and
+  Recovery then kept up to the end.
+- **Freezer.** Kitchen 33 swings between 0 and 5 kPa below ambient. It is the
+  closed freezer that swung in the same way under Legacy in the Phase 3.5
+  trials, where the cooler's thermostat cycle explained it. Not traced again.
+- Not run: the plain weather radar and water scoop have no building def, and
+  the optional extra duct fan was left out of Tiia_Full.
+
+Logs: `AO_DevTools/artifacts/trial-logs/tfull-*.log`.

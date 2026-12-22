@@ -17,9 +17,9 @@ control to Legacy at normal speed. Larger signed flows were sampled under
 Legacy, but not at matched forcing. Keep the fallback as designed and treat
 it as an unresolved playability risk.
 
-**Roof cowls.** Intake, several cowls, hidden-grid cowls and storm wind have
-not been checked in game. Stage 6 checks two cowls on Tiia_Full; storm wind
-is M2.
+**Roof cowls.** Two cowls, one on hidden ducts, ran and were removed in game on
+Tiia_Full ([S6-4](archive/alpha/stage-6.md#s6-4-m1-game-checks)). Intake was
+not looked at separately; storm wind is M2.
 
 ## Placement
 
