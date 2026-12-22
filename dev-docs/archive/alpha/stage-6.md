@@ -183,8 +183,8 @@ No unexplained quarantine, AO error or refused save was left on the fixed
 build. TPS was 60 at 1x, with short dips at saves and loads, and a median of
 57 to 58 in (d).
 
-- **(b) States, before the fixes.** 22 devices switched off and on, compressor
-  and PSA, wall grilles closed and opened, fan and blower output, the three
+- **(b) States, before the fixes.** Eight devices with a switch, the compressor
+  and the PSA switched off and on, wall grilles closed and opened, fan and blower output, the three
   shaft modes, and saves and reloads straight after a change. A save settles
   its one waiting cut first, so no save with pending cuts was seen.
 - **Turbojet.** 30%, 100%, 30% and off over 4,500 ticks. The residual reached
@@ -205,3 +205,42 @@ build. TPS was 60 at 1x, with short dips at saves and loads, and a median of
   the optional extra duct fan was left out of Tiia_Full.
 
 Logs: `AO_DevTools/artifacts/trial-logs/tfull-*.log`.
+
+## S6-6 M1 verdict
+
+2026-12-23. **M1 passes the minimum exit on build 52ac2bd** (develop after
+PR 39), within the limits below. The runs that predate the two duct fixes were
+repeated on this build. HomeFox, 1x, no other game running, cut times without
+the first 1,200 ticks after a load.
+
+| Run on 52ac2bd | Recovery share, handoffs | Cut mean / worst window p95 / max, ms | Queue max | Residual max |
+| --- | --- | --- | --- | --- |
+| Tiia, 60,000 ticks, six saves | 100%, 0 | 64 / 101 / 153 | 3 | 4.4 |
+| Tiia_Full, state changes and turbojet, three reloads | 100%, 0 | 71 / 109 / 1,219 | 4 | 33 |
+| Hidden grille, fan and ducts built, cowls and grille destroyed, one grille left, a reload | 100%, 0 | 68 / 122 / 173 | 8 | 9.8 |
+
+| M1 minimum exit | Result |
+| --- | --- |
+| One identified build | Startup log shows 52ac2bdaf596, not dirty; DBH DLL rebuilt |
+| Usable 1x play | 60 TPS outside saves, no handoff, no growing queue |
+| All AO buildings available | Built by colonists on Tiia_Full, switched, removed and reloaded |
+| No sustained original oscillation | Ducted room temperatures ended the 60,000 ticks where they began. Grille flow reversals were not counted in this run |
+| No unexplained loss, duplication, quarantine or broken save | None seen. No separate mass balance was run |
+| Measurements | Tables here and in [S6-4](#s6-4-m1-game-checks) |
+
+What the verdict does not cover:
+
+- The full removal run, the three speed cycles and the four-CPU runs were on
+  7e74332 plus the same two code changes, not on 52ac2bd itself. Nobody
+  checked for other programs during the four-CPU runs.
+- One cut took 1,219 ms about 600 ticks after a reload, with that window's p95
+  at 87 ms and a queue of 2. Garbage collection or JIT is a guess.
+- A first try of the 60,000 ticks overlapped with another game. Cuts after the
+  load averaged 204 ms, the queue filled and Legacy took over for about 3,000
+  ticks. It is left out, but shows what a loaded PC does after a load.
+- The DCH and VGE compatibility DLLs are the copies in the repository. Those
+  mods are not installed on HomeFox, so nothing here tests them.
+- One PC and one colony. The rest is in the
+  [M2 qualification](../../alpha-plan.md#verification-and-stage-6-exit).
+
+Logs: `AO_DevTools/artifacts/trial-logs/tfull-m1*.log`.
