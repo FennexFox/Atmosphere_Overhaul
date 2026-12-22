@@ -31,6 +31,37 @@ The load costs the first 600 ticks: the queue rises to about 20 and drains
 by tick 1,200. Earlier single runs of 3,600 ticks gave means of 77 to 99 ms
 for the same code, so compare builds over several runs.
 
+### Many grilles, without the load
+
+2026-12-21 to 22, develop ef8afe7, HomeFox, 1x, 600-tick windows, three
+runs each. Scratch copies of `AO_Trial_Tiia` with floor grilles added on a
+stride-3 lattice in its largest closed rooms, joined to its duct network.
+"Load" is the first 1,200 ticks, "after" the rest (3,600 ticks for Tiia,
+6,000 for the others). Ranges are over runs; p95 is the highest window.
+Logs: `AO_DevTools/artifacts/trial-logs/grille-*.log`.
+
+| Grilles | Mean ms, load | Mean ms, after | p95 ms, after | Max ms, load | Max ms, after | Fell behind |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 (Tiia) | 89-125 | 70-91 | 96-136 | 492-567 | 128-180 | never |
+| 32 | 105-111 | 78-80 | 104-115 | 509-560 | 144-158 | never |
+| 64 | 114-130 | 86-97 | 100-131 | 488-579 | 105-154 | once per run, within the load |
+| 128 | 149-179 | 113-147 | 141-213 | 561-587 | 152-295 | twice per run |
+
+- The load sets the max cut on every map, and inflates p95, queue max and
+  residual max. It adds 5 to 13 ms to a whole-run mean. Judge headroom on
+  windows after tick 1,200 only.
+- The mean after the load is the headroom figure: above 100 ms the queue
+  grows without end. 64 grilles is near the edge and 128 is over it, so the
+  limit for this map and PC lies between them, below the size limit of 128.
+- The 64-grille save was loaded with 20 cuts already waiting, and it had
+  held 16 to 27 for 8,000 ticks when it was made. Its handoff during the
+  load is therefore not from the load alone. Its "after" figures are the
+  windows after re-entry, where the queue stayed at 2 to 12.
+- The 128-grille map ran Recovery for about 40 to 60% of the ticks.
+- 256 grilles handed over at once on the size limit, as intended.
+- The first Tiia run after deploy was slower again (91 ms, queue 47 after
+  tick 1,200); the other two gave 70 to 71 ms and a queue of 2 to 3.
+
 ### Events
 
 The adapted Stage 5 harnesses (blast, storm and indoor jet, saving off),
@@ -63,7 +94,8 @@ save when a summary line shows any of:
 - residual max above 5,000 (highest seen 940 in a tornado), or above 10
   for more than 2,500 quiet ticks (quiet maps settle below 1 within 1,200
   ticks of a load or event);
-- queue max of 40 or more (45 seen once in a bomb run).
+- queue max of 40 or more later than 1,200 ticks after a load (45 seen once
+  in a bomb run; a load alone reached 46 on Tiia).
 
 ## S6-3 Alpha build
 
