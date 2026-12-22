@@ -114,3 +114,15 @@ Recovery steadied them within 300 ticks of re-entry. In a speed cycle most of
 the cooling fell in the 2,500-tick wait at 1x, so the owner chose a 60-tick
 re-entry after a speed handoff. Logs: `s6-3-cold-unpatch.log`,
 `s6-3-coldlegacy-unpatch.log`.
+
+## Saving an edit above the solver budget
+
+2026-12-22, PR 37, HomeFox, scratch builds with lowered limits, Tiia copies.
+An edit in the same paused tick as the save, then a reload in one process.
+
+| Edit | Save code of ef8afe7 | 4398f7e |
+| --- | --- | --- |
+| 20 single cells walled off (101 groups, limit 100) | Saved with a Recovery checkpoint; the load quarantined the map | Legacy took the map before the write; the save loaded in Legacy |
+| A grille and 60 ducts (1,798 cells, limit 1,700) | The save threw, no file written | The same handoff; the save loaded in Legacy |
+
+Walls were spawned, not built. Logs: `AO_DevTools/artifacts/trial-logs/s71-*.log`.

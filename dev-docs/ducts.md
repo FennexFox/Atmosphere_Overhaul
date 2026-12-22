@@ -42,7 +42,11 @@ paid, and re-enters once it is back within them.
 | --- | --- | --- |
 | Grilles and cowls | 128 | Cut time, not certification |
 | Ducts, fans | 1,024 each | Save history size |
-| Duct-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
+| Closed-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
+
+Closed rooms count with or without a grille; one without a grille counts up to
+4,096 cells. Joining two counted rooms adds nothing. Walling off new small
+rooms does.
 
 A queue of 48 waiting cuts still hands over to Legacy, whatever the size.
 
@@ -70,7 +74,8 @@ full queue already covers a map that falls behind.
 
 Coarse groups, 5 x 5 sealed rooms around a 900-cell room with 16 ports:
 0 groups 24 ms, 95 groups 29 ms, 192 groups 33 ms, 384 groups 57 ms,
-600 groups 114 ms. Tiia has 81 groups and 1,973 cells.
+600 groups 114 ms. Tiia has 81 to 93 groups and
+about 2,000 cells, changing as doors open.
 
 ## Common and hidden ducts
 
