@@ -1085,8 +1085,52 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS device removal and construction on either grid with a plain edit mark");
     }
 
+    // One grille on a closed duct run passes no steady flow, so its own
+    // response is zero. Rounding must not leave it below zero, because the
+    // solver refuses a negative response. About 1 in 400 steps rounded down.
+    void CheckClosedRunResponse()
+    {
+        const int w=20,h=10;
+        var mask=Enumerable.Repeat(1f,w*h).ToArray(); var still=new float[w*h];
+        int steps=0;
+        for(int seed=0;seed<1000;seed++)
+        {
+            var random=new Random(seed);
+            var cells=new List<int>{85};
+            int length=3+random.Next(20);
+            while(cells.Count<length)
+            {
+                int cell=cells[random.Next(cells.Count)]+new[]{1,-1,w,-w}[random.Next(4)], x=cell%w, z=cell/w;
+                if(x>=2 && x<=17 && z>=2 && z<=7 && !cells.Contains(cell)) cells.Add(cell);
+            }
+            var at=cells.OrderBy(_=>random.Next()).ToArray();
+            int grilles=1+seed%2, fans=length>5 ? random.Next(3) : 0;
+            var net=new DuctNetwork(w,h,cells,Enumerable.Range(0,grilles).Select(i=>
+                    new DuctNetwork.GrilleSpec{Id=i+1,Port=at[i],Duct=at[i],Floor=true}).ToArray(),
+                Enumerable.Range(0,fans).Select(i=>new DuctNetwork.FanSpec{Id=50+i,Cell=at[length-1-i],DirX=1}).ToArray());
+            for(int f=0;f<fans;f++) net.FanSpeed[f]=.7f;
+            for(int step=0;step<10;step++)
+            {
+                var pressure=still.Select(_=>(float)(random.NextDouble()*400-200)).ToArray();
+                var warm=still.Select(_=>(float)(random.NextDouble()*80-40)).ToArray();
+                net.PrepareStep(pressure,101325,warm,still,still,mask,.2,8,.2);
+                Need(net.Prepared,"closed run preparation");
+                for(int k=0;k<net.ComponentCount;k++)
+                    for(int g=0,m=net.ComponentGrilleCount[k];g<m;g++)
+                    {
+                        double y=net.Ys[net.ComponentYOffset[k]+g*m+g];
+                        Need(y>=0 && (m>1 || y<1e-12),"closed run response "+y+" in layout "+seed);
+                        steps++;
+                    }
+                net.EvaluateFlows(pressure,net.Fs,null); net.Record(net.Fs,new double[grilles]); net.FinishStep(101325);
+            }
+        }
+        Console.WriteLine("PASS "+steps+" grille responses on random runs, none below zero");
+    }
+
     void CheckBoundedHistory()
     {
+        CheckClosedRunResponse();
         CheckHiddenDeviceRemoval();
         CheckLayeredDeviceHistory();
         CheckRoofCowlHistory();

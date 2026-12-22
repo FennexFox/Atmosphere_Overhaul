@@ -590,6 +590,9 @@ namespace AtmosphereOverhaul.Simulation
                         int g = ComponentGrilles[first + a];
                         if (!grilleOpen[g] || grilleG[g] <= 0) continue;
                         double y = grilleG[g] * ((g == h ? 1 : 0) - solveB[GrilleKey[g]]);
+                        // A grille alone on a closed run answers with zero,
+                        // which can round to just below zero.
+                        if (g == h && y < 0 && y > -1e-12 * grilleG[g]) y = 0;
                         Ys[off + a * m + b] = y * unit;
                     }
                 }
