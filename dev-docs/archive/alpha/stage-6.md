@@ -140,3 +140,15 @@ however it is removed. The edit now takes the grid of each retired and each
 new device from the two graphs. Regression: `CheckHiddenDeviceRemoval` in
 `Tests/ElapsedTime/Transfer`, which fails on 7e74332. The check of the fix in
 the game is pending.
+
+## A grille alone on a closed duct network
+
+2026-12-22, found in the same S6-4 run after a floor grille was removed.
+Recovery quarantined with "GuardedPortBlock: response diagonal", which
+refuses a grille whose own flow response is below zero. The response of a
+grille alone on a closed network is exactly zero, and rounding left it at
+-5.6E-17 in about 1 in 400 cuts on random layouts. It does not need hidden
+ducts or an edit, only a network left with one grille and no open cowl. A
+negative value within rounding is now stored as zero; a larger one is still
+refused. Regression: `CheckClosedRunResponse` in `Tests/ElapsedTime/Transfer`.
+Whether the game case had this value is being checked.
