@@ -212,7 +212,7 @@ are written in the cloud; builds and game runs need Windows.
 | S6-2 baseline | Rerun the event comparison scripts and a quiet Tiia run with S6-1 | Residual distribution, cut time and the reporting threshold recorded in the Stage 6 archive |
 | S6-3 Alpha build | Build ID (git hash) in the startup log and settings, rebuilt compatibility DLLs, name and description marked Fork Alpha with the one-way save warning, a speed handoff notice once per game | One identifiable build; the rebuilt DBH DLL passes three loads in one process |
 | S6-4 M1 game checks | (a) Tiia at 1x for 60,000 ticks (b) Tiia_Full: each AO building built by pawns, power and state changes, removal or destruction, save and reload with pending cuts (c) 1x to 3x to 1x three times (d) worker cores limited to approximate a slower PC | M1 minimum exit holds; the five measurements, Recovery share and the PC specification recorded |
-| S6-5 tester guide | Install, known limits (Legacy above 1x, one-way saves), report form including the summary line | One page, reviewed by the owner |
+| S6-5 tester guide | [ALPHA_TESTING.md](../ALPHA_TESTING.md): install, known limits (Legacy above 1x, one-way saves), report form including the summary line | One page, reviewed by the owner |
 | S6-6 M1 verdict | Compare S6-4 with the M1 minimum exit, move the rest to M2 | Stage 6 archive and README status updated |
 
 Order: S6-0 and S6-1, then S6-2, S6-3, S6-4, S6-5 and S6-6. Without S6-1

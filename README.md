@@ -17,6 +17,8 @@ The Duct Recovery solver computes the rooms and the duct network (grilles,
 duct fans, closable floor and wall grilles) together, which keeps duct flow and room
 pressure steady.
 
+**Testing the Fork Alpha?** Start with the [tester guide](ALPHA_TESTING.md).
+
 **Enabling it.** Mod settings → *Duct Recovery solver (experimental)*. It is
 on by default in fork development builds. Explicit settings are preserved.
 With it off, every map uses the Legacy solver exactly as
