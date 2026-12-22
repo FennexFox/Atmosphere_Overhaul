@@ -126,3 +126,17 @@ An edit in the same paused tick as the save, then a reload in one process.
 | A grille and 60 ducts (1,798 cells, limit 1,700) | The save threw, no file written | The same handoff; the save loaded in Legacy |
 
 Walls were spawned, not built. Logs: `AO_DevTools/artifacts/trial-logs/s71-*.log`.
+
+## Removing a device on hidden ducts
+
+2026-12-22, found on Tiia_Full during S6-4. Recovery quarantined with
+"Bounded duct migration: unexpected removed node" on the tick after a roof
+cowl on hidden ducts was destroyed, and every later save was refused.
+
+A device on the automatic grid choice reads as plain once it has left the
+map, so the map marked the plain cell while the hidden node disappeared. By
+the code this covers a roof cowl, floor grille or duct fan on hidden ducts,
+however it is removed. The edit now takes the grid of each retired and each
+new device from the two graphs. Regression: `CheckHiddenDeviceRemoval` in
+`Tests/ElapsedTime/Transfer`, which fails on 7e74332. The check of the fix in
+the game is pending.
