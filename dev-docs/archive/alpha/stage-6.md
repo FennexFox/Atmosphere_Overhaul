@@ -138,8 +138,11 @@ map, so the map marked the plain cell while the hidden node disappeared. By
 the code this covers a roof cowl, floor grille or duct fan on hidden ducts,
 however it is removed. The edit now takes the grid of each retired and each
 new device from the two graphs. Regression: `CheckHiddenDeviceRemoval` in
-`Tests/ElapsedTime/Transfer`, which fails on 7e74332. The check of the fix in
-the game is pending.
+`Tests/ElapsedTime/Transfer`, which fails on 7e74332. In the game the
+old code failed for a cowl destroyed and for one deconstructed by a colonist,
+and passed for a cowl on common ducts. The fixed build passed all of them with
+a save and a reload after each, and colonists built a floor grille and a duct
+fan on hidden ducts without an error.
 
 ## A grille alone on a closed duct network
 
@@ -152,4 +155,8 @@ ducts or an edit, only a network left with one grille and no open cowl. A
 negative value within rounding is now stored as zero; a larger one is still
 refused. Regression: `CheckClosedRunResponse` in `Tests/ElapsedTime/Transfer`.
 The game case had -4.2E-17 on a grille alone in its network,
-after both cowls were gone. The check of the fix in the game is pending.
+after both cowls were gone. The
+fixed build repeated the failing sequence: 5,200 ticks at 1x with the lone
+grille, a save and a reload, then the hidden duct fan deconstructed, a save
+and a reload. Recovery stayed at 100%, no AO error, mean cut 64 ms after the
+first 1,200 ticks.
