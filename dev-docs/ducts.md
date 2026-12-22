@@ -64,7 +64,9 @@ cost becomes visible at 128 and dominant past 256.
 In the game, Tiia with added grilles kept up at 1x with 32 (78 to 80 ms a
 cut) and 64 (86 to 97 ms), and fell behind repeatedly with 128 (113 to
 147 ms), so on a large map the full-queue handoff acts before the size limit
-([S6-2](archive/alpha/stage-6.md#many-grilles-without-the-load)).
+([S6-2](archive/alpha/stage-6.md#many-grilles-without-the-load)). The
+owner kept the limit at 128 (2026-12-22): this is one map on one PC, and the
+full queue already covers a map that falls behind.
 
 Coarse groups, 5 x 5 sealed rooms around a 900-cell room with 16 ports:
 0 groups 24 ms, 95 groups 29 ms, 192 groups 33 ms, 384 groups 57 ms,
