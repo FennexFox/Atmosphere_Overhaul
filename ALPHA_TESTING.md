@@ -53,8 +53,11 @@ Cold rooms after fast play need no report, unless they stay cold at 1x.
 
 ## How to report
 
-Send the report to the person who gave you the build. If you can, turn on
-the summary line first: enable RimWorld's Development mode, then tick
+Open a [new issue](https://github.com/FennexFox/Atmosphere_Overhaul/issues/new)
+on this fork, one problem per issue, and paste the form below into it. Do not
+report test build problems to the original mod.
+
+If you can, turn on the summary line first: enable RimWorld's Development mode, then tick
 *Recovery summary log (diagnostics)* in the AO settings. It adds one line to
 the log every 2,500 ticks (about 42 seconds at 1x). Play on at 1x until at
 least two lines are written after the problem starts.
@@ -80,6 +83,10 @@ CPU and memory:
 Attached: Player.log / save copy / screenshot
 Lines from the log with "Recovery summary map":
 ```
+
+Drag the log and a ZIP of the save into the issue. If the ZIP is too large
+for GitHub, put it on a file sharing site and add the link. Issues are public,
+and the log can contain your Windows user name, so check it before you post.
 
 The log and the save matter most. A save from just before the problem is
 better than one from after it.
