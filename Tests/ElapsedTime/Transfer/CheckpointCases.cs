@@ -1029,8 +1029,65 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS roof cowl history, reordered restore, edits and gas batch");
     }
 
+    // A removed device has already left the map when its edit is recorded, so
+    // its automatic grid choice reads plain. Both grids share one cell key set.
+    void CheckHiddenDeviceRemoval()
+    {
+        const int w=20,h=10;
+        DuctNetwork Graph(bool devices,bool pipe,byte pipeLayer=DuctNetwork.LayerHidden)
+        {
+            var cells=new List<int>{43,44,45,46,47}; var layers=Enumerable.Repeat(pipeLayer,5).ToList();
+            byte device=pipeLayer==DuctNetwork.LayerHidden ? DuctNetwork.LayerDeviceHidden : DuctNetwork.LayerDevice;
+            bool hidden=pipeLayer==DuctNetwork.LayerHidden;
+            var grilles=new List<DuctNetwork.GrilleSpec>(); var fans=new List<DuctNetwork.FanSpec>();
+            var skies=new List<DuctNetwork.SkySpec>();
+            void Place(int cell)
+            {
+                if(!pipe) { int at=cells.IndexOf(cell); if(at>=0) { cells.RemoveAt(at); layers.RemoveAt(at); } }
+                if(devices) { cells.Add(cell); layers.Add(device); }
+            }
+            Place(43); Place(45); Place(47);
+            if(devices)
+            {
+                grilles.Add(new DuctNetwork.GrilleSpec{Id=1,Port=43,Duct=43,Floor=true,Hidden=hidden});
+                grilles.Add(new DuctNetwork.GrilleSpec{Id=2,Port=47,Duct=47,Floor=true,Hidden=hidden});
+                skies.Add(new DuctNetwork.SkySpec{Id=2,Duct=47,Hidden=hidden});
+                fans.Add(new DuctNetwork.FanSpec{Id=11,Cell=45,DirX=1,Hidden=hidden});
+            }
+            return new DuctNetwork(w,h,cells,grilles.ToArray(),fans.ToArray(),layers,skies.ToArray());
+        }
+        // The map records the plain key of each cell in every case.
+        var marked=new HashSet<int>{43,45,47};
+        foreach(byte layer in new[]{DuctNetwork.LayerCommon,DuctNetwork.LayerHidden})
+        foreach(bool pipe in new[]{false,true})
+        foreach(bool building in new[]{false,true})
+        {
+            bool hidden=layer==DuctNetwork.LayerHidden;
+            var old=Graph(!building,pipe,layer); old.RetainDetachedPipes(true);
+            old.NodeT[old.NodeOf(44,hidden)]=61;
+            var next=Graph(building,pipe,layer);
+            old.StageGeneralDeviceMigration(next,marked,_=>(18d,.001d,21d),true,16);
+            Need(next.NodeT[next.NodeOf(44,hidden)]==61 && marked.SetEquals(new[]{43,45,47}),
+                "a device edit keeps the pipes beside it");
+            foreach(int cell in marked)
+                Need((next.NodeOf(cell,hidden)>=0)==(building || pipe) &&
+                    (next.NodeOf(cell,hidden)<0 || next.NodeT[next.NodeOf(cell,hidden)]==18),
+                    "a changed device cell starts from the room air");
+        }
+        // The device identity gives no authority over an unregistered pipe edit.
+        var kept=Graph(true,false); kept.RetainDetachedPipes(true);
+        var cut=new DuctNetwork(w,h,new[]{44},Array.Empty<DuctNetwork.GrilleSpec>(),Array.Empty<DuctNetwork.FanSpec>(),
+            new[]{DuctNetwork.LayerHidden});
+        bool refused=false;
+        try { kept.StageGeneralDeviceMigration(cut,marked,_=>(18d,.001d,21d),true,16); }
+        catch(InvalidOperationException) { refused=true; }
+        Need(refused,"an unmarked pipe removal is still refused");
+        Console.WriteLine("PASS device removal and construction on either grid with a plain edit mark");
+    }
+
     void CheckBoundedHistory()
     {
+        CheckHiddenDeviceRemoval();
         CheckLayeredDeviceHistory();
         CheckRoofCowlHistory();
         CheckGeneralFanRotation();

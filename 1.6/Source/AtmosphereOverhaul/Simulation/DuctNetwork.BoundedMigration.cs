@@ -198,8 +198,28 @@ namespace AtmosphereOverhaul.Simulation
             RequireBoundedMigration(settled && edited != null, "invalid general device edit");
             RequireGeneralDeviceMigrationIdentity(next, maxPorts);
             next.RetainDetachedPipes(true);
-            StageBoundedNodes(next, edited, initialize, general: true, deviceEdit: true);
+            // A removed building no longer knows its automatic grid, and a new
+            // one may settle on another grid than at registration. The two
+            // graphs name the grid of each retired and each new device.
+            var changed = new HashSet<int>(edited);
+            AddDevicesMissingFrom(next, changed);
+            next.AddDevicesMissingFrom(this, changed);
+            StageBoundedNodes(next, changed, initialize, general: true, deviceEdit: true);
             next.boundedGeneralDeviceEdit = true;
+        }
+
+        private void AddDevicesMissingFrom(DuctNetwork other, HashSet<int> changed)
+        {
+            foreach (var g in Grilles)
+                if (g.Floor && FindGrilleById(other, g.Id) < 0) AddDeviceNode(g.Duct, g.Hidden, changed);
+            foreach (var f in Fans)
+                if (!Array.Exists(other.Fans, item => item.Id == f.Id)) AddDeviceNode(f.Cell, f.Hidden, changed);
+        }
+
+        private void AddDeviceNode(int cell, bool hidden, HashSet<int> changed)
+        {
+            int node = NodeOf(cell, hidden);
+            if (node >= 0 && IsDeviceLayer(NodeLayer[node])) changed.Add(GridEditKey(cell, NodeLayer[node]));
         }
 
         // The registry identity is independently checkable while the old cut
