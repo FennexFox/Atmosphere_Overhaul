@@ -42,7 +42,11 @@ paid, and re-enters once it is back within them.
 | --- | --- | --- |
 | Grilles and cowls | 128 | Cut time, not certification |
 | Ducts, fans | 1,024 each | Save history size |
-| Duct-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
+| Closed-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
+
+Closed rooms count with or without a grille; one without a grille counts up to
+4,096 cells. Joining two counted rooms adds nothing. Walling off new small
+rooms does.
 
 A queue of 48 waiting cuts still hands over to Legacy, whatever the size.
 
@@ -61,9 +65,17 @@ Above about 16 to 32 ports in a large room the direct interior factor goes
 over its work bound and the solve falls back to MIC; that costs little. Port
 cost becomes visible at 128 and dominant past 256.
 
+In the game, Tiia with added grilles kept up at 1x with 32 (78 to 80 ms a
+cut) and 64 (86 to 97 ms), and fell behind repeatedly with 128 (113 to
+147 ms), so on a large map the full-queue handoff acts before the size limit
+([S6-2](archive/alpha/stage-6.md#many-grilles-without-the-load)). The
+owner kept the limit at 128 (2026-12-22): this is one map on one PC, and the
+full queue already covers a map that falls behind.
+
 Coarse groups, 5 x 5 sealed rooms around a 900-cell room with 16 ports:
 0 groups 24 ms, 95 groups 29 ms, 192 groups 33 ms, 384 groups 57 ms,
-600 groups 114 ms. Tiia has 81 groups and 1,973 cells.
+600 groups 114 ms. Tiia has 81 to 93 groups and
+about 2,000 cells, changing as doors open.
 
 ## Common and hidden ducts
 
@@ -222,4 +234,7 @@ Such a room used to quarantine Recovery, or refuse its start.
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
   cut. The moving acoustic wave of an explosion is never saved, as in Legacy.
+- A save publishes waiting wall and duct edits first. If one of them exceeds
+  the [size limits](#size-limits), Legacy takes the map before the file is
+  written, because a load refuses a Recovery checkpoint above them.
 - Still refused: holds for unsupported inputs.

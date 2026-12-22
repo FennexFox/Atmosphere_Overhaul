@@ -149,6 +149,9 @@ namespace AtmosphereOverhaul.RimWorld
                 try { gasManager.CompleteScheduledBatchIfReady(true, allowDuctDrain: false); }
                 catch (Exception failure) { LatchOrdinaryCycleFailure(failure); throw; }
             }
+            if (!RecoveryOversize) ReconcileRecoveryEdits();
+            // Checked after the edit too: it can exceed the solver budget. A load
+            // refuses such a checkpoint, so Legacy takes the map before the write.
             if (RecoveryOversize)
             {
                 NoteArrivedForcing();
@@ -156,7 +159,6 @@ namespace AtmosphereOverhaul.RimWorld
                     throw new InvalidOperationException("Unsettled handoff before save.");
                 return;
             }
-            ReconcileRecoveryEdits();
             SeedRecoveryShipAir();
             RequireBoundedSaveSettled();
         }
