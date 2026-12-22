@@ -40,7 +40,7 @@ git commit, `-dirty` for local changes). Quote it with the log in reports.
   sources of direct wind, pressure, mist or ground heat) hand the map over to
   Legacy the same way. A map with AO devices that Recovery does not support stays on Legacy.
 - Keep grilles and cowls at least one cell from the map edge. There is no
-  grille count limit. A map with more than 128 grilles and cowls, 1,024 ducts
+  grille count limit. A map with more than 64 grilles and cowls, 1,024 ducts
   or fans, or very large closed duct rooms hands over to Legacy, and can
   return once it is back within those sizes.
 - Only the player's home map uses it; other maps stay on Legacy.

@@ -19,9 +19,10 @@ namespace AtmosphereOverhaul.Simulation
         }
 
         // Ports: a size handoff, not a placement limit. Above it Recovery hands
-        // the map to Legacy. Synthetic rooms certify at 1,024 ports; time per
-        // cut grows past ~128 (dev-docs/ducts.md, "Size limits").
-        internal const int MaxPorts = 128, MaxCells = 262144, MaxBlockCells = 64;
+        // the map to Legacy. Synthetic rooms certify at 1,024 ports, but on
+        // Tiia a steady cut takes 86-97 ms at 64 grilles and 113-147 ms at 128,
+        // past the 100 ms a cut has at 1x (dev-docs/ducts.md, "Size limits").
+        internal const int MaxPorts = 64, MaxCells = 262144, MaxBlockCells = 64;
         // A size handoff like MaxPorts. Synthetic duct maps add about 10 ms at
         // 192 groups and 30 ms at 384; the group matrix is dense, so keep a
         // bound. The selection rule is unchanged. Tiia: 81 groups, 1,973 cells.

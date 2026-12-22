@@ -40,7 +40,7 @@ paid, and re-enters once it is back within them.
 
 | Limit | Value | Why |
 | --- | --- | --- |
-| Grilles and cowls | 128 | Cut time, not certification |
+| Grilles and cowls | 64 | Cut time in game, not certification |
 | Ducts, fans | 1,024 each | Save history size |
 | Duct-room coarse groups and cells | 384 and 16,384 | Cut time and memory (dense group matrix) |
 
@@ -60,6 +60,24 @@ ended with a max row residual near 3E-9 Pa:
 Above about 16 to 32 ports in a large room the direct interior factor goes
 over its work bound and the solve falls back to MIC; that costs little. Port
 cost becomes visible at 128 and dominant past 256.
+
+In-game measurement, 2026-12-22, HomeFox, develop ef8afe7 (owner decision:
+limit 64). Copies of Tiia with floor grilles on a stride-3 lattice in the
+largest closed rooms, joined to the existing ducts; settled before saving;
+3 runs at 1x, 600-tick windows. At 1x a cut (6 ticks) has 100 ms. Steady
+state excludes the first 1,200 ticks after load:
+
+| Grilles | Steady mean | Steady p95 | Steady queue | Outcome |
+| --- | --- | --- | --- | --- |
+| 7 (Tiia) | 70-91 ms | 96-136 ms | 2-47 | Keeps up |
+| 32 | 78-80 ms | 104-115 ms | 24-30, then 2-9 | Keeps up |
+| 64 | 86-97 ms | 100-131 ms | 2-12 | Keeps up after re-entry |
+| 128 | 113-147 ms | 141-213 ms | 48 | Falls behind every Recovery stretch |
+
+The first 1,200 ticks after load set the run's maximum cut (470-590 ms),
+its p95 (160-490 ms), its queue (24-48) and its residual (2.3-3.1 Pa).
+On 64 grilles they alone fill the queue to 48 and hand over to Legacy.
+Judge headroom on the steady windows; the mean is the least affected.
 
 Coarse groups, 5 x 5 sealed rooms around a 900-cell room with 16 ports:
 0 groups 24 ms, 95 groups 29 ms, 192 groups 33 ms, 384 groups 57 ms,
