@@ -1029,8 +1029,109 @@ partial class BoundaryTransfer
         Console.WriteLine("PASS roof cowl history, reordered restore, edits and gas batch");
     }
 
+    // A removed device has already left the map when its edit is recorded, so
+    // its automatic grid choice reads plain. Both grids share one cell key set.
+    void CheckHiddenDeviceRemoval()
+    {
+        const int w=20,h=10;
+        DuctNetwork Graph(bool devices,bool pipe,byte pipeLayer=DuctNetwork.LayerHidden)
+        {
+            var cells=new List<int>{43,44,45,46,47}; var layers=Enumerable.Repeat(pipeLayer,5).ToList();
+            byte device=pipeLayer==DuctNetwork.LayerHidden ? DuctNetwork.LayerDeviceHidden : DuctNetwork.LayerDevice;
+            bool hidden=pipeLayer==DuctNetwork.LayerHidden;
+            var grilles=new List<DuctNetwork.GrilleSpec>(); var fans=new List<DuctNetwork.FanSpec>();
+            var skies=new List<DuctNetwork.SkySpec>();
+            void Place(int cell)
+            {
+                if(!pipe) { int at=cells.IndexOf(cell); if(at>=0) { cells.RemoveAt(at); layers.RemoveAt(at); } }
+                if(devices) { cells.Add(cell); layers.Add(device); }
+            }
+            Place(43); Place(45); Place(47);
+            if(devices)
+            {
+                grilles.Add(new DuctNetwork.GrilleSpec{Id=1,Port=43,Duct=43,Floor=true,Hidden=hidden});
+                grilles.Add(new DuctNetwork.GrilleSpec{Id=2,Port=47,Duct=47,Floor=true,Hidden=hidden});
+                skies.Add(new DuctNetwork.SkySpec{Id=2,Duct=47,Hidden=hidden});
+                fans.Add(new DuctNetwork.FanSpec{Id=11,Cell=45,DirX=1,Hidden=hidden});
+            }
+            return new DuctNetwork(w,h,cells,grilles.ToArray(),fans.ToArray(),layers,skies.ToArray());
+        }
+        // The map records the plain key of each cell in every case.
+        var marked=new HashSet<int>{43,45,47};
+        foreach(byte layer in new[]{DuctNetwork.LayerCommon,DuctNetwork.LayerHidden})
+        foreach(bool pipe in new[]{false,true})
+        foreach(bool building in new[]{false,true})
+        {
+            bool hidden=layer==DuctNetwork.LayerHidden;
+            var old=Graph(!building,pipe,layer); old.RetainDetachedPipes(true);
+            old.NodeT[old.NodeOf(44,hidden)]=61;
+            var next=Graph(building,pipe,layer);
+            old.StageGeneralDeviceMigration(next,marked,_=>(18d,.001d,21d),true,16);
+            Need(next.NodeT[next.NodeOf(44,hidden)]==61 && marked.SetEquals(new[]{43,45,47}),
+                "a device edit keeps the pipes beside it");
+            foreach(int cell in marked)
+                Need((next.NodeOf(cell,hidden)>=0)==(building || pipe) &&
+                    (next.NodeOf(cell,hidden)<0 || next.NodeT[next.NodeOf(cell,hidden)]==18),
+                    "a changed device cell starts from the room air");
+        }
+        // The device identity gives no authority over an unregistered pipe edit.
+        var kept=Graph(true,false); kept.RetainDetachedPipes(true);
+        var cut=new DuctNetwork(w,h,new[]{44},Array.Empty<DuctNetwork.GrilleSpec>(),Array.Empty<DuctNetwork.FanSpec>(),
+            new[]{DuctNetwork.LayerHidden});
+        bool refused=false;
+        try { kept.StageGeneralDeviceMigration(cut,marked,_=>(18d,.001d,21d),true,16); }
+        catch(InvalidOperationException) { refused=true; }
+        Need(refused,"an unmarked pipe removal is still refused");
+        Console.WriteLine("PASS device removal and construction on either grid with a plain edit mark");
+    }
+
+    // One grille on a closed duct run passes no steady flow, so its own
+    // response is zero. Rounding must not leave it below zero, because the
+    // solver refuses a negative response. About 1 in 400 steps rounded down.
+    void CheckClosedRunResponse()
+    {
+        const int w=20,h=10;
+        var mask=Enumerable.Repeat(1f,w*h).ToArray(); var still=new float[w*h];
+        int steps=0;
+        for(int seed=0;seed<1000;seed++)
+        {
+            var random=new Random(seed);
+            var cells=new List<int>{85};
+            int length=3+random.Next(20);
+            while(cells.Count<length)
+            {
+                int cell=cells[random.Next(cells.Count)]+new[]{1,-1,w,-w}[random.Next(4)], x=cell%w, z=cell/w;
+                if(x>=2 && x<=17 && z>=2 && z<=7 && !cells.Contains(cell)) cells.Add(cell);
+            }
+            var at=cells.OrderBy(_=>random.Next()).ToArray();
+            int grilles=1+seed%2, fans=length>5 ? random.Next(3) : 0;
+            var net=new DuctNetwork(w,h,cells,Enumerable.Range(0,grilles).Select(i=>
+                    new DuctNetwork.GrilleSpec{Id=i+1,Port=at[i],Duct=at[i],Floor=true}).ToArray(),
+                Enumerable.Range(0,fans).Select(i=>new DuctNetwork.FanSpec{Id=50+i,Cell=at[length-1-i],DirX=1}).ToArray());
+            for(int f=0;f<fans;f++) net.FanSpeed[f]=.7f;
+            for(int step=0;step<10;step++)
+            {
+                var pressure=still.Select(_=>(float)(random.NextDouble()*400-200)).ToArray();
+                var warm=still.Select(_=>(float)(random.NextDouble()*80-40)).ToArray();
+                net.PrepareStep(pressure,101325,warm,still,still,mask,.2,8,.2);
+                Need(net.Prepared,"closed run preparation");
+                for(int k=0;k<net.ComponentCount;k++)
+                    for(int g=0,m=net.ComponentGrilleCount[k];g<m;g++)
+                    {
+                        double y=net.Ys[net.ComponentYOffset[k]+g*m+g];
+                        Need(y>=0 && (m>1 || y<1e-12),"closed run response "+y+" in layout "+seed);
+                        steps++;
+                    }
+                net.EvaluateFlows(pressure,net.Fs,null); net.Record(net.Fs,new double[grilles]); net.FinishStep(101325);
+            }
+        }
+        Console.WriteLine("PASS "+steps+" grille responses on random runs, none below zero");
+    }
+
     void CheckBoundedHistory()
     {
+        CheckClosedRunResponse();
+        CheckHiddenDeviceRemoval();
         CheckLayeredDeviceHistory();
         CheckRoofCowlHistory();
         CheckGeneralFanRotation();
