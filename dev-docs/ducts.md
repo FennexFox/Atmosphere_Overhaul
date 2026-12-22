@@ -229,4 +229,7 @@ Such a room used to quarantine Recovery, or refuse its start.
   to save, leaving the file unchanged. Keep a save from before the first cowl.
 - Saves work while a Legacy handoff is pending, from six ticks after the last
   cut. The moving acoustic wave of an explosion is never saved, as in Legacy.
+- A save publishes waiting wall and duct edits first. If one of them exceeds
+  the [size limits](#size-limits), Legacy takes the map before the file is
+  written, because a load refuses a Recovery checkpoint above them.
 - Still refused: holds for unsupported inputs.
