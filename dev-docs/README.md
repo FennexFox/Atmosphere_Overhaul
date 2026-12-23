@@ -5,12 +5,11 @@ and current status. Details belong in the linked pages.
 
 ## Goal: Playtest Alpha
 
-Build on [Stage 1 / PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10)
-to let players build an ordinary RW1.7 colony, fight, save and report problems
-without abandoning Duct Recovery to use AO buildings. The later milestones,
-a stable release beside Legacy, replacing Legacy and real time above 1x, are
-in [alpha-plan.md](alpha-plan.md#milestones). Alpha is a fork milestone. Keep
-the submitted branch stable and the fork default out of it.
+Let players build an ordinary RW1.7 colony, fight, save and report problems.
+Since 2026-12-23 it runs on the corrected Legacy, and Duct Recovery is
+[reserve code](alpha-plan.md#milestones), off by default and not developed
+further. That page also has the later milestones. Alpha is a fork milestone. Keep
+fork-only work out of [upstream PRs](upstream.md).
 
 ## Status
 
