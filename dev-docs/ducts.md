@@ -144,7 +144,36 @@ terms and throttles are unchanged. This changes Legacy too, because both use
 - Preparation of a 938-cell, 59-grille network went from 0.015 to 0.030 ms.
 - Legacy on Tiia still swings by several thousand Pa and cools the duct room
   to about -26 C with the refined loss, as before it. The lagged loss is not
-  the cause of the original Legacy symptom.
+  the cause of the original Legacy symptom. [The next section](#legacy-room-correction)
+  names it.
+
+## Legacy room correction
+
+Owner request, 2026-12-23. Not merged; the game comparison is still open.
+
+The oscillation needs a duct room that an open vent or gap joins to another
+room. With the vent closed it does not start. A grille outdoors makes it much
+stronger.
+
+After the sweeps, `DeflateEnclosures` shifts each whole room to balance it. It
+subtracted the duct flow but divided by the storage and faces only, although a
+shift also changes the duct flow. That overshot and reversed the flow at the
+next correction. `SolveDuctEnclosures` now solves the duct rooms together with
+the duct response `Ys`, and the flow is recorded from the final pressure.
+Recovery does not use this path.
+
+`Tests/LegacyDuctRooms` runs the real engine without Burst on a synthetic
+250 x 250 map, against Recovery as the reference:
+
+- Seven layouts, 60 steps each: no strong reversal, and flows within 0.004 Q
+  of Recovery after the first six steps. The old code fails on the open vent.
+- A prototype with the same equations, 24 random layouts: the old Legacy kept
+  oscillating in 4, the repaired one in none.
+- Median pressure solve on the vent layout: 5.6 ms before, 5.1 ms after,
+  46 ms with Recovery (4 cloud cores).
+
+Open: Tiia in game, and layouts beyond these synthetic ones. An earlier offline
+attempt was rejected on a 0.04 Pa cell limit and never ran a trajectory.
 
 ## Explosions
 
