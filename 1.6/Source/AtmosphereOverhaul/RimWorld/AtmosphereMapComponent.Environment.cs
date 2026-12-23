@@ -95,6 +95,11 @@ namespace AtmosphereOverhaul.RimWorld
 
             if (restoredAirField)
             {
+                // Field access before FinalizeInit can arm seeding for a new map or
+                // an old save. The saved air must not be overwritten by it.
+                staleAirSeedPending = false;
+                legacyLoadSeedPending = false;
+                vacuumSeedPending = false;
                 ambientInitialized = true;
             }
         }

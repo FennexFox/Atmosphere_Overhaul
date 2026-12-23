@@ -152,7 +152,9 @@ terms and throttles are unchanged. This changes Legacy too, because both use
 
 Owner decision, 2026-12-23: this is the default solver, and Recovery is off
 unless the player turns it on. A save made under Recovery loads and hands its
-map over to Legacy.
+map over to Legacy. Its air is kept. Before 2026-12-23 a reloaded Legacy
+save could restart room temperatures and stale-air oxygen from new-map values,
+because a field read before `FinalizeInit` armed that seeding (also upstream).
 
 The oscillation needs a duct room that an open vent or gap joins to another
 room. With the vent closed it does not start. A grille outdoors makes it much
