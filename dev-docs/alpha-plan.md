@@ -50,6 +50,8 @@ Revisit only on contrary evidence.
 - Changing the solver is not the next lever. PCG42 saved a 2.2% median over
   GMRES36 with overlapping ranges ([record 181](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/181-b10-predictor-integration.md)).
   Measure the whole execution path first.
+  Contrary evidence since 2026-12-23: the corrected Legacy stops the
+  oscillation at a fraction of the cost ([solver cost](ducts.md#solver-cost)).
 - The Legacy handoff is a useful safety net with its own complexity and
   defects. Before refining it further, compare that cost with raising
   Recovery's own throughput and stability. The most common handoff is a full

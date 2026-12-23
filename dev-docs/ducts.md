@@ -198,6 +198,51 @@ gone, at Legacy's solve time. Three of five preset limits were missed in places
 Open: other colonies, vacuum, and the higher peak of one grille in an
 explosion. An earlier offline attempt was rejected on a 0.04 Pa cell limit and never ran a trajectory.
 
+## Solver cost
+
+Why the corrected Legacy is the simple form of Recovery, and what was put off
+(owner questions, 2026-12-23). Both solvers take the same six-tick step. In
+game on Tiia the median solve is about 4 ms for Legacy, corrected or not, and
+55 ms for Recovery.
+
+**What Recovery needed to do.** The oscillation comes from one missing term:
+how the duct flow answers a change of room pressure. Recovery puts it into a
+solve of the room cells, ports and room groups together. The corrected Legacy
+puts it into [one small system per duct network](#legacy-room-correction), with
+one unknown per ducted room.
+
+| | Legacy, corrected | Recovery |
+| --- | --- | --- |
+| Outdoor and other cells | Red/black sweeps, rows in parallel | Red/black sweeps, one thread with SIMD |
+| Cells of ducted rooms | The same sweeps | Direct factor, or an iterative solve when it is too large |
+| Duct response | In the room correction | In every port, room and group correction |
+| Checks | None | [Energy, residual and flow checks](#solver-checks) after each correction |
+| Lost by the simple form | Up to 0.7 Pa in a cell beside an outdoor grille, no refusal of a bad solve | - |
+
+**No single part to speed up.** The last stage timing is from Tiia on
+2026-12-16 ([TR-0002a](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)):
+about 75 ms per cut, of which the room interior took 7, the group factor 9 and
+the outdoor sweeps 5.5. The code has changed since, so the shares may have too.
+
+**Multicore, deferred.** [Backlog item 8](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
+would run the outdoor sweeps, array copies and maxima in parallel. They took 15
+to 18 ms of that cut, and the expected saving on 20 logical cores was 10 to
+12 ms. That is an estimate, never built. It was not needed for the 100 ms budget
+at 1x, and it would not reach the 33 ms of 3x. It stays deferred while Recovery
+is off by default.
+
+**Burst.** Not used on RimWorld 1.7: `BurstBackend.Initialize` returns to the
+managed solver, so every 1.7 time here is without it. Recovery already uses .NET
+SIMD in its outdoor sweeps and maxima. Whether Burst would add anything on 1.7
+was not measured.
+
+**If the corrected Legacy proves too coarse,** add to it instead of trimming
+Recovery. Find the cause of the higher
+[grille peak in an explosion](archive/alpha/stage-6.md#legacy-correction-game-comparison)
+first. Two untested ideas: solve each grille cell and its neighbours once more
+at the end, and add sweeps only while a flow is large. More sweeps alone did not
+remove the error beside the outdoor grille.
+
 ## Explosions
 
 - Recovery computes explosions. Blast heat uses the temperature channel. The
