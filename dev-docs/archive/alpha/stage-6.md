@@ -341,8 +341,10 @@ Logs: `AO_DevTools/artifacts/trial-logs/m2pre-*.log`. Harness:
 2026-12-23, HomeFox, copies of Tiia. Legacy and Recovery ran on f336bfb,
 "corrected" on f336bfb plus the [Legacy room correction](../../ducts.md#legacy-room-correction),
 all with the same harness and the first 1,200 ticks after a load left out. 26
-runs, with no NaN, quarantine, mod error or handoff. The limits were set before
-the runs.
+runs, with no NaN or quarantine, and no handoff after the load. The limits were
+set before the runs. In the second explosion, Legacy and corrected each logged
+one error on the same wall: `WindStructuralLoad.Tick` damaged a wall that was
+already destroyed. It is not from the correction and is not fixed.
 
 | Strong reversals per grille | Legacy | Corrected | Recovery |
 | --- | --- | --- | --- |
