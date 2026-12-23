@@ -28,13 +28,13 @@
     <li>vanillaexpanded.gravship2</li>
     <li>Dubwise.DubsCentralHeating</li>
   </loadAfter>
-  <description>Atmosphere Overhaul, Fork Alpha test build with the experimental Duct Recovery solver (RimWorld 1.7).
+  <description>Atmosphere Overhaul, Fork Alpha test build (RimWorld 1.7). The standard solver no longer keeps reversing duct airflow between joined rooms. The experimental Duct Recovery solver is optional and off by default.
 
 Replaces Atmosphere Overhaul: do not run both.
 
 Saves made while Duct Recovery runs can only be loaded by this build or a later one. Keep a separate copy of any save before trying it, and before updating.
 
-Duct Recovery runs at 1x only. Faster speeds use the standard atmosphere model, which can still cool small ducted rooms; Recovery returns a few seconds after the game is back at 1x.
+Duct Recovery runs at 1x only. Faster speeds use the standard atmosphere model; Recovery returns a few seconds after the game is back at 1x.
 
 When reporting a problem, include the build ID from the mod settings and your log.</description>
 </ModMetaData>

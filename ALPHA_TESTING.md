@@ -1,5 +1,9 @@
 # Testing the Fork Alpha
 
+This guide describes the fork-alpha-1 build (52ac2bd). Later builds leave Duct
+Recovery off and correct the standard model instead. To test Recovery in one of
+them, turn the setting on in step 5.
+
 This build of Atmosphere Overhaul (AO) tries a new solver, **Duct Recovery**,
 for floor ducts, grilles and duct fans. It should stop duct air from flipping
 back and forth and from cooling rooms that ought to stay warm. RimWorld 1.7

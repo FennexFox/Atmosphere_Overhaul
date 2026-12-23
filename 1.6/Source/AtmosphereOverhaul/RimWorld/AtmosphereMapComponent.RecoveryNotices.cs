@@ -42,7 +42,8 @@ namespace AtmosphereOverhaul.RimWorld
         partial void NoteRecoveryHandoff(string cause)
         {
             if (!FirstSpeedNotice(cause, ref speedHandoffNoticeGame)) return;
-            string key = cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" : "AO_RecoveryHandoff";
+            string key = cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" :
+                cause == RecoveryDisabledCause ? "AO_RecoveryDisabledHandoff" : "AO_RecoveryHandoff";
             Messages.Message(key.Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
