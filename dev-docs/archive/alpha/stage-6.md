@@ -238,7 +238,11 @@ flow above 1 Q with the sign opposite to the last flow above 1 Q.
 | Strong reversals per grille | 1 on one grille, 0 on six | 272 to 460 |
 | Per minute at 60 TPS | 0.26 on that grille | 258 to 436 |
 
-The one event lasted 16 ticks. Small sign changes remain: five grilles changed
+The strong flows of the one event lasted 16 ticks. All seven grilles moved in
+the same cut, rang for about 50 ticks and settled at new flows, with a residual
+below 0.15 and a queue of 2. That looks like a step in room pressure, and the
+dining room and a kitchen rose from about -320 and -183 Pa to near zero within
+the same 600 ticks. Doors were not logged, so the cause is not confirmed. Small sign changes remain: five grilles changed
 sign 36 to 188 times a minute. Four of them stayed within 0.35 Q; the fifth is
 the one with the event.
 
