@@ -8,8 +8,10 @@ conservation work they leave open are in [conservation.md](conservation.md).
 
 - The blocked-cell mask is read when a pure fan target wind is applied, not
   when it is queued. Other owners and mixed rates keep their receiver guards.
-- Not checked: real power grids, pawn construction, map edges, performance
-  and how quickly a reversal settles.
+- Fans facing the map edge from the first legal line ran in game
+  ([M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1)).
+- Not checked: real power grids, pawn construction, performance and how
+  quickly a reversal settles.
 
 ## Humidifier and dehumidifier
 
@@ -58,9 +60,10 @@ conservation work they leave open are in [conservation.md](conservation.md).
 - A save with an open shaft in its queued cuts uses the AOE5 format. Other
   queues keep AOE4. Builds before Stage 4B cannot restore Recovery on a map
   with a shaft. Keep a save from before the first shaft if you may go back.
-- Not checked: a real power grid, several shafts in game, map edges, smoke,
-  servicing and the abseiling raid. Evidence is in
-  [Stage 4](archive/alpha/stage-4.md#stage-4b-ventilation-shaft).
+- The abseiling raid ran in game with and without smoke, with saves during it
+  ([M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1)).
+- Not checked: a real power grid, several shafts in game and servicing.
+  Evidence is in [Stage 4](archive/alpha/stage-4.md#stage-4b-ventilation-shaft).
 
 ## Turbojet
 
@@ -114,8 +117,11 @@ conservation work they leave open are in [conservation.md](conservation.md).
   map that Recovery owns, because they refuse ground heat.
 - A queue with ground heat is saved as AOQ4 and an open cut as AOS8. Other
   saves keep their format. Builds before Stage 4D cannot restore these two.
-- Not checked: a real power grid, several mats, shallow water and a spreading
-  fire. Evidence is in [Stage 4](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
+- Five mats held their target under a 30-cut backlog. The game refuses a mat
+  on shallow water, although the mod's own check allows it
+  ([M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1)).
+- Not checked: a real power grid, a room whose air nears the mat's target
+  during a backlog, and a spreading fire. Evidence is in [Stage 4](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 
 ## Oxygen pump
 
