@@ -242,7 +242,8 @@ there is nothing to measure in S6-2 and S6-4.
 - **Package.** Keep the upstream packageId, so testers replace AO rather
   than run both. The Alpha is to go out as a GitHub pre-release on the
   fork, but only the owner uses it until the original author agrees, since
-  the repository has no licence (owner decisions 2026-12-23).
+  the repository has no licence (owner decisions 2026-12-23). Until then the M1 feedback
+  comes from the owner's own play. M4 waits until that play shows a need.
 
 ## Accelerated play measurements (M4)
 
