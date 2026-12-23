@@ -7,7 +7,8 @@ using AtmosphereOverhaul.Simulation;
 
 // Runs the real Legacy engine on rooms joined by ducts. A duct room that an open
 // vent joins to another room used to reverse its flow for ever, because the last
-// room correction left the duct response out. Recovery is the reference.
+// room correction left the duct response out. The reference is the same solve run
+// to convergence, so it shows solver error and not errors in the model.
 static class LegacyDuctRooms
 {
     const int W = 250, H = 250, Trunk = 96;
@@ -22,9 +23,10 @@ static class LegacyDuctRooms
 
     static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file), "../.."));
 
-    static Outcome Run(Layout layout, int steps, bool recovery)
+    static Outcome Run(Layout layout, int steps, int sweeps = 0)
     {
         var settings = AtmosphereTuningManager.GetSettingsForInterval(6, 0);
+        if (sweeps > 0) settings.PressureIterations = sweeps;
         var engine = new LocalAtmosphereEngine(W, H);
         // Two duct rooms, then a duct room and its neighbour with a vent between them, then a sealed room without a duct.
         var rooms = new[] { (x: 100, w: 5, h: 7), (x: 108, w: 5, h: 7), (x: 116, w: 5, h: 3), (x: 122, w: 5, h: 3), (x: 140, w: 5, h: 5) };
@@ -80,26 +82,18 @@ static class LegacyDuctRooms
                 for (int z = 100; z < 100 + rooms[n].h; z++)
                     for (int x = rooms[n].x; x < rooms[n].x + rooms[n].w; x++)
                         heat[z * W + x] = ((n & 1) == 0 ? 20.1f : 19.9f) * .02f - engine.Temperature.Read[z * W + x] * .02f;
-            LocalAtmosphereEngine.AffineDispatch dispatch = null;
-            if (recovery)
-                dispatch = engine.CaptureGeneralDuctDispatch(net, new AffineCycleAdmission.DeviceCommands(
-                    fans.Select(f => f.Id).ToArray(), fans.Select(f => 1f).ToArray(),
-                    grilles.Select(g => g.Id).ToArray(), grilles.Select(g => 1f).ToArray()));
-            using (engine.EnterAffineDispatch(dispatch))
-            {
-                engine.ApplyTemperatureDeltas(heat);
-                engine.AdvanceProvisional(settings);
-                engine.PrepareDucts(net, settings);
-                engine.ProjectAndFinalize(settings);
-                // The flow handed to transport must follow from the pressure recorded with it.
-                var expected = new double[grilles.Count];
-                net.EvaluateFlowsAtPortUnits(net.PortEvalUnits.Select(v => (float)v).ToArray(), expected);
-                for (int g = 0; g < grilles.Count; g++)
-                    Check(Math.Abs(expected[g] - net.FRecorded[g]) <= 1e-9 * (1d + Math.Abs(expected[g])), "recorded flow does not match the recorded pressure");
-                engine.DetachDuctsForFinish();
-                touched.Clear();
-                engine.FinishDucts(net, settings, touched);
-            }
+            engine.ApplyTemperatureDeltas(heat);
+            engine.AdvanceProvisional(settings);
+            engine.PrepareDucts(net, settings);
+            engine.ProjectAndFinalize(settings);
+            // The flow handed to transport must follow from the pressure recorded with it.
+            var expected = new double[grilles.Count];
+            net.EvaluateFlowsAtPortUnits(net.PortEvalUnits.Select(v => (float)v).ToArray(), expected);
+            for (int g = 0; g < grilles.Count; g++)
+                Check(Math.Abs(expected[g] - net.FRecorded[g]) <= 1e-9 * (1d + Math.Abs(expected[g])), "recorded flow does not match the recorded pressure");
+            engine.DetachDuctsForFinish();
+            touched.Clear();
+            engine.FinishDucts(net, settings, touched);
             var flow = (double[])net.GrilleQ.Clone();
             for (int g = 0; g < flow.Length && step > 5; g++)
             {
@@ -117,14 +111,14 @@ static class LegacyDuctRooms
 
     static void Compare(string name, Layout layout)
     {
-        const int steps = 60;
-        Outcome legacy = Run(layout, steps, false), reference = Run(layout, steps, true);
+        const int steps = 40;
+        Outcome legacy = Run(layout, steps), reference = Run(layout, steps, 800);
         double gap = 0d;
         for (int step = 6; step < steps; step++)
             for (int g = 0; g < legacy.Flow[step].Length; g++) gap = Math.Max(gap, Math.Abs(legacy.Flow[step][g] - reference.Flow[step][g]));
-        Console.WriteLine($"{name}: strong reversals {legacy.Reversals}, peak {legacy.Peak:0.000} Q, largest gap to Recovery {gap:0.0000} Q");
+        Console.WriteLine($"{name}: strong reversals {legacy.Reversals}, peak {legacy.Peak:0.000} Q, largest gap to the converged solve {gap:0.0000} Q");
         Check(legacy.Reversals <= reference.Reversals, name + ": the duct flow keeps reversing");
-        Check(gap < .1, name + ": the duct flow leaves the Recovery reference");
+        Check(gap < .01, name + ": the duct flow leaves the converged solve");
         Check(Math.Abs(legacy.Sealed - 60d) < .01, name + ": a sealed room without a duct changed");
     }
 

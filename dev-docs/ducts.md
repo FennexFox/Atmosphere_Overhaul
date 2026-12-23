@@ -163,10 +163,15 @@ the duct response `Ys`, and the flow is recorded from the final pressure.
 Recovery does not use this path.
 
 `Tests/LegacyDuctRooms` runs the real engine without Burst on a synthetic
-250 x 250 map, against Recovery as the reference:
+250 x 250 map. Its reference is the same solve run to 800 sweeps, which 1,600
+sweeps do not change:
 
-- Seven layouts, 60 steps each: no strong reversal, and flows within 0.004 Q
-  of Recovery after the first six steps. The old code fails on the open vent.
+- Seven layouts, 40 steps each: no strong reversal, and flows within 0.002 Q
+  after the first six steps. The old code fails on the open vent.
+- Four layouts against 1,600 sweeps, after the first six steps: flows within
+  0.0001 Q and cells within 0.021 Pa. Recovery is within 0.0035 Q and 0.558 Pa.
+  Its cell error is a sealed room without a duct or heat that rises from 60 to
+  60.558 Pa. Not checked in game.
 - A prototype with the same equations, 24 random layouts: the old Legacy kept
   oscillating in 4, the repaired one in none.
 - Median pressure solve on the vent layout: 5.6 ms before, 5.1 ms after,
