@@ -175,7 +175,7 @@ out the first 1,200 ticks after a load, except for the 60,000-tick run.
 | (a) Tiia, 60,000 ticks, six saves (before) | 100%, 0 | 60 / 86 / 163 | 3 | 1.6 |
 | (b) Tiia_Full, 20,000 ticks, new devices on (before) | 100%, 0 | 62 / - / - | 3 | 9.0 |
 | (b) Every device removed or destroyed, 13,212 ticks | 100%, 0 | 64 / 92 / 178 | 3 | 3.9 |
-| (c) 1x 3,000 and 3x 5,000 ticks, three times | 43%, 3 for speed | 62 / 98 / 135 | 2 | 0.6 |
+| (c) 1x 3,000 and 6x 5,000 ticks, three times | 43%, 3 for speed | 62 / 98 / 135 | 2 | 0.6 |
 | (d) Tiia, 4 logical CPUs, 15,000 ticks | 83%, 1 | 87 / 140 / 280 | 48, then 15 | - |
 | (d) Tiia_Full, 4 logical CPUs, 15,000 ticks | 83%, 1 | 85 / 144 / 250 | 48, then 7 | 1.8 |
 
@@ -190,7 +190,8 @@ build. TPS was 60 at 1x, with short dips at saves and loads, and a median of
 - **Turbojet.** 30%, 100%, 30% and off over 4,500 ticks. The residual reached
   33 at 100% and went back to about 2. This is the run owed from S6-2.
 - **(c) Speed.** Recovery came back 50 to 56 ticks after each return to 1x.
-  Two bathrooms fell to -82 and -89 C over the 3x stretches under Legacy and
+  The trial helper ran 6x (Superfast), not the 3x first reported.
+  Two bathrooms fell to -82 and -89 C over the 6x stretches under Legacy and
   warmed again at 1x (one from -70 to -32 C in 3,000 ticks). Tiia_Full itself
   was saved cold for the same reason, with the new devices on or off.
 - **(d) Slow PC.** Affinity to four logical CPUs of a fast one; the game still
@@ -208,33 +209,58 @@ Logs: `AO_DevTools/artifacts/trial-logs/tfull-*.log`.
 
 ## S6-6 M1 verdict
 
-2026-12-23. **M1 passes the minimum exit on build 52ac2bd** (develop after
-PR 39), within the limits below. The runs that predate the two duct fixes were
-repeated on this build. HomeFox, 1x, no other game running, cut times without
-the first 1,200 ticks after a load.
+2026-12-23. **M1 passes the minimum exit on source 52ac2bd** (develop after
+PR 39), within the limits below. The release ZIP is a second build of the same
+commit without debug paths; its three rebuilt DLLs have the same method IL as
+the first build (ilspycmd 9.1 dump, MVID and data labels normalised). HomeFox,
+no other game running.
 
-| Run on 52ac2bd | Recovery share, handoffs | Cut mean / worst window p95 / max, ms | Queue max | Residual max |
-| --- | --- | --- | --- | --- |
-| Tiia, 60,000 ticks, six saves | 100%, 0 | 64 / 101 / 153 | 3 | 4.4 |
-| Tiia_Full, state changes and turbojet, three reloads | 100%, 0 | 71 / 109 / 1,219 | 4 | 33 |
-| Hidden grille, fan and ducts built, cowls and grille destroyed, one grille left, a reload | 100%, 0 | 68 / 122 / 173 | 8 | 9.8 |
+| Run | Build | Recovery share, handoffs | Cut mean / worst window p95 / max, ms | Queue max | Residual max |
+| --- | --- | --- | --- | --- | --- |
+| Tiia, 60,000 ticks, six saves | First | 100%, 0 | 64 / 101 / 153 | 3 | 4.4 |
+| Tiia_Full, state changes and turbojet, three reloads | First | 100%, 0 | 69 / 109 / 431 | 4 | 33 |
+| Hidden grille, fan and ducts built, cowls and grille destroyed, one grille left, a reload | First | 100%, 0 | 67 / 122 / 173 | 8 | 9.8 |
+| Tiia_Full, nine devices deconstructed, 15 destroyed, a reload | ZIP | 100%, 0 | 64 / 100 / 240 | 3 | 3.1 |
+| Tiia, grille flows, 15,000 ticks | ZIP | 100%, 0 | 65 / 100 / 166 | 3 | 0.6 |
+| Tiia, 1x-3x-1x three times | ZIP | 1x only, 3 for speed | 60 / 106 / 140 | 3 | - |
+| Tiia, 1x-6x-1x three times | ZIP | 1x only, 3 for speed | 63 / 105 / 158 | 3 | - |
+
+Cut times leave out the first 1,200 ticks after each load, except that the
+nine-and-15 removal run counts the ticks after its one reload.
+
+**Grille flow on Tiia.** Signed flow of all seven grilles, read once per cut
+after the first 1,200 ticks. A strong reversal is the TR-0005 definition: a
+flow above 1 Q with the sign opposite to the last flow above 1 Q.
+
+| | Recovery, 13,796 ticks | Legacy, 3,797 ticks, same save |
+| --- | --- | --- |
+| Largest flow | 2.4 Q | 304 Q |
+| Strong reversals per grille | 1 on one grille, 0 on six | 272 to 460 |
+| Per minute at 60 TPS | 0.26 on that grille | 258 to 436 |
+
+The one event lasted 16 ticks. Small sign changes remain: five grilles changed
+sign 36 to 188 times a minute. Four of them stayed within 0.35 Q; the fifth is
+the one with the event.
 
 | M1 minimum exit | Result |
 | --- | --- |
-| One identified build | Startup log shows 52ac2bdaf596, not dirty; DBH DLL rebuilt |
-| Usable 1x play | 60 TPS outside saves, no handoff, no growing queue |
-| All AO buildings available | Built by colonists on Tiia_Full, switched, removed and reloaded |
-| No sustained original oscillation | Ducted room temperatures ended the 60,000 ticks where they began. Grille flow reversals were not counted in this run |
+| One identified build | Source 52ac2bd, not dirty; startup log shows 52ac2bdaf596 in both builds; DBH DLL rebuilt |
+| Usable 1x play | 60 TPS outside saves, no handoff at 1x, no growing queue |
+| All AO buildings available | Built by colonists on Tiia_Full with the 4398f7e build; switched, removed and reloaded on 52ac2bd |
+| No sustained original oscillation | None at 1x, table above. Legacy still shows it above 1x |
 | No unexplained loss, duplication, quarantine or broken save | None seen. No separate mass balance was run |
 | Measurements | Tables here and in [S6-4](#s6-4-m1-game-checks) |
 
 What the verdict does not cover:
 
-- The full removal run, the three speed cycles and the four-CPU runs were on
-  7e74332 plus the same two code changes, not on 52ac2bd itself. Nobody
-  checked for other programs during the four-CPU runs.
-- One cut took 1,219 ms about 600 ticks after a reload, with that window's p95
-  at 87 ms and a queue of 2. Garbage collection or JIT is a guess.
+- **Faster play stays bad for small ducted rooms.** Over three 5,000-tick
+  stretches under Legacy, bedroom 37 fell from 15 C to -78, -159 and -212 C at
+  3x, and to -201 C at 6x. It warms only slowly at 1x.
+- The four-CPU runs were on 7e74332 plus the same two code changes, and nobody
+  checked for other programs during them.
+- In the state-change run one cut took 1,219 ms about 600 ticks after a
+  reload, inside the ticks left out above. That window's p95 was 87 ms and the
+  queue 2. Garbage collection or JIT is a guess.
 - A first try of the 60,000 ticks overlapped with another game. Cuts after the
   load averaged 204 ms, the queue filled and Legacy took over for about 3,000
   ticks. It is left out, but shows what a loaded PC does after a load.
@@ -243,4 +269,5 @@ What the verdict does not cover:
 - One PC and one colony. The rest is in the
   [M2 qualification](../../alpha-plan.md#verification-and-stage-6-exit).
 
-Logs: `AO_DevTools/artifacts/trial-logs/tfull-m1*.log`.
+Logs: `AO_DevTools/artifacts/trial-logs/tfull-m1*.log`, `tfull-flowRec.log`,
+`tfull-flowLeg.log`, `tfull-ev2c.log`, `tfull-speeds*.log`.
