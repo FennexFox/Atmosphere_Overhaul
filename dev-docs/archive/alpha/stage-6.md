@@ -335,3 +335,39 @@ pawn-built devices at the edge, and a storm that destroys roofs near a cowl.
 
 Logs: `AO_DevTools/artifacts/trial-logs/m2pre-*.log`. Harness:
 `AO_DevTools/harness-m2pre`.
+
+## Legacy correction, game comparison
+
+2026-12-23, HomeFox, copies of Tiia. Legacy and Recovery ran on f336bfb,
+"corrected" on f336bfb plus the [Legacy room correction](../../ducts.md#legacy-room-correction),
+all with the same harness and the first 1,200 ticks after a load left out. 26
+runs, with no NaN, quarantine, mod error or handoff. The limits were set before
+the runs.
+
+| Strong reversals per grille | Legacy | Corrected | Recovery |
+| --- | --- | --- | --- |
+| Quiet 1x, about 10,000 ticks | 724 to 1,111 | 0 to 1 | 0 to 1 |
+| Six bedrooms with open vents, outdoor grille | 306 to 667 | 0 to 1 | 0 to 1 |
+| Storm, hidden-duct cowl | 150 | 2 | 2 |
+| Explosion, from 600 ticks after it | up to 451 | 0 | 0 |
+| Tornado, from near its end | 214 to 327 | 0 | 0 |
+| 6x, about 10,000 ticks | 564 to 896 | 0 to 1 | not run |
+| Median solve time | 4.0 to 4.3 ms | 3.9 to 4.2 ms | 54 to 56 ms |
+
+At 6x Legacy cooled six ducted bedrooms to between -194 and -209 C. With the
+correction they stayed within 1 C of their start.
+
+| Limit | Result |
+| --- | --- |
+| Reversals at most Recovery's plus 1 per grille | Missed once: one grille in the storm, 25 against 4. All solvers turn there with each gust; its peaks were about 1.1 Q against 0.9 Q, on either side of the 1 Q line |
+| Room temperature within 2 C of Recovery at the end | Missed for one freezer in the vent layout, -19.3 against -22.9 C. The means of the last 3,000 ticks agree within 1 C in every room. The first runs missed in more rooms, also without ducts, and were repeated once |
+| Event peaks at most 10% above the higher of the other two | Missed in the explosion. One grille peaked at 105 against 75 Q and 114 against 91 Q in both runs, cause unknown. In the first run only, another grille was 10.9% over and a small room reached 982 against 119 Pa. The tornado passed |
+| No change of its own in rooms without a duct | Passed |
+| Median solve time at most 10% above Legacy | Passed |
+
+Not covered: other colonies and vacuum. Pawns act differently in each run, so
+the runs are not identical. Why only the old Legacy failed to cool the freezer
+in the vent layout is not known.
+
+Logs: `AO_DevTools/artifacts/trial-logs/cmp-*.log`. Harness and scoring:
+`AO_DevTools/harness-cmp-20261223`.

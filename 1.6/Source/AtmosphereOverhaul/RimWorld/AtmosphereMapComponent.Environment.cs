@@ -31,7 +31,7 @@ namespace AtmosphereOverhaul.RimWorld
 
                 private void RestoreEngineSnapshot()
         {
-            bool restoredAirField = false;
+            bool restoredAirField = false, restoredOxygen = false, restoredPressure = false;
 
             if (savedTemperatureBytes != null && savedTemperatureBytes.Length >= engine.Size * 2)
             {
@@ -75,6 +75,7 @@ namespace AtmosphereOverhaul.RimWorld
                 Array.Copy(savedOxygenBytes, engine.Oxygen.Read, engine.Size);
                 Array.Copy(savedOxygenBytes, engine.Oxygen.Write, engine.Size);
                 savedOxygenBytes = null;
+                restoredOxygen = true;
             }
 
             if (savedSealedPressureBytes != null && savedSealedPressureBytes.Length >= engine.Size * 2)
@@ -91,10 +92,16 @@ namespace AtmosphereOverhaul.RimWorld
                 AtmosphereScribeUtility.DecodeInt16(savedCompressibleBytes, engine.EnsureStoredPressure(), -303975f, 303975f);
                 savedCompressibleBytes = null;
                 engine.NotifyCompressiblePressureRestored();
+                restoredPressure = true;
             }
 
             if (restoredAirField)
             {
+                // Field access before FinalizeInit can arm seeding for a new map or
+                // an old save. The saved air must not be overwritten by it. A save
+                // without oxygen, or without pressure in vacuum, still needs it.
+                if (restoredOxygen) staleAirSeedPending = legacyLoadSeedPending = false;
+                if (restoredOxygen && restoredPressure) vacuumSeedPending = false;
                 ambientInitialized = true;
             }
         }

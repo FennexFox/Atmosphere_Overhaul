@@ -33,7 +33,7 @@ namespace AtmosphereOverhaul
         public bool naturalTornadoes = false;
         // Experimental duct Recovery solver (RimWorld 1.7 only). Off: every
         // map uses the Legacy solver.
-        public bool ductRecovery = true;
+        public bool ductRecovery = false;
         // Diagnostics only (Dev mode): log a Recovery summary line per map and window.
         public bool recoverySummaryLog = false;
         // Window length of that line in ticks, 60 to 2,500. Not in the UI;
@@ -111,7 +111,7 @@ namespace AtmosphereOverhaul
             windCarriesScale = UnityEngine.Mathf.Clamp(windCarriesScale, 0f, MaxScale);
             dampAirScale = UnityEngine.Mathf.Clamp(dampAirScale, 0f, MaxScale);
             Scribe_Values.Look(ref compactReadout, "compactReadoutV1", false);
-            Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", true);
+            Scribe_Values.Look(ref ductRecovery, "ductRecoveryExperimental", false);
             Scribe_Values.Look(ref recoverySummaryLog, "recoverySummaryLogV1", false);
             Scribe_Values.Look(ref recoverySummaryTicks, "recoverySummaryTicksV1", 2500);
             recoverySummaryTicks = UnityEngine.Mathf.Clamp(recoverySummaryTicks, 60, 2500);

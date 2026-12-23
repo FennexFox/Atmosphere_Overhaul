@@ -42,7 +42,9 @@ namespace AtmosphereOverhaul.RimWorld
         partial void NoteRecoveryHandoff(string cause)
         {
             if (!FirstSpeedNotice(cause, ref speedHandoffNoticeGame)) return;
-            string key = cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" : "AO_RecoveryHandoff";
+            // A saved handoff keeps its own cause, but Recovery cannot resume while it is off.
+            string key = !AtmosphereOverhaulSettings.DuctRecovery ? "AO_RecoveryDisabledHandoff" :
+                cause == RecoverySpeedCause ? "AO_RecoverySpeedHandoff" : "AO_RecoveryHandoff";
             Messages.Message(key.Translate(cause.Named("CAUSE")).Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 

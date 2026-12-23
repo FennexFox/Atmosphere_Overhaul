@@ -5,12 +5,11 @@ and current status. Details belong in the linked pages.
 
 ## Goal: Playtest Alpha
 
-Build on [Stage 1 / PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10)
-to let players build an ordinary RW1.7 colony, fight, save and report problems
-without abandoning Duct Recovery to use AO buildings. The later milestones,
-a stable release beside Legacy, replacing Legacy and real time above 1x, are
-in [alpha-plan.md](alpha-plan.md#milestones). Alpha is a fork milestone. Keep
-the submitted branch stable and the fork default out of it.
+Let players build an ordinary RW1.7 colony, fight, save and report problems.
+Since 2026-12-23 it runs on the corrected Legacy, and Duct Recovery is
+[reserve code](alpha-plan.md#milestones), off by default and not developed
+further. That page also has the later milestones. Alpha is a fork milestone. Keep
+fork-only work out of [upstream PRs](upstream.md).
 
 ## Status
 
@@ -37,8 +36,7 @@ the submitted branch stable and the fork default out of it.
   confirms that a solve converged, as in Legacy. Joins up to 2,194 Pa ran in
   game, with explosions, a tornado, a jet and a beam on a duct room; none
   quarantined.
-- A long backlog can hand control to Legacy at 1x, where flow may oscillate.
-  Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
+- The [corrected Legacy](ducts.md#legacy-room-correction) is the default since 2026-12-23, compared on [one colony](archive/alpha/stage-6.md#legacy-correction-game-comparison) without vacuum. With Recovery on, a long backlog hands over to it at 1x. Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).
 
 ## Pages

@@ -7,20 +7,32 @@ Stages 4 to 6 are fork work. Finished rows are in
 
 ## Milestones
 
-Owner direction, 2026-12-21. Ship useful work early, keep replacing Legacy as
-the project goal, and reach real-time play above 1x as far as it is
-technically and economically feasible. Replacing Legacy must not hold back a
-release. Coexisting with Legacy is a transition, not the final architecture.
+**Recovery is reserve code.** Owner decision, 2026-12-23. The
+[corrected Legacy](ducts.md#legacy-room-correction) is the solver of this fork
+and of the upstream proposal. Recovery stays in the fork, off by default, only
+in case the corrected Legacy turns out to be inadequate.
+
+- Do not add features to Recovery, optimise it or extend its support. Keep it
+  building, its tests passing and its saves loading.
+- Fix a Recovery fault only if it also affects players who leave it off, or
+  if it breaks a save.
+- New AO devices and events need to work in Legacy only.
+- Bring Recovery back only by a new owner decision, on a fault seen in play
+  that a small addition to Legacy cannot fix. Try
+  [those additions](ducts.md#solver-cost) first.
+
+This replaces the direction of 2026-12-21 to replace Legacy. M3 and M4 below are
+parked, and the text about them is kept for that case.
+
 
 | Milestone | Depends on | Done when | Can ship |
 | --- | --- | --- | --- |
 | M1 Playtest Alpha | Stages 4 and 5, the limits removal and its event comparison (done), Stage 6 | The [minimum exit](#verification-and-stage-6-exit) passes on one identified build | To invited testers, when the owner decides distribution |
 | M2 Stable release beside Legacy | M1 feedback triaged by severity and affected play scenarios | The [broader qualification](#verification-and-stage-6-exit) passes and all release blockers are fixed. Legacy may still run above 1x and after a handoff | As a fork release or upstream PRs, each an owner decision. Does not wait for M3 or M4 |
-| M3 Replace Legacy | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3) hold | When met. Long-term project goal |
-| M4 Real time above 1x | The owner selects target speeds and workloads from measured headroom and estimated cost | For each selected speed, matched runs sustain the required throughput without growing backlog and meet the agreed response delay target | Per speed, when it meets its target. A performance goal, not an Alpha condition |
+| M3 Replace Legacy (parked) | M2, every building and event supported, an answer for a full queue | The [replacement conditions](#replacing-legacy-m3-parked) hold | Parked |
+| M4 Real time above 1x (parked) | The owner selects target speeds and workloads from measured headroom and estimated cost | For each selected speed, matched runs sustain the required throughput without growing backlog and meet the agreed response delay target | Parked. The corrected Legacy already runs at every speed |
 
-Order of work: Stage 6, then Alpha feedback and fixes, then accounting and
-stability, then optimisation and the Legacy replacement assessment.
+Order of work: play with the corrected Legacy, fix what that play shows, then M2.
 Stage 6 collects baseline measurements on the existing play path. M1 can
 ship independently of the M4 diagnostic build, speed automation and benchmarks.
 
@@ -30,8 +42,7 @@ and regressions for M2 and M3. Phase 4 covers sustained performance for M3
 and M4. Apply Phase 5 verification and upstream preparation to the release
 being proposed (M2 or M3). These references do not reopen entire phases.
 
-Open for M2, to decide after Alpha feedback: whether Recovery is on by
-default or an opt-in setting, and the channel. Upstream review resumes in
+Open for M2: the channel. Upstream review resumes in
 January at the earliest, so the first M2 release is likely a fork release.
 
 **Scope rule.** Phase 3.5-B overgrew on replaying delayed history in full and
@@ -49,6 +60,8 @@ Revisit only on contrary evidence.
 - Changing the solver is not the next lever. PCG42 saved a 2.2% median over
   GMRES36 with overlapping ranges ([record 181](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/phase-b-dynamic-topology/181-b10-predictor-integration.md)).
   Measure the whole execution path first.
+  Contrary evidence since 2026-12-23: the corrected Legacy stops the
+  oscillation at a fraction of the cost ([solver cost](ducts.md#solver-cost)).
 - The Legacy handoff is a useful safety net with its own complexity and
   defects. Before refining it further, compare that cost with raising
   Recovery's own throughput and stability. The most common handoff is a full
@@ -247,7 +260,7 @@ there is nothing to measure in S6-2 and S6-4.
   the repository has no licence (owner decisions 2026-12-23). Until then the M1 feedback
   comes from the owner's own play. M4 waits until that play shows a need.
 
-## Accelerated play measurements (M4)
+## Accelerated play measurements (M4, parked)
 
 Record deferred or infeasible speeds separately. Only verified speeds count
 as achieved. Set the workload and response delay target before qualification.
@@ -264,7 +277,7 @@ as achieved. Set the workload and response delay target before qualification.
   needs speed support for this. Report the speedup each speed needs and
   where the time goes. Do not judge feasibility from current numbers alone.
 
-## Replacing Legacy (M3)
+## Replacing Legacy (M3, parked)
 
 Owner decision, 2026-12-20. Recovery does not have to keep up at every game
 speed to replace Legacy. Alpha still uses Legacy above 1x. The table is the

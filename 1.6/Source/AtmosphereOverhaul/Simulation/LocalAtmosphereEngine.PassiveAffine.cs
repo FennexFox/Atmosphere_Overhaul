@@ -357,7 +357,7 @@ namespace AtmosphereOverhaul.Simulation
             checkpoint.ArraySlot(()=>Pressure.Read); checkpoint.ArraySlot(()=>Pressure.Write);
             checkpoint.ArraySlot(()=>net.Fs); checkpoint.ArraySlot(()=>net.FRecorded); checkpoint.ArraySlot(()=>net.PortEvalUnits);
             checkpoint.ArraySlot(()=>ductPort,v=>ductPort=v); checkpoint.ArraySlot(()=>ductEval,v=>ductEval=v); checkpoint.ArraySlot(()=>ductShift,v=>ductShift=v);
-            checkpoint.Scalar(()=>net.Recorded,v=>net.Recorded=v); checkpoint.Scalar(()=>ductLastWasCoarse,v=>ductLastWasCoarse=v);
+            checkpoint.Scalar(()=>net.Recorded,v=>net.Recorded=v);
             checkpoint.Scalar(()=>LastSolveSweeps,v=>LastSolveSweeps=v);
             return checkpoint;
         }

@@ -7,9 +7,8 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 ## Open questions
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
-control to Legacy at normal speed. Larger signed flows were sampled under
-Legacy, but not at matched forcing. Keep the fallback as designed and treat
-it as an unresolved playability risk.
+control to Legacy at normal speed. The larger flows sampled there came
+from the [uncorrected Legacy](#legacy-room-correction). Keep the fallback as designed.
 
 **Roof cowls.** Two cowls, one on hidden ducts, ran and were removed in game on
 Tiia_Full ([S6-4](archive/alpha/stage-6.md#s6-4-m1-game-checks)). Forced
@@ -146,7 +145,102 @@ terms and throttles are unchanged. This changes Legacy too, because both use
 - Preparation of a 938-cell, 59-grille network went from 0.015 to 0.030 ms.
 - Legacy on Tiia still swings by several thousand Pa and cools the duct room
   to about -26 C with the refined loss, as before it. The lagged loss is not
-  the cause of the original Legacy symptom.
+  the cause of the original Legacy symptom. [The next section](#legacy-room-correction)
+  names it.
+
+## Legacy room correction
+
+Owner decision, 2026-12-23: this is the default solver, and Recovery is off
+unless the player turns it on. With it off, a save made under Recovery loads
+and hands its map over to Legacy; with it on, Recovery resumes. The handoff
+keeps the air. As in every handoff, only gas still owed after a duct edit that
+its cell cannot hold is logged and dropped.
+
+The oscillation needs a duct room that an open vent or gap joins to another
+room. With the vent closed it does not start. A grille outdoors makes it much
+stronger.
+
+After the sweeps, `DeflateEnclosures` shifts each whole room to balance it. It
+subtracted the duct flow but divided by the storage and faces only, although a
+shift also changes the duct flow. That overshot and reversed the flow at the
+next correction. `SolveDuctEnclosures` now solves the duct rooms together with
+the duct response `Ys`, and the flow is recorded from the final pressure.
+Recovery does not use this path.
+
+`Tests/LegacyDuctRooms` runs the real engine without Burst on a synthetic
+250 x 250 map. No solver is the reference. The returned pressure goes back into
+the balance that all solvers share. That shows solver error, not model error:
+
+- Seven layouts, 40 steps each: no strong reversal. The old code fails on the
+  open vent.
+- Open vent, after the first six steps: the worst cell is off by 39.5 Pa with
+  the old code, 0.04 Pa now and under 0.0001 Pa with Recovery.
+- The remaining cell error sits beside an outdoor grille (0.41 Pa from a
+  2,000 Pa start). More sweeps do not remove it, and moving the grille one cell
+  does, which points at the red/black order: the duct flow reaches the grille
+  cell after its neighbours are solved.
+- Rooms balance as a whole within 0.0002 Pa. Recovery leaves 0.014 Pa there per
+  step, so a sealed room without a duct rose from 60 to 60.558 Pa in 40 steps.
+  Rounding is the likely cause. Not checked in game.
+- A prototype with the same equations, 24 random layouts: the old Legacy kept
+  oscillating in 4, the repaired one in none.
+- Median pressure solve on the vent layout: 5.6 ms before, 5.1 ms after,
+  46 ms with Recovery (4 cloud cores).
+- Many separate ducted rooms on one network, whole pressure step before and
+  after: no clear change up to 128 rooms (20 to 25 ms), 53 against 79 ms with
+  256 and 198 against 349 ms with 512. The dense solve is cubic, as the duct
+  response already was.
+
+In game, on copies of Tiia, the sustained reversals and the cooling at 6x were
+gone, at Legacy's solve time. Three of five preset limits were missed in places
+([comparison](archive/alpha/stage-6.md#legacy-correction-game-comparison)).
+
+Open: other colonies, vacuum, and the higher peak of one grille in an
+explosion. An earlier offline attempt was rejected on a 0.04 Pa cell limit and never ran a trajectory.
+
+## Solver cost
+
+Why the corrected Legacy is the simple form of Recovery, and what was put off
+(owner questions, 2026-12-23). Both solvers take the same six-tick step. In
+game on Tiia the median solve is about 4 ms for Legacy, corrected or not, and
+55 ms for Recovery.
+
+**What Recovery needed to do.** The oscillation comes from one missing term:
+how the duct flow answers a change of room pressure. Recovery puts it into a
+solve of the room cells, ports and room groups together. The corrected Legacy
+puts it into [one small system](#legacy-room-correction) with one unknown per ducted room.
+
+| | Legacy, corrected | Recovery |
+| --- | --- | --- |
+| Outdoor and other cells | Red/black sweeps, rows in parallel | Red/black sweeps, one thread with SIMD |
+| Cells of ducted rooms | The same sweeps | Direct factor, or an iterative solve when it is too large |
+| Duct response | In the room correction | In every port, room and group correction |
+| Checks | None | [Energy, residual and flow checks](#solver-checks) after each correction |
+| Lost by the simple form | Up to 0.7 Pa in a cell beside an outdoor grille, no refusal of a bad solve | - |
+
+**No single part to speed up.** The last stage timing is from Tiia on
+2026-12-16 ([TR-0002a](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)):
+about 75 ms per cut, of which the room interior took 7, the group factor 9 and
+the outdoor sweeps 5.5. The code has changed since, so the shares may have too.
+
+**Multicore, deferred.** [Backlog item 8](https://github.com/FennexFox/Atmosphere_Overhaul/blob/archive/phase35-trial-final/dev-docs/plan/phase3.5-compatible-deflation/03-decisions-and-backlog.md)
+would run the outdoor sweeps, array copies and maxima in parallel. They took 15
+to 18 ms of that cut, and the expected saving on 20 logical cores was 10 to
+12 ms. That is an estimate, never built. It was not needed for the 100 ms budget
+at 1x, and it would not reach the 33 ms of 3x. It stays deferred while Recovery
+is off by default.
+
+**Burst.** Not used on RimWorld 1.7: `BurstBackend.Initialize` returns to the
+managed solver, so every 1.7 time here is without it. Recovery already uses .NET
+SIMD in its outdoor sweeps and maxima. Whether Burst would add anything on 1.7
+was not measured.
+
+**If the corrected Legacy proves too coarse,** add to it instead of trimming
+Recovery. Find the cause of the higher
+[grille peak in an explosion](archive/alpha/stage-6.md#legacy-correction-game-comparison)
+first. Two untested ideas: solve each grille cell and its neighbours once more
+at the end, and add sweeps only while a flow is large. More sweeps alone did not
+remove the error beside the outdoor grille.
 
 ## Explosions
 
@@ -215,6 +309,14 @@ then solved like outdoor air, without the extra check on sealed duct rooms.
 Such a room used to quarantine Recovery, or refuse its start.
 
 ## Saves
+
+**Saved air.** Reading a field before `FinalizeInit` armed the seeding for new
+maps, so a reloaded Legacy save restarted room temperatures and stale-air
+oxygen (up to 10.8 C in a cell on Tiia; also upstream). Restored air now
+cancels it. A save without oxygen, or without pressure in vacuum, is still seeded.
+Two losses remain in every save, also under Recovery: vapor is stored up to 20
+only (humid Tiia held up to 25.3 and lost 9% of its total), and pressure is
+rounded down by up to 9.3 Pa. Fixing them changes the save format.
 
 - With DBH enabled, use a [rebuilt compatibility DLL](devices.md#compatibility-dlls).
   The tracked DLL caused quarantine on the second load in one process.
