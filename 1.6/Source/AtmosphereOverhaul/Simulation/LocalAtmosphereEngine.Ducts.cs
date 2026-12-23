@@ -13,7 +13,7 @@ namespace AtmosphereOverhaul.Simulation
         private double[] ductBlock = new double[0], ductBlockRhs = new double[0];
         private int[] ductBlockPivot = new int[0];
         private int ductBlockSize;
-        private int[] ductEnclosures = new int[0];
+        private int[] ductEnclosures = new int[0], ductEnclosureRow = new int[0];
         private bool ductBlockFactored;
         private const int DuctBlockDirectMax = 48;
 
@@ -523,14 +523,16 @@ namespace AtmosphereOverhaul.Simulation
             for (int comp = 0; comp < net.ComponentCount; comp++)
             {
                 int m = net.ComponentGrilleCount[comp], first = net.ComponentGrilleStart[comp], off = net.ComponentYOffset[comp];
+                if (ductEnclosureRow.Length < m) Array.Resize(ref ductEnclosureRow, m);
+                for (int g = 0; g < m; g++) ductEnclosureRow[g] = DuctEnclosureIndex(net, first + g, n);
                 for (int ga = 0; ga < m; ga++)
                 {
-                    int i = DuctEnclosureIndex(net, first + ga, n);
+                    int i = ductEnclosureRow[ga];
                     if (i < 0) continue;
                     for (int gb = 0; gb < m; gb++)
                     {
                         double v = net.Ys[off + ga * m + gb];
-                        int j = v == 0d ? -1 : DuctEnclosureIndex(net, first + gb, n);
+                        int j = ductEnclosureRow[gb];
                         if (j >= 0) a[i * n + j] += v;
                     }
                 }
