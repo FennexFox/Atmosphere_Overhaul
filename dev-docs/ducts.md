@@ -6,20 +6,22 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 
 ## Open questions
 
-**Wall grille opened late.** The fixed-response Transfer probe at 1,900 Pa
-gives 223.29 Q on the wall layout and 198.48 Q on the floor control. The wall
-starting guess that kept such a cut within the old working limit is removed
-with the limits. The game checks used a floor grille, so a late wall grille
-opening under a large pressure difference remains unverified. Moved to M2.
-
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
 control to Legacy at normal speed. Larger signed flows were sampled under
 Legacy, but not at matched forcing. Keep the fallback as designed and treat
 it as an unresolved playability risk.
 
 **Roof cowls.** Two cowls, one on hidden ducts, ran and were removed in game on
-Tiia_Full ([S6-4](archive/alpha/stage-6.md#s6-4-m1-game-checks)). Intake was
-not looked at separately; storm wind is M2.
+Tiia_Full ([S6-4](archive/alpha/stage-6.md#s6-4-m1-game-checks)). Forced
+storm wind up to 80 m/s caused no sustained oscillation and no handoff
+([M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1)).
+Intake was not looked at separately.
+
+**Wall grille opened late.** Closed for M1's build: opened against 1,000 to
+5,000 Pa in game, the flow peaked at 6 to 19.5 Q and settled in 25 to 70 ticks
+([M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1)).
+The starting guess that kept such a cut within the old working limit
+stays removed.
 
 ## Placement
 

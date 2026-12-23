@@ -275,3 +275,63 @@ What the verdict does not cover:
 
 Logs: `AO_DevTools/artifacts/trial-logs/tfull-m1*.log`, `tfull-flowRec.log`,
 `tfull-flowLeg.log`, `tfull-ev2c.log`, `tfull-speeds*.log`.
+
+## M2 checks moved from M1
+
+2026-12-23. The five checks that M1 left out ran on the installed 52ac2bd
+release build, on copies of Tiia_Full, 1x, HomeFox while its owner used the PC
+for light work. **All five pass for Duct Recovery:** no quarantine, no
+handoff, no error from the mod, and every reload resumed Recovery. Weather
+wind, room pressures and the backlog were forced by a test helper, and the
+devices were spawned, not built.
+
+| Check | Forcing | Queue max | Residual max, ratio max |
+| --- | --- | --- | --- |
+| Storm | Wind 10 to 80 m/s in gusts, 0 to 60 m/s steps, a reload at 60 | 8 | 39, 0.14 |
+| Shaft raid, no smoke | The incident at 1,500 points, two reloads | 33 | 14, 0.10 |
+| Shaft raid, smoke and tox gas | Started directly, reloads before and after the raiders emerge | 3 | 3.4, 0.10 |
+| Map edge and shallow water | Three running fans, a stopped duct fan and wind-up fan, a mat at the first legal line, two mats on water, a reload | 3 | 3.4, 0.10 |
+| Turbojet over the edge | Full power, lane past the map edge, a reload, destroyed while running | 3 | 88, 0.22 |
+| Mats under a backlog | Five mats, queue held near 30 for 4,800 ticks, a reload at 30 | 32 | 15, 0.10 |
+| Late wall grille | Closed kitchen at 1,000 to 5,000 Pa above and 1,900 and 5,000 Pa below, a reload just after opening | 2 | 3.4, 0.10 |
+
+The table leaves out the first 1,200 ticks after the first load, but not those
+after the later reloads. The first raid run's queue reached 37 before that
+point and was still draining when the raid began.
+
+- **Storm.** Under Recovery neither cowl changed direction in steady or gusty
+  wind above 30 m/s. Each reversed once when a 60 m/s wind stopped or started,
+  as the head does. In the same wind Legacy reversed the hidden-duct cowl
+  strongly 14 to 35 times per 600 to 900 ticks in wind up to 25 m/s, Recovery
+  never. The plain cowl reversed as often under both (6 against 4 times in the
+  20 m/s gusts, where the head and the room balance). No building or roof was
+  lost.
+- **Raid.** The shaft jammed open at 60% HP, stayed jammed until it was
+  repaired, and then took all three modes again. The raiders' 600-tick delay
+  and the remaining smoke survived a save. Room pressure stayed within about
+  200 Pa, also after the room opened into its neighbours in the fight.
+- **Map edge.** The game refuses every AO building within 10 cells of the
+  edge, also in god mode, so the mod's own edge rule for grilles is never the
+  first to refuse in ordinary play. Fans and the jet have outlets that reach
+  past the edge from legal positions. Cells outside the map are skipped (30 of
+  the jet's 39 were left).
+- **Shallow water.** The game refuses the mat there, because the mat needs
+  light terrain support, although `PlaceWorker_MatTerrain` allows it. That
+  allowance has no effect. This is upstream behavior and is not changed. Mats
+  forced onto water held 39.9 to 40.0 C at a target of 40.
+- **Mats.** No ground cell was heated above its target at any tick, across target
+  changes, switching, the reload and the drain. The queue fell from 30 to 1 in
+  about 600 ticks. No ducted room reached its mat's target, so the mat's
+  unchecked air heat was not tested near it.
+- **Late wall grille.** Flow peaked at 6 Q for 1,000 Pa, 11 Q for 1,900 Pa and
+  19.5 Q for 5,000 Pa. The room settled in 25 to 70 ticks with at most one
+  strong reversal of the grille. Legacy gave similar peaks, but its floor
+  grilles on the common network reversed strongly 29 to 76 times in each
+  530 ticks. The 223 Q of the Transfer probe is for its fixed response, not
+  for this two-room hidden duct.
+
+Not covered: a spreading fire on mats, a shaft raid with several shafts,
+pawn-built devices at the edge, and a storm that destroys roofs near a cowl.
+
+Logs: `AO_DevTools/artifacts/trial-logs/m2pre-*.log`. Harness:
+`AO_DevTools/harness-m2pre`.
