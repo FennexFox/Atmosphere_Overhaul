@@ -58,7 +58,7 @@ namespace AtmosphereOverhaul.Simulation
         {
             chokePressure=p[6]; chokeCalls++; FaceOpenX[6]=2; FaceOpenZ[6]=3; beta[6]=4; rhs[6]=5; observe(1); return 1;
         }
-        private bool ductLastWasCoarse, corruptRecord;
+        private bool corruptRecord;
         private static bool GuardedSame<T>(T[] a,T[] b) => DynamicStateCheckpoint.Equal(a,b);
         // Stand-in for Native DuctsEndSolve only. Actual boundary and receipt
         // ownership run from the source-linked implementation.

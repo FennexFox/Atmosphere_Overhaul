@@ -207,7 +207,6 @@ namespace AtmosphereOverhaul.Simulation
                 for(int g=0;g<net.Grilles.Length;g++)
                     PreparationNeed(AmbientSurfacePressurePa!=0f || Pressure.Read[net.Grilles[g].Port]>=0f,
                         "general closed vacuum port pressure below storage floor");
-                ductLastWasCoarse=false;
                 DuctsEndSolve(Pressure.Read);
                 PreparationNeed(net.Recorded && net.FRecorded.Length==net.Grilles.Length &&
                     Array.TrueForAll(net.FRecorded,v=>v==0d) && net.PortEvalUnits.Length==net.Grilles.Length,
@@ -410,7 +409,7 @@ namespace AtmosphereOverhaul.Simulation
             recordStarted=true;
             publishBoundaryRates?.Invoke();
             Array.Copy(final.Pressure,Pressure.Read,Size); Array.Copy(exact,net.Fs,exact.Length);
-            LastSolveSweeps=iterations; ductLastWasCoarse=false; DuctsEndSolve(Pressure.Read);
+            LastSolveSweeps=iterations; DuctsEndSolve(Pressure.Read);
             PreparationNeed(net.Recorded && GuardedSame(net.FRecorded,exact) && GuardedSame(net.PortEvalUnits,result.PortUnits)
                 && GuardedSame(Pressure.Read,final.Pressure),"Record mismatch");
             MarkDynamicRecorded(net);

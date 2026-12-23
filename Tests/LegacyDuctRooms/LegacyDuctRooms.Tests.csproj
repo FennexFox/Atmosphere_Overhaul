@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);RW17</DefineConstants>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0162;CS0164</NoWarn>
+    <Sim>../../1.6/Source/AtmosphereOverhaul/Simulation/</Sim>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Cases.cs;Doubles.cs" />
+    <!-- The whole engine, without the files that need game types or the Burst library. -->
+    <Compile Include="$(Sim)*.cs" LinkBase="Native" Exclude="$(Sim)*Def.cs;$(Sim)*Extension.cs;$(Sim)ExplosionAtmosphereResolver.cs;$(Sim)PlantStatsTable.cs;$(Sim)WorldMeshExpansion.cs;$(Sim)BoundedSaveAttempt.cs;$(Sim)LocalForcing.cs;$(Sim)GroundMaterialTable.cs;$(Sim)LocalAtmosphereEngine.Burst.generated.cs" />
+  </ItemGroup>
+</Project>
