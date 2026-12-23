@@ -208,8 +208,7 @@ game on Tiia the median solve is about 4 ms for Legacy, corrected or not, and
 **What Recovery needed to do.** The oscillation comes from one missing term:
 how the duct flow answers a change of room pressure. Recovery puts it into a
 solve of the room cells, ports and room groups together. The corrected Legacy
-puts it into [one small system per duct network](#legacy-room-correction), with
-one unknown per ducted room.
+puts it into [one small system](#legacy-room-correction) with one unknown per ducted room.
 
 | | Legacy, corrected | Recovery |
 | --- | --- | --- |
