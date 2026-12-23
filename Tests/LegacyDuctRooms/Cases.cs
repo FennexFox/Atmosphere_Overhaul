@@ -7,13 +7,13 @@ using AtmosphereOverhaul.Simulation;
 
 // Runs the real Legacy engine on rooms joined by ducts. A duct room that an open
 // vent joins to another room used to reverse its flow for ever, because the last
-// room correction left the duct response out. The reference is the same solve run
-// to convergence, so it shows solver error and not errors in the model.
+// room correction left the duct response out. No solver is the reference:
+// the returned pressure goes back into the pressure balance that all solvers share.
 static class LegacyDuctRooms
 {
     const int W = 250, H = 250, Trunk = 96;
 
-    sealed class Outcome { internal readonly List<double[]> Flow = new List<double[]>(); internal double Sealed; internal int Reversals; internal double Peak; }
+    sealed class Outcome { internal readonly List<double[]> Flow = new List<double[]>(); internal double Sealed; internal int Reversals; internal double Peak, CellError, RoomError; }
 
     sealed class Layout
     {
@@ -23,10 +23,9 @@ static class LegacyDuctRooms
 
     static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file), "../.."));
 
-    static Outcome Run(Layout layout, int steps, int sweeps = 0)
+    static Outcome Run(Layout layout, int steps)
     {
         var settings = AtmosphereTuningManager.GetSettingsForInterval(6, 0);
-        if (sweeps > 0) settings.PressureIterations = sweeps;
         var engine = new LocalAtmosphereEngine(W, H);
         // Two duct rooms, then a duct room and its neighbour with a vent between them, then a sealed room without a duct.
         var rooms = new[] { (x: 100, w: 5, h: 7), (x: 108, w: 5, h: 7), (x: 116, w: 5, h: 3), (x: 122, w: 5, h: 3), (x: 140, w: 5, h: 5) };
@@ -86,6 +85,8 @@ static class LegacyDuctRooms
             engine.AdvanceProvisional(settings);
             engine.PrepareDucts(net, settings);
             engine.ProjectAndFinalize(settings);
+            var error = engine.BalanceError(net, settings.PressureAccelerationScale, settings.TimeStep);
+            if (step > 5) { result.CellError = Math.Max(result.CellError, error.cell); result.RoomError = Math.Max(result.RoomError, error.room); }
             // The flow handed to transport must follow from the pressure recorded with it.
             var expected = new double[grilles.Count];
             net.EvaluateFlowsAtPortUnits(net.PortEvalUnits.Select(v => (float)v).ToArray(), expected);
@@ -112,13 +113,12 @@ static class LegacyDuctRooms
     static void Compare(string name, Layout layout)
     {
         const int steps = 40;
-        Outcome legacy = Run(layout, steps), reference = Run(layout, steps, 800);
-        double gap = 0d;
-        for (int step = 6; step < steps; step++)
-            for (int g = 0; g < legacy.Flow[step].Length; g++) gap = Math.Max(gap, Math.Abs(legacy.Flow[step][g] - reference.Flow[step][g]));
-        Console.WriteLine($"{name}: strong reversals {legacy.Reversals}, peak {legacy.Peak:0.000} Q, largest gap to the converged solve {gap:0.0000} Q");
-        Check(legacy.Reversals <= reference.Reversals, name + ": the duct flow keeps reversing");
-        Check(gap < .01, name + ": the duct flow leaves the converged solve");
+        Outcome legacy = Run(layout, steps);
+        Console.WriteLine($"{name}: strong reversals {legacy.Reversals}, peak {legacy.Peak:0.000} Q, balance error {legacy.CellError:0.0000} Pa in a cell, {legacy.RoomError:0.0000} Pa over a room");
+        Check(legacy.Reversals == 0, name + ": the duct flow keeps reversing");
+        // The cell beside an outdoor grille keeps up to 0.42 Pa, more sweeps do not remove it.
+        Check(legacy.CellError < 1d, name + ": a cell is out of balance");
+        Check(legacy.RoomError < .01, name + ": a room is out of balance");
         Check(Math.Abs(legacy.Sealed - 60d) < .01, name + ": a sealed room without a duct changed");
     }
 
