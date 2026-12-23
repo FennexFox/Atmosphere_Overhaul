@@ -30,8 +30,9 @@ and regressions for M2 and M3. Phase 4 covers sustained performance for M3
 and M4. Apply Phase 5 verification and upstream preparation to the release
 being proposed (M2 or M3). These references do not reopen entire phases.
 
-Open for M2, to decide after Alpha feedback: whether Recovery is on by
-default or an opt-in setting, and the channel. Upstream review resumes in
+Owner decision, 2026-12-23: the [corrected Legacy](ducts.md#legacy-room-correction)
+is the default and Recovery is an opt-in setting. M3 and further Recovery work
+need a new owner decision. Open for M2: the channel. Upstream review resumes in
 January at the earliest, so the first M2 release is likely a fork release.
 
 **Scope rule.** Phase 3.5-B overgrew on replaying delayed history in full and

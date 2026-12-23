@@ -7,9 +7,8 @@ Decisions and limits in force for Duct Recovery on develop. Evidence is in
 ## Open questions
 
 **Fallback at 1x.** A restored backlog can fill the 48-cut queue and hand
-control to Legacy at normal speed. Larger signed flows were sampled under
-Legacy, but not at matched forcing. Keep the fallback as designed and treat
-it as an unresolved playability risk.
+control to Legacy at normal speed. The larger flows sampled there came
+from the [uncorrected Legacy](#legacy-room-correction). Keep the fallback as designed.
 
 **Roof cowls.** Two cowls, one on hidden ducts, ran and were removed in game on
 Tiia_Full ([S6-4](archive/alpha/stage-6.md#s6-4-m1-game-checks)). Forced
@@ -151,7 +150,9 @@ terms and throttles are unchanged. This changes Legacy too, because both use
 
 ## Legacy room correction
 
-Owner request, 2026-12-23. Not merged; the game comparison is still open.
+Owner decision, 2026-12-23: this is the default solver, and Recovery is off
+unless the player turns it on. A save made under Recovery loads and hands its
+map over to Legacy.
 
 The oscillation needs a duct room that an open vent or gap joins to another
 room. With the vent closed it does not start. A grille outdoors makes it much
@@ -184,8 +185,12 @@ the balance that all solvers share. That shows solver error, not model error:
 - Median pressure solve on the vent layout: 5.6 ms before, 5.1 ms after,
   46 ms with Recovery (4 cloud cores).
 
-Open: Tiia in game, and layouts beyond these synthetic ones. An earlier offline
-attempt was rejected on a 0.04 Pa cell limit and never ran a trajectory.
+In game, on copies of Tiia, the sustained reversals and the cooling at 6x were
+gone, at Legacy's solve time. Three of five preset limits were missed in places
+([comparison](archive/alpha/stage-6.md#legacy-correction-game-comparison)).
+
+Open: other colonies, vacuum, and the higher peak of one grille in an
+explosion. An earlier offline attempt was rejected on a 0.04 Pa cell limit and never ran a trajectory.
 
 ## Explosions
 

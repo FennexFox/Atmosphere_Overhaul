@@ -28,4 +28,6 @@ metadata, conditional Compat loading and native library lookup before
 porting. If upstream declines or the proposal is still open at that review, return
 any fork-only change to the owner. Reassess if
 [PR #10](https://github.com/h7lu/Atmosphere_Overhaul/pull/10) closes or
-changes substantially. It remains open at `1831b72`.
+changes substantially. It is open at `1831b72`, but a draft on hold since
+2026-12-23 ([comment](https://github.com/h7lu/Atmosphere_Overhaul/pull/10#issuecomment-7976709074)):
+the small [Legacy correction](ducts.md#legacy-room-correction) may replace it.

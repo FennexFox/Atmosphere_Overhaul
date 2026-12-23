@@ -20,16 +20,13 @@ the submitted branch stable and the fork default out of it.
 | Stage 4A, roof cowl | Merged (fork PR #15) |
 | Saves during a Legacy handoff | On develop (71487b7, 4d19cfc) |
 | Stage 4B, ventilation shaft | Implemented, [limits](devices.md#ventilation-shaft) |
-| Stage 4C, turbojet | Implemented, [limits](devices.md#turbojet) |
-| Stage 4D, heated floor mat and fires | Implemented, [limits](devices.md#heated-floor-mat-and-fires) |
+| Stages 4C and 4D, turbojet, heated floor mat and fires | Implemented, limits: [jet](devices.md#turbojet), [mat](devices.md#heated-floor-mat-and-fires) |
 | Stage 4E, inputs from other mods | Implemented, [record](archive/alpha/stage-4.md#stage-4e-source-api-boundary) |
-| Stage 5A, explosions | Implemented, [limits](ducts.md#explosions) |
-| Stage 5B, tornadoes | Implemented, [limits](ducts.md#tornadoes) |
-| Stage 5C, orbital beam | Implemented, [limits](ducts.md#orbital-beams) |
-| Stage 5D, gravship hull air | Implemented, [limits](ducts.md#gravship-landings) |
+| Stages 5A to 5D, explosions, tornadoes, beam, hull air | Implemented, [limits](ducts.md#explosions) |
 | Stage 5E, air movers and listeners of other mods | Implemented, [limits](devices.md#air-movers-and-step-listeners-of-other-mods) |
 | Pressure and flow limits | Removed; grille loss refined, also for Legacy; events checked in game |
 | Stage 6 | S6-0 to S6-3 and the [tester guide](../ALPHA_TESTING.md) merged, [M1 minimum exit passed](archive/alpha/stage-6.md#s6-6-m1-verdict) on 52ac2bd, and so have [five M2 checks](archive/alpha/stage-6.md#m2-checks-moved-from-m1); a fork pre-release is drafted but held: no licence, and the original author has not been reached (owner, 2026-12-23) |
+| Legacy room correction | [Default solver](ducts.md#legacy-room-correction) since 2026-12-23, [game comparison](archive/alpha/stage-6.md#legacy-correction-game-comparison); Recovery is optional and off by default |
 
 ## Open risks
 
@@ -37,7 +34,9 @@ the submitted branch stable and the fork default out of it.
   confirms that a solve converged, as in Legacy. Joins up to 2,194 Pa ran in
   game, with explosions, a tornado, a jet and a beam on a duct room; none
   quarantined.
-- A long backlog can hand control to Legacy at 1x, where flow may oscillate.
+- The corrected Legacy was compared on one colony only, without vacuum. One
+  grille peaked higher than in the other solvers in an explosion.
+- With Recovery on, a long backlog can hand control to Legacy at 1x.
   Cuts run slowest in the [first 900 ticks after a load](archive/alpha/stage-4.md#stage-4d-heated-floor-mat).
 - Builds before Stage 4A cannot load a save that contains a [roof cowl](ducts.md#saves).
 
