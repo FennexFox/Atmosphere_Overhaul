@@ -62,10 +62,10 @@ Revisit only on contrary evidence.
 
 | Step and scope | Implementation available in develop | Missing work and decisive check |
 | --- | --- | --- |
-| 4A implemented RoofVentCowl | CompRoofCowl, DuctNetwork sky branches, DeviceCommands and v4 history | Check intake, several cowls, hidden-grid cowls and storm wind in Native. |
-| 4B implemented VentilationShaft | Shaft state sealed per cut and saved with queued cuts | Check a real power grid, several shafts, map edges, smoke, servicing and the abseiling raid in Native. |
+| 4A implemented RoofVentCowl | CompRoofCowl, DuctNetwork sky branches, DeviceCommands and v4 history | Check cowl intake in Native. Several cowls, a hidden-grid cowl and storm wind are [checked](archive/alpha/stage-6.md#m2-checks-moved-from-m1). |
+| 4B implemented VentilationShaft | Shaft state sealed per cut and saved with queued cuts | Check a real power grid, several shafts and servicing in Native. The abseiling raid and its smoke are [checked](archive/alpha/stage-6.md#m2-checks-moved-from-m1). |
 | 4C implemented Turbojet | Jet steps sealed per cut and saved with queued cuts, rates solved with the pressure field | Check blocked lanes, real fuel hauling and power, jets beside a small sealed duct room, smoke and other gases in Native. |
-| 4D implemented HeatedFloorMat | Ground heat from mats and fires sealed per cut and saved with queued cuts | Check a real power grid, several mats, shallow water and mats under a long backlog in Native. |
+| 4D implemented HeatedFloorMat | Ground heat from mats and fires sealed per cut and saved with queued cuts | Check a real power grid and room air near the mat target during a backlog in Native. Several mats, shallow water and a long backlog are [checked](archive/alpha/stage-6.md#m2-checks-moved-from-m1). |
 | 4E implemented source API boundary | Wind impulses and target wind stay in Recovery. Pressure changes and sources of direct wind, pressure, mist or ground heat go to Legacy | No caller exists in this repository. Extend a channel only when a real one appears. |
 
 Every AO building is supported. Only gas pumps without the AO-owned patch are
@@ -227,8 +227,10 @@ there is nothing to measure in S6-2 and S6-4.
 - **M1 building scope.** Per building: build, power or state change, removal
   or destruction, save and reload with pending cuts. Storm wind, the
   abseiling raid, map edges, shallow water, mats under a long backlog and a
-  wall grille opened late under a large pressure difference move to M2.
-  Combat is covered by the explosion checks; raids move to M2.
+  wall grille opened late under a large pressure difference moved to M2
+  and [passed](archive/alpha/stage-6.md#m2-checks-moved-from-m1) on the M1 build.
+  Combat is covered by the explosion checks; the shaft raid
+  ran with the M2 checks, other raids stay in M2.
 - **Timing risk.** Quiet Tiia cuts average 64 to 80 ms against a 1x budget
   of 100 ms per six-tick cut, but a save load or the first bomb runs at 118 to
   188 ms and one bomb run reached a queue of 45 of 48
