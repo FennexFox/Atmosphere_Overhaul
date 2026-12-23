@@ -240,7 +240,8 @@ there is nothing to measure in S6-2 and S6-4.
   2,500-tick wait, [S6-3](archive/alpha/stage-6.md#s6-3-alpha-build)). Other
   causes keep the hour, also when one holds the map after a speed handoff. Its handoff and re-entry messages show once per game.
 - **Package.** Keep the upstream packageId, so testers replace AO rather
-  than run both. The distribution channel stays a separate decision.
+  than run both. The Alpha goes out as a GitHub pre-release on the fork
+  (owner decision 2026-12-23).
 
 ## Accelerated play measurements (M4)
 

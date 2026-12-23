@@ -29,7 +29,7 @@ the submitted branch stable and the fork default out of it.
 | Stage 5D, gravship hull air | Implemented, [limits](ducts.md#gravship-landings) |
 | Stage 5E, air movers and listeners of other mods | Implemented, [limits](devices.md#air-movers-and-step-listeners-of-other-mods) |
 | Pressure and flow limits | Removed; grille loss refined, also for Legacy; events checked in game |
-| Stage 6 | S6-0 to S6-3 and the [tester guide](../ALPHA_TESTING.md) merged, [S6-4 game checks](archive/alpha/stage-6.md#s6-4-m1-game-checks) done: removal, speed and slow-PC runs passed with two duct fixes, the 60,000-tick and device state runs predate them and repeat on the merged build for the S6-6 verdict |
+| Stage 6 | S6-0 to S6-3 and the [tester guide](../ALPHA_TESTING.md) merged, [M1 minimum exit passed](archive/alpha/stage-6.md#s6-6-m1-verdict) on 52ac2bd; the owner chose a GitHub pre-release on the fork, published after their check (2026-12-23) |
 
 ## Open risks
 
