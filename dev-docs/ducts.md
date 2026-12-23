@@ -151,10 +151,10 @@ terms and throttles are unchanged. This changes Legacy too, because both use
 ## Legacy room correction
 
 Owner decision, 2026-12-23: this is the default solver, and Recovery is off
-unless the player turns it on. A save made under Recovery loads and hands its
-map over to Legacy. Its air is kept. Before 2026-12-23 a reloaded Legacy
-save could restart room temperatures and stale-air oxygen from new-map values,
-because a field read before `FinalizeInit` armed that seeding (also upstream).
+unless the player turns it on. With it off, a save made under Recovery loads
+and hands its map over to Legacy; with it on, Recovery resumes. The handoff
+keeps the air. As in every handoff, only gas still owed after a duct edit that
+its cell cannot hold is logged and dropped.
 
 The oscillation needs a duct room that an open vent or gap joins to another
 room. With the vent closed it does not start. A grille outdoors makes it much
@@ -186,6 +186,10 @@ the balance that all solvers share. That shows solver error, not model error:
   oscillating in 4, the repaired one in none.
 - Median pressure solve on the vent layout: 5.6 ms before, 5.1 ms after,
   46 ms with Recovery (4 cloud cores).
+- Many separate ducted rooms on one network, whole pressure step before and
+  after: no clear change up to 128 rooms (20 to 25 ms), 53 against 79 ms with
+  256 and 198 against 349 ms with 512. The dense solve is cubic, as the duct
+  response already was.
 
 In game, on copies of Tiia, the sustained reversals and the cooling at 6x were
 gone, at Legacy's solve time. Three of five preset limits were missed in places
@@ -261,6 +265,14 @@ then solved like outdoor air, without the extra check on sealed duct rooms.
 Such a room used to quarantine Recovery, or refuse its start.
 
 ## Saves
+
+**Saved air.** Reading a field before `FinalizeInit` armed the seeding for new
+maps, so a reloaded Legacy save restarted room temperatures and stale-air
+oxygen (up to 10.8 C in a cell on Tiia; also upstream). Restored air now
+cancels it. A save without oxygen, or without pressure in vacuum, is still seeded.
+Two losses remain in every save, also under Recovery: vapor is stored up to 20
+only (humid Tiia held up to 25.3 and lost 9% of its total), and pressure is
+rounded down by up to 9.3 Pa. Fixing them changes the save format.
 
 - With DBH enabled, use a [rebuilt compatibility DLL](devices.md#compatibility-dlls).
   The tracked DLL caused quarantine on the second load in one process.
